@@ -5540,3 +5540,29 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   zone's rule changes at most twice a year. Not taken: Go's
   `time.Date`, which in the hour a change skips or repeats does not
   say which offset it takes.
+
+## `String.isEmpty`, `equals(ignoreCase)` and `List.minus` (DEV-1332), 28 Nov 2026
+
+- **`equals(other, ignoreCase = true)` is Java's `equalsIgnoreCase`
+  written out**, which Kotlin's calls: the same length, and each
+  character equal as it is, upper-cased, or upper- and then
+  lower-cased, compared by code point as Java 16 and later compare a
+  surrogate pair. Not taken: Go's `strings.EqualFold`, which folds by
+  Unicode's simple case folding and holds `İ` and `ı` equal to no
+  `i`, where Java holds each equal to `i` and `I`; nor `lowercase()`
+  on each side, which tells a final `ς` from `σ`. The check against
+  Kotlin compares a table of such letters, `caseFold`.
+- **`equals` takes a `String` receiver and no default for
+  `ignoreCase`.** Kotlin's is `String?.equals(other: String?,
+  ignoreCase: Boolean = false)`, but Kogo refuses a nullable receiver
+  (`nullable-receiver`), so `a?.equals(b, ignoreCase = true)` is
+  `null` where `a` is; and without `ignoreCase` it is `==`, which a
+  program writes. Not taken: the default, which adds a second way to
+  write `==`.
+- **`String.ifEmpty` does not get its form with a nullable default
+  yet.** Beside the present one, `s.ifEmpty { "x" }` fits both and is
+  `ambiguous-call`, as spec 5.2 ranks no candidate above another, and
+  the two share a Go name, so each is spelled in full and every call
+  of the present one moves from `String_IfEmpty` to
+  `String_IfEmpty_ToString`. The issue left which to keep to Greg:
+  the handoff's Next step says what holding both takes.

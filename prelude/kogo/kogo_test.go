@@ -511,7 +511,7 @@ func TestPortCalls(t *testing.T) {
 		{rt.ToString(Set_Filter(SetOf[int32](3, 1, 2), func(x int32) bool { return x > 1 })) + rt.ToString(Set_ToList(SetOf[int32](2, 1, 2))), "[3, 2][2, 1]"},
 		{rt.ToString(MapOf(Pair[string, int32]{"b", 1}, Pair[string, int32]{"a", 2}, Pair[string, int32]{"b", 3})), "{b=3, a=2}"},
 		{rt.ToString(List_MinBy(ListOf("bb", "a", "c", "dd"), String_Length)) + List_MinBy(ListOf("x"), func(string) int32 { panic("called") }), "ax"},
-		{rt.ToString([]bool{String_Contains_String_Boolean("Rue DE l'İle", "de L'i", true), String_Contains_String_Boolean("ΟΔΟΣ", "δος", true), String_Contains_String_Boolean("ab", "", true), String_Contains_String_Boolean("Straße", "SS", true), String_Contains_String_Boolean("Ab", "a", false)}), "[true, true, true, false, false]"},
+		{rt.ToString([]bool{String_Contains_String_Boolean("Rue DE l'Ile", "L'İLE", true), String_Contains_String_Boolean("ΟΔΟΣ", "δος", true), String_Contains_String_Boolean("ab", "", true), String_Contains_String_Boolean("Straße", "SS", true), String_Contains_String_Boolean("Ab", "a", false)}), "[true, true, true, false, false]"},
 		{String_FilterNot("1 2\t3", ws) + String_FilterNot("a😀b", func(c rt.Char) bool { return c == 'b' }), "123a😀"},
 		{rt.ToString(List_SingleOrNull(EmptyList[int32]())) + rt.ToString(List_SingleOrNull(ListOf[int32](1, 2))), "nullnull"},
 		{rt.ToString(List_SingleOrNull(ListOf[int32](3))) + rt.ToString(ListT_FirstOrNull_fun(ListOf[int32](4, 5))), "34"},

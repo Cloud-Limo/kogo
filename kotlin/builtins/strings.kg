@@ -16,6 +16,8 @@ fun strings(f: String, s: String, t: String, n: Int, m: Int): String? = when (f)
     "startsWith" -> "${s.startsWith(t)} ${(t + s).startsWith(t)}"
     "endsWith" -> "${s.endsWith(t)} ${(s + t).endsWith(t)}"
     "contains" -> "${s.contains(t)} ${(s + t + s).contains(t)}"
+    "containsIgnoreCase" -> "${s.contains(t, ignoreCase = true)} ${(s + t.lowercase() + s).contains(t, ignoreCase = true)} ${s.contains(t, ignoreCase = false)}"
+    "containsFold" -> listOf("i", "I", "ı", "İ", "ß", "ẞ", "ss", "σ", "ς", "Σ", "K", "K", "ſ", "s", "ǅ", "ǆ", "𐐀", "𐐨").let { l -> "${l.map { a -> l.filter { "<$a>".contains(it, ignoreCase = true) } }}" }
     "containsChar" -> "${t.map { s.contains(it) }} ${s.map { (t + s).contains(it) }}"
     "lowercase" -> s.lowercase()
     "filter" -> "<${s.filter { it.isWhitespace() }}> <${s.filter { "ab c".contains(it) }}> <${s.filter { t.contains(it) }}> <${s.filter { t.map { c -> c }.take(1).contains(it) }}>"

@@ -5540,3 +5540,28 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   zone's rule changes at most twice a year. Not taken: Go's
   `time.Date`, which in the hour a change skips or repeats does not
   say which offset it takes.
+
+## The collection names the routes port wrote around (DEV-1335), 28 Nov 2026
+
+- **`contains(other, ignoreCase = true)` folds as DEV-1332's
+  `equals(other, ignoreCase = true)` does**: one character at a time
+  by code point, equal as it is, upper-cased, or upper- and then
+  lower-cased (Java's `equalsIgnoreCase`), tried at each character of
+  the receiver as Kotlin's `regionMatches` is. So `İ` and `ı` hold a
+  place of `i`, a final `ς` one of `σ`, and `ß` none of `ss`. Like
+  `equals`, it has no default for `ignoreCase`: without it, it is the
+  `contains(other)` there is. Not taken: `lowercase()` on each side,
+  the port's stand-in, nor `strings.EqualFold` over each window, for
+  the reasons DEV-1332's entry gives.
+- **`minBy` on an empty list panics with `List is empty.`**, the
+  message of `first`, where Kotlin's `NoSuchElementException` has
+  none; the check against Kotlin gives it no empty list. It keeps the
+  first of the least keys, orders them as `sortedBy` does, and, as
+  Kotlin's, calls the selector on no lone element. Not taken: a panic
+  with no message, which says nothing to whoever reads the log.
+- **A `Map`'s entries are left out.** Spec 6's `for ((k, v) in map)`
+  is checked already, but the emitter refuses a `for` over a `Map` or
+  a `Set` (`not-yet-emitted`). Emitting it is a change to the
+  emitter, which the issue's Scope leaves out: the handoff's Next step
+  sizes it. Not taken: Kotlin's `Map.toList()`, a prelude line the
+  port could use, which the Scope did not name.

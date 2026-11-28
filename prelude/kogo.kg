@@ -40,6 +40,7 @@ external fun <T> List<T>.drop(n: Int): List<T>
 external fun <T> List<T>.forEach(action: (T) -> Unit)
 external fun <T> List<T>.toSet(): Set<T>
 external fun <T> List<T>.filter(predicate: (T) -> Boolean): List<T>
+external fun <T> List<T>.filterNot(predicate: (T) -> Boolean): List<T>
 external fun <T, R> List<T>.map(transform: (T) -> R): List<R>
 external fun <T, R> List<T>.mapIndexed(transform: (Int, T) -> R): List<R>
 external fun <T, R> List<T>.zip(other: List<R>): List<Pair<T, R>>
@@ -53,6 +54,7 @@ external fun <T, R> List<T>.mapNotNull(transform: (T) -> R?): List<R>
 external fun <T, R> List<T>.flatMap(transform: (T) -> List<R>): List<R>
 external fun <T> List<T>.maxOrNull(): T?
 external fun <T> List<T>.minOrNull(): T?
+external fun <T, R> List<T>.minBy(selector: (T) -> R): T
 external fun <T, R> List<T>.sortedBy(selector: (T) -> R): List<T>
 external fun <T, R> List<T>.sortedByDescending(selector: (T) -> R): List<T>
 external fun <T> List<T>.distinct(): List<T>
@@ -70,6 +72,8 @@ external fun <T> Set<T>.contains(element: T): Boolean
 external fun <T> Set<T>.none(predicate: (T) -> Boolean): Boolean
 external fun <T> Set<T>.all(predicate: (T) -> Boolean): Boolean
 external fun <T, R> Set<T>.mapNotNull(transform: (T) -> R?): List<R>
+external fun <T> Set<T>.filter(predicate: (T) -> Boolean): List<T>
+external fun <T> Set<T>.toList(): List<T>
 external fun <T> Set<T>.plus(element: T): Set<T>
 external fun <T> Set<T>.plus(elements: List<T>): Set<T>
 external fun <T> Set<T>.plus(elements: Set<T>): Set<T>
@@ -77,6 +81,7 @@ external fun <T> Set<T>.minus(element: T): Set<T>
 external fun <T> Set<T>.minus(elements: List<T>): Set<T>
 external fun <T> Set<T>.minus(elements: Set<T>): Set<T>
 
+external fun <K, V> mapOf(vararg pairs: Pair<K, V>): Map<K, V>
 external fun <K, V> Map<K, V>.get(key: K): V?
 external val <K, V> Map<K, V>.keys: Set<K>
 external val <K, V> Map<K, V>.size: Int
@@ -102,6 +107,7 @@ external fun String.filter(predicate: (Char) -> Boolean): String
 external fun String.filterNot(predicate: (Char) -> Boolean): String
 external fun String.lowercase(): String
 external fun String.contains(other: String): Boolean
+external fun String.contains(other: String, ignoreCase: Boolean): Boolean
 external fun String.contains(char: Char): Boolean
 external fun String.isNotEmpty(): Boolean
 external fun String.substring(startIndex: Int): String

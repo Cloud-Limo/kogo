@@ -1169,7 +1169,8 @@ no import;
 `first`, `firstOrNull`, `last`, `lastOrNull`, `single`, `singleOrNull`,
 `map`, `mapIndexed`, `mapNotNull`, `flatMap`, `filter`, `filterNot`,
 `filterNotNull`, `any`, `all`, `none`, `count`, `sum`, `sumOf`,
-`maxOrNull`, `minOrNull`, `sortedBy`, `sortedByDescending`, `sorted`,
+`maxOrNull`, `minOrNull`, `minBy` (an empty list panics), `sortedBy`,
+`sortedByDescending`, `sorted`,
 `reversed`, `distinct`, `distinctBy`, `take`, `drop`, `zip`, a
 `List`'s `plus` (`+`) of a `List`, giving a new `List` (an element
 after a `List`'s `+` is not taken yet: write `xs + listOf(x)`), a
@@ -1198,7 +1199,8 @@ There are no mutable collections, sequences or arrays. Build a list with
 `lowercase`, `uppercase`, `startsWith`, `endsWith`, `contains`,
 `substring`, `substringAfter`, `take`, `replace`, `split(delimiter)`,
 `padStart`, `toIntOrNull`, `toLongOrNull`,
-`equals(other, ignoreCase = true)`, `filter`, `filterNot`, `map` (over
+`equals(other, ignoreCase = true)`, `contains(other, ignoreCase =
+true)`, which folds as `equals` does, `filter`, `filterNot`, `map` (over
 `Char`), and on `Char`: `isWhitespace`, `isDigit`, `digitToInt`.
 `Regex(pattern)` with `matches`, `containsMatchIn`, `find` and
 `String.replace(regex, text)`; the pattern is read as Go's `regexp`

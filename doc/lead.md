@@ -112,8 +112,8 @@ approve, recorded as above, and tell Greg in your report; an operator
 on a prelude type counts, as `compareTo` behind `<`. One that would be
 Kogo's own, or differ from Kotlin's in ordinary use, goes to Greg.
 
-A prelude gap a port's handoff names gets a small Kogo issue at once,
-since adding a name moves no emitted Go; switching the spots already
+A prelude gap a port's handoff names gets a Kogo issue at once, since
+adding a name moves no emitted Go; switching the spots already
 written waits for the application's tidy after its port (cusoon2's
 DEV-1333). The Scope of a port's next slice moves the application's
 pin to Kogo's `main` as it stands when the slice is filed, and names

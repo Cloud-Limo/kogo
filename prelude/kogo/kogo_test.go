@@ -512,6 +512,8 @@ func TestPortCalls(t *testing.T) {
 		{rt.ToString(MapOf(Pair[string, int32]{"b", 1}, Pair[string, int32]{"a", 2}, Pair[string, int32]{"b", 3})), "{b=3, a=2}"},
 		{rt.ToString(List_MinBy(ListOf("bb", "a", "c", "dd"), String_Length)) + List_MinBy(ListOf("x"), func(string) int32 { panic("called") }), "ax"},
 		{rt.ToString([]bool{String_Contains_String_Boolean("Rue DE l'Ile", "L'İLE", true), String_Contains_String_Boolean("ΟΔΟΣ", "δος", true), String_Contains_String_Boolean("ab", "", true), String_Contains_String_Boolean("Straße", "SS", true), String_Contains_String_Boolean("Ab", "a", false)}), "[true, true, true, false, false]"},
+		{rt.ToString([]bool{String_IsEmpty(""), String_IsEmpty(" ")}), "[true, false]"},
+		{rt.ToString(List_Minus(ListOf[int32](3, 1, 3, 2, 1), ListOf[int32](1, 4))) + rt.ToString(List_Minus(ListOf[int32](1), nil)), "[3, 3, 2][1]"},
 		{String_FilterNot("1 2\t3", ws) + String_FilterNot("a😀b", func(c rt.Char) bool { return c == 'b' }), "123a😀"},
 		{rt.ToString(List_SingleOrNull(EmptyList[int32]())) + rt.ToString(List_SingleOrNull(ListOf[int32](1, 2))), "nullnull"},
 		{rt.ToString(List_SingleOrNull(ListOf[int32](3))) + rt.ToString(ListT_FirstOrNull_fun(ListOf[int32](4, 5))), "34"},
@@ -529,6 +531,12 @@ func TestPortCalls(t *testing.T) {
 	}
 	if !String_IsBlank("  \t") || !String_IsBlank("") || String_IsBlank("\u0085") || !String_IsNotBlank("a ") {
 		t.Error("isBlank is not Kotlin's: whitespace is Unicode's separators and Java's controls")
+	}
+	// equals(ignoreCase) is Java's equalsIgnoreCase, one character at a
+	// time: İ and ı are an i, a final sigma a sigma, ß no ss.
+	if !String_Equals("İı", rt.Ptr("iI"), true) || !String_Equals("ΟΔΟΣ", rt.Ptr("οδος"), true) || String_Equals("ß", rt.Ptr("ss"), true) ||
+		String_Equals("a", nil, true) || String_Equals("a", rt.Ptr("A"), false) || !String_Equals("a", rt.Ptr("a"), false) {
+		t.Error("equals(ignoreCase) is not Java's equalsIgnoreCase")
 	}
 	if !String_StartsWith("+61 4", "+") || String_StartsWith("61", "+") || !List_IsNotEmpty(ListOf(1)) || List_IsNotEmpty(EmptyList[int]()) {
 		t.Error("startsWith or isNotEmpty")

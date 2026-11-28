@@ -5565,3 +5565,32 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   emitter, which the issue's Scope leaves out: the handoff's Next step
   sizes it. Not taken: Kotlin's `Map.toList()`, a prelude line the
   port could use, which the Scope did not name.
+
+## `String.isEmpty`, `equals(ignoreCase)` and `List.minus` (DEV-1332), 28 Nov 2026
+
+- **`equals(other, ignoreCase = true)` is Java's `equalsIgnoreCase`
+  written out**, which Kotlin's calls: the same length, and each
+  character equal as it is, upper-cased, or upper- and then
+  lower-cased, compared by code point as Java 16 and later compare a
+  surrogate pair. Not taken: Go's `strings.EqualFold`, which folds by
+  Unicode's simple case folding and holds `İ` and `ı` equal to no
+  `i`, where Java holds each equal to `i` and `I`, and the other way
+  holds `ΐ` U+0390 and U+1FD3, `ΰ` U+03B0 and U+1FE3, and `ﬅ` and `ﬆ`
+  equal, where Java holds each pair unequal, so EqualFold plus a case
+  for `İ` and `ı` would not match either; nor `lowercase()`
+  on each side, which tells a final `ς` from `σ`. The check against
+  Kotlin compares a table of such letters, `caseFold`.
+- **`equals` takes a `String` receiver and no default for
+  `ignoreCase`.** Kotlin's is `String?.equals(other: String?,
+  ignoreCase: Boolean = false)`, but Kogo refuses a nullable receiver
+  (`nullable-receiver`), so `a?.equals(b, ignoreCase = true)` is
+  `null` where `a` is; and without `ignoreCase` it is `==`, which a
+  program writes. Not taken: the default, which adds a second way to
+  write `==`.
+- **`String.ifEmpty` does not get its form with a nullable default
+  yet.** Beside the present one, `s.ifEmpty { "x" }` fits both and is
+  `ambiguous-call`, as spec 5.2 ranks no candidate above another, and
+  the two share a Go name, so each is spelled in full and every call
+  of the present one moves from `String_IfEmpty` to
+  `String_IfEmpty_ToString`. The issue left which to keep to Greg:
+  the handoff's Next step says what holding both takes.

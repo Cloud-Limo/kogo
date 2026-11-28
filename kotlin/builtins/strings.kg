@@ -20,6 +20,8 @@ fun strings(f: String, s: String, t: String, n: Int, m: Int): String? = when (f)
     "containsFold" -> listOf("i", "I", "ı", "İ", "ß", "ẞ", "ss", "σ", "ς", "Σ", "K", "K", "ſ", "s", "ǅ", "ǆ", "𐐀", "𐐨").let { l -> "${l.map { a -> l.filter { "<$a>".contains(it, ignoreCase = true) } }}" }
     "containsChar" -> "${t.map { s.contains(it) }} ${s.map { (t + s).contains(it) }}"
     "lowercase" -> s.lowercase()
+    "equalsIgnoreCase" -> "${s.equals(t, ignoreCase = true)} ${(s + t).equals(t + s, ignoreCase = true)} ${s.equals(s.lowercase(), ignoreCase = true)} ${s.equals(t, ignoreCase = false)} ${s.equals(null, ignoreCase = true)} ${s.isEmpty()}"
+    "caseFold" -> "${cased.map { a -> cased.filter { a.equals(it, ignoreCase = true) } }}"
     "filter" -> "<${s.filter { it.isWhitespace() }}> <${s.filter { "ab c".contains(it) }}> <${s.filter { t.contains(it) }}> <${s.filter { t.map { c -> c }.take(1).contains(it) }}>"
     "filterNot" -> s.filterNot { it.isWhitespace() }
     "filterNotIn" -> s.filterNot { t.map { c -> c }.toSet().contains(it) }
@@ -39,3 +41,7 @@ fun strings(f: String, s: String, t: String, n: Int, m: Int): String? = when (f)
     "toLongOrNull" -> "${s.toLongOrNull()} ${"$n$m".toLongOrNull()} ${"${n}0000000000".toLongOrNull()} ${"-$m$n$m".toLongOrNull()}"
     else -> null
 }
+
+// Letters whose cases Java's equalsIgnoreCase, Go's EqualFold and a
+// lowercase() on each side do not all hold alike.
+val cased: List<String> = listOf("i", "I", "ı", "İ", "ß", "ẞ", "ss", "σ", "ς", "Σ", "k", "K", "K", "µ", "Μ", "θ", "ϑ", "ϴ", "ǅ", "ǆ", "ſ", "s", "𐐀", "𐐨", "😀", "Ω", "ω", "Ω")

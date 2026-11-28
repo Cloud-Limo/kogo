@@ -1174,8 +1174,10 @@ no import;
 `reversed`, `distinct`, `distinctBy`, `take`, `drop`, `zip`, a
 `List`'s `plus` (`+`) of a `List`, giving a new `List` (an element
 after a `List`'s `+` is not taken yet: write `xs + listOf(x)`), a
-`Set`'s `plus` (`+`) and `minus` (`-`) of an element, a `List` or a
-`Set`, `groupBy`, `associateBy`, `associate`, `toSet`, `toList`,
+`List`'s `minus` (`-`) of a `List`, giving in order each element the
+second does not hold, a `Set`'s `plus` (`+`) and `minus` (`-`) of an
+element, a `List` or a `Set`, `groupBy`, `associateBy`, `associate`,
+`toSet`, `toList`,
 `joinToString`, `forEach`, `keys`, `values`, `listOfNotNull`, a
 `Pair`'s `first` and `second`. A `Map` and a `Set` iterate in
 insertion order and compare keys as `==` does, by value, so any type

@@ -5549,7 +5549,10 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   lower-cased, compared by code point as Java 16 and later compare a
   surrogate pair. Not taken: Go's `strings.EqualFold`, which folds by
   Unicode's simple case folding and holds `İ` and `ı` equal to no
-  `i`, where Java holds each equal to `i` and `I`; nor `lowercase()`
+  `i`, where Java holds each equal to `i` and `I`, and the other way
+  holds `ΐ` U+0390 and U+1FD3, `ΰ` U+03B0 and U+1FE3, and `ﬅ` and `ﬆ`
+  equal, where Java holds each pair unequal, so EqualFold plus a case
+  for `İ` and `ı` would not match either; nor `lowercase()`
   on each side, which tells a final `ς` from `σ`. The check against
   Kotlin compares a table of such letters, `caseFold`.
 - **`equals` takes a `String` receiver and no default for

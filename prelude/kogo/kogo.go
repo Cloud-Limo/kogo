@@ -712,7 +712,8 @@ func String_IsNotEmpty(this string) bool { return this != "" }
 // String_Equals with ignoreCase is Java's equalsIgnoreCase, which
 // Kotlin's is: one character at a time, equal as it is, upper-cased,
 // or upper- and then lower-cased. Go's strings.EqualFold differs: it
-// holds İ and ı equal to no i (decisions.md).
+// holds İ and ı equal to no i, and ΐ U+0390 and U+1FD3, ΰ U+03B0 and
+// U+1FE3, ﬅ and ﬆ equal, where Java does not (decisions.md).
 func String_Equals(this string, other *string, ignoreCase bool) bool {
 	if other == nil || !ignoreCase {
 		return other != nil && this == *other

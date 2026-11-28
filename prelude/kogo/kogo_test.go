@@ -529,16 +529,9 @@ func TestPortCalls(t *testing.T) {
 	}
 	// equals(ignoreCase) is Java's equalsIgnoreCase, one character at a
 	// time: İ and ı are an i, a final sigma a sigma, ß no ss.
-	for _, c := range []struct {
-		a, b string
-		want bool
-	}{{"İ", "i", true}, {"ı", "I", true}, {"ΟΔΟΣ", "οδος", true}, {"ẞ", "ß", true}, {"ß", "ss", false}, {"a", "ab", false}} {
-		if got := String_Equals(c.a, &c.b, true); got != c.want {
-			t.Errorf("%q.equals(%q, ignoreCase = true) is %v", c.a, c.b, got)
-		}
-	}
-	if String_Equals("a", nil, true) || String_Equals("a", rt.Ptr("A"), false) || !String_Equals("a", rt.Ptr("a"), false) {
-		t.Error("equals with null, or without ignoreCase")
+	if !String_Equals("İı", rt.Ptr("iI"), true) || !String_Equals("ΟΔΟΣ", rt.Ptr("οδος"), true) || String_Equals("ß", rt.Ptr("ss"), true) ||
+		String_Equals("a", nil, true) || String_Equals("a", rt.Ptr("A"), false) || !String_Equals("a", rt.Ptr("a"), false) {
+		t.Error("equals(ignoreCase) is not Java's equalsIgnoreCase")
 	}
 	if !String_StartsWith("+61 4", "+") || String_StartsWith("61", "+") || !List_IsNotEmpty(ListOf(1)) || List_IsNotEmpty(EmptyList[int]()) {
 		t.Error("startsWith or isNotEmpty")

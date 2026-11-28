@@ -786,6 +786,7 @@ func TestStatements(t *testing.T) {
 		{"fun f(): Int {\n    ‸break\n}", "outside-loop", "break is written in a for or a while"},
 		{"fun f(xs: List<Int>) {\n    for (x in xs) xs.forEach { ‸continue }\n}", "outside-loop", "and not in a lambda there"},
 		{"fun f(n: Int) {\n    for (x in ‸n) {}\n}", "type-mismatch", "for goes over a List, a Set, a Map or a range, and this is a Int"},
+		{"fun f(m: Map<String, Int>) {\n    ‸for (e in m) {}\n}", "destructure", "a for over a Map names the key and the value, as for ((k, v) in map)"},
 		{"fun f(d: Double) {\n    for (x in 0 ‸.. d) {}\n}", "type-mismatch", "a range runs between Ints or Longs, and these are a Int and a Double"},
 		{"fun f(): Int {\n    val r = 1 ‸.. 3\n    return 1\n}", "range-not-value", "a range is not a value: write it after in"},
 		{"fun f(s: String): Boolean = ‸s in 1..3", "type-mismatch", "a range holds Ints or Longs, and this is a String"},

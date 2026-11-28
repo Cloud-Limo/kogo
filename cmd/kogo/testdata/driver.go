@@ -140,7 +140,8 @@ func main() {
 	show("title of a missing item", example.Title(2))
 	show("title with missing items after", example.Title(1))
 
-	// 20: an interface, a generic fun, a loop and time.
+	// 20: an interface, a generic fun, loops, over a Map and a Set too,
+	// and time.
 	var card example.Card = example.FlatCard{Label: "flat", Cents: 500}
 	show("card", card)
 	show("fee", card.Fee(12))
@@ -149,6 +150,9 @@ func main() {
 	show("none free", example.FirstFree([]int32{1, 2}, func(int32) bool { return true }))
 	taken := map[string]bool{"acme": true, "acme-2": true}
 	show("slug", example.FreeSlug("acme", func(s string) bool { return taken[s] }))
+	fees := kogo.List_Associate([]kogo.Pair[string, int64]{{"wait", 900}, {"airport", 700}, {"tolls", 450}},
+		func(p kogo.Pair[string, int64]) kogo.Pair[string, int64] { return p })
+	show("fees", example.FeeSummary(fees, kogo.SetOf("tolls", "airport")))
 	clock := ktime.FixedClock(ktime.Instant{Seconds: 1794753000}) // 2026-11-15T14:30:00Z
 	show("today in Sydney", example.TodayIn(clock, "Australia/Sydney"))
 	show("today in New York", example.TodayIn(clock, "America/New_York"))

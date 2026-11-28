@@ -377,6 +377,22 @@ fun units(): String {
 `)
 }
 
+// A for walks a Map's entries and a Set's keys in insertion order
+// (spec.md sections 6 and 12).
+func TestForMapSet(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{{`t.Walk([]string{"pear", "fig", "apple", "fig"})`, "pear4 fig3 apple5 3 1 2 0"}}, `package t
+
+fun walk(words: List<String>): String {
+    val m = words.associate { it to it.length }
+    var out = ""
+    for ((w, n) in m) out += "$w$n "
+    for (x in setOf(3, 1, 2) + 1 + 0) out += "$x "
+    return out.trim()
+}
+`)
+}
+
 // x !in c is !(x in c), on a Set, a List, a range and a when's branch.
 func TestNotIn(t *testing.T) {
 	t.Parallel()

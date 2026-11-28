@@ -292,6 +292,8 @@ fun forLoops(xs: List<Long>, ys: List<Long>, n: Int, m: Int): String {
     for (i in 0L until xs.size.toLong()) out += " l$i"
     for ((a, b) in xs.zip(ys)) out += " ${a - b}"
     for ((k, v) in listOf(n to "n", m to "m")) out += " $k=$v"
+    for ((k, v) in (xs + ys).associate { it % 4 to it }) out += " m$k=$v"
+    for (k in (ys + xs).toSet()) out += " s$k"
     return out
 }
 

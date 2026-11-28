@@ -585,6 +585,12 @@ func (m Map[K, V]) entries() List[Pair[K, V]] {
 
 func (m Map[K, V]) Keys() reflect.Value { return reflect.ValueOf(m.entries()) }
 
+// Set_Elements and Map_Entries are what a for walks, in insertion
+// order (spec.md sections 6 and 12); the emitter calls them, and no
+// binding names them.
+func Set_Elements[T any](this Set[T]) List[T]               { return this.keys }
+func Map_Entries[K, V any](this Map[K, V]) List[Pair[K, V]] { return this.entries() }
+
 // String is Kotlin's text of a map: {a=1, b=2}.
 func (m Map[K, V]) String() string {
 	return "{" + ListT_JoinToString_String_TToString(m.entries(), nil, func(p Pair[K, V]) string {

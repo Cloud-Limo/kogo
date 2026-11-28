@@ -5569,3 +5569,22 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   of the present one moves from `String_IfEmpty` to
   `String_IfEmpty_ToString`. The issue left which to keep to Greg:
   the handoff's Next step says what holding both takes.
+
+## A `for` over a `Map` and a `Set` (DEV-1338), 29 Nov 2026
+
+- **It walks in the order spec 12 already states, insertion order**,
+  so the spec needs no sentence for it: a `for` ranges over the keys
+  of a `Set`, or the entries of a `Map` as `Pair`s, through
+  `Set_Elements` and `Map_Entries`, Go names the emitter calls and no
+  binding names. The check against Kotlin walks maps built by
+  `associate` and sets built by `toSet` on its random lists. Not
+  taken: a range over a Go map, whose order Go makes random.
+- **`for (e in map)` is refused (`destructure`); `for ((k, v) in
+  map)` is the form.** The checker typed `e` as a `Pair`, where
+  Kotlin's is a `Map.Entry`: `"$e"` reads `(k, v)` in one and `k=v`
+  in the other, and `e.first` is `e.key`. The check against Kotlin
+  found it. Spec 6 names only the destructured form, and now says so.
+  Not taken: a `Map.Entry` type with `key`, `value` and Kotlin's
+  text, which nothing has asked for.
+- **Example 20, the loops' example, gains `feeSummary`** rather than a
+  new example: it holds both forms, and the driver checks their order.

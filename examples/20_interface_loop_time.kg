@@ -1,4 +1,5 @@
-// An interface, a generic function, a loop with a local var, and time with a named zone.
+// An interface, a generic function, loops with a local var, over a Map
+// and a Set too, and time with a named zone.
 package example
 
 import kogo.time.Clock
@@ -30,6 +31,19 @@ fun freeSlug(base: String, taken: (String) -> Boolean): String {
         slug = "$base-$n"
     }
     return slug
+}
+
+// A for walks a Map's entries and a Set's keys in insertion order.
+fun feeSummary(fees: Map<String, Long>, waived: Set<String>): String {
+    var out = ""
+    var total = 0L
+    for ((label, cents) in fees) {
+        if (label in waived) continue
+        out += "$label $cents, "
+        total += cents
+    }
+    for (label in waived) out += "$label waived, "
+    return "${out}total $total"
 }
 
 fun todayIn(clock: Clock, zoneName: String): LocalDate =

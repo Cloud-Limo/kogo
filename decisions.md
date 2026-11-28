@@ -5550,9 +5550,11 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   the receiver as Kotlin's `regionMatches` is. So `İ` and `ı` hold a
   place of `i`, a final `ς` one of `σ`, and `ß` none of `ss`. Like
   `equals`, it has no default for `ignoreCase`: without it, it is the
-  `contains(other)` there is. Not taken: `lowercase()` on each side,
-  the port's stand-in, nor `strings.EqualFold` over each window, for
-  the reasons DEV-1332's entry gives.
+  `contains(other)` there is. Both call one Go function,
+  `sameLetter`, so the two cannot fold apart. Not taken:
+  `lowercase()` on each side, the port's stand-in, nor
+  `strings.EqualFold` over each window, for the reasons DEV-1332's
+  entry gives.
 - **`minBy` on an empty list panics with `List is empty.`**, the
   message of `first`, where Kotlin's `NoSuchElementException` has
   none; the check against Kotlin gives it no empty list. It keeps the

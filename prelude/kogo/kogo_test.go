@@ -668,6 +668,7 @@ func TestListEnds(t *testing.T) {
 		want string
 	}{
 		{func() { List_First(none) }, empty},
+		{func() { List_MinBy(none, func(x int32) int32 { return x }) }, empty},
 		{func() { List_Last(none) }, empty},
 		{func() { List_Single(none) }, empty},
 		{func() { List_Single(xs) }, more},

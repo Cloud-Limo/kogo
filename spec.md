@@ -1242,8 +1242,9 @@ and not a promise that it is all:
   `Double`, a `String`, a `Char` or a `Boolean`, or one of these that
   may be null, as Kotlin does. A key of any other type, an enum or a
   time among them, is refused at `kogo check` with `sort-key`, and so
-  are `maxOrNull` and `minOrNull` of a list of any other type (and of
-  one that may be null, which kotlinc refuses too). The list each sort
+  are `minBy` by a key, and `maxOrNull` and `minOrNull` of a list, of
+  any other type (and of one that may be null, which kotlinc refuses
+  too). The list each sort
   gives is Kotlin's, equal keys in the order they came; how often and
   in what order it calls the selector is not, and Kotlin promises
   neither.
@@ -1254,11 +1255,13 @@ and not a promise that it is all:
 - `trim(char)` takes one `Char`, where Kotlin's takes any number.
 - `split(delimiter)` takes one `String`, where Kotlin's also takes
   several, a `Char`, `ignoreCase` and `limit`.
-- A bug's message is Kotlin's but for these two. Kotlin words an index
+- A bug's message is Kotlin's but for these three. Kotlin words an index
   outside a list by the list's class, so `emptyList<Int>()[0]` is
   `Empty list doesn't contain element at index 0.` there and `Index 0
-  out of bounds for length 0` here, as for every list; and a `replace`
-  whose text names no group says so in Kogo's words.
+  out of bounds for length 0` here, as for every list; a `replace`
+  whose text names no group says so in Kogo's words; and `minBy` of an
+  empty list says `List is empty.`, where Kotlin's exception has no
+  message.
 - `sin`, `cos` and `asin` (`kogo.math`, below) are Go's.
 - A `Decimal` writes the digits Postgres sent, where Java's `BigDecimal`
   writes an exponent for a small number: `0.0000001` is `1E-7` in

@@ -1,0 +1,5 @@
+// kotlinc refuses line 5
+// minBy by a key that may be null.
+package refused
+
+fun f(xs: List<Int?>): Int? = xs.minBy { it }

@@ -507,6 +507,8 @@ func TestPortCalls(t *testing.T) {
 		{String_Trim_Char("--a-b--", '-'), "a-b"},
 		{String_Trim_Char("😀", 0xD83D) + String_Trim_Char("😀", 0xDE00), "\uFFFD\uFFFD"},
 		{String_IfEmpty("", func() string { return "e" }) + String_IfEmpty("x", func() string { return "e" }), "ex"},
+		{rt.ToString([]bool{String_IsEmpty(""), String_IsEmpty(" ")}), "[true, false]"},
+		{rt.ToString(List_Minus(ListOf[int32](3, 1, 3, 2, 1), ListOf[int32](1, 4))) + rt.ToString(List_Minus(ListOf[int32](1), nil)), "[3, 3, 2][1]"},
 		{String_FilterNot("1 2\t3", ws) + String_FilterNot("a😀b", func(c rt.Char) bool { return c == 'b' }), "123a😀"},
 		{rt.ToString(List_SingleOrNull(EmptyList[int32]())) + rt.ToString(List_SingleOrNull(ListOf[int32](1, 2))), "nullnull"},
 		{rt.ToString(List_SingleOrNull(ListOf[int32](3))) + rt.ToString(ListT_FirstOrNull_fun(ListOf[int32](4, 5))), "34"},
@@ -524,6 +526,12 @@ func TestPortCalls(t *testing.T) {
 	}
 	if !String_IsBlank("  \t") || !String_IsBlank("") || String_IsBlank("\u0085") || !String_IsNotBlank("a ") {
 		t.Error("isBlank is not Kotlin's: whitespace is Unicode's separators and Java's controls")
+	}
+	// equals(ignoreCase) is Java's equalsIgnoreCase, one character at a
+	// time: İ and ı are an i, a final sigma a sigma, ß no ss.
+	if !String_Equals("İı", rt.Ptr("iI"), true) || !String_Equals("ΟΔΟΣ", rt.Ptr("οδος"), true) || String_Equals("ß", rt.Ptr("ss"), true) ||
+		String_Equals("a", nil, true) || String_Equals("a", rt.Ptr("A"), false) || !String_Equals("a", rt.Ptr("a"), false) {
+		t.Error("equals(ignoreCase) is not Java's equalsIgnoreCase")
 	}
 	if !String_StartsWith("+61 4", "+") || String_StartsWith("61", "+") || !List_IsNotEmpty(ListOf(1)) || List_IsNotEmpty(EmptyList[int]()) {
 		t.Error("startsWith or isNotEmpty")

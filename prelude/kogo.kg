@@ -49,6 +49,7 @@ external fun List<Long>.sum(): Long
 external fun <T> List<T>.sumOf(selector: (T) -> Int): Int
 external fun <T> List<T>.sumOf(selector: (T) -> Long): Long
 external fun <T> List<T>.plus(elements: List<T>): List<T>
+external fun <T> List<T>.minus(elements: List<T>): List<T>
 external fun <T, R> List<T>.mapNotNull(transform: (T) -> R?): List<R>
 external fun <T, R> List<T>.flatMap(transform: (T) -> List<R>): List<R>
 external fun <T> List<T>.maxOrNull(): T?
@@ -103,7 +104,9 @@ external fun String.filterNot(predicate: (Char) -> Boolean): String
 external fun String.lowercase(): String
 external fun String.contains(other: String): Boolean
 external fun String.contains(char: Char): Boolean
+external fun String.isEmpty(): Boolean
 external fun String.isNotEmpty(): Boolean
+external fun String.equals(other: String?, ignoreCase: Boolean): Boolean
 external fun String.substring(startIndex: Int): String
 external fun String.substring(startIndex: Int, endIndex: Int): String
 external fun String.substringAfter(delimiter: String): String

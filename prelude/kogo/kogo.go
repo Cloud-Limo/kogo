@@ -265,6 +265,13 @@ func List_Plus[T any](this, elements List[T]) List[T] {
 	return append(append(make(List[T], 0, len(this)+len(elements)), this...), elements...)
 }
 
+// List_Minus keeps, in order, each element that elements does not
+// hold, as == has it, as Kotlin's does.
+func List_Minus[T any](this, elements List[T]) List[T] {
+	drop := SetOf(elements...)
+	return List_Filter(this, func(x T) bool { return drop.index(x) < 0 })
+}
+
 // EnumValueOf is an enum's valueOf: its constant of that name, or a
 // panic with Kotlin's message. enum is the enum's name with its
 // package's.
@@ -699,7 +706,30 @@ func String_Contains_Char(this string, char rt.Char) bool {
 	return slices.Contains(units(this), uint16(char))
 }
 
+func String_IsEmpty(this string) bool    { return this == "" }
 func String_IsNotEmpty(this string) bool { return this != "" }
+
+// String_Equals with ignoreCase is Java's equalsIgnoreCase, which
+// Kotlin's is: one character at a time, equal as it is, upper-cased,
+// or upper- and then lower-cased. Go's strings.EqualFold differs: it
+// holds İ and ı equal to no i, and ΐ U+0390 and U+1FD3, ΰ U+03B0 and
+// U+1FE3, ﬅ and ﬆ equal, where Java does not (decisions.md).
+func String_Equals(this string, other *string, ignoreCase bool) bool {
+	if other == nil || !ignoreCase {
+		return other != nil && this == *other
+	}
+	a, b := []rune(this), []rune(*other)
+	if len(a) != len(b) {
+		return false
+	}
+	for i, c := range a {
+		u, v := unicode.ToUpper(c), unicode.ToUpper(b[i])
+		if c != b[i] && u != v && unicode.ToLower(u) != unicode.ToLower(v) {
+			return false
+		}
+	}
+	return true
+}
 func String_Substring_Int(this string, startIndex int32) string {
 	return String_Substring_Int_Int(this, startIndex, String_Length(this))
 }

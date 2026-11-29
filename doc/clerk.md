@@ -130,8 +130,9 @@ queues the rest. Then exit: the run's comment starts the next clerk.
   branch; for a port's PR, re-emit `kogo/go/out` with `mise run
   kogo-emit`, run `kogo/run.sh` at the merged head, with `KOGO_OPS`
   for the PR's operations (the merge check's whole run stands behind
-  the merge) or whole when it ports none (a migration, a pin), and
-  leave `kogo/go/go.mod` alone unless this brief says otherwise; on a
+  the merge) or whole when it ports none (a migration, a Kogo pin),
+  but none for a `fix: kogo/pins` that merged nothing, and leave
+  `kogo/go/go.mod` alone unless this brief says otherwise; on a
   conflict there or in `kogo/pins`, keep the newer Kogo pin of the
   two, and set a line in `kogo/pins` only for a pinned file whose
   content changed; say in the `Fixed:` which `renew` you merged. A

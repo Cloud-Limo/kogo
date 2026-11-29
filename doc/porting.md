@@ -99,6 +99,14 @@ writes it in a form Go reads as the Kotlin meant: where a vertical tab
 can come, Kotlin's `\s` is `[\s\v]`. The Code review reads each pattern
 so.
 
+**Leave Java's data and engines to the lead.** Where the Kotlin leans
+on Java's data or an engine (a `DateTimeFormatter` with a `Locale`, a
+float's last digits, randomness; `doc/design.md`, principle 3, point
+5), the port neither copies the Java function by hand nor asks for
+Java's name: it says so in the handoff, for the lead, who takes it to
+Greg. Kogo's own name over Go or Postgres, as `layout` for a date's
+words, is his to give.
+
 **Mark each departure outside SQL.** Where Kogo lacks the construct
 (`spec.md` section 14, or a name section 12 does not list), the port
 says why in a one-line comment, as `// generateSequence becomes a while:

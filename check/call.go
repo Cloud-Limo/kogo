@@ -1,11 +1,14 @@
 package check
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Cloud-Limo/kogo/syntax"
 )
@@ -129,6 +132,7 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		c.fails(e, call)
 		c.zoneOffset(e, call.Func)
 		c.regexPattern(e, call.Func)
+		c.layoutExample(e, call.Func)
 		c.sortKey(e, call)
 		if len(e.Args) == 1 {
 			c.setOperand(e.Fun, call, e.Args[0].Value)
@@ -181,6 +185,92 @@ func (c *checker) regexPattern(e *syntax.Call, f *Func) {
 			}
 		}
 	}
+}
+
+// layoutExample holds kogo.time's layout to its limits (spec.md 12):
+// its example is a literal, read here as Go's Format reads it, a piece
+// at a time and the longest first, and holds only the pieces Kogo
+// lists, at least one, and none its receiver lacks.
+func (c *checker) layoutExample(e *syntax.Call, f *Func) {
+	recv, _ := f.Receiver.(*Named)
+	if f.Pkg != "kogo.time" || f.Name != "layout" || recv == nil || len(e.Args) != 1 {
+		return
+	}
+	s, ok := e.Args[0].Value.(*syntax.StringLit)
+	text := ""
+	for i := 0; ok && i < len(s.Parts); i++ {
+		var l *syntax.Literal
+		if l, ok = s.Parts[i].(*syntax.Literal); ok {
+			text += l.Value
+		}
+	}
+	if !ok {
+		c.errorf(e.Args[0].Value, "layout-literal", "layout takes its example as a string literal with no template in it, as layout(\"02 Jan 2006\"): put any words in a template around the call (spec 12)")
+		return
+	}
+	var pieces []string
+	stray := ""
+	for i := 0; i < len(text); {
+		p := layoutPiece(text[i:])
+		r, n := utf8.DecodeRuneInString(text[i:])
+		switch {
+		case p != "":
+			pieces, n = append(pieces, p), len(p)
+		case r == '_' && strings.HasPrefix(text[i+1:], "2") && !strings.HasPrefix(text[i+1:], "2006"):
+			stray = cmp.Or(stray, "_2")
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			stray = cmp.Or(stray, string(r))
+		}
+		i += n
+	}
+	switch {
+	case pieces == nil:
+		c.errorf(s, "layout-empty", "layout's example holds no piece of Go's reference layout, the moment Monday 2 January 2006, 3:04:05 pm, MST, -0700 written the way the answer should look, as \"02 Jan 2006\" (spec 12)")
+		return
+	case stray != "":
+		c.errorf(s, "layout-word", "%q is no piece of layout's example, which holds only the pieces spec 12 lists, spaces and punctuation (Go would read the 5 of \"Top 5\" as the second): put the words in a template around the call, as \"Top 5 for ${day.layout(\"2 Jan\")}\"", stray)
+		return
+	}
+	for _, p := range pieces {
+		kind := layoutKinds[p]
+		if (recv.Decl.Name == "LocalDate" && kind != "date") || (recv.Decl.Name == "LocalTime" && kind != "time") {
+			c.errorf(s, "layout-kind", "a %s has no %s, and %s in layout's example writes one: take it out, or write a ZonedDateTime (spec 12)", recv.Decl.Name, kind, p)
+			return
+		}
+	}
+}
+
+// layoutKinds are the pieces of Go's reference layout that Kogo takes,
+// each with what it writes.
+var layoutKinds = map[string]string{
+	"2006": "date", "06": "date", "January": "date", "Jan": "date", "01": "date", "1": "date",
+	"02": "date", "2": "date", "Monday": "date", "Mon": "date",
+	"15": "time", "03": "time", "3": "time", "04": "time", "05": "time", "PM": "time", "pm": "time",
+	"MST": "zone", "-07:00": "zone", "-0700": "zone", "-07": "zone",
+}
+
+// layoutPiece gives the piece of Kogo's list that text begins with, by
+// Go's rules (time.nextStdChunk): the longest first, and Jan or Mon only
+// when no lower-case letter follows. Any other of Go's pieces begins
+// with a letter or digit that is none of Kogo's, but _2.
+func layoutPiece(text string) string {
+	for _, p := range []string{"January", "Monday", "MST", "2006", "-07:00", "-0700", "-07", "15", "PM", "pm"} {
+		if strings.HasPrefix(text, p) {
+			return p
+		}
+	}
+	for _, p := range []string{"Jan", "Mon"} {
+		if rest, ok := strings.CutPrefix(text, p); ok && (rest == "" || rest[0] < 'a' || rest[0] > 'z') {
+			return p
+		}
+	}
+	switch {
+	case len(text) >= 2 && text[0] == '0' && text[1] >= '1' && text[1] <= '6':
+		return text[:2]
+	case text[0] == '1' || text[0] == '2' || text[0] == '3':
+		return text[:1]
+	}
+	return ""
 }
 
 // sortKey refuses the prelude's sortedBy, sortedByDescending and

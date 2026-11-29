@@ -476,6 +476,9 @@ func TestTypes(t *testing.T) {
 		"fun f(c: Char, s: String, b: Boolean, u: Unit): String = \"$c $s $b ${f(c, s, !b, Unit)}\" + \"\"\"raw\"\"\"",
 		"typealias Pairs<T> = List<Pair<T, T>>\nfun f(ps: Pairs<Int>): Pair<Int, Int> = ps.first()",
 		"fun f(t: Triple<Int, String, Long>): Long {\n    val (a, b, c) = t\n    return a + b.length + c\n}\nfun g(): List<Long> = listOf(Triple(1, \"x\", 2L)).map { (_, b, c) -> c + b.length }",
+		// Any number of _ stand in one block, as in Kotlin.
+		"fun f(t: Triple<Int, String, Long>): Long {\n    val (_, _, c) = t\n    return c\n}\nfun g(): List<Long> = listOf(Triple(1, \"x\", 2L)).map { (_, _, c) -> c }",
+		"data class P(val a: Int, val b: String)\nfun f(p: P, q: Pair<Int, String>): Int {\n    val (_, x) = p\n    val (_, y) = q\n    return x.length + y.length\n}",
 		"data class P(val a: Int, val b: String = \"\")\nfun f(p: P): P = p.copy(b = p.toString())\nfun g(p: P): Int {\n    val (a, b) = p\n    return a + b.length\n}\nfun h(): Boolean = P(1) == P(b = \"x\", a = 2)",
 		"enum class E { a, b }\nfun f(e: E): String = e.name + E.a.name\nfun g(): List<E> = E.entries\nfun h(s: String): E = E.valueOf(value = s)",
 		"interface I<K> {\n    val label: String\n    fun card(key: K): Int\n}\ndata class D(override val label: String, val n: Int) : I<Int> {\n    override fun card(key: Int): Int = key + n + label.length\n}\ninterface J {\n    fun size(): Int\n}\ndata object O : J {\n    override fun size(): Int = 0\n}\nfun f(i: I<Int>, d: D, j: J): Int = i.card(1) + d.card(2) + i.label.length + j.size() + O.size()",
@@ -514,6 +517,8 @@ func TestTypes(t *testing.T) {
 		{"data class P(val a: Int)\nfun f(p: P): P = p.‸copy(c = 1)", "arguments", "copy has no parameter named c"},
 		{"data class P(val a: Int)\nfun f(p: P): Int {\n    ‸val (a, b) = p\n    return a\n}", "destructure", "2 names are written for a P, which has 1 parts"},
 		{"fun f(): Int {\n    ‸val (a, b, c, d) = Triple(1, \"x\", 2L)\n    return a\n}", "destructure", "4 names are written for a Triple<Int, String, Long>, which has 3 parts: only a data class, a Pair and a Triple come apart"},
+		{"fun f(t: Pair<Int, Long>): Long {\n    val (_, c) = t\n    return ‸_ + c\n}", "underscore", "_ stands for a value that is not read: give it a name to read it"},
+		{"fun f(): List<Int> = listOf(1 to 2).map { (_, b) -> ‸_ + b }", "underscore", "_ stands for a value that is not read"},
 		{"data class P(val a: Int = ‸\"x\")", "type-mismatch", "this is a String where a Int is wanted"},
 		{"data class P(val a: Int)\nfun f(p: P): Int = p.‸b", "unknown-name", "a P has no property b"},
 		{"enum class E { a, b }\nfun f(): E = E.‸c", "unknown-name", "E has no constant c: its constants are a, b"},

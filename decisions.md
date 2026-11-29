@@ -5691,7 +5691,8 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   lower-case letter is no piece, so `"Janpm"` is refused where a
   reading of Kogo's own would take `Jan` and `pm`. Go's pieces the spec
   leaves out are refused as stray letters or digits (`"002"`, `".000"`,
-  a lone `4`), but `_2`, which is punctuation and a piece, is named.
+  a lone `4`), but `_2` and `__2`, which are punctuation and a piece,
+  are named.
   Four codes, `layout-literal`, `layout-word`, `layout-empty` and
   `layout-kind`, one per limit. Not taken: one code for all four,
   which a test or a tool could not tell apart.

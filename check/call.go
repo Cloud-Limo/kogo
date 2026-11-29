@@ -216,6 +216,8 @@ func (c *checker) layoutExample(e *syntax.Call, f *Func) {
 		switch {
 		case p != "":
 			pieces, n = append(pieces, p), len(p)
+		case r == '_' && strings.HasPrefix(text[i+1:], "_2"):
+			stray = cmp.Or(stray, "__2")
 		case r == '_' && strings.HasPrefix(text[i+1:], "2") && !strings.HasPrefix(text[i+1:], "2006"):
 			stray = cmp.Or(stray, "_2")
 		case unicode.IsLetter(r) || unicode.IsDigit(r):
@@ -252,7 +254,7 @@ var layoutKinds = map[string]string{
 // layoutPiece gives the piece of Kogo's list that text begins with, by
 // Go's rules (time.nextStdChunk): the longest first, and Jan or Mon only
 // when no lower-case letter follows. Any other of Go's pieces begins
-// with a letter or digit that is none of Kogo's, but _2.
+// with a letter or digit that is none of Kogo's, but _2 and __2.
 func layoutPiece(text string) string {
 	for _, p := range []string{"January", "Monday", "MST", "2006", "-07:00", "-0700", "-07", "15", "PM", "pm"} {
 		if strings.HasPrefix(text, p) {

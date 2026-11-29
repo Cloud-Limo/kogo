@@ -1367,8 +1367,8 @@ check` refuses, each with a message that says what to write:
   only other characters are spaces and punctuation, and prose goes in a
   template around the call, `"Top 5 for ${day.layout("2 Jan")}"`,
   since Go would read the `5` of `"Top 5"` as the second. Go's pieces
-  that the table leaves out (`_2`, `002`, `.000`, a lone `4` or `5`)
-  are refused so;
+  that the table leaves out (`_2`, `__2`, `002`, `.000`, a lone `4` or
+  `5`) are refused so;
 - an `example` that holds no piece (`layout-empty`), such as Java's
   `"dd MMM yyyy"`: the message names Go's layout and shows `"02 Jan
   2006"`;

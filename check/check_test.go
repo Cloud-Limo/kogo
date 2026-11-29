@@ -450,6 +450,7 @@ func TestLayout(t *testing.T) {
 		{`d.layout(‸"Janet 2")`, "layout-word", `"J" is no piece`},
 		{`d.layout(‸"Janpm 2")`, "layout-word", `"J" is no piece`},
 		{`d.layout(‸"_2 Jan")`, "layout-word", `"_2" is no piece`},
+		{`d.layout(‸"__2006")`, "layout-word", `"__2" is no piece`},
 		{`d.layout(‸"002 2006")`, "layout-word", `"0" is no piece`},
 		{`z.layout(‸"15:04:05.000")`, "layout-word", `"0" is no piece`},
 		{`z.layout(‸"02 Jan -07:00:00")`, "layout-word", `put the words in a template around the call`},

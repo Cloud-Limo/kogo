@@ -67,8 +67,6 @@ func TestTime(t *testing.T) {
 	}
 }
 
-// plusDays reaches java.time's last and first dates and panics past
-// them, never wrapping round to a wrong date.
 // Each type writes itself by Go's layout, in the zone for a
 // ZonedDateTime, where a date and a time fill only their own pieces.
 func TestLayout(t *testing.T) {
@@ -86,6 +84,8 @@ func TestLayout(t *testing.T) {
 	}
 }
 
+// plusDays reaches java.time's last and first dates and panics past
+// them, never wrapping round to a wrong date.
 func TestPlusDaysRange(t *testing.T) {
 	last, first := LocalDate{999999999, 12, 31}, LocalDate{-999999999, 1, 1}
 	if got := LocalDate_PlusDays(LocalDate{999999999, 12, 30}, 1); got != last {

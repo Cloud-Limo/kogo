@@ -89,6 +89,9 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 				elem = n.Args[0]
 			case n != nil && n.Decl == c.prelude("Map") && c.prelude("Pair") != nil:
 				elem = &Named{c.prelude("Pair"), n.Args}
+				if s.Destructure == nil { // Kotlin's would be a Map.Entry
+					c.errorf(s, "destructure", "a for over a Map takes each entry apart, as for ((k, v) in map): Kotlin gives a Map.Entry, which Kogo has not")
+				}
 			default:
 				c.errorf(s.Iter, "type-mismatch", "for goes over a List, a Set, a Map or a range, and this is a %s", t)
 			}

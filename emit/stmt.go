@@ -67,7 +67,8 @@ func (e *emitter) declare(v *check.Var) string {
 }
 
 // parts declares the names of a destructuring, from the Go value
-// code of type t: a data class's properties in order, or a Pair's two.
+// code of type t: a data class's properties in order, or else First
+// and Second, a Pair's two or, where t is a Map, its entry's.
 func (e *emitter) parts(vars []*check.Var, code string, t check.Type) {
 	n := t.(*check.Named)
 	for i, v := range vars {
@@ -123,8 +124,10 @@ func (e *emitter) stmt(s syntax.Stmt) {
 		} else if t := e.info.Types[s.Iter].(*check.Named); t.Decl.Name == "List" {
 			iter = fmt.Sprintf("_, %s := range %s", item, e.expr(s.Iter))
 			elem = t.Args[0]
-		} else {
-			e.notYet(s.Iter, "a for over a "+t.Decl.Name, "Map and Set come with a later slice")
+		} else { // a Set's keys, or a Map's entries as Pairs, in insertion order (spec 12)
+			walk := map[string]string{"Set": "Set_Elements", "Map": "Map_Entries"}[t.Decl.Name]
+			iter = fmt.Sprintf("_, %s := range %s(%s)", item, e.qualify("kogo", walk), e.expr(s.Iter))
+			elem = map[string]check.Type{"Set": t.Args[0], "Map": t}[t.Decl.Name] // parts reads an entry as a Pair
 		}
 		e.loop("for "+iter+" {", func() {
 			if s.Destructure != nil {

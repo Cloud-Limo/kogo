@@ -128,7 +128,10 @@ queues the rest. Then exit: the run's comment starts the next clerk.
 - A Fix brief for a cusoon2 PR ends: before you push, `git fetch`
   and, if the branch does not hold `origin/renew`, merge it into the
   branch; for a port's PR, re-emit `kogo/go/out` with `mise run
-  kogo-emit`, run `kogo/run.sh` at the merged head and leave
+  kogo-emit`, run `kogo/run.sh` at the merged head, with `KOGO_OPS`
+  for the PR's operations (the merge check's whole run stands behind
+  the merge) or whole when it ports none (a migration, a Kogo pin),
+  but none for a `fix: kogo/pins` that merged nothing, and leave
   `kogo/go/go.mod` alone unless this brief says otherwise; on a
   conflict there or in `kogo/pins`, keep the newer Kogo pin of the
   two, and set a line in `kogo/pins` only for a pinned file whose
@@ -278,8 +281,9 @@ three:
   line of `kogo/pins` behind (`fix: kogo/pins`). Merge nothing and post
   no `Checked:`. Start the Fix it names the way How the next step
   starts says; its brief merges the base, tests and pushes, or for `fix:
-  kogo/pins` sets the changed lines and runs `kogo/run.sh`. For a
-  port's PR, the line under it holds the brief's phrase.
+  kogo/pins` sets the changed lines and runs no comparison, since
+  `kogo/run.sh` does not read `kogo/pins` and the merge check runs it
+  whole. For a port's PR, the line under it holds the brief's phrase.
 - `fail: <what>`. Hand on with that line and the lines under it: a
   check's last lines, and for a comparison what `main` says of the
   same check. When `main` fails the same way, the PR is not the cause.

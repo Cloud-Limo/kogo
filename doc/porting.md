@@ -148,9 +148,11 @@ state that reaches it. `0 differ` does not say the cases reached
 anything, so the handoff gives the reach `go/compare` prints under its
 count: of each operation's generated calls, how many got past its
 door, and of those drawn for a state, how many reached it. Then plant
-one bug in the port (a cent off, a dropped `where`, a swapped share),
-see the comparison exit 1 and name the right case, and say so in the
-handoff: rule 6 applied to the comparison itself.
+one bug or more in the port (a cent off, a dropped `where`, a swapped
+share), all in one run, which may take `KOGO_OPS` for the operations
+planted in, see the comparison exit 1 and name the right case for each,
+and say so in the handoff: rule 6 applied to the comparison itself. The
+handoff's `0 differ` is a whole run's.
 An area with no booking under it, as cusoon2's places, logins,
 suppliers and invites, and email, has nothing for a generated world to
 draw, so its cases are written by hand, each planted bug with a case

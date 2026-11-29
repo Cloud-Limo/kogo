@@ -87,6 +87,10 @@ func List_Filter[T any](this List[T], predicate func(T) bool) List[T] {
 	return out
 }
 
+func List_FilterNot[T any](this List[T], predicate func(T) bool) List[T] {
+	return List_Filter(this, func(x T) bool { return !predicate(x) })
+}
+
 // List_Get is list[i]; an index outside the list is a bug, and panics
 // with Kotlin's message, but for a list Kotlin built as its empty list,
 // which Kotlin words by the list's class (spec.md section 12).
@@ -332,6 +336,23 @@ func List_MinOrNull[T any](this List[T]) *T {
 	return rt.Ptr(m)
 }
 
+// List_MinBy is the first element of the least key, ordered as
+// sortedBy orders them, and panics on an empty list, as Kotlin's
+// throws. As Kotlin's, it calls selector on no lone element.
+func List_MinBy[T, R any](this List[T], selector func(T) R) T {
+	m := orPanic(ListT_FirstOrNull_fun(this), "List is empty.")
+	if len(this) == 1 {
+		return m
+	}
+	k := reflect.ValueOf(selector(m))
+	for _, x := range this[1:] {
+		if y := reflect.ValueOf(selector(x)); compare(k, y) > 0 {
+			m, k = x, y
+		}
+	}
+	return m
+}
+
 // List_SortedBy is stable, and orders keys as Kotlin's compareValues
 // does (compare).
 func List_SortedBy[T, R any](this List[T], selector func(T) R) List[T] {
@@ -545,6 +566,12 @@ func Set_MapNotNull[T, R any](this Set[T], transform func(T) *R) List[R] {
 	return List_MapNotNull(this.keys, transform)
 }
 
+func Set_Filter[T any](this Set[T], predicate func(T) bool) List[T] {
+	return List_Filter(this.keys, predicate)
+}
+
+func Set_ToList[T any](this Set[T]) List[T] { return List_Plus(this.keys, nil) }
+
 // A Set's plus keeps its keys' order and adds each new one after them;
 // its minus keeps the order of those left, as Kotlin's LinkedHashSet.
 // Each builds a new Set: this one's keys may be shared (ordered).
@@ -594,6 +621,12 @@ func (m Map[K, V]) String() string {
 
 func Map_widen[K, A, B any](m Map[K, A], f func(A) B) Map[K, B] {
 	return Map[K, B]{ordered: m.ordered, values: List_widen(m.values, f)}
+}
+
+// MapOf keeps each key where it was first given and the last value
+// given for it, as Kotlin's.
+func MapOf[K, V any](pairs ...Pair[K, V]) Map[K, V] {
+	return List_Associate(pairs, func(p Pair[K, V]) Pair[K, V] { return p })
 }
 
 // Map_Keys shares the map's keys, which nothing adds to (ordered).
@@ -700,6 +733,29 @@ func String_Lowercase(this string) string {
 
 func String_Contains_String(this, other string) bool { return strings.Contains(this, other) }
 
+// String_Contains_String_Boolean with ignoreCase looks for other at
+// each character of this, as Kotlin's regionMatches, holding two
+// characters equal as equals with ignoreCase does (sameLetter).
+func String_Contains_String_Boolean(this, other string, ignoreCase bool) bool {
+	if !ignoreCase {
+		return strings.Contains(this, other)
+	}
+	a, b := []rune(this), []rune(other)
+	for i := 0; i+len(b) <= len(a); i++ {
+		if slices.EqualFunc(a[i:i+len(b)], b, sameLetter) {
+			return true
+		}
+	}
+	return false
+}
+
+// sameLetter is Java's equalsIgnoreCase on one character, by code
+// point: equal as it is, upper-cased, or upper- and then lower-cased.
+func sameLetter(c, d rune) bool {
+	u, v := unicode.ToUpper(c), unicode.ToUpper(d)
+	return c == d || u == v || unicode.ToLower(u) == unicode.ToLower(v)
+}
+
 // String_Contains_Char looks by UTF-16 units: a half of a pair is
 // found in a text holding the pair, as in Kotlin.
 func String_Contains_Char(this string, char rt.Char) bool {
@@ -710,25 +766,15 @@ func String_IsEmpty(this string) bool    { return this == "" }
 func String_IsNotEmpty(this string) bool { return this != "" }
 
 // String_Equals with ignoreCase is Java's equalsIgnoreCase, which
-// Kotlin's is: one character at a time, equal as it is, upper-cased,
-// or upper- and then lower-cased. Go's strings.EqualFold differs: it
-// holds İ and ı equal to no i, and ΐ U+0390 and U+1FD3, ΰ U+03B0 and
-// U+1FE3, ﬅ and ﬆ equal, where Java does not (decisions.md).
+// Kotlin's is: the same length, and each character sameLetter. Go's
+// strings.EqualFold differs: it holds İ and ı equal to no i, and ΐ
+// U+0390 and U+1FD3, ΰ U+03B0 and U+1FE3, ﬅ and ﬆ equal, where Java
+// does not (decisions.md).
 func String_Equals(this string, other *string, ignoreCase bool) bool {
 	if other == nil || !ignoreCase {
 		return other != nil && this == *other
 	}
-	a, b := []rune(this), []rune(*other)
-	if len(a) != len(b) {
-		return false
-	}
-	for i, c := range a {
-		u, v := unicode.ToUpper(c), unicode.ToUpper(b[i])
-		if c != b[i] && u != v && unicode.ToLower(u) != unicode.ToLower(v) {
-			return false
-		}
-	}
-	return true
+	return slices.EqualFunc([]rune(this), []rune(*other), sameLetter)
 }
 func String_Substring_Int(this string, startIndex int32) string {
 	return String_Substring_Int_Int(this, startIndex, String_Length(this))

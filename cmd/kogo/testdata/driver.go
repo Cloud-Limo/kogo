@@ -156,6 +156,7 @@ func main() {
 	clock := ktime.FixedClock(ktime.Instant{Seconds: 1794753000}) // 2026-11-15T14:30:00Z
 	show("today in Sydney", example.TodayIn(clock, "Australia/Sydney"))
 	show("today in New York", example.TodayIn(clock, "America/New_York"))
+	show("pickup", example.PickupWords(ktime.Instant{Seconds: 1795223100}, "Australia/Melbourne")) // 2026-11-21T01:05:00Z
 
 	// 10 to 19, 21 and 22: SQL, against a schema of its own in the test
 	// database, through a Db made as a server would make one.

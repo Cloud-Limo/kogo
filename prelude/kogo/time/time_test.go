@@ -67,6 +67,23 @@ func TestTime(t *testing.T) {
 	}
 }
 
+// Each type writes itself by Go's layout, in the zone for a
+// ZonedDateTime, where a date and a time fill only their own pieces.
+func TestLayout(t *testing.T) {
+	noon := Instant_AtZone(Instant{Seconds: 1795223100}, ZoneId_Of("Australia/Melbourne")) // 2026-11-21T01:05:00Z
+	for _, c := range [][2]string{
+		{ZonedDateTime_Layout(noon, "02 January 2006 - 03:04 pm"), "21 November 2026 - 12:05 pm"},
+		{ZonedDateTime_Layout(noon, "Mon 2 Jan 06 15:04:05 PM MST -07:00 -0700 -07"), "Sat 21 Nov 26 12:05:00 PM AEDT +11:00 +1100 +11"},
+		{LocalDate_Layout(ZonedDateTime_ToLocalDate(noon), "Monday, Jan 02"), "Saturday, Nov 21"},
+		{LocalDate_Layout(LocalDate{Year: 2027, Month: 1, Day: 4}, "1/2/2006"), "1/4/2027"},
+		{LocalTime_Layout(LocalTime{NanoOfDay: (21*3600 + 7*60 + 9) * 1e9}, "3:04:05 pm, 15:04"), "9:07:09 pm, 21:07"},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("got %q, want %q", c[0], c[1])
+		}
+	}
+}
+
 // plusDays reaches java.time's last and first dates and panics past
 // them, never wrapping round to a wrong date.
 func TestPlusDaysRange(t *testing.T) {

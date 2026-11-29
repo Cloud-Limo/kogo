@@ -19,11 +19,11 @@ func (c *checker) declareMarker(d *syntax.ClassDecl, name string, v vis, taken f
 }
 
 // marks reads the markers a declaration carries; a binding's @go is
-// the emitter's to read.
+// the emitter's to read, and its @imported addFunc's.
 func (c *checker) marks(m syntax.Modifiers) []*TypeDecl {
 	var out []*TypeDecl
 	for _, a := range m.Annotations {
-		if a.Name == "go" {
+		if a.Name == "go" || a.Name == "imported" && m.External {
 			continue
 		}
 		if d := c.marker(a, a.Name); d != nil {

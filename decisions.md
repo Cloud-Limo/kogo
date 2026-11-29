@@ -5694,3 +5694,42 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   emitted Go: a second `replace` makes the naming rule spell both in
   full (DEV-830's accepted cost), so a program that calls
   `replace(regex, text)` emits a new name. Nothing else moves.
+## `layout`, and when Kogo takes Java's name (DEV-1356), 30 Nov 2026
+
+- **A date or a time is written as words by `layout(example)`, Kogo's
+  own over Go's `Format`** (Greg, 30 Nov 2026), on a `ZonedDateTime`, a
+  `LocalDate` and a `LocalTime`, in `kogo.time`; the words are English
+  and there is no `Locale` (spec 12). Not taken: `DateTimeFormatter`
+  with a `Locale` under Java's names, about 150 / 100 and a table of
+  locale data copied from one JDK, which changes between JDKs and would
+  have to be kept for good. Reopens if a tenant needs a layout of its
+  own (one not written in the program) or another language's words.
+- **The rule behind it is principle 3's points 4 and 5** (Greg, 30 Nov
+  2026): a rule keeps Java's name; data or an engine is Go's or
+  Postgres's under a name of Kogo's own, in a `kogo.*` package.
+  `kogo.math` and a column's default for random digits followed it
+  before it was written. Not taken: Java's name wherever Kotlin's
+  author would reach for it, which owes Java's behaviour with no JVM
+  to check against once the Kotlin is gone. `Regex` breaks it until
+  DEV-1354.
+- **`layout` is imported by name, marked `@imported` in its binding**
+  (spec 13): a binding with a receiver is otherwise a member, never
+  imported, and `layout` would then not show in a file's imports. Not
+  taken: a top-level `layout(at, example)`, which reads unlike the
+  Kotlin a port writes, or a list of such names in the checker, which
+  the binding would not show. Reopens if bindings come to declare
+  members inside their class, which would make every top-level binding
+  with a receiver an extension, as in Kotlin.
+- **The checker reads the example with Go's own rules**
+  (`time.nextStdChunk`): longest first, and `Jan` or `Mon` before a
+  lower-case letter is no piece, so `"Janpm"` is refused where a
+  reading of Kogo's own would take `Jan` and `pm`. Go's pieces the spec
+  leaves out are refused as stray letters or digits (`"002"`, `".000"`,
+  a lone `4`), but `_2` and `__2`, which are punctuation and a piece,
+  are named.
+  Four codes, `layout-literal`, `layout-word`, `layout-empty` and
+  `layout-kind`, one per limit. Not taken: one code for all four,
+  which a test or a tool could not tell apart.
+- **An example with no piece gets `layout-empty` even where it holds
+  stray letters** (`"dd MMM yyyy"`), since its author wrote Java's
+  pattern and needs Go's layout named, not the first stray letter.

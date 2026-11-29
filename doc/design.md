@@ -20,16 +20,37 @@ constraints) is worth typing.
    signatures it calls. No macros, reflection, annotation magic or
    ambient state.
 3. **Kotlin where it overlaps; Kogo's own forms where it doesn't.**
-   - Text valid in both means the same in both.
-   - A name an author knows from Kotlin's standard library, `java.time`
-     or Arrow means what it means there, whether or not the file would
-     compile as Kotlin. Where Kogo wants another behaviour it takes
-     another name: Kotlin's own, where Kotlin has one
-     (`Uuid.parseOrNull`). The rare corners listed in spec 12, which
-     `mise run kotlin` holds, stay allowed. `Regex` is the stated
-     exception, to this and to the subset below: the name and its
-     functions are Kotlin's, the pattern language is Go's (spec 12).
-   - Kogo is a subset of Kotlin and `java.time`, never a difference.
+   1. Kogo is Kotlin in syntax and in names: text valid in both means
+      the same in both.
+   2. The promise is about names, not about Java's library: a name an
+      author knows from Kotlin, `java.time` or Arrow means what it
+      means there, or Kogo refuses it; a known name never gives a
+      different answer.
+   3. So the name is the lever: taking Java's name means owing Java's
+      behaviour for good, with no JVM beside it to check against once
+      the Kotlin is gone.
+   4. Kogo takes Java's name for a rule: small, the same on every JDK,
+      and a wrong value if it differs (`roundToLong`'s tie, `plusDays`,
+      `atStartOfDay`).
+   5. It does not for data or an engine (a locale's words, a pattern
+      language, a float's last digits, randomness): there Postgres
+      does it, or Go does under a name of Kogo's own in a `kogo.*` package, so that a
+      file's imports show what is not Kotlin's (`kogo.math`, `layout`,
+      a column's default for random digits).
+   6. `Regex` is the one place this is broken, which DEV-1354 mends
+      after the port: the name and its functions are Kotlin's, the
+      pattern language is Go's (spec 12), so it breaks point 2 and
+      the subset below too.
+   7. Kogo is built for web backends on Postgres; to the world it
+      promises point 2 and nothing about the JVM.
+
+   A known name keeps its meaning whether or not the file would compile
+   as Kotlin. Where Kogo wants another behaviour it takes another name:
+   Kotlin's own, where Kotlin has one (`Uuid.parseOrNull`), else one of
+   Kogo's (point 5). The rare corners listed in spec 12, which `mise run
+   kotlin` holds, stay allowed.
+   - Kogo is a subset of Kotlin and `java.time`, never a difference,
+     but `Regex` (point 6).
      Where Kogo stops short of a name's inputs, it refuses: at `kogo
      check` where it can, else a panic naming the limit. It never gives
      a different answer. The spec states each limit in general terms.

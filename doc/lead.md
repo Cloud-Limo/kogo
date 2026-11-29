@@ -107,10 +107,13 @@ agent doing the work copies it into `decisions.md`.
 
 A port's handoff may ask for a name the spec does not list
 (`doc/porting.md`, "Add what the spec lists"). One Kotlin has, from its
-standard library or `java.time`, wanted with Kotlin's meaning, you
-approve, recorded as above, and tell Greg in your report; an operator
-on a prelude type counts, as `compareTo` behind `<`. One that would be
-Kogo's own, or differ from Kotlin's in ordinary use, goes to Greg.
+standard library or `java.time`, wanted with Kotlin's meaning, that is
+a rule (`doc/design.md`, principle 3, point 4), you approve, recorded
+as above, and tell Greg in your report; an operator on a prelude type
+counts, as `compareTo` behind `<`. One that is data or an engine (point
+5: a locale's words, a pattern language, a float's last digits,
+randomness) goes to Greg, and so does one that would be Kogo's own, or
+differ from Kotlin's in ordinary use.
 
 A prelude gap a port's handoff names gets a Kogo issue at once, since
 adding a name moves no emitted Go; switching the spots already

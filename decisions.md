@@ -5615,3 +5615,25 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   text, which nothing has asked for.
 - **Example 20, the loops' example, gains `feeSummary`** rather than a
   new example: it holds both forms, and the driver checks their order.
+
+## `Triple` in the prelude (DEV-1339), 29 Nov 2026
+
+- **`Triple` is a prelude name, with Kotlin's meaning** (the lead, 29
+  Nov 2026): it is Kotlin's own, and a port that returns three things
+  otherwise nests a `Pair` in a `Pair` and takes it apart twice
+  (cusoon2's `placeSuggest`). G7 of DEV-1146 had it written the longer
+  way; Greg's rule of 29 Nov, that a gap a port wrote around is filled
+  when found, reopens that for it. It follows `Pair` everywhere and
+  adds nothing `Pair` lacks: `first`, `second`, `third`, Kotlin's
+  text `(a, b, c)`, `==` by value, destructuring, widening by
+  `Triple_widen`; no `toList`. Not taken: the nested `Pair`.
+- **`Triple(a, b, c)` is an `external fun` named as the type**, as
+  `Regex(pattern)` is, since spec 13 lets no Kogo code construct an
+  external class; its Go name is `Triple_A_B_C`, as the emitter
+  spells it. Not taken: a `data class Triple` in the prelude, which
+  could not carry `out` (spec 13 allows it on an external class alone)
+  and would print as a data class does, `Triple(first=1, ...)`, where
+  Kotlin's prints `(1, x, 2)`.
+- **The wire and SQL refuse it as they refuse a `Pair`, with no code**:
+  both admit named types one by one, and an external class is not
+  among them. Spec 15.4's list now names it.

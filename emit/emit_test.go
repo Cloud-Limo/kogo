@@ -1000,6 +1000,26 @@ fun tally(words: List<String>): Pair<Int, String> {
 `)
 }
 
+// A Triple is built, read, printed, compared, widened and taken apart
+// as Kotlin's is.
+func TestTriple(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{
+		{`t.Show(4)`, "(4, x, null) null 4xnull 4y3 (4, y, 3) true false"},
+	}, `package t
+
+fun three(n: Int, s: String): Triple<Int, String, Long?> = Triple(n, s, null)
+
+fun show(n: Int): String {
+    val t = three(n, "x")
+    val (a, b, c) = t
+    val wide: Triple<Int, String?, Long?> = Triple(n, "y", 3L)
+    val parts = listOf(Triple(n, "y", 3L)).map { (p, q, r) -> "$p$q$r" }
+    return "$t ${t.third} $a$b$c ${parts.first()} $wide ${wide == Triple(n, "y", 3L)} ${t == Triple(n, "x", 1L)}"
+}
+`)
+}
+
 // Uuid.parseOrNull is the prelude's object fun: a good text gives its id,
 // and a bad one null.
 func TestUuidParseOrNull(t *testing.T) {

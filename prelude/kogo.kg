@@ -5,6 +5,7 @@ package kogo
 
 external class List<out T>
 external class Pair<out A, out B>
+external class Triple<out A, out B, out C>
 external class Set<out T>
 external class Map<K, out V>
 external class Regex
@@ -91,6 +92,11 @@ external fun <K, V> Map<K, V>.isNotEmpty(): Boolean
 
 external val <A, B> Pair<A, B>.first: A
 external val <A, B> Pair<A, B>.second: B
+
+external fun <A, B, C> Triple(first: A, second: B, third: C): Triple<A, B, C>
+external val <A, B, C> Triple<A, B, C>.first: A
+external val <A, B, C> Triple<A, B, C>.second: B
+external val <A, B, C> Triple<A, B, C>.third: C
 
 external val String.length: Int
 external fun String.plus(other: String): String

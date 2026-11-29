@@ -490,7 +490,7 @@ func (c *checker) findObject(name string) *TypeDecl {
 }
 
 // prelude gives a type of package kogo that the core knows by name:
-// List, Set, Map and Pair, and the core's own Either and Raise.
+// List, Set, Map, Pair and Triple, and the core's own Either and Raise.
 func (c *checker) prelude(name string) *TypeDecl {
 	if kogo := c.pkgs["kogo"]; kogo != nil {
 		return kogo.types[name]

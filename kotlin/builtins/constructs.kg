@@ -338,7 +338,8 @@ fun destructure(xs: List<Long>, s: String, t: String, n: Int): String {
     val (a, b) = s to t
     val (p, q, r) = Box(xs.size.toLong(), s + t, n)
     val (first, _) = (xs.firstOrNull() ?: 0L) to n
-    return "$b$a $p $q $r $first"
+    val (c, d, e) = Triple(n, s, xs.lastOrNull())
+    return "$b$a $p $q $r $first $c$d$e"
 }
 
 fun smart(sh: Shape, x: Long?, s: String?): String {

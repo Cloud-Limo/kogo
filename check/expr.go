@@ -44,6 +44,9 @@ func (c *checker) define(at syntax.Node, o Object) {
 	case *Func:
 		name = o.Name
 	}
+	if name == "_" { // as in Kotlin: it declares nothing, so any number stand
+		return
+	}
 	if c.scope.names == nil {
 		c.scope.names = map[string]Object{}
 	}
@@ -371,6 +374,9 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	}
 	if e.Name == "this" {
 		return c.errorf(e, "unknown-name", "there is no this here: an extension and a data class's fun have one")
+	}
+	if e.Name == "_" {
+		return c.errorf(e, "underscore", "_ stands for a value that is not read: give it a name to read it")
 	}
 	if this := c.this(); this != nil {
 		if t, ok := c.member(e, nil, this, e.Name); ok {

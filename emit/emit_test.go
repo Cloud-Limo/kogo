@@ -1021,6 +1021,25 @@ fun show(n: Int): String {
 `)
 }
 
+// Any number of _ stand in one block, each a Go name of its own.
+func TestUnderscores(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{
+		{`t.Show(4)`, "3 y5 ab"},
+	}, `package t
+
+data class P(val n: Int, val s: String)
+
+fun show(n: Int): String {
+    val (_, _, c) = Triple(n, "x", 3L)
+    val parts = listOf(Triple(n, "y", 5L)).map { (_, _, r) -> "y$r" }
+    val (_, a) = P(n, "a")
+    val (_, b) = n to "b"
+    return "$c ${parts.first()} $a$b"
+}
+`)
+}
+
 // Uuid.parseOrNull is the prelude's object fun: a good text gives its id,
 // and a bad one null.
 func TestUuidParseOrNull(t *testing.T) {

@@ -5646,3 +5646,11 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   collections' names, with no receiver, and the declarations say which
   take it. Not taken: a sentence naming the `Set`, which `filter`,
   `none` and the other names both have do without.
+
+## Two `_` in one block (DEV-1340), 29 Nov 2026
+
+- **A `_` declares nothing, so any number stand in one block**, as in
+  Kotlin (the lead, 29 Nov 2026): spec 11 already says a `_` works as
+  Kotlin's, so `spec.md` is unchanged. Reading one is refused with its
+  own `underscore` error, where the checker let it through before. Not
+  taken: the generic `unknown-name`, which says nothing to change.

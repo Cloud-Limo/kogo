@@ -601,6 +601,7 @@ func TestRegexEquality(t *testing.T) {
 		{"fun f(): Boolean = Regex(\"a+\") ‸== Regex(\"a+\")" + re, "regex-equality", "== compares a Regex, which Kotlin compares by identity, not by its pattern: compare the patterns, as strings"},
 		{rule + "fun f(a: Rule, b: Rule): Boolean = a ‸!= b" + re, "regex-equality", "!= compares a Rule, and Rule's property re holds a Regex"},
 		{rule + "fun f(a: List<Rule>, b: List<Rule>): Boolean = a ‸== b" + re, "regex-equality", "Rule's property re holds a Regex"},
+		{"fun f(a: MatchResult?, b: MatchResult?): Boolean = a ‸== b" + re + "\nexternal class MatchResult", "regex-equality", "== compares a MatchResult?, which Kotlin compares by identity, not by its groupValues: compare those"},
 	})
 }
 

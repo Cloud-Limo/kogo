@@ -155,6 +155,11 @@ func List_All[T any](this List[T], predicate func(T) bool) bool {
 	return !slices.ContainsFunc(this, func(x T) bool { return !predicate(x) })
 }
 
+// List_Any stops at the first element predicate takes, as Kotlin's.
+func List_Any[T any](this List[T], predicate func(T) bool) bool {
+	return slices.ContainsFunc(this, predicate)
+}
+
 // ListT_FirstOrNull_fun, as every nullable result, is a copy: a
 // pointer into the list would hold all of it and could change it.
 func ListT_FirstOrNull_fun[T any](this List[T]) *T {
@@ -313,6 +318,8 @@ func List_IsEmpty[T any](this List[T]) bool { return len(this) == 0 }
 func List_MapNotNull[T, R any](this List[T], transform func(T) *R) List[R] {
 	return ListOfNotNull(List_widen(this, transform)...)
 }
+
+func List_FilterNotNull[T any](this List[*T]) List[T] { return ListOfNotNull(this...) }
 
 func List_FlatMap[T, R any](this List[T], transform func(T) List[R]) List[R] {
 	out := List[R]{}
@@ -951,10 +958,34 @@ func Regex_String(pattern string) Regex {
 
 func Regex_Matches(this Regex, input string) bool { return this.whole.MatchString(input) }
 
-// String_Replace reads replacement as Java does: $n is
+// A MatchResult is what Regex_Find found. Kotlin compares two by
+// identity, as a Regex.
+type MatchResult struct{ groups List[string] }
+
+// Regex_Find is the first match, as Kotlin's find from the start, or
+// nil.
+func Regex_Find(this Regex, input string) *MatchResult {
+	m := this.re.FindStringSubmatchIndex(input)
+	if m == nil {
+		return nil
+	}
+	r := MatchResult{make(List[string], len(m)/2)}
+	for i := range r.groups {
+		if m[2*i] >= 0 {
+			r.groups[i] = input[m[2*i]:m[2*i+1]]
+		}
+	}
+	return &r
+}
+
+// MatchResult_GroupValues is the whole match and then each group, ""
+// for one that took no part, as Kotlin's.
+func MatchResult_GroupValues(this MatchResult) List[string] { return this.groups }
+
+// String_Replace_Regex_String reads replacement as Java does: $n is
 // group n, ${name} a named group, and a backslash takes the character
 // after it as it is. Go's own expansion differs in each.
-func String_Replace(this string, regex Regex, replacement string) string {
+func String_Replace_Regex_String(this string, regex Regex, replacement string) string {
 	var b strings.Builder
 	last := 0
 	for _, m := range regex.re.FindAllStringSubmatchIndex(this, -1) {
@@ -964,6 +995,14 @@ func String_Replace(this string, regex Regex, replacement string) string {
 	}
 	b.WriteString(this[last:])
 	return b.String()
+}
+
+// String_Replace_String_String replaces each oldValue, left to
+// right; an empty one stands before each character and at the end, as
+// Kotlin's does, which steps by a UTF-16 unit where this steps by a
+// character (spec 12).
+func String_Replace_String_String(this, oldValue, newValue string) string {
+	return strings.ReplaceAll(this, oldValue, newValue)
 }
 
 func expand(b *strings.Builder, re *regexp.Regexp, replacement, s string, m []int) {

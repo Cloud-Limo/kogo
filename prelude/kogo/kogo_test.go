@@ -111,6 +111,16 @@ func TestAsKotlin(t *testing.T) {
 	if !Regex_Matches(re, "12") || Regex_Matches(re, "123") || Regex_Matches(re, "ab") {
 		t.Error("matches is of the whole input")
 	}
+	if m := Regex_Find(Regex_String("(b)|(c)"), "acb"); m == nil || !slices.Equal(MatchResult_GroupValues(*m), []string{"c", "", "c"}) {
+		t.Errorf("find is %v, want the first match, and \"\" for b's group", m)
+	}
+	if m := Regex_Find(re, "b"); m != nil {
+		t.Errorf("find with no match is %v, want nil", m)
+	}
+	// Kotlin's empty oldValue would split 😀's two UTF-16 units too.
+	if got := String_Replace_String_String("a😀", "", "|"); got != "|a|😀|" {
+		t.Errorf("replace of \"\" is %q, want %q", got, "|a|😀|")
+	}
 }
 
 func TestLists(t *testing.T) {
@@ -490,7 +500,7 @@ func TestRegexIsGos(t *testing.T) {
 			t.Errorf("Regex(%q).matches(%q) is %v, want %v", c.pattern, c.input, got, c.want)
 		}
 	}
-	if got := String_Replace("ab\n", Regex_String("$"), "!"); got != "ab\n!" {
+	if got := String_Replace_Regex_String("ab\n", Regex_String("$"), "!"); got != "ab\n!" {
 		t.Errorf("replace of $ is %q, want %q", got, "ab\n!")
 	}
 }
@@ -500,10 +510,10 @@ func TestPortCalls(t *testing.T) {
 	re := func(p string) Regex { return Regex_String(p) }
 	ws := func(c rt.Char) bool { return Char_IsWhitespace(c) }
 	for _, c := range [][2]string{
-		{String_Replace("a1b22", re(`([a-z])(\d+)`), `<$2\$1>`), "<1$1><22$1>"},
-		{String_Replace("a1b22", re(`(?P<l>[a-z])(\d+)`), `${l}$12`), "aa2bb2"},
-		{String_Replace("Heron Draft", re(`\bdraft$`), ""), "Heron Draft"},
-		{String_Replace("heron draft", re(`\bdraft$`), "") + "|" + String_Replace("herondraft", re(`\bdraft$`), ""), "heron |herondraft"},
+		{String_Replace_Regex_String("a1b22", re(`([a-z])(\d+)`), `<$2\$1>`), "<1$1><22$1>"},
+		{String_Replace_Regex_String("a1b22", re(`(?P<l>[a-z])(\d+)`), `${l}$12`), "aa2bb2"},
+		{String_Replace_Regex_String("Heron Draft", re(`\bdraft$`), ""), "Heron Draft"},
+		{String_Replace_Regex_String("heron draft", re(`\bdraft$`), "") + "|" + String_Replace_Regex_String("herondraft", re(`\bdraft$`), ""), "heron |herondraft"},
 		{String_Trim_Char("--a-b--", '-'), "a-b"},
 		{String_Trim_Char("😀", 0xD83D) + String_Trim_Char("😀", 0xDE00), "\uFFFD\uFFFD"},
 		{String_IfEmpty("", func() string { return "e" }) + String_IfEmpty("x", func() string { return "e" }), "ex"},
@@ -523,7 +533,7 @@ func TestPortCalls(t *testing.T) {
 		{rt.ToString(Decimal("1.50")) + " " + rt.ToString(Decimal_ToDouble(Decimal("1.50"))), "1.50 1.5"},
 		// Go's regexp skips an empty match just after a match, where
 		// Kotlin's gives "-a--c-" (spec.md 12).
-		{String_Replace("abc", re("b*"), "-"), "-a-c-"},
+		{String_Replace_Regex_String("abc", re("b*"), "-"), "-a-c-"},
 	} {
 		if c[0] != c[1] {
 			t.Errorf("got %q, want %q", c[0], c[1])
@@ -583,7 +593,7 @@ func TestPortCalls(t *testing.T) {
 					t.Errorf("replace with %q panics with %q, want %q", c.replacement, p, c.panic)
 				}
 			}()
-			String_Replace("ab", re("(?P<l>a)"), c.replacement)
+			String_Replace_Regex_String("ab", re("(?P<l>a)"), c.replacement)
 		}()
 	}
 	defer func() {

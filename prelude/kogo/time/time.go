@@ -445,6 +445,20 @@ func Duration_OfDays(days int64) Duration {
 	return Duration{days * 86400, 0}
 }
 
+func Duration_OfHours(hours int64) Duration {
+	if hours > math.MaxInt64/3600 || hours < math.MinInt64/3600 {
+		panic("long overflow")
+	}
+	return Duration{hours * 3600, 0}
+}
+
+func Duration_OfMinutes(minutes int64) Duration {
+	if minutes > math.MaxInt64/60 || minutes < math.MinInt64/60 {
+		panic("long overflow")
+	}
+	return Duration{minutes * 60, 0}
+}
+
 // Duration_Between is end less start, exactly: an Instant's seconds
 // are too few to overflow.
 func Duration_Between(startInclusive, endExclusive Instant) Duration {
@@ -452,6 +466,10 @@ func Duration_Between(startInclusive, endExclusive Instant) Duration {
 }
 
 func Duration_Seconds(this Duration) int64 { return this.Seconds }
+
+// Duration_ToMinutes is java.time's: the whole seconds over 60, toward
+// zero, so a fraction below zero counts as its second's floor.
+func Duration_ToMinutes(this Duration) int64 { return this.Seconds / 60 }
 
 func Instant_IsBefore(this, other Instant) bool {
 	return this.Seconds < other.Seconds || this.Seconds == other.Seconds && this.Nanos < other.Nanos

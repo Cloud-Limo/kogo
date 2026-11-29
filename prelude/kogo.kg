@@ -9,6 +9,7 @@ external class Triple<out A, out B, out C>
 external class Set<out T>
 external class Map<K, out V>
 external class Regex
+external class MatchResult
 external class Uuid
 external class Decimal
 external class ByteArray
@@ -29,6 +30,7 @@ external fun <T> List<T>.contains(element: T): Boolean
 external fun <T> List<T>.count(predicate: (T) -> Boolean): Int
 external fun <T> List<T>.none(predicate: (T) -> Boolean): Boolean
 external fun <T> List<T>.all(predicate: (T) -> Boolean): Boolean
+external fun <T> List<T>.any(predicate: (T) -> Boolean): Boolean
 external fun <T> List<T>.first(): T
 external fun <T> List<T>.firstOrNull(): T?
 external fun <T> List<T>.firstOrNull(predicate: (T) -> Boolean): T?
@@ -53,6 +55,7 @@ external fun <T> List<T>.sumOf(selector: (T) -> Long): Long
 external fun <T> List<T>.plus(elements: List<T>): List<T>
 external fun <T> List<T>.minus(elements: List<T>): List<T>
 external fun <T, R> List<T>.mapNotNull(transform: (T) -> R?): List<R>
+external fun <T> List<T?>.filterNotNull(): List<T>
 external fun <T, R> List<T>.flatMap(transform: (T) -> List<R>): List<R>
 external fun <T> List<T>.maxOrNull(): T?
 external fun <T> List<T>.minOrNull(): T?
@@ -111,6 +114,7 @@ external fun String.ifBlank(defaultValue: () -> String): String
 external fun String.startsWith(prefix: String): Boolean
 external fun String.endsWith(suffix: String): Boolean
 external fun String.replace(regex: Regex, replacement: String): String
+external fun String.replace(oldValue: String, newValue: String): String
 external fun String.filter(predicate: (Char) -> Boolean): String
 external fun String.filterNot(predicate: (Char) -> Boolean): String
 external fun String.lowercase(): String
@@ -134,6 +138,8 @@ external fun Char.isWhitespace(): Boolean
 
 external fun Regex(pattern: String): Regex
 external fun Regex.matches(input: String): Boolean
+external fun Regex.find(input: String): MatchResult?
+external val MatchResult.groupValues: List<String>
 
 external fun Int.toLong(): Long
 external fun Int.toDouble(): Double

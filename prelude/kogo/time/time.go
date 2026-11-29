@@ -502,6 +502,21 @@ func ZonedDateTime_Minute(this ZonedDateTime) int32 { return int32(this.local().
 
 func Instant_EpochSecond(this Instant) int64 { return this.Seconds }
 
+// ZonedDateTime_Layout, LocalDate_Layout and LocalTime_Layout write
+// the value by Go's reference layout, in English; kogo check has read
+// the example (spec.md 12).
+func ZonedDateTime_Layout(this ZonedDateTime, example string) string {
+	return this.local().Format(example)
+}
+
+func LocalDate_Layout(this LocalDate, example string) string {
+	return gotime.Date(int(this.Year), gotime.Month(this.Month), int(this.Day), 0, 0, 0, 0, gotime.UTC).Format(example)
+}
+
+func LocalTime_Layout(this LocalTime, example string) string {
+	return gotime.Date(2000, 1, 1, 0, 0, 0, 0, gotime.UTC).Add(gotime.Duration(this.NanoOfDay)).Format(example)
+}
+
 // DayOfWeek is prelude/time.kg's, written here as the emitter would
 // write it.
 type DayOfWeek string

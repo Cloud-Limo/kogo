@@ -151,6 +151,7 @@ slug: acme-3
 fees: wait 900, tolls waived, airport waived, total 900
 today in Sydney: 2026-11-16
 today in New York: 2026-11-15
+pickup: 21 November 2026 - 12:05 pm, Saturday, Nov 21
 suppliers: [SupplierRow(id=00000000-0000-0000-0000-000000000002, legalName=Bolt Couriers, driverSharePercent=40)]
 abn of acme: 51824753556
 abn of bolt: null

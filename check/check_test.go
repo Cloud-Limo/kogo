@@ -428,6 +428,55 @@ func TestRandomString(t *testing.T) {
 	})
 }
 
+// kogo.time's layout is imported by name, and its example, read as
+// Go reads it, holds only the pieces spec.md 12 lists, at least one,
+// and none its receiver lacks. Each limit has a case that fails it
+// and, beside it, one that passes.
+func TestLayout(t *testing.T) {
+	pre, err := prelude.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := "package t\nimport kogo.time.LocalDate\nimport kogo.time.LocalTime\nimport kogo.time.ZonedDateTime\nimport kogo.time.layout\nfun f(z: ZonedDateTime, d: LocalDate, t: LocalTime, s: String): String = "
+	for _, c := range [][3]string{
+		{`z.layout("02 January 2006 - 03:04 pm") + d.layout("Monday, Jan 02") + t.layout("3:04:05 PM")`},
+		{`z.layout("Mon 2 Jan 06 15:04:05 pm MST -07:00 -0700 -07") + d.layout("1/2/2006, _2006 Jan.") + "Top 5 for ${d.layout("2 Jan")}"`},
+		{`z.layout(‸s)`, "layout-literal", "a string literal with no template in it"},
+		{`z.layout(‸"02 Jan $s")`, "layout-literal", "put any words in a template around the call"},
+		{`z.layout(‸"dd MMM yyyy")`, "layout-empty", `Go's reference layout, the moment Monday 2 January 2006, 3:04:05 pm, MST, -0700 written the way the answer should look, as "02 Jan 2006"`},
+		{`d.layout(‸"")`, "layout-empty", `as "02 Jan 2006"`},
+		{`d.layout(‸"Top 5 for 2 Jan")`, "layout-word", `"T" is no piece of layout's example`},
+		{`t.layout(‸"15:4")`, "layout-word", `"4" is no piece`},
+		{`d.layout(‸"Janet 2")`, "layout-word", `"J" is no piece`},
+		{`d.layout(‸"Janpm 2")`, "layout-word", `"J" is no piece`},
+		{`d.layout(‸"_2 Jan")`, "layout-word", `"_2" is no piece`},
+		{`d.layout(‸"__2006")`, "layout-word", `"__2" is no piece`},
+		{`d.layout(‸"002 2006")`, "layout-word", `"0" is no piece`},
+		{`z.layout(‸"15:04:05.000")`, "layout-word", `"0" is no piece`},
+		{`z.layout(‸"02 Jan -07:00:00")`, "layout-word", `put the words in a template around the call`},
+		{`d.layout(‸"02 Jan 15:04")`, "layout-kind", "a LocalDate has no time, and 15 in layout's example writes one"},
+		{`d.layout(‸"02 Jan MST")`, "layout-kind", "a LocalDate has no zone, and MST"},
+		{`t.layout(‸"15:04 Jan")`, "layout-kind", "a LocalTime has no date, and Jan"},
+		{`t.layout(‸"15:04 -0700")`, "layout-kind", "a LocalTime has no zone, and -0700"},
+		{"package t\nimport kogo.time.ZonedDateTime\nfun f(z: ZonedDateTime): String = z.‸layout(\"2 Jan\")", "unknown-name", "add import kogo.time.layout"},
+	} {
+		src := head + c[0]
+		if strings.HasPrefix(c[0], "package") {
+			src = c[0]
+		}
+		before, _, _ := strings.Cut(src, "‸")
+		want := fmt.Sprintf("t.kg:%d:%d: %s: ", strings.Count(before, "\n")+1, len([]rune(before[strings.LastIndexByte(before, '\n')+1:]))+1, c[1])
+		f, err := syntax.Parse("t.kg", []byte(strings.Replace(src, "‸", "", 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, errs := Check(pre, []*syntax.File{f}, nil)
+		if c[1] == "" && errs != nil || c[1] != "" && (len(errs) != 1 || !strings.HasPrefix(errs[0].Error(), want) || !strings.Contains(errs[0].Message, c[2])) {
+			t.Errorf("%s\n got %v\nwant %s...%s", c[0], errs, want, c[2])
+		}
+	}
+}
+
 // toString is Int's, Long's, Double's and Decimal's, as spec.md 12
 // lists it, and no other built-in type's.
 func TestNumberToString(t *testing.T) {

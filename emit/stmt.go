@@ -67,12 +67,13 @@ func (e *emitter) declare(v *check.Var) string {
 }
 
 // parts declares the names of a destructuring, from the Go value
-// code of type t: a data class's properties in order, or else First
-// and Second, a Pair's two or, where t is a Map, its entry's.
+// code of type t: a data class's properties in order, or else First,
+// Second and Third, a Triple's three, a Pair's two or, where t is a
+// Map, its entry's.
 func (e *emitter) parts(vars []*check.Var, code string, t check.Type) {
 	n := t.(*check.Named)
 	for i, v := range vars {
-		field := []string{"First", "Second"}[min(i, 1)]
+		field := []string{"First", "Second", "Third"}[min(i, 2)]
 		if n.Decl.Kind == "data class" {
 			field = export(n.Decl.Props[i].Name)
 		}

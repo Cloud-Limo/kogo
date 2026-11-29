@@ -59,6 +59,26 @@ func Pair_widen[A, B, C, D any](p Pair[A, B], f func(A) C, g func(B) D) Pair[C, 
 	return Pair[C, D]{f(p.First), g(p.Second)}
 }
 
+type Triple[A, B, C any] struct {
+	First  A
+	Second B
+	Third  C
+}
+
+func (t Triple[A, B, C]) String() string {
+	return "(" + rt.ToString(t.First) + ", " + rt.ToString(t.Second) + ", " + rt.ToString(t.Third) + ")"
+}
+
+// Triple_A_B_C is the fun Triple(first, second, third), named apart
+// from the type.
+func Triple_A_B_C[A, B, C any](first A, second B, third C) Triple[A, B, C] {
+	return Triple[A, B, C]{first, second, third}
+}
+
+func Triple_widen[A, B, C, D, E, F any](t Triple[A, B, C], f func(A) D, g func(B) E, h func(C) F) Triple[D, E, F] {
+	return Triple[D, E, F]{f(t.First), g(t.Second), h(t.Third)}
+}
+
 func ListOf[T any](elements ...T) List[T] { return elements }
 
 // ListOfNotNull gives the elements that are not null.
@@ -644,6 +664,10 @@ func Map_IsNotEmpty[K, V any](this Map[K, V]) bool { return len(this.keys) > 0 }
 
 func Pair_First[A, B any](this Pair[A, B]) A  { return this.First }
 func Pair_Second[A, B any](this Pair[A, B]) B { return this.Second }
+
+func Triple_First[A, B, C any](this Triple[A, B, C]) A  { return this.First }
+func Triple_Second[A, B, C any](this Triple[A, B, C]) B { return this.Second }
+func Triple_Third[A, B, C any](this Triple[A, B, C]) C  { return this.Third }
 
 // Map_Get is map[k]: the key's value, or null where it has none.
 func Map_Get[K, V any](this Map[K, V], key K) *V {

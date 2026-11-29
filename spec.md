@@ -100,7 +100,7 @@ import kogo.time.Instant
 | `Unit` | the single value `Unit` |
 | `Nothing` | no value; the type of `raise`, `error` and `return` |
 | `Uuid`, `Instant`, `LocalDate`, `LocalTime`, `ZoneId`, `ZonedDateTime`, `Duration`, `Decimal` | prelude types, section 12 |
-| `List<T>`, `Set<T>`, `Map<K, V>`, `Pair<A, B>` | immutable collections, section 12 |
+| `List<T>`, `Set<T>`, `Map<K, V>`, `Pair<A, B>`, `Triple<A, B, C>` | immutable collections, section 12 |
 | `ByteArray` | bytes that are carried and never read: below |
 | `T?` | `T` or `null` |
 | `(A, B) -> R` | function type |
@@ -318,7 +318,7 @@ fun <T> firstOr(items: List<T>, fallback: T): T = items.firstOrNull() ?: fallbac
   how a call chooses among them.
 - No `operator`, `infix`, `tailrec` or `suspend`.
 - Lambdas: `{ a, b -> ... }` and `it`. A parameter may state its type,
-  `{ e: StoreError -> ... }`, and a pair or a data class may be
+  `{ e: StoreError -> ... }`, and a pair, a triple or a data class may be
   destructured, `{ (d, w) -> d * w }`. A lambda is a value of a function
   type. Trailing-lambda call syntax as in Kotlin. Function references
   `::name` to top-level functions are allowed.
@@ -1181,7 +1181,8 @@ second does not hold, a `Set`'s `plus` (`+`) and `minus` (`-`) of an
 element, a `List` or a `Set`, `groupBy`, `associateBy`, `associate`,
 `toSet`, `toList`,
 `joinToString`, `forEach`, `keys`, `values`, `listOfNotNull`, a
-`Pair`'s `first` and `second`. A `Map` and a `Set` iterate in
+`Pair`'s `first` and `second`, `Triple(a, b, c)` and a `Triple`'s
+`first`, `second` and `third`. A `Map` and a `Set` iterate in
 insertion order and compare keys as `==` does, by value, so any type
 may be a key. A key that is a `String`, an `Int`, a `Long`, a
 `Boolean`, a `Uuid` or an enum is found at once. A key of any other
@@ -1936,7 +1937,7 @@ Inputs and answers are JSON.
 | `Unit` | `{}` | `{[k: string]: never}` |
 
 - Any other type in an input or an answer is a compile error: a `Map`,
-  a `Set`, a `Pair`, a `Decimal`, any other type of `kogo.time` (an
+  a `Set`, a `Pair`, a `Triple`, a `Decimal`, any other type of `kogo.time` (an
   `Instant`, a `Duration`, a zone), a function, an external class.
   Send text that the server has formatted. A
   `ByteArray` is one too: bytes stay in a row, and an operation answers

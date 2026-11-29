@@ -172,7 +172,7 @@ func (c *checker) assign(s *syntax.Assign) {
 }
 
 // destructure declares names for the parts of a value of type t: a
-// data class's properties in order, or a Pair's two.
+// data class's properties in order, a Pair's two or a Triple's three.
 func (c *checker) destructure(at syntax.Node, names []string, t Type) {
 	var parts []Type
 	if n, ok := t.(*Named); ok && n.Decl.Kind == "data class" {
@@ -182,11 +182,11 @@ func (c *checker) destructure(at syntax.Node, names []string, t Type) {
 			}
 			parts = append(parts, subst(p.Type, bind(n.Decl.Params, n.Args)))
 		}
-	} else if ok && n.Decl == c.prelude("Pair") {
+	} else if ok && (n.Decl == c.prelude("Pair") || n.Decl == c.prelude("Triple")) {
 		parts = n.Args
 	}
 	if t != unknown && len(parts) < len(names) {
-		c.errorf(at, "destructure", "%d names are written for a %s, which has %d parts: only a data class and a Pair come apart", len(names), t, len(parts))
+		c.errorf(at, "destructure", "%d names are written for a %s, which has %d parts: only a data class, a Pair and a Triple come apart", len(names), t, len(parts))
 	}
 	for i, name := range names {
 		var part Type = unknown

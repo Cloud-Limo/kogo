@@ -61,6 +61,7 @@ fun lists(f: String, xs: List<Long>, ys: List<Long>, n: Int, m: Int): String? = 
     "associate" -> "${xs.associate { it % 3L to it * m }} ${(xs + ys).associate { "$it" to (it > n) }} ${listOf<Long>().associate { it to it }} ${xs.associate { it to it } == xs.reversed().associate { it to it }}"
     "keys" -> keys(xs, ys, n)
     "pair" -> "${(n to xs).first} ${(n to xs).second} ${xs.zip(ys).map { it.first - it.second }} ${(xs to ys.zip(xs)).second.map { it.second }}"
+    "triple" -> "${Triple(n, xs, "s")} ${Triple(n, xs, m).first} ${Triple(n, xs, m).second} ${Triple(n, xs, m).third} ${Triple(n, xs, m) == Triple(n, xs.reversed().reversed(), m)} ${Triple(n, xs, m) == Triple(m, xs, n)} ${setOf(Triple(n, xs, m), Triple(n, xs, m)).size}"
     "setPlus" -> "${xs.toSet() + n.toLong()} ${xs.toSet() + ys} ${xs.toSet() + ys.toSet()} ${setOf<Long>() + xs} ${xs.toSet() + xs} ${xs.toSet() + ys == ys.toSet() + xs}"
     "setMinus" -> "${xs.toSet() - n.toLong()} ${xs.toSet() - ys} ${xs.toSet() - ys.toSet()} ${xs.toSet() - listOf<Long>()} ${setOf<Long>() - xs} ${(xs + ys).toSet() - xs - ys}"
     "setNoneAll" -> "${setOf(1, 2).none { it > 2 }} ${setOf<Long>().none { it > 0L }} ${xs.toSet().none { it > n }} ${setOf<Long>().all { it > 0L }} ${ys.toSet().all { it % 2L == 0L }}"

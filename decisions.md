@@ -5657,5 +5657,5 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   where the checker let it through before. kotlinc's own message is
   the generic "unresolved reference '_'", so the dedicated code is for
   rule 4, saying what to change, not to match Kotlin. Not taken: the
-  generic `unknown-name`, which says nothing to change. Reopens if a
-  name made only of underscores must be refused as kotlinc does.
+  generic `unknown-name`, which says nothing to change. Reopens if
+  errors are to carry kotlinc's wording.

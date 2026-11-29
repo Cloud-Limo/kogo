@@ -248,10 +248,10 @@ In cusoon2, in this order:
    read a time from a caller.
 6. Slice 9, with Google's Directions and Autocomplete beside it.
 7. Slices 11 to 14.
-8. Stripe's client; the login design's sitting with Greg, at any time
-   before this; then slices 15 to 17.
+8. Slices 15 and 16, then slice 17 with Stripe's one plain call.
 9. The commands, mail, the PDFs, then the daemon's queues, which wait
-   on the runner.
+   on the runner, with Stripe's client and its keyed call beside them,
+   since the queues are what need it.
 
 The slices are DEV-1146's, with its later answers applied. Sizes are
 Kogo code / tests; slice 1's code is measured, the rest are the
@@ -274,12 +274,14 @@ of row types in `schema.kg` make the area's total.
 | 12 | The price and the payment details | `setBookingPrice`, under `admin` (cusoon2's DEV-1298), `setPaymentDetails` | 185 / 170 | 6, 10 |
 | 13 | The journeys and the place search | `ensureJourney`, `bookingStatus`, `placeSuggest` | 280 / 220 | 3; the time on the wire as a `LocalDate` and a `LocalTime`; Google's Directions and Autocomplete |
 | 14 | Submitting and editing a booking | `submitBooking`, `setBookingDetails` | 335 / 260 | 11, 13; `submitBooking` builds its own caller's `ViewerCall` in `call.kg` for `bookingAnswer`, which keeps its signature (DEV-1286's Ruling) |
-| 15 | The customer's logins | `startEmailLogin`, `completeEmailLogin`, `startPasskeyLogin`, `completePasskeyLogin` | 225 / 200 | 2; the login design |
+| 15 | The customer's logins | `startEmailLogin`, `completeEmailLogin`, `startPasskeyLogin`, `completePasskeyLogin` | 225 / 200 | 2 |
 | 16 | The customer's passkeys | `hasPasskey`, `passkeys`, `startPasskeyRegistration`, `completePasskeyRegistration`, `deletePasskey` | 70 / 80 | 15 |
-| 17 | The profile | `bookerProfile`, `createBooker`, `updateBooker` | 240 / 180 | 15; Stripe's client; Kotlin first in its PR: `bookerProfile` refuses a visitor, so its row is `gatedBy viewer` |
+| 17 | The profile | `bookerProfile`, `createBooker`, `updateBooker` | 240 / 180 | 15; Stripe's one plain call, `POST /v1/customers/{id}` for a customer's email address, written with `kogo.http`'s `perform` as `doc/work.md`'s `updateCustomerEmail` sketches it, and a Stripe stand-in to compare against, as Google has; Kotlin first in its PR: `bookerProfile` refuses a visitor, so its row is `gatedBy viewer` |
 
 Slices 1 to 6 are merged as of 27 Nov 2026, the last by cusoon2 PR
-1677, and slice 7 is open.
+1677, and slice 7 is open. The logins' design is cusoon2's
+`doc/plans/session-rpc.md` (DEV-1008), built in the Kotlin by DEV-1014,
+DEV-1015 and DEV-1016, its questions settled as built.
 
 What the answers to DEV-1146 changed in it:
 
@@ -305,7 +307,7 @@ In Kogo, beside it:
   `-`, `getOrNull`), the rest written the longer way inside the spec.
 - `!in` is built (DEV-1283, PR 205).
 - `kogo.math` is built, with `roundToLong` (DEV-1299, PR 210).
-- The keyed call before Stripe's client, 45 / 90.
+- The keyed call before the queues' Stripe calls, 45 / 90.
 - The runner after "Guide DEV-1141": four of its sketch's twelve gaps
   are Greg's, so its design is a sitting, not a run.
 - Mail's prelude and the PDF writer, before mail and the PDFs.
@@ -330,5 +332,3 @@ longest lead time and can go out early.
   application code and two expected panics become.
 - `doc/remains.md`'s review of `find` and `fair`, with the runner.
   Settled on 23 Nov 2026 ("A worker keeps the loop over tenants").
-- The login design's details, in a sitting with Greg before Stripe's
-  client and slices 15 to 17.

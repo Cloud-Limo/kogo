@@ -164,9 +164,11 @@ wanted with Kotlin's meaning, the port reports in its handoff and the
 lead approves; it is then added to section 12's list and the prelude
 together, with a case in `kotlin/builtins` where that check takes one.
 One that would be Kogo's own, or would differ from Kotlin's in ordinary
-use, is Greg's. Until either is built the port writes round it as a
-marked departure. An operator on a prelude type is such a name: `a < b`
-is `compareTo` and `a + b` is `plus` (spec section 6).
+use, is Greg's. Until `kogo check` against the pinned prelude accepts a
+name of either kind, the port writes round it as a marked departure
+naming it, listed under Decided in the handoff. An operator on a
+prelude type is such a name: `a < b` is `compareTo` and `a + b` is
+`plus` (spec section 6).
 
 **Ask Postgres for a moment.** A port builds no moment from a date, a
 time and a zone. Where the Kotlin does (`ZonedDateTime.of`,

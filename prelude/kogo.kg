@@ -73,6 +73,7 @@ external fun <T> Set<T>.isNotEmpty(): Boolean
 external fun <T> Set<T>.contains(element: T): Boolean
 external fun <T> Set<T>.none(predicate: (T) -> Boolean): Boolean
 external fun <T> Set<T>.all(predicate: (T) -> Boolean): Boolean
+external fun <T> Set<T>.forEach(action: (T) -> Unit)
 external fun <T, R> Set<T>.mapNotNull(transform: (T) -> R?): List<R>
 external fun <T> Set<T>.filter(predicate: (T) -> Boolean): List<T>
 external fun <T> Set<T>.toList(): List<T>

@@ -81,6 +81,7 @@ fun lists(f: String, xs: List<Long>, ys: List<Long>, n: Int, m: Int): String? = 
 fun forEach(xs: List<Long>): String {
     var seen = ""
     xs.forEach { seen = "$seen<$it>" }
+    (xs + xs).toSet().forEach { seen = "$seen{$it}" }
     return seen
 }
 

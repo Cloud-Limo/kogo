@@ -5651,6 +5651,11 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
 
 - **A `_` declares nothing, so any number stand in one block**, as in
   Kotlin (the lead, 29 Nov 2026): spec 11 already says a `_` works as
-  Kotlin's, so `spec.md` is unchanged. Reading one is refused with its
-  own `underscore` error, where the checker let it through before. Not
-  taken: the generic `unknown-name`, which says nothing to change.
+  Kotlin's, so `spec.md` is unchanged. Reopens if a form with `_` that
+  kotlinc takes is refused here.
+- **Reading `_` is refused with `underscore`** (DEV-1340's Handoff),
+  where the checker let it through before. kotlinc's own message is
+  the generic "unresolved reference '_'", so the dedicated code is for
+  rule 4, saying what to change, not to match Kotlin. Not taken: the
+  generic `unknown-name`, which says nothing to change. Reopens if a
+  name made only of underscores must be refused as kotlinc does.

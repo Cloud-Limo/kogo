@@ -5637,3 +5637,12 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
 - **The wire and SQL refuse it as they refuse a `Pair`, with no code**:
   both admit named types one by one, and an external class is not
   among them. Spec 15.4's list now names it.
+
+## `forEach` on a `Set` (DEV-1344), 29 Nov 2026
+
+- **`Set.forEach` is a prelude name, with Kotlin's meaning** (the lead,
+  29 Nov 2026): it walks in insertion order, as a `for` does.
+- **Spec 12 is unchanged**: its list already names `forEach` among the
+  collections' names, with no receiver, and the declarations say which
+  take it. Not taken: a sentence naming the `Set`, which `filter`,
+  `none` and the other names both have do without.

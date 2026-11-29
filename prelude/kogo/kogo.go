@@ -582,6 +582,10 @@ func Set_All[T any](this Set[T], predicate func(T) bool) bool {
 	return List_All(this.keys, predicate)
 }
 
+func Set_ForEach[T any](this Set[T], action func(T) rt.Unit) rt.Unit {
+	return List_ForEach(this.keys, action)
+}
+
 func Set_MapNotNull[T, R any](this Set[T], transform func(T) *R) List[R] {
 	return List_MapNotNull(this.keys, transform)
 }

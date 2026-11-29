@@ -565,6 +565,11 @@ func TestPortCalls(t *testing.T) {
 	if !slices.Equal(seen, []int32{1, 2}) {
 		t.Errorf("forEach saw %v", seen)
 	}
+	seen = nil
+	Set_ForEach(SetT_Plus_T(SetOf[int32](3, 1, 3), 2), func(x int32) rt.Unit { seen = append(seen, x); return rt.Unit{} })
+	if !slices.Equal(seen, []int32{3, 1, 2}) {
+		t.Errorf("a set's forEach saw %v", seen)
+	}
 	if got := CheckNotNull(rt.Ptr("x"), func() string { return "" }); got != "x" {
 		t.Errorf("checkNotNull gives %q", got)
 	}

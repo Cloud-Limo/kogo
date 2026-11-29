@@ -464,8 +464,8 @@ interface `fun` before an extension of the same name.
 - `is` checks and smart casts work on sealed interfaces.
 - Loops: `for (x in list)`, `for (i in 0 until n)`, `for ((k, v) in map)`,
   `while`. `break` and `continue` without labels. A `for` over a `Map`
-  names the key and the value: Kotlin's entry is a `Map.Entry`, which
-  Kogo has not.
+  takes each entry apart, as `for ((k, v) in map)`: Kotlin's entry is a
+  `Map.Entry`, which Kogo has not.
 - `return` leaves the enclosing `fun`. Labelled returns (`return@name`) do
   not exist; restructure with `if`/`else` or a local function. A lambda
   holds no `return`, though Kotlin allows one in a lambda it inlines:

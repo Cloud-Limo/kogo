@@ -1160,12 +1160,11 @@ type of its own in a package `kogo.<name>`, imported by name as
 `kogo.time` is, and so for input and output, where Kotlin's are
 global functions and Kogo's an effect (section 7), and for `kogo.math`,
 whose functions are Go's. So a file's imports show what in it is not
-Kotlin's. The test for which: a rule keeps Java's name; data or an
-engine is Go's or Postgres's under a name of Kogo's own (`doc/design.md`,
-principle 3).
-`Uuid`, `newId`, `randomString` and `Decimal` are Kogo's own and need
-no import;
-`ByteArray` (section 3) is Kotlin's name and needs none either.
+Kotlin's, but for four names: `Uuid`, `newId`, `randomString` and
+`Decimal` are Kogo's own and need no import. The test for which: a
+rule keeps Java's name; data or an engine is Go's or Postgres's under
+a name of Kogo's own (`doc/design.md`, principle 3).
+`ByteArray` (section 3) is Kotlin's name and needs no import either.
 
 **Collections** (immutable; "changing" one returns a new one).
 `listOf`, `emptyList`, `setOf`, `mapOf`, `size`, `isEmpty`, `isNotEmpty`,
@@ -1331,15 +1330,15 @@ of three digits and none when it is zero; a `LocalDate` as
 `2026-11-16T01:30:00.120+11:00[Australia/Sydney]`, without the seconds
 when they and the fraction are zero.
 
-**Writing a date or a time as words.** `layout(example: String):
-String`, on a `ZonedDateTime`, a `LocalDate` and a `LocalTime`, from
-`kogo.time` (`import kogo.time.layout`). It is Kogo's own and Go's
-underneath: `example` is Go's reference layout, the moment Monday 2
-January 2006, 3:04:05 pm, MST, -0700 written the way the answer should
-look. A `ZonedDateTime` is written in its zone: noon and five on 21
-November 2026 in `Australia/Melbourne`, with
-`layout("02 January 2006 - 03:04 pm")`, is `21 November 2026 - 12:05
-pm`. The pieces:
+**Writing a date or a time as words.** `layout(at: ZonedDateTime,
+example: String): String`, and the same of a `LocalDate` and of a
+`LocalTime`, from `kogo.time` (`import kogo.time.layout`). It is Kogo's
+own and Go's underneath, so a plain function and no member: `example`
+is Go's reference layout, the moment Monday 2 January 2006, 3:04:05
+pm, MST, -0700 written the way the answer should look. A
+`ZonedDateTime` is written in its zone: noon and five on 21 November
+2026 in `Australia/Melbourne`, with `layout(at, "02 January 2006 -
+03:04 pm")`, is `21 November 2026 - 12:05 pm`. The pieces:
 
 | Piece | Writes |
 | --- | --- |
@@ -1365,7 +1364,7 @@ check` refuses, each with a message that says what to write:
   (`layout-literal`);
 - a letter or digit in it that is no piece above (`layout-word`): its
   only other characters are spaces and punctuation, and prose goes in a
-  template around the call, `"Top 5 for ${day.layout("2 Jan")}"`,
+  template around the call, `"Top 5 for ${layout(day, "2 Jan")}"`,
   since Go would read the `5` of `"Top 5"` as the second. Go's pieces
   that the table leaves out (`_2`, `__2`, `002`, `.000`, a lone `4` or
   `5`) are refused so;
@@ -1659,11 +1658,6 @@ external fun List<Long>.sum(): Long
   with no body. Every member of an external class is declared this way,
   with the class as the receiver. One with a receiver is a member: it is
   in scope wherever a value of that type is, and is never imported.
-- `@imported` before an `external fun` with a receiver makes it an
-  extension, as a Kotlin one in a package is, and not a member: a file
-  that calls it imports it by name, as `import kogo.time.layout`. A
-  name of Kogo's own on a type of Java's is declared so (`layout`), so
-  that a file's imports show it.
 - Two things are allowed in a binding and nowhere else: `out` on an
   external class's type parameter, and `vararg` on a parameter, which
   then takes any number of arguments. A binding's receiver is not
@@ -1675,9 +1669,8 @@ external fun List<Long>.sum(): Long
 - `@go("package")` names the Go package of the declaration it precedes.
 
 Bindings are written by whoever maintains the prelude. Application code
-never contains `external` and never names a Go symbol. (`@go` and
-`@imported` are the binding's own syntax, not annotations in the sense
-of section 11.)
+never contains `external` and never names a Go symbol. (`@go` is the
+binding's own syntax, not an annotation in the sense of section 11.)
 
 ## 14. Not in Kogo
 
@@ -1708,7 +1701,7 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | jOOQ (`ctx.select...`, records, `.store()`, `into(X::class.java)`) | `sql"""` and a data class |
 | `X::class`, reflection | nothing; the only `::class` is inside `@file:OptIn(...)` |
 | annotations other than markers | nothing |
-| `String.format`, `Locale`, `DateTimeFormatter` | string templates, `padStart`, or `plain`, or a prelude function; a date's or a time's words with `layout` (section 12) |
+| `String.format`, `Locale`, `DateTimeFormatter` | string templates, `padStart`, or `plain`, or a prelude function; a date's or a time's words with `layout(at, "2 Jan 2006")` (section 12) |
 | `by lazy`, delegation | compute it once and pass it |
 | `vararg`, `*spread` | a `List` |
 | `fun T?.f()`, `x.orEmpty()`, `x.isNullOrBlank()` | a parameter; `x ?: emptyList()`; `x == null \|\| x.isBlank()` |

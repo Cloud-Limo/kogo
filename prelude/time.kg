@@ -53,13 +53,11 @@ external val Instant.epochSecond: Long
 
 // Kogo's own, and Go's underneath: example is Go's reference layout,
 // Monday 2 January 2006, 3:04:05 pm, MST, -0700, written the way the
-// answer should look (spec.md 12). Imported by name, as kogo.math is.
-@imported
-external fun ZonedDateTime.layout(example: String): String
-@imported
-external fun LocalDate.layout(example: String): String
-@imported
-external fun LocalTime.layout(example: String): String
+// answer should look (spec.md 12). Plain functions, imported by name
+// as kogo.math's are: no member of a Java type is Kogo's own.
+external fun layout(at: ZonedDateTime, example: String): String
+external fun layout(at: LocalDate, example: String): String
+external fun layout(at: LocalTime, example: String): String
 
 // java.time's DayOfWeek, spelt as it spells its constants.
 enum class DayOfWeek { MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY }

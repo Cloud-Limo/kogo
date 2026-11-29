@@ -5685,7 +5685,8 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   Kotlin a port writes, or a list of such names in the checker, which
   the binding would not show. Reopens if bindings come to declare
   members inside their class, which would make every top-level binding
-  with a receiver an extension, as in Kotlin.
+  with a receiver an extension, as in Kotlin. *Superseded 30 Nov 2026 by
+  "`layout` is a plain function" (DEV-1358) below.*
 - **The checker reads the example with Go's own rules**
   (`time.nextStdChunk`): longest first, and `Jan` or `Mon` before a
   lower-case letter is no piece, so `"Janpm"` is refused where a
@@ -5699,3 +5700,28 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
 - **An example with no piece gets `layout-empty` even where it holds
   stray letters** (`"dd MMM yyyy"`), since its author wrote Java's
   pattern and needs Go's layout named, not the first stray letter.
+
+## `layout` a plain function, and the naming rule said once (DEV-1358), 30 Nov 2026
+
+- **`layout` is a plain function, `layout(at, example)`, of a
+  `ZonedDateTime`, a `LocalDate` and a `LocalTime`, imported by name
+  as `sin` is; a binding with a receiver is a member, with no
+  exception** (Greg, 30 Nov 2026, replacing the lead's Ruling on PR 228
+  that kept the mark). A member of a type with Kotlin's name is always
+  Kotlin's (`doc/design.md`, principle 3, point 6): `t.layout(...)`
+  beside `t.withHour(...)` read as two members of one Java type, told
+  apart only by an import at the top of the file. Not taken: the
+  extension `t.layout(...)` with the binding mark `@imported`
+  (DEV-1356), a mark of its own in spec 13 and the checker that still
+  let the name read as Java's; a list of import-only names in the
+  checker, which no binding shows. Reopens if a name of Kogo's own is
+  wanted that only a member's form can carry.
+- **The checker finds the example by its name before its place**:
+  `layout(example = "02 Jan", at = d)` is held to the four limits as
+  `layout(d, "02 Jan")` is. Not taken: the second argument alone, which
+  a call with named arguments would slip past.
+- **The member's point is principle 3's sixth**, after point 5 that it
+  follows from, so `Regex` and the web backends are now points 7 and 8;
+  points 4 and 5, which `doc/lead.md` and this file cite, keep their
+  numbers. Not taken: an eighth point at the end, after the one that
+  closes the principle.

@@ -104,8 +104,8 @@ on Java's data or an engine (a `DateTimeFormatter` with a `Locale`, a
 float's last digits, randomness; `doc/design.md`, principle 3, point
 5), the port neither copies the Java function by hand nor asks for
 Java's name: it says so in the handoff, for the lead, who takes it to
-Greg. Kogo's own name over Go or Postgres, as `layout` for a date's
-words, is his to give.
+Greg. Kogo's own name over Go or Postgres, as `layout(date, "2 Jan
+2006")` for a date's words, is his to give.
 
 **Mark each departure outside SQL.** Where Kogo lacks the construct
 (`spec.md` section 14, or a name section 12 does not list), the port

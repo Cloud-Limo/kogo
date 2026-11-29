@@ -457,7 +457,7 @@ func (c *checker) declare(d syntax.Decl, outer string) {
 	case *syntax.FunDecl:
 		v.visibility = d.Mods.Visibility
 		f := &Func{Kind: Fun, Name: d.Name, External: d.Mods.External, Action: d.Mods.Calls == "action", Decl: d, vis: v}
-		c.addFunc(f, d.Receiver != nil && !imported(d.Mods))
+		c.addFunc(f, d.Receiver != nil)
 		c.later(&c.sigs, func() {
 			f.markers = c.marks(d.Mods)
 			c.signature(f, d, nil)
@@ -671,12 +671,6 @@ func shape(f *Func, erase bool) (s string, ok bool) {
 
 // primitive names the types the JVM tells from their nullable forms.
 var primitive = map[string]bool{"Int": true, "Long": true, "Double": true, "Boolean": true, "Char": true}
-
-// imported says whether a binding is marked @imported, an extension
-// imported by name as Kotlin's are, not a member (spec.md 13).
-func imported(m syntax.Modifiers) bool {
-	return m.External && slices.ContainsFunc(m.Annotations, func(a *syntax.Annotation) bool { return a.Name == "imported" })
-}
 
 func (c *checker) addFunc(f *Func, receiver bool) {
 	c.info.Funcs[f.Decl] = f

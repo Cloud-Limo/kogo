@@ -23,9 +23,9 @@ constraints) is worth typing.
    1. Kogo is Kotlin in syntax and in names: text valid in both means
       the same in both. Its own forms (spec 1: the `sql` literal,
       bindings, the lists, `action fun`) are its deliberate
-      deviations, each spelt to read as well as we can make it, and
-      kotlinc refuses each, so no Kotlin habit applies to one
-      unnoticed. (A binding file of bare `external fun`s passes
+      deviations, and kotlinc refuses each, so no Kotlin habit applies
+      to one unnoticed; within that, each is spelt to read as well as
+      we can make it. (A binding file of bare `external fun`s passes
       kotlinc, as JNI functions; that matters to no author, since spec
       13 keeps `external` out of application code.)
    2. The promise is about names, not about Java's library: a name an
@@ -35,9 +35,9 @@ constraints) is worth typing.
       Kotlin. So Kogo is a subset of Kotlin and `java.time`, never a
       difference: where it stops short of a name's inputs it refuses,
       at `kogo check` where it can, else by a panic naming the limit,
-      and the spec states each limit in general terms. The rare
-      corners spec 12 lists, which `mise run kotlin` holds, stay
-      allowed.
+      and the spec states each limit in general terms. Its exceptions
+      are the rare corners spec 12 lists, which `mise run kotlin`
+      holds.
    3. So the name is the lever: taking Java's name means owing Java's
       behaviour for good, with no JVM beside it to check against once
       the Kotlin is gone. Where Kogo wants another behaviour it takes
@@ -53,9 +53,10 @@ constraints) is worth typing.
       (`kogo.math`, `layout(t, "02 Jan 2006")`, a column's default for
       random digits).
    6. A member of a type with Kotlin's name is always Kotlin's: what is
-      Kogo's own is a plain function, imported by name (`layout(t,
-      ...)`, `sin(x)`), or sits on a type of Kogo's own
-      (`Uuid.parseOrNull` on Kogo's `Uuid`).
+      Kogo's own is a plain function, or sits on a type of Kogo's own,
+      and is imported, but for the four names spec 12 says need none
+      (`layout(t, ...)`, `sin(x)`; `request.cookie("SID")` on
+      `kogo.rpc`'s `Request`).
    7. `Regex` is the one place this is broken, which DEV-1354 mends
       after the port: the name and its functions are Kotlin's, the
       pattern language is Go's (spec 12), so it breaks point 2, its

@@ -5719,7 +5719,8 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
 - **The checker finds the example by its name before its place**:
   `layout(example = "02 Jan", at = d)` is held to the four limits as
   `layout(d, "02 Jan")` is. Not taken: the second argument alone, which
-  a call with named arguments would slip past.
+  would refuse a call with named arguments in the other order as no
+  literal (`layout-literal`).
 - **The member's point is principle 3's sixth**, after point 5 that it
   follows from, so `Regex` and the web backends are now points 7 and 8;
   points 4 and 5, which `doc/lead.md` and this file cite, keep their

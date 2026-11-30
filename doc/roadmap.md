@@ -210,7 +210,7 @@ estimates.
 | --- | --- |
 | The `commands` list (DEV-1372), then nine `--op` commands, then `mail-test` (15 / 0) once the SMTP binding is built | 350 / 180 |
 | The work list and the runner | about 1,050 / 960 (DEV-1141's sketch) |
-| Mail: templates, outbox, bounces | 1,345 / 415 in the port, of which DEV-1355 counts its slices 1 to 5 at 805 + 20 Go / 340; 295 / 260 in the prelude, of which the names (65 / 70) are built (DEV-1357), `layout` taking the place of a formatter by locale (DEV-1356, DEV-1358), and the SMTP binding (200 / 150) and `subjectOf` (30 / 40) are not |
+| Mail: templates, outbox, bounces | 1,345 / 415 in the port by DEV-1046's count; DEV-1355 recounts the emails and the bounces, DEV-1046's 980 + 50 Go / 230, at 805 + 20 Go / 340 (mail's slices 1 to 5); 295 / 260 in the prelude, DEV-1046's count: its names are built but for `uppercase`, which the rest of mail does not call, and `String.replace(oldValue, newValue)`, which goes with DEV-1354 and slice 1 writes around; `layout` (DEV-1356, DEV-1358) took the place of a formatter by locale; the SMTP binding (200 / 150) and `subjectOf` (30 / 40) are not built |
 | PDF: our own small writer (about 380 Go and font data) and the layouts | 1,610 / 640, the tests holding a comparison harness of about 200 |
 | The daemon's 16 queues, Stripe's two among them (245 / 200) | 1,400 / 600 |
 | Stripe's client through `kogo.http`, with the keyed call (`keyedAction`, `performOnce`, `EffectKey`) 45 / 90 in Kogo | 127 / 150 |
@@ -338,9 +338,11 @@ In Kogo, beside it:
 - The keyed call before the queues' Stripe calls, 45 / 90.
 - The runner after "Guide DEV-1141": four of its sketch's twelve gaps
   are Greg's, so its design is a sitting, not a run.
-- Mail's prelude is built (DEV-1357, DEV-1356, DEV-1358), but for
-  the SMTP binding, which is mail's step 6. The PDF writer is not,
-  and comes before the PDFs.
+- Mail's prelude is built (DEV-1357, DEV-1356, DEV-1358) but for
+  the SMTP binding, mail's step 6; `subjectOf`, which step 5's
+  `subject` column may replace; and `String.replace(oldValue,
+  newValue)`, with DEV-1354. The PDF writer is not, and comes before
+  the PDFs.
 
 No slice puts Go in front of a user or deletes Kotlin, so none waits
 on a research run. There is one switch-over, at launch, when staging

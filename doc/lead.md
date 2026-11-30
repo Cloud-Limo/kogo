@@ -77,6 +77,10 @@ and holds only what a decision needs.
   `lin brief`, and act on it, what waits on Greg said whole from what
   the session holds. "Lead" said again runs `lin brief` once, and this
   file is not read again.
+- A rule belongs in these files, not in Claude Code's memory, which
+  keeps facts about this VM, pointers and Greg's preferences. When
+  that memory passes about 25 files again, propose its audit to Greg
+  once more: one local run, and one read of his.
 
 ## Starting
 

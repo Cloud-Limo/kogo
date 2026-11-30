@@ -5897,9 +5897,17 @@ in spec section 17. What the design left unsaid:
   of the 61 memories was checked against the docs, the code and
   Linear; the handoff lists each with its verdict. What stays in
   memory is a fact about this VM, a pointer, or a preference of Greg's
-  that tunes a recommendation and binds nobody. Not taken: one list of
+  that tunes a recommendation and binds nobody; three such stay,
+  trimmed to his words and the case, though the docs say them too:
+  easy to write over footgun-proofing, a line drawn on small findings,
+  and ceremony counted in a choice's cost. Not taken: one list of
   rules appended to `doc/lead.md`; a file of Greg's preferences, one
   more read at every start. Reopen if memory is again mostly rules.
+- **The audit is repeated on a count** (Greg, 1 Dec 2026): when the
+  lead's memory passes about 25 files again, the lead proposes it to
+  Greg, as one local run and one read of his. Not taken: a calendar,
+  which would run it whether or not rules have piled up. Reopen if
+  memory fills with rules well before that count.
 - **Each rule sits where its mistake is made**, in the section's own
   voice, and one the docs already said is not said again. Already
   said means said in a file the session that needs it reads: for the

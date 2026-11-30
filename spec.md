@@ -866,7 +866,12 @@ column.
   only where each one's constructor may be called (sections 2 and 11).
 - A data class `R` is not written nullable, since a row is never null;
   `queryOne<R>` gives the `R?`. A scalar `R` is a `T?` where its column
-  may be null: `queryOne<String?>`.
+  may be null, under `query` and `querySingle`: `querySingle<String?>`.
+  Under `queryOne` it is an error, since its one `null` would stand both
+  for no row and for a null column: read the column with `querySingle`
+  where the row must be there, or into a data class of one property,
+  `queryOne<Abn>` of `data class Abn(val abn: String?)`, whose `null` is
+  no row alone.
 - `select t.*` is allowed when the data class has exactly the table's
   columns. `kogo schema`, which is not built yet, is to write `schema.kg`
   with one such data class per table and one enum per Postgres enum; it

@@ -5888,3 +5888,21 @@ in spec section 17. What the design left unsaid:
   the same way. Not taken: a `defer recover` printing the trace itself,
   which a goroutine's panic escaped. Reopen if a command's exit needs
   work that a deferred call in `main` cannot do.
+
+## A nullable scalar under `queryOne` is refused (DEV-1383 B1, a sketch), 1 Dec 2026
+
+A sketch on DEV-1383's branch, not agreed; the PR that follows takes or
+drops it.
+
+- **`queryOne<String?>` is a compile error** (`sql-columns`, at the type
+  argument): its `null` stood both for no row and for a row whose column
+  is null, as the emitted Go returns the same nil `*string` for each.
+  The error points to `querySingle<String?>`, where the row must be
+  there, and to a data class of one property, whose `null` is no row
+  alone. A typealias of a nullable type is refused the same. Not taken:
+  folding the two, as before, which is Kotlin's typing of `R?` but loses
+  the reason (DEV-1179 refused the same folding for a type parameter).
+  `query<String?>` and `querySingle<String?>` stay, since neither has a
+  second null. Reopen if a port needs "no row or a null column" as one
+  answer often enough that a `coalesce` or a data class is a burden:
+  cusoon2's port had none of 59 `queryOne` calls on 1 Dec 2026.

@@ -1056,7 +1056,7 @@ func TestSQL(t *testing.T) {
 		`data class Row(val id: Uuid, val legalName: String, val abn: String?)
 fun f(tx: Tx, id: Uuid): List<Row> = tx.query<Row>(sql"$id: Uuid -> id: Uuid, legal_name: String, abn: String?")
 fun g(tx: Tx): Row? = tx.queryOne<Row>(sql" -> abn: String, legal_name: String, id: Uuid")
-fun h(tx: Tx): String? = tx.queryOne<String?>(sql" -> abn: String?")
+fun h(tx: Tx): String? = tx.querySingle<String?>(sql" -> abn: String?")
 fun k(tx: Tx): Long = tx.querySingle<Long>(sql" -> n: Long")
 fun m(tx: Tx, id: Uuid): Boolean = tx.exists(sql"$id: Uuid -> v: Void")
 fun n(tx: Tx): Int = tx.execute(sql" -> v: Void")`,
@@ -1146,6 +1146,7 @@ external class Instant`,
 			"this statement gives 2 columns, and a Long is one: read them into a data class with a property for each, or select one column"},
 		{"fun f(tx: Tx): List<Long> = tx.query<Long>(‸sql\"\")", "sql-columns", "this statement gives no columns: call execute, or add returning"},
 		{"data class Row(val n: Long)\nfun f(tx: Tx): Row? = tx.queryOne<Row?>(‸sql\" -> n: Long\")", "sql-columns", "a row is never null: write Row, not Row?"},
+		{"fun f(tx: Tx): String? = tx.queryOne<‸String?>(sql\" -> abn: String?\")", "sql-columns", "queryOne<String?> gives the same null where no row is found and where the column is null: call querySingle<String?> if the row must be there, or read the column into a data class, as data class Row(val value: String?), whose queryOne<Row> is null only where no row is found"},
 		// No parameter is a data class (10.3): $cart.id meant ${cart.id}.
 		{cart + "fun f(tx: Tx, cart: Cart): Int = tx.execute(sql\"where id = ‸$cart.id\")", "sql-parameter-type",
 			"$cart is a Cart, which no parameter can be: write ${cart.id} for its property id"},

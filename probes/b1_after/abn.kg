@@ -1,0 +1,20 @@
+// DEV-1383 B1, after the refusal: the two forms it points to, each
+// keeping "no row" apart from "no ABN".
+package probe
+
+sealed interface AbnError {
+    data object NoBusiness : AbnError
+    data object NoAbn : AbnError
+}
+
+data class Abn(val abn: String?)
+
+// A one-property data class: queryOne's null is "no row" alone.
+fun abn(tx: Tx, businessId: Uuid): Either<AbnError, String> = either {
+    val row = tx.queryOne<Abn>(sql"select abn from business where id = $businessId") ?: raise(AbnError.NoBusiness)
+    row.abn ?: raise(AbnError.NoAbn)
+}
+
+// Where the row must be there: querySingle, whose null is the column's.
+fun abnOfKnown(tx: Tx, businessId: Uuid): String? =
+    tx.querySingle<String?>(sql"select abn from business where id = $businessId")

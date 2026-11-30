@@ -1,9 +1,21 @@
-// queryOne gives R?; a one-column statement gives a scalar. abn is a
-// nullable column, so the scalar is String? and the result String?.
+// queryOne gives R?, null where no row is found; a one-column statement
+// gives a scalar. abn is a nullable column: querySingle<String?> reads
+// it where the business must be there, and a one-property data class
+// where it may not be, so no business (null) stays apart from no ABN
+// (an Abn whose abn is null). queryOne<String?> would give one null for
+// both, and is refused.
 package example
 
-fun abnOf(tx: Tx, businessId: Uuid): String? =
-    tx.queryOne<String?>(sql"select abn from business where id = $businessId")
+data class Abn(val abn: String?)
+
+fun idOf(tx: Tx, slug: String): Uuid? =
+    tx.queryOne<Uuid>(sql"select id from business where slug = $slug")
+
+fun abnOf(tx: Tx, businessId: Uuid): Abn? =
+    tx.queryOne<Abn>(sql"select abn from business where id = $businessId")
+
+fun knownAbn(tx: Tx, businessId: Uuid): String? =
+    tx.querySingle<String?>(sql"select abn from business where id = $businessId")
 
 fun legalName(tx: Tx, businessId: Uuid): String =
     tx.querySingle<String>(sql"select legal_name from business where id = $businessId")

@@ -43,21 +43,10 @@ var sources = []string{
 // its reason.
 var allowed = map[string]string{}
 
-// A directive that changes the language, the compiler's options or the
-// target: with directives obeyed, the file is skipped, since its
-// verdict is not plain kotlinc's. With them ignored it is kept, and
-// kotlinc with no flags still decides it. Several modules are always
-// skipped.
-var (
-	language = set("LANGUAGE", "LANGUAGE_VERSION", "API_VERSION", "ALLOW_DANGEROUS_LANGUAGE_VERSION_TESTING")
-	options  = set("OPT_IN", "RETURN_VALUE_CHECKER_MODE", "WITH_EXTRA_CHECKERS",
-		"WITH_EXPERIMENTAL_CHECKERS", "ALLOW_KOTLIN_PACKAGE", "LENIENT_MODE", "EXPLICIT_API_MODE",
-		"JSPECIFY_STATE", "JSR305_GLOBAL_REPORT", "IDE_MODE", "SKIP_JAVAC_CHECKS",
-		"ENABLE_JVM_PREVIEW", "JVM_DEFAULT_MODE", "PLUGIN", "ENABLE_PLUGIN",
-		"STRICT_JAVA_NULLABILITY_ASSERTIONS", "SAM_CONVERSIONS", "INHERIT_MULTIFILE_PARTS", "COMPILER_ARGUMENTS")
-	target = set("TARGET_BACKEND", "TARGET_PLATFORM", "JVM_TARGET", "JDK_KIND", "JDK_RELEASE", "PLATFORM")
-	module = set("MODULE", "DEPENDS_ON")
-)
+// A file of several modules is skipped. Other directives, which change
+// the language, the options or the target, are ignored: kotlinc with
+// no flags still decides the file.
+var module = set("MODULE", "DEPENDS_ON")
 
 var (
 	directive = regexp.MustCompile(`(?m)^// ?!?([A-Z][A-Z0-9_]+)\b(.*)$`)
@@ -80,9 +69,8 @@ func set(names ...string) map[string]bool {
 }
 
 // skip says why a file is not a program to feed to kogo check, or ""
-// when it is one. obey skips a file whose directives change the
-// language, the options or the target.
-func skip(text string, obey bool) string {
+// when it is one.
+func skip(text string) string {
 	names, till := map[string]bool{}, ""
 	for _, m := range directive.FindAllStringSubmatch(text, -1) {
 		names[m[1]] = true
@@ -90,24 +78,12 @@ func skip(text string, obey bool) string {
 			till = strings.Trim(m[2], " :")
 		}
 	}
-	any := func(of map[string]bool) bool {
-		for n := range names {
-			if of[n] {
-				return true
-			}
+	for n := range names {
+		if module[n] {
+			return "several modules"
 		}
-		return false
 	}
-	switch {
-	case any(module):
-		return "several modules"
-	case obey && any(language):
-		return "language version or feature"
-	case obey && any(target):
-		return "target or JDK"
-	case obey && any(options):
-		return "compiler option"
-	case !strings.Contains(text, "<!"):
+	if !strings.Contains(text, "<!") {
 		return "no marker"
 	}
 	// The spec's tests carry no RUN_PIPELINE_TILL: their header says
@@ -215,7 +191,6 @@ func unit(lines []line, i int) map[int]bool {
 // A file is one test file and what became of it.
 type file struct {
 	rel     string // its path in the clone
-	obeyed  bool   // kept with directives obeyed too
 	verdict string // "whole" or "reduced" when kogo check passes it, else why not
 	kotlinc string // kotlinc's first error on what passed, "" when it compiles
 	dir     string // where what passed was written
@@ -374,7 +349,7 @@ func main() {
 	}
 	kogo, clone, work := os.Args[1], os.Args[2], os.Args[3]
 	read := 0
-	skipped := [2]map[string]int{{}, {}} // directives ignored, obeyed
+	skipped := map[string]int{}
 	var files []*file
 	var texts [][]part
 	for _, src := range sources {
@@ -385,8 +360,7 @@ func main() {
 			rel, _ := filepath.Rel(clone, path)
 			if strings.HasSuffix(path, ".kts") {
 				read++
-				skipped[0]["script (.kts)"]++
-				skipped[1]["script (.kts)"]++
+				skipped["script (.kts)"]++
 				return nil
 			}
 			if !strings.HasSuffix(path, ".kt") {
@@ -399,19 +373,16 @@ func main() {
 			}
 			text := strings.ToValidUTF8(string(b), "�")
 			ps := parts(text)
-			why := [2]string{skip(text, false), skip(text, true)}
-			for i := range why {
-				if why[i] == "" && ps == nil {
-					why[i] = "FILE parts that don't split cleanly"
-				}
-				if why[i] != "" {
-					skipped[i][why[i]]++
-				}
+			why := skip(text)
+			if why == "" && ps == nil {
+				why = "FILE parts that don't split cleanly"
 			}
-			if why[0] == "" {
-				f := &file{rel: rel, obeyed: why[1] == "", dir: filepath.Join(work, fmt.Sprint(len(files)+1))}
-				files, texts = append(files, f), append(texts, ps)
+			if why != "" {
+				skipped[why]++
+				return nil
 			}
+			f := &file{rel: rel, dir: filepath.Join(work, fmt.Sprint(len(files)+1))}
+			files, texts = append(files, f), append(texts, ps)
 			return nil
 		})
 		if err != nil {
@@ -451,38 +422,32 @@ func main() {
 	wg.Wait()
 
 	fmt.Printf("Kotlin's refused test files under %s: %d read\n", strings.Join(sources, ", "), read)
-	for i, pass := range []string{"directives ignored", "directives obeyed"} {
-		keys := slices.Sorted(maps.Keys(skipped[i]))
-		slices.SortStableFunc(keys, func(a, b string) int { return skipped[i][b] - skipped[i][a] })
-		var by []string
-		for _, k := range keys {
-			by = append(by, fmt.Sprintf("%s %d", k, skipped[i][k]))
-		}
-		var kept, whole, reduced, refWhole, refReduced int
-		for _, f := range files {
-			if i == 1 && !f.obeyed {
-				continue
-			}
-			kept++
-			switch {
-			case f.verdict == "whole" && f.kotlinc != "":
-				refWhole++
-				fallthrough
-			case f.verdict == "whole":
-				whole++
-			case f.verdict == "reduced" && f.kotlinc != "":
-				refReduced++
-				fallthrough
-			case f.verdict == "reduced":
-				reduced++
-			}
-		}
-		fmt.Printf("%s: %d kept; kogo check passes %d whole, %d reduced; kotlinc refuses %d whole, %d reduced\n  skipped: %s\n",
-			pass, kept, whole, reduced, refWhole, refReduced, strings.Join(by, ", "))
+	keys := slices.Sorted(maps.Keys(skipped))
+	slices.SortStableFunc(keys, func(a, b string) int { return skipped[b] - skipped[a] })
+	var by []string
+	for _, k := range keys {
+		by = append(by, fmt.Sprintf("%s %d", k, skipped[k]))
 	}
+	var whole, reduced, refWhole, refReduced int
+	for _, f := range files {
+		switch {
+		case f.verdict == "whole" && f.kotlinc != "":
+			refWhole++
+			fallthrough
+		case f.verdict == "whole":
+			whole++
+		case f.verdict == "reduced" && f.kotlinc != "":
+			refReduced++
+			fallthrough
+		case f.verdict == "reduced":
+			reduced++
+		}
+	}
+	fmt.Printf("%d kept; kogo check passes %d whole, %d reduced; kotlinc refuses %d whole, %d reduced\n  skipped: %s\n",
+		len(files), whole, reduced, refWhole, refReduced, strings.Join(by, ", "))
 	for _, f := range files {
 		if strings.HasPrefix(f.verdict, "kogo check exit") {
-			fmt.Printf("%s: %s\n", f.rel, f.verdict)
+			failed = append(failed, fmt.Errorf("%s: %s: kogo check must exit 0 or 1: mend it", f.rel, f.verdict))
 		}
 	}
 
@@ -496,7 +461,7 @@ func main() {
 			fmt.Printf("allowed: %s (%s): %s\n", f.rel, f.verdict, why)
 			continue
 		}
-		failed = append(failed, fmt.Errorf("%s: kogo check passes it %s, as %s, and kotlinc refuses it: %s",
+		failed = append(failed, fmt.Errorf("%s: kogo check passes it %s, as %s, and kotlinc refuses it: %s; refuse it in the checker, or list it in allowed with its reason",
 			f.rel, f.verdict, f.dir, strings.TrimPrefix(f.kotlinc, f.dir+".kt/")))
 	}
 	for _, rel := range slices.Sorted(maps.Keys(allowed)) {
@@ -508,7 +473,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 	}
 	if len(failed) > 0 {
-		fmt.Fprintf(os.Stderr, "negative: %d to change: refuse each in the checker, or list it in kotlin/negative's allowed with its reason\n", len(failed))
+		fmt.Fprintf(os.Stderr, "negative: %d to change, each as its line says (allowed is in kotlin/negative/main.go)\n", len(failed))
 		os.Exit(1)
 	}
 }

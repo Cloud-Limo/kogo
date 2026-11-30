@@ -5781,11 +5781,11 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   `tests`, `testsWithStdLib`, `testsWithAnyBackend` and the spec's
   `diagnostics`. Not taken: pinning `v2.4.0` for its six, a tag that
   is no longer the kotlinc that judges the files.
-- **Each program is checked once, for both passes**: with directives
-  ignored the kept files are a superset of those with them obeyed, and
-  a file's program is the same in both, so the task feeds the larger
-  set and counts the obeyed pass as its part. Not taken: running each
-  pass apart, as DEV-1181 did, which runs the same programs twice.
+- **Directives ignored only** (the lead's Ruling on the Code review):
+  a file kept with directives obeyed is kept with them ignored too, and
+  its program is the same, so the obeyed pass DEV-1181 also ran finds
+  no file the ignored pass does not. Not taken: keeping its count beside
+  the other, which DEV-1181's answer already holds.
 - **The plain `kotlinc` of `.mise.toml`, with its stdlib**, judges what
   passed, as in `mise run kotlin`. Not taken: DEV-1181's compiler jar
   from Gradle with `-no-stdlib -cp` the stdlib, which this repository
@@ -5797,7 +5797,7 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
 - **`allowed` is a map in `kotlin/negative/main.go`**, as `kept` and
   `refused` are in `kotlin/cases/main.go`. Not taken: a file of its
   own, a second format to read.
-- **A panic of `kogo check` is printed, not failed**: the task fails
-  on what the issue names, a file `kogo check` passes that kotlinc
-  refuses. Not taken: failing on any exit but 0 and 1, which the
-  issue did not ask.
+- **A `kogo check` that exits other than 0 or 1 fails the task** (the
+  Code review's Fix): a panic or a timeout stops a file's reduction
+  before it reaches a remainder that may pass, and a `kogo` that cannot
+  check at all would otherwise pass. Not taken: printing it only.

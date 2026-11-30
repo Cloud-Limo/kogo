@@ -8,20 +8,16 @@ import (
 )
 
 func TestSkip(t *testing.T) {
-	for _, c := range []struct{ text, ignored, obeyed string }{
-		{"// RUN_PIPELINE_TILL: FRONTEND\nval x = <!E!>1<!>", "", ""},
-		{"// LANGUAGE: +X\n// RUN_PIPELINE_TILL: FRONTEND\n<!E!>x<!>", "", "language version or feature"},
-		{"// !OPT_IN: X\n// RUN_PIPELINE_TILL: FRONTEND\n<!E!>x<!>", "", "compiler option"},
-		{"// MODULE: m\n// RUN_PIPELINE_TILL: FRONTEND\n<!E!>x<!>", "several modules", "several modules"},
-		{"// RUN_PIPELINE_TILL: FRONTEND\nval x = 1", "no marker", "no marker"},
-		{"// RUN_PIPELINE_TILL: BACKEND\n<!W!>x<!>", "no error expected (pipeline runs past the frontend)", "no error expected (pipeline runs past the frontend)"},
-		{"/* SPEC TEST (NEGATIVE) */\n<!E!>x<!>", "", ""},
+	for _, c := range []struct{ text, want string }{
+		{"// RUN_PIPELINE_TILL: FRONTEND\nval x = <!E!>1<!>", ""},
+		{"// LANGUAGE: +X\n// !OPT_IN: X\n// RUN_PIPELINE_TILL: FRONTEND\n<!E!>x<!>", ""},
+		{"// MODULE: m\n// RUN_PIPELINE_TILL: FRONTEND\n<!E!>x<!>", "several modules"},
+		{"// RUN_PIPELINE_TILL: FRONTEND\nval x = 1", "no marker"},
+		{"// RUN_PIPELINE_TILL: BACKEND\n<!W!>x<!>", "no error expected (pipeline runs past the frontend)"},
+		{"/* SPEC TEST (NEGATIVE) */\n<!E!>x<!>", ""},
 	} {
-		if got := skip(c.text, false); got != c.ignored {
-			t.Errorf("skip(%q) ignored = %q, want %q", c.text, got, c.ignored)
-		}
-		if got := skip(c.text, true); got != c.obeyed {
-			t.Errorf("skip(%q) obeyed = %q, want %q", c.text, got, c.obeyed)
+		if got := skip(c.text); got != c.want {
+			t.Errorf("skip(%q) = %q, want %q", c.text, got, c.want)
 		}
 	}
 }

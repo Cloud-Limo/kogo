@@ -105,7 +105,7 @@ func TestToString(t *testing.T) {
 		{true, "true"},
 		{int64(-7), "-7"},
 		{Char('x'), "x"},
-		{Char(0xD83D), "�"}, // half of a surrogate pair
+		{Char(0xE9), "é"},
 		{Unit{}, "kotlin.Unit"},
 		{1.0, "1.0"},
 		{tenth + 0.2, "0.30000000000000004"},

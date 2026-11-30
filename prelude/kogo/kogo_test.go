@@ -31,7 +31,7 @@ func TestStringUnits(t *testing.T) {
 		{String_Substring_Int_Int("a😀b", 1, 3), "😀"},
 		{String_Substring_Int("a😀b", 2), "�b"},
 		{String_Substring_Int("a😀b", 4), ""},
-		{rt.ToString(String_Map("😀", func(c rt.Char) rt.Char { return c })), "[�, �]"},
+		{rt.ToString(String_Map("😀", func(c rt.Char) string { return String_Filter("😀", func(d rt.Char) bool { return d == c }) })), "[�, �]"},
 	} {
 		if c[0] != c[1] {
 			t.Errorf("got %q, want %q", c[0], c[1])

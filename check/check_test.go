@@ -524,7 +524,7 @@ func TestTypes(t *testing.T) {
 	passes(t,
 		"typealias Cents = Long\nval zero: Cents = 0\nfun f(a: Cents, n: Int): Cents = a * n / 100 - -1\nfun g(a: Cents): Boolean = a == 0L && a < 1 && 1 <= a\nfun h(a: Cents?): Cents = a ?: 0\nfun k(): Cents { return 0 }",
 		"fun f(a: Double, n: Int): Double = a * n.toDouble() + 1.5",
-		"fun f(c: Char, s: String, b: Boolean, u: Unit): String = \"$c $s $b ${f(c, s, !b, Unit)}\" + \"\"\"raw\"\"\"",
+		"fun f(c: Char, s: String, b: Boolean, u: Unit): String = \"$s $b ${f(c, s, !b, Unit)}\" + \"\"\"raw\"\"\"",
 		"typealias Pairs<T> = List<Pair<T, T>>\nfun f(ps: Pairs<Int>): Pair<Int, Int> = ps.first()",
 		"fun f(t: Triple<Int, String, Long>): Long {\n    val (a, b, c) = t\n    return a + b.length + c\n}\nfun g(): List<Long> = listOf(Triple(1, \"x\", 2L)).map { (_, b, c) -> c + b.length }",
 		// Any number of _ stand in one block, as in Kotlin.
@@ -641,6 +641,43 @@ func TestByteArray(t *testing.T) {
 		{"fun f(a: ByteArray): Int = a‸[0]", "no-overload", "this operator is not defined for a ByteArray"},
 		{"fun f(a: ByteArray?): String = \"x ${‸a}\"", "bytes-text", "a ByteArray? in a template is written as Kotlin writes its identity, [B@ and a number that changes every run: write a name or a size kept beside it"},
 	})
+}
+
+// No String is made of a Char, which may be half of a surrogate pair
+// that no String holds (spec.md 3): each way the checker sees.
+func TestCharText(t *testing.T) {
+	pre, err := prelude.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok, fix := "fun f(s: String): String = s.filter { it != 'a' }.padStart(3, '0') + \"${s.map { it == ' ' }}${'$'}\"", " makes a String of a Char, and a Char may be half of a surrogate pair, which no String holds: build the text from the String the Char came from, with replace, filter, take or substring (spec 3)"
+	for _, c := range [][3]string{
+		{"t.kg", ok, ""},
+		{"t.kg", "fun f(value: String): String = value.map { when (it) { '&' -> \"&amp;\"; else -> \"$it\" } }.joinToString(\"\")", "t.kg:2:82: char-text: a Char in a template" + fix},
+		{"t.kg", "fun f(value: String): String = value.map { c -> \"\".padStart(1, c) }.joinToString(\"\")", "t.kg:2:64: char-text: a Char as padStart's padChar" + fix},
+		{"t.kg", "fun f(s: String, c: Char): String = s.padStart(3, padChar = c)", "t.kg:2:61: char-text: a Char as padStart's padChar"},
+		{"t.kg", "fun f(c: Char?): String = \"${c}\"", "t.kg:2:30: char-text: a Char? in a template"},
+		{"t.kg", "fun f(s: String): String = \"${s.map { it }.toSet()}\"", "t.kg:2:49: char-text: a Set<Char> in a template"},
+		{"t.kg", "fun f(m: Map<Char, Int>): String = \"$m\"", "t.kg:2:38: char-text: a Map<Char, Int> in a template"},
+		{"t.kg", "fun f(c: Char): String = \"${1 to c}\"", "t.kg:2:31: char-text: a Pair<Int, Char> in a template"},
+		{"t.kg", "data class D(val n: Int, val c: Char)\nfun f(d: List<D>): String = \"$d\"", "t.kg:3:31: char-text: a List<D> in a template (D's property c)"},
+		{"t.kg", "data class D(val c: Char)\nfun f(d: D): String = d.toString()", "t.kg:3:25: char-text: a D by toString() (D's property c)"},
+		{"t.kg", "fun f(c: Char): String = c.toString()", "t.kg:2:28: char-text: a Char by toString()"},
+		{"t.kg", "fun f(s: String): String = s.map { it }.joinToString(\"\")", "t.kg:2:41: char-text: a List<Char> by joinToString()"},
+		{"t.kg", "fun f(c: Char): String = \"a\" + c", "t.kg:2:32: char-text: a Char where a String is wanted"},
+		{"t.kg", "fun f(c: Char): String = c + \"a\"", "t.kg:2:28: char-text: a Char before +"},
+		{"t.kg", "fun f(c: Char) = require(c == 'a') { \"$c\" }", "t.kg:2:40: char-text: a Char in a template"},
+		{"t.kg", "fun f(c: Char): Nothing = error(c)", "t.kg:2:33: char-text: a Char where a String is wanted"},
+	} {
+		f, err := syntax.Parse(c[0], []byte("package t\n"+c[1]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, errs := Check(pre, []*syntax.File{f}, nil)
+		if c[2] == "" && errs != nil || c[2] != "" && (len(errs) != 1 || !strings.HasPrefix(errs[0].Error(), c[2])) {
+			t.Errorf("%s\n got %v\nwant %q", c[1], errs, c[2])
+		}
+	}
 }
 
 // Nor is a Regex, which Kotlin compares by identity (spec.md 14).

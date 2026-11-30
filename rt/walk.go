@@ -1,6 +1,7 @@
 package rt
 
 import (
+	"fmt"
 	"math"
 	"reflect"
 	"strconv"
@@ -202,8 +203,16 @@ func text(v reflect.Value) string {
 	return "function"
 }
 
-// String is a Char's text: half a surrogate pair is U+FFFD.
-func (c Char) String() string { return string(utf16.Decode([]uint16{uint16(c)})) }
+// String is a Char's text. check refuses each Char made into text
+// that it sees, a literal aside (spec.md 3), so half of a surrogate
+// pair reaches here only behind a type parameter or an interface: no
+// String holds it, and it panics where Kotlin would answer the half.
+func (c Char) String() string {
+	if utf16.IsSurrogate(rune(c)) {
+		panic(fmt.Sprintf("half of a surrogate pair, U+%04X, cannot become text, since a String never holds one: build the text from the String the Char came from (spec.md section 3)", uint16(c)))
+	}
+	return string(rune(c))
+}
 
 // double writes a Double as Kotlin does: the shortest digits that
 // give the number back, with a point always, and with an exponent

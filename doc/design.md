@@ -67,7 +67,13 @@ constraints) is worth typing.
       after the port: the name and its functions are Kotlin's, the
       pattern language is Go's (spec 12), so it breaks point 2, its
       subset included.
-   8. Kogo is built for web backends on Postgres; to the world it
+   8. Text is the worked case of a limit. A `String` counts as
+      Kotlin's does and cannot hold half of a surrogate pair, so
+      application code never makes a `String` from a `Char`; the
+      prelude's own functions that rebuild text give Kotlin's; and a
+      cut through a pair writes U+FFFD, the one deviation, kept by
+      name (spec 3).
+   9. Kogo is built for web backends on Postgres; to the world it
       promises point 2 and nothing about the JVM. Kogo source need not
       compile under kotlinc, and nothing runs it on the JVM
       (`decisions.md`, DEV-894).

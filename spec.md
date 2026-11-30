@@ -175,9 +175,35 @@ It is in no operation's input or answer (15.4).
 A `String` counts as Kotlin's does: `length`, `substring`, `take`,
 `padStart` and reading it as `Char`s count UTF-16 units, so
 `"😀".length` is 2. It never holds half of a surrogate pair, though
-Kotlin's can: an operation that would leave one, as
-`"😀".substring(0, 1)` or `"😀".take(1)`, leaves U+FFFD in its place,
-which also counts as one unit.
+Kotlin's can, so half of one lives only in a `Char`, and a `Char` made
+into text has one of four outcomes:
+
+- **Kotlin's text.** The prelude's functions that take text apart and
+  build it again, as `filter`, `replace`, `trim` and `split`, where the
+  halves meet again; and a `Char` literal, in a template or as
+  `padStart`'s `padChar`, as `"${'$'}5"` or `padStart(2, '0')`, since
+  a literal is never half of a pair (section 6).
+- **An error at `kogo check` (`char-text`).** Any other `Char` made
+  into text where the checker sees it: a template, `toString()`, `+`,
+  `joinToString` without a transform, a `padChar` that is no literal,
+  and a type that holds a `Char`, as `List<Char>`, `Pair<Int, Char>`
+  or a data class, in a template or `toString()`. The error says to
+  build the text from the `String` the `Char` came from, with
+  `replace`, `filter`, `take` or `substring`: the walk
+  `value.map { if (it == '&') "&amp;" else "$it" }.joinToString("")`
+  is `value.replace(Regex("&"), "&amp;")`.
+- **A panic that names the limit.** Half of a pair made into text where
+  the type does not show the `Char`, behind a type parameter or an
+  interface: `fun <T> show(x: T) = "$x"` given one. A whole character
+  there is written as Kotlin writes it. The same panic ends
+  `digitToInt` on a half, in place of its message, and the failure of
+  a `kogo.test` assertion that would write one.
+- **U+FFFD, the one deviation.** A cut through a pair, as
+  `"😀".take(1)`, `"😀".substring(0, 1)` or `"😀".split("")`, and
+  half of one as `trim(char)`'s `char`, leaves U+FFFD in its place,
+  which also counts as one unit.
+
+There is no fifth.
 
 ### 3.1 Data classes
 
@@ -1241,7 +1267,9 @@ and not a promise that it is all:
   | `[a-c&&[b]]` matches | `a]` | false | true: Kotlin's `&&` intersects; Go reads the characters |
   | `(?U)\w` matches | `é` | true | false: Kotlin's Unicode classes; Go's ungreedy flag |
   | replace `$` with `!` | `ab\n` | `ab!\n!` | `ab\n!`: Kotlin's `$` also stands before a final line break |
-- A `String` never holds half of a surrogate pair (section 3).
+- A `String` never holds half of a surrogate pair: section 3 gives
+  the four outcomes of a `Char` made into text, and a cut through a
+  pair, as `"😀".take(1)`, leaves U+FFFD where Kotlin's leaves the half.
 - Two `ByteArray`s of no bytes are equal where `==` reaches them
   (section 3), where Kotlin's two made apart are not.
 - `lowercase()` does not read the letters either side: a final `Σ`
@@ -1700,6 +1728,7 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `suspend`, coroutines, `Flow`, threads | plain blocking code |
 | `Sequence`, `generateSequence`, `MutableList`, arrays | a `while` loop with a local `var`, or the list functions |
 | `bytes[i]`, `bytes.size`, `byteArrayOf(...)`, `a == b` on a `ByteArray` | none: a `ByteArray` is carried, and a binding reads it (section 3) |
+| `"$c"`, `c.toString()`, and a walk by `Char` that builds text, as `s.map { if (it == '&') "&amp;" else "$it" }.joinToString("")` (`char-text`) | `replace`, `filter`, `take` or `substring` on the `String` the `Char` came from (section 3) |
 | `a == b` on a `Regex` or a `MatchResult`, or on a value that holds one (`regex-equality`), which Kotlin compares by identity | compare the patterns, as strings, or the `groupValues`; where check cannot see one, `==` panics (section 3) |
 | `a == b` on a handle (`Db`, `Clock`, ...), or on a value that holds one (`handle-equality`), which Kotlin compares by identity | compare the other properties; where check cannot see one, `==` panics (section 3) |
 | `java.time.*`, `java.util.UUID`, `BigDecimal` | `kogo.time.*`, `Uuid`, `Decimal` |

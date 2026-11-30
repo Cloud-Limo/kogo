@@ -26,8 +26,8 @@ data class Stock(val item: String, val count: Long)
 // that is absent reads as null, and what that means is said here.
 fun stockOf(depot: Http, item: String): Either<HttpFailure, Stock> = either {
     val answer = depot.ask(STOCK, listOf(field("item", item))).bind()
-    Stock(answer.string("item") ?: raise(HttpFailure.Unreadable("the answer has no item")),
-          answer.long("count") ?: raise(HttpFailure.Unreadable("the answer has no count")))
+    Stock(answer.string("item") ?: raise(HttpFailure.Unreadable("the answer has no readable item")),
+          answer.long("count") ?: raise(HttpFailure.Unreadable("the answer has no readable count")))
 }
 
 // An action fun, since it calls perform. The shop is not a secret, so
@@ -37,7 +37,7 @@ action fun reserved(depot: Http, shop: String, item: String, count: Long): Eithe
         field("count", count),
         group("for", listOf(field("name", "Ann"), field("gift", true))),
         field("notes", listOf("fragile", "this way up")))).bind()
-    answer.at("reservation")?.string("id") ?: raise(HttpFailure.Unreadable("the answer has no reservation"))
+    answer.at("reservation")?.string("id") ?: raise(HttpFailure.Unreadable("the answer has no readable reservation"))
 }
 
 // A no inside a 2xx is the client's to read, and raise in a failure
@@ -54,10 +54,10 @@ fun priceOf(depot: Http, item: String): Either<PriceFailure, Long> = either {
     val answer = depot.ask(PRICE, listOf(field("item", item))).mapLeft { PriceFailure.Wire(it) }.bind()
     val status = answer.string("status")
     when (status) {
-        "OK" -> answer.long("cents") ?: raise(PriceFailure.Wire(HttpFailure.Unreadable("the answer has no cents")))
+        "OK" -> answer.long("cents") ?: raise(PriceFailure.Wire(HttpFailure.Unreadable("the answer has no readable cents")))
         else -> {
-            depot.logRefusal(PRICE, status ?: "no status")
-            raise(PriceFailure.Refused(status ?: "no status"))
+            depot.logRefusal(PRICE, status ?: "no readable status")
+            raise(PriceFailure.Refused(status ?: "no readable status"))
         }
     }
 }

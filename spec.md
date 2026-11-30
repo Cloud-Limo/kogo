@@ -1536,8 +1536,8 @@ each form.
   was; `Refused(status: Int, body: Json?)` for a 4xx, the body `null`
   when it is not a JSON object; and `Unreadable(why)` for a 2xx that is
   not one JSON object. What a refusal means is the client's to say, and
-  a client raises `Unreadable` itself for an answer that lacks what the
-  service always sends.
+  a client raises `Unreadable` itself for an answer that lacks, or holds
+  in another type, what the service always sends.
 - An `HttpFailure` says how far a call got and nothing else. It is
   one call's: a function that makes more than one call gives what the
   whole came to, in a type of its own. When a service says no inside
@@ -1555,8 +1555,8 @@ private fun asked(google: Http, endpoint: Lookup, fields: List<Field>): Either<G
         "OK" -> json
         "NOT_FOUND" -> raise(GoogleFailure.NotFound)
         else -> {
-            google.logRefusal(endpoint, status ?: "no status")
-            raise(GoogleFailure.Refused(status ?: "no status"))
+            google.logRefusal(endpoint, status ?: "no readable status")
+            raise(GoogleFailure.Refused(status ?: "no readable status"))
         }
     }
 }

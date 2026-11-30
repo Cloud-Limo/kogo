@@ -258,7 +258,7 @@ reserved: Either.Right(r-1)
 the depot is sent: POST /v1/items/anvil/reservations? [Bearer of main acme] {"count":1,"for":{"name":"Ann","gift":true},"notes":["fragile","this way up"]}
 sold out: Either.Left(refused 409: sold out)
 the depot is sent: POST /v1/items/ghost/reservations? [Bearer of main acme] {"count":1,"for":{"name":"Ann","gift":true},"notes":["fragile","this way up"]}
-no id: Either.Left(unreadable: the answer has no reservation)
+no id: Either.Left(unreadable: the answer has no readable reservation)
 the depot is sent: GET /v1/prices?item=bolt [Bearer of main ] 
 price: Either.Right(250)
 the depot is sent: GET /v1/prices?item=anvil [Bearer of main ] 

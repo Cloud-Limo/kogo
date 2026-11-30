@@ -310,8 +310,8 @@ fun chargeFields(charge: ChargeFields): List<Field> =
 action fun charge(stripe: Http, key: EffectKey, fields: ChargeFields): Either<HttpFailure, PaymentIntent> = either {
     val intent = stripe.performOnce(key, CHARGE, chargeFields(fields)).bind()
     PaymentIntent(
-        intent.string("id") ?: raise(HttpFailure.Unreadable("the answer has no id")),
-        intent.string("status") ?: raise(HttpFailure.Unreadable("the answer has no status")))
+        intent.string("id") ?: raise(HttpFailure.Unreadable("the answer has no readable id")),
+        intent.string("status") ?: raise(HttpFailure.Unreadable("the answer has no readable status")))
 }
 
 action fun updateCustomerEmail(stripe: Http, id: String, email: String): Either<HttpFailure, Unit> = either {

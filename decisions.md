@@ -3470,6 +3470,11 @@ Each entry: what was decided, why, and what would reopen it.
     Not taken: three cases with the client borrowing `Unknown`, which says "may have been
     done" of a call that was answered; a panic, since what the runner makes of a panic in
     `act` is not written.
+    - **Its messages say "has no readable X"** (DEV-1388, from DEV-1383's B2, Greg,
+      1 Dec 2026): a `Json` read is `null` for an absent key, JSON's `null` and a value of
+      another type alike, so "has no X" sends an op looking for a missing key that is
+      there as a string. Not taken: a reader that tells the three apart, which no read
+      has needed; a line in the log for a read of the wrong type, for DEV-1141's sitting.
   - **An `HttpFailure` is one call's.** A function that makes more than one call gives
     what the whole came to, in a type of its own, as an `Act` is: passed on from two
     calls, a failure no longer says which call it was, and a lookup that cannot connect

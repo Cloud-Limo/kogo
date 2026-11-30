@@ -1005,10 +1005,10 @@ func TestFailures(t *testing.T) {
 		{"fun g(): Either<String, Int> = either { 1 }\nfun f() {\n    ‸g()\n}", "either-dropped", "this Either<String, Int> is dropped, and a failure with it: bind it, fold it, return it or assign it"},
 		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(xs: List<Int>) {\n    xs.forEach { ‸g(it) }\n}", "either-dropped", "is dropped"},
 		// Inside the statement's type, and in a local never read.
-		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(xs: List<Int>): Either<String, Int> = either {\n    ‸xs.map { g(it) }\n    xs.size\n}", "either-dropped", "this List<Either<String, Int>> holds an Either that is dropped, and a failure with it: bind each, as .map { it.bind() }, or use forEach, fold it, return it or assign it"},
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(xs: List<Int>): Either<String, Int> = either {\n    ‸xs.map { g(it) }\n    xs.size\n}", "either-dropped", "this List<Either<String, Int>> holds an Either that is dropped, and a failure with it: bind each where it is made, with .bind(), or return it or assign it"},
 		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(n: Int) {\n    ‸mapOf(n to g(n))\n}", "either-dropped", "this Map<Int, Either<String, Int>> holds an Either"},
-		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(n: Int): Either<String, Int> = either {\n    ‸val saved = g(n)\n    n\n}", "either-unread", "saved holds an Either<String, Int>, and nothing reads it, so a failure in it is lost: bind it, as val saved = ....bind(), or read it"},
-		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>): Int {\n    ‸val (a, b) = ns.map { g(it) } to 1\n    return b\n}", "either-unread", "a holds a List<Either<String, Int>>"},
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(n: Int): Either<String, Int> = either {\n    ‸val saved = g(n)\n    n\n}", "either-unread", "saved is never read, and a failure in its Either<String, Int> is lost with it: bind it where it is made, with .bind(), or read it"},
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>): Int {\n    ‸val (a, b) = ns.map { g(it) } to 1\n    return b\n}", "either-unread", "a is never read, and a failure in its List<Either<String, Int>> is lost"},
 		// Nothing settles what either's block raises: spec.md 5.1's first row.
 		{"fun f(): Int {\n    val r = ‸either { 1 }\n    return 1\n}", "type-arguments", "nothing settles either's type parameter E before its block is read: write its type arguments, either<...> { ... }"},
 		// A program writes no Raise<E>, and a fun with that receiver

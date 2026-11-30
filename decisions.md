@@ -569,8 +569,9 @@ Each entry: what was decided, why, and what would reopen it.
   no function with a `Raise<E>` receiver or `context(Raise<E>)`, and `withError` is gone;
   each is refused where it is written, with the fix. Two spellings of one thing went against
   principle 6. With `Either` only, every place a body can fail is marked in it, at a call by
-  `.bind()`, so it reads without opening the callee, and a forgotten `bind` is always caught
-  as a dropped or mistyped `Either`. `withError` served calling receiver code of another
+  `.bind()`, so it reads without opening the callee, and a forgotten `bind` is caught as
+  an `Either` dropped, held unread or mistyped (DEV-1390).
+  `withError` served calling receiver code of another
   error type; without that, it was a second way to write
   `either<E2, A> { ... }.mapLeft { ... }.bind()`. `Raise<E>` stays inside `check/core.kg`,
   the receiver of `raise`, `ensure` and `ensureNotNull` and of either's block. Accepted
@@ -5888,3 +5889,28 @@ in spec section 17. What the design left unsaid:
   the same way. Not taken: a `defer recover` printing the trace itself,
   which a goroutine's panic escaped. Reopen if a command's exit needs
   work that a deferred call in `main` cannot do.
+
+## A forgotten `bind` in a list or an unread val (DEV-1390), 1 Dec 2026
+
+- **A statement whose type holds an `Either` in a type argument is
+  `either-dropped`**, as one that is an `Either` is: `ns.map { save(it) }`
+  written for a `forEach` gives a `List` of them, and a `Map`'s values,
+  a `Pair`, a `Set` and a generic data class's argument are held the
+  same way. The rule walks type arguments only, not a data class's
+  declared properties: no example or test program holds an `Either` in
+  a property, and a call for its effects that returns a data class is
+  common. Nor a function type's result, which is a failure not yet
+  run. Reopen if a port drops a data class that holds one.
+- **A local `val` or `var` that holds an `Either`, by the same walk,
+  and that nothing reads by the end of its block is `either-unread`**,
+  as Kotlin warns of an unused variable. Each name of a destructuring
+  counts, `_` included: a `_` that holds an `Either` drops it. A `var`
+  given another value counts as read, since the assignment reads its
+  name. A `val` whose own line was refused says no more. Not taken: a
+  code of its own for each, or the warning Kotlin gives, which `kogo
+  check` has no form for; and refusing an `Either` wherever it is
+  held, since a `val` that is read, a list that is returned and an
+  `Either` in a template are in use.
+- **Neither fires on `examples/` or the checker's passing programs**
+  (`kogo check examples` exits 0, `go test ./...` passes). The seven
+  forms `either-dropped` caught before stay caught by the same check.

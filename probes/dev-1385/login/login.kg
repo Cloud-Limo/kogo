@@ -1,0 +1,33 @@
+// The shape of the one action fun in doc/gates.md and of spec.md
+// 15.3's completeLogin, for DEV-1385's ordering rule: an action, then
+// a transaction that writes what the action answered. The rule fires
+// here, on the order the spec's table (15.1, last line) asks for.
+package probe.login
+
+import kogo.http.Action
+import kogo.http.Http
+import kogo.http.action
+import kogo.http.field
+
+data class Env(val idp: Http)
+
+val REDEEM: Action = action("POST", "/v1/codes/redeem")
+
+action fun completeLogin(db: Db, env: Env, address: String, code: String): Either<String, Int> = either {
+    val attempts = db.tx { tx -> countAttempt(tx, address) }.bind()
+    ensure(attempts <= 5) { "Too many attempts. Try again later." }
+    val user = redeemCode(env.idp, code).bind()
+    db.tx(serializable = true) { tx -> countAttempt(tx, user) }.bind()
+}
+
+action fun redeemCode(idp: Http, code: String): Either<String, String> = either {
+    val answer = idp.perform(REDEEM, listOf(field("code", code))).mapLeft { "The code was not accepted." }.bind()
+    answer.string("email") ?: raise("The code was not accepted.")
+}
+
+fun countAttempt(tx: Tx, address: String): Int =
+    tx.queryOne<Int>(sql"""
+        insert into look (address, count) values ($address, 1)
+        on conflict (address) do update set count = look.count + 1
+        returning count
+    """) ?: 0

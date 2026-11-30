@@ -1,0 +1,28 @@
+// What the block option's sketch refuses, with KOGO_SKETCH=block.
+package probe.blockwrong
+
+import kogo.io.Console
+
+data class Env(val console: Console)
+
+// An act block that calls no action.
+fun idle(env: Env): Int = act { 1 + 1 }
+
+// An action outside an act block.
+action fun bare(env: Env) {
+    env.console.println("bare")
+}
+
+// An act block in a transaction.
+action fun inTx(db: Db, env: Env) {
+    db.tx { tx -> act { env.console.println("in a transaction") } }
+}
+
+// A lambda that acts: the block around the loop, or in it.
+action fun around(env: Env, names: List<String>) {
+    act { names.forEach { env.console.println(it) } }
+}
+
+action fun within(env: Env, names: List<String>) {
+    names.forEach { act { env.console.println(it) } }
+}

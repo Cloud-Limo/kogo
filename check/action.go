@@ -1,6 +1,7 @@
 package check
 
 import (
+	"os"
 	"slices"
 
 	"github.com/Cloud-Limo/kogo/syntax"
@@ -10,6 +11,10 @@ import (
 // changes something outside, which no transaction rolls back. The
 // word is carried up: a fun that calls one is one. It takes no Tx,
 // calls none where a block holds a Tx, and is not kept in a value.
+
+// sketchBlock turns on DEV-1385's sketch of the block option: an
+// action is called in an act block, and an act block calls one.
+var sketchBlock = os.Getenv("KOGO_SKETCH") == "block"
 
 // acts reads a call to f, written at at.
 func (c *checker) acts(at syntax.Node, f *Func) {
@@ -26,7 +31,10 @@ func (c *checker) acts(at syntax.Node, f *Func) {
 		c.errorf(at, "unmarked-action", "%s calls %s, an action: make %s an action fun, or move the call (spec.md 7.1)", owner.Name, f.Name, owner.Name)
 	case c.inTx > 0:
 		c.errorf(at, "action-in-tx", "%s is an action, called in a block that holds a Tx: a transaction may roll back or run again and the action cannot, so move the call before or after the block (spec.md 7.1)", f.Name)
+	case sketchBlock && c.inAct == 0:
+		c.errorf(at, "bare-action", "%s is an action, called outside an act block: write act { %s(...) }, so that the line shows what cannot be undone (DEV-1385's sketch)", f.Name, f.Name)
 	default:
+		c.actCalls++
 		for _, l := range c.lambdas {
 			c.acting[l] = f.Name
 		}

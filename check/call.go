@@ -757,6 +757,15 @@ func (c *checker) byLambda(left []candidate, typed map[syntax.Expr]Type) []candi
 // gives its type. typed holds the arguments read while choosing.
 func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, typeArgs []syntax.Type, typed map[syntax.Expr]Type, want Type) Type {
 	f, b, params := k.f, k.b, c.handles(k)
+	if f.file == c.core && f.Name == "act" { // DEV-1385's sketch
+		before := c.actCalls
+		c.inAct++
+		defer func() {
+			if c.inAct--; sketchBlock && c.actCalls == before {
+				c.errorf(where, "idle-act", "this act block calls no action: leave act out, so that the line reads as one that may run again (DEV-1385's sketch)")
+			}
+		}()
+	}
 	now := func(p *TypeParam, t Type) {
 		if b[p] == nil {
 			b[p] = t
@@ -872,6 +881,10 @@ func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, ty
 		c.demand(where, f.Name, f.vis)
 	}
 	c.acts(where, f)
+	if o, _ := c.owner.(*Func); o != nil && (f.Action || f.file == c.core && f.Name == "tx") { // DEV-1385's sketch
+		kind := map[bool]string{true: "acts", false: "tx"}[f.Action]
+		c.info.Outside = append(c.info.Outside, Outside{c.file.Name, o.Name, where.At().Line, where.At().Column, kind, f.Name})
+	}
 	if f.file == c.core && f.Name == "tx" {
 		c.outlives(where, "tx-escapes", "this db.tx block", b[f.TypeParams[len(f.TypeParams)-1]],
 			"the transaction ends with the block, so answer the facts the lines after it need (spec.md 10.7)")

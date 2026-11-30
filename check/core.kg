@@ -19,6 +19,9 @@ sealed interface Either<out E, out A> {
 external class Raise<E>
 
 external fun <E, A> either(block: Raise<E>.() -> A): Either<E, A>
+// DEV-1385's sketch of the block option, for kogo check alone: it has
+// no Go, so nothing that calls it can be emitted.
+external fun <A> act(block: () -> A): A
 external fun <E> Raise<E>.raise(r: E): Nothing
 external fun <E> Raise<E>.ensure(condition: Boolean, raise: () -> E)
 external fun <E, A> Raise<E>.ensureNotNull(value: A?, raise: () -> E): A

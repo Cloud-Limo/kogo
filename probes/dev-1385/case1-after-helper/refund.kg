@@ -1,0 +1,51 @@
+// The function DEV-1385's report carries through each option, as Kogo
+// reads it today. The order is the mistake: the money leaves, and then
+// the transaction that records it may fail.
+package probe.case
+
+import kogo.http.Action
+import kogo.http.Http
+import kogo.http.HttpFailure
+import kogo.http.action
+import kogo.http.field
+
+data class PayEnv(val http: Http)
+
+sealed interface Failure {
+    data class Pay(val failure: HttpFailure) : Failure
+    data class Ours(val why: String) : Failure
+}
+
+val REFUND: Action = action("POST", "/v1/refunds")
+
+action fun refund(db: Db, env: PayEnv, id: Uuid): Either<Failure, Unit> = either {
+    val amount = db.tx { tx -> owed(tx, id).bind() }.bind()
+    sendRefund(env.http, id, amount).bind()                // the action: money has left
+    db.tx { tx -> markRefunded(tx, id).bind() }.bind()     // fails: nothing records it
+    audit(db, env, id).bind()
+}
+
+fun owed(tx: Tx, id: Uuid): Either<Failure, Long> = either {
+    tx.queryOne<Long?>(sql"select total_cents from invoice where id = $id") ?: raise(Failure.Ours("nothing is owed"))
+}
+
+action fun sendRefund(http: Http, id: Uuid, amount: Long): Either<Failure, Unit> = either {
+    http.perform(REFUND, listOf(field("invoice", "$id"), field("amount", amount))).mapLeft { Failure.Pay(it) }.bind()
+}
+
+fun markRefunded(tx: Tx, id: Uuid): Either<Failure, Unit> = either {
+    ensure(tx.execute(sql"update invoice set platform_fee_reference = 'refunded' where id = $id") == 1) { Failure.Ours("the invoice is gone") }
+}
+
+val RECEIPT: Action = action("POST", "/v1/receipts")
+
+// Declared before the change, and called from elsewhere.
+action fun sendReceipt(http: Http, id: Uuid): Either<Failure, Unit> = either {
+    http.perform(RECEIPT, listOf(field("invoice", "$id"))).mapLeft { Failure.Pay(it) }.bind()
+}
+
+// An ordinary fun before the change: it reads.
+action fun audit(db: Db, env: PayEnv, id: Uuid): Either<Failure, Unit> = either {
+    db.tx { tx -> owed(tx, id).bind() }.bind()
+    sendReceipt(env.http, id).bind()
+}

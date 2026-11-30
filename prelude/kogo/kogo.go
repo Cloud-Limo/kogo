@@ -965,27 +965,20 @@ type MatchResult struct{ groups List[string] }
 // Regex_Find is the first match, as Kotlin's find from the start, or
 // nil.
 func Regex_Find(this Regex, input string) *MatchResult {
-	m := this.re.FindStringSubmatchIndex(input)
-	if m == nil {
-		return nil
+	if m := this.re.FindStringSubmatch(input); m != nil {
+		return &MatchResult{m}
 	}
-	r := MatchResult{make(List[string], len(m)/2)}
-	for i := range r.groups {
-		if m[2*i] >= 0 {
-			r.groups[i] = input[m[2*i]:m[2*i+1]]
-		}
-	}
-	return &r
+	return nil
 }
 
 // MatchResult_GroupValues is the whole match and then each group, ""
 // for one that took no part, as Kotlin's.
 func MatchResult_GroupValues(this MatchResult) List[string] { return this.groups }
 
-// String_Replace_Regex_String reads replacement as Java does: $n is
+// String_Replace reads replacement as Java does: $n is
 // group n, ${name} a named group, and a backslash takes the character
 // after it as it is. Go's own expansion differs in each.
-func String_Replace_Regex_String(this string, regex Regex, replacement string) string {
+func String_Replace(this string, regex Regex, replacement string) string {
 	var b strings.Builder
 	last := 0
 	for _, m := range regex.re.FindAllStringSubmatchIndex(this, -1) {
@@ -995,14 +988,6 @@ func String_Replace_Regex_String(this string, regex Regex, replacement string) s
 	}
 	b.WriteString(this[last:])
 	return b.String()
-}
-
-// String_Replace_String_String replaces each oldValue, left to
-// right; an empty one stands before each character and at the end, as
-// Kotlin's does, which steps by a UTF-16 unit where this steps by a
-// character (spec 12).
-func String_Replace_String_String(this, oldValue, newValue string) string {
-	return strings.ReplaceAll(this, oldValue, newValue)
 }
 
 func expand(b *strings.Builder, re *regexp.Regexp, replacement, s string, m []int) {

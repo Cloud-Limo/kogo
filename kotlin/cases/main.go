@@ -44,7 +44,6 @@ var (
 // number it reads: %.10g rounds a Double to ten digits.
 var kept = []struct{ names, from, to, why string }{
 	{"substringPlus", `[\x{10000}-\x{10FFFF}]`, "\uFFFD\uFFFD", "spec.md section 3: a String never holds half of a surrogate pair"},
-	{"replaceEmpty", `[\x{10000}-\x{10FFFF}]|\x{FFFD}\|\x{FFFD}`, "\uFFFD\uFFFD", "spec.md section 12: replace's empty oldValue beside a character outside the BMP"},
 	{"lowercase|lowercaseContains", "ς", "σ", "spec.md section 12: lowercase keeps σ at a word's end"},
 	{"lowercaseContains", `^(?:true|false) (.*σ.*)$`, "_ $1", "spec.md section 12: lowercase keeps σ at a word's end"},
 	{"get", `Empty list doesn't contain element at index (-?\d+)\.`, "Index $1 out of bounds for length 0", "spec.md section 12: an index into Kotlin's empty list"},

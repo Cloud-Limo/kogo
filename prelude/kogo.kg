@@ -114,7 +114,6 @@ external fun String.ifBlank(defaultValue: () -> String): String
 external fun String.startsWith(prefix: String): Boolean
 external fun String.endsWith(suffix: String): Boolean
 external fun String.replace(regex: Regex, replacement: String): String
-external fun String.replace(oldValue: String, newValue: String): String
 external fun String.filter(predicate: (Char) -> Boolean): String
 external fun String.filterNot(predicate: (Char) -> Boolean): String
 external fun String.lowercase(): String

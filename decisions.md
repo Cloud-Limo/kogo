@@ -5666,9 +5666,9 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   meaning** (the lead, 30 Nov 2026: each is Kotlin's own or
   `java.time`'s and a rule, so approved; Greg, the same day: one pass
   for mail's names before its slices, from the checker's list in
-  DEV-1355): `filterNotNull`, `String.replace(oldValue, newValue)`,
-  `List.any`, `Regex.find` with `MatchResult.groupValues`,
-  `Duration.toMinutes`, `Duration.ofHours` and `Duration.ofMinutes`.
+  DEV-1355): `filterNotNull`, `List.any`, `Regex.find` with
+  `MatchResult.groupValues`, `Duration.toMinutes`, `Duration.ofHours`
+  and `Duration.ofMinutes`.
   Each follows its neighbour (`mapNotNull`, `all`, `matches`,
   `ofDays`) and adds nothing it lacks: `find` takes no `startIndex`,
   and a `MatchResult` has `groupValues` alone.
@@ -5680,20 +5680,11 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   to `List`, more of the checker than one more reading of `+`. Spec
   12's "not taken yet" stands: `xs + listOf(x)`. Not taken: bind it
   and refuse the bare `emptyList()`, which breaks a `+` that passes.
-- **The empty `oldValue` beside a character outside the BMP is a
-  listed difference** (spec 12): Kotlin steps by UTF-16 unit and puts
-  the new text between a pair's two halves, which a Kogo `String`
-  cannot hold (spec 3). The check against Kotlin keeps it as
-  `replaceEmpty`. Not taken: keep such characters out of the case's
-  inputs, which would hide it.
 - **`==` on a `MatchResult` is `regex-equality`**, as on a `Regex`:
   Kotlin compares one by identity, and `rt`'s `==` panics on its
   unexported field. Not taken: leave it to the panic, where check
   sees it.
-- **`String_Replace` becomes `String_Replace_Regex_String`** in
-  emitted Go: a second `replace` makes the naming rule spell both in
-  full (DEV-830's accepted cost), so a program that calls
-  `replace(regex, text)` emits a new name. Nothing else moves.
+
 ## `layout`, and when Kogo takes Java's name (DEV-1356), 30 Nov 2026
 
 - **A date or a time is written as words by `layout(example)`, Kogo's

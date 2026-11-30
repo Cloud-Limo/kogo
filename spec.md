@@ -1204,8 +1204,7 @@ There are no mutable collections, sequences or arrays. Build a list with
 **Strings.** `length`, `isEmpty`, `isBlank`, `isNotBlank`, `ifEmpty`,
 `ifBlank`, `trim`, `trim(char)`, `trimEnd`,
 `lowercase`, `uppercase`, `startsWith`, `endsWith`, `contains`,
-`substring`, `substringAfter`, `take`, `replace(oldValue, newValue)`,
-`split(delimiter)`,
+`substring`, `substringAfter`, `take`, `replace`, `split(delimiter)`,
 `padStart`, `toIntOrNull`, `toLongOrNull`,
 `equals(other, ignoreCase = true)`, `contains(other, ignoreCase =
 true)`, which folds as `equals` does, `filter`, `filterNot`, `map` (over
@@ -1246,10 +1245,6 @@ and not a promise that it is all:
   ends: `"abc".replace(Regex("b*"), "-")` is `"-a-c-"` where Kotlin's is
   `"-a--c-"`. The text is read as Kotlin reads it: `$1` and `${name}`
   are groups, and a backslash takes the next character as it is.
-- `replace(oldValue, newValue)` with an empty `oldValue` puts the new
-  text before each character and at the end, as Kotlin's does, but
-  Kotlin's puts it between the two halves of a character outside the
-  BMP too.
 - `sortedBy` and `sortedByDescending` order by an `Int`, a `Long`, a
   `Double`, a `String`, a `Char` or a `Boolean`, or one of these that
   may be null, as Kotlin does. A key of any other type, an enum or a

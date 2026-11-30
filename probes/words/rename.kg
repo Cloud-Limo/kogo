@@ -1,0 +1,29 @@
+// DEV-1387: a String Left that is not words for a person. rename's Left
+// is a service's failure as text, body and all; setEmail is an operation,
+// whose Left is shown to the person as written (spec 15.2). The bind
+// joins them with no mapLeft, and kogo check passes (exit 0 on main at
+// 3892e75): both are Either<String, _>.
+package probe
+
+import kogo.http.Action
+import kogo.http.Http
+import kogo.http.field
+import kogo.rpc.Request
+
+api desk checkedBy anyone {
+    setEmail  ungated
+}
+
+data class Env(val idp: Http, val patch: Action)
+
+data class EmailInput(val email: String)
+
+fun anyone(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { }
+
+action fun rename(idp: Http, patch: Action, email: String): Either<String, Unit> = either {
+    idp.perform(patch, listOf(field("email", email))).mapLeft { "the rename failed: $it" }.bind()
+}
+
+action fun setEmail(db: Db, env: Env, request: Request, input: EmailInput): Either<String, Unit> = either {
+    rename(env.idp, env.patch, input.email).bind()
+}

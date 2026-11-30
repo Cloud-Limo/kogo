@@ -1,0 +1,22 @@
+// DEV-1387: two forgotten binds that kogo check passes (exit 0 on main
+// at 3892e75). In each, save can fail and its failure goes nowhere:
+// saveAll and saveOne answer Right though nothing was saved.
+package probe
+
+fun save(n: Int): Either<String, Unit> = either {
+    ensure(n > 0) { "Enter a positive number." }
+}
+
+// A map written for a forEach: the statement is a List of Eithers, which
+// the rule for a dropped Either (spec 9) does not look inside.
+fun saveAll(ns: List<Int>): Either<String, Int> = either {
+    ns.map { save(it) }
+    ns.size
+}
+
+// Assigned and never read: "assign it" is one of the rule's four ways
+// out, and nothing asks that the val is used. Kotlin warns of it.
+fun saveOne(n: Int): Either<String, Int> = either {
+    val saved = save(n)
+    n
+}

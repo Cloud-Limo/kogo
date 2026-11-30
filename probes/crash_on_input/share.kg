@@ -1,0 +1,32 @@
+// DEV-1387: an operation that panics on what its caller sent. Spec 15.5
+// calls each of these a bug ("it refuses instead, with ensure or
+// ?: raise"); kogo check passes all four (exit 0 on main at 3892e75).
+// In Kotlin, require is the usual word for checking an argument.
+package probe
+
+import kogo.rpc.Request
+
+api desk checkedBy anyone {
+    setShare  ungated
+}
+
+data class Env(val maxPercent: Int)
+
+enum class Kind { InHouse, Outside }
+
+data class ShareInput(val percent: Int, val kind: String, val codes: List<String>, val note: String?)
+
+data class Share(val percent: Int, val kind: Kind, val first: String, val note: String)
+
+fun anyone(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { }
+
+fun setShare(tx: Tx, env: Env, request: Request, input: ShareInput): Either<String, Share> = either {
+    // 1. require for ensure: a percentage of 101 is a 500.
+    require(input.percent in 0..100) { "Enter a percentage from 0 to 100." }
+    // 2. requireNotNull for ensureNotNull: a null note is a 500.
+    val note = requireNotNull(input.note) { "Enter a note." }
+    // 3. valueOf on a name the caller chose: "Other" is a 500.
+    val kind = Kind.valueOf(input.kind)
+    // 4. first() of a list the caller sent: an empty one is a 500.
+    Share(input.percent, kind, input.codes.first(), note)
+}

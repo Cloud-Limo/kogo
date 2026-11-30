@@ -1,0 +1,66 @@
+// DEV-1387: where does an Either get dropped with no bind and no error?
+// Each fun below forgets a bind in a different place.
+package probe
+
+fun save(n: Int): Either<String, Unit> = either {
+    ensure(n > 0) { "Enter a positive number." }
+}
+
+fun count(n: Int): Either<String, Int> = either {
+    ensure(n > 0) { "Enter a positive number." }
+    n
+}
+
+// 1. A plain statement: the rule spec 9 states.
+fun statement(n: Int): Either<String, Unit> = either {
+    save(n)
+}
+
+// 2. The last line of a forEach lambda.
+fun inForEach(ns: List<Int>): Either<String, Unit> = either {
+    ns.forEach { save(it) }
+}
+
+// 3. The last line of a let whose value is then a statement.
+fun inLet(n: Int?): Either<String, Unit> = either {
+    n?.let { save(it) }
+}
+
+// 4. A branch of an if that is a statement.
+fun inIf(n: Int, really: Boolean): Either<String, Unit> = either {
+    if (really) save(n)
+}
+
+// 5. A branch of a when that is a statement.
+fun inWhen(n: Int, really: Boolean): Either<String, Unit> = either {
+    when (really) {
+        true -> save(n)
+        false -> {}
+    }
+}
+
+// 6. The body of a for.
+fun inFor(ns: List<Int>): Either<String, Unit> = either {
+    for (n in ns) save(n)
+}
+
+// 7. Inside also.
+fun inAlso(n: Int): Either<String, Int> = either {
+    n.also { save(it) }
+}
+
+// 8. Assigned and never read.
+fun assigned(n: Int): Either<String, Unit> = either {
+    val saved = save(n)
+}
+
+// 9. A map whose list of Eithers is then a statement.
+fun inMap(ns: List<Int>): Either<String, Unit> = either {
+    ns.map { save(it) }
+}
+
+// 10. In a string template.
+fun inTemplate(n: Int): String = "saved ${count(n)}"
+
+// 11. Compared.
+fun compared(n: Int): Boolean = count(n) == count(n + 1)

@@ -1,0 +1,27 @@
+// DEV-1387: probes/words with the failure kept as its type: kogo check
+// refuses the bind, and says how to join the two.
+package probe
+
+import kogo.http.Action
+import kogo.http.Http
+import kogo.http.HttpFailure
+import kogo.http.field
+import kogo.rpc.Request
+
+api desk checkedBy anyone {
+    setEmail  ungated
+}
+
+data class Env(val idp: Http, val patch: Action)
+
+data class EmailInput(val email: String)
+
+fun anyone(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { }
+
+action fun rename(idp: Http, patch: Action, email: String): Either<HttpFailure, Unit> = either {
+    idp.perform(patch, listOf(field("email", email))).bind()
+}
+
+action fun setEmail(db: Db, env: Env, request: Request, input: EmailInput): Either<String, Unit> = either {
+    rename(env.idp, env.patch, input.email).bind()
+}

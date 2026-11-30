@@ -199,9 +199,9 @@ into text has one of four outcomes:
   `digitToInt` on a half, in place of its message, and the failure of
   a `kogo.test` assertion that would write one.
 - **U+FFFD, the one deviation.** A cut through a pair, as
-  `"😀".take(1)`, `"😀".substring(0, 1)` or `"😀".split("")`, and half
-  of one as `trim(char)`'s `char`, leaves U+FFFD in its place, which
-  also counts as one unit.
+  `"😀".take(1)`, `"😀".substring(0, 1)` or `"😀".split("")`, and
+  half of one as `trim(char)`'s `char`, leaves U+FFFD in its place,
+  which also counts as one unit.
 
 There is no fifth.
 

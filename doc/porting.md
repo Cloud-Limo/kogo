@@ -99,6 +99,15 @@ writes it in a form Go reads as the Kotlin meant: where a vertical tab
 can come, Kotlin's `\s` is `[\s\v]`. The Code review reads each pattern
 so.
 
+**Name the row in a panic, and keep a failure's type.** A panic's
+message names the row it broke on (`spec.md` section 8), as
+`requireNotNull(pickupOf(tx, order.id)) { "order ${order.number} has
+no pickup" }`, even where the Kotlin's sentence is fixed: the log holds
+no input, so a fixed sentence leaves nothing to look up. A Kotlin
+function that throws becomes one that answers a typed `Left`, never
+the failure as text in a `String`; the operation turns it into words
+with `mapLeft` (section 9).
+
 **Leave Java's data and engines to the lead.** Where the Kotlin leans
 on Java's data or an engine (a `DateTimeFormatter` with a `Locale`, a
 float's last digits, randomness; `doc/design.md`, principle 3, point

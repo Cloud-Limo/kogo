@@ -314,6 +314,10 @@ Each entry: what was decided, why, and what would reopen it.
   may hold an enum, and commits. Not taken: any wire type as the refusal, which lets a
   page branch on a refusal that rolled back, and lets an internal error type onto the
   wire. Widening later breaks no operation, though the answer's object gains a key.
+  Kept on 1 Dec 2026 (Greg, DEV-1392) for a reason of Kogo's own: a refusal rolls back,
+  so what a page must act on is an outcome and goes in the answer. Reopen when an
+  application needs a page to branch on a refusal that rolled back, or to show its
+  refusals in more than one language.
 - **`kogo ts` writes the types and the table of operations, and no client** (15 Nov 2026;
   spec 15.6). The types are where a mistake between backend and frontend is caught.
   cusoon2's client is 79 lines of `fetch`, a CSRF header and a React hook, which depend on
@@ -5888,3 +5892,14 @@ in spec section 17. What the design left unsaid:
   the same way. Not taken: a `defer recover` printing the trace itself,
   which a goroutine's panic escaped. Reopen if a command's exit needs
   work that a deferred call in `main` cannot do.
+
+## A panic that names its row, a `String` that is words (DEV-1392), 30 Nov 2026
+
+- **Spec 8's `require` example keeps its fixed sentence**: its value is
+  the input's, and what that line becomes is DEV-1391's. The `check`
+  and `checkNotNull` lines name their rows, and the order's pickup is
+  added. Not taken: rewriting the `require` line here as well.
+- **Both rules are docs alone, with no checker rule** (Greg, 1 Dec
+  2026, DEV-1387 leads 3 and 4). Not taken: a rule on what a panic's
+  message holds; refusing a template that writes a typed failure into
+  a `String` inside a `mapLeft`, which fires on correct code.

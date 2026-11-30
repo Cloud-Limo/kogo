@@ -218,7 +218,8 @@ When the read is done, run
 command of its own with a 10-minute timeout, and do not end your turn
 before it: a headless clerk that ends its turn to wait ends the
 session. Do nothing between reading the check's first line and doing
-what it asks. When the read says hand on, that line asks nothing: hand
+what it asks, but the second read of the labels that `pass` names
+below. When the read says hand on, that line asks nothing: hand
 on with whatever the check answered, and when `origin/<branch>`,
 fetched again, is no longer the head you read, say in the `Clerk:`
 comment what it now holds that the Review did not read: the check's
@@ -250,7 +251,10 @@ three:
   commits you read nor, when the line under it says it `merged
   origin/main` or `origin/renew`, that merge onto it: the branch moved
   after you read it.
-  Else the line under `when the fix commits and Open pass too:` is what
+  Else run `lin merge-check DEV-NNN --held`, a command of its own: it
+  reads the issue's labels once more, seconds before the merge, and
+  exits 0 printing nothing, or prints a `fail:` line, below, and exits 1.
+  On 0, the line under `when the fix commits and Open pass too:` is what
   to do. For a Kogo PR that is `gh pr merge <PR url> --merge
   --match-head-commit <sha>`: run it as it stands, a command of its own
   with no `cd`, `&&` or pipe, since the rule that allows it matches that
@@ -292,6 +296,10 @@ three:
   or a `PRQ:` with no `PRA:` yet, is a question on a Kogo PR that no
   PR session has answered: hand on, and the lead has him post a
   `PRQ:`, or waits for the `PRA:` (AGENTS.md: PR questions).
+  `fail: DEV-NNN is held (lead)`, from the check or from `--held`, is
+  the lead's hold, put on while the check ran or the fixes were read,
+  and `fail: DEV-NNN's labels could not be read: <why>` is a `--held`
+  that could not tell: merge nothing, post no `Checked:`, and hand on.
 
 Say the order on a `Checked:` line when it matters. A port's PR, one
 whose `fix:` would run `kogo/run.sh`, that goes behind `renew` costs a
@@ -308,7 +316,7 @@ line ends ` · merge after PR N`, N the port's.
 `lin merge-check DEV-NNN --tidy`, and again with the other PR after
 `DEV-NNN` when a line names one. It asks GitHub whether the PR is
 merged, then removes the issue's worktree and its branch, pulls
-`~/Dev/kogo` and takes `lead` off the issue; it can be said twice. On
+`~/Dev/kogo`, and leaves the labels as they are; it can be said twice. On
 `fail:`, which a worktree not clean is, hand on with its lines. On a
 `hand on:` line, hand on with what follows it: the merged PR changed the
 poller, which runs the old file until Greg restarts it, and a clerk that

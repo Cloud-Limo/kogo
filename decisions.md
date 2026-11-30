@@ -5771,3 +5771,33 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   until the port makes imports. `Uuid` is Kotlin's, beside
   `ByteArray`. Not taken: four or three names, which left the handles
   out.
+
+## Kotlin's refused test files, kept refused (DEV-1184), 30 Nov 2026
+
+- **Four sources, not six**: at `v2.4.21`, the bundled kotlinc's tag,
+  FIR's `analysis-tests/testData/resolve` and `resolveWithStdlib`,
+  which DEV-1181 read at `v2.4.0`, are gone; their files moved under
+  `compiler/testData/diagnostics/tests`. The task reads that tag's
+  `tests`, `testsWithStdLib`, `testsWithAnyBackend` and the spec's
+  `diagnostics`. Not taken: pinning `v2.4.0` for its six, a tag that
+  is no longer the kotlinc that judges the files.
+- **Each program is checked once, for both passes**: with directives
+  ignored the kept files are a superset of those with them obeyed, and
+  a file's program is the same in both, so the task feeds the larger
+  set and counts the obeyed pass as its part. Not taken: running each
+  pass apart, as DEV-1181 did, which runs the same programs twice.
+- **The plain `kotlinc` of `.mise.toml`, with its stdlib**, judges what
+  passed, as in `mise run kotlin`. Not taken: DEV-1181's compiler jar
+  from Gradle with `-no-stdlib -cp` the stdlib, which this repository
+  does not pin.
+- **A stale allowed entry fails too**: a file `allowed` names that
+  `kogo check` now refuses, or kotlinc passes, fails the task until it
+  is removed, so the list holds only what is kept now. Not taken: a
+  list that may outlive its reasons.
+- **`allowed` is a map in `kotlin/negative/main.go`**, as `kept` and
+  `refused` are in `kotlin/cases/main.go`. Not taken: a file of its
+  own, a second format to read.
+- **A panic of `kogo check` is printed, not failed**: the task fails
+  on what the issue names, a file `kogo check` passes that kotlinc
+  refuses. Not taken: failing on any exit but 0 and 1, which the
+  issue did not ask.

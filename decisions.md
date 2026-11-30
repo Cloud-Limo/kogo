@@ -5729,34 +5729,20 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
 
 ## Principle 3's three sources of known names (DEV-1360), 30 Nov 2026
 
-- **The known names come from three places: Kotlin's standard library,
-  `java.time` and Arrow, and Kogo is a subset of those three, never a
-  difference** (Greg, 30 Nov 2026, principle 3, point 2 and
-  `doc/lead.md`). It replaces "a subset of Kotlin and `java.time`";
-  the entry of 19 Nov 2026 above ("Kogo is a subset of Kotlin
-  (DEV-957)") stands as the record of that day. Arrow was always the
-  third source: point 2 named it among the names an author knows,
-  spec 12's `Either` is Arrow's, and `mise run kotlin` holds it
-  against Arrow's jar. Not taken: naming two sources, which reads as
-  if `Either` were outside the promise and does not say why
-  `java.time` is in it.
-- **"A known name" for "Java's name"** in points 3 and 4, spec 12 and
-  `doc/porting.md` (Greg, 30 Nov 2026): `roundToLong`, point 4's own
-  example, is Kotlin's, not Java's. The DEV-1356 entry above keeps
-  "Java's name" as the record of that day. Not taken: "Java's name",
-  which leaves Kotlin's and Arrow's names out of the rule.
-- **Three names of Kogo's own need no import: `newId`,
-  `randomString` and `Decimal`** (Greg, 30 Nov 2026, point 6 and spec
-  12). `Uuid` is Kotlin's (`kotlin.uuid.Uuid`, whose `parseOrNull`
-  point 3 gives as Kotlin's own, DEV-894), so spec 12 puts it beside
-  `ByteArray` as a name of Kotlin's that needs no import, with the
-  corner its Ids paragraph states. Not taken: four names, `Uuid` among
-  Kogo's own, which point 3 contradicted. Making the three imported is
-  its own issue, parked until the port is code complete.
-- **Kogo's `Duration` and `Instant` are `java.time`'s, not
-  `kotlin.time`'s**, which point 2 says (DEV-1360's Scope asked it if
-  Kotlin had its own): kotlinc 2.4.21 compiles `kotlin.time.Duration`
-  (`90.seconds`) and `kotlin.time.Instant` (`fromEpochSeconds`, under
-  `@OptIn(ExperimentalTime::class)`). Not taken: saying nothing, which
-  leaves a Kotlin 2 author to read Kogo's `Duration` as
-  `kotlin.time`'s.
+- **The known names come from Kotlin's standard library, `java.time`
+  and Arrow; Kogo is a subset of those three, never a difference**
+  (Greg; principle 3, point 2, and `doc/lead.md`). It replaces "a
+  subset of Kotlin and `java.time`"; the 19 Nov 2026 entry stands as
+  that day's record. Arrow was always the third source: spec 12's
+  `Either` is Arrow's, and `mise run kotlin` holds it against Arrow's
+  jar. Kogo's `Duration` and `Instant` are `java.time`'s, said in
+  point 2 because Kotlin 2.4.21 has `kotlin.time`'s own.
+- **"A known name" for "Java's name"** (Greg; points 3 and 4, spec 12,
+  `doc/porting.md`): `roundToLong`, point 4's example, is Kotlin's.
+- **Six names need no import, in two groups** (Greg; point 6, spec
+  12). `Db`, `Tx` and `SerializableTx` are part of the `sql` form, as
+  the literal is, and stay in scope; `newId`, `randomString` and
+  `Decimal` are Kogo's own, the exception, which an issue parked
+  until the port makes imports. `Uuid` is Kotlin's, beside
+  `ByteArray`. Not taken: four or three names, which left the handles
+  out.

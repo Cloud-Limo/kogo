@@ -58,9 +58,11 @@ constraints) is worth typing.
    6. A member of a type with Kotlin's name is always Kotlin's. What is
       Kogo's own is a plain function (`layout(t, ...)`, `sin(x)`) or
       sits on a type of Kogo's own (`request.cookie("SID")` on
-      `kogo.rpc`'s `Request`), and a file imports it. Three names are
-      the exception and need no import: `newId`, `randomString` and
-      `Decimal` (spec 12).
+      `kogo.rpc`'s `Request`), and a file imports it. Six names need
+      no import. `Db`, `Tx` and `SerializableTx` are the handles a
+      `sql` statement runs on, part of the language as the literal is
+      (spec 10.7). `newId`, `randomString` and `Decimal` are the
+      exception (spec 12).
    7. `Regex` is the one place this is broken, which DEV-1354 mends
       after the port: the name and its functions are Kotlin's, the
       pattern language is Go's (spec 12), so it breaks point 2, its

@@ -252,8 +252,9 @@ three:
   origin/main` or `origin/renew`, that merge onto it: the branch moved
   after you read it.
   Else run `lin merge-check DEV-NNN --held`, a command of its own: it
-  reads the issue's labels once more, seconds before the merge, and
-  exits 0 printing nothing, or prints a `fail:` line, below, and exits 1.
+  reads the issue's labels once more, just before the merge or the
+  `Checked:`, and exits 0 printing nothing, or prints a `fail:` line,
+  below, and exits 1.
   On 0, the line under `when the fix commits and Open pass too:` is what
   to do. For a Kogo PR that is `gh pr merge <PR url> --merge
   --match-head-commit <sha>`: run it as it stands, a command of its own

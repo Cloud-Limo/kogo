@@ -520,7 +520,11 @@ fun prepareCharge(tx: Tx, env: Env, row: StripeChargeJob): Either<String, Charge
 fun recordCharge(tx: Tx, env: Env, row: StripeChargeJob, result: PaymentIntent): Either<String, Unit> = ...
 
 action fun charge(env: Env, key: EffectKey, fields: ChargeFields): Act<PaymentIntent> =
-    charge(stripeFor(env.stripe, fields.accountId), key, fields).fold(
+    chargeOf(charge(stripeFor(env.stripe, fields.accountId), key, fields))
+
+// What Stripe's answer means: an ordinary fun, which a test calls with an answer it makes (spec 16.1).
+fun chargeOf(answer: Either<HttpFailure, PaymentIntent>): Act<PaymentIntent> =
+    answer.fold(
         { failure ->
             when (failure) {
                 is HttpFailure.NotSent -> Act.NotMade(failure.why)       // it never left

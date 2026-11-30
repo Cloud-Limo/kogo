@@ -2334,6 +2334,11 @@ val cardDiscount =
   block takes the `SerializableTx` of the test's transaction (16.2)
   and the environment, and gives nothing. So a test calls a fun that
   takes a `SerializableTx` as readily as one that takes a `Tx`.
+- A test calls no action (7.1): an action is not rolled back with
+  the test (16.2), so it would act for real, on whatever the
+  environment's handles reach. What an action fun decides lives in
+  an ordinary fun it calls, which a test calls with a value it
+  makes. A test that calls one is refused, `unmarked-action`.
 
 ### 16.2 The run
 

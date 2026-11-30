@@ -129,8 +129,8 @@ its two sides must fit where the other's type is wanted (section 5.1),
 `?` aside, so `x == null` passes and `Int == Long` and `String == Int`
 are errors.
 A handle of the prelude's (`Db`, `Tx`, `SerializableTx`, `Http`,
-`Console`, `Clock`, `Request`, `Test`, `Raise`) and a `Regex` are the
-exception: Kotlin compares each by identity, so `==` on one, or on a
+`Console`, `Clock`, `Request`, `Test`, `Raise`), a `Regex` and a
+`MatchResult` are the exception: Kotlin compares each by identity, so `==` on one, or on a
 value whose type holds one, is an error where check sees it
 (`handle-equality`, `regex-equality`), as for a `ByteArray` below, and
 panics where it does not (section 14).
@@ -1208,8 +1208,10 @@ There are no mutable collections, sequences or arrays. Build a list with
 `equals(other, ignoreCase = true)`, `contains(other, ignoreCase =
 true)`, which folds as `equals` does, `filter`, `filterNot`, `map` (over
 `Char`), and on `Char`: `isWhitespace`, `isDigit`, `digitToInt`.
-`Regex(pattern)` with `matches`, `containsMatchIn`, `find` and
-`String.replace(regex, text)`; the pattern is read as Go's `regexp`
+`Regex(pattern)` with `matches`, `containsMatchIn`, `find` (the first
+match, or null) and `String.replace(regex, text)`, and a
+`MatchResult`'s `groupValues`: the whole match and then each group,
+`""` for a group that took no part; the pattern is read as Go's `regexp`
 reads it (RE2), and nothing of Kotlin's is promised for it. Case
 conversion never reads a locale.
 
@@ -1294,10 +1296,11 @@ no arithmetic (`valueOf`'s message names `kogo.time.DayOfWeek`),
 `LocalTime`, `ZoneId.of(name)`,
 `ZonedDateTime` (`instant.atZone(zone)`, `hour`, `minute`,
 `toLocalDate`, `plusSeconds`, `toInstant`, `withHour`, `withMinute`,
-`withSecond`, `withNano`), `Duration` (`ofDays`,
+`withSecond`, `withNano`), `Duration` (`ofDays`, `ofHours`,
 `ofMinutes`, `Duration.ofSeconds(seconds, nanos)`,
-`Duration.between(start, end)`, `seconds`), `Clock.now()`.
-`ofEpochSecond`, `ofSeconds`, `ofDays`, `plus`, `minus`, `atZone`,
+`Duration.between(start, end)`, `seconds`, `toMinutes`, the whole
+seconds over 60 toward zero, as `java.time`'s), `Clock.now()`.
+`ofEpochSecond`, `ofSeconds`, `ofDays`, `ofHours`, `ofMinutes`, `plus`, `minus`, `atZone`,
 `plusDays`, `plusSeconds` and `ZoneId.of` panic where `java.time`'s
 throw, with its message: `Instant exceeds minimum or maximum
 instant`, `long overflow`, `Invalid value for EpochDay` past a
@@ -1691,7 +1694,7 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `suspend`, coroutines, `Flow`, threads | plain blocking code |
 | `Sequence`, `generateSequence`, `MutableList`, arrays | a `while` loop with a local `var`, or the list functions |
 | `bytes[i]`, `bytes.size`, `byteArrayOf(...)`, `a == b` on a `ByteArray` | none: a `ByteArray` is carried, and a binding reads it (section 3) |
-| `a == b` on a `Regex`, or on a value that holds one (`regex-equality`), which Kotlin compares by identity | compare the patterns, as strings; where check cannot see one, `==` panics (section 3) |
+| `a == b` on a `Regex` or a `MatchResult`, or on a value that holds one (`regex-equality`), which Kotlin compares by identity | compare the patterns, as strings, or the `groupValues`; where check cannot see one, `==` panics (section 3) |
 | `a == b` on a handle (`Db`, `Clock`, ...), or on a value that holds one (`handle-equality`), which Kotlin compares by identity | compare the other properties; where check cannot see one, `==` panics (section 3) |
 | `java.time.*`, `java.util.UUID`, `BigDecimal` | `kogo.time.*`, `Uuid`, `Decimal` |
 | `kotlin.test.*` | `kogo.test.*` |

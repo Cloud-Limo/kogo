@@ -155,6 +155,11 @@ func List_All[T any](this List[T], predicate func(T) bool) bool {
 	return !slices.ContainsFunc(this, func(x T) bool { return !predicate(x) })
 }
 
+// List_Any stops at the first element predicate takes, as Kotlin's.
+func List_Any[T any](this List[T], predicate func(T) bool) bool {
+	return slices.ContainsFunc(this, predicate)
+}
+
 // ListT_FirstOrNull_fun, as every nullable result, is a copy: a
 // pointer into the list would hold all of it and could change it.
 func ListT_FirstOrNull_fun[T any](this List[T]) *T {
@@ -313,6 +318,8 @@ func List_IsEmpty[T any](this List[T]) bool { return len(this) == 0 }
 func List_MapNotNull[T, R any](this List[T], transform func(T) *R) List[R] {
 	return ListOfNotNull(List_widen(this, transform)...)
 }
+
+func List_FilterNotNull[T any](this List[*T]) List[T] { return ListOfNotNull(this...) }
 
 func List_FlatMap[T, R any](this List[T], transform func(T) List[R]) List[R] {
 	out := List[R]{}
@@ -950,6 +957,23 @@ func Regex_String(pattern string) Regex {
 }
 
 func Regex_Matches(this Regex, input string) bool { return this.whole.MatchString(input) }
+
+// A MatchResult is what Regex_Find found. Kotlin compares two by
+// identity, as a Regex.
+type MatchResult struct{ groups List[string] }
+
+// Regex_Find is the first match, as Kotlin's find from the start, or
+// nil.
+func Regex_Find(this Regex, input string) *MatchResult {
+	if m := this.re.FindStringSubmatch(input); m != nil {
+		return &MatchResult{m}
+	}
+	return nil
+}
+
+// MatchResult_GroupValues is the whole match and then each group, ""
+// for one that took no part, as Kotlin's.
+func MatchResult_GroupValues(this MatchResult) List[string] { return this.groups }
 
 // String_Replace reads replacement as Java does: $n is
 // group n, ${name} a named group, and a backslash takes the character

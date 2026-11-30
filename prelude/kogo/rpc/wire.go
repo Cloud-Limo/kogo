@@ -144,6 +144,14 @@ func paired(text []byte) bool {
 	return true
 }
 
+// ReadValue gives j, as encoding/json decodes it with UseNumber, as a
+// value of type t, by the strict reader of an operation's input: it is
+// how a command reads its flags (spec.md 17). at names j in an error,
+// and enums holds the entries of each enum t reaches.
+func ReadValue(t reflect.Type, j any, at string, enums []any) (reflect.Value, error) {
+	return newReader(enums).read(t, j, at)
+}
+
 // read gives j, as encoding/json decoded it, as a value of type t. at
 // is j's key.
 func (r reader) read(t reflect.Type, j any, at string) (reflect.Value, error) {

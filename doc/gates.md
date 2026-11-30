@@ -560,6 +560,16 @@ painful by hand; commands in Go, which for ten commands would grow
 Go with each and lose the reading by property name. Agreed with Greg
 on 17 Nov 2026, and kept when routes went to Go the same day.
 
+Built on 30 Nov 2026 (DEV-1372), as spec section 17 has it: the
+list, the shape, the strict reader, which is the reader of an
+operation's input, and the exit codes, run by `command.Run` from the
+application's `main`. What the design left unsaid is in
+`decisions.md`, "The `commands` list": a nullable property is a flag
+that may be left out, a default value is refused, a flag holds one
+value of a scalar type of the wire, and a refused flag or name exits
+1. The printed table, "lists each command" above, is not built (the
+next section).
+
 ## The table is printed
 
 Designed and not built. A command of its own prints, from the list,
@@ -784,4 +794,5 @@ A sentence each, with its reason; `decisions.md` has the rest.
 
 - The printed table's command is deferred: named when it is built
   (`doc/roadmap.md`).
-- Commands are designed and not built.
+- Commands are built (DEV-1372, spec section 17); the printed table
+  that would list them is not.

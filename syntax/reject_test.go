@@ -156,6 +156,9 @@ func TestFaults(t *testing.T) {
 		{"api ops checkedBy ‸{ a ungated }", "syntax", "expected a name"},
 		{"api ops ‸checked { a ungated }", "syntax", "expected {"},
 		{"tests ts<Unit> { a ‸b }", "syntax", "expected , or a new line between a list's entries"},
+		// A commands list names funs, one to an entry (spec.md 17).
+		{"commands admin { a ‸ungated }", "syntax", "an entry of a commands list is a fun's name and nothing more: remove \"ungated\""},
+		{"commands admin ‸unchecked { a }", "syntax", "expected {"},
 	} {
 		e, line, column := fault(t, c.src)
 		if e.Line != line || e.Column != column || e.Code != c.code || !strings.Contains(e.Message, c.message) {
@@ -164,6 +167,15 @@ func TestFaults(t *testing.T) {
 	}
 	if _, err := Parse("t.kg", []byte("fun f() = 1")); err == nil || !strings.Contains(err.Error(), "t.kg:1:1: syntax: a file begins with its package line") {
 		t.Errorf("no package line: %v", err)
+	}
+}
+
+// A commands list is a name and its funs, and commands stays a name
+// elsewhere (spec.md 17).
+func TestCommandsList(t *testing.T) {
+	if f, err := Parse("t.kg", []byte("package t\ncommands admin { a, b, }\nval commands: Int = 1")); err != nil ||
+		len(f.Cmds) != 1 || f.Cmds[0].Name != "admin" || len(f.Cmds[0].Funcs) != 2 || len(f.Decls) != 1 {
+		t.Errorf("got %+v, %v: want one commands list of two names, and a val named commands", f, err)
 	}
 }
 

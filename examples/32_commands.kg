@@ -1,0 +1,57 @@
+// Commands (spec.md 17): funs that the binary runs by name, each
+// reading its flags into the properties of its input, a flag to a
+// property under its name as written:
+//
+//   $ shop setTotal --number INV-2 --totalCents 1200 --status sent --notify false
+//   ops set INV-2 to 1200 cents, sent, with no notice
+//
+// A Right is printed with exit 0, a Left on stderr with exit 1, and a
+// panic on stderr, with its trace, with exit 2.
+package example.admin
+
+import kogo.time.LocalDate
+
+commands admin {
+    setTotal
+    showTotal
+}
+
+data class AdminEnv(val operator: String)
+
+enum class InvoiceStatus { draft, sent, paid }
+
+// A nullable property is a flag that may be left out, and is null.
+data class SetTotal(
+    val number: String,
+    val totalCents: Long,
+    val status: InvoiceStatus?,
+    val checkedOn: LocalDate?,
+    val notify: Boolean,
+)
+
+data class ShowTotal(val number: String)
+
+fun setTotal(db: Db, env: AdminEnv, input: SetTotal): Either<String, String> = either {
+    ensure(input.totalCents >= 0) { "A total is 0 or more, and ${input.totalCents} is not." }
+    db.tx(serializable = true) { tx ->
+        val changed = tx.execute(sql"""
+            update invoice set total_cents = ${input.totalCents},
+                status = coalesce(${input.status}, status)
+            where number = ${input.number}
+        """)
+        ensure(changed == 1) { "There is no invoice ${input.number}." }
+    }.bind()
+    val status = if (input.status == null) "" else ", ${input.status}"
+    val checked = if (input.checkedOn == null) "" else ", checked on ${input.checkedOn}"
+    val notice = if (input.notify) "with a notice" else "with no notice"
+    "${env.operator} set ${input.number} to ${input.totalCents} cents$status$checked, $notice"
+}
+
+// querySingle reads exactly one row: a number of no invoice is a bug
+// here, a panic.
+fun showTotal(db: Db, env: AdminEnv, input: ShowTotal): Either<String, String> = either {
+    val total = db.tx { tx ->
+        tx.querySingle<Long?>(sql"select total_cents from invoice where number = ${input.number}")
+    }.bind()
+    if (total == null) "${input.number} has no total" else "${input.number}: $total cents"
+}

@@ -55,5 +55,5 @@ fun todayIn(clock: Clock, zoneName: String): LocalDate =
 // 2006, 3:04:05 pm, written the way the answer should look.
 fun pickupWords(at: Instant, zoneName: String): String {
     val local = at.atZone(ZoneId.of(zoneName))
-    return "${local.layout("02 January 2006 - 03:04 pm")}, ${local.toLocalDate().layout("Monday, Jan 02")}"
+    return "${layout(local, "02 January 2006 - 03:04 pm")}, ${layout(local.toLocalDate(), "Monday, Jan 02")}"
 }

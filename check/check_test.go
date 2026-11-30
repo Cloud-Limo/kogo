@@ -428,10 +428,10 @@ func TestRandomString(t *testing.T) {
 	})
 }
 
-// kogo.time's layout is imported by name, and its example, read as
-// Go reads it, holds only the pieces spec.md 12 lists, at least one,
-// and none its receiver lacks. Each limit has a case that fails it
-// and, beside it, one that passes.
+// kogo.time's layout is a plain function imported by name, and its
+// example, read as Go reads it, holds only the pieces spec.md 12 lists,
+// at least one, and none its first argument's type lacks. Each limit
+// has a case that fails it and, beside it, one that passes.
 func TestLayout(t *testing.T) {
 	pre, err := prelude.Files()
 	if err != nil {
@@ -439,26 +439,28 @@ func TestLayout(t *testing.T) {
 	}
 	head := "package t\nimport kogo.time.LocalDate\nimport kogo.time.LocalTime\nimport kogo.time.ZonedDateTime\nimport kogo.time.layout\nfun f(z: ZonedDateTime, d: LocalDate, t: LocalTime, s: String): String = "
 	for _, c := range [][3]string{
-		{`z.layout("02 January 2006 - 03:04 pm") + d.layout("Monday, Jan 02") + t.layout("3:04:05 PM")`},
-		{`z.layout("Mon 2 Jan 06 15:04:05 pm MST -07:00 -0700 -07") + d.layout("1/2/2006, _2006 Jan.") + "Top 5 for ${d.layout("2 Jan")}"`},
-		{`z.layout(‸s)`, "layout-literal", "a string literal with no template in it"},
-		{`z.layout(‸"02 Jan $s")`, "layout-literal", "put any words in a template around the call"},
-		{`z.layout(‸"dd MMM yyyy")`, "layout-empty", `Go's reference layout, the moment Monday 2 January 2006, 3:04:05 pm, MST, -0700 written the way the answer should look, as "02 Jan 2006"`},
-		{`d.layout(‸"")`, "layout-empty", `as "02 Jan 2006"`},
-		{`d.layout(‸"Top 5 for 2 Jan")`, "layout-word", `"T" is no piece of layout's example`},
-		{`t.layout(‸"15:4")`, "layout-word", `"4" is no piece`},
-		{`d.layout(‸"Janet 2")`, "layout-word", `"J" is no piece`},
-		{`d.layout(‸"Janpm 2")`, "layout-word", `"J" is no piece`},
-		{`d.layout(‸"_2 Jan")`, "layout-word", `"_2" is no piece`},
-		{`d.layout(‸"__2006")`, "layout-word", `"__2" is no piece`},
-		{`d.layout(‸"002 2006")`, "layout-word", `"0" is no piece`},
-		{`z.layout(‸"15:04:05.000")`, "layout-word", `"0" is no piece`},
-		{`z.layout(‸"02 Jan -07:00:00")`, "layout-word", `put the words in a template around the call`},
-		{`d.layout(‸"02 Jan 15:04")`, "layout-kind", "a LocalDate has no time, and 15 in layout's example writes one"},
-		{`d.layout(‸"02 Jan MST")`, "layout-kind", "a LocalDate has no zone, and MST"},
-		{`t.layout(‸"15:04 Jan")`, "layout-kind", "a LocalTime has no date, and Jan"},
-		{`t.layout(‸"15:04 -0700")`, "layout-kind", "a LocalTime has no zone, and -0700"},
-		{"package t\nimport kogo.time.ZonedDateTime\nfun f(z: ZonedDateTime): String = z.‸layout(\"2 Jan\")", "unknown-name", "add import kogo.time.layout"},
+		{`layout(z, "02 January 2006 - 03:04 pm") + layout(d, "Monday, Jan 02") + layout(t, "3:04:05 PM")`},
+		{`layout(z, "Mon 2 Jan 06 15:04:05 pm MST -07:00 -0700 -07") + layout(d, "1/2/2006, _2006 Jan.") + "Top 5 for ${layout(d, "2 Jan")}"`},
+		{`layout(z, ‸s)`, "layout-literal", "a string literal with no template in it"},
+		{`layout(z, ‸"02 Jan $s")`, "layout-literal", "put any words in a template around the call"},
+		{`layout(z, ‸"dd MMM yyyy")`, "layout-empty", `Go's reference layout, the moment Monday 2 January 2006, 3:04:05 pm, MST, -0700 written the way the answer should look, as "02 Jan 2006"`},
+		{`layout(d, ‸"")`, "layout-empty", `as "02 Jan 2006"`},
+		{`layout(d, ‸"Top 5 for 2 Jan")`, "layout-word", `"T" is no piece of layout's example`},
+		{`layout(t, ‸"15:4")`, "layout-word", `"4" is no piece`},
+		{`layout(d, ‸"Janet 2")`, "layout-word", `"J" is no piece`},
+		{`layout(d, ‸"Janpm 2")`, "layout-word", `"J" is no piece`},
+		{`layout(d, ‸"_2 Jan")`, "layout-word", `"_2" is no piece`},
+		{`layout(d, ‸"__2006")`, "layout-word", `"__2" is no piece`},
+		{`layout(d, ‸"002 2006")`, "layout-word", `"0" is no piece`},
+		{`layout(z, ‸"15:04:05.000")`, "layout-word", `"0" is no piece`},
+		{`layout(z, ‸"02 Jan -07:00:00")`, "layout-word", `put the words in a template around the call`},
+		{`layout(d, ‸"02 Jan 15:04")`, "layout-kind", "a LocalDate has no time, and 15 in layout's example writes one"},
+		{`layout(d, ‸"02 Jan MST")`, "layout-kind", "a LocalDate has no zone, and MST"},
+		{`layout(t, ‸"15:04 Jan")`, "layout-kind", "a LocalTime has no date, and Jan"},
+		{`layout(t, ‸"15:04 -0700")`, "layout-kind", "a LocalTime has no zone, and -0700"},
+		{`layout(example = ‸"02 Jan 15:04", at = d)`, "layout-kind", "a LocalDate has no time"},
+		{"package t\nimport kogo.time.ZonedDateTime\nfun f(z: ZonedDateTime): String = ‸layout(z, \"2 Jan\")", "unknown-name", "add import kogo.time.layout"},
+		{`z.‸layout("2 Jan")`, "unknown-name", "a ZonedDateTime has no function layout"},
 	} {
 		src := head + c[0]
 		if strings.HasPrefix(c[0], "package") {

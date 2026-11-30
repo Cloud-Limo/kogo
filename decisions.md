@@ -5895,11 +5895,9 @@ in spec section 17. What the design left unsaid:
 
 ## A panic that names its row, a `String` that is words (DEV-1392), 30 Nov 2026
 
-- **Spec 8's `require` example keeps its fixed sentence**: its value is
-  the input's, and what that line becomes is DEV-1391's. The `check`
-  and `checkNotNull` lines name their rows, and the order's pickup is
-  added. Not taken: rewriting the `require` line here as well.
 - **Both rules are docs alone, with no checker rule** (Greg, 1 Dec
   2026, DEV-1387 leads 3 and 4). Not taken: a rule on what a panic's
   message holds; refusing a template that writes a typed failure into
-  a `String` inside a `mapLeft`, which fires on correct code.
+  a `String` inside a `mapLeft`, which fires on correct code. Reopen if
+  a port's tidy (DEV-1333) still leaves panics that name no row, or a
+  `String` helper that carries a service's text.

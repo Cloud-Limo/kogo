@@ -625,11 +625,12 @@ val time = requireNotNull(pickupOf(tx, order.id)) { "order ${order.number} has n
 error("unreachable")
 ```
 
-A panic's message names its row. The server logs the message with
-the request's id, the operation and a trace that holds the `.kg` line
-(15.5), and not the input, so `"an order has a pickup"` says which
-promise broke and not for which order. The block runs only when the
-panic does, so the row costs nothing until then.
+A message a program writes for a panic names the row it broke on,
+where there is one. The server logs the message with the request's
+id, the operation and a trace that holds the `.kg` line (15.5), and
+not the input, so `"an order has a pickup"` says which promise broke
+and not for which order. The block runs only when the panic does, so
+the row costs nothing until then.
 
 `require`, `check`, `requireNotNull`, `checkNotNull` and `error` panic, as
 do integer division by zero, an index out of range and the list and
@@ -749,8 +750,9 @@ The error type `E` is any type. As a rule of thumb, a `String` failure
 is words for a person, and any other failure keeps its type: a call
 to a service fails with that service's failure, not with it as text.
 An operation turns a typed failure into words with `mapLeft` (15.2),
-and binding it there unconverted is refused (`raise-type`), where a
-helper's `String` would carry the service's text onto the page.
+and binding it there unconverted is refused (`raise-type`); a helper
+that answers the service's failure as a `String` passes, and its
+`bind` carries the service's text onto the page.
 cusoon2 uses `String` at the RPC boundary and sealed interfaces
 elsewhere.
 

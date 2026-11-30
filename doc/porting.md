@@ -102,11 +102,15 @@ so.
 **Name the row in a panic, and keep a failure's type.** A panic's
 message names the row it broke on (`spec.md` section 8), as
 `requireNotNull(pickupOf(tx, order.id)) { "order ${order.number} has
-no pickup" }`, even where the Kotlin's sentence is fixed: the log holds
-no input, so a fixed sentence leaves nothing to look up. A Kotlin
-function that throws becomes one that answers a typed `Left`, never
-the failure as text in a `String`; the operation turns it into words
-with `mapLeft` (section 9).
+no pickup" }`: the log holds no input, so a fixed sentence leaves
+nothing to look up. Where the Kotlin writes its own fixed sentence,
+the row is named in the Kotlin first, as "Mend the Kotlin first"
+says, and then ported as it stands; where the Kotlin has no sentence
+of its own (`!!`), the port's message names the row. A Kotlin
+function that throws for an expected failure, as a service that fails
+or refuses, becomes one that answers a typed `Left`, never the failure
+as text in a `String`; the operation turns it into words with
+`mapLeft` (section 9).
 
 **Leave Java's data and engines to the lead.** Where the Kotlin leans
 on Java's data or an engine (a `DateTimeFormatter` with a `Locale`, a

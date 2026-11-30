@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -134,6 +135,7 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		c.regexPattern(e, call.Func)
 		c.layoutExample(e, call.Func)
 		c.sortKey(e, call)
+		c.panicsOnInput(e, call.Func)
 		if len(e.Args) == 1 {
 			c.setOperand(e.Fun, call, e.Args[0].Value)
 		}
@@ -155,6 +157,54 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		t = nullable(t)
 	}
 	return t
+}
+
+// panicsOnInput refuses, in a fun an api list names, the prelude's
+// require, requireNotNull, check or checkNotNull whose argument reads
+// the operation's input: it panics on what the caller sent, which an
+// operation refuses instead (spec.md 15.5). It is one call, read where
+// it is written: a value found from the input, or a helper's
+// argument, is not followed.
+func (c *checker) panicsOnInput(e *syntax.Call, f *Func) {
+	word := map[string]string{"require": "ensure", "requireNotNull": "ensureNotNull", "check": "ensure", "checkNotNull": "ensureNotNull"}[f.Name]
+	fn, _ := c.owner.(*Func)
+	in := c.inputs[fn]
+	if word == "" || in == nil || f.Pkg != "kogo" || f.Receiver != nil || f.Owner != nil {
+		return
+	}
+	for _, a := range e.Args {
+		if _, message := a.Value.(*syntax.Lambda); !message && c.mentions(reflect.ValueOf(a.Value), in) {
+			c.errorf(e.Fun, "panics-on-input", "%s panics on what %s's caller sent, and the server answers a 500: refuse instead, with %s, which takes the same arguments and answers the message to the caller", f.Name, fn.Name, word)
+			return
+		}
+	}
+}
+
+// mentions reports whether the tree at v names the variable in.
+func (c *checker) mentions(v reflect.Value, in *Var) bool {
+	switch v.Kind() {
+	case reflect.Interface, reflect.Pointer:
+		if v.IsNil() {
+			return false
+		}
+		if id, ok := v.Interface().(*syntax.Ident); ok {
+			return c.info.Uses[id] == Object(in)
+		}
+		return c.mentions(v.Elem(), in)
+	case reflect.Slice:
+		for i := range v.Len() {
+			if c.mentions(v.Index(i), in) {
+				return true
+			}
+		}
+	case reflect.Struct:
+		for i := range v.NumField() {
+			if v.Type().Field(i).IsExported() && c.mentions(v.Field(i), in) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // zoneOffset refuses kogo.time's ZoneId.of on a string literal that

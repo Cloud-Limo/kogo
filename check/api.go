@@ -152,6 +152,7 @@ func (c *checker) operation(row *syntax.Row, env func(*syntax.Ident, *Func, *rol
 			return nil
 		}
 		env(id, f, ungatedRole)
+		c.inputs[f] = f.Params[3]
 		op := &Op{Func: f, Tx: named(f.Params[0].Type) != c.prelude("Db"), Serializable: c.serializable(f.Params[0].Type), Input: f.Params[3].Type, Answer: answer}
 		if a := reply(answer); a != nil {
 			op.Answer = a
@@ -165,6 +166,9 @@ func (c *checker) operation(row *syntax.Row, env func(*syntax.Ident, *Func, *rol
 	}
 	env(row.Gate, g, gateRole)
 	env(id, f, workRole)
+	if c.inputs[f] = f.Params[2]; len(g.Params) == 4 {
+		c.inputs[g] = g.Params[3]
+	}
 	op := &Op{Func: f, Gate: g, Serializable: c.serializable(g.Params[0].Type), Given: given, Input: f.Params[2].Type, Answer: answer}
 	if d := named(given); d != nil && (c.isTx(given) || d == c.prelude("Db") || d.Pkg == "kogo.rpc" && d.Name == "Request") {
 		c.errorf(row.Gate, "gate", "%s answers a %s: gated work is handed no bare transaction, Db or Request, so answer a call, a data class that holds the transaction and what the gate found, or the facts alone (spec.md 15.2)", g.Name, given)

@@ -624,6 +624,8 @@ val share = checkNotNull(invite.driverSharePercent) { "an outside invite has a s
 error("unreachable")
 ```
 
+A helper requires its own arguments, as here; an operation refuses
+what its caller sent (15.5).
 `require`, `check`, `requireNotNull`, `checkNotNull` and `error` panic, as
 do integer division by zero, an index out of range and the list and
 string calls below. Code cannot catch a panic.
@@ -2160,6 +2162,15 @@ answered so:
 An operation, a gate or a check that panics on what a caller sent,
 as `querySingle` does on an id the caller chose, has a bug: it
 refuses instead, with `ensure` or `?: raise`.
+
+`kogo check` refuses the plainest such bug, `panics-on-input`: in
+the work, an ungated fun or a gate that reads the input, a `require`,
+`requireNotNull`, `check` or `checkNotNull` whose argument reads the
+input parameter. `ensure` and `ensureNotNull` take the same arguments
+and refuse with the message. The rule reads that one call: a value
+found from the input, a helper's own argument, and `valueOf`,
+`first()` or `querySingle` on what the caller sent are the author's
+to refuse.
 
 Where Go's `net/http` would decide, the handler (`prelude/kogo/rpc`)
 states it, and the test named holds it, by its package:

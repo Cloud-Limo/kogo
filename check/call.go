@@ -848,6 +848,7 @@ func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, ty
 			c.kept(f, a)
 			c.ran(f, a)
 			switch t := typed[a]; {
+			case f.vis.Pkg == "kogo" && f.Name == "padStart" && p.Name == "padChar" && !charLit(a) && c.charText(a, t, "as padStart's padChar"):
 			case fits(t, pt):
 			case wholeLiteral(a) && fits(tLong, pt):
 				c.expr(a, tLong)
@@ -867,11 +868,6 @@ func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, ty
 	} else {
 		if f.Kind == ToString && !c.charText(where, subst(f.Receiver, b), "by toString()") {
 			c.functionText(where, subst(f.Receiver, b), "in toString()")
-		}
-		for _, p := range f.TypeParams { // the assertions write what they compare
-			if f.vis.Pkg == "kogo.test" && c.charText(where, b[p], "in "+f.Name+"'s failure") {
-				break
-			}
 		}
 		c.demand(where, f.Name, f.vis)
 	}

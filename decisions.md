@@ -494,34 +494,26 @@ Each entry: what was decided, why, and what would reopen it.
   but changes what valid Kotlin means; storing UTF-16, which converts at every boundary.
   Accepted cost: `length` walks the string.
 - **Half a surrogate pair lives only in a `Char`: nothing makes a `String` of a `Char`,
-  `char-text`** (Greg, 30 Nov 2026; DEV-1373; spec 3). The entry above weighed a cut,
-  `name.substring(0, 20)`, and not a walk that rebuilds text, since no port had one yet:
-  `value.map { if (it == '&') "&amp;" else "$it" }.joinToString("")` keeps an emoji in
-  Kotlin and writes two U+FFFD in Kogo, a different answer under Kotlin's names
-  (principle 3) that only the side-by-side cases of DEV-1369 caught, and nothing would
-  once the Kotlin is gone. So each way `kogo check` sees a `Char` become text is refused,
-  a literal included, one rule: a template, `toString()`, `+`, `joinToString`, a type
-  holding one in a template, an assertion's failure. The prelude's functions that rebuild
-  text give Kotlin's, held with a pair by `mise run kotlin`; a cut through a pair stays
-  the one deviation, since the compiler cannot see it and a panic would fail a request on
-  a customer's name, where Kotlin's own answer is a string nothing can print. Not taken: a
-  panic when a half becomes text, which fails a request on an emoji in a booking's notes;
-  Go's counting under Kogo's own names (`count(text)`, a whole character in place of a
-  `Char`), which renames about a dozen names in every program, cannot be shown equal to
-  the Kotlin mid-port and disagrees with the browser's count. Reopens the second: the
-  batch of renames after the port (DEV-1354). Open, Greg's: a `Char` behind a type
-  parameter or an interface, which the type does not show.
-- **`char-text` also names the forms Kogo already refused, and an assertion's failure
-  counts** (30 Nov 2026; DEV-1373). `c.toString()`, `"a" + c`, `c + "a"`, `error(c)` and
-  a `List<Char>`'s `joinToString()` were refused as an unknown name, a mismatch or no
-  overload, which says nothing of what to write; each now gives the one code and its
-  advice. `assertEquals('a', c)` writes its values in a failure's text, a type parameter
-  the checker sees at the call, so it is refused too: compare with `==` in `assertTrue`,
-  or compare the `String`s. `padStart`'s `padChar` is not refused: a pad never meets the
-  other half of a pair, so a half there is the cut's U+FFFD, and `padStart(2, '0')` is
-  common. A `Char` literal in a template, Kotlin's `"${'$'}"`, says to write the character
-  in the string, `"\$"`, since the general advice fits a `Char` read from text. Not taken:
-  leaving the old codes, which tell a porter nothing.
+  `char-text`** (Greg, 30 Nov 2026; DEV-1373; spec 3, whose four outcomes list the forms).
+  The entry above weighed a cut, `name.substring(0, 20)`, and not a walk that rebuilds
+  text, since no port had one yet: `value.map { if (it == '&') "&amp;" else "$it" }
+  .joinToString("")` keeps an emoji in Kotlin and writes two U+FFFD in Kogo, a different
+  answer under Kotlin's names (principle 3) that only DEV-1369's side-by-side cases caught.
+  A literal is let through, as `"${'$'}"` or `padStart(2, '0')`: section 6 refuses half
+  a pair as one, and refusing it refuses code that is not wrong (Greg). One code covers
+  the forms already refused as no overload or a mismatch, which said nothing of what to
+  write. Where the type does not show the `Char`, behind a type parameter or an
+  interface, `rt` panics on a half, naming the limit, and writes a whole one as Kotlin
+  does (Greg): one function both routes reach. A cut stays the one deviation: the
+  compiler cannot see it, and Kotlin's answer there is a string nothing can print. Not
+  taken: a panic on every half that becomes text, cuts included, which fails a request on
+  an emoji in a booking's notes; refusing a `Char` as a type argument whose parameter is
+  written (about 45 code) or an interface some `Char`-holding class implements (about
+  18), which refuse code that is not wrong; and Go's counting under Kogo's own names
+  (`count(text)`, a whole character in place of a `Char`), which renames about a dozen
+  names in every program, cannot be shown equal to the Kotlin mid-port and disagrees
+  with the browser's count. Reopens the last: the batch of renames after the port
+  (DEV-1354).
 - **A `Double` product is rounded before anything adds to it** (15 Nov 2026; spec 3). The
   Go spec lets an implementation fuse `x*y + z` into one instruction that rounds once, across
   statements too, and on arm64 Go does; Kotlin rounds each step, and the side-by-side run

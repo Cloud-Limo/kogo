@@ -246,8 +246,7 @@ func (c *checker) expr1(e syntax.Expr, want Type) Type {
 		for _, p := range e.Parts {
 			if t := c.expr(p, nil); t != nil && named(nonNull(t)) == c.prelude("ByteArray") {
 				c.errorf(p, "bytes-text", "a %s in a template is written as Kotlin writes its identity, [B@ and a number that changes every run: write a name or a size kept beside it, or what the bytes were made from", t)
-			} else if l, ok := p.(*syntax.Literal); ok && l.Kind == "Char" {
-				c.errorf(p, "char-text", "a Char literal in a template makes a String of a Char: write the character in the string itself, a $ as \\$ (spec 3)")
+			} else if charLit(p) { // never half of a surrogate pair (spec.md 6)
 			} else if !c.charText(p, t, "in a template") {
 				c.functionText(p, t, "in a template")
 			}
@@ -1134,12 +1133,19 @@ func (c *checker) charText(at syntax.Node, t Type, how string) bool {
 	return true
 }
 
+// charLit reports whether e is a Char literal, which is never half of
+// a surrogate pair (spec.md 6), so may become text.
+func charLit(e syntax.Expr) bool {
+	l, ok := e.(*syntax.Literal)
+	return ok && l.Kind == "Char"
+}
+
 // holdsFunc names where a value of t holds a function (spec.md 3): a
 // declaration's property, "it" for t or a type argument itself, or ""
-// for nowhere; or, given the ByteArray's or the Regex's declaration,
-// where it holds one of those instead. A declaration is read
-// unsubstituted, once, and its type arguments apart, so a type that
-// refers to itself ends.
+// for nowhere; or, given the ByteArray's, the Regex's or the Char's
+// declaration, where it holds one of those instead. A declaration is
+// read unsubstituted, once, and its type arguments apart, so a type
+// that refers to itself ends.
 func holdsFunc(t Type, bytes *TypeDecl, seen map[*TypeDecl]bool) string {
 	switch t := t.(type) {
 	case *FuncType:

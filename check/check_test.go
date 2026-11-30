@@ -650,11 +650,12 @@ func TestCharText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ok, fix := "fun f(s: String): String = s.filter { it != 'a' }.padStart(3, '0') + \"${s.map { it == ' ' }}\"", " makes a String of a Char, and a Char may be half of a surrogate pair, which no String holds: build the text from the String the Char came from, with replace, filter, take or substring (spec 3)"
+	ok, fix := "fun f(s: String): String = s.filter { it != 'a' }.padStart(3, '0') + \"${s.map { it == ' ' }}${'$'}\"", " makes a String of a Char, and a Char may be half of a surrogate pair, which no String holds: build the text from the String the Char came from, with replace, filter, take or substring (spec 3)"
 	for _, c := range [][3]string{
 		{"t.kg", ok, ""},
 		{"t.kg", "fun f(value: String): String = value.map { when (it) { '&' -> \"&amp;\"; else -> \"$it\" } }.joinToString(\"\")", "t.kg:2:82: char-text: a Char in a template" + fix},
-		{"t.kg", "fun f(n: Int): String = \"${'$'}$n\"", "t.kg:2:28: char-text: a Char literal in a template makes a String of a Char: write the character in the string itself, a $ as \\$ (spec 3)"},
+		{"t.kg", "fun f(value: String): String = value.map { c -> \"\".padStart(1, c) }.joinToString(\"\")", "t.kg:2:64: char-text: a Char as padStart's padChar" + fix},
+		{"t.kg", "fun f(s: String, c: Char): String = s.padStart(3, padChar = c)", "t.kg:2:61: char-text: a Char as padStart's padChar"},
 		{"t.kg", "fun f(c: Char?): String = \"${c}\"", "t.kg:2:30: char-text: a Char? in a template"},
 		{"t.kg", "fun f(s: String): String = \"${s.map { it }.toSet()}\"", "t.kg:2:49: char-text: a Set<Char> in a template"},
 		{"t.kg", "fun f(m: Map<Char, Int>): String = \"$m\"", "t.kg:2:38: char-text: a Map<Char, Int> in a template"},
@@ -667,7 +668,6 @@ func TestCharText(t *testing.T) {
 		{"t.kg", "fun f(c: Char): String = c + \"a\"", "t.kg:2:28: char-text: a Char before +"},
 		{"t.kg", "fun f(c: Char) = require(c == 'a') { \"$c\" }", "t.kg:2:40: char-text: a Char in a template"},
 		{"t.kg", "fun f(c: Char): Nothing = error(c)", "t.kg:2:33: char-text: a Char where a String is wanted"},
-		{"t_test.kg", "import kogo.test.assertEquals\nfun f(s: String) { assertEquals(listOf('a'), s.map { it }) }", "t_test.kg:3:20: char-text: a List<Char> in assertEquals's failure"},
 	} {
 		f, err := syntax.Parse(c[0], []byte("package t\n"+c[1]))
 		if err != nil {

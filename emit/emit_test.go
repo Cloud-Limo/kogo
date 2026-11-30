@@ -783,6 +783,33 @@ fun plain(): Boolean = eq(listOf("a"), listOf("a"))
 `)
 }
 
+// Half of a surrogate pair, which no String holds, panics where it
+// becomes text behind a type parameter or an interface, which check
+// cannot see (spec.md 3); a whole character there is Kotlin's text.
+func TestCharTextHidden(t *testing.T) {
+	t.Parallel()
+	const half = "panics: half of a surrogate pair, U+D83D, cannot become text, since a String never holds one: build the text from the String the Char came from (spec.md section 3)"
+	expect(t, [][2]string{
+		{`t.Show("😀")`, half},
+		{`t.Shown("😀")`, half},
+		{`t.Show("é")`, "é"},
+		{`t.Shown("é")`, "<E(c=é)>"},
+	}, `package t
+
+interface I
+
+data class E(val c: Char) : I
+
+fun <T> text(x: T): String = "$x"
+
+fun said(i: I): String = "<$i>"
+
+fun show(s: String): String = text(s.map { it }.first())
+
+fun shown(s: String): String = said(E(s.map { it }.first()))
+`)
+}
+
 // A panic's trace names the Kogo file and line (principle 5): the
 // line of a statement, the line of a call that is further down than
 // the statement begins, and that of a parameter of SQL that runs on

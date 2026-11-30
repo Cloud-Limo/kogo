@@ -21,49 +21,83 @@ constraints) is worth typing.
    ambient state.
 3. **Kotlin where it overlaps; Kogo's own forms where it doesn't.**
    1. Kogo is Kotlin in syntax and in names: text valid in both means
-      the same in both.
+      the same in both. Its own forms (spec 1: the `sql` literal,
+      bindings, the lists, `action fun`) are its deliberate
+      deviations, and kotlinc refuses each, so no Kotlin habit applies
+      to one unnoticed; within that, each is spelt to read as well as
+      we can make it. (A binding file of bare `external fun`s passes
+      kotlinc, as JNI functions; that matters to no author, since spec
+      13 keeps `external` out of application code.)
    2. The promise is about names, not about Java's library: a name an
       author knows from Kotlin, `java.time` or Arrow means what it
       means there, or Kogo refuses it; a known name never gives a
-      different answer.
+      different answer, whether or not the file would compile as
+      Kotlin. So Kogo is a subset of Kotlin and `java.time`, never a
+      difference: where it stops short of a name's inputs it refuses,
+      at `kogo check` where it can, else by a panic naming the limit,
+      and the spec states each limit in general terms. Its exceptions
+      are the rare corners spec 12 lists, which `mise run kotlin`
+      holds.
    3. So the name is the lever: taking Java's name means owing Java's
       behaviour for good, with no JVM beside it to check against once
-      the Kotlin is gone.
+      the Kotlin is gone. Where Kogo wants another behaviour it takes
+      another name: Kotlin's own where Kotlin has one
+      (`Uuid.parseOrNull`), else one of Kogo's (point 5).
    4. Kogo takes Java's name for a rule: small, the same on every JDK,
       and a wrong value if it differs (`roundToLong`'s tie, `plusDays`,
       `atStartOfDay`).
    5. It does not for data or an engine (a locale's words, a pattern
       language, a float's last digits, randomness): there Postgres
-      does it, or Go does under a name of Kogo's own in a `kogo.*` package, so that a
-      file's imports show what is not Kotlin's (`kogo.math`, `layout`,
-      a column's default for random digits).
-   6. `Regex` is the one place this is broken, which DEV-1354 mends
+      does it, or Go does under a name of Kogo's own in a `kogo.*`
+      package, so that a file's imports show what is not Kotlin's
+      (`kogo.math`, `layout(t, "02 Jan 2006")`, a column's default for
+      random digits).
+   6. A member of a type with Kotlin's name is always Kotlin's: what is
+      Kogo's own is a plain function, or sits on a type of Kogo's own,
+      and is imported, but for the four names spec 12 says need none
+      (`layout(t, ...)`, `sin(x)`; `request.cookie("SID")` on
+      `kogo.rpc`'s `Request`).
+   7. `Regex` is the one place this is broken, which DEV-1354 mends
       after the port: the name and its functions are Kotlin's, the
-      pattern language is Go's (spec 12), so it breaks point 2 and
-      the subset below too.
-   7. Kogo is built for web backends on Postgres; to the world it
-      promises point 2 and nothing about the JVM.
+      pattern language is Go's (spec 12), so it breaks point 2, its
+      subset included.
+   8. Kogo is built for web backends on Postgres; to the world it
+      promises point 2 and nothing about the JVM. Kogo source need not
+      compile under kotlinc, and nothing runs it on the JVM
+      (`decisions.md`, DEV-894).
 
-   A known name keeps its meaning whether or not the file would compile
-   as Kotlin. Where Kogo wants another behaviour it takes another name:
-   Kotlin's own, where Kotlin has one (`Uuid.parseOrNull`), else one of
-   Kogo's (point 5). The rare corners listed in spec 12, which `mise run
-   kotlin` holds, stay allowed.
-   - Kogo is a subset of Kotlin and `java.time`, never a difference,
-     but `Regex` (point 6).
-     Where Kogo stops short of a name's inputs, it refuses: at `kogo
-     check` where it can, else a panic naming the limit. It never gives
-     a different answer. The spec states each limit in general terms.
-   - Kogo's own forms are its deliberate deviations: the `sql` literal,
-     bindings, the lists and `action fun`. Spec 1 lists them, and
-     kotlinc refuses each, so no Kotlin habit applies to one unnoticed.
-     (A binding file of bare `external fun`s passes kotlinc, as JNI
-     functions; that matters to no author, since spec 13 keeps
-     `external` out of application code.) Within that rule each is
-     spelt to read as well as we can make it.
+   A rule:
 
-   Kogo source need not compile under kotlinc, and nothing runs it on
-   the JVM (`decisions.md`, DEV-894).
+   ```kotlin
+   (-2.5).roundToLong()  // -2: a tie goes toward positive
+   ```
+
+   Go's own rounding gives `-3`; Kogo has Kotlin's name, so it owes
+   `-2`.
+
+   Data:
+
+   ```kotlin
+   layout(date, "2 Jan 2006")  // 1 Sep 2026, as Go writes it
+   ```
+
+   Java prints `1 Sept 2026` for `en-AU`, from a table of locale words
+   that changes between JDKs; under a name of its own, Kogo prints
+   Go's.
+
+   An engine:
+
+   ```kotlin
+   "abc".replace(Regex("b*"), "-")  // "-a-c-" on Go's engine
+   sin(1e10)  // -0.48750602508751073 in Go
+   ```
+
+   Kotlin's engine gives `"-a--c-"`, which is how `Regex` breaks point
+   2 (point 7); Java's `sin` gives `-0.4875060250875107`, a different
+   last digit, so `sin` is `kogo.math`'s.
+
+   The test: a rule can be stated in a sentence and never changes; data
+   or an engine would mean copying a file or rewriting a library.
 4. **Postgres is the type checker for SQL.** Never re-implement SQL
    typing; ask the database. Kogo reads a subset of what Postgres can
    send. Outside it Kogo refuses: at `kogo check` where the catalog or

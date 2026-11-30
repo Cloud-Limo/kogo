@@ -190,13 +190,20 @@ func (c *checker) regexPattern(e *syntax.Call, f *Func) {
 // layoutExample holds kogo.time's layout to its limits (spec.md 12):
 // its example is a literal, read here as Go's Format reads it, a piece
 // at a time and the longest first, and holds only the pieces Kogo
-// lists, at least one, and none its receiver lacks.
+// lists, at least one, and none its first argument's type lacks.
 func (c *checker) layoutExample(e *syntax.Call, f *Func) {
-	recv, _ := f.Receiver.(*Named)
-	if f.Pkg != "kogo.time" || f.Name != "layout" || recv == nil || len(e.Args) != 1 {
+	if f.Pkg != "kogo.time" || f.Name != "layout" || f.Receiver != nil || len(f.Params) != 2 || len(e.Args) != 2 {
 		return
 	}
-	s, ok := e.Args[0].Value.(*syntax.StringLit)
+	at, _ := f.Params[0].Type.(*Named)
+	if at == nil {
+		return
+	}
+	arg := e.Args[1]
+	if e.Args[0].Name == "example" {
+		arg = e.Args[0]
+	}
+	s, ok := arg.Value.(*syntax.StringLit)
 	text := ""
 	for i := 0; ok && i < len(s.Parts); i++ {
 		var l *syntax.Literal
@@ -205,7 +212,7 @@ func (c *checker) layoutExample(e *syntax.Call, f *Func) {
 		}
 	}
 	if !ok {
-		c.errorf(e.Args[0].Value, "layout-literal", "layout takes its example as a string literal with no template in it, as layout(\"02 Jan 2006\"): put any words in a template around the call (spec 12)")
+		c.errorf(arg.Value, "layout-literal", "layout takes its example as a string literal with no template in it, as layout(day, \"02 Jan 2006\"): put any words in a template around the call (spec 12)")
 		return
 	}
 	var pieces []string
@@ -230,13 +237,13 @@ func (c *checker) layoutExample(e *syntax.Call, f *Func) {
 		c.errorf(s, "layout-empty", "layout's example holds no piece of Go's reference layout, the moment Monday 2 January 2006, 3:04:05 pm, MST, -0700 written the way the answer should look, as \"02 Jan 2006\" (spec 12)")
 		return
 	case stray != "":
-		c.errorf(s, "layout-word", "%q is no piece of layout's example, which holds only the pieces spec 12 lists, spaces and punctuation (Go would read the 5 of \"Top 5\" as the second): put the words in a template around the call, as \"Top 5 for ${day.layout(\"2 Jan\")}\"", stray)
+		c.errorf(s, "layout-word", "%q is no piece of layout's example, which holds only the pieces spec 12 lists, spaces and punctuation (Go would read the 5 of \"Top 5\" as the second): put the words in a template around the call, as \"Top 5 for ${layout(day, \"2 Jan\")}\"", stray)
 		return
 	}
 	for _, p := range pieces {
 		kind := layoutKinds[p]
-		if (recv.Decl.Name == "LocalDate" && kind != "date") || (recv.Decl.Name == "LocalTime" && kind != "time") {
-			c.errorf(s, "layout-kind", "a %s has no %s, and %s in layout's example writes one: take it out, or write a ZonedDateTime (spec 12)", recv.Decl.Name, kind, p)
+		if (at.Decl.Name == "LocalDate" && kind != "date") || (at.Decl.Name == "LocalTime" && kind != "time") {
+			c.errorf(s, "layout-kind", "a %s has no %s, and %s in layout's example writes one: take it out, or write a ZonedDateTime (spec 12)", at.Decl.Name, kind, p)
 			return
 		}
 	}

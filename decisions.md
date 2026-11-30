@@ -5921,14 +5921,16 @@ in spec section 17. What the design left unsaid:
   later, the promoted. A lead that reaches for one that is gone writes
   "missed: <what>" on DEV-1378, and that is the measure. Not taken:
   deleting all at once. Reopen if the misses show a rule the docs lost.
-- **Both tables go** (Greg, 30 Nov and 1 Dec 2026). Not yet went
-  first: it had restated the same rows reply after reply, and became
-  one sentence, Coming up. Then You can do now: "I rarely read it
-  because I trust the lead to keep on top of things". A move of his is
-  named in the reply's first line, with its phrase, label or command,
-  and two or more are a numbered list under it. Not taken: You can do
-  now shown only when it has a row. Reopen if a move of his is missed,
-  or started too soon.
+- **Not yet goes; You can do now stays a table, shown only when it
+  has a row** (Greg, 30 Nov and 1 Dec 2026). Not yet had restated the
+  same rows reply after reply, and became one sentence, Coming up. You
+  can do now stays a table, its rows numbered, one move a row too:
+  "I'd still like to have the table for 'what I can do next' so it
+  stands out from the wall of text." With nothing for him, the reply's
+  first line says so and no table follows. Not taken: the heading kept
+  over "nothing", as before; no table, his moves named in the first
+  line alone. Reopen if a move of his is missed or started too soon,
+  or the table goes unread again.
 - **The rare procedures have a section of their own** in `doc/lead.md`,
   so that Answering the clerk, read for every `Clerk:` comment, keeps
   to the usual path.

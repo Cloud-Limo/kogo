@@ -871,7 +871,8 @@ column.
   for no row and for a null column: read the column into a data class
   of one property, `queryOne<Abn>` of `data class Abn(val abn: String?)`,
   whose `null` is no row alone, or with `querySingle` where the row must
-  be there, since it panics where no row is found.
+  be there, since it panics where no row is found. Over a column that is
+  never null, `queryOne<String>` is the form.
 - `select t.*` is allowed when the data class has exactly the table's
   columns. `kogo schema`, which is not built yet, is to write `schema.kg`
   with one such data class per table and one enum per Postgres enum; it

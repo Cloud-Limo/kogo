@@ -5915,3 +5915,13 @@ From DEV-1383's answer (B1), ruled by Greg on 1 Dec 2026.
   a panic, a 500. Not taken: `querySingle` first, as the sketch had it.
   The code stays `sql-columns`, beside "a row is never null". Not taken:
   a code of its own.
+- **The refusal is made once the statement's column is known** (DEV-1388's
+  Review), so its data class is named after the column, `Row(val abn:
+  String?)`, and follows it as written. Over a column never null it says
+  to write `queryOne<String>`, and `queryOne<String>` over a nullable
+  column, `sql-nullable`, is offered the same two forms (and `"abn!"`)
+  rather than `String?`, which is refused. The cost: a statement Postgres
+  refuses, one of 2 columns, or one whose column does not map shows its
+  own error first and the refusal on the next check. Not taken: refusing
+  at the type argument before the statement is signed, with a property
+  name that does not fill.

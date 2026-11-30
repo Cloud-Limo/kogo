@@ -85,10 +85,6 @@ func (c *checker) sql(e *syntax.Call, lit *syntax.SQL) Type {
 	default:
 		q.Row = c.typ(e.TypeArgs[0])
 		result = map[string]Type{"query": &Named{c.prelude("List"), []Type{q.Row}}, "queryOne": nullable(q.Row), "querySingle": q.Row}[sel.Name]
-		// queryOne<String?>: one null for no row and for a null column
-		if _, null := q.Row.(*Nullable); null && sel.Name == "queryOne" && dataClass(q.Row) == nil {
-			c.errorf(e.TypeArgs[0], "sql-columns", "queryOne<%s> gives the same null where no row is found and where the column is null: read the column into a data class of one property, as data class Row(val value: %s), whose queryOne<Row> is null only where no row is found, or call querySingle<%s>, which panics where no row is found", q.Row, q.Row, q.Row)
-		}
 	}
 	types := make([]Type, len(lit.Params))
 	for i, p := range lit.Params {
@@ -125,10 +121,35 @@ func (c *checker) sql(e *syntax.Call, lit *syntax.SQL) Type {
 	}
 	q.Stmt, q.Args = st, make([]syntax.Expr, len(st.Params))
 	c.params(lit, q, types)
-	if q.Row != nil && q.Row != unknown {
+	if q.Row != nil && q.Row != unknown && (sel.Name != "queryOne" || !c.oneScalar(e.TypeArgs[0], q)) {
 		c.row(lit, q)
 	}
 	return result
+}
+
+// oneScalar refuses a scalar under queryOne whose null would mean
+// either no row or a null column (spec.md 10.3), reporting at the
+// type argument arg, and says whether it did. A column whose type
+// does not map is left to row, which says so.
+func (c *checker) oneScalar(arg syntax.Type, q *Query) bool {
+	cols := q.Stmt.Columns
+	if dataClass(q.Row) != nil || len(cols) != 1 || cols[0].Type.Fields != nil || unnamed(cols[0].Type) != nil || !c.maps(nonNull(q.Row), cols[0].Type) {
+		return false
+	}
+	col, t := cols[0], nonNull(q.Row)
+	_, null := q.Row.(*Nullable)
+	fix := fmt.Sprintf("read the column into a data class of one property, as data class Row(val %s: %s?), whose queryOne<Row> is null only where no row is found, or call querySingle<%s?>, which panics where no row is found", camel(col.Name), t, t)
+	switch {
+	case null && col.Nullable:
+		c.errorf(arg, "sql-columns", "queryOne<%s?> gives the same null where no row is found and where column %s is null: %s", t, col.Name, fix)
+	case null:
+		c.errorf(arg, "sql-columns", "column %s is never null, so queryOne<%s> is null only where no row is found: write queryOne<%s>", col.Name, t, t)
+	case col.Nullable:
+		c.errorf(arg, "sql-nullable", "column %s may be null, and queryOne<%s?> would give the same null where no row is found and where it is null: %s, or if the column is never null, name it as \"%s!\"", col.Name, t, fix, col.Name)
+	default:
+		return false
+	}
+	return true
 }
 
 // position gives where a byte offset of a literal's text lies.

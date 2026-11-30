@@ -316,3 +316,21 @@ func (e *emitter) tests(d *syntax.Tests) {
 		e.names[d], e.qualify("kogo.test", "Register"), e.qualify("kogo.test", "List"), env, e.file.Package.Name+"."+d.Name,
 		e.file.Name, at.Line, at.Column, e.qualify("kogo.test", "Placed"), env, strings.Join(tests, ", "))
 }
+
+// commands writes a commands list's command.List: each command's name
+// and its fun, in the list's order, and the entries of each enum their
+// inputs reach, by which a flag's enum is read.
+func (e *emitter) commands(d *syntax.Commands) {
+	defer e.enter(d)()
+	l := e.info.Commands[d]
+	pkg := e.use(preludePath + "kogo/command")
+	var cmds, enums []string
+	for _, c := range l.Commands {
+		cmds = append(cmds, fmt.Sprintf("%s.Of(%q, %s)", pkg, c.Func.Name, e.qualify(c.Func.Pkg, e.names[c.Func])))
+	}
+	for _, t := range l.Enums {
+		enums = append(enums, e.entries(t))
+	}
+	env := e.typ(l.Env)
+	e.w("var %s = %s.List[%s]{Commands: []%s.Command[%s]{%s}, Enums: []any{%s}}", e.names[d], pkg, env, pkg, env, strings.Join(cmds, ", "), strings.Join(enums, ", "))
+}

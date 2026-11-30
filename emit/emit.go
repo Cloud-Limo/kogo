@@ -96,6 +96,9 @@ func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir str
 				for _, d := range f.Tests {
 					e.tests(d)
 				}
+				for _, d := range f.Cmds {
+					e.commands(d)
+				}
 			}
 		})
 		name := pkg[strings.LastIndexByte(pkg, '.')+1:]

@@ -65,6 +65,8 @@ type Info struct {
 	APIs map[*syntax.API]*API
 	// Tests holds each tests list (spec.md 16) with its tests.
 	Tests map[*syntax.Tests]*TestList
+	// Commands holds each commands list (spec.md 17) with its commands.
+	Commands map[*syntax.Commands]*CommandList
 	// Core is the checker's own file, check/core.kg, as these tables
 	// know it: its declarations are package kogo's, with the prelude's.
 	Core *syntax.File

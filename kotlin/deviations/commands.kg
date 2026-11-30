@@ -1,0 +1,7 @@
+// kotlinc refuses line 5
+// A commands list (spec 17): kotlinc must refuse it.
+fun recordAbn(): String = "ABN checked"
+
+commands admin {
+    recordAbn
+}

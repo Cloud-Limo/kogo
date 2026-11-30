@@ -19,6 +19,7 @@ import (
 	"ROOT/cusoon/invoice"
 	"ROOT/cusoon/model"
 	"ROOT/example"
+	"ROOT/example/admin"
 	"ROOT/example/depot"
 	"ROOT/example/gates"
 	"ROOT/example/letters"
@@ -28,6 +29,7 @@ import (
 	"ROOT/example/reply"
 	"github.com/Cloud-Limo/kogo/internal/testdb"
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	"github.com/Cloud-Limo/kogo/prelude/kogo/command"
 	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/io"
 	kmail "github.com/Cloud-Limo/kogo/prelude/kogo/mail"
@@ -79,7 +81,23 @@ func (n inUse) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
+// commands runs 32's commands list as a binary's main would, the
+// command and its flags taken from args, over the seeded rows of a
+// schema of its own, and gives the exit code.
+func commands(args []string) int {
+	ctx := context.Background()
+	pool, drop := testdb.Open(ctx, "../../testdata/schema.sql")
+	defer drop()
+	if _, err := pool.Exec(ctx, seed); err != nil {
+		panic(err)
+	}
+	return command.Run(kogo.NewDb(ctx, pool), admin.AdminEnv{Operator: "ops"}, admin.Admin, args[0], args[1:], os.Stdout, os.Stderr)
+}
+
 func main() {
+	if len(os.Args) > 1 { // 32: a command, whose outcome is the exit code
+		os.Exit(commands(os.Args[1:]))
+	}
 	// 01: what a job is worth and what the supplier is paid.
 	extras := []model.BookingExtraCharge{{Amount: 500}}
 	booking := model.Booking{

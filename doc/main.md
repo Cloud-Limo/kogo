@@ -25,7 +25,9 @@ status and text a browser would get, whose `Status` a route answers
 Go listens on `deployment.goPort`, a key of its own, and the settings
 move is its own PR, DEV-1124. Built since (DEV-1125, cusoon2 PR
 1611): the slice the ops list needs, marked where it departs from the
-paper.
+paper. Built since (DEV-1372, 30 Nov 2026): `command.Run` and the
+`command.List` that `commands admin` emits, `admin.Admin`, as line [6]
+calls them.
 
 ## The file
 

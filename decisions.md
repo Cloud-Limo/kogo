@@ -5823,3 +5823,17 @@ in spec section 17. What the design left unsaid:
   wrote on paper on 18 Nov. It has no `.kg` file: a command takes
   nothing of it. Not taken: the runner inside package `rpc`, where the
   reader is, which is the server's.
+- **A refused command lists its flags by name, a nullable one with
+  `, or left out`** (Review and Ruling, 30 Nov 2026). What a value must
+  be is said once, by the reader's refusal of it (`--checkedOn is not a
+  LocalDate, a day written YYYY-MM-DD`). Not taken: each flag with its
+  type written as Kogo writes it, an enum by its constants, about 23
+  lines that said the reader's message twice. Reopen if a person running
+  a command needs a flag's type before giving a value at all.
+- **A command's panic is not recovered by `command.Run`** (Review and
+  Ruling, 30 Nov 2026): Go's runtime prints `panic:`, the value and the
+  trace on stderr and exits 2, which is what 17.4 promises, and `main`'s
+  defers still run. A panic in a goroutine the command starts exits 2
+  the same way. Not taken: a `defer recover` printing the trace itself,
+  which a goroutine's panic escaped. Reopen if a command's exit needs
+  work that a deferred call in `main` cannot do.

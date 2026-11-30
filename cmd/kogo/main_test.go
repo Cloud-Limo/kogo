@@ -298,11 +298,11 @@ no letter: null
 		{[]string{"showTotal", "--number", "INV-9"}, 2, "", "panic: querySingle read no row"},
 		{[]string{"setTotal", "--number", "INV-2", "--totalCents", "5", "--notify", "false", "--colour", "red"}, 1, "", `setTotal: --colour is not a flag of the command
 setTotal's flags:
-  --number String
-  --totalCents Long
-  --status draft | sent | paid, or left out
-  --checkedOn LocalDate, YYYY-MM-DD, or left out
-  --notify Boolean
+  --number
+  --totalCents
+  --status, or left out
+  --checkedOn, or left out
+  --notify
 `},
 		{[]string{"refund", "--number", "INV-2"}, 1, "", `"refund" is no command: name one of setTotal, showTotal` + "\n"},
 	} {

@@ -8,13 +8,11 @@ import (
 	"fmt"
 	"io"
 	"reflect"
-	"runtime/debug"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/rpc"
-	ktime "github.com/Cloud-Limo/kogo/prelude/kogo/time"
 )
 
 // A Command is one entry of a list: its name, its fun's as written,
@@ -43,9 +41,9 @@ type List[Env any] struct {
 // Run runs the command of l called name, its input read from args, and
 // gives the exit code: 0 for a Right, printed on stdout; 1 for a Left,
 // printed on stderr, and for a name l has not or a flag that does not
-// read, refused on stderr before the command runs; 2 for a panic, on
-// stderr with its trace.
-func Run[Env any](db kogo.Db, env Env, l List[Env], name string, args []string, stdout, stderr io.Writer) (code int) {
+// read, refused on stderr before the command runs. A panic is not
+// recovered: Go's runtime prints it with its trace and exits 2.
+func Run[Env any](db kogo.Db, env Env, l List[Env], name string, args []string, stdout, stderr io.Writer) int {
 	var c *Command[Env]
 	var names []string
 	for i := range l.Commands {
@@ -59,15 +57,9 @@ func Run[Env any](db kogo.Db, env Env, l List[Env], name string, args []string, 
 	}
 	input, err := read(c.input, args, l.Enums)
 	if err != nil {
-		fmt.Fprintf(stderr, "%s: %v\n%s\n", name, err, flags(name, c.input, l.Enums))
+		fmt.Fprintf(stderr, "%s: %v\n%s\n", name, err, flags(name, c.input))
 		return 1
 	}
-	defer func() {
-		if p := recover(); p != nil {
-			fmt.Fprintf(stderr, "panic: %v\n\n%s", p, debug.Stack())
-			code = 2
-		}
-	}()
 	switch e := c.run(db, env, input).(type) {
 	case kogo.Either_Right[string]:
 		fmt.Fprintln(stdout, e.Value)
@@ -159,42 +151,19 @@ func value(t reflect.Type, text string) any {
 }
 
 // flags lists the flags of the command name, whose input is t, one to
-// a line.
-func flags(name string, t reflect.Type, enums []any) string {
+// a line, a nullable one's with ", or left out".
+func flags(name string, t reflect.Type) string {
 	var list string
 	for i := range t.NumField() {
 		if f := t.Field(i); f.Name != "_" {
-			list += "\n  --" + f.Tag.Get("kogo") + " " + kind(f.Type, enums)
+			list += "\n  --" + f.Tag.Get("kogo")
+			if f.Type.Kind() == reflect.Pointer {
+				list += ", or left out"
+			}
 		}
 	}
 	if list == "" {
 		return name + " takes no flag"
 	}
 	return name + "'s flags:" + list
-}
-
-// kind names the type of a flag as Kogo writes it, an enum by its
-// constants.
-func kind(t reflect.Type, enums []any) string {
-	switch {
-	case t.Kind() == reflect.Pointer:
-		return kind(t.Elem(), enums) + ", or left out"
-	case t == reflect.TypeFor[kogo.Uuid]():
-		return "Uuid"
-	case t == reflect.TypeFor[ktime.LocalDate]():
-		return "LocalDate, YYYY-MM-DD"
-	case t == reflect.TypeFor[ktime.LocalTime]():
-		return "LocalTime, HH:mm, HH:mm:ss or HH:mm:ss.SSS"
-	case t.Kind() == reflect.String && t != reflect.TypeFor[string]():
-		for _, e := range enums {
-			if v := reflect.ValueOf(e); v.Type().Elem() == t {
-				var names []string
-				for i := range v.Len() {
-					names = append(names, v.Index(i).String())
-				}
-				return strings.Join(names, " | ")
-			}
-		}
-	}
-	return map[reflect.Kind]string{reflect.Bool: "Boolean", reflect.Int32: "Int", reflect.Int64: "Long", reflect.Float64: "Double", reflect.String: "String"}[t.Kind()]
 }

@@ -46,7 +46,6 @@ var list = List[rt.Unit]{Commands: []Command[rt.Unit]{
 	Of("refuse", func(kogo.Db, rt.Unit, rt.Unit) kogo.Either[string, string] {
 		return kogo.Either_Left[string]{Value: "No."}
 	}),
-	Of("bug", func(kogo.Db, rt.Unit, rt.Unit) kogo.Either[string, string] { panic("a bug") }),
 }, Enums: []any{Kind_entries}}
 
 func run(args ...string) (int, string, string) {
@@ -62,17 +61,17 @@ var every = []string{"every", "--on", "true", "--count", "-7", "--big", "9007199
 	"--at", "10:30:45.5", "--kind", "large", "--note", "", "--limit", "3"}
 
 const listed = `every's flags:
-  --on Boolean
-  --count Int
-  --big Long
-  --ratio Double
-  --name String
-  --id Uuid
-  --day LocalDate, YYYY-MM-DD
-  --at LocalTime, HH:mm, HH:mm:ss or HH:mm:ss.SSS
-  --kind small | large
-  --note String, or left out
-  --limit Int, or left out
+  --on
+  --count
+  --big
+  --ratio
+  --name
+  --id
+  --day
+  --at
+  --kind
+  --note, or left out
+  --limit, or left out
 `
 
 // with is every with the value of flag replaced.
@@ -145,8 +144,8 @@ func TestRefused(t *testing.T) {
 }
 
 // The outcome is the exit code: a Right printed with 0, a Left on
-// stderr with 1, a panic with 2 and its trace; a name no command has
-// lists the commands.
+// stderr with 1; a name no command has lists the commands. A panic's
+// exit 2 is Go's own, tested from a built program (cmd/kogo).
 func TestOutcome(t *testing.T) {
 	for _, c := range []struct {
 		args      []string
@@ -155,16 +154,12 @@ func TestOutcome(t *testing.T) {
 	}{
 		{[]string{"none"}, 0, "done\n", ""},
 		{[]string{"refuse"}, 1, "", "No.\n"},
-		{[]string{"bug"}, 2, "", "panic: a bug\n\ngoroutine "},
-		{[]string{"nothing"}, 1, "", `"nothing" is no command: name one of every, none, refuse, bug` + "\n"},
-		{[]string{""}, 1, "", `"" is no command: name one of every, none, refuse, bug` + "\n"},
+		{[]string{"nothing"}, 1, "", `"nothing" is no command: name one of every, none, refuse` + "\n"},
+		{[]string{""}, 1, "", `"" is no command: name one of every, none, refuse` + "\n"},
 	} {
 		code, out, errs := run(c.args...)
-		if code != c.code || out != c.out || !strings.HasPrefix(errs, c.errs) || c.code != 2 && errs != c.errs {
+		if code != c.code || out != c.out || errs != c.errs {
 			t.Errorf("%q: exit %d, %q, %q; want %d, %q, %q", c.args, code, out, errs, c.code, c.out, c.errs)
 		}
-	}
-	if _, _, errs := run("bug"); !strings.Contains(errs, "command.Run") {
-		t.Errorf("a panic's trace: %s", errs)
 	}
 }

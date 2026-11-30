@@ -2460,11 +2460,17 @@ change; an input that is not one of these, `command-input`.
   ```
   setTotal: --colour is not a flag of the command
   setTotal's flags:
-    --number String
-    --totalCents Long
-    --status draft | sent | paid, or left out
-    --notify Boolean
+    --number
+    --totalCents
+    --status, or left out
+    --checkedOn, or left out
+    --notify
   ```
+
+  A flag is listed by name, a nullable one with `, or left out`; what
+  a value of a flag must be is said by the reader's refusal of it:
+  `setTotal: --checkedOn is not a LocalDate, a day written
+  YYYY-MM-DD`.
 
 - A name that no command of the list has, the empty name among them,
   is refused with the list's commands named, and the exit code is 1:
@@ -2479,6 +2485,9 @@ The outcome is the exit code:
 | gives a `Right` | its text, on stdout | 0 |
 | gives a `Left` | its text, on stderr | 1 |
 | panics (section 8) | `panic:`, the panic and its trace, on stderr | 2 |
+
+A panic is not recovered: what is printed for it and the exit code 2
+are Go's runtime's own, and `main`'s deferred calls still run.
 
 A flag or a name that is refused (17.3) is exit code 1, and the
 command does not run.

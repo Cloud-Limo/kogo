@@ -1,0 +1,30 @@
+// DEV-1383 B2: a Json read is null for three different things. Each
+// assertion passes: absent, JSON's null and a count sent as a string
+// all read as the same null, and the message the reader then raises
+// can say only what is true of all three.
+package probe.json
+
+import kogo.http.Json
+import kogo.test.assertEquals
+import kogo.test.assertNull
+import kogo.test.test
+
+tests jsonReads<Unit> { threeNulls, oneMessage }
+
+fun count(text: String): Either<String, Long> = either {
+    val answer = Json.parse(text) ?: raise("not one JSON object")
+    answer.long("count") ?: raise("the answer has no count")
+}
+
+val threeNulls =
+    test("reads an absent key, JSON's null and a string of digits as one null") { tx, env ->
+        assertNull(Json.parse("""{"item": "a"}""")?.long("count"))
+        assertNull(Json.parse("""{"item": "a", "count": null}""")?.long("count"))
+        assertNull(Json.parse("""{"item": "a", "count": "7"}""")?.long("count"))
+        assertEquals(7L, Json.parse("""{"item": "a", "count": 7}""")?.long("count"))
+    }
+
+val oneMessage =
+    test("says the answer has no count when it has one, as a string") { tx, env ->
+        assertEquals("the answer has no count".left(), count("""{"item": "a", "count": "7"}"""))
+    }

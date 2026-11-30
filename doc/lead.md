@@ -123,7 +123,8 @@ pin to Kogo's `main` as it stands when the slice is filed, and names
 the prelude issues merged since the last slice. A Ruling that says
 "later" names the issue whose Scope holds the work.
 
-Kogo is a subset of Kotlin and `java.time`, never a difference
+Kogo is a subset of its three sources of known names, Kotlin's
+standard library, `java.time` and Arrow, never a difference
 (`doc/design.md`, principle 3). A limit of the subset, stated in
 general terms in the spec and refused at `kogo check` or with a panic
 naming it, you approve. One that would give a different answer is not

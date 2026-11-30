@@ -43,10 +43,20 @@ and holds only what a decision needs.
   board, labelled `lead`, when Greg next speaks. When he asks where
   things stand, read the board again.
 - Read an escalation, not a PR: `lin show DEV-NNN --newest`, the
-  `Clerk:` comment alone, which stands on its own. When a decision
-  needs code read, send an Explore subagent the question, on Opus at
-  medium effort (the Agent tool's `model` and `effort`), with the file
-  and line the clerk gave, and keep its answer, not the files.
+  `Clerk:` comment alone, which stands on its own.
+- The lead reads documents and events itself, and code only as a
+  look: one function, or about a hundred lines, at a file and line it
+  was given, to check a claim before passing it on.
+- More code than that is not the lead's to read. A Scope is written
+  from what the board already holds (the area's research answer, the
+  last Handoff, the plans) and names operations and rules, not lines:
+  the Pickup reads the code. What that leaves open is a question in
+  the brief, answered in the Handoff's Decided, or a research run on
+  Greg's word, whose answer stays on its issue for every later lead.
+- An Explore subagent is the last resort, for an answer this reply
+  needs and nothing above gives: one question, on Opus at medium
+  effort (the Agent tool's `model` and `effort`), and the reply says
+  that one was sent.
 - When nothing waits on Greg, end the reply by saying that a fresh
   "Lead" is the next step, whenever he likes.
 - After an hour idle your cache has expired, and the next call reads

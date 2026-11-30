@@ -5793,6 +5793,36 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   `ByteArray`. Not taken: four or three names, which left the handles
   out.
 
+## Kotlin's refused test files, kept refused (DEV-1184), 30 Nov 2026
+
+- **Four sources, not six**: at `v2.4.21`, the bundled kotlinc's tag,
+  FIR's `analysis-tests/testData/resolve` and `resolveWithStdlib`,
+  which DEV-1181 read at `v2.4.0`, are gone; their files moved under
+  `compiler/testData/diagnostics/tests`. The task reads that tag's
+  `tests`, `testsWithStdLib`, `testsWithAnyBackend` and the spec's
+  `diagnostics`. Not taken: pinning `v2.4.0` for its six, a tag that
+  is no longer the kotlinc that judges the files.
+- **Directives ignored only** (the lead's Ruling on the Code review):
+  a file kept with directives obeyed is kept with them ignored too, and
+  its program is the same, so the obeyed pass DEV-1181 also ran finds
+  no file the ignored pass does not. Not taken: keeping its count beside
+  the other, which DEV-1181's answer already holds.
+- **The plain `kotlinc` of `.mise.toml`, with its stdlib**, judges what
+  passed, as in `mise run kotlin`. Not taken: DEV-1181's compiler jar
+  from Gradle with `-no-stdlib -cp` the stdlib, which this repository
+  does not pin.
+- **A stale allowed entry fails too**: a file `allowed` names that
+  `kogo check` now refuses, or kotlinc passes, fails the task until it
+  is removed, so the list holds only what is kept now. Not taken: a
+  list that may outlive its reasons.
+- **`allowed` is a map in `kotlin/negative/main.go`**, as `kept` and
+  `refused` are in `kotlin/cases/main.go`. Not taken: a file of its
+  own, a second format to read.
+- **A `kogo check` that exits other than 0 or 1 fails the task** (the
+  Code review's Fix): a panic or a timeout stops a file's reduction
+  before it reaches a remainder that may pass, and a `kogo` that cannot
+  check at all would otherwise pass. Not taken: printing it only.
+
 ## The `commands` list (DEV-1372), 30 Nov 2026
 
 Built as `doc/gates.md`, "Commands", designs it (Greg, 17 Nov 2026),

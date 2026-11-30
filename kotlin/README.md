@@ -56,3 +56,10 @@ must refuse. It needs a JVM and is not part of `go test ./...`.
 
 To cover a function, add a branch: the generator reads the names from
 the source. Everything written is under `kotlin/_work`.
+
+`mise run kotlin-negative` feeds Kotlin's own diagnostic test files,
+written to fail, at the tag of the bundled kotlinc, to `kogo check`,
+with their directives ignored, whole and reduced to what it passes
+(`negative/main.go` says how). It fails on each one `kogo check`
+passes and kotlinc refuses, unless `negative/main.go`'s `allowed`
+names it with its reason.

@@ -1,0 +1,23 @@
+// A3: the reading of an action's answer, moved out of the action fun
+// into an ordinary fun, is reached by a test. The action fun keeps
+// the one acting line.
+package probe.a3thin
+
+import kogo.http.Action
+import kogo.http.Http
+import kogo.http.HttpFailure
+import kogo.http.Json
+import kogo.http.action
+import kogo.http.field
+
+data class Env(val depot: Http)
+
+val RESERVE: Action = action("POST", "/v1/reservations")
+
+action fun reserved(depot: Http, item: String): Either<HttpFailure, String> =
+    reservationOf(depot.perform(RESERVE, listOf(field("item", item))))
+
+// Ordinary: what the answer means is decided here.
+fun reservationOf(answer: Either<HttpFailure, Json>): Either<HttpFailure, String> = either {
+    answer.bind().at("reservation")?.string("id") ?: raise(HttpFailure.Unreadable("the answer has no reservation"))
+}

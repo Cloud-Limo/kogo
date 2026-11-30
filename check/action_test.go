@@ -8,7 +8,10 @@ import "testing"
 func TestActions(t *testing.T) {
 	head := "package kogo.io\nexternal class Bell\naction external fun Bell.ring()\nexternal fun Bell.heard(): Boolean\n---\nimport kogo.io.Bell\n" +
 		"action fun f(b: Bell) {\n    b.ring()\n}\n"
+	actHead := "package kogo.io\nexternal class Bell\naction external fun Bell.ring()\nexternal fun <A> act(block: () -> A): A\n---\nimport kogo.io.Bell\nimport kogo.io.act\n" +
+		"action fun f(b: Bell) {\n    b.ring()\n}\n"
 	passes(t,
+		actHead+"action fun g(b: Bell, names: List<String>) {\n    names.forEach { act { f(b) } }\n}",
 		// The word is carried up, and a binding that says nothing is allowed anywhere.
 		head+"action fun g(b: Bell) = f(b)\nfun h(tx: Tx, b: Bell): Boolean = b.heard()",
 		// It acts between its transactions, and in a block of the prelude's.
@@ -33,6 +36,8 @@ func TestActions(t *testing.T) {
 		{head + "action fun g(b: Bell) {\n    val h = ‸{ f(b) }\n    h()\n}", "action-kept", "this lambda calls f, an action"},
 		{head + "action fun g(b: Bell) {\n    val hs = listOf(‸{ f(b) })\n    hs.forEach { it() }\n}", "action-kept", "this lambda calls f, an action"},
 		{head + "action fun g(b: Bell) {\n    val p = 1 to ‸{ f(b) }\n    f(b)\n}", "action-kept", "this lambda calls f, an action"},
+		// act { }, decided on 1 Dec 2026 and not built, as a binding: a lambda around it still acts.
+		{actHead + "action fun g(b: Bell) {\n    val hs = listOf(‸{ act { f(b) } })\n    hs.forEach { it() }\n}", "action-kept", "this lambda calls f, an action"},
 		{head + "interface I {\n    action ‸fun act()\n}", "action-kept", "act is a member of I, and a member is not an action fun"},
 	})
 }

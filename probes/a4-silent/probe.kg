@@ -1,0 +1,12 @@
+// A4: a binding on a handle that says nothing may run in a block that
+// is run again. readln is a lookup by the spec (13), yet a rerun
+// reads the next line, not the same one.
+package probe.a4silent
+
+import kogo.io.Console
+
+fun confirm(db: Db, console: Console): Boolean =
+    db.tx { tx ->
+        tx.execute(sql"update invoice set status = 'sent' where number like 'PROBE-%'")
+        console.readln() == "y"
+    }

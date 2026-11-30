@@ -1,0 +1,26 @@
+package probe.a3thin
+
+import kogo.http.HttpFailure
+import kogo.http.Json
+import kogo.test.assertEquals
+import kogo.test.test
+
+tests reading<Env> { readsTheId, refusesNoId, callsTheAction }
+
+val readsTheId =
+    test("reads the reservation's id from the answer") { tx, env ->
+        val answer: Either<HttpFailure, Json> = either { Json.parse("""{"reservation": {"id": "r1"}}""") ?: raise(HttpFailure.NotSent("bad")) }
+        assertEquals(either<HttpFailure, String> { "r1" }, reservationOf(answer))
+    }
+
+val refusesNoId =
+    test("an answer with no reservation is unreadable") { tx, env ->
+        val answer: Either<HttpFailure, Json> = either { Json.parse("{}") ?: raise(HttpFailure.NotSent("bad")) }
+        assertEquals(either<HttpFailure, String> { raise(HttpFailure.Unreadable("the answer has no reservation")) }, reservationOf(answer))
+    }
+
+// The acting line itself: refused.
+val callsTheAction =
+    test("reserves an item") { tx, env ->
+        assertEquals(either<HttpFailure, String> { "r1" }, reserved(env.depot, "cup"))
+    }

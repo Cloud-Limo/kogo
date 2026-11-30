@@ -45,10 +45,11 @@ type File struct {
 	Package *Ident        // a dotted name, as example.ops
 	Imports []*Import
 	Decls   []Decl
-	APIs    []*API   // the api lists
-	Tests   []*Tests // the tests lists
-	SQL     []*SQL   // every sql literal of the file, in source order
-	Lines   int      // the line the source ends on
+	APIs    []*API      // the api lists
+	Tests   []*Tests    // the tests lists
+	Cmds    []*Commands // the commands lists
+	SQL     []*SQL      // every sql literal of the file, in source order
+	Lines   int         // the line the source ends on
 }
 
 // An Import is one import line: the declaration's dotted name, and
@@ -92,6 +93,14 @@ type Tests struct {
 	Name string
 	Env  Type
 	Vals []*Ident
+}
+
+// A Commands is a commands list, commands name { f, g }: the
+// top-level funs that the binary runs by name (spec.md 17).
+type Commands struct {
+	Pos
+	Name  string
+	Funcs []*Ident
 }
 
 // IsTest reports whether a file is a test file, by its name: one that

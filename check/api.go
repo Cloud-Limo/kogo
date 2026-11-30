@@ -213,20 +213,27 @@ func (c *checker) shaped(id *syntax.Ident, r *role) (*Func, Type) {
 		}
 	}
 	if len(fs) != 1 {
-		c.noOperation(id, len(fs))
+		c.noOperation(id, len(fs), r)
 		return nil, nil
 	}
 	f, errs := fs[0], len(c.errs)
 	c.info.Uses[id] = f
-	if f.Name != id.Name && r.code == "operation" {
+	if f.Name != id.Name && r == commandRole {
+		c.errorf(id, "command", "%s is imported as %s: a list names a command by its fun's own name, the name it is run by, so write %s in a file that imports it by that name (spec.md 17)", f.Name, id.Name, f.Name)
+		return nil, nil
+	} else if f.Name != id.Name && r.code == "operation" {
 		c.errorf(id, "operation", "%s is imported as %s: a list names an operation by its fun's own name, its name on the wire, so write %s in a file that imports it by that name (spec.md 2)", f.Name, id.Name, f.Name)
 		return nil, nil
 	}
 	if r == gateRole && len(f.Params) == 4 {
 		r = inputGateRole
 	}
+	section := "15.2"
+	if r == commandRole {
+		section = "17"
+	}
 	bad := func(format string, args ...any) {
-		c.errorf(id, r.code, "%s "+format+" (spec.md 15.2)", append([]any{id.Name}, args...)...)
+		c.errorf(id, r.code, "%s "+format+" (spec.md "+section+")", append([]any{id.Name}, args...)...)
 	}
 	if len(f.TypeParams) > 0 {
 		bad("has type parameters: %s has none, so write its types out", r.what)
@@ -245,6 +252,8 @@ func (c *checker) shaped(id *syntax.Ident, r *role) (*Func, Type) {
 		d := named(t)
 		switch {
 		case t == unknown || kind == "":
+		case kind == "db" && d != c.prelude("Db"):
+			bad("takes a %s %s: %s takes a Db, with which it opens its own transactions", t, nth, r.what)
 		case kind == "handle" && !c.isTx(t) && d != c.prelude("Db"):
 			bad("takes a %s %s: %s takes a SerializableTx or a Tx, or a Db to open its own transactions", t, nth, r.what)
 		case kind == "tx" && r == checkRole && named(t) != c.prelude("Tx"):
@@ -272,15 +281,19 @@ func (c *checker) shaped(id *syntax.Ident, r *role) (*Func, Type) {
 	return f, gives
 }
 
-// noOperation reports a name in an api list that is not one fun in
-// scope: n funs of the name are.
-func (c *checker) noOperation(id *syntax.Ident, n int) {
+// noOperation reports a name in an api or a commands list, as r says,
+// that is not one fun in scope: n funs of the name are.
+func (c *checker) noOperation(id *syntax.Ident, n int, r *role) {
+	code, list, section := "operation", "an api list", "15.1"
+	if r == commandRole {
+		code, list, section = "command", "a commands list", "17"
+	}
 	if n > 1 {
-		c.errorf(id, "operation", "%d funs called %s are in scope, and an api list names a fun by its name alone: rename all but one", n, id.Name)
+		c.errorf(id, code, "%d funs called %s are in scope, and %s names a fun by its name alone: rename all but one", n, id.Name, list)
 		return
 	}
 	notFun := func() {
-		c.errorf(id, "operation", "%s is not a top-level fun: an api list names funs declared in a file, with no receiver (spec.md 15.1)", id.Name)
+		c.errorf(id, code, "%s is not a top-level fun: %s names funs declared in a file, with no receiver (spec.md %s)", id.Name, list, section)
 	}
 	for _, p := range c.homes(id.Name) {
 		for _, f := range p.funcs[id.Name] {

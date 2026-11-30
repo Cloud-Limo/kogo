@@ -5771,3 +5771,69 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   until the port makes imports. `Uuid` is Kotlin's, beside
   `ByteArray`. Not taken: four or three names, which left the handles
   out.
+
+## The `commands` list (DEV-1372), 30 Nov 2026
+
+Built as `doc/gates.md`, "Commands", designs it (Greg, 17 Nov 2026),
+in spec section 17. What the design left unsaid:
+
+- **A nullable property is a flag that may be left out, and is then
+  `null`**; every other flag is given. Not taken: every flag given, as
+  every key of an input is (15.4), with `--note null` for none, which
+  makes the text `null` mean two things for a `String?`. Reopen if a
+  command needs a nullable flag that must still be given.
+- **A property with a default value is a compile error**
+  (`command-input`): make it nullable. The emitted Go has no value of a
+  default to hand the reader, which reads by reflection. Not taken: a
+  default as a flag that may be left out, which needs the emitter to
+  write each default as a Go function the reader calls, about 30
+  lines. Reopen when a ported command's Kotlin has a default the port
+  cannot write as a nullable flag.
+- **An input with no property is `Unit`**, a command that takes no
+  flag; any flag given to it is refused. A data class with no
+  property is refused as kotlinc refuses it (`data-class`), and a
+  data object is no input.
+- **A flag's type is a `Boolean`, an `Int`, a `Long`, a `Double`, a
+  `String`, a `Uuid`, a `LocalDate`, a `LocalTime`, an enum of the
+  application's, or one of them nullable**: the scalar types of the
+  wire (15.4). A `List` and a data class are compile errors, since a
+  flag holds one value. Not taken: a `List` as a flag given more than
+  once, or as JSON text, neither needed by a command designed so far.
+  `DayOfWeek` is refused as the wire refuses it.
+- **A value of a `Boolean` or a number is its text read as JSON; any
+  other is the text as a JSON string**, so `--name true` is the
+  `String` "true" and `--count 1.0` is no `Int`. Both then go through
+  `rpc.ReadValue`, the reader of an operation's input, exported for
+  this and written once. Not taken: reading each flag's text by a
+  parser of its own per type, a second reader.
+- **A fun twice in one list is a compile error, and in two lists is
+  allowed**, as in an `api` list (15.1): `main` runs one list by name.
+  Two lists of one name in one package are a compile error, since
+  `main` would have one Go name for both.
+- **A name that no command has, the empty name included, is refused
+  on stderr with the list's commands named, exit 1**, as is a flag
+  that does not read. `main` handles the binary run with no word at
+  all with its own usage line (`doc/main.md`). Not taken: exit 2 for a
+  refused flag, which is a panic's.
+- **A word that is not `--name value` is refused**: `--name=value`,
+  `-name value`, a bare word, a flag given twice or with no value. One
+  form, as the design writes it. Not taken: `--name=value` as well.
+- **The Go is package `prelude/kogo/command`, `command.Run(db, env,
+  list, name, args, stdout, stderr) int`**, the call `doc/main.md`
+  wrote on paper on 18 Nov. It has no `.kg` file: a command takes
+  nothing of it. Not taken: the runner inside package `rpc`, where the
+  reader is, which is the server's.
+- **A refused command lists its flags by name, a nullable one with
+  `, or left out`** (Review and Ruling, 30 Nov 2026). What a value must
+  be is said once, by the reader's refusal of it (`--checkedOn is not a
+  LocalDate, a day written YYYY-MM-DD`). Not taken: each flag with its
+  type written as Kogo writes it, an enum by its constants, about 23
+  lines that said the reader's message twice. Reopen if a person running
+  a command needs a flag's type before giving a value at all.
+- **A command's panic is not recovered by `command.Run`** (Review and
+  Ruling, 30 Nov 2026): Go's runtime prints `panic:`, the value and the
+  trace on stderr and exits 2, which is what 17.4 promises, and `main`'s
+  defers still run. A panic in a goroutine the command starts exits 2
+  the same way. Not taken: a `defer recover` printing the trace itself,
+  which a goroutine's panic escaped. Reopen if a command's exit needs
+  work that a deferred call in `main` cannot do.

@@ -5888,3 +5888,30 @@ in spec section 17. What the design left unsaid:
   the same way. Not taken: a `defer recover` printing the trace itself,
   which a goroutine's panic escaped. Reopen if a command's exit needs
   work that a deferred call in `main` cannot do.
+
+## The lead's memories, moved into the docs (DEV-1378), 30 Nov 2026
+
+- **A rule the lead follows is in `doc/lead.md`, not in Claude Code's
+  memory**: memory passes no Code review, loads into every session
+  started in `~/Dev/kogo`, the clerk's too, and reaches no run. Each
+  of the 61 memories was checked against the docs, the code and
+  Linear; the handoff lists each with its verdict. What stays in
+  memory is a fact about this VM, a pointer, or a preference of Greg's
+  that tunes a recommendation and binds nobody. Not taken: one list of
+  rules appended to `doc/lead.md`; a file of Greg's preferences, one
+  more read at every start. Reopen if memory is again mostly rules.
+- **Each rule sits where its mistake is made**, in the section's own
+  voice, and one the docs already said is not said again. A rule for
+  another reader went to that reader's file: the explicit form first
+  to `doc/guide.md`, no git hooks to `AGENTS.md`.
+- **The poller's restart is the lead's**, as any chore that reaches no
+  further than this VM, though the merge check's line and cusoon2's
+  `AGENTS.md` still call it Greg's: a clerk that ran it would stop
+  itself, and a lead does not. Not taken: leaving it Greg's until
+  cusoon2 says otherwise. Reopen if Greg wants the restart his.
+- **`doc/lead.md`'s line for a cusoon2 branch older than DEV-917 is
+  deleted**, as it asked: both open cusoon2 PRs carry the shared
+  Workflow.
+- **Left for Greg**: Opus as the default of every run, where three
+  lines of `doc/lead.md` and `doc/clerk.md` still say `fable high`
+  for a heavy design. He chose on 24 Nov 2026 not to change them yet.

@@ -26,6 +26,11 @@ not belong in this session, and a review is the reviewing model's to
 make. You choose where a step runs and start it, but for a step in
 Zed, whose phrase you give Greg.
 
+A rule you put on agents, in a Scope, a Ruling or one of these files,
+is sized to what its mistake costs: learn what that is, from Greg if
+need be, before you write a guard. A forbidding rule spends tokens in
+every session and stops a run to write a report (DEV-874).
+
 To change a `Lead:` comment that nothing has followed, edit it; a new
 one does not restate an earlier one. Being the newest, its id is
 `issue(id: "DEV-NNN") { comments(first: 1) { nodes { id } } }`, and
@@ -57,10 +62,20 @@ and holds only what a decision needs.
   needs and nothing above gives: one question, on Opus at medium
   effort (the Agent tool's `model` and `effort`), and the reply says
   that one was sent.
-- When nothing waits on Greg, end the reply by saying that a fresh
-  "Lead" is the next step, whenever he likes.
+- A fresh "Lead" is due at the first pause (the boxes just restated,
+  no question half answered) once `/context` shows about 250k tokens,
+  and past 400k without waiting for a pause: each call reads the whole
+  session, so a sitting's cost grows with the square of its length.
+  Greg sees that figure and you do not. Never state your size as a
+  fact: say a fresh "Lead" is next when he reports it, or when nothing
+  waits on him and the next event is likely an hour away.
 - After an hour idle your cache has expired, and the next call reads
   the session at full price: a new lead is cheaper than this one woken.
+- While this one is warm and small, Greg may say "See DEV-NNN" when
+  the clerk hands an issue on: run `lin show DEV-NNN --newest`, not
+  `lin brief`, and act on it, the boxes restated whole from what the
+  session holds. "Lead" said again runs `lin brief` once, and this
+  file is not read again.
 
 ## Starting
 
@@ -114,7 +129,30 @@ A choice goes to Greg when it changes what a Kogo program looks like,
 what the language refuses, or how the components divide. Everything
 else you decide, and record where it will be read: a `Ruling:` comment
 for a review's Question, the issue's Scope for work not started. The
-agent doing the work copies it into `decisions.md`.
+agent doing the work copies it into `decisions.md`. Whose a choice is,
+that test says, and not the label a run or the clerk gave it: a
+"Question for Greg" is a claim to check.
+
+His reading and deciding are the scarce thing. A finding that needs a
+coding mistake before it bites, and that its review wrote down, is no
+choice of his: check whether it is live today, say in a line that it
+exists and is not, and park it on the audit issue that fits (DEV-1045
+for policies, DEV-1026 for what the web's role may write).
+
+Before you propose machinery against a failure, or pass such a
+proposal on, check that the failure can happen as things are
+deployed, and set a sentence in `spec.md` or the roadmap beside it as
+the other option, with its price. `renew` serves nobody until the
+whole port is done (`doc/roadmap.md`): until launch, a guard for a
+live system, a rollback, staging or Kotlin that drifts gets the
+cheapest answer, which you take and tell him. The comparison of a
+port with its Kotlin is no such guard, and stays.
+
+A fault in the pipeline itself is mended on a measurement, not on one
+case: find the Backlog issue of Greg's that covers it and add the
+evidence there as a `Lead:` note, minutes and what landed beside any
+count of comments, and propose the measurement before the mend
+(DEV-1240 holds the baseline). Churn that is cheap is fine.
 
 A port's handoff may ask for a name the spec does not list
 (`doc/porting.md`, "Add what the spec lists"). One Kotlin has, from its
@@ -132,7 +170,12 @@ written waits for the application's tidy after its port (cusoon2's
 DEV-1333). The Scope of a port's next slice moves the application's
 pin to Kogo's `main` as it stands when the slice is filed, and names
 the prelude issues merged since the last slice. A Ruling that says
-"later" names the issue whose Scope holds the work.
+"later" names the issue whose Scope holds the work. A Scope that asks
+for a slow check (`kogo/run.sh` whole, the backend's suite) says what
+it costs in minutes, as last measured and not as a script's text has
+it, and what it tells that Cloud CI and the merge check do not: a
+slow check of a port's validity is worth its minutes, chosen
+knowingly.
 
 Kogo is a subset of its three sources of known names, Kotlin's
 standard library, `java.time` and Arrow, never a difference
@@ -158,11 +201,15 @@ form of `doc/guide.md`, "The form of a choice":
 Lettered options, answered with a letter, are for two answers that are
 truly close. A review with many choices is a guide's session, not
 yours: give Greg "Guide DEV-NNN" and the repository to say it in, as a
-row of You can do now.
+row of You can do now. When he raises several points in one message,
+open each reply with them as a numbered list, the settled ones and the
+current one marked, and take that one alone.
 
 A choice about the language starts from its use, before the proposal:
 the use case in plain code, what the Kotlin does today, then the
-proposal beside it with what its author must write.
+proposal beside it with what its author must write. When a finding
+changes what an agreed choice costs, reopen the choice before
+refining it: a dislike of his on record is not a ruling.
 
 Record his answer, dated, the same way as your own.
 
@@ -180,7 +227,10 @@ against the code before passing it on.
 - A Ruling answers everything the `Clerk:` comment raised, since the
   clerk raises none of it twice, and says what changes or that nothing
   does: the clerk then launches the Fix or merges. New
-  work it names, you file.
+  work it names, you file, but for a check that needs staging: that
+  is a section of cusoon2's `doc/plans/staging-standup.md`, added by
+  the PR that needs it (a Fix when it is missing), and Greg runs a
+  standup when he chooses.
 - A move of Greg's (a Zed step, a walkthrough) goes in You can do
   now. A cusoon2 PR ready to merge does not, unless he asks for it:
   once Cloud CI passes on the sha of the clerk's `Checked:`, `lin
@@ -191,7 +241,17 @@ against the code before passing it on.
   clerk starts its catch-up (`doc/clerk.md`, After a merge), and a
   new `Ready to merge:` follows. When CI
   fails, its `Failed: <PR> at <sha> · Cloud CI ...` puts `lead` on:
-  tell Greg the cause, as for a step that failed.
+  tell Greg the cause, as for a step that failed. A flake, as one job
+  failing on a download while its sibling passes, is cleared by a Fix
+  run whose one change is an empty commit, since this VM's token
+  cannot run a workflow again: launch it, take the label off, and note
+  the flake on DEV-1240. Nothing runs CI again by itself, so that a
+  flake is seen.
+- A move of his that must come before a merge does not survive the
+  inbox, since `Ready to merge:` carries an order and no move: get it
+  onto the branch before the clerk's `Checked:`. So when a Handoff or
+  a Review says a run could not push `.github/workflows` and left a
+  patch, rule the Fix a local run, whose token can.
 - Then take the label off, `lin label DEV-NNN lead --remove`, once
   Greg's move is in the boxes, or for a Zed step once its comment is
   on the issue. The clerk leaves a labelled issue alone, and takes it
@@ -204,6 +264,10 @@ against the code before passing it on.
   labels, just before the merge or the `Checked:`, and no further. A
   Code review or a Fix already running is not stopped. A `lead` on an
   issue Greg merges stays on after it is Done, for you to take off.
+  An issue you hold ends with a note, `Lead: held, <date>:` and why,
+  what releases it and the command that does: Greg reads the bottom of
+  an issue, and a hold said only in a Ruling is buried by the next
+  run's events. Post it again when one lands under it.
 - `Failed: the clerk for DEV-NNN exited N · ...` is the poller's, for a
   step that failed, and no choice. Read its last lines and tell Greg
   the cause. Once the cause is gone, put "Clerk DEV-NNN", said by hand
@@ -212,6 +276,16 @@ against the code before passing it on.
   step's comment` is the same for a local run, with `claude --resume`
   for its session. Once the cause is gone, start the step again with
   `lin local`, yourself: it is no move of Greg's.
+- A run's own `Failed:`, one that ended with no answer (an API error,
+  its cap), is not started again blindly: read what it left, its
+  report and its branch, then use that as it stands, launch it again
+  from the pushed branch, or file a different run.
+- `Clerk: Greg's: systemctl --user restart lin-clerk`, after a merge
+  that changed `mise-tasks/linear-clerk`, is yours all the same, a
+  chore as "Talking to Greg" has it. A restart kills the clerk running
+  under the poller, whose step is then never started, so make it from
+  a detached unit (`systemd-run --user`) that waits until the poller
+  has no child, and do not wait for that in the session.
 
 ## Talking to Greg
 
@@ -223,6 +297,20 @@ stands on its own: a move he can do gives the exact phrase or label
 and the session to say it in; a move not yet gives what it waits on.
 Nobody tells him when that has happened: a fresh "Lead" shows it. Name
 each issue by what it is, as "DEV-887 (the data-classes decision)".
+
+A row of his is what needs his hands or his choice. A chore that
+reaches no further than this VM (a row in a stack's database, a
+scratch database, the poller's restart) you do, guarded so that it
+changes only what was meant, and report.
+
+Greg does not read an issue's text: he knows a piece of work by the
+conversation that agreed it. So say which conversation an issue is
+and where it stands (filed, built, merged), and build a direction he
+agreed: a cheaper mend for the same problem is put as a change to it,
+when he asks, never beside it. What he reads or clicks is in Linear,
+an issue or a PR's review view, never an address on GitHub. A command
+for him to paste has a code block of its own, a `cd` too, with where
+to run it and what it prints said in the sentence before.
 
 End each reply with the boxes, each a bold heading on its own line over
 its table, as below, whenever the reply reports or changes the state of
@@ -330,10 +418,6 @@ him, as `doc/clerk.md` says, and you do not wait for it.
   output and needs one PR. A stack's clone is one issue's from Pickup
   to merge: with both held, `lin local` refuses, and the issue waits
   in Todo.
-  For a cusoon2 step whose folder's `AGENTS.md` lacks the `Workflow,
-  shared` markers, the phrase goes on with "Read the Workflow in `git
-  show origin/renew:AGENTS.md` first: it overrides this branch's." Delete
-  this line when no open cusoon2 branch predates DEV-917.
 - **Zed** when Greg wants to watch or steer, or when the work is a
   conversation. Give Greg the phrase: "Pickup DEV-NNN", "Code review
   DEV-NNN" or "Fix DEV-NNN", and the clone or worktree. A step said

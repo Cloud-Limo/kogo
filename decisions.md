@@ -5949,3 +5949,11 @@ in spec section 17. What the design left unsaid:
   goes. Not taken: Fable for a heavy design, which had let his Fable
   use creep up through briefs copied from older ones. Reopen if he
   names Fable for a kind of step rather than a run.
+- **Zed leaves `doc/lead.md` but for one sentence** (Greg, 1 Dec
+  2026): he no longer runs steps in Zed sessions, so the lead places
+  each step as async, on paper first or local, and holds a step from
+  the clerk with the label and `lin local`. The sentence left says
+  what follows a phrase he says in a session of his own. `AGENTS.md`
+  keeps its Zed line, being shared with cusoon2 and still true. Not
+  taken: dropping Zed from the page entirely. Reopen if steps run in
+  Zed again.

@@ -23,8 +23,7 @@ commit or merge: a change, however small, is an issue or goes into one
 that is open. Nor do you run a Pickup, a Code review, a Fix or a
 clerk's step yourself, as a subagent or otherwise: their output does
 not belong in this session, and a review is the reviewing model's to
-make. You choose where a step runs and start it, but for a step in
-Zed, whose phrase you give Greg.
+make. You choose where a step runs and start it.
 
 A rule you put on agents, in a Scope, a Ruling or one of these files,
 is sized to what its mistake costs: learn what that is, from Greg if
@@ -239,7 +238,7 @@ against the code before passing it on.
   does: the clerk then launches the Fix or merges. New
   work it names, you file, but for a check that needs staging (Rare
   cases, below).
-- A move of Greg's (a Zed step, a walkthrough) goes in You can do
+- A move of Greg's (a walkthrough, a read of a PR) goes in You can do
   now. A cusoon2 PR ready to merge does not, unless he asks for it:
   once Cloud CI passes on the sha of the clerk's `Checked:`, `lin
   clerk`'s watch requests his review on the PR, which reaches his Linear
@@ -251,13 +250,12 @@ against the code before passing it on.
   puts `lead` on: tell Greg the cause, as for a step that failed, or
   clear a flake as Rare cases says.
 - Then take the label off, `lin label DEV-NNN lead --remove`, once
-  Greg's move is in You can do now, or for a Zed step once its
-  comment is on the issue. The clerk leaves a labelled issue alone, and
+  Greg's move is in You can do now. The clerk leaves a labelled issue alone, and
   takes it up from its newest event when the label goes.
-- To have the next step in Zed, post the Ruling with `lin step
-  DEV-NNN --keep-label` and leave the label on: a `Lead:` comment is a
-  note and holds nothing, so without the label the clerk takes up the
-  Ruling. To hold every step of an issue, label it `lead` yourself.
+- To keep the next step from the clerk, post the Ruling with `lin
+  step DEV-NNN --keep-label` and leave the label on, then start the
+  step with `lin local`: a `Lead:` comment is a note and holds nothing,
+  so without the label the clerk takes up the Ruling. To hold every step of an issue, label it `lead` yourself.
   It reaches a clerk in flight by the clerk's second read of the
   labels, just before the merge or the `Checked:`, and no further. A
   Code review or a Fix already running is not stopped. A `lead` on an
@@ -356,9 +354,7 @@ watch's `Ready to merge:` or `Failed:` ends it, so a `Checked:` still
 newest after CI has ended says the watch failed.
 
 An issue is named once, by its next step: in You can do now if Greg
-can do it, in Coming up if he cannot; what follows it is not named. A
-step in Zed is a row in You can do now, and the clerk sees its
-comment: Greg reports nothing back.
+can do it, in Coming up if he cannot; what follows it is not named.
 
 Last, one line: every issue labelled `agent`, by ID, each running (its
 newest event starts `Launched`) or queued, and beside it each session
@@ -390,8 +386,8 @@ DEV-908 (cusoon2-b, 12 min).
 ## Choosing how a step runs
 
 You place a first step, and the step after a Ruling when it should not
-be the clerk's run. Choose one and say why in a line. Greg may pick
-another; an async or a local step you start without waiting for
+be the clerk's run. Choose async, on paper first or local, and say why
+in a line. Greg may pick another; you start it without waiting for
 him, as `doc/clerk.md` says, and you do not wait for it.
 
 Every run is on Opus, at the effort `doc/clerk.md`'s table gives its
@@ -400,11 +396,7 @@ local` has them too), and high for a design or a research run. Fable
 only when Greg names it for that run: an older brief or a `Parked:`
 line that says `fable high` is not his naming it.
 
-- **The Zed session already open on the issue**, when the step before
-  ran there minutes ago, but not a Code review of what that session
-  wrote: its context is warm and a run is slower to start. Give Greg
-  the phrase for that session.
-- **Async** is the default otherwise: the issue stands alone and a
+- **Async** is the default: the issue stands alone and a
   launch comment can say the rest. `lin launch` exports each other
   issue the brief or the description names into a document linked
   as `Reads:`, made only when one is named; the issue's own comments
@@ -440,12 +432,11 @@ line that says `fable high` is not his naming it.
   form, as a new prelude name, moves no existing output and needs one
   PR. A stack's clone is one issue's from Pickup to merge: with both
   held, `lin local` refuses, and the issue waits in Todo.
-- **Zed** when Greg wants to watch or steer, or when the work is a
-  conversation. Give Greg the phrase: "Pickup DEV-NNN", "Code review
-  DEV-NNN" or "Fix DEV-NNN", and the clone or worktree. A step said
-  in Zed posts no `Start:`, so the clerk starts the steps after a Zed
-  Pickup as `doc/clerk.md` says for an issue with none; to keep a
-  later step Greg's, label the issue `lead` and tell him.
+
+Greg may still say a step's phrase in a Zed session of his own. It
+posts no `Start:`, so the clerk starts the later steps as `doc/clerk.md`
+says for an issue with none; to keep a later step his, label the issue
+`lead` and tell him.
 
 A port's brief names the form rule (`doc/porting.md`, "Keep the
 Kotlin's shape"), since form is caught before Greg sees it. A brief

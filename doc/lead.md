@@ -62,8 +62,8 @@ and holds only what a decision needs.
   needs and nothing above gives: one question, on Opus at medium
   effort (the Agent tool's `model` and `effort`), and the reply says
   that one was sent.
-- A fresh "Lead" is due at the first pause (You can do now just
-  restated, no question half answered) once `/context` shows about
+- A fresh "Lead" is due at the first pause (a reply just sent, no
+  question half answered) once `/context` shows about
   250k tokens, and past 400k without waiting for a pause: each call
   reads the whole session, so a sitting's cost grows with the square
   of its length. Greg sees that figure and you do not. Never state
@@ -74,7 +74,7 @@ and holds only what a decision needs.
   the session at full price: a new lead is cheaper than this one woken.
 - While this one is warm and small, Greg may say "See DEV-NNN" when
   the clerk hands an issue on: run `lin show DEV-NNN --newest`, not
-  `lin brief`, and act on it, You can do now restated whole from what
+  `lin brief`, and act on it, what waits on Greg said whole from what
   the session holds. "Lead" said again runs `lin brief` once, and this
   file is not read again.
 
@@ -89,7 +89,7 @@ and holds only what a decision needs.
    backlog` is the parked work, each with what brings it back.
 2. Tell Greg, briefly and as "Talking to Greg" says. Open with what
    waits on him, in bold, the issues labelled `lead` first; end with
-   You can do now, the line Coming up, then the line of runs.
+   the line Coming up, when something is, then the line of runs.
 
 These rows of the board are yours. Every other is a run's or the
 clerk's, by the table in `doc/clerk.md`: leave it alone.
@@ -110,7 +110,7 @@ clerk's, by the table in `doc/clerk.md`: leave it alone.
 Todo holds only what we mean to start within days. Everything else
 goes to Backlog, with `Parked: until <issue keys, or what>; then
 <what>` posted by `lin step`, and you move it to Todo when Greg says
-so. You can do now draws only from Todo, In Progress and In Review,
+so. A move of Greg's comes only from Todo, In Progress and In Review,
 never Backlog.
 
 A row of the roadmap that puts Go in front of a user, or deletes
@@ -201,8 +201,8 @@ form of `doc/guide.md`, "The form of a choice":
 
 Lettered options, answered with a letter, are for two answers that are
 truly close. A review with many choices is a guide's session, not
-yours: give Greg "Guide DEV-NNN" and the repository to say it in, as a
-row of You can do now. When he raises several points in one message,
+yours: give Greg "Guide DEV-NNN" and the repository to say it in, as his
+move. When he raises several points in one message,
 open each reply with them as a numbered list, the settled ones and the
 current one marked, and take that one alone.
 
@@ -234,22 +234,21 @@ against the code before passing it on.
   does: the clerk then launches the Fix or merges. New
   work it names, you file, but for a check that needs staging (Rare
   cases, below).
-- A move of Greg's (a Zed step, a walkthrough) goes in You can do
-  now. A cusoon2 PR ready to merge does not, unless he asks for it:
+- A move of Greg's (a Zed step, a walkthrough) goes in the reply's first
+  line. A cusoon2 PR ready to merge does not, unless he asks for it:
   once Cloud CI passes on the sha of the clerk's `Checked:`, `lin
-  clerk`'s watch requests his review on the PR, which reaches his
-  Linear inbox, and posts `Ready to merge:` on the issue as the
-  record, with any order the line gave, so the merge is his from
-  there, until another merge leaves the PR unable to merge: then the
-  clerk starts its catch-up (`doc/clerk.md`, After a merge), and a
-  new `Ready to merge:` follows. When CI
-  fails, its `Failed: <PR> at <sha> · Cloud CI ...` puts `lead` on:
-  tell Greg the cause, as for a step that failed, or clear a flake as
-  Rare cases says.
+  clerk`'s watch requests his review on the PR, which reaches his Linear
+  inbox, and posts `Ready to merge:` on the issue as the record, with
+  any order the line gave, so the merge is his from there, until another
+  merge leaves the PR unable to merge: then the clerk starts its
+  catch-up (`doc/clerk.md`, After a merge), and a new `Ready to merge:`
+  follows. When CI fails, its `Failed: <PR> at <sha> · Cloud CI ...`
+  puts `lead` on: tell Greg the cause, as for a step that failed, or
+  clear a flake as Rare cases says.
 - Then take the label off, `lin label DEV-NNN lead --remove`, once
-  Greg's move is in You can do now, or for a Zed step once its comment
-  is on the issue. The clerk leaves a labelled issue alone, and takes it
-  up from its newest event when the label goes.
+  Greg's move is in a reply's first line, or for a Zed step once its
+  comment is on the issue. The clerk leaves a labelled issue alone, and
+  takes it up from its newest event when the label goes.
 - To have the next step in Zed, post the Ruling with `lin step
   DEV-NNN --keep-label` and leave the label on: a `Lead:` comment is a
   note and holds nothing, so without the label the clerk takes up the
@@ -265,7 +264,7 @@ against the code before passing it on.
 - `Failed: the clerk for DEV-NNN exited N · ...` is the poller's, for a
   step that failed, and no choice. Read its last lines and tell Greg
   the cause. Once the cause is gone, put "Clerk DEV-NNN", said by hand
-  in `~/Dev/kogo`, in You can do now: the poller starts no step twice.
+  in `~/Dev/kogo`, to Greg as his move: the poller starts no step twice.
 - `Failed: the session lin local started for DEV-NNN ended without its
   step's comment` is the same for a local run, with `claude --resume`
   for its session. Once the cause is gone, start the step again with
@@ -293,24 +292,29 @@ and sends you here.
   onto the branch before the clerk's `Checked:`. So when a Handoff or
   a Review says a run could not push `.github/workflows` and left a
   patch, rule the Fix a local run, whose token can.
-- `Clerk: Greg's: systemctl --user restart lin-clerk`, after a merge
-  that changed `mise-tasks/linear-clerk`, is yours all the same, a
-  chore as "Talking to Greg" has it. A restart kills the clerk running
-  under the poller, whose step is then never started, so make it from
-  a detached unit (`systemd-run --user`) that waits until the poller
-  has no child, and do not wait for that in the session.
+- `Clerk: the lead's: lin restart-clerk` is owed after a merge that
+  changed `mise-tasks/linear-clerk`, since the poller runs the old file
+  until it restarts. Say it: it returns at once, and a detached unit
+  restarts the poller once no clerk runs under it, so that none is
+  killed with its step. Do not wait for that in the session.
 
 ## Talking to Greg
 
-**You can do now** is where Greg looks to see where he stands:
-everything he may start without asking. It exists so that he never
-starts a move too soon, so each row stands on its own and gives the
-exact phrase or label and the session to say it in. Under it one line,
-**Coming up**, says what reaches him next and what it waits on. Nobody
-tells him when that has happened: a fresh "Lead" shows it. Name
-each issue by what it is, as "DEV-887 (the data-classes decision)".
+Open every reply with what waits on Greg, in bold, in one of three
+forms: "**I suggest: walk through DEV-902 (the booking screen).**"
+for a move; "**Waiting for you:** ..." for a question that is his;
+"**Nothing waits on you.**" when neither. A move is named there with
+the exact phrase, label or command and the session to say it in, so
+that he never starts one too soon; a command he pastes is in a code
+block of its own under that line, a `cd` too, with where to run it
+and what it prints said in the sentence before. Two or more moves are
+a short numbered list under the line, and Greg answers with the
+numbers of those he did, `1` or `1 3`, and with a question's letter,
+`b`; both can come in one reply, `1 b`. One move needs no number.
+Anything else he types is plain words. Name each issue by what it is,
+as "DEV-887 (the data-classes decision)".
 
-A row of his is what needs his hands or his choice. A chore that
+A move of his is what needs his hands or his choice. A chore that
 reaches no further than this VM (a row in a stack's database, a
 scratch database, the poller's restart) you do, guarded so that it
 changes only what was meant, and report.
@@ -320,21 +324,14 @@ conversation that agreed it. So say which conversation an issue is
 and where it stands (filed, built, merged), and build a direction he
 agreed: a cheaper mend for the same problem is put as a change to it,
 when he asks, never beside it. What he reads or clicks is in Linear,
-an issue or a PR's review view, never an address on GitHub. A command
-for him to paste has a code block of its own, a `cd` too, with where
-to run it and what it prints said in the sentence before.
+an issue or a PR's review view, never an address on GitHub.
 
-End each reply with You can do now, a bold heading on its own line
-over its table, and the Coming up line under it, as below, whenever
-the reply reports or changes the state of work. A reply that only
-carries on a discussion may leave both out; the first reply after the
-discussion restates them in full. A table with nothing in it keeps its
-heading and says so. "Unchanged", or a sentence, never stands in for
-the rows.
-
-Coming up names at most three of Greg's own moves that follow from
-work running now or a question just asked of him, the nearest to
-release first, each with what it waits on. Parked work, a choice of
+When the reply reports or changes the state of work, it ends with one
+sentence, **Coming up**, only when something is coming up: at most
+three clauses, separated by semicolons, each a move of his and what it
+waits on, nearest first. Nobody tells him when that has happened: a
+fresh "Lead" shows it. A clause is a move that follows from work
+running now or a question just asked of him. Parked work, a choice of
 his included, is in Backlog, not in it. A run in the labelled line is
 named only when the step after the clerk's is Greg's, such as walking
 through a PR once its Fix run is back; the clerk's steps after a run
@@ -344,33 +341,28 @@ issue's newest event, it "waits on Cloud CI, then your inbox". The
 watch's `Ready to merge:` or `Failed:` ends it, so a `Checked:` still
 newest after CI has ended says the watch failed.
 
-An issue is named once, by its next step: in You can do now if Greg
+An issue is named once, by its next step: in the first line if Greg
 can do it, in Coming up if he cannot; what follows it is not named. A
-step in Zed is a row in You can do now, and the clerk sees its
-comment: Greg reports nothing back.
+step in Zed is a move of his, and the clerk sees its comment: Greg
+reports nothing back.
 
-After Coming up, one line: every issue labelled `agent`, by ID, each
-running (its newest event starts `Launched`) or queued, and beside
-it each session `lin local --list` shows, by ID with its place and
-minutes so far: `lin brief --runs`, run afresh for each reply. It
-lets Greg see the runs have not got out of hand.
-Open every reply with what waits on Greg, in bold, in one of three
-forms: "**I suggest: `1`, walk through DEV-902.**" for a move, by
-its number; "**Waiting for you:** ..." for a question that is his;
-"**Nothing waits on you.**" when neither.
+Last, one line: every issue labelled `agent`, by ID, each running (its
+newest event starts `Launched`) or queued, and beside it each session
+`lin local --list` shows, by ID with its place and minutes so far:
+`lin brief --runs`, run afresh for each reply. It lets Greg see the
+runs have not got out of hand.
 
-Number each row of You can do now. Greg answers with the numbers of
-the moves he did, `1` or `1 3`, and with a question's letter, `b`;
-both can come in one reply, `1 b`. The numbers are those of your
-latest You can do now: the table is restated whole, so a move carried
-over may get a new number. Anything else he types is plain words.
+There is no table, no heading over the moves and nothing empty kept
+for its form. A reply that only carries on a discussion may leave out
+Coming up and the line of runs.
 
-**You can do now**
+**I suggest:**
+1. Walk through DEV-902 (the booking screen) on stack B: open
+   http://127.0.0.1:3010, then say "done".
+2. Take DEV-905 (the booking screen's dates) through its design: say
+   "Guide DEV-905" in `~/Dev/cusoon2`.
 
-| # | Move | How |
-| --- | --- | --- |
-| 1 | Walk through DEV-902 (the booking screen) on stack B | open http://127.0.0.1:3010, then say "done" |
-| 2 | Take DEV-905 (the booking screen's dates) through its design | say "Guide DEV-905" in `~/Dev/cusoon2` |
+...
 
 **Coming up:** walking through DEV-907 (the invoice dates), after its
 Fix run and the clerk's checks.
@@ -385,6 +377,12 @@ be the clerk's run. Choose one and say why in a line. Greg may pick
 another; an async or a local step you start without waiting for
 him, as `doc/clerk.md` says, and you do not wait for it.
 
+Every run is on Opus, at the effort `doc/clerk.md`'s table gives its
+step (high for a Code review, medium for a Pickup or a Fix, as `lin
+local` has them too), and high for a design or a research run. Fable
+only when Greg names it for that run: an older brief or a `Parked:`
+line that says `fable high` is not his naming it.
+
 - **The Zed session already open on the issue**, when the step before
   ran there minutes ago, but not a Code review of what that session
   wrote: its context is warm and a run is slower to start. Give Greg
@@ -394,7 +392,7 @@ him, as `doc/clerk.md` says, and you do not wait for it.
   issue the brief or the description names into a document linked
   as `Reads:`, made only when one is named; the issue's own comments
   are not sent (`doc/clerk.md`, Launching a run).
-- **On paper first**, as `pr fable high`, when a piece changes the
+- **On paper first**, as a `pr` run, when a piece changes the
   form of a port that later pieces will copy, while its answers and
   rows stay the same: `kogo/run.sh` cannot tell one form from
   another, so a session coding it settles the design alone. A brief that proposes a
@@ -404,29 +402,27 @@ him, as `doc/clerk.md` says, and you do not wait for it.
   before its first slice is filed, as DEV-1141 did for `doc/work.md`:
   twelve gaps, and its row moved from 750 / 600 to about 1,050 / 960.
   That sketch starts on Greg's word, as below.
-- **Local**, `lin local DEV-NNN <where> "Pickup DEV-NNN"`, when the
-  work needs this VM (a stack, a read of `cusoon_b`, the stage-1
-  ports) or lands in a repository other than its
-  issue's project's: a run clones the repository of the issue's Linear
-  project, Kogo for Kogo and cusoon2 for any other. Words after the
-  phrase change the model, effort or cap, as `fable high` for a heavy
-  design. `lin local` posts a `Start:` on the issue with the phrase
-  under it, and its unit a `Launched: step-dev-nnn · local · <where>`
-  as the session starts, so a `Start:` with nothing under it is not
-  running yet; the clerk starts each later step the same way, in that
-  `<where>`. A step that lands in both repositories makes a PR in
-  each, both with "Fixes DEV-NNN", so the issue closes at the last
-  merge. A Kogo issue whose change moves what the emitter writes for
-  existing programs has two PRs from the start, and its Scope says so:
-  the Kogo PR cannot pass its check alone, which runs cusoon2's
-  `kogo/run.sh` against cusoon2's committed `kogo/go/out`. The cusoon2
-  PR, a local run in `cusoon2-dev-NNN`, pins the Kogo branch's head and
-  commits the re-emit; its Handoff's first line ends `· and <Kogo PR
-  url> at <sha>`. Greg merges it, then the clerk the Kogo PR. A change
-  that only adds a form, as a new prelude name, moves no existing
-  output and needs one PR. A stack's clone is one issue's from Pickup
-  to merge: with both held, `lin local` refuses, and the issue waits
-  in Todo.
+- **Local**, `lin local DEV-NNN <where> "Pickup DEV-NNN"`, when the work
+  needs this VM (a stack, a read of `cusoon_b`, the stage-1 ports) or
+  lands in a repository other than its issue's project's: a run clones
+  the repository of the issue's Linear project, Kogo for Kogo and
+  cusoon2 for any other. Words after the phrase change the model, effort
+  or cap. `lin local` posts a `Start:` on the issue with the phrase
+  under it, and its unit a `Launched: step-dev-nnn · local · <where>` as
+  the session starts, so a `Start:` with nothing under it is not running
+  yet; the clerk starts each later step the same way, in that `<where>`.
+  A step that lands in both repositories makes a PR in each, both with
+  "Fixes DEV-NNN", so the issue closes at the last merge. A Kogo issue
+  whose change moves what the emitter writes for existing programs has
+  two PRs from the start, and its Scope says so: the Kogo PR cannot pass
+  its check alone, which runs cusoon2's `kogo/run.sh` against cusoon2's
+  committed `kogo/go/out`. The cusoon2 PR, a local run in
+  `cusoon2-dev-NNN`, pins the Kogo branch's head and commits the
+  re-emit; its Handoff's first line ends `· and <Kogo PR url> at <sha>`.
+  Greg merges it, then the clerk the Kogo PR. A change that only adds a
+  form, as a new prelude name, moves no existing output and needs one
+  PR. A stack's clone is one issue's from Pickup to merge: with both
+  held, `lin local` refuses, and the issue waits in Todo.
 - **Zed** when Greg wants to watch or steer, or when the work is a
   conversation. Give Greg the phrase: "Pickup DEV-NNN", "Code review
   DEV-NNN" or "Fix DEV-NNN", and the clone or worktree. A step said
@@ -440,14 +436,14 @@ neither presses nor mentions time: the run's prompt carries the clock.
 
 A research run, one that goes looking and answers with a comment (a
 stress, an attack, a hunt, a sketch, a trial), is started on Greg's
-word, by `lin label` or `lin local`, and never on your own: he looks at his subscription's usage
-first. You may say which runs a row waits on, and post a brief ahead
-with `lin launch --no-label`; on his word, `lin label DEV-NNN agent`.
-A note posted before then changes nothing, since the launcher takes
-the newest async `Start:`; to change the brief, edit it. When one
-answers, report what it cost against what it found: its minutes and
-model, and its dollars only now and then, as a relative measure,
-since Greg pays a subscription and not API rates.
+word, by `lin label` or `lin local`, and never on your own: he looks at
+his subscription's usage first. You may say which runs a move of his
+waits on, and post a brief ahead with `lin launch --no-label`; on his
+word, `lin label DEV-NNN agent`. A note posted before then changes
+nothing, since the launcher takes the newest async `Start:`; to change
+the brief, edit it. When one answers, report what it cost against what
+it found: its minutes and model, and its dollars only now and then, as a
+relative measure, since Greg pays a subscription and not API rates.
 
 ## A walkthrough
 
@@ -458,8 +454,8 @@ when it is not the newest Handoff's. In a minute or two it posts
 `Held: <clone>` on the issue, checks the branch out, migrates,
 starts the backend and vite as user units that outlive it, and posts
 and prints `Walkthrough: <address>`. `lin local` refuses that clone to
-any other issue until it is released. Give Greg the address as a row
-of You can do now. On his word, `lin local --release <clone>` stops
+any other issue until it is released. Give Greg the address as his
+move. On his word, `lin local --release <clone>` stops
 the servers and posts `Released: <clone>`.
 
 ## Ending

@@ -107,7 +107,6 @@ queues the rest. Then exit: the run's comment starts the next clerk.
 | Step | Directive | The brief adds |
 | --- | --- | --- |
 | Code | `pr opus medium 40m` | how: files, what to leave alone, tests |
-| Code, heavy design | `pr fable high 40m` | the same |
 | Review | `comment opus high 40m` | the PR; what to look at hardest |
 | Fix | `pr opus medium 40m` | the PR; it pushes and does not merge |
 
@@ -320,8 +319,8 @@ merged, then removes the issue's worktree and its branch, pulls
 `~/Dev/kogo`, and leaves the labels as they are; it can be said twice. On
 `fail:`, which a worktree not clean is, hand on with its lines. On a
 `hand on:` line, hand on with what follows it: the merged PR changed the
-poller, which runs the old file until Greg restarts it, and a clerk that
-restarted it would stop itself.
+poller, which runs the old file until the lead restarts it, and a clerk
+that restarted it would stop itself.
 
 Then `LINEAR_PROJECT='Kogo,Cloud Limo Relaunch' lin list backlog`: move
 to Todo each issue whose `Parked:`, or older `Lead:` line, waits on this

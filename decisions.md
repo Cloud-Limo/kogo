@@ -5913,22 +5913,29 @@ in spec section 17. What the design left unsaid:
   later, the promoted. A lead that reaches for one that is gone writes
   "missed: <what>" on DEV-1378, and that is the measure. Not taken:
   deleting all at once. Reopen if the misses show a rule the docs lost.
-- **Not yet goes** (Greg, 30 Nov 2026): under You can do now one line,
-  Coming up, says what reaches him next and what it waits on. It had
-  restated the same rows reply after reply. Not taken: keeping the
-  second table.
+- **Both tables go** (Greg, 30 Nov and 1 Dec 2026). Not yet went
+  first: it had restated the same rows reply after reply, and became
+  one sentence, Coming up. Then You can do now: "I rarely read it
+  because I trust the lead to keep on top of things". A move of his is
+  named in the reply's first line, with its phrase, label or command,
+  and two or more are a numbered list under it. Not taken: You can do
+  now shown only when it has a row. Reopen if a move of his is missed,
+  or started too soon.
 - **The rare procedures have a section of their own** in `doc/lead.md`,
   so that Answering the clerk, read for every `Clerk:` comment, keeps
   to the usual path.
 - **The poller's restart is the lead's**, as any chore that reaches no
-  further than this VM, though the merge check's line and cusoon2's
-  `AGENTS.md` still call it Greg's: a clerk that ran it would stop
-  itself, and a lead does not. Not taken: leaving it Greg's until
-  cusoon2 says otherwise. Reopen if Greg wants the restart his.
+  further than this VM: a clerk that ran it would stop itself, and a
+  lead does not. cusoon2's DEV-1380 made it a task, `lin
+  restart-clerk`, which the merge check's `hand on:` line names.
+  Reopen if Greg wants the restart his.
 - **`doc/lead.md`'s line for a cusoon2 branch older than DEV-917 is
   deleted**, as it asked: both open cusoon2 PRs carry the shared
   Workflow.
-- **Left for Greg**: Opus as the default of every run, where three
-  lines of `doc/lead.md` and `doc/clerk.md` still say `fable high`
-  for a heavy design; he chose on 24 Nov 2026 not to change them yet.
-  And whether You can do now is shown only when it has a row.
+- **Every run is on Opus** (Greg, 24 Nov 2026, written into the docs
+  on 1 Dec 2026), at the effort of its step in `doc/clerk.md`'s table,
+  and high for a design or a research run; Fable only when he names it
+  for that run. The clerk's row "Code, heavy design" on `fable high`
+  goes. Not taken: Fable for a heavy design, which had let his Fable
+  use creep up through briefs copied from older ones. Reopen if he
+  names Fable for a kind of step rather than a run.

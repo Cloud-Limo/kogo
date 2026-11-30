@@ -1,0 +1,40 @@
+package probe.flat
+
+// The helpers both forms call, the same in each.
+enum class InviteKind { in_house, outside }
+
+data class Invite(val id: Uuid, val businessId: Uuid, val kind: InviteKind, val driverSharePercent: Int?)
+
+data class Supplier(val id: Uuid, val slug: String)
+
+fun findInvite(tx: Tx, id: Uuid, personId: Uuid): Invite? =
+    tx.queryOne<Invite>(sql"""
+        select id, business_id, kind, driver_share_percent from invite where id = $id and person_id = $personId
+    """)
+
+fun joinStorefront(tx: Tx, invite: Invite, personId: Uuid): Int =
+    tx.execute(sql"""
+        insert into tenant_driver (tenant_id, driver_id)
+        select t.id, $personId from tenant t where t.business_id = ${invite.businessId}
+    """)
+
+fun ownBusiness(tx: Tx, personId: Uuid, businessId: Uuid, operatorId: Uuid): Supplier? =
+    tx.queryOne<Supplier>(sql"""
+        select b.id, b.slug from business b join admin_grant g on g.business_id = b.id
+        where g.person_id = $personId and b.id = $businessId and b.id <> $operatorId
+    """)
+
+fun createBusiness(tx: Tx, personId: Uuid, legalName: String): Supplier {
+    val made = tx.querySingle<Supplier>(sql"""
+        insert into business (id, slug, legal_name) values (gen_random_uuid(), lower(replace($legalName, ' ', '-')), $legalName)
+        returning id, slug
+    """)
+    tx.execute(sql"insert into admin_grant (person_id, business_id) values ($personId, ${made.id})")
+    return made
+}
+
+fun agree(tx: Tx, invite: Invite, supplierId: Uuid, share: Int): Int =
+    tx.execute(sql"""
+        insert into supply_agreement (operator_id, supplier_id, driver_share_percent)
+        values (${invite.businessId}, $supplierId, $share)
+    """)

@@ -1,0 +1,56 @@
+// DEV-1383 B3, the sealed form: the same flat input, read once at the
+// top into a sealed type that the operation's when then holds.
+package probe.sealed
+
+/** Accepts an invite for the supplier its Choice names. */
+data class AcceptInviteInput(val id: Uuid, val business: Uuid?, val newBusinessName: String?)
+
+/** The slug of the business an outside invite was accepted for; null in-house. */
+data class InviteAccepted(val business: String?)
+
+/** What an AcceptInviteInput names: one of the invitee's businesses, a new one, or neither. */
+sealed interface Choice {
+    data object Neither : Choice
+    data class Own(val business: Uuid) : Choice
+    data class New(val legalName: String) : Choice
+}
+
+fun choiceOf(input: AcceptInviteInput): Either<String, Choice> = either {
+    val business = input.business
+    val name = input.newBusinessName
+    when {
+        business != null && name != null -> raise("Choose your business, or name a new one, not both.")
+        business != null -> Choice.Own(business)
+        name != null -> Choice.New(name)
+        else -> Choice.Neither
+    }
+}
+
+fun acceptInvite(tx: Tx, personId: Uuid, input: AcceptInviteInput): Either<String, InviteAccepted> = either {
+    val choice = choiceOf(input).bind()
+    val invite = findInvite(tx, input.id, personId) ?: raise("There is no such invite.")
+    val accepted =
+        when (invite.kind) {
+            InviteKind.in_house -> {
+                ensure(choice == Choice.Neither) { "An in-house invite names no business." }
+                joinStorefront(tx, invite, personId)
+                InviteAccepted(null)
+            }
+            InviteKind.outside -> {
+                val supplier =
+                    when (choice) {
+                        is Choice.Own ->
+                            ownBusiness(tx, personId, choice.business, invite.businessId) ?: raise("Choose one of your own businesses.")
+                        is Choice.New -> {
+                            ensure(choice.legalName.isNotBlank()) { "Name your new business." }
+                            createBusiness(tx, personId, choice.legalName)
+                        }
+                        Choice.Neither -> raise("Choose your business, or name a new one.")
+                    }
+                agree(tx, invite, supplier.id, ensureNotNull(invite.driverSharePercent) { "The invite has no share." })
+                InviteAccepted(supplier.slug)
+            }
+        }
+    tx.execute(sql"delete from invite where id = ${invite.id}")
+    accepted
+}

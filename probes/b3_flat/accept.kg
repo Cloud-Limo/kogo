@@ -1,0 +1,40 @@
+// DEV-1383 B3, the flat form: the input as the wire sends it, its valid
+// combinations in a comment, each field read where it is used.
+package probe.flat
+
+/**
+ * Accepts an invite. An outside one names one of the invitee's businesses or the legal name of a
+ * new one; an in-house one neither.
+ */
+data class AcceptInviteInput(val id: Uuid, val business: Uuid?, val newBusinessName: String?)
+
+/** The slug of the business an outside invite was accepted for; null in-house. */
+data class InviteAccepted(val business: String?)
+
+fun acceptInvite(tx: Tx, personId: Uuid, input: AcceptInviteInput): Either<String, InviteAccepted> = either {
+    val invite = findInvite(tx, input.id, personId) ?: raise("There is no such invite.")
+    // Vals, since a path does not narrow (spec 4).
+    val business = input.business
+    val newBusinessName = input.newBusinessName
+    val accepted =
+        when (invite.kind) {
+            InviteKind.in_house -> {
+                joinStorefront(tx, invite, personId)
+                InviteAccepted(null)
+            }
+            InviteKind.outside -> {
+                val supplier =
+                    when {
+                        business != null ->
+                            ownBusiness(tx, personId, business, invite.businessId) ?: raise("Choose one of your own businesses.")
+                        newBusinessName != null && newBusinessName.isNotBlank() ->
+                            createBusiness(tx, personId, newBusinessName)
+                        else -> raise("Choose your business, or name a new one.")
+                    }
+                agree(tx, invite, supplier.id, ensureNotNull(invite.driverSharePercent) { "The invite has no share." })
+                InviteAccepted(supplier.slug)
+            }
+        }
+    tx.execute(sql"delete from invite where id = ${invite.id}")
+    accepted
+}

@@ -173,38 +173,41 @@ func (c *checker) panicsOnInput(e *syntax.Call, f *Func) {
 		return
 	}
 	for _, a := range e.Args {
-		if _, message := a.Value.(*syntax.Lambda); !message && c.mentions(reflect.ValueOf(a.Value), in) {
+		reads := false
+		if _, message := a.Value.(*syntax.Lambda); !message {
+			walk(reflect.ValueOf(a.Value), func(n syntax.Node) {
+				if id, ok := n.(*syntax.Ident); ok && c.info.Uses[id] == Object(in) {
+					reads = true
+				}
+			})
+		}
+		if reads {
 			c.errorf(e.Fun, "panics-on-input", "%s panics on what %s's caller sent, and the server answers a 500: refuse instead, with %s, which takes the same arguments and answers the message to the caller", f.Name, fn.Name, word)
 			return
 		}
 	}
 }
 
-// mentions reports whether the tree at v names the variable in.
-func (c *checker) mentions(v reflect.Value, in *Var) bool {
+// walk visits every node of a tree.
+func walk(v reflect.Value, visit func(syntax.Node)) {
 	switch v.Kind() {
 	case reflect.Interface, reflect.Pointer:
 		if v.IsNil() {
-			return false
+			return
 		}
-		if id, ok := v.Interface().(*syntax.Ident); ok {
-			return c.info.Uses[id] == Object(in)
+		if n, ok := v.Interface().(syntax.Node); ok && v.Kind() == reflect.Pointer {
+			visit(n)
 		}
-		return c.mentions(v.Elem(), in)
-	case reflect.Slice:
-		for i := range v.Len() {
-			if c.mentions(v.Index(i), in) {
-				return true
-			}
-		}
+		walk(v.Elem(), visit)
 	case reflect.Struct:
 		for i := range v.NumField() {
-			if v.Type().Field(i).IsExported() && c.mentions(v.Field(i), in) {
-				return true
-			}
+			walk(v.Field(i), visit)
+		}
+	case reflect.Slice:
+		for i := range v.Len() {
+			walk(v.Index(i), visit)
 		}
 	}
-	return false
 }
 
 // zoneOffset refuses kogo.time's ZoneId.of on a string literal that

@@ -75,6 +75,8 @@ func TestCheckExamples(t *testing.T) {
 		"28_session.kg:33:42 (it: Uuid) -> ",
 		"30_mail.kg:22:16 (id: Uuid, eml(mail): ByteArray) -> ",
 		"30_mail.kg:25:28 (id: Uuid) -> eml: ByteArray",
+		"32_commands.kg:37:34 (input.totalCents: Long, input.status: InvoiceStatus, input.number: String) -> ",
+		"32_commands.kg:54:31 (input.number: String) -> total_cents: Long?",
 	}
 	lines, code := kogoSQL(t, "check", "../../examples")
 	if code != 0 || len(lines) != len(want) {

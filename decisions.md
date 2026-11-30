@@ -5901,9 +5901,25 @@ in spec section 17. What the design left unsaid:
   rules appended to `doc/lead.md`; a file of Greg's preferences, one
   more read at every start. Reopen if memory is again mostly rules.
 - **Each rule sits where its mistake is made**, in the section's own
-  voice, and one the docs already said is not said again. A rule for
-  another reader went to that reader's file: the explicit form first
-  to `doc/guide.md`, no git hooks to `AGENTS.md`.
+  voice, and one the docs already said is not said again. Already
+  said means said in a file the session that needs it reads: for the
+  lead, `AGENTS.md` and `doc/lead.md`. A rule for another reader went
+  to that reader's file: the explicit form first to `doc/guide.md`, no
+  git hooks to `AGENTS.md`. An issue's key stays in a rule only where
+  it is the place to act; where it is only the rule's origin, the
+  reason in words is enough.
+- **The memories go in two stages** (Ruling, 30 Nov 2026): at the
+  merge, the stale and the already said; about a week of sittings
+  later, the promoted. A lead that reaches for one that is gone writes
+  "missed: <what>" on DEV-1378, and that is the measure. Not taken:
+  deleting all at once. Reopen if the misses show a rule the docs lost.
+- **Not yet goes** (Greg, 30 Nov 2026): under You can do now one line,
+  Coming up, says what reaches him next and what it waits on. It had
+  restated the same rows reply after reply. Not taken: keeping the
+  second table.
+- **The rare procedures have a section of their own** in `doc/lead.md`,
+  so that Answering the clerk, read for every `Clerk:` comment, keeps
+  to the usual path.
 - **The poller's restart is the lead's**, as any chore that reaches no
   further than this VM, though the merge check's line and cusoon2's
   `AGENTS.md` still call it Greg's: a clerk that ran it would stop
@@ -5914,4 +5930,5 @@ in spec section 17. What the design left unsaid:
   Workflow.
 - **Left for Greg**: Opus as the default of every run, where three
   lines of `doc/lead.md` and `doc/clerk.md` still say `fable high`
-  for a heavy design. He chose on 24 Nov 2026 not to change them yet.
+  for a heavy design; he chose on 24 Nov 2026 not to change them yet.
+  And whether You can do now is shown only when it has a row.

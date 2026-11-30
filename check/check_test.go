@@ -1150,8 +1150,14 @@ external class Instant`,
 		// queryOne<String?>'s one null would be both no row and a null
 		// column (DEV-1388), a typealias of String? too.
 		{"fun f(tx: Tx): String? = tx.queryOne<‸String?>(sql\" -> abn: String?\")", "sql-columns",
-			"queryOne<String?> gives the same null where no row is found and where the column is null: read the column into a data class of one property, as data class Row(val value: String?), whose queryOne<Row> is null only where no row is found, or call querySingle<String?>, which panics where no row is found"},
+			"queryOne<String?> gives the same null where no row is found and where column abn is null: read the column into a data class of one property, as data class Row(val abn: String?), whose queryOne<Row> is null only where no row is found, or call querySingle<String?>, which panics where no row is found"},
 		{"typealias Abn = String?\nfun f(tx: Tx): Abn = tx.queryOne<‸Abn>(sql\" -> abn: String?\")", "sql-columns", "queryOne<String?> gives the same null"},
+		// Over a column never null, the null is no row alone.
+		{"fun f(tx: Tx): String? = tx.queryOne<‸String?>(sql\" -> legal_name: String\")", "sql-columns",
+			"column legal_name is never null, so queryOne<String> is null only where no row is found: write queryOne<String>"},
+		// queryOne<String> over a nullable column is not sent to String?.
+		{"fun f(tx: Tx): String? = tx.queryOne<‸String>(sql\" -> abn: String?\")", "sql-nullable",
+			"column abn may be null, and queryOne<String?> would give the same null where no row is found and where it is null: read the column into a data class of one property, as data class Row(val abn: String?), whose queryOne<Row> is null only where no row is found, or call querySingle<String?>, which panics where no row is found, or if the column is never null, name it as \"abn!\""},
 		// No parameter is a data class (10.3): $cart.id meant ${cart.id}.
 		{cart + "fun f(tx: Tx, cart: Cart): Int = tx.execute(sql\"where id = ‸$cart.id\")", "sql-parameter-type",
 			"$cart is a Cart, which no parameter can be: write ${cart.id} for its property id"},

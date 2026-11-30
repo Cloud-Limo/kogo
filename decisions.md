@@ -569,14 +569,15 @@ Each entry: what was decided, why, and what would reopen it.
   no function with a `Raise<E>` receiver or `context(Raise<E>)`, and `withError` is gone;
   each is refused where it is written, with the fix. Two spellings of one thing went against
   principle 6. With `Either` only, every place a body can fail is marked in it, at a call by
-  `.bind()`, so it reads without opening the callee, and a forgotten `bind` is caught as
-  an `Either` dropped, held unread or mistyped (DEV-1390).
-  `withError` served calling receiver code of another
-  error type; without that, it was a second way to write
-  `either<E2, A> { ... }.mapLeft { ... }.bind()`. `Raise<E>` stays inside `check/core.kg`,
-  the receiver of `raise`, `ensure` and `ensureNotNull` and of either's block. Accepted
-  cost: cusoon2's 26 receiver functions each become `= either { ... }`, with `.bind()` at
-  their calls. Reopen if ports read worse for `.bind()` at every call.
+  `.bind()`, so it reads without opening the callee, and a forgotten `bind` is caught as an
+  `Either` mistyped, dropped or held unread where the check looks: a statement's value, a
+  type argument of it, or a local (DEV-1390); a data class's property is not looked at.
+  `withError` served calling receiver code of another error type; without that, it was a
+  second way to write `either<E2, A> { ... }.mapLeft { ... }.bind()`. `Raise<E>` stays
+  inside `check/core.kg`, the receiver of `raise`, `ensure` and `ensureNotNull` and of
+  either's block. Accepted cost: cusoon2's 26 receiver functions each become
+  `= either { ... }`, with `.bind()` at their calls. Reopen if ports read worse for
+  `.bind()` at every call.
 - **The TypeScript file names no built-in, and no wire type takes its list's interface
   name** (15 Nov 2026; spec 15.4, 15.6). A type the file declares shadows TypeScript's own
   of that name, so `Unit` is written `{[k: string]: never}`, not `Record<string, never>`,
@@ -5906,11 +5907,14 @@ in spec section 17. What the design left unsaid:
   as Kotlin warns of an unused variable. Each name of a destructuring
   counts, `_` included: a `_` that holds an `Either` drops it. A `var`
   given another value counts as read, since the assignment reads its
-  name. A `val` whose own line was refused says no more. Not taken: a
-  code of its own for each, or the warning Kotlin gives, which `kogo
-  check` has no form for; and refusing an `Either` wherever it is
-  held, since a `val` that is read, a list that is returned and an
-  `Either` in a template are in use.
+  name. A `val` whose own line was refused says no more. A `_` is told
+  to be named and read, since it cannot be read as it is. Accepted: the
+  one correct program this refuses, `val (_, m) = p` where the `Either`
+  in `_` is still held and bound through `p`; write `val m = p.second`.
+  Not taken: a code of its own for each, or the warning Kotlin gives,
+  which `kogo check` has no form for; and refusing an `Either` wherever
+  it is held, since a `val` that is read, a list that is returned and
+  an `Either` in a template are in use.
 - **Neither fires on `examples/` or the checker's passing programs**
   (`kogo check examples` exits 0, `go test ./...` passes). The seven
   forms `either-dropped` caught before stay caught by the same check.

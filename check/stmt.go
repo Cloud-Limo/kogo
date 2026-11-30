@@ -32,7 +32,10 @@ func (c *checker) block(b *syntax.Block, want Type, used bool, known facts) Type
 	}
 	for _, s := range b.Stmts {
 		for _, v := range c.info.Vars[s] {
-			if c.unread[v] {
+			switch {
+			case c.unread[v] && v.Name == "_":
+				c.errorf(s, "either-unread", "this _ holds an %s that is dropped, and a failure with it: bind it where it is made, with .bind(), or name it and read it", v.Type)
+			case c.unread[v]:
 				c.errorf(s, "either-unread", "%s is never read, and a failure in its %s is lost with it: bind it where it is made, with .bind(), or read it", v.Name, v.Type)
 			}
 		}

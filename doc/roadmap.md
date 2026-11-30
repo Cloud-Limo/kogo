@@ -208,9 +208,9 @@ estimates.
 
 | Area | Size |
 | --- | --- |
-| The `commands` list, then the ten `--op` commands | 350 / 180 |
+| The `commands` list (DEV-1372), then nine `--op` commands, then `mail-test` (15 / 0) once the SMTP binding is built | 350 / 180 |
 | The work list and the runner | about 1,050 / 960 (DEV-1141's sketch) |
-| Mail: templates, outbox, bounces | 1,345 / 415 in the port, 295 / 260 in the prelude |
+| Mail: templates, outbox, bounces | 1,345 / 415 in the port by DEV-1046's count; DEV-1355 recounts the emails and the bounces, DEV-1046's 980 + 50 Go / 230, at 805 + 20 Go / 340 (mail's slices 1 to 5); 295 / 260 in the prelude, DEV-1046's count: its names are built but for `uppercase`, which the rest of mail does not call, and `String.replace(oldValue, newValue)`, which goes with DEV-1354 and slice 1 writes around; `layout` (DEV-1356, DEV-1358) took the place of a formatter by locale; the SMTP binding (200 / 150) and `subjectOf` (30 / 40) are not built |
 | PDF: our own small writer (about 380 Go and font data) and the layouts | 1,610 / 640, the tests holding a comparison harness of about 200 |
 | The daemon's 16 queues, Stripe's two among them (245 / 200) | 1,400 / 600 |
 | Stripe's client through `kogo.http`, with the keyed call (`keyedAction`, `performOnce`, `EffectKey`) 45 / 90 in Kogo | 127 / 150 |
@@ -249,8 +249,11 @@ In cusoon2, in this order:
 6. Slice 9, with Google's Directions and Autocomplete beside it.
 7. Slices 11 to 14.
 8. Slices 15 and 16, then slice 17 with Stripe's one plain call.
-9. The commands, mail, the PDFs, then the daemon's queues, which wait
-   on the runner, with Stripe's client and its keyed call beside them,
+9. Mail's slices in order, as below, with the commands beside them
+   as the one piece that touches other files: the `commands` list
+   built in Kogo first (DEV-1372), then the nine commands ported in
+   cusoon2. Then the PDFs, then the daemon's queues, which wait on
+   the runner, with Stripe's client and its keyed call beside them,
    since the queues are what need it.
 
 The slices are DEV-1146's, with its later answers applied. Sizes are
@@ -278,12 +281,37 @@ of row types in `schema.kg` make the area's total.
 | 16 | The customer's passkeys | `hasPasskey`, `passkeys`, `startPasskeyRegistration`, `completePasskeyRegistration`, `deletePasskey` | 70 / 80 | 15 |
 | 17 | The profile | `bookerProfile`, `createBooker`, `updateBooker` | 240 / 180 | 15; Stripe's one plain call, `POST /v1/customers/{id}` for a customer's email address, written with `kogo.http`'s `perform` as `doc/work.md`'s `updateCustomerEmail` sketches it, and a Stripe stand-in to compare against, as Google has; Kotlin first in its PR: `bookerProfile` refuses a visitor, so its row is `gatedBy viewer` |
 
-Slices 1 to 6 are merged as of 27 Nov 2026, the last by cusoon2 PR
-1677, and slice 7 is open. The logins' design is cusoon2's
+All 17 slices are merged, the last by cusoon2 PR 1703 on
+30 Nov 2026. The logins' design is cusoon2's
 `doc/plans/session-rpc.md` (DEV-1008), built in the Kotlin by DEV-1014,
 DEV-1015 and DEV-1016, its questions settled as built.
 
-What the answers to DEV-1146 changed in it:
+Mail's order (Greg, 30 Nov 2026), after the booker's slices; sizes
+are Kogo code / tests, slices 1 to 5 by DEV-1355's count from its
+transcription of the Kotlin:
+
+| # | Step | Size | State |
+| --- | --- | --- | --- |
+| 0a | The checker's list of what mail's Kotlin needs (DEV-1355) | research | done |
+| 0b | The prelude made right in one pass: the names (DEV-1357) and `layout(t, ...)` (DEV-1356, DEV-1358) | | merged, Kogo PR 228, 229, 230 |
+| 1 | The HTML helpers and the booking payload, with its read | 175 / 60 | DEV-1369 |
+| 2 | The confirmation end to end, with every rule the booking emails share; a pickup's time prints its zone's short name, Kotlin first | 330 / 120 | DEV-1370, after 1 |
+| 3 | The other five booking kinds, wording | 75 / 50 | from slice 2's Handoff |
+| 4 | The four invoice emails and the run sheet's | 110 / 50 | the attachment waits on the PDFs |
+| 5 | The bounce webhook, before the runner | 115 + 20 Go / 60 | a `subject` column on `outbound_message` is settled with it |
+| 6 | The SMTP binding, `Smtp` and `send`, in Kogo; its first caller is `--op mail-test` (15 / 0), a command | 200 / 150 | after "Guide DEV-1141": `SmtpFailure` is what the runner reads |
+| 7 | The sender, the outbox's housekeeping and the ops alert, a slice each | 50 / 80, 55 / 40, 25 / 20 | the runner, after "Guide DEV-1141" |
+
+Slice 2's form was put on paper first, by DEV-1355, and counted
+against all twelve kinds, since slices 3 and 4 copy it. The cases
+render every kind for every booking of the worlds on both sides and
+compare the whole message, and each handoff lists by name its
+functions that hold a rule: Greg reads those and skims the wording.
+The webhook's operation answers what happened as a value and its Go
+route logs it; whether Kogo gets a logger is for the runner's design
+sitting.
+
+What the answers to DEV-1146 changed in the booker's slices:
 
 - **A pickup's wall time** (G2) is Postgres's `pickup()` (DEV-1178):
   `kogo.time` gains none of the fourteen names, and `LocalDateTime`
@@ -310,7 +338,11 @@ In Kogo, beside it:
 - The keyed call before the queues' Stripe calls, 45 / 90.
 - The runner after "Guide DEV-1141": four of its sketch's twelve gaps
   are Greg's, so its design is a sitting, not a run.
-- Mail's prelude and the PDF writer, before mail and the PDFs.
+- Mail's prelude is built (DEV-1357, DEV-1356, DEV-1358) but for
+  the SMTP binding, mail's step 6; `subjectOf`, which step 5's
+  `subject` column may replace; and `String.replace(oldValue,
+  newValue)`, with DEV-1354. The PDF writer is not, and comes before
+  the PDFs.
 
 No slice puts Go in front of a user or deletes Kotlin, so none waits
 on a research run. There is one switch-over, at launch, when staging

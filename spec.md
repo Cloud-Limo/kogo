@@ -609,8 +609,11 @@ action fun announce(console: Console, message: String) {
   15.7).
 - An action is not kept in a value (`action-kept`): there is no `::`
   reference to an `action fun`, no member of an interface or a data
-  class is one, and a lambda that acts is passed straight to a fun of
-  the prelude, which runs it before it returns.
+  class is one, and a lambda that acts is passed straight to a
+  parameter of function type of a fun of the prelude, which runs it
+  before it returns: not to one that takes a value, as `listOf`'s or
+  `to`'s. A fun that sorts by a selector, as `sortedBy`, runs it more
+  than once for each element.
 - `action` goes before a top-level `fun` only.
 
 ## 8. Bugs are panics
@@ -1688,6 +1691,9 @@ external fun List<Long>.sum(): Long
   deadline (15.5) is on its `Db`; `Http` does not carry it yet, and has
   its own `Timeout` alone. Nothing checks that a binding keeps to this;
   it is the rule for whoever writes one.
+- A binding runs a lambda it is handed before it returns, or hands it
+  a `Tx`, as `db.tx` does: it keeps none for later (7.1). A test lists
+  each binding that takes one by how it runs it.
 - `external class Name<T>` names a type that Go implements. It has no
   body, and Kogo code cannot construct or implement it. An external
   object may share its name, which gives `Uuid.parseOrNull(text)`.

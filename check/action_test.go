@@ -1,6 +1,13 @@
 package check
 
-import "testing"
+import (
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Cloud-Limo/kogo/prelude"
+)
 
 // Section 7.1: a fun that calls an action is an action fun, which
 // takes no Tx, acts in no block that holds one, and is not kept in a
@@ -8,7 +15,10 @@ import "testing"
 func TestActions(t *testing.T) {
 	head := "package kogo.io\nexternal class Bell\naction external fun Bell.ring()\nexternal fun Bell.heard(): Boolean\n---\nimport kogo.io.Bell\n" +
 		"action fun f(b: Bell) {\n    b.ring()\n}\n"
+	actHead := "package kogo.io\nexternal class Bell\naction external fun Bell.ring()\nexternal fun <A> act(block: () -> A): A\n---\nimport kogo.io.Bell\nimport kogo.io.act\n" +
+		"action fun f(b: Bell) {\n    b.ring()\n}\n"
 	passes(t,
+		actHead+"action fun g(b: Bell, names: List<String>) {\n    names.forEach { act { f(b) } }\n}",
 		// The word is carried up, and a binding that says nothing is allowed anywhere.
 		head+"action fun g(b: Bell) = f(b)\nfun h(tx: Tx, b: Bell): Boolean = b.heard()",
 		// It acts between its transactions, and in a block of the prelude's.
@@ -31,6 +41,58 @@ func TestActions(t *testing.T) {
 		{head + "action fun g(b: Bell) {\n    val h = ::‸f\n    f(b)\n}", "action-kept", "::f names an action fun, and an action is not kept in a value: call f where it is wanted"},
 		{head + "fun later(block: () -> Unit) = block()\naction fun g(b: Bell) = later ‸{ f(b) }", "action-kept", "this lambda calls f, an action, and is not passed straight to a fun of the prelude"},
 		{head + "action fun g(b: Bell) {\n    val h = ‸{ f(b) }\n    h()\n}", "action-kept", "this lambda calls f, an action"},
+		{head + "action fun g(b: Bell) {\n    val hs = listOf(‸{ f(b) })\n    hs.forEach { it() }\n}", "action-kept", "this lambda calls f, an action"},
+		{head + "action fun g(b: Bell) {\n    val p = 1 to ‸{ f(b) }\n    f(b)\n}", "action-kept", "this lambda calls f, an action"},
+		// act { }, decided on 1 Dec 2026 and not built, as a binding: a lambda around it still acts.
+		{actHead + "action fun g(b: Bell) {\n    val hs = listOf(‸{ act { f(b) } })\n    hs.forEach { it() }\n}", "action-kept", "this lambda calls f, an action"},
 		{head + "interface I {\n    action ‸fun act()\n}", "action-kept", "act is a member of I, and a member is not an action fun"},
 	})
+}
+
+// A lambda that acts goes to a binding's parameter of function type
+// on the promise that the binding runs it before it returns (spec.md
+// 13). Each binding of the core and the prelude with such a parameter
+// is sorted here by how it runs its lambda, so that one which keeps it,
+// or reruns it, comes in seen.
+func TestBindingsRunTheirLambdas(t *testing.T) {
+	sorted := map[string][]string{
+		"in place": {"Either.flatMap", "Either.fold", "Either.getOrElse", "Either.map", "Either.mapLeft", "either", "Raise.ensure", "Raise.ensureNotNull",
+			"Tx.atomically", "check", "checkNotNull", "require", "requireNotNull", "T.also", "T.let", "T.takeIf", "String.filter", "String.filterNot",
+			"String.ifBlank", "String.ifEmpty", "String.map", "Set.all", "Set.filter", "Set.forEach", "Set.mapNotNull", "Set.none", "List.all",
+			"List.any", "List.associate", "List.associateBy", "List.count", "List.distinctBy", "List.filter", "List.filterNot", "List.firstOrNull",
+			"List.flatMap", "List.forEach", "List.groupBy", "List.joinToString", "List.map", "List.mapIndexed", "List.mapNotNull", "List.minBy", "List.none", "List.sumOf"},
+		"more than once for each element": {"List.sortedBy", "List.sortedByDescending"},
+		"with a Tx":                       {"Db.tx", "test"},
+	}
+	pre, err := prelude.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, errs := Check(pre, nil, nil)
+	if errs != nil {
+		t.Fatal(errs)
+	}
+	found := map[string]bool{}
+	for _, f := range info.Funcs {
+		if f.External && slices.ContainsFunc(f.Params, func(p *Var) bool { _, fn := nonNull(p.Type).(*FuncType); return fn }) {
+			name := f.Name
+			if f.Receiver != nil {
+				recv, _, _ := strings.Cut(f.Receiver.String(), "<")
+				name = recv + "." + name
+			}
+			found[name] = true
+		}
+	}
+	for name := range found {
+		if !slices.ContainsFunc(slices.Collect(maps.Values(sorted)), func(names []string) bool { return slices.Contains(names, name) }) {
+			t.Errorf("%s takes a function: say how it runs it, in place, more than once for each element or with a Tx, and if it keeps it or runs it again, refuse a lambda that acts there (spec.md 13)", name)
+		}
+	}
+	for how, names := range sorted {
+		for _, name := range names {
+			if !found[name] {
+				t.Errorf("%s, listed as running its lambda %s, is no binding with a function parameter", name, how)
+			}
+		}
+	}
 }

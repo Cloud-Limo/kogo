@@ -846,7 +846,7 @@ func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, ty
 		pt := subst(p.Type, b)
 		for _, a := range k.placed[i] {
 			c.kept(f, a)
-			c.ran(f, a)
+			c.ran(f, p, a)
 			switch t := typed[a]; {
 			case f.vis.Pkg == "kogo" && f.Name == "padStart" && p.Name == "padChar" && !charLit(a) && c.charText(a, t, "as padStart's padChar"):
 			case fits(t, pt):
@@ -873,8 +873,10 @@ func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, ty
 	}
 	c.acts(where, f)
 	if f.file == c.core && f.Name == "tx" {
-		c.outlives(where, "tx-escapes", "this db.tx block", b[f.TypeParams[len(f.TypeParams)-1]],
-			"the transaction ends with the block, so answer the facts the lines after it need (spec.md 10.7)")
+		for _, p := range f.TypeParams { // the second form's E, raised, as well as its A
+			c.outlives(where, "tx-escapes", "this db.tx block", b[p],
+				"the transaction ends with the block, so answer the facts the lines after it need (spec.md 10.7)")
+		}
 	}
 	return subst(f.Result, b)
 }

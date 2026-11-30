@@ -284,7 +284,7 @@ fun timeZone(google: Http, at: LatLng, now: Instant): Either<HttpFailure, ZoneId
         field("location", "${at.lat},${at.lng}"),
         field("timestamp", now.epochSeconds))).bind()
     ensure(answer.string("status") == "OK") { HttpFailure.Unreadable("the answer's status is not OK") }
-    zoneOf(answer.string("timeZoneId") ?: raise(HttpFailure.Unreadable("the answer has no timeZoneId")))
+    zoneOf(answer.string("timeZoneId") ?: raise(HttpFailure.Unreadable("the answer has no readable timeZoneId")))
 }
 ```
 
@@ -541,9 +541,9 @@ The binding sorts a call that gave no answer by how far it got and by
 status alone, for every service and whichever call it was: never left
 is `NotSent`; a 4xx is `Refused(status, body)`; a 2xx that is not a
 JSON object is `Unreadable`, which a client also raises for an answer
-that lacks what the service always sends; a 3xx, a 5xx or no answer
-is `Unknown`, since an action may have been done. What a refusal
-means is the client's: for Stripe a 409 or an `idempotency_error` may
+that lacks, or holds in another type, what the service always sends;
+a 3xx, a 5xx or no answer is `Unknown`, since an action may have
+been done. What a refusal means is the client's: for Stripe a 409 or an `idempotency_error` may
 have charged (`StripeQueues.kt`, DEV-714 there), a `card_error` is a
 decline, and any other 4xx was not processed. An `HttpFailure` is one
 call's, so a function that makes more than one call gives what the

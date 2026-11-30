@@ -23,7 +23,8 @@ fun reserve(item: String): Action = action("POST", "/v1/items/", item, "/reserva
 data class Stock(val item: String, val count: Long)
 
 // A lookup: an ordinary fun, which may run in a transaction. A key
-// that is absent reads as null, and what that means is said here.
+// that is absent, null or of another type reads as null, and what that
+// means is said here.
 fun stockOf(depot: Http, item: String): Either<HttpFailure, Stock> = either {
     val answer = depot.ask(STOCK, listOf(field("item", item))).bind()
     Stock(answer.string("item") ?: raise(HttpFailure.Unreadable("the answer has no readable item")),

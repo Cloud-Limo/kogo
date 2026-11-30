@@ -1146,6 +1146,11 @@ external class Instant`,
 			"this statement gives 2 columns, and a Long is one: read them into a data class with a property for each, or select one column"},
 		{"fun f(tx: Tx): List<Long> = tx.query<Long>(‸sql\"\")", "sql-columns", "this statement gives no columns: call execute, or add returning"},
 		{"data class Row(val n: Long)\nfun f(tx: Tx): Row? = tx.queryOne<Row?>(‸sql\" -> n: Long\")", "sql-columns", "a row is never null: write Row, not Row?"},
+		// queryOne<String?>'s one null would be both no row and a null
+		// column (DEV-1388), a typealias of String? too.
+		{"fun f(tx: Tx): String? = tx.queryOne<‸String?>(sql\" -> abn: String?\")", "sql-columns",
+			"queryOne<String?> gives the same null where no row is found and where the column is null: read the column into a data class of one property, as data class Row(val value: String?), whose queryOne<Row> is null only where no row is found, or call querySingle<String?>, which panics where no row is found"},
+		{"typealias Abn = String?\nfun f(tx: Tx): Abn = tx.queryOne<‸Abn>(sql\" -> abn: String?\")", "sql-columns", "queryOne<String?> gives the same null"},
 		// No parameter is a data class (10.3): $cart.id meant ${cart.id}.
 		{cart + "fun f(tx: Tx, cart: Cart): Int = tx.execute(sql\"where id = ‸$cart.id\")", "sql-parameter-type",
 			"$cart is a Cart, which no parameter can be: write ${cart.id} for its property id"},

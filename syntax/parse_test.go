@@ -67,8 +67,8 @@ func write(b *strings.Builder, v reflect.Value) {
 // line a declaration, then one an api or a tests list.
 func TestExamples(t *testing.T) {
 	files, _ := filepath.Glob("../examples/*.kg")
-	if len(files) != 32 {
-		t.Fatalf("%d examples, want 32", len(files))
+	if len(files) != 33 {
+		t.Fatalf("%d examples, want 33", len(files))
 	}
 	var got strings.Builder
 	for _, file := range files {
@@ -88,6 +88,9 @@ func TestExamples(t *testing.T) {
 			got.WriteString(show(a) + "\n")
 		}
 		for _, l := range f.Tests {
+			got.WriteString(show(l) + "\n")
+		}
+		for _, l := range f.Cmds {
 			got.WriteString(show(l) + "\n")
 		}
 	}
@@ -182,13 +185,13 @@ func TestDeclarations(t *testing.T) {
 		t.Errorf("an api list with no check: %s", got)
 	}
 
-	// An api or a tests list separates its entries by a comma, a new
+	// An api, a tests or a commands list separates its entries by a comma, a new
 	// line or both, as Kotlin does a collection (spec.md 15.1).
 	for _, sep := range []string{", ", "\n", ",\n", "\n,"} {
-		for _, list := range [][3]string{{"api l unchecked", " ungated", "[(Row (Ident a)) (Row (Ident b)) (Row (Ident c))]"}, {"tests l<Unit>", "", "[(Ident a) (Ident b) (Ident c)]"}} {
+		for _, list := range [][3]string{{"api l unchecked", " ungated", "[(Row (Ident a)) (Row (Ident b)) (Row (Ident c))]"}, {"tests l<Unit>", "", "[(Ident a) (Ident b) (Ident c)]"}, {"commands l", "", "[(Ident a) (Ident b) (Ident c)]"}} {
 			src := list[0] + " {\n    a" + list[1] + sep + "b" + list[1] + sep + "c" + list[1] + "\n}"
 			f := parse(t, src)
-			got := show(f.APIs) + show(f.Tests)
+			got := show(f.APIs) + show(f.Tests) + show(f.Cmds)
 			if !strings.Contains(got, list[2]) {
 				t.Errorf("%q: got %s, want the entries a, b and c", src, got)
 			}

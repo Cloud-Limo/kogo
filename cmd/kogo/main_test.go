@@ -65,8 +65,8 @@ func examples(t *testing.T, patterns ...string) map[string]string {
 func TestExamples(t *testing.T) {
 	testDB(t)
 	files := examples(t, "*.kg")
-	if len(files) != 32 {
-		t.Fatalf("%d examples, want 32", len(files))
+	if len(files) != 33 {
+		t.Fatalf("%d examples, want 33", len(files))
 	}
 	if code, out := kogo(t, files); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0\n%s", code, out)
@@ -280,6 +280,39 @@ no letter: null
 `
 	if err != nil || string(out) != want {
 		t.Errorf("%v\n got:\n%s\nwant:\n%s", err, out, want)
+	}
+
+	// 32: the binary runs a command by name, and its outcome is the
+	// exit code; a panic's trace is left out here.
+	for _, c := range []struct {
+		args           []string
+		code           int
+		stdout, stderr string
+	}{
+		{[]string{"setTotal", "--number", "INV-2", "--totalCents", "1200", "--status", "sent", "--checkedOn", "2026-11-30", "--notify", "true"}, 0,
+			"ops set INV-2 to 1200 cents, sent, checked on 2026-11-30, with a notice\n", ""},
+		{[]string{"setTotal", "--notify", "false", "--totalCents", "1200", "--number", "INV-2"}, 0, "ops set INV-2 to 1200 cents, with no notice\n", ""},
+		{[]string{"showTotal", "--number", "INV-1"}, 0, "INV-1: 1000 cents\n", ""},
+		{[]string{"setTotal", "--number", "INV-9", "--totalCents", "5", "--notify", "false"}, 1, "", "There is no invoice INV-9.\n"},
+		{[]string{"setTotal", "--number", "INV-2", "--totalCents", "-5", "--notify", "false"}, 1, "", "A total is 0 or more, and -5 is not.\n"},
+		{[]string{"showTotal", "--number", "INV-9"}, 2, "", "panic: querySingle read no row"},
+		{[]string{"setTotal", "--number", "INV-2", "--totalCents", "5", "--notify", "false", "--colour", "red"}, 1, "", `setTotal: --colour is not a flag of the command
+setTotal's flags:
+  --number String
+  --totalCents Long
+  --status draft | sent | paid, or left out
+  --checkedOn LocalDate, YYYY-MM-DD, or left out
+  --notify Boolean
+`},
+		{[]string{"refund", "--number", "INV-2"}, 1, "", `"refund" is no command: name one of setTotal, showTotal` + "\n"},
+	} {
+		var stdout, stderr bytes.Buffer
+		run := exec.Command(prog, c.args...)
+		run.Stdout, run.Stderr = &stdout, &stderr
+		run.Run()
+		if run.ProcessState.ExitCode() != c.code || stdout.String() != c.stdout || !strings.HasPrefix(stderr.String(), c.stderr) || c.code != 2 && stderr.String() != c.stderr {
+			t.Errorf("%s: exit %d, want %d\nstdout: %s\nwant: %s\nstderr: %s\nwant: %s", strings.Join(c.args, " "), run.ProcessState.ExitCode(), c.code, &stdout, c.stdout, &stderr, c.stderr)
+		}
 	}
 }
 

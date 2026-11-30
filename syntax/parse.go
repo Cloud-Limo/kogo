@@ -178,9 +178,10 @@ func (p *parser) list(close string, item func()) {
 	p.want(close)
 }
 
-// entries reads the entries of an api or a tests list up to close,
-// each separated from the next by a comma, a line end or both, with
-// a comma allowed after the last, and steps past close (spec.md 15.1).
+// entries reads the entries of an api, a tests or a commands list up
+// to close, each separated from the next by a comma, a line end or
+// both, with a comma allowed after the last, and steps past close
+// (spec.md 15.1).
 // entry reads one entry, words and all.
 func (p *parser) entries(close string, entry func()) {
 	for !p.at(close) {
@@ -236,6 +237,8 @@ func (p *parser) file() {
 			f.APIs = append(f.APIs, p.api())
 		} else if p.at("tests") && p.peek(1).kind == tIdent {
 			f.Tests = append(f.Tests, p.tests())
+		} else if p.at("commands") && p.peek(1).kind == tIdent {
+			f.Cmds = append(f.Cmds, p.commands())
 		} else {
 			f.Decls = append(f.Decls, p.decl(false))
 		}
@@ -319,6 +322,24 @@ func (p *parser) tests() *Tests {
 		t.Vals = append(t.Vals, &Ident{pos, name})
 	})
 	return t
+}
+
+// commands reads a commands list, commands name { f, g }: a fun's
+// name to an entry (spec.md 17). commands is a name like any other
+// elsewhere.
+func (p *parser) commands() *Commands {
+	c := &Commands{Pos: p.tok.pos}
+	p.next()
+	_, c.Name = p.ident()
+	p.want("{")
+	p.entries("}", func() {
+		pos, name := p.ident()
+		c.Funcs = append(c.Funcs, &Ident{pos, name})
+		if p.tok.kind != tEOF && !p.tok.nl && !p.at(",") && !p.at("}") {
+			p.fail(p.tok.pos, "syntax", "an entry of a commands list is a fun's name and nothing more: remove %s, or end the entry with a comma or a new line (spec.md 17)", describe(p.tok))
+		}
+	})
+	return c
 }
 
 // Modifiers that Kotlin has and Kogo does not, with the section 14 row

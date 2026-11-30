@@ -200,6 +200,10 @@ against the code before passing it on.
   DEV-NNN --keep-label` and leave the label on: a `Lead:` comment is a
   note and holds nothing, so without the label the clerk takes up the
   Ruling. To hold every step of an issue, label it `lead` yourself.
+  It reaches a clerk in flight by the clerk's second read of the
+  labels, just before the merge or the `Checked:`, and no further. A
+  Code review or a Fix already running is not stopped. A `lead` on an
+  issue Greg merges stays on after it is Done, for you to take off.
 - `Failed: the clerk for DEV-NNN exited N · ...` is the poller's, for a
   step that failed, and no choice. Read its last lines and tell Greg
   the cause. Once the cause is gone, put "Clerk DEV-NNN", said by hand

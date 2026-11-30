@@ -1056,7 +1056,8 @@ func TestSQL(t *testing.T) {
 		`data class Row(val id: Uuid, val legalName: String, val abn: String?)
 fun f(tx: Tx, id: Uuid): List<Row> = tx.query<Row>(sql"$id: Uuid -> id: Uuid, legal_name: String, abn: String?")
 fun g(tx: Tx): Row? = tx.queryOne<Row>(sql" -> abn: String, legal_name: String, id: Uuid")
-fun h(tx: Tx): String? = tx.queryOne<String?>(sql" -> abn: String?")
+fun h(tx: Tx): String? = tx.querySingle<String?>(sql" -> abn: String?")
+fun j(tx: Tx): List<String?> = tx.query<String?>(sql" -> abn: String?")
 fun k(tx: Tx): Long = tx.querySingle<Long>(sql" -> n: Long")
 fun m(tx: Tx, id: Uuid): Boolean = tx.exists(sql"$id: Uuid -> v: Void")
 fun n(tx: Tx): Int = tx.execute(sql" -> v: Void")`,

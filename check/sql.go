@@ -85,6 +85,10 @@ func (c *checker) sql(e *syntax.Call, lit *syntax.SQL) Type {
 	default:
 		q.Row = c.typ(e.TypeArgs[0])
 		result = map[string]Type{"query": &Named{c.prelude("List"), []Type{q.Row}}, "queryOne": nullable(q.Row), "querySingle": q.Row}[sel.Name]
+		// queryOne<String?>: one null for no row and for a null column
+		if _, null := q.Row.(*Nullable); null && sel.Name == "queryOne" && dataClass(q.Row) == nil {
+			c.errorf(e.TypeArgs[0], "sql-columns", "queryOne<%s> gives the same null where no row is found and where the column is null: read the column into a data class of one property, as data class Row(val value: %s), whose queryOne<Row> is null only where no row is found, or call querySingle<%s>, which panics where no row is found", q.Row, q.Row, q.Row)
+		}
 	}
 	types := make([]Type, len(lit.Params))
 	for i, p := range lit.Params {

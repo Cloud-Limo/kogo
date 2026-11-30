@@ -181,11 +181,11 @@ a `Char` and, in a template or `toString()`, on a type that holds one
 through the types above, as `List<Char>`, `Pair<Int, Char>` or a data
 class, and so is an assertion of `kogo.test` whose failure would write
 one. A literal is refused too, though it cannot be half of one: write
-`"$"`, not `'$'`, in a template. The error says to build the text from
-the `String` the `Char` came from, with `replace`, `filter`, `take` or
-`substring`: `value.map { if (it == '&') "&amp;" else "$it" }
-.joinToString("")`, which keeps an emoji in Kotlin, is
-`value.replace(Regex("&"), "&amp;")`. The prelude's functions that take
+the character in the string itself, `"\$5"` for Kotlin's `"${'$'}5"`.
+Otherwise the error says to build the text from the `String` the `Char`
+came from, with `replace`, `filter`, `take` or `substring`: the walk
+`value.map { if (it == '&') "&amp;" else "$it" }.joinToString("")`,
+which keeps an emoji in Kotlin, is `value.replace(Regex("&"), "&amp;")`. The prelude's functions that take
 text apart and build it again, as `filter`, `trim(char)` and `split`,
 give Kotlin's text where the halves meet again. The one deviation is a
 cut through a pair: an operation that would leave one, as

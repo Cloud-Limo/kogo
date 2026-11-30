@@ -519,7 +519,9 @@ Each entry: what was decided, why, and what would reopen it.
   the checker sees at the call, so it is refused too: compare with `==` in `assertTrue`,
   or compare the `String`s. `padStart`'s `padChar` is not refused: a pad never meets the
   other half of a pair, so a half there is the cut's U+FFFD, and `padStart(2, '0')` is
-  common. Not taken: leaving the old codes, which tell a porter nothing.
+  common. A `Char` literal in a template, Kotlin's `"${'$'}"`, says to write the character
+  in the string, `"\$"`, since the general advice fits a `Char` read from text. Not taken:
+  leaving the old codes, which tell a porter nothing.
 - **A `Double` product is rounded before anything adds to it** (15 Nov 2026; spec 3). The
   Go spec lets an implementation fuse `x*y + z` into one instruction that rounds once, across
   statements too, and on arm64 Go does; Kotlin rounds each step, and the side-by-side run

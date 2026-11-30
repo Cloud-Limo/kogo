@@ -246,6 +246,8 @@ func (c *checker) expr1(e syntax.Expr, want Type) Type {
 		for _, p := range e.Parts {
 			if t := c.expr(p, nil); t != nil && named(nonNull(t)) == c.prelude("ByteArray") {
 				c.errorf(p, "bytes-text", "a %s in a template is written as Kotlin writes its identity, [B@ and a number that changes every run: write a name or a size kept beside it, or what the bytes were made from", t)
+			} else if l, ok := p.(*syntax.Literal); ok && l.Kind == "Char" {
+				c.errorf(p, "char-text", "a Char literal in a template makes a String of a Char: write the character in the string itself, a $ as \\$ (spec 3)")
 			} else if !c.charText(p, t, "in a template") {
 				c.functionText(p, t, "in a template")
 			}

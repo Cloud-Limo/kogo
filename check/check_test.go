@@ -654,6 +654,7 @@ func TestCharText(t *testing.T) {
 	for _, c := range [][3]string{
 		{"t.kg", ok, ""},
 		{"t.kg", "fun f(value: String): String = value.map { when (it) { '&' -> \"&amp;\"; else -> \"$it\" } }.joinToString(\"\")", "t.kg:2:82: char-text: a Char in a template" + fix},
+		{"t.kg", "fun f(n: Int): String = \"${'$'}$n\"", "t.kg:2:28: char-text: a Char literal in a template makes a String of a Char: write the character in the string itself, a $ as \\$ (spec 3)"},
 		{"t.kg", "fun f(c: Char?): String = \"${c}\"", "t.kg:2:30: char-text: a Char? in a template"},
 		{"t.kg", "fun f(s: String): String = \"${s.map { it }.toSet()}\"", "t.kg:2:49: char-text: a Set<Char> in a template"},
 		{"t.kg", "fun f(m: Map<Char, Int>): String = \"$m\"", "t.kg:2:38: char-text: a Map<Char, Int> in a template"},

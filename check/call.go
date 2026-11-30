@@ -555,6 +555,9 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 		return c.errorf(where, "arguments", "%s %s: it is %s", name, why, sigs(cands))
 	}
 	c.loose(args, typed)
+	if (name == "toString" || name == "joinToString") && rt != nil && c.charText(where, rt, "by "+name+"()") {
+		return unknown
+	}
 	var types []string
 	for _, a := range args {
 		if _, lambda := a.Value.(*syntax.Lambda); !lambda {
@@ -862,8 +865,13 @@ func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, ty
 	if f.Kind == Copy {
 		c.builds(where, f.Owner)
 	} else {
-		if f.Kind == ToString {
+		if f.Kind == ToString && !c.charText(where, subst(f.Receiver, b), "by toString()") {
 			c.functionText(where, subst(f.Receiver, b), "in toString()")
+		}
+		for _, p := range f.TypeParams { // the assertions write what they compare
+			if f.vis.Pkg == "kogo.test" && c.charText(where, b[p], "in "+f.Name+"'s failure") {
+				break
+			}
 		}
 		c.demand(where, f.Name, f.vis)
 	}

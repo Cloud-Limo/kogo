@@ -174,9 +174,26 @@ It is in no operation's input or answer (15.4).
 A `String` counts as Kotlin's does: `length`, `substring`, `take`,
 `padStart` and reading it as `Char`s count UTF-16 units, so
 `"😀".length` is 2. It never holds half of a surrogate pair, though
-Kotlin's can: an operation that would leave one, as
-`"😀".substring(0, 1)` or `"😀".take(1)`, leaves U+FFFD in its place,
-which also counts as one unit.
+Kotlin's can, so half of one lives only in a `Char`, and nothing makes
+a `String` of a `Char`: a template, `toString()`, `+` and
+`joinToString` without a transform are each an error (`char-text`) on
+a `Char` and, in a template or `toString()`, on a type that holds one
+through the types above, as `List<Char>`, `Pair<Int, Char>` or a data
+class, and so is an assertion of `kogo.test` whose failure would write
+one. A literal is refused too, though it cannot be half of one: write
+`"$"`, not `'$'`, in a template. The error says to build the text from
+the `String` the `Char` came from, with `replace`, `filter`, `take` or
+`substring`: `value.map { if (it == '&') "&amp;" else "$it" }
+.joinToString("")`, which keeps an emoji in Kotlin, is
+`value.replace(Regex("&"), "&amp;")`. The prelude's functions that take
+text apart and build it again, as `filter`, `trim(char)` and `split`,
+give Kotlin's text where the halves meet again. The one deviation is a
+cut through a pair: an operation that would leave one, as
+`"😀".substring(0, 1)`, `"😀".take(1)` or `"😀".split("")`, leaves
+U+FFFD in its place, which also counts as one unit, and so does a
+`Char` that is half of one as `padStart`'s `padChar`. Where the type
+does not show the `Char`, behind a type parameter or an interface, a
+half is written as U+FFFD; this may become an error.
 
 ### 3.1 Data classes
 
@@ -1240,7 +1257,10 @@ and not a promise that it is all:
   | `[a-c&&[b]]` matches | `a]` | false | true: Kotlin's `&&` intersects; Go reads the characters |
   | `(?U)\w` matches | `é` | true | false: Kotlin's Unicode classes; Go's ungreedy flag |
   | replace `$` with `!` | `ab\n` | `ab!\n!` | `ab\n!`: Kotlin's `$` also stands before a final line break |
-- A `String` never holds half of a surrogate pair (section 3).
+- A `String` never holds half of a surrogate pair, so nothing makes a
+  `String` of a `Char` (`char-text`), and a cut through a pair, as
+  `"😀".take(1)`, leaves U+FFFD where Kotlin's leaves the half
+  (section 3).
 - Two `ByteArray`s of no bytes are equal where `==` reaches them
   (section 3), where Kotlin's two made apart are not.
 - `lowercase()` does not read the letters either side: a final `Σ`

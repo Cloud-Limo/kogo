@@ -867,7 +867,7 @@ func TestFailures(t *testing.T) {
 	t.Parallel()
 	expect(t, [][2]string{
 		{`t.Total("12")`, "Either.Right(3)"},
-		{`t.Total("1x2")`, "Either.Left(no digit x)"},
+		{`t.Total("1x2")`, "Either.Left(no digit)"},
 		{"t.Nested(1)", "Either.Left(outer)"},
 		{"t.Nested(2)", "Either.Right(2 Either.Left(inner))"},
 		{"t.Nested(3)", "Either.Right(3 Either.Right(3))"},
@@ -879,7 +879,7 @@ func TestFailures(t *testing.T) {
 	}, `package t
 
 fun digit(c: Char): Either<String, Int> = either {
-    ensure(c != 'x') { "no digit $c" }
+    ensure(c != 'x') { "no digit" }
     c.digitToInt()
 }
 

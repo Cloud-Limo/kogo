@@ -216,6 +216,9 @@ func (c *checker) mismatch(at syntax.Node, got, want Type) {
 	case number(got) && number(want):
 		fix = ": write .to" + want.String() + "()"
 	}
+	if is(nonNull(want), tString) && is(nonNull(got), tChar) && c.charText(at, got, "where a String is wanted") {
+		return
+	}
 	g, w := got.String(), want.String()
 	if gd, wd := named(nonNull(got)), named(nonNull(want)); g == w && gd != wd && gd != nil && wd != nil {
 		g, w = gd.Pkg+"."+g, wd.Pkg+"."+w // two types of one name
@@ -243,7 +246,7 @@ func (c *checker) expr1(e syntax.Expr, want Type) Type {
 		for _, p := range e.Parts {
 			if t := c.expr(p, nil); t != nil && named(nonNull(t)) == c.prelude("ByteArray") {
 				c.errorf(p, "bytes-text", "a %s in a template is written as Kotlin writes its identity, [B@ and a number that changes every run: write a name or a size kept beside it, or what the bytes were made from", t)
-			} else {
+			} else if !c.charText(p, t, "in a template") {
 				c.functionText(p, t, "in a template")
 			}
 		}
@@ -689,7 +692,9 @@ func (c *checker) operator(at syntax.Node, name string, x syntax.Expr, xt Type, 
 		c.expr(y, nil)
 		return c.errorf(x, "nullable", "this %s may be null: test it for null first, or give the value to use instead with ?:", xt)
 	case cands == nil:
-		c.expr(y, nil)
+		if yt := c.expr(y, nil); name == "plus" && is(yt, tString) && c.charText(at, xt, "before +") {
+			return unknown
+		}
 		return c.errorf(at, "no-overload", "this operator is not defined for a %s: no binding declares %s for it", xt, name)
 	}
 	t := c.resolve(at, at, name, cands, x, xt, nil, []*syntax.Arg{{Pos: y.At(), Value: y}}, want)
@@ -1111,6 +1116,20 @@ func (c *checker) functionText(at syntax.Node, t Type, how string) {
 		held = ""
 	}
 	c.errorf(at, "function-text", "a %s %s writes a function as Kotlin writes its class and an identity that changes every run%s: write a name kept beside it, or the other properties", t, how, held)
+}
+
+// charText refuses what makes a String of a Char, which may be half
+// of a surrogate pair, where t is or holds one (spec.md 3); what
+// names how, as "in a template".
+func (c *checker) charText(at syntax.Node, t Type, how string) bool {
+	where := holdsFunc(t, tChar.Decl, map[*TypeDecl]bool{})
+	if where == "" {
+		return false
+	} else if where != "it" {
+		how += " (" + where + ")"
+	}
+	c.errorf(at, "char-text", "a %s %s makes a String of a Char, and a Char may be half of a surrogate pair, which no String holds: build the text from the String the Char came from, with replace, filter, take or substring (spec 3)", t, how)
+	return true
 }
 
 // holdsFunc names where a value of t holds a function (spec.md 3): a

@@ -1,0 +1,16 @@
+// DEV-1383 B1: queryOne<String?> folds "no row" and "a row whose column
+// is NULL" into one null. kogo check passes this today; the proposal
+// refuses line 15, the nullable scalar under queryOne.
+package probe
+
+sealed interface AbnError {
+    data object NoBusiness : AbnError
+    data object NoAbn : AbnError
+}
+
+// The mistake: null is read as "this business has no ABN", but an id
+// that names no business gives the same null, so a wrong id is told
+// it has no ABN instead of NoBusiness.
+fun abn(tx: Tx, businessId: Uuid): Either<AbnError, String> = either {
+    tx.queryOne<String?>(sql"select abn from business where id = $businessId") ?: raise(AbnError.NoAbn)
+}

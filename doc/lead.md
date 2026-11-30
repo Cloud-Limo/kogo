@@ -44,8 +44,9 @@ and holds only what a decision needs.
   things stand, read the board again.
 - Read an escalation, not a PR: `lin show DEV-NNN --newest`, the
   `Clerk:` comment alone, which stands on its own. When a decision
-  needs code read, send an Explore subagent the question, with the
-  file and line the clerk gave, and keep its answer, not the files.
+  needs code read, send an Explore subagent the question, on Opus at
+  medium effort (the Agent tool's `model` and `effort`), with the file
+  and line the clerk gave, and keep its answer, not the files.
 - When nothing waits on Greg, end the reply by saying that a fresh
   "Lead" is the next step, whenever he likes.
 - After an hour idle your cache has expired, and the next call reads

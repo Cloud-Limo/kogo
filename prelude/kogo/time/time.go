@@ -416,6 +416,15 @@ func addExact(a, b int64) int64 {
 	return a + b
 }
 
+// multiplyExact is java.time's Math.multiplyExact.
+func multiplyExact(a, b int64) int64 {
+	p := a * b
+	if a != 0 && (p/a != b || a == -1 && b == math.MinInt64) {
+		panic("long overflow")
+	}
+	return p
+}
+
 // floorDiv splits nanos into whole seconds and the nanoseconds past them.
 func floorDiv(nanos int64) (int64, int64) {
 	s, n := nanos/1e9, nanos%1e9
@@ -438,12 +447,11 @@ func Duration_OfSeconds(seconds, nanoAdjustment int64) Duration {
 	return Duration{addExact(seconds, s), int32(n)}
 }
 
-func Duration_OfDays(days int64) Duration {
-	if days > math.MaxInt64/86400 || days < math.MinInt64/86400 {
-		panic("long overflow")
-	}
-	return Duration{days * 86400, 0}
-}
+func Duration_OfDays(days int64) Duration { return Duration{multiplyExact(days, 86400), 0} }
+
+func Duration_OfHours(hours int64) Duration { return Duration{multiplyExact(hours, 3600), 0} }
+
+func Duration_OfMinutes(minutes int64) Duration { return Duration{multiplyExact(minutes, 60), 0} }
 
 // Duration_Between is end less start, exactly: an Instant's seconds
 // are too few to overflow.
@@ -452,6 +460,10 @@ func Duration_Between(startInclusive, endExclusive Instant) Duration {
 }
 
 func Duration_Seconds(this Duration) int64 { return this.Seconds }
+
+// Duration_ToMinutes is java.time's: the whole seconds over 60, toward
+// zero, so a fraction below zero counts as its second's floor.
+func Duration_ToMinutes(this Duration) int64 { return this.Seconds / 60 }
 
 func Instant_IsBefore(this, other Instant) bool {
 	return this.Seconds < other.Seconds || this.Seconds == other.Seconds && this.Nanos < other.Nanos

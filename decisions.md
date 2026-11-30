@@ -5660,6 +5660,31 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   generic `unknown-name`, which says nothing to change. Reopens if
   errors are to carry kotlinc's wording.
 
+## The names mail's port calls (DEV-1357), 29 Nov 2026
+
+- **Mail's Kotlin names go into the prelude in one pass, with Kotlin's
+  meaning** (the lead, 30 Nov 2026: each is Kotlin's own or
+  `java.time`'s and a rule, so approved; Greg, the same day: one pass
+  for mail's names before its slices, from the checker's list in
+  DEV-1355): `filterNotNull`, `List.any`, `Regex.find` with
+  `MatchResult.groupValues`, `Duration.toMinutes`, `Duration.ofHours`
+  and `Duration.ofMinutes`.
+  Each follows its neighbour (`mapNotNull`, `all`, `matches`,
+  `ofDays`) and adds nothing it lacks: `find` takes no `startIndex`,
+  and a `MatchResult` has `groupValues` alone.
+- **A `List`'s `+` of one element stays out** (the brief's own test):
+  `xs + emptyList()` and `xs + listOf()` pass today, and a second
+  `plus` on `List` leaves nothing to settle their `T`, as
+  `s + emptyList()` on a `Set` is refused now; and Kotlin's reading of
+  a `List` after a `List<List<T>>`'s `+` needs `set-operand` widened
+  to `List`, more of the checker than one more reading of `+`. Spec
+  12's "not taken yet" stands: `xs + listOf(x)`. Not taken: bind it
+  and refuse the bare `emptyList()`, which breaks a `+` that passes.
+- **`==` on a `MatchResult` is `regex-equality`**, as on a `Regex`:
+  Kotlin compares one by identity, and `rt`'s `==` panics on its
+  unexported field. Not taken: leave it to the panic, where check
+  sees it.
+
 ## `layout`, and when Kogo takes Java's name (DEV-1356), 30 Nov 2026
 
 - **A date or a time is written as words by `layout(example)`, Kogo's

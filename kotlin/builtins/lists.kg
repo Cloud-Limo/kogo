@@ -49,6 +49,8 @@ fun lists(f: String, xs: List<Long>, ys: List<Long>, n: Int, m: Int): String? = 
     "reversed" -> "${xs.reversed()} ${xs.take(1).reversed()} ${xs.reversed() + ys} $xs"
     "groupBy" -> "${xs.groupBy { it % 3L }} ${(xs + ys).groupBy { it > n }[true]} ${xs.groupBy { it % 3L }[ys.firstOrNull() ?: 0L]}"
     "groupByEquals" -> "${listOf(n, m).groupBy { it } == listOf(m, n).groupBy { it }} ${xs.groupBy { it > n } == ys.groupBy { it > n }} ${xs.groupBy { it }}"
+    "any" -> "${xs.any { it > n }} ${ys.any { it % 2L == 0L }} ${listOf<Long>().any { true }}"
+    "filterNotNull" -> "${xs.map { if (it > n) it else null }.filterNotNull()} ${listOf(xs.firstOrNull(), null, ys.lastOrNull()).filterNotNull()} ${listOf<Long?>().filterNotNull()} ${xs.filterNotNull()}"
     "all" -> "${xs.all { it > n }} ${ys.all { it % 2L == 0L }} ${listOf<Long>().all { false }}"
     "getOrNull" -> "${xs.getOrNull(n)} ${xs.getOrNull(-1)} ${xs.getOrNull(xs.size)} ${xs.getOrNull(xs.size - 1)} ${ys.getOrNull(m)}"
     "distinct" -> "${xs.distinct()} ${(xs + ys).distinct()} ${(xs + ys).map { it % 3L }.distinct()} ${listOf<Long>().distinct()}"

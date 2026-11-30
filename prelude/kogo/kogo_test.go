@@ -111,6 +111,12 @@ func TestAsKotlin(t *testing.T) {
 	if !Regex_Matches(re, "12") || Regex_Matches(re, "123") || Regex_Matches(re, "ab") {
 		t.Error("matches is of the whole input")
 	}
+	if m := Regex_Find(Regex_String("(b)|(c)"), "acb"); m == nil || !slices.Equal(MatchResult_GroupValues(*m), []string{"c", "", "c"}) {
+		t.Errorf("find is %v, want the first match, and \"\" for b's group", m)
+	}
+	if m := Regex_Find(re, "b"); m != nil {
+		t.Errorf("find with no match is %v, want nil", m)
+	}
 }
 
 func TestLists(t *testing.T) {

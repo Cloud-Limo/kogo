@@ -1,0 +1,8 @@
+// A2: sortedBy runs its selector twice for each comparison, so a
+// lambda that acts, passed straight to it, acts many times.
+package probe.a2sorted
+
+import kogo.io.Console
+
+action fun byName(console: Console, names: List<String>): List<String> =
+    names.sortedBy { console.println("notified ${it}"); it }

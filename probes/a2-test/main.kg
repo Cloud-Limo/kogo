@@ -1,0 +1,9 @@
+package probe.a2test
+
+import kogo.io.Console
+
+data class Env(val console: Console)
+
+action fun announce(console: Console, message: String) {
+    console.println(message)
+}

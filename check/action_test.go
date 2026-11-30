@@ -31,6 +31,8 @@ func TestActions(t *testing.T) {
 		{head + "action fun g(b: Bell) {\n    val h = ::‸f\n    f(b)\n}", "action-kept", "::f names an action fun, and an action is not kept in a value: call f where it is wanted"},
 		{head + "fun later(block: () -> Unit) = block()\naction fun g(b: Bell) = later ‸{ f(b) }", "action-kept", "this lambda calls f, an action, and is not passed straight to a fun of the prelude"},
 		{head + "action fun g(b: Bell) {\n    val h = ‸{ f(b) }\n    h()\n}", "action-kept", "this lambda calls f, an action"},
+		{head + "action fun g(b: Bell) {\n    val hs = listOf(‸{ f(b) })\n    hs.forEach { it() }\n}", "action-kept", "this lambda calls f, an action"},
+		{head + "action fun g(b: Bell) {\n    val p = 1 to ‸{ f(b) }\n    f(b)\n}", "action-kept", "this lambda calls f, an action"},
 		{head + "interface I {\n    action ‸fun act()\n}", "action-kept", "act is a member of I, and a member is not an action fun"},
 	})
 }

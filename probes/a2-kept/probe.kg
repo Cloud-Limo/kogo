@@ -1,0 +1,19 @@
+// A2: ran clears a lambda that acts when it is passed to any binding,
+// whatever the parameter. listOf takes a T, keeps the lambda in a
+// List, and an ordinary fun runs it later, in a transaction that
+// runs again on a unique violation: the action runs twice.
+package probe.a2kept
+
+import kogo.io.Console
+
+action fun charge(db: Db, console: Console, number: String) {
+    val later = listOf({ console.println("charged ${number}") })
+    db.tx { tx -> record(tx, later, number) }
+}
+
+// An ordinary fun, which may run in a transaction and run again.
+fun record(tx: Tx, blocks: List<() -> Unit>, number: String) {
+    blocks.forEach { it() }
+    tx.execute(sql"insert into invoice (id, number) values (${newId()}, $number)")
+    tx.execute(sql"insert into invoice (id, number) values (${newId()}, $number)")
+}

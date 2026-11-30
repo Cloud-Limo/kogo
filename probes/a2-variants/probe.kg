@@ -1,0 +1,35 @@
+package probe.a2variants
+
+import kogo.io.Console
+
+data class Box(val run: () -> Unit)
+
+// to, a binding: the lambda is kept in a Pair.
+action fun viaTo(db: Db, console: Console) {
+    val kept = 1 to { console.println("pair") }
+    val f = kept.second
+    db.tx(serializable = true) { tx -> f() }
+}
+
+// requireNotNull gives back what it was handed.
+action fun viaRequire(db: Db, console: Console) {
+    val kept = requireNotNull({ console.println("require") }) { "none" }
+    db.tx { tx -> kept() }
+}
+
+// let's block answers the lambda: refused, as the inner lambda is not passed.
+action fun viaLet(db: Db, console: Console) {
+    val kept = 1.let { { console.println("let") } }
+    db.tx { tx -> kept() }
+}
+
+// A lambda that acts, passed straight to a data class's constructor.
+action fun viaBox(db: Db, console: Console) {
+    val kept = Box({ console.println("box") })
+    db.tx { tx -> kept.run() }
+}
+
+// Inside db.tx: refused.
+action fun inTx(db: Db, console: Console) {
+    db.tx { tx -> listOf(1).forEach { console.println("x") } }
+}

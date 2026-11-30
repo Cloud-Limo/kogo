@@ -49,10 +49,12 @@ func (c *checker) keepsOut(f *Func, d *syntax.FunDecl) {
 	}
 }
 
-// ran reads the lambda a, passed to f. One that acts goes straight to
-// a fun of the prelude, which runs it before it returns.
-func (c *checker) ran(f *Func, a syntax.Expr) {
-	if l, ok := a.(*syntax.Lambda); ok && f.External {
+// ran reads the lambda a, passed to f's parameter p. One that acts
+// goes straight to a parameter of function type of a fun of the
+// prelude, which runs it before it returns.
+func (c *checker) ran(f *Func, p *Var, a syntax.Expr) {
+	if _, fn := nonNull(p.Type).(*FuncType); fn && f.External {
+		l, _ := a.(*syntax.Lambda)
 		delete(c.acting, l)
 	}
 }

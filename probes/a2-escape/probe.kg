@@ -1,0 +1,15 @@
+// A2: an action fun reaches a Tx outside a block handed one, through
+// a var (spec 15.7 does not refuse it), and passes a lambda that acts
+// to Tx.atomically. It passes kogo check; the Tx has ended by then.
+package probe.a2escape
+
+import kogo.io.Console
+
+action fun escaped(db: Db, console: Console) {
+    var kept: Tx? = null
+    db.tx { tx -> kept = tx }
+    val t = kept
+    if (t != null) {
+        t.atomically { console.println("after the block") }
+    }
+}

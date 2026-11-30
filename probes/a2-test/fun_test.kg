@@ -1,0 +1,16 @@
+package probe.a2test
+
+import kogo.io.Console
+import kogo.test.Test
+import kogo.test.test
+
+tests madeTests<Env> { made }
+
+val made: Test<Env> = make(Console())
+
+// An action fun that makes a test whose body acts: the body is handed
+// a SerializableTx, so this is action-in-tx if isTx covers it.
+action fun make(console: Console): Test<Env> =
+    test("acts in a SerializableTx") { tx, env ->
+        console.println("in the test's transaction")
+    }

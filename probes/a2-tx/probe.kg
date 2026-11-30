@@ -1,0 +1,42 @@
+package probe.a2tx
+
+import kogo.io.Console
+
+data class Call(val tx: Tx, val who: String)
+
+// db.tx's second form: its block is Raise<E>.(Tx) -> A.
+action fun raiseForm(db: Db, console: Console): Either<String, Int> = either {
+    db.tx<String, Int> { tx -> console.println("in"); 1 }.bind()
+}
+
+// db.tx(serializable = true) hands a SerializableTx.
+action fun serializableForm(db: Db, console: Console) {
+    db.tx(serializable = true) { tx -> console.println("in") }
+}
+
+// Tx.atomically hands its block no Tx, but runs on a held one.
+action fun heldTx(call: Call, console: Console) {
+    call.tx.atomically { console.println("in a savepoint") }
+}
+
+// A held Tx in a type argument.
+action fun heldList(txs: List<Tx>, console: Console) {
+    txs.first().atomically { console.println("in a savepoint") }
+}
+
+// A Tx assigned to a var outside the block (spec 15.7 does not refuse it).
+action fun escaped(db: Db, console: Console) {
+    var kept: Tx? = null
+    db.tx { tx -> kept = tx }
+    val t = kept
+    if (t != null) {
+        t.atomically { console.println("after the block") }
+    }
+}
+
+// A Tx raised out of db.tx's second form, in its E.
+action fun raised(db: Db, console: Console): Either<Call, Int> = either {
+    val r = db.tx<Call, Int> { tx -> raise(Call(tx, "x")) }
+    r.fold({ it.tx.atomically { console.println("raised") } }, { })
+    1
+}

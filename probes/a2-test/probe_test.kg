@@ -1,0 +1,17 @@
+// A2, test(...): test keeps its body in a Test<E>, to run later. A
+// body that acts must be refused.
+package probe.a2test
+
+import kogo.test.test
+
+tests actingTests<Env> { acts, actsInForEach }
+
+val acts =
+    test("calls an action fun") { tx, env ->
+        announce(env.console, "hello")
+    }
+
+val actsInForEach =
+    test("calls an action in a lambda passed to the prelude") { tx, env ->
+        listOf("a", "b").forEach { env.console.println(it) }
+    }

@@ -1,0 +1,37 @@
+// refund in the word option, which DEV-1385's sketch checks with
+// KOGO_SKETCH=word: an action is called after the word action. The
+// file also calls kogo.http's fun action(...), which still parses.
+package probe.word
+
+import kogo.http.Action
+import kogo.http.Http
+import kogo.http.HttpFailure
+import kogo.http.action
+import kogo.http.field
+
+data class PayEnv(val http: Http)
+
+sealed interface Failure {
+    data class Pay(val failure: HttpFailure) : Failure
+    data class Ours(val why: String) : Failure
+}
+
+val REFUND: Action = action("POST", "/v1/refunds")
+
+action fun refund(db: Db, env: PayEnv, id: Uuid): Either<Failure, Unit> = either {
+    val amount = db.tx { tx -> owed(tx, id).bind() }.bind()
+    action sendRefund(env.http, id, amount).bind()         // the action: money has left
+    db.tx { tx -> markRefunded(tx, id).bind() }.bind()     // fails: nothing records it
+}
+
+fun owed(tx: Tx, id: Uuid): Either<Failure, Long> = either {
+    tx.queryOne<Long?>(sql"select total_cents from invoice where id = $id") ?: raise(Failure.Ours("nothing is owed"))
+}
+
+action fun sendRefund(http: Http, id: Uuid, amount: Long): Either<Failure, Unit> = either {
+    action http.perform(REFUND, listOf(field("invoice", "$id"), field("amount", amount))).mapLeft { Failure.Pay(it) }.bind()
+}
+
+fun markRefunded(tx: Tx, id: Uuid): Either<Failure, Unit> = either {
+    ensure(tx.execute(sql"update invoice set platform_fee_reference = 'refunded' where id = $id") == 1) { Failure.Ours("the invoice is gone") }
+}

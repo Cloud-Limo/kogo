@@ -145,9 +145,13 @@ func (c *checker) loop(body *syntax.Block, known facts) {
 // onlyValue reports whether an expression does nothing but give a
 // value (spec.md section 6): a call and a jump do more.
 func onlyValue(e syntax.Expr) bool {
-	switch e.(type) {
+	switch e := e.(type) {
 	case *syntax.Call, *syntax.Jump:
 		return false
+	case *syntax.Unary:
+		if e.Op == "action" { // DEV-1385's sketch of the word at the call
+			return onlyValue(e.X)
+		}
 	}
 	return true
 }

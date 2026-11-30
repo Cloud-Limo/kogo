@@ -265,6 +265,15 @@ func (c *checker) expr1(e syntax.Expr, want Type) Type {
 			c.value(e.X, tBoolean)
 			return tBoolean
 		}
+		if e.Op == "action" { // DEV-1385's sketch of the word at the call
+			before := c.actCalls
+			c.inAct++
+			t := c.expr(e.X, want)
+			if c.inAct--; sketch == "word" && c.actCalls == before {
+				c.errorf(e, "idle-action", "action is written before a call that is no action: leave the word out, so that the line reads as one that may run again (DEV-1385's sketch)")
+			}
+			return t
+		}
 		if l, ok := e.X.(*syntax.Literal); ok && (l.Kind == "Int" || l.Kind == "Long") {
 			c.info.Types[l] = c.literal(e, l, "-", want)
 			return c.info.Types[l]

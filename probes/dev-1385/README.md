@@ -1,8 +1,8 @@
 # DEV-1385's probes
 
 The programs and sketches DEV-1385's answer quotes. This branch is not
-for `main`: it has no PR, and the sketch in `check/` has no Go behind
-`act`, so a program that calls it cannot be emitted.
+for `main`: it has no PR, and neither sketch reaches the emitter, so a program that
+uses `act` or the word at a call cannot be emitted.
 
 Each directory is one program for `kogo check <dir>`, with
 `DATABASE_URL=postgres://kogo:kogo@127.0.0.1/kogo_test`.
@@ -16,6 +16,11 @@ Each directory is one program for `kogo check <dir>`, with
 - `block/`, `block-wrong/`: the block option, checked with
   `KOGO_SKETCH=block`: an action is called in an `act` block
   (`bare-action`), and an `act` block calls one (`idle-act`).
+- `word/`, `word-wrong/`: the word option, checked with
+  `KOGO_SKETCH=word`: an action is called after the word `action`
+  (`bare-action`), and the word goes before nothing else
+  (`idle-action`). `kogo check` only: the emitter does not know the
+  form.
 - `login/`: the shape of spec 15.3's `completeLogin`, on which the
   ordering rule fires.
 - `kotlinc/`: `refund` in each form, as plain Kotlin, for `kotlinc`
@@ -26,7 +31,9 @@ Each directory is one program for `kogo check <dir>`, with
   that acts, its transactions and actions in the order written, and
   marks a transaction written after an action.
 
-The sketch in `check/`: `Info.Outside` records each action call and
-each `db.tx` (`call.go`); `act` is declared in `core.kg`; `bare-action`
-and `idle-act` are in `action.go` and `call.go`, off unless
-`KOGO_SKETCH=block`.
+The sketches: `Info.Outside` records each action call and each
+`db.tx` (`check/call.go`); `act` is declared in `check/core.kg`;
+`bare-action` and `idle-act` are in `check/action.go` and
+`check/call.go`, off unless `KOGO_SKETCH=block`; the word is read in
+`syntax/parse.go`, as a `Unary` whose `Op` is `action`, and checked in
+`check/expr.go`, off unless `KOGO_SKETCH=word`.

@@ -1,0 +1,32 @@
+// What the word option's sketch refuses, with KOGO_SKETCH=word.
+package probe.wordwrong
+
+import kogo.io.Console
+
+data class Env(val console: Console)
+
+fun two(): Int = 2
+
+// The word before a call that is no action.
+fun idle(env: Env): Int = action two()
+
+// An action without the word.
+action fun bare(env: Env) {
+    env.console.println("bare")
+}
+
+// The word in a transaction.
+action fun inTx(db: Db, env: Env) {
+    db.tx { tx -> action env.console.println("in a transaction") }
+}
+
+// A lambda that acts.
+action fun each(env: Env, names: List<String>) {
+    names.forEach { action env.console.println(it) }
+}
+
+// A val's value, and a value named action.
+action fun valued(env: Env, names: List<String>) {
+    val done = action env.console.println("a val")
+    names.forEach { action -> action env.console.println(action) }
+}

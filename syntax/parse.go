@@ -1078,6 +1078,15 @@ func (p *parser) prefix() Expr {
 		}
 	case "++", "--":
 		p.fail(t.pos, "syntax", "there is no %s: write x %c= 1 on a local var", t.text, t.text[0])
+	case "action":
+		// DEV-1385's sketch of the word at the call: action f(x), read
+		// as a Unary whose Op is "action". A name comes next on the
+		// line, which tells it from kogo.http's action(...) and from a
+		// value named action.
+		if next := p.peek(1); t.kind == tIdent && next.kind == tIdent && !next.nl && !slices.Contains(keywords, next.text) && !slices.Contains([]string{"to", "until"}, next.text) {
+			p.next()
+			return &Unary{t.pos, "action", p.prefix()}
+		}
 	}
 	return p.postfix(p.primary())
 }

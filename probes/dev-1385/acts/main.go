@@ -1,9 +1,11 @@
 // A sketch for DEV-1385 of the smallest useful "no mark" tool: for
 // each fun that acts or opens a transaction, the lines where it does,
 // in the order they are written; and DEV-1385's ordering rule, which
-// fires where a db.tx is written after an action in one fun.
+// fires where a db.tx is written after an action in one fun. It
+// prints no file and no line number, so that the output can be
+// checked in and an edit elsewhere is no diff; -lines prints both.
 //
-//	DATABASE_URL=... go run ./probes/dev-1385/acts <dir>
+//	DATABASE_URL=... go run ./probes/dev-1385/acts [-lines] <dir>
 package main
 
 import (
@@ -21,12 +23,14 @@ import (
 )
 
 func main() {
+	lines := len(os.Args) > 2 && os.Args[1] == "-lines"
+	dir := os.Args[len(os.Args)-1]
 	pre, err := prelude.Files()
 	if err != nil {
 		panic(err)
 	}
 	var files []*syntax.File
-	filepath.WalkDir(os.Args[1]+"/", func(file string, d fs.DirEntry, err error) error {
+	filepath.WalkDir(dir+"/", func(file string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(file, ".kg") {
 			return err
 		}
@@ -60,7 +64,10 @@ func main() {
 			continue
 		}
 		if key != last {
-			fmt.Printf("%s  %s\n", o.Fun, o.File)
+			if fmt.Print(o.Fun); lines {
+				fmt.Print("  ", o.File)
+			}
+			fmt.Println()
 			last, acted = key, false
 			funs++
 		}
@@ -72,7 +79,10 @@ func main() {
 			note = "   <- a transaction after an action"
 			fired++
 		}
-		fmt.Printf("    %4d  %-5s %s%s\n", o.Line, o.Kind, strings.TrimPrefix(o.Name, "tx"), note)
+		if fmt.Print("    "); lines {
+			fmt.Printf("%4d  ", o.Line)
+		}
+		fmt.Println(strings.TrimRight(fmt.Sprintf("%-5s %s%s", o.Kind, strings.TrimPrefix(o.Name, "tx"), note), " "))
 	}
 	fmt.Printf("%d funs that act, %d calls of an action, %d transactions written after one\n", funs, sites, fired)
 }

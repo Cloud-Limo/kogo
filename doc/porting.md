@@ -103,7 +103,7 @@ so.
 on Java's data or an engine (a `DateTimeFormatter` with a `Locale`, a
 float's last digits, randomness; `doc/design.md`, principle 3, point
 5), the port neither copies the Java function by hand nor asks for
-Java's name: it says so in the handoff, for the lead, who takes it to
+the known name: it says so in the handoff, for the lead, who takes it to
 Greg. Kogo's own name over Go or Postgres, as `layout(date, "2 Jan
 2006")` for a date's words, is his to give.
 

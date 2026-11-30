@@ -5751,3 +5751,23 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   points 4 and 5, which `doc/lead.md` and this file cite, keep their
   numbers. Not taken: an eighth point at the end, after the one that
   closes the principle.
+
+## Principle 3's three sources of known names (DEV-1360), 30 Nov 2026
+
+- **The known names come from Kotlin's standard library, `java.time`
+  and Arrow; Kogo is a subset of those three, never a difference**
+  (Greg; principle 3, point 2, and `doc/lead.md`). It replaces "a
+  subset of Kotlin and `java.time`"; the 19 Nov 2026 entry stands as
+  that day's record. Arrow was always the third source: spec 12's
+  `Either` is Arrow's, and `mise run kotlin` holds it against Arrow's
+  jar. Kogo's `Duration` and `Instant` are `java.time`'s, said in
+  point 2 because Kotlin 2.4.21 has `kotlin.time`'s own.
+- **"A known name" for "Java's name"** (Greg; points 3 and 4, spec 12,
+  `doc/porting.md`): `roundToLong`, point 4's example, is Kotlin's.
+- **Six names need no import, in two groups** (Greg; point 6, spec
+  12). `Db`, `Tx` and `SerializableTx` are part of the `sql` form, as
+  the literal is, and stay in scope; `newId`, `randomString` and
+  `Decimal` are Kogo's own, the exception, which an issue parked
+  until the port makes imports. `Uuid` is Kotlin's, beside
+  `ByteArray`. Not taken: four or three names, which left the handles
+  out.

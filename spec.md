@@ -1160,11 +1160,16 @@ type of its own in a package `kogo.<name>`, imported by name as
 `kogo.time` is, and so for input and output, where Kotlin's are
 global functions and Kogo's an effect (section 7), and for `kogo.math`,
 whose functions are Go's. So a file's imports show what in it is not
-Kotlin's, but for four names: `Uuid`, `newId`, `randomString` and
-`Decimal` are Kogo's own and need no import. The test for which: a
-rule keeps Java's name; data or an engine is Go's or Postgres's under
-a name of Kogo's own (`doc/design.md`, principle 3).
-`ByteArray` (section 3) is Kotlin's name and needs no import either.
+Kotlin's or Arrow's, but for six names that need no import. `Db`,
+`Tx` and `SerializableTx` are the handles a `sql` statement runs on,
+part of the language as the literal is (section 10.7). `newId`,
+`randomString` and `Decimal` are the exception: they are Kogo's own.
+The test for what is Kogo's own: a rule keeps the known name; data or
+an engine is Go's or Postgres's under a name of Kogo's own
+(`doc/design.md`, principle 3).
+`ByteArray` (section 3) and `Uuid` are Kotlin's names and need no
+import either: `Uuid.parseOrNull` is Kotlin's own (principle 3, point
+3), with the corner that **Ids** states.
 
 **Collections** (immutable; "changing" one returns a new one).
 `listOf`, `emptyList`, `setOf`, `mapOf`, `size`, `isEmpty`, `isNotEmpty`,

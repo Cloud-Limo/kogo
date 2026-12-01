@@ -4583,6 +4583,39 @@ showed.
 - **For measuring alone, to take out with the sketch**: `KOGO_TEST_DB=commits`, which makes
   `call` hand the pool's own `Db`, and `KOGO_TEST_TIMES_FILE`, which writes each test's time.
 
+## Taken building the committing kind of test (DEV-1141, run 4), 1 Dec 2026
+
+Research on the sketch's branch, as the lead's brief of 1 Dec 2026 on DEV-1141 asked, after
+Greg ruled that a queue's and an operation's tests commit; none of these is his ruling. The
+run's answer, `doc/research/dev-1141-run4.md`, says what each showed and what it cost.
+
+- **The test main names the template**: `test.Run(ctx, pool, template, out, envs...)`. The
+  runner copies it for each committing test, on the test main's pool, whose database is not
+  the template, and gives the test a pool of its own on the copy, configured as the test
+  main's. `""` names none, and a committing test then fails and says to name one.
+  - Not taken: the runner making the template from the pool's database, which Postgres will
+    not copy while the pool is on it; the template as an environment variable, which the
+    application's main would have to read.
+- **A copy is named for the template, the run's pid and a count**, `<template>_<pid>_<n>`,
+  and dropped `with (force)` when its test ends. At its first committing test a run drops the
+  copies whose pid is no process of this machine, without ending a session, so that a copy
+  a run on another machine is using stays.
+  - Not taken: a fixed name for one copy at a time, cusoon2's, which two runs at once would
+    share; dropping by age, which Postgres does not record.
+- **A copy is given the template's own settings**, `alter database … set` and `alter role …
+  in database … set`, which `create database … template` does not carry.
+  - Not taken: leaving them out, so that a copy is not the database the test main named.
+- **Here the template is `kogo_test_NNN_template`**, which `mise run testdb` makes from
+  `testdata/schema.sql` beside `kogo_test_NNN` and shuts to connections; the role `kogo`
+  may create a database.
+- **A test whose code takes a `Tx` and opens no transaction stays a `test`**: of the
+  sketch's 35, `failedStopsNext` and `asksThroughAStandIn`. The other 33 commit.
+- **A committing test's helpers take a `Db`** and open their own transaction, `fun
+  dispatch(db: Db, id: Uuid): Row = db.tx { tx -> … }`, so a test reads as before.
+  - Not taken: helpers that take a `Tx`, each call written `db.tx { tx -> helper(tx, …) }`.
+- **`serve`, `serveEach` and `call` take a `Db` beside their `SerializableTx` forms**, as
+  overloads, while both ways are timed; the forms that take a `Tx` leave with the savepoints.
+
 ## A request ends at its limit (DEV-1136), 23 Nov 2026
 
 The agent's, on DEV-1133's stress run; the issue gave the three mends and left these.

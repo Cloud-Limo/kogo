@@ -12,13 +12,8 @@ import (
 type Log struct{ to *slog.Logger }
 
 // New makes the Log of main's logger, the one main hands everything
-// else; nil is slog.Default().
-func New(to *slog.Logger) Log {
-	if to == nil {
-		to = slog.Default()
-	}
-	return Log{to}
-}
+// else.
+func New(to *slog.Logger) Log { return Log{to} }
 
 // Each line is written at once, at its level, with the text as its
 // message and by=application, which no line of Kogo's own carries.

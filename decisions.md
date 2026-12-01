@@ -6353,6 +6353,3 @@ What the issue left to the run:
 - **`Log` joins the handles** of `handle-equality` and
   `extension-handle`: Kotlin compares it by identity, and an
   extension is handed none.
-- **`log.New(nil)` is `slog.Default()`**, as `http.Service`'s `Log`
-  is. Not taken: a panic, which a main that forgot it would meet only
-  at the first line.

@@ -1486,10 +1486,10 @@ end of the input.
 
 **Log** (`kogo.log`). A `Log` writes the application's own lines:
 `log.info(text)`, `log.warn(text)` and `log.error(text)`. `main` makes
-it, over the one logger it hands everything (Go's `log.New`), and the
-environment holds it as it holds a `Clock`. No call is an action
-(7.1), so one is made anywhere, a transaction included, and the line
-is written at once: one from a transaction rolled back stays, and one
+it, over the one logger it hands everything (`log.New`, in
+`prelude/kogo/log`), and the environment holds it as it holds a
+`Clock`. No call is an action (7.1), so one is made anywhere, a
+transaction included, and the line is written at once: one from a transaction rolled back stays, and one
 from a transaction run again is written each time. A line is the
 text, at its level, with `by=application`, which no line of Kogo's own
 carries. It names no request and no operation, since a `Log` made

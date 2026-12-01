@@ -1,6 +1,6 @@
 Answer: DEV-1141 run 3: the queues' shape holds an operation's tests too, once the seam is in `Db`; 15 Kogo tests call six operations of every kind through their list's rows, and of DEV-1417's 25 tests 21 are in the shape, 3 are the reader's own and 1 is a command
 
-Three choices wait on Greg, each below with its code and my lean: (a) is this the shape, (b) does a transaction opened inside a test nest or commit, (c) what becomes of the three things one transaction cannot show. Everything is on the sketch's branch (`dev-1141-build-the-runner-from-docworkmd-as-a-sketch-and`, pushed; no PR, no `spec.md` change), and `mise exec -- go test -count=1 ./...` passes.
+Three choices wait on Greg, each below with its code and my lean: (a) is this the shape, (b) does a transaction opened inside a test nest or commit, (c) what becomes of the three things one transaction cannot show. Everything is on the sketch's branch (`dev-1141-build-the-runner-from-docworkmd-as-a-sketch-and`, code at 63c7075, pushed; no PR, no `spec.md` change), and `mise exec -- go test -count=1 ./...` passes.
 
 ## 1. Where things stand
 

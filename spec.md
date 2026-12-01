@@ -43,8 +43,8 @@ only bindings write `external` (section 13), so no author meets it:
 
 - the `sql"""..."""` literal (section 10);
 - the `external` binding declarations (section 13);
-- the lists, `api` (section 15), `tests` (section 16) and `commands`
-  (section 17);
+- the lists, `api` (section 15) and `commands` (section 17);
+- a test and its file's `environment` (section 16);
 - `action fun`, a function that changes something outside (7.1).
 
 Beside them, what kotlinc refuses Kogo refuses, whatever Go would make
@@ -95,7 +95,8 @@ import kogo.time.Instant
   Kotlin allows it.
 - A file holds any number of top-level declarations: functions, `val`
   constants, types, typealiases, marker annotations, `api` lists
-  (section 15) and, in a test file, `tests` lists (section 16).
+  (section 15) and, in a test file, tests and its `environment`
+  (section 16).
 - `private` means this file. `internal` means this package. No modifier
   means public. There is no `protected`.
 - Comments: `//`, `/* */` and `/** */`. KDoc is kept as a comment.

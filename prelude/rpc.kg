@@ -17,3 +17,10 @@ data class Cookie(val name: String, val value: String, val path: String, val max
                   val sameSite: SameSite, val secure: Boolean, val httpOnly: Boolean)
 
 data class Reply<A>(val answer: A, val cookies: List<Cookie>)
+
+// A row of an api list, as the value its name is in a test file,
+// desk.withdraw (spec.md 16.5): the list's check, the row's gate and
+// its work, with the environment, the input and the answer they take
+// and give. An api list's name is an ApiList there, desk.
+external class Row<E, I, A>
+external class ApiList

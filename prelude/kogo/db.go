@@ -34,6 +34,10 @@ type Db struct {
 // the request that the Db serves.
 func NewDb(ctx context.Context, pool *pgxpool.Pool) Db { return Db{ctx, pool} }
 
+// With is d as a request with the context ctx sees it: the server's
+// Db, a pool's or a test's, for one request.
+func (d Db) With(ctx context.Context) Db { return Db{ctx, d.pool} }
+
 // Hold waits for the advisory lock that key names, at the level of a
 // session: on a connection of its own, made with the settings of db's
 // pool but outside it, which holds the lock and runs nothing else. It

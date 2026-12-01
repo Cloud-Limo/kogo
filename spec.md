@@ -1532,11 +1532,12 @@ its case. A `String` a program holds is text, so reading a header
 whose value is not UTF-8 ends the request with a 400 that names the
 header and never its value, `updateJob: the header Origin is not
 UTF-8`, from the list's check as from an operation; a header no
-program reads is not looked at. Kogo code does not build or change
-one. An ungated operation that sets cookies answers a
-`Reply<A>(answer: A, cookies: List<Cookie>)`, each a `Cookie(name,
-value, path, maxAgeSeconds: Long, sameSite: SameSite, secure,
-httpOnly)`, with `SameSite` one of `Strict`, `Lax` and `None` (15.2).
+program reads is not looked at. A program does not build or change
+one; a test file does, with `kogo.test`'s `request()` (16.5). An
+ungated operation that sets cookies answers a `Reply<A>(answer: A,
+cookies: List<Cookie>)`, each a `Cookie(name, value, path,
+maxAgeSeconds: Long, sameSite: SameSite, secure, httpOnly)`, with
+`SameSite` one of `Strict`, `Lax` and `None` (15.2).
 
 **An outside service** (`kogo.http`). The prelude's one outbound call.
 An `Http` is a handle for one service, made in `main` with its address,
@@ -1716,6 +1717,54 @@ local part) is refused: a customer who has one brings it. A `mimeType`
 is printable ASCII, a parameter such as `; charset=utf-8` included,
 and one that is empty or is not panics likewise.
 
+**Sending.** An `Smtp` is a handle for one SMTP server, made in `main`
+with its host, port, security, login (a username and a password, both
+or neither: Kogo code holds no secret) and the longest one send may
+take; its constructor checks them without the network.
+
+```kotlin
+external class Smtp
+action external fun Smtp.send(eml: ByteArray): Either<SmtpFailure, Unit>
+
+sealed interface SmtpFailure {
+    data class NotSent(val why: String) : SmtpFailure
+    data class Unknown(val why: String) : SmtpFailure
+    data class Refused(val code: Int, val reply: String) : SmtpFailure
+}
+```
+
+`smtp.send(eml)` is an action (7.1) and sends the bytes once, as they
+are stored: from the first address of their `From`, to every address
+of their `To`, `Cc` and `Bcc`, and with each `Bcc` header, its folded
+lines included, left out of the DATA it sends; every other byte goes
+as it is. Bytes that are no message, or name no recipient, are
+`NotSent`, `the bytes are no message to send: ...`, and reach no
+server. Bytes `eml` did not write are read too, by RFC 5322.
+
+An `SmtpFailure` says how far the send got, and is mail's own, not
+HTTP's. `Refused(code, reply)` is a 4xx or a 5xx reply to any command,
+the greeting and the message's end included: `reply` is its text
+without the code, a multi-line reply's lines joined by `\n`. A 4xx
+says try later and a 5xx no; which to do is the application's to say.
+Any other failure is `NotSent(why)` until the message's end is
+written, since no server delivers a message whose end it has not read:
+a server that cannot be reached, hangs up, never answers, stops
+reading the message, or offers no STARTTLS to `SMTP_TLS`. After it,
+the failure is
+`Unknown(why)`: the server may have read the message's end and taken
+it.
+
+Where Go's `net/smtp` would decide, Kogo states it:
+
+| What | Kogo's rule |
+| --- | --- |
+| Security | `SMTP`: STARTTLS where the server offers it, and plain where not. `SMTP_TLS`: STARTTLS, or `NotSent`. `SMTPS`: TLS from the first byte. A certificate is checked against the host. |
+| A login | `AUTH PLAIN`, sent only over TLS or to this machine: a plain send with a login to another is `NotSent`. |
+| The greeting | `EHLO localhost`, and `HELO localhost` where `EHLO` is refused. |
+| A time limit | The handle's own, which `main` must state, from the dial to the reply to the message's end, since `net/smtp` takes none; past it a send is `NotSent` or `Unknown` by the rule above. |
+| A second send | None: a send is one conversation, and a failure is the caller's to act on. |
+| `QUIT` | Sent once the message is taken; a failure then changes nothing. |
+
 **Workers** (`kogo.work`). What a worker's runner hands a queue's
 functions and what they answer: a queue is a `job` or an `effect`,
 served by the runner, whose forms and rules are not built yet.
@@ -1774,7 +1823,12 @@ compile error, `bytes-equality`, and `assertContentEquals` compares
 the bytes, with Kotlin's message for the first that differs. Another
 of Kotlin's assertions is added when a test first needs it. There is
 no `assertFails`: nothing catches a panic. A test's stand-in for an
-outside service and its fixed clock are `kogo.test`'s too (16.4).
+outside service and its fixed clock are `kogo.test`'s too (16.4), as
+are a call through a list's row and what it answers: `call`,
+`Called` with `ok()`, `refused()` and `cookies()`, `uncalled`, and
+`request()` with `from`, `with` and `withCookie` (16.5). `kogo.rpc`
+has the types a test file names an api list's row and the list by,
+`Row<E, I, A>` and `ApiList`.
 
 ## 13. Bindings
 
@@ -1816,6 +1870,9 @@ external fun List<Long>.sum(): Long
 - `external class Name<T>` names a type that Go implements. It has no
   body, and Kogo code cannot construct or implement it. An external
   object may share its name, which gives `Uuid.parseOrNull(text)`.
+  `kogo.rpc`'s `Row<E, I, A>` and `ApiList` are the one place Kogo
+  code makes a value of one, by a name: in a test file, an api list's
+  name is its `ApiList`, and `list.operation` its row (16.5).
 - `external fun` and `external val` declare a function and a property
   with no body. Every member of an external class is declared this way,
   with the class as the receiver. One with a receiver is a member: it is
@@ -2548,7 +2605,12 @@ val cardDiscount =
 - A test of either kind calls no action (7.1): it would act for real,
   on whatever the environment's handles reach. What an action fun decides lives in
   an ordinary fun it calls, which a test calls with a value it
-  makes. A test that calls one is refused, `unmarked-action`.
+  makes. A test that calls one is refused, `unmarked-action`. An
+  operation that acts runs inside `call` (16.5), where the server
+  would run it, against the stand-ins a test hands over (16.4).
+- An `api` list may stand in a test file, which is how a test sees
+  what a gate bound, or tests the server's frame with an operation of
+  its own. Like the rest of the file it is in no program.
 
 ### 16.2 The run
 
@@ -2588,7 +2650,14 @@ val cardDiscount =
   database began with and those it wrote, never another test's.
   The rollback covers `tx`; a `Db` the environment holds commits as
   it does in the program, and a `Log` writes where the test main's
-  logger does.
+  logger does. Such a `Db` is the test main's database, never a
+  committing test's copy: a committing test hands the code its own
+  `db`.
+- A test's `Tx` and `Db` act as the role the program's requests do:
+  the test main's pool connects as that role, and a committing test's
+  copy is reached as it. A command that takes the owner's role first,
+  in its own transaction, is handed the test's `Db` like any other
+  code that takes one.
 - The transaction is at SERIALIZABLE, which the runner states and
   does not leave to the database's default, and is run once. A
   test's transaction is SERIALIZABLE and alone; a test that must see
@@ -2614,6 +2683,10 @@ val cardDiscount =
 - An expected failure is tested as the value it is: call the fun and
   compare its `Left` (section 9). A statement that Postgres must
   refuse is seen with `tx.refusal` (10.8).
+- A route of `main`'s, as a webhook's secret and the reading of its
+  body, is Go's, and tested in Go, with `net/http/httptest`; the
+  operation behind it is a row of an api list, which a test calls
+  (16.5).
 - Each test that failed is printed as one JSON object a line: `file`,
   `line` and `column` of the test's val, `code` (`test-failed`, or
   the list's `no-env`, `not-linked` or `outside`, 16.4; a committing
@@ -2675,6 +2748,59 @@ val quoted =
   the environment or by a value it holds, a list, a set or a map
   among them. The test main gives its
   environment addresses on localhost, and a test a stand-in.
+
+### 16.5 A call through a list's row
+
+A test of an operation calls it as the server does, through its
+list's row, in a committing test. Who calls is a request the test
+makes; the session its cookie names is a row the test writes.
+
+```kotlin
+fun page(): Request = request().with("Origin", "https://desk.example")
+
+val keepsNothingOfARefusedWithdrawal =
+    committing("keeps nothing of a withdrawal it refused") { db, env ->
+        val ann = clerk(db, "ann", "north", false)    // writes a session, gives page().withCookie("desk", token)
+        val id = handedOver(db, "north", env.clock.now())
+        assertEquals("The courier has parcel $id: ask a manager.",
+            call(db, env, ann, desk.withdraw, ParcelRef(id)).refused())
+        assertEquals("booked", statusOf(db, id))
+    }
+```
+
+- In a test file the name of an api list of the file's package,
+  where no local, member or val has that name, is a value, an
+  `ApiList`, and `list.operation` is its row, a `Row<E, I, A>` of the
+  list's environment and the operation's input and answer. Elsewhere
+  either is a compile error, `test-only`; a row the list does not
+  name is `unknown-name`.
+- `call(db, env, request, row, input)` runs what the server runs for
+  one request, on `db`: the list's check, the gate the list names for
+  the row, the work, and the commit, or the rollback of a refusal. A
+  conflict is run again as the server runs it (15.3). It gives a
+  `Called<A>`: `Called.Ok(value, cookies)` for an answer, with the
+  cookies a `Reply` set, `Called.Refused(message)` for the gate's or
+  the work's refusal, and `Called.Forbidden(message)` for the check's,
+  the 403. A test sends a value, never bytes.
+- `called.ok()` is the value, `called.refused()` the refusal's words
+  and `called.cookies()` the cookies an answer set; each fails the
+  test where the call answered otherwise, and says what it answered.
+- A panic in a call fails the test at the line that raised it. Any
+  other answer than a 200 and the check's 403, as a 400 for an input
+  the reader refuses, fails the test and says what a browser would
+  have been answered, with what the server logged.
+- `request()` is a request from this machine with no header and no
+  cookie. `request.from(address)` is one from another client address,
+  `request.with(header, value)` one with the header in the place of
+  its own of that name, and `request.withCookie(name, value)` one with
+  the cookie in the place of its own of that name, as a browser keeps
+  one cookie a name.
+- `uncalled(list)` gives the names of the rows of `list` the test has
+  not called so far, in the list's order. A table of every operation
+  against every caller ends with `assertEquals(listOf<String>(),
+  uncalled(list))`, which fails when an operation of the list has no
+  column. Each cell that writes takes a fresh target: a cell's
+  independence is its author's care, since the test commits.
 
 ## 17. Commands
 

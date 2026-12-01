@@ -1,0 +1,175 @@
+// The depot's desk: one api list over a depot's parcels and pallets,
+// with an operation of each kind of spec.md 15.1, for the tests of
+// desk_test.kg to call through its rows (spec.md 16.5; TestCall).
+package example.parcels
+
+import kogo.http.Action
+import kogo.http.Http
+import kogo.http.Lookup
+import kogo.http.action
+import kogo.http.field
+import kogo.http.lookup
+import kogo.rpc.Cookie
+import kogo.rpc.Reply
+import kogo.rpc.Request
+import kogo.rpc.SameSite
+import kogo.time.Clock
+import kogo.time.Duration
+import kogo.time.Instant
+
+data class DepotEnv(val courier: Http, val clock: Clock)
+
+// A pallet is seen only by a transaction that has entered its depot
+// (testdata/schema.sql).
+fun enterDepot(tx: Tx, env: DepotEnv, depot: String) {
+    tx.execute(sql"select set_config('parcels.depot', $depot, true)")
+}
+
+data class Label(val address: String, val grams: Int)
+
+val BOOKINGS: Action = action("POST", "/v1/bookings")
+
+api desk checkedBy fromTheDesk {
+    pallets   gatedBy atDepot      // only reads
+    withdraw  gatedBy atDepot      // reads and writes, at SERIALIZABLE
+    price     gatedBy atDepot      // asks the courier in its transaction
+    recall    gatedBy mayRecall    // an action fun: the gate's transaction, then the courier with none open
+    signIn    ungated              // a Tx: finds out who is asking itself, and sets a cookie
+    rebook    ungated              // a Db: acts between two transactions
+}
+
+// The check runs before every row, signIn and rebook included.
+fun fromTheDesk(tx: Tx, env: DepotEnv, request: Request): Either<String, Unit> = either {
+    ensure(request.header("Origin") == "https://desk.example") { "Open the desk's page first." }
+}
+
+// The gate finds the clerk by the session its cookie names, and enters
+// the clerk's depot, a setting, for the pallet table's row-level
+// security. Only this file makes a Clerk or a DeskCall.
+data class Clerk private constructor(val name: String, val depot: String, val manager: Boolean)
+
+data class DeskCall private constructor(val tx: SerializableTx, val clerk: Clerk)
+
+fun atDepot(tx: SerializableTx, env: DepotEnv, request: Request): Either<String, DeskCall> = either {
+    val token = request.cookie("desk") ?: raise("Sign in at the desk.")
+    val clerk = tx.queryOne<Clerk>(sql"""
+        select c.name, c.depot, c.manager from desk_session s join clerk c on c.name = s.clerk
+        where s.token::text = $token
+    """) ?: raise("Sign in at the desk.")
+    enterDepot(tx, env, clerk.depot)
+    DeskCall(tx, clerk)
+}
+
+data class ParcelRef(val id: Uuid)
+
+data class PalletLine(val id: Uuid, val status: String)
+
+fun pallets(env: DepotEnv, call: DeskCall, input: Unit): Either<String, List<PalletLine>> = either {
+    call.tx.query<PalletLine>(sql"select id, status from pallet order by id")
+}
+
+// It writes first and refuses after, so that a refusal has a write to
+// roll back. A parcel the courier has had for half an hour stays, and
+// only a manager withdraws one the courier has at all.
+fun withdraw(env: DepotEnv, call: DeskCall, input: ParcelRef): Either<String, String> = either {
+    val changed = call.tx.execute(sql"""
+        update parcel set status = 'withdrawn'
+        where id = ${input.id} and depot = ${call.clerk.depot} and status <> 'withdrawn'
+    """)
+    ensure(changed == 1) { "There is no parcel ${input.id} to withdraw at ${call.clerk.depot}." }
+    val handedOver = call.tx.queryOne<Instant>(sql"""
+        select done_at as "done_at!" from parcel_dispatch where parcel_id = ${input.id} and done_at is not null
+    """)
+    if (handedOver != null) {
+        ensure(call.clerk.manager) { "The courier has parcel ${input.id}: ask a manager." }
+        ensure(env.clock.now().isBefore(handedOver.plus(Duration.ofMinutes(30L)))) {
+            "The courier has had parcel ${input.id} for half an hour: it stays."
+        }
+    }
+    "withdrawn"
+}
+
+val RATES: Lookup = lookup("GET", "/v1/rates")
+
+// It asks in its transaction, which waits for the answer, and writes
+// what it was told.
+fun price(env: DepotEnv, call: DeskCall, input: ParcelRef): Either<String, Long> = either {
+    val grams = call.tx.queryOne<Int>(sql"select grams from parcel where id = ${input.id} and depot = ${call.clerk.depot}")
+        ?: raise("There is no parcel ${input.id} at ${call.clerk.depot}.")
+    check(grams > 0) { "a parcel weighs nothing" }
+    val answer = env.courier.ask(RATES, listOf(field("grams", grams.toLong())))
+        .mapLeft { failure -> "The courier gave no price: try again." }.bind()
+    val cents = answer.long("cents") ?: raise("The courier gave no price: try again.")
+    call.tx.execute(sql"update parcel set quoted_cents = $cents where id = ${input.id}")
+    cents
+}
+
+// Work that changes something outside and writes nothing of ours: its
+// gate answers facts, the tracking to recall, and holds no transaction.
+data class Recalling(val tracking: String)
+
+fun mayRecall(tx: SerializableTx, env: DepotEnv, request: Request, input: ParcelRef): Either<String, Recalling> = either {
+    val call = atDepot(tx, env, request).bind()
+    ensure(call.clerk.manager) { "Only a manager recalls a parcel." }
+    val tracking = tx.queryOne<String>(sql"""
+        select d.tracking as "tracking!" from parcel_dispatch d join parcel p on p.id = d.parcel_id
+        where p.id = ${input.id} and p.depot = ${call.clerk.depot} and d.tracking is not null
+    """) ?: raise("Parcel ${input.id} has no booking to recall.")
+    Recalling(tracking)
+}
+
+action fun recall(env: DepotEnv, recalling: Recalling, input: ParcelRef): Either<String, String> = either {
+    env.courier.perform(action("POST", "/v1/recalls"), listOf(field("tracking", recalling.tracking)))
+        .mapLeft { failure -> "The courier did not take the recall of ${recalling.tracking}." }.bind()
+    recalling.tracking
+}
+
+data class SignInInput(val name: String)
+
+fun signIn(tx: Tx, env: DepotEnv, request: Request, input: SignInInput): Either<String, Reply<String>> = either {
+    val depot = tx.queryOne<String>(sql"select depot from clerk where name = ${input.name}")
+        ?: raise("Nobody called ${input.name} works here.")
+    val token = newId()
+    tx.execute(sql"insert into desk_session (token, clerk) values ($token, ${input.name})")
+    Reply(depot, listOf(Cookie("desk", token.toString(), "/", 28800L, SameSite.Lax, true, true)))
+}
+
+// It counts the try in a transaction of its own, which a refusal after
+// it keeps, books the courier with no transaction open, and records
+// the booking in a second.
+action fun rebook(db: Db, env: DepotEnv, request: Request, input: ParcelRef): Either<String, String> = either {
+    val found = db.tx(serializable = true) { tx ->
+        val call = atDepot(tx, env, request).bind()
+        tx.execute(sql"update clerk set rebooks = rebooks + 1 where name = ${call.clerk.name}")
+        tx.queryOne<Label>(sql"""
+            select address, grams from parcel
+            where id = ${input.id} and depot = ${call.clerk.depot} and status = 'failed'
+        """)
+    }.bind()
+    val label = found ?: raise("There is no failed parcel ${input.id} to book again.")
+    val sent = env.courier.perform(BOOKINGS, listOf(field("address", label.address), field("grams", label.grams.toLong())))
+        .mapLeft { failure -> "The courier did not take it: try again." }.bind()
+    val tracking = sent.string("tracking") ?: raise("The courier's answer has no tracking.")
+    db.tx { tx -> tx.execute(sql"update parcel set status = 'booked' where id = ${input.id}") }.bind()
+    tracking
+}
+
+// A command's fun (spec.md 17): it takes a Db and opens its own
+// transactions. It moves a depot's waiting pallets to another, each
+// depot in a transaction that has entered it.
+data class MoveInput(val from: String, val to: String)
+
+fun movePallets(db: Db, env: DepotEnv, input: MoveInput): Either<String, String> = either {
+    val moving = db.tx { tx ->
+        enterDepot(tx, env, input.from)
+        tx.query<Uuid>(sql"delete from pallet where status = 'waiting' returning id")
+    }.bind()
+    ensure(moving.isNotEmpty()) { "No pallet waits at ${input.from}." }
+    db.tx { tx ->
+        enterDepot(tx, env, input.to)
+        for (id in moving) {
+            tx.execute(sql"insert into pallet (id, depot) values ($id, ${input.to})")
+        }
+    }.bind()
+    "${moving.size} moved to ${input.to}"
+}

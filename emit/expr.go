@@ -135,6 +135,20 @@ func (e *emitter) wrap(x syntax.Expr) string {
 	return "func() " + e.typ(t) + " {\n" + body + e.dir() + "}()"
 }
 
+// apiValue writes an api list of this package as a test names it, an
+// rpc.ApiList, or a row of one, an rpc.Row (spec.md 16.5).
+func (e *emitter) apiValue(o *check.Row) string {
+	of := "Table"
+	if e.info.APIs[o.List].Check == nil {
+		of = "Unserved"
+	}
+	name := strconv.Quote(e.pkg + "." + o.List.Name)
+	if o.Op == nil {
+		return fmt.Sprintf("%s(%s, %s)", e.qualify("kogo.rpc", of+"List"), e.names[o.List], name)
+	}
+	return fmt.Sprintf("%s[%s, %s](%s, %s, %q)", e.qualify("kogo.rpc", of+"Row"), e.typ(o.Op.Input), e.typ(o.Op.Answer), e.names[o.List], name, o.Op.Func.Name)
+}
+
 // ident reads a name: a local, a member of this, a top-level val, a
 // data object or Unit.
 func (e *emitter) ident(x *syntax.Ident) string {
@@ -143,6 +157,8 @@ func (e *emitter) ident(x *syntax.Ident) string {
 		return code
 	}
 	switch o := e.info.Uses[x].(type) {
+	case *check.Row: // an api list, as a value in a test
+		return e.apiValue(o)
 	case *check.Var:
 		switch o.Kind {
 		case check.Property:
@@ -197,6 +213,8 @@ func (e *emitter) sel(x *syntax.Select, recv *operand, rt check.Type) (string, c
 		return e.call(x, c, recv, rt)
 	}
 	switch o := e.info.Uses[x].(type) {
+	case *check.Row: // a row of an api list, as a value in a test
+		return e.apiValue(o), e.info.Types[x]
 	case *check.TypeDecl: // a data object
 		return e.typ(&check.Named{Decl: o}) + "{}", e.info.Types[x]
 	case *check.Var:

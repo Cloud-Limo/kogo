@@ -1,0 +1,249 @@
+package mail
+
+// The SMTP binding: a handle made in main, and send, which sends the
+// stored bytes of a message (spec.md section 12, "Mail").
+
+import (
+	"bytes"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/mail"
+	"net/smtp"
+	"net/textproto"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	"github.com/Cloud-Limo/kogo/rt"
+)
+
+// A Server is what main states of the SMTP server mail goes through.
+// Username and Password are its login, both or neither; no Kogo code
+// sees either, and neither is ever written out.
+type Server struct {
+	Host     string
+	Port     int
+	Security string        // SMTP, SMTP_TLS or SMTPS
+	Username *string       // nil for no login
+	Password *string       // nil for no login
+	Timeout  time.Duration // of one send, from the dial to the reply to its end
+}
+
+// Security is how a send meets TLS: SMTP takes STARTTLS where the
+// server offers it, SMTP_TLS refuses a server that does not, and SMTPS
+// speaks TLS from the first byte.
+const (
+	SMTP    = "SMTP"
+	SMTPTLS = "SMTP_TLS"
+	SMTPS   = "SMTPS"
+)
+
+// An Smtp is a handle for one server.
+type Smtp struct{ s Server }
+
+// NewSmtp makes a handle. It checks what it is given and touches no
+// network.
+func NewSmtp(s Server) (Smtp, error) {
+	switch {
+	case s.Host == "" || strings.ContainsAny(s.Host, " \t\r\n/@[]") || strings.Count(s.Host, ":") == 1:
+		return Smtp{}, fmt.Errorf("kogo.mail: the SMTP host %q is not a host name or an address, with no port", s.Host)
+	case s.Port < 1 || s.Port > 65535:
+		return Smtp{}, fmt.Errorf("kogo.mail: %s's SMTP port %d is not 1 to 65535", s.Host, s.Port)
+	case s.Security != SMTP && s.Security != SMTPTLS && s.Security != SMTPS:
+		return Smtp{}, fmt.Errorf("kogo.mail: %s's SMTP security %q is not SMTP, SMTP_TLS or SMTPS", s.Host, s.Security)
+	case (s.Username == nil) != (s.Password == nil) || s.Username != nil && *s.Username == "":
+		return Smtp{}, fmt.Errorf("kogo.mail: %s's SMTP login is a username and a password, both or neither", s.Host)
+	case s.Timeout <= 0:
+		return Smtp{}, fmt.Errorf("kogo.mail: %s states no SMTP Timeout, the longest one send may take", s.Host)
+	}
+	return Smtp{s}, nil
+}
+
+// Local says whether the handle's server is on this machine, as
+// khttp.Http's does, for the test runner (prelude/kogo/test, Reaching).
+func (h Smtp) Local() (address string, local bool) {
+	if h.s.Host == "" {
+		return "", true // Go's zero Smtp, which reaches nothing
+	}
+	ip := net.ParseIP(h.s.Host)
+	return net.JoinHostPort(h.s.Host, strconv.Itoa(h.s.Port)), h.s.Host == "localhost" || ip != nil && ip.IsLoopback()
+}
+
+// SmtpFailure is prelude/mail.kg's, written here as the emitter would
+// write it.
+type SmtpFailure interface{}
+
+type SmtpFailure_NotSent struct {
+	_   struct{} `kogo:"NotSent"`
+	Why string   `kogo:"why"`
+}
+
+type SmtpFailure_Unknown struct {
+	_   struct{} `kogo:"Unknown"`
+	Why string   `kogo:"why"`
+}
+
+type SmtpFailure_Refused struct {
+	_     struct{} `kogo:"Refused"`
+	Code  int32    `kogo:"code"`
+	Reply string   `kogo:"reply"`
+}
+
+// Smtp_Send sends a message's bytes once: from its From, to each of
+// its To, Cc and Bcc, and with its Bcc header left out of the DATA.
+func Smtp_Send(this Smtp, eml kogo.ByteArray) kogo.Either[SmtpFailure, rt.Unit] {
+	if f := this.send(eml); f != nil {
+		return kogo.Either_Left[SmtpFailure]{Value: f}
+	}
+	return kogo.Either_Right[rt.Unit]{Value: rt.Unit{}}
+}
+
+// send sorts a failure by how far it got: a 4xx or 5xx reply to any
+// command, the greeting and the message's end included, is Refused;
+// any other failure before the message's end is written is NotSent,
+// since no server delivers a message whose end it has not read; after
+// it, Unknown, since the server may have read the end and taken it.
+func (h Smtp) send(eml []byte) SmtpFailure {
+	from, to, err := envelope(eml)
+	if err != nil {
+		return SmtpFailure_NotSent{Why: "the bytes are no message to send: " + err.Error()}
+	}
+	data, c, err := h.converse(from, to)
+	ended := false // whether the message's end may have left
+	if err == nil {
+		// Dot-stuffing keeps the body from writing the end, so a
+		// failed Write is NotSent; only Close writes the end.
+		if _, err = data.Write(withoutBcc(eml)); err == nil {
+			ended = true
+			err = data.Close() // the message's end, and its reply
+		}
+		if err == nil {
+			c.Quit() // the message is taken: a QUIT that fails changes nothing
+		}
+		c.Close()
+	}
+	var reply *textproto.Error
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &reply) && reply.Code >= 400 && reply.Code < 600:
+		return SmtpFailure_Refused{Code: int32(reply.Code), Reply: reply.Msg}
+	case !ended:
+		return SmtpFailure_NotSent{Why: err.Error()}
+	}
+	return SmtpFailure_Unknown{Why: err.Error()}
+}
+
+// converse connects, greets, logs in and names the envelope, under a
+// deadline on the whole send, since net/smtp takes none, and gives the
+// writer of DATA once the server has taken it.
+func (h Smtp) converse(from string, to []string) (data io.WriteCloser, c *smtp.Client, err error) {
+	deadline := time.Now().Add(h.s.Timeout)
+	conn, err := (&net.Dialer{Deadline: deadline}).Dial("tcp", net.JoinHostPort(h.s.Host, strconv.Itoa(h.s.Port)))
+	if err != nil {
+		return nil, nil, err
+	}
+	conn.SetDeadline(deadline)
+	tlsConfig := &tls.Config{ServerName: h.s.Host}
+	if h.s.Security == SMTPS {
+		conn = tls.Client(conn, tlsConfig)
+	}
+	client, err := smtp.NewClient(conn, h.s.Host)
+	if err != nil {
+		conn.Close()
+		return nil, nil, err
+	}
+	defer func() {
+		if err != nil {
+			client.Close()
+		}
+	}()
+	c = client
+	if err = c.Hello("localhost"); err != nil {
+		return nil, nil, err
+	}
+	if offered, _ := c.Extension("STARTTLS"); offered && h.s.Security != SMTPS {
+		if err = c.StartTLS(tlsConfig); err != nil {
+			return nil, nil, err
+		}
+	} else if h.s.Security == SMTPTLS {
+		return nil, nil, errors.New("the server offers no STARTTLS, which SMTP_TLS asks")
+	}
+	if h.s.Username != nil {
+		if err = c.Auth(smtp.PlainAuth("", *h.s.Username, *h.s.Password, h.s.Host)); err != nil {
+			return nil, nil, err
+		}
+	}
+	if err = c.Mail(from); err != nil {
+		return nil, nil, err
+	}
+	for _, r := range to {
+		if err = c.Rcpt(r); err != nil {
+			return nil, nil, err
+		}
+	}
+	w, err := c.Data()
+	if err != nil {
+		return nil, nil, err
+	}
+	return w, c, nil
+}
+
+// envelope reads the sender from the From header and the recipients
+// from To, Cc and Bcc. The bytes may be a row's from before Kogo, so
+// net/mail reads them, and one it cannot read is no panic.
+func envelope(eml []byte) (from string, to []string, err error) {
+	m, err := mail.ReadMessage(bytes.NewReader(eml))
+	if err != nil {
+		return "", nil, err
+	}
+	senders, err := m.Header.AddressList("From")
+	if err != nil {
+		return "", nil, fmt.Errorf("its From: %w", err)
+	}
+	if len(senders) == 0 {
+		return "", nil, errors.New("its From names no address")
+	}
+	for _, header := range []string{"To", "Cc", "Bcc"} {
+		list, err := m.Header.AddressList(header)
+		if err != nil && err != mail.ErrHeaderNotPresent {
+			return "", nil, fmt.Errorf("its %s: %w", header, err)
+		}
+		for _, a := range list {
+			to = append(to, a.Address)
+		}
+	}
+	if len(to) == 0 {
+		return "", nil, errors.New("it has no recipient in To, Cc or Bcc")
+	}
+	return senders[0].Address, to, nil
+}
+
+// withoutBcc is the bytes with each Bcc header, its folded lines
+// included, left out; the rest is as it was, byte for byte.
+func withoutBcc(eml []byte) []byte {
+	var out []byte
+	bcc := false
+	for rest := eml; len(rest) > 0; {
+		line := rest
+		if i := bytes.IndexByte(rest, '\n'); i >= 0 {
+			line = rest[:i+1]
+		}
+		rest = rest[len(line):]
+		if len(bytes.TrimRight(line, "\r\n")) == 0 { // the headers' end
+			return append(append(out, line...), rest...)
+		}
+		if line[0] != ' ' && line[0] != '\t' {
+			name, _, _ := bytes.Cut(line, []byte(":"))
+			bcc = strings.EqualFold(strings.TrimSpace(string(name)), "Bcc")
+		}
+		if !bcc {
+			out = append(out, line...)
+		}
+	}
+	return out
+}

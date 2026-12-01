@@ -6780,3 +6780,86 @@ unbuilt (gaps 6 and 7).
   guard would otherwise turn every record away. Not taken: requiring
   `timestamptz` of full precision, which the checker would have to
   hold every effect's table to.
+## The SMTP binding, `Smtp` and `send` (DEV-1439), 1 Dec 2026
+
+- **`NotSent` lasts until the message's end is written**, and any
+  failure after it that is no 4xx or 5xx reply is `Unknown`. SMTP has a
+  line HTTP lacks: no server delivers a message whose end it has not
+  read, so a hang-up at `RCPT` sent nothing. A failure writing the body
+  is `NotSent`, since dot-stuffing keeps the body from forming the end
+  and only `Close` writes it; a failure in `Close` is `Unknown`, since
+  Go's `net/smtp` swallows the error of writing the end and a failure
+  there cannot say whether the end left (Review of PR 261, which moved
+  the line from the 354). Not taken: HTTP's rule, which the lead
+  leaned to, a send having left once it has a connection, which calls
+  every refusal-free failure `Unknown` and tells a caller nothing it
+  can use to send again at once.
+- **One `Refused(code, reply)` for a 4xx and a 5xx, at any command**,
+  the greeting and the message's end included; `reply` is the text
+  without the code. Not taken: a case of its own for a 4xx, which the
+  application sorts by the code as a client sorts a service's 4xx (the
+  lead's lean).
+- **Security is `SMTP`, `SMTP_TLS` or `SMTPS`**, a string `main` passes
+  through from its file: STARTTLS where offered, STARTTLS or nothing,
+  and TLS from the first byte, the names Java's Simple Java Mail gives
+  them. Not taken: Go constants of Kogo's own, which `main` would map
+  to. `SMTP` takes STARTTLS when offered, and Go's `PlainAuth` refuses
+  to send a login in plain to any but this machine. Reopens when a
+  server wants a login other than `AUTH PLAIN`.
+- **The handle carries its `Timeout`, and `main` must state it**, as
+  `kogo.http`'s: a deadline on the dial and then on the connection,
+  from the dial to the reply to the message's end. `doc/main.md`'s
+  sketch of `mail.Server` lacks it and gains it when `main` is built.
+- **`send` reads the bytes with `net/mail`**, so rows written before
+  Kogo, by the Kotlin's library, send too; the envelope's sender is
+  `From`'s first address, and the recipients are `To`, `Cc` and `Bcc`
+  in order, as written. Not taken: reading the `<...>` of Kogo's own
+  lines, which a quoted name holding `<` would fool.
+- **`send` logs nothing**: its failure goes to its caller, the outbox's
+  `act` or the alert, which say what is logged. Not taken: a log line
+  for each failure as `kogo.http` writes, a guess of 10 / 10, added
+  when a caller needs it.
+- **`Smtp` has `Local`**, so the test runner's `outside` refuses an
+  environment of tests that holds a real SMTP server, as
+  `prelude/kogo/test`'s `Reaching` says the mail sender's handle will.
+- **`prelude/prelude_test.go` keys a nested data class by its Go name**,
+  `SmtpFailure_NotSent` beside `HttpFailure_NotSent`, and checks the
+  name tag apart: both are `NotSent`, which the map by tag held once.
+- **`examples/30_mail.kg` sends**, an action fun that sorts each
+  `SmtpFailure`, so the emitted Go is built against `Smtp_Send`; its
+  two imports move the lines `cmd/kogo-sql`'s test names by two.
+## `call`, the test of an operation through its row (DEV-1433), 1 Dec 2026
+
+The form is Greg's ruling of 1 Dec 2026 on DEV-1141 and `doc/tests.md`
+section 5; the code is that sketch's run 3 entry to the handler,
+lifted without the savepoint way, onto the committing kind.
+
+- **`uncalled(list)` counts the calls of the test that asks**, so a
+  table of callers fails for a row it left out whatever the other
+  tests call, and in whatever order they run. Not taken: the calls of
+  every test of the run so far, as the issue words it, under which a
+  table that leaves out `signIn` passes because another test signed
+  in, and whose answer hangs on the order of the tests. The lead's
+  Ruling on PR 260 (1 Dec 2026) holds it, and `doc/tests.md` section
+  5 with it. Reopen if a run needs to know that some test reaches
+  every row.
+- **An api list's name is a value, `ApiList`**, in a test file, as its
+  rows are, for `uncalled` to take: the list's name and its rows' in
+  order. Not taken: `uncalled("desk")`, a string the checker cannot
+  hold to a list; `uncalled` on a row.
+- **The server holds a `kogo.Db`, not its pool**, and a request's is
+  that `Db` with the request's context (`Db.With`); a call hands the
+  test's. `NewHandler` and `NewCalls` take the pool as before, so no
+  main and no emitted Go changes. Not taken: a second server type for
+  tests.
+- **The desk's schema is in `testdata/schema.sql`** with the tables it
+  reads alone (`parcel`, `parcel_dispatch` with the columns the desk
+  writes, `depot`, `pallet`, `clerk`, `desk_session`), and the desk
+  declares its own `DepotEnv`. Not taken: lifting `examples/34_work.kg`
+  with it, which needs the runner. The runner's build adds the
+  dispatch's other columns.
+- **A row's Go is `rpc.TableRow` or `rpc.UnservedRow` with the list's
+  name**, `example.parcels.desk`, which `uncalled` matches. Not taken:
+  the Go table's address, which a copy of the value would not keep.
+- **`refused()` on an answer says what it answered**, "the call was
+  not refused: it answered 7". Not taken: the `Called`'s Go form.

@@ -12,6 +12,10 @@ where not exists (select from pg_roles where rolname = 'kogo') \gexec
 -- A committing test runs on a copy of the template, which the tests'
 -- role makes and drops (spec.md 16.2).
 alter role kogo createdb;
+-- A role whose sessions kogo may not end, as an autovacuum worker's
+-- (prelude/kogo/test's tests).
+select 'create role kogo_other login password ''kogo_other'''
+where not exists (select from pg_roles where rolname = 'kogo_other') \gexec
 drop database if exists :"db";
 create database :"db" owner kogo;
 alter database :"db" set timezone = 'Pacific/Chatham';

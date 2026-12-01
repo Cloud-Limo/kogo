@@ -1088,7 +1088,9 @@ fun checkout(db: Db, cart: Cart): Either<OrderError, Order> =
   `var` as assigned: the block answers the value and the line after
   it assigns it. A `var` of the block's own is assigned freely. A
   local `fun` or a lambda made outside the block that assigns the
-  `var`, called in the block, is not refused.
+  `var`, called in the block, is not refused, nor is a `var` of the
+  block assigned in `tx.atomically { }`, whose block is not handed a
+  `Tx`: it keeps its value when the savepoint rolls back.
 - The transaction ends with the block, so the block answers nothing
   that holds one (`tx-escapes`, 15.7): not the `Tx`, and not a value
   with one in a property. It answers the facts the lines after it
@@ -2315,8 +2317,9 @@ a `SerializableTx`, or has one in a property or a type argument, at
 any depth. A nullable, a `List<DeskCall>`, a `Box<Tx>`, a variant of
 a sealed interface and a function's result each count. The type of
 the answer alone is read. A lambda that closes over a transaction,
-answered as a `() -> Int`, is not refused. A block assigns no `var`
-declared outside it (`var-in-tx`, 10.7), a transaction or any other.
+answered as a `() -> Int`, is not refused. A block handed a `Tx`
+assigns no `var` declared outside it (`var-in-tx`, 10.7), a
+transaction or any other.
 
 ## 16. Tests
 

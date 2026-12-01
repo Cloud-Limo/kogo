@@ -6058,6 +6058,12 @@ From the Roc stream (DEV-1384), ruled by Greg on 1 Dec 2026.
   Not taken: following a call to what it assigns, a walk of each
   call's body for an effect, which the rule's 15 lines do not need.
   Reopen with a port that meets one.
+- **Not held either: a `var` of the block assigned in
+  `tx.atomically { }`**, which runs once and is not handed a `Tx`, so
+  the value outlives a savepoint rolled back. Spec 10.7 says so. Not
+  taken: telling `atomically`'s lambda apart by its callee, outside
+  the Scope and for a case no program has. Reopen with a port that
+  meets one.
 - **No row in spec 14**: its table is Kotlin habits with what Kogo
   writes instead, and `action-in-tx`, the rule beside this one, has
   none either. Not taken: a row, which would put one 10.7 rule there

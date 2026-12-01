@@ -129,8 +129,10 @@ queues the rest. Then exit: the run's comment starts the next clerk.
   branch; for a port's PR, re-emit `kogo/go/out` with `mise run
   kogo-emit`, run `kogo/run.sh` at the merged head, with `KOGO_OPS`
   for the PR's operations (the merge check's whole run stands behind
-  the merge) or whole when it ports none (a migration, a Kogo pin),
-  but none for a `fix: kogo/pins` that merged nothing, and leave
+  the merge); for a PR that ports none (a migration, a Kogo pin), none
+  unless its fix commits change a case, the port or `kogo/run.sh`,
+  since the merge check runs it whole in any case, and none for a
+  `fix: kogo/pins` that merged nothing; and leave
   `kogo/go/go.mod` alone unless this brief says otherwise; on a
   conflict there or in `kogo/pins`, keep the newer Kogo pin of the
   two, and set a line in `kogo/pins` only for a pinned file whose
@@ -200,9 +202,10 @@ again only for a Question still unanswered.
 First `git fetch origin` and `git rev-parse origin/<branch>`, in
 `~/Dev/kogo` for a Kogo PR and with `git -C ~/Dev/cusoon2-tasks` for a
 cusoon2 one: that sha is the head whose fix commits you read. Then
-start the check with the Bash tool's `run_in_background`, `<dir>` from
-`mktemp -d`, with a PR after `DEV-NNN` only as the third paragraph
-says:
+start the check with the Bash tool's `run_in_background` and a limit
+of 30 minutes, since it runs cusoon2's comparison whole, about 12
+minutes and growing; `<dir>` from `mktemp -d`, with a PR after
+`DEV-NNN` only as the third paragraph says:
 `lin merge-check DEV-NNN > <dir>/check 2>&1; touch <dir>/done`.
 Read while it runs: the Handoff, the Review, its Rulings and the Fixed
 on the PR, and the fix commits against them,
@@ -214,15 +217,16 @@ not answered.
 
 When the read is done, run
 `until [ -e <dir>/done ]; do sleep 5; done; cat <dir>/check` as a
-command of its own with a 10-minute timeout, and do not end your turn
-before it: a headless clerk that ends its turn to wait ends the
-session. Do nothing between reading the check's first line and doing
-what it asks, but the second read of the labels that `pass` names
-below. When the read says hand on, that line asks nothing: hand
-on with whatever the check answered, and when `origin/<branch>`,
-fetched again, is no longer the head you read, say in the `Clerk:`
-comment what it now holds that the Review did not read: the check's
-merge of the base, or another push.
+command of its own with the longest timeout the Bash tool allows a
+foreground command, run again each time it times out, up to the same
+30 minutes from the check's start; do not end your turn before it: a
+headless clerk that ends its turn to wait ends the session. Do nothing
+between reading the check's first line and doing what it asks, but
+the second read of the labels that `pass` names below. When the read
+says hand on, that line asks nothing: hand on with whatever the check
+answered, and when `origin/<branch>`, fetched again, is no longer the
+head you read, say in the `Clerk:` comment what it now holds that the
+Review did not read: the check's merge of the base, or another push.
 
 The check takes the PR and the branch from the newest Handoff,
 its first PR; when the Handoff names two, both carrying "Fixes DEV-NNN"

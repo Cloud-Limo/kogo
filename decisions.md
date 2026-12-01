@@ -4530,6 +4530,55 @@ none of these is Greg's ruling. The run's answer on the issue says what each sho
 - **`Outcome` keeps the sketch's lower-case texts in Go** under the names an enum class
   would give them; a build would emit the enum.
 
+## Taken building the test shape for operations (DEV-1141, run 3), 1 Dec 2026
+
+Research on the sketch's branch, as the lead's brief of 1 Dec 2026 on DEV-1141 asked; none
+of these is Greg's ruling. The run's answer, `doc/research/dev-1141-run3.md`, says what each
+showed.
+
+- **How a transaction is opened is the `Db`'s**: `kogo.Within(tx)` gives a `Db` whose every
+  transaction is a savepoint of a test's, with run 1's two mends (settings reset before and
+  after, deferred constraints checked where it would commit). The runner and the server
+  take a `Db` and nothing more, so `serve`, `call` and an operation's own `db.tx` nest by
+  one piece of code.
+  - Not taken: run 1's opener handed to the runner, which an operation's `db.tx` could not
+    use. Spec 16.2's "a `Db` the environment holds commits as it does in the program" is
+    not changed: no test is handed a `Db` yet, and whether one nests is Greg's.
+- **In a test's `Db` a conflict is a panic and is not run again**; a unique violation is run
+  again once, as in the program. Postgres would end a rerun the same way, on the same
+  snapshot, until the request's limit.
+  - Not taken: the program's reruns as they are.
+- **The level a block asks for is not put back**: the test's transaction is at SERIALIZABLE
+  with one snapshot, whatever `db.tx` or the list's row says.
+- **A list's check runs in a savepoint held to reading and rolled back**, as its
+  transaction is in the program.
+- **A row of an api list is a value in a test file**, `desk.withdraw`, a
+  `kogo.rpc.Row<Env, Input, Answer>`, for a list of the test's own package; refused
+  elsewhere (`test-only`) and for a name the list has not.
+  - Not taken: the fun's name alone, since a fun may stand in two lists; a `String`; a list
+    of another package, which nothing here needed.
+- **`call(tx, env, request, row, input)` gives a `Called<A>`**: `Ok(value, cookies)`,
+  `Refused(message)` for the gate's or the work's no, `Forbidden(message)` for the check's
+  403; `called.ok()` is the value or a failed test.
+  - Not taken: an `Either<String, A>`, which has no place for the check's 403 or a `Reply`'s
+    cookies; a status and a text for every status, since a 400, a 500 and a 503 are the
+    handler's own rules, which `prelude/kogo/rpc`'s tests hold once.
+- **A panic inside a call fails the test where it was raised**, and any status but 200 and
+  the check's 403 is a panic that says what a browser would have been answered.
+- **A test says who calls with a request it makes**: `request()`, then `with(header,
+  value)`, which replaces, `withCookie(name, value)` and `from(clientAddress)`. Only
+  `kogo.test` makes a `Request`. The session a cookie names is a row the test writes.
+  - Not taken: `request(headers, cookies, clientAddress)` with maps; a maker of sessions in
+    the prelude, whose table is the application's own; a test file making its package's
+    private call (DEV-1417's (c)), which skips the gate.
+- **An action runs during a call**: the work of a row that is an `action fun`, and what a
+  `Db` operation does between its transactions, against the environment's handles, as
+  `act` does in `serve`. DEV-1395's entry is bent the same way and no further.
+- **The input is a value**: a test sends no bytes, so what the strict reader refuses stays
+  `rpc.TestStrict`'s.
+- **For measuring alone, to take out with the sketch**: `KOGO_TEST_DB=commits`, which makes
+  `call` hand the pool's own `Db`, and `KOGO_TEST_TIMES_FILE`, which writes each test's time.
+
 ## A request ends at its limit (DEV-1136), 23 Nov 2026
 
 The agent's, on DEV-1133's stress run; the issue gave the three mends and left these.

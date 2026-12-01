@@ -3338,8 +3338,8 @@ Each entry: what was decided, why, and what would reopen it.
   question): `Console.println` and `print` stay actions, as built. Not taken: (b) printing
   is neither kind. Reopens when logging is designed, with its own handle rather than
   `Console`.
-- **Open: a `kogo test` cannot call an `action fun` today**: a test is a `val`, and its
-  block is handed a `Tx`. Decided in row 9 with the fake `Http`, and brought to Greg then.
+- **A `kogo test` cannot call an `action fun`**: a test is a `val`, and its block is
+  handed a `Tx`. Decided as "a test calls no action" on 1 Dec 2026 (DEV-1395), below.
 
 ## Taken telling `SerializableTx` from `Tx` (DEV-965), not yet discussed
 
@@ -3470,6 +3470,11 @@ Each entry: what was decided, why, and what would reopen it.
     Not taken: three cases with the client borrowing `Unknown`, which says "may have been
     done" of a call that was answered; a panic, since what the runner makes of a panic in
     `act` is not written.
+    - **Its messages say "has no readable X"** (DEV-1388, from DEV-1383's B2, Greg,
+      1 Dec 2026): a `Json` read is `null` for an absent key, JSON's `null` and a value of
+      another type alike, so "has no X" sends an op looking for a missing key that is
+      there as a string. Not taken: a reader that tells the three apart, which no read
+      has needed; a line in the log for a read of the wrong type, for DEV-1141's sitting.
   - **An `HttpFailure` is one call's.** A function that makes more than one call gives
     what the whole came to, in a type of its own, as an `Act` is: passed on from two
     calls, a failure no longer says which call it was, and a lookup that cannot connect
@@ -5957,3 +5962,58 @@ in spec section 17. What the design left unsaid:
   keeps its Zed line, being shared with cusoon2 and still true. Not
   taken: dropping Zed from the page entirely. Reopen if steps run in
   Zed again.
+
+## A test calls no action (DEV-1395), 1 Dec 2026
+
+- **A test calls no action, and what an action fun decides lives in
+  ordinary funs, which tests reach** (Greg, 1 Dec 2026, from DEV-1382's
+  answer, A3). In a test file a call of an action from a test is still
+  `unmarked-action`, and says to test the ordinary funs the action
+  calls and move what it decides into one, in place of "move the call
+  into an action fun", which no test can follow. Spec 16.1 says so,
+  and `doc/work.md`'s worker `charge` reads Stripe's answer in an
+  ordinary `chargeOf`. Not taken: a test that may act, `test(sentence)
+  { db: Db, env -> ... }`, about 25 lines of code and 25 of tests,
+  which loses the rollback and the test's being alone (16.2) and acts
+  for real against whatever the environment's handles point at. Also
+  not taken: a rule that an action fun holds no deciding, which would
+  refuse what is not the mistake. Reopen when a port meets a test it
+  cannot write this way.
+- **The message is a case of `acts` for a call whose owner is no fun,
+  in a test file**: a test's block, or any other top-level val's
+  there. A fun of a test file that calls an action is told to be an
+  action fun, as anywhere; a test that calls that one is then told
+  this. Not taken: telling a test's val from the file's other vals,
+  which say nothing different.
+
+## A nullable scalar under `queryOne` is refused (DEV-1388), 1 Dec 2026
+
+From DEV-1383's answer (B1), ruled by Greg on 1 Dec 2026.
+
+- **`queryOne<String?>` is a compile error** (`sql-columns`, at the type
+  argument): its `null` stood both for no row and for a row whose column
+  is null, as the emitted Go returns the same nil `*string` for each.
+  A typealias of a nullable scalar is refused the same. Not taken:
+  folding the two, as before, which is Kotlin's typing of `R?` but loses
+  the reason (DEV-1179 refused the same folding for a type parameter).
+  `query<String?>` and `querySingle<String?>` stay, since neither has a
+  second null. Reopen if a port needs "no row or a null column" as one
+  answer often enough that a `coalesce` or a data class is a burden:
+  cusoon2's port had none of 59 `queryOne` calls on 1 Dec 2026.
+- **The error offers a data class of one property first, then
+  `querySingle<String?>`, saying that it panics where no row is found**
+  (Greg, 1 Dec 2026). The one-word change to `querySingle` is the
+  tempting fix, and turns an id the caller chose that names no row into
+  a panic, a 500. Not taken: `querySingle` first, as the sketch had it.
+  The code stays `sql-columns`, beside "a row is never null". Not taken:
+  a code of its own.
+- **The refusal is made once the statement's column is known** (DEV-1388's
+  Review), so its data class is named after the column, `Row(val abn:
+  String?)`, and follows it as written. Over a column never null it says
+  to write `queryOne<String>`, and `queryOne<String>` over a nullable
+  column, `sql-nullable`, is offered the same two forms (and `"abn!"`)
+  rather than `String?`, which is refused. The cost: a statement Postgres
+  refuses, one of 2 columns, or one whose column does not map shows its
+  own error first and the refusal on the next check. Not taken: refusing
+  at the type argument before the statement is signed, with a property
+  name that does not fill.

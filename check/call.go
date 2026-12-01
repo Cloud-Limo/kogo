@@ -874,7 +874,11 @@ func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, ty
 	c.acts(where, f)
 	if f.file == c.core && f.Name == "tx" {
 		for _, p := range f.TypeParams { // the second form's E, raised, as well as its A
-			c.outlives(where, "tx-escapes", "this db.tx block", b[p],
+			who := "this db.tx block answers"
+			if p.Name == "E" {
+				who = "this db.tx block raises"
+			}
+			c.outlives(where, "tx-escapes", who, b[p],
 				"the transaction ends with the block, so answer the facts the lines after it need (spec.md 10.7)")
 		}
 	}

@@ -1064,10 +1064,10 @@ fun checkout(db: Db, cart: Cart): Either<OrderError, Order> =
 - A rerun comes after a short random pause, and either form may rerun,
   so the block must have no effect outside the transaction
   (`action-in-tx`, section 7).
-- The transaction ends with the block, so the block answers nothing
-  that holds one (`tx-escapes`, 15.7): not the `Tx`, and not a value
-  with one in a property. It answers the facts the lines after it
-  need.
+- The transaction ends with the block, so the block answers or raises
+  nothing that holds one (`tx-escapes`, 15.7): not the `Tx`, and not a
+  value with one in a property. It answers the facts the lines after
+  it need.
 - A transaction's kind is its handle's type. `Tx` is any transaction: a
   function that takes one assumes nothing, and locks what it needs.
   `SerializableTx` is one at SERIALIZABLE, where a conflict is a
@@ -1692,8 +1692,7 @@ external fun List<Long>.sum(): Long
   its own `Timeout` alone. Nothing checks that a binding keeps to this;
   it is the rule for whoever writes one.
 - A binding runs a lambda it is handed before it returns, or hands it
-  a `Tx`, as `db.tx` does: it keeps none for later (7.1). A test lists
-  each binding that takes one by how it runs it.
+  a `Tx`, as `db.tx` does (7.1).
 - `external class Name<T>` names a type that Go implements. It has no
   body, and Kogo code cannot construct or implement it. An external
   object may share its name, which gives `Uuid.parseOrNull(text)`.

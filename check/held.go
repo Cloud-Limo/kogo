@@ -61,7 +61,8 @@ func (c *checker) holdsTx(t Type, seen []string) (string, *TypeDecl) {
 }
 
 // outlives refuses t, the answer that outlives its transaction, where
-// it is one or holds one. who is what answers it, at at, and why says
+// it is one or holds one. who is what answers or raises it, at at, with
+// its verb, and why says
 // when the transaction ends and what to answer.
 func (c *checker) outlives(at syntax.Node, code, who string, t Type, why string) {
 	path, in := c.holdsTx(t, nil)
@@ -75,5 +76,5 @@ func (c *checker) outlives(at syntax.Node, code, who string, t Type, why string)
 	default:
 		path = "which holds a transaction, " + path + ", a property of " + in.Name
 	}
-	c.errorf(at, code, "%s answers %s, %s: %s", who, t, path, why)
+	c.errorf(at, code, "%s %s, %s: %s", who, t, path, why)
 }

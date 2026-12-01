@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -32,6 +33,8 @@ type copies struct {
 	started  bool
 	settings []string // the template's own settings, each a statement with %s for the copy
 	made     int
+	next     chan made      // KOGO_TEST_COPIES=ahead: the next test's copy, being made
+	drops    sync.WaitGroup // and the drops in flight
 }
 
 // A copyTimes is what one copy took: the copy with its settings, the
@@ -49,8 +52,25 @@ func (c *copies) open(ctx context.Context, spent *copyTimes) (kogo.Db, func() er
 	if !c.started {
 		c.start(ctx)
 	}
+	if os.Getenv("KOGO_TEST_COPIES") == "ahead" {
+		return c.ahead(ctx, spent)
+	}
+	name, p, copied, connected := c.make(ctx)
+	spent.copy, spent.connect = copied, connected
+	return kogo.NewDb(ctx, p), func() error {
+		start := time.Now()
+		p.Close()
+		err := c.dropCopy(ctx, name)
+		spent.drop = time.Since(start)
+		return err
+	}
+}
+
+// make makes the next copy, with the template's settings, and a pool on
+// it with its first connection made.
+func (c *copies) make(ctx context.Context) (name string, p *pgxpool.Pool, copied, connected time.Duration) {
 	c.made++
-	name := fmt.Sprintf("%s_%d_%d", c.template, os.Getpid(), c.made)
+	name = fmt.Sprintf("%s_%d_%d", c.template, os.Getpid(), c.made)
 	if len(name) > 63 { // Postgres would cut it short, and the sweep would not know it
 		panic(fmt.Sprintf("the copies of template %s are named %s, longer than Postgres's 63 bytes: give the template a shorter name", c.template, name))
 	}
@@ -64,7 +84,7 @@ func (c *copies) open(ctx context.Context, spent *copyTimes) (kogo.Db, func() er
 			panic(fmt.Sprintf("the copy of template %s did not take the template's setting: %v", c.template, err))
 		}
 	}
-	spent.copy = time.Since(start)
+	copied = time.Since(start)
 	start = time.Now()
 	cfg := c.pool.Config().Copy()
 	cfg.ConnConfig.Database = name
@@ -79,14 +99,65 @@ func (c *copies) open(ctx context.Context, spent *copyTimes) (kogo.Db, func() er
 		c.dropCopy(ctx, name)
 		panic(fmt.Sprintf("the copy %s of template %s could not be connected to: %v", name, c.template, err))
 	}
-	spent.connect = time.Since(start)
-	return kogo.NewDb(ctx, p), func() error {
-		start := time.Now()
-		p.Close()
-		err := c.dropCopy(ctx, name)
-		spent.drop = time.Since(start)
-		return err
+	return name, p, copied, time.Since(start)
+}
+
+// For a run that measures (DEV-1141, run 4): KOGO_TEST_COPIES=ahead
+// makes the next test's copy while a test runs, and drops a test's
+// copy while the next one runs, so that the copy and the drop are
+// Postgres's work beside the test and not before and after it. The
+// time a test waits for its copy is its copy; its drop is none.
+type made struct {
+	name string
+	p    *pgxpool.Pool
+	err  any
+}
+
+func (c *copies) ahead(ctx context.Context, spent *copyTimes) (kogo.Db, func() error) {
+	makeNext := func() {
+		ch := make(chan made, 1)
+		c.next = ch
+		go func() {
+			defer func() {
+				if p := recover(); p != nil {
+					ch <- made{err: p}
+				}
+			}()
+			name, p, _, _ := c.make(ctx)
+			ch <- made{name: name, p: p}
+		}()
 	}
+	if c.next == nil {
+		makeNext()
+	}
+	start := time.Now()
+	m := <-c.next
+	if m.err != nil {
+		c.next = nil
+		panic(m.err)
+	}
+	makeNext()
+	spent.copy = time.Since(start)
+	return kogo.NewDb(ctx, m.p), func() error {
+		c.drops.Add(1)
+		go func() {
+			defer c.drops.Done()
+			m.p.Close()
+			c.dropCopy(ctx, m.name)
+		}()
+		return nil
+	}
+}
+
+// end waits for the drops in flight and drops the copy made ahead.
+func (c *copies) end(ctx context.Context) {
+	if c.next != nil {
+		if m := <-c.next; m.err == nil {
+			m.p.Close()
+			c.dropCopy(ctx, m.name)
+		}
+	}
+	c.drops.Wait()
 }
 
 // dropCopy drops a copy, ending any session still on it: one a test
@@ -109,7 +180,9 @@ func (c *copies) start(ctx context.Context) {
 		panic(err)
 	}
 	// A copy's name is the template's, the pid of the run that made it
-	// and a count. A run whose process is gone left it.
+	// and a count. A run whose process is gone from this machine left
+	// it, unless that run was on another machine with the same server:
+	// so the sweep ends no session, and keeps a copy that has one.
 	rows, err := c.pool.Query(ctx, "select datname from pg_database where starts_with(datname, $1)", c.template+"_")
 	if err != nil {
 		panic(err)
@@ -122,7 +195,8 @@ func (c *copies) start(ctx context.Context) {
 	for _, n := range names {
 		if m := copyName.FindStringSubmatch(n); m != nil {
 			if pid, _ := strconv.Atoi(m[1]); pid != os.Getpid() && syscall.Kill(pid, 0) == syscall.ESRCH {
-				if err := c.dropCopy(ctx, n); err != nil {
+				var pg *pgconn.PgError
+				if _, err := c.pool.Exec(ctx, "drop database if exists "+quote(n)); err != nil && !(errors.As(err, &pg) && pg.Code == "55006") {
 					panic(fmt.Sprintf("a copy of template %s that an earlier run left could not be dropped: %v", c.template, err))
 				}
 			}

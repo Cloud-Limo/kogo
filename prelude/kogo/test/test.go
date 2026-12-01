@@ -145,6 +145,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, template string, out io.Writer
 		}
 		failed += l.run(ctx, pool, c, envs[i], enc)
 	}
+	c.end(ctx)
 	for list := range strings.Lines(os.Getenv("KOGO_TEST_LISTS")) {
 		f := strings.Split(strings.TrimSuffix(list, "\n"), "\t") // name, file, line, column
 		if !linked[f[0]] && len(f) == 4 {

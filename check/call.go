@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -134,6 +135,7 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		c.regexPattern(e, call.Func)
 		c.layoutExample(e, call.Func)
 		c.sortKey(e, call)
+		c.panicsOnInput(e, call.Func)
 		if len(e.Args) == 1 {
 			c.setOperand(e.Fun, call, e.Args[0].Value)
 		}
@@ -155,6 +157,57 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		t = nullable(t)
 	}
 	return t
+}
+
+// panicsOnInput refuses, in a fun an api list names, the prelude's
+// require, requireNotNull, check or checkNotNull whose argument reads
+// the operation's input: it panics on what the caller sent, which an
+// operation refuses instead (spec.md 15.5). It is one call, read where
+// it is written: a value found from the input, or a helper's
+// argument, is not followed.
+func (c *checker) panicsOnInput(e *syntax.Call, f *Func) {
+	word := map[string]string{"require": "ensure", "requireNotNull": "ensureNotNull", "check": "ensure", "checkNotNull": "ensureNotNull"}[f.Name]
+	fn, _ := c.owner.(*Func)
+	in := c.inputs[fn]
+	if word == "" || in == nil || f.Pkg != "kogo" || f.Receiver != nil || f.Owner != nil {
+		return
+	}
+	for _, a := range e.Args {
+		reads := false
+		if _, message := a.Value.(*syntax.Lambda); !message {
+			walk(reflect.ValueOf(a.Value), func(n syntax.Node) {
+				if id, ok := n.(*syntax.Ident); ok && c.info.Uses[id] == Object(in) {
+					reads = true
+				}
+			})
+		}
+		if reads {
+			c.errorf(e.Fun, "panics-on-input", "%s panics on what %s's caller sent, and the server answers a 500: refuse instead, with %s, which takes the same arguments and answers the message to the caller", f.Name, fn.Name, word)
+			return
+		}
+	}
+}
+
+// walk visits every node of a tree.
+func walk(v reflect.Value, visit func(syntax.Node)) {
+	switch v.Kind() {
+	case reflect.Interface, reflect.Pointer:
+		if v.IsNil() {
+			return
+		}
+		if n, ok := v.Interface().(syntax.Node); ok && v.Kind() == reflect.Pointer {
+			visit(n)
+		}
+		walk(v.Elem(), visit)
+	case reflect.Struct:
+		for i := range v.NumField() {
+			walk(v.Field(i), visit)
+		}
+	case reflect.Slice:
+		for i := range v.Len() {
+			walk(v.Index(i), visit)
+		}
+	}
 }
 
 // zoneOffset refuses kogo.time's ZoneId.of on a string literal that

@@ -78,6 +78,15 @@ type Object interface{ object() }
 func (*Var) object()      {}
 func (*Func) object()     {}
 func (*TypeDecl) object() {}
+func (*Row) object()      {}
+
+// A Row is an api list named as a value in a test, desk, an ApiList,
+// or a row of one, desk.withdraw, a Row<E, I, A>, which a test hands
+// to call (spec.md 16.5). Op is nil for the list.
+type Row struct {
+	List *syntax.API
+	Op   *Op
+}
 
 // Simple gives a type's name without the names it is nested in: Ok
 // for Outcome.Ok.

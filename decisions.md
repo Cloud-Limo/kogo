@@ -6705,3 +6705,36 @@ and the switches made for measuring.
 - **`committing` is listed in `check`'s sorting of bindings that take
   a lambda as run "by the test runner"**, beside `test`'s "with a
   Tx": it keeps its lambda for the runner, which runs it once.
+
+## `call`, the test of an operation through its row (DEV-1433), 1 Dec 2026
+
+The form is Greg's ruling of 1 Dec 2026 on DEV-1141 and `doc/tests.md`
+section 5; the code is that sketch's run 3 entry to the handler,
+lifted without the savepoint way, onto the committing kind.
+
+- **`uncalled(list)` counts the calls of the test that asks**, so a
+  table of callers fails for a row it left out whatever the other
+  tests call, and in whatever order they run. Not taken: the calls of
+  every test of the run so far, as the issue words it, under which a
+  table that leaves out `signIn` passes because another test signed
+  in, and whose answer hangs on the order of the tests.
+- **An api list's name is a value, `ApiList`**, in a test file, as its
+  rows are, for `uncalled` to take: the list's name and its rows' in
+  order. Not taken: `uncalled("desk")`, a string the checker cannot
+  hold to a list; `uncalled` on a row.
+- **The server holds a `kogo.Db`, not its pool**, and a request's is
+  that `Db` with the request's context (`Db.With`); a call hands the
+  test's. `NewHandler` and `NewCalls` take the pool as before, so no
+  main and no emitted Go changes. Not taken: a second server type for
+  tests.
+- **The desk's schema is in `testdata/schema.sql`** with the tables it
+  reads alone (`parcel`, `parcel_dispatch` with the columns the desk
+  writes, `depot`, `pallet`, `clerk`, `desk_session`), and the desk
+  declares its own `DepotEnv`. Not taken: lifting `examples/34_work.kg`
+  with it, which needs the runner. The runner's build adds the
+  dispatch's other columns.
+- **A row's Go is `rpc.TableRow` or `rpc.UnservedRow` with the list's
+  name**, `example.parcels.desk`, which `uncalled` matches. Not taken:
+  the Go table's address, which a copy of the value would not keep.
+- **`refused()` on an answer says what it answered**, "the call was
+  not refused: it answered 7". Not taken: the `Called`'s Go form.

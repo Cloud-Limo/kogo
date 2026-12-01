@@ -34,6 +34,10 @@ type Db struct {
 // the request that the Db serves.
 func NewDb(ctx context.Context, pool *pgxpool.Pool) Db { return Db{ctx, pool} }
 
+// With is d as a request with the context ctx sees it: the server's
+// Db, a pool's or a test's, for one request.
+func (d Db) With(ctx context.Context) Db { return Db{ctx, d.pool} }
+
 // CheckPool panics, naming the setting, where pool is not as Kogo
 // requires of the pool an application makes and hands over (spec.md
 // 15.5, the database handle): every connection in UTC, and each

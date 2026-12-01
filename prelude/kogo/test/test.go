@@ -161,6 +161,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 // the test is over by then.
 func run[E any](ctx context.Context, db kogo.Db, c *copies, env E, t Placed[E]) (failure *Failure) {
 	var dropped error // a committing test's copy that could not be dropped
+	newCalls()        // uncalled reads the calls of its own test
 	defer func() {
 		if p := recover(); p != nil {
 			failure = &Failure{t.File, t.Line, t.Column, "test-failed", t.Test.sentence, fmt.Sprint(p), kogoLine()}

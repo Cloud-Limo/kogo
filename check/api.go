@@ -93,6 +93,7 @@ func (c *checker) apis(program []*syntax.File) {
 			}
 			a := &API{}
 			c.info.APIs[d] = a
+			c.apiNames[c.pkg.name+"."+d.Name] = d
 			// env holds every fun of the list to one environment: the
 			// first that states one sets it.
 			var envOf *syntax.Ident

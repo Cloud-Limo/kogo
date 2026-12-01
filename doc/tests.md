@@ -260,7 +260,8 @@ external fun Request.withCookie(name: String, value: String): Request
 ```
 
 `uncalled(desk)` gives the names of the rows of the list `desk` that
-no test of the run called; its type is DEV-1433's.
+the test has not called so far; `desk` is an `ApiList` there
+(DEV-1433, decisions.md).
 
 - `call` is for tests alone. It runs what the server runs for one
   request, entered under HTTP: the list's check, the gate the list
@@ -285,7 +286,7 @@ no test of the run called; its type is DEV-1433's.
   test, a fresh target for each cell that writes: a cell's
   independence is its author's care, where the Kotlin's was a
   rollback, so cusoon2's two such files do not translate line for
-  line. `assertEquals(listOf(), uncalled(desk))` fails it when a row
+  line. `assertEquals(listOf<String>(), uncalled(desk))` fails it when a row
   of the list has no cell (DEV-1427's review, DEV-1433).
 - An `api` list may stand in a test file, which is how a test sees
   what a gate bound or tests the frame with an operation of its own;

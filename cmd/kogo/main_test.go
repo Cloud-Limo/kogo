@@ -583,6 +583,56 @@ func TestKogoTest(t *testing.T) {
 	}
 }
 
+// TestCall runs the tests of the desk's operations, each called
+// through its list's row on a committing test's database, and all pass;
+// a row is a value in a test file alone, and of the list's own
+// operations; and the tests of wrong_test.kg each fail where their
+// call does, the table that leaves a row out among them.
+func TestCall(t *testing.T) {
+	testDB(t)
+	dir, err := os.MkdirTemp(".", "emitted") // inside the module, as in TestEmittedGoRuns
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	read := func(name string) string {
+		text, err := os.ReadFile("testdata/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(text)
+	}
+	main := strings.ReplaceAll(read("callmain.go"), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir))
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{"desk.kg": read("calls/desk.kg"), "desk_test.kg": read("calls/desk_test.kg")}
+	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
+		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+	}
+	files["desk.kg"] += "\nfun stray(): Int {\n    val row = desk.pallets\n    val list = desk\n    return 1\n}\n"
+	files["rows_test.kg"] = "package example.parcels\n\nimport kogo.test.call\nimport kogo.test.committing\n\ntests rows<DepotEnv> { noSuchRow }\n\nval noSuchRow =\n    committing(\"calls a row the list has not\") { db, env ->\n        call(db, env, page(), desk.unload, Unit)\n    }\n"
+	code, out := kogo(t, files, dir, dir)
+	if want := `{"file":"desk.kg","line":178,"column":20,"code":"test-only","message":"desk.pallets names a row of api desk and is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec.md 16.5)"}
+{"file":"desk.kg","line":179,"column":16,"code":"test-only","message":"api desk is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec.md 16.5)"}
+{"file":"rows_test.kg","line":10,"column":36,"code":"unknown-name","message":"api desk has no operation unload: its operations are pallets, withdraw, price, recall, signIn, rebook"}
+`; code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
+	files["desk.kg"] = read("calls/desk.kg")
+	delete(files, "rows_test.kg")
+	files["wrong_test.kg"] = read("calls/wrong_test.kg")
+	code, out = kogo(t, files, dir, dir)
+	want := `{"file":"wrong_test.kg","line":16,"column":1,"code":"test-failed","test":"reads the answer of a call that was refused","message":"the call was refused: Sign in at the desk.","at":"wrong_test.kg:18"}
+{"file":"wrong_test.kg","line":21,"column":1,"code":"test-failed","test":"prices a parcel that weighs nothing","message":"a parcel weighs nothing","at":"desk.kg:99"}
+{"file":"wrong_test.kg","line":30,"column":1,"code":"test-failed","test":"expects a write of a call the check forbade","message":"Expected <withdrawn>, actual <new>.","at":"wrong_test.kg:34"}
+{"file":"wrong_test.kg","line":38,"column":1,"code":"test-failed","test":"leaves a row of the desk out of its table","message":"Expected <[]>, actual <[signIn]>.","at":"wrong_test.kg:46"}
+`
+	if code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
+}
+
 // emitModule makes a directory to emit into, inside a Go module of its
 // own that holds the user's main.go, and removes it when t ends.
 func emitModule(t *testing.T) string {

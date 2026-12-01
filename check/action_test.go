@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Cloud-Limo/kogo/prelude"
+	"github.com/Cloud-Limo/kogo/syntax"
 )
 
 // Section 7.1: a fun that calls an action is an action fun, which
@@ -49,6 +50,30 @@ func TestActions(t *testing.T) {
 		{head + "interface I {\n    action ‸fun act()\n}", "action-kept", "act is a member of I, and a member is not an action fun"},
 		{"package kogo.io\nexternal class Bell\naction external fun Bell.ring()\n---\n" + strings.Replace(kt, "data class", "import kogo.io.Bell\ndata class", 1) + "tests ts<Bell> { a }\nval a = test(\"a\") { tx, b -> b.‸ring() }", "unmarked-action", "ring is an action, and a test calls none: an action is not rolled back with the test, so test the ordinary funs it calls, and move what it decides into one"},
 	})
+}
+
+// Section 12, kogo.log: a Log's calls are no action, so a plain fun,
+// a transaction's block and an operation make them; a Log is a handle.
+func TestLog(t *testing.T) {
+	pre, err := prelude.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := "package t\nimport kogo.log.Log\nimport kogo.rpc.Request\ndata class Env(val log: Log)\n"
+	for _, c := range [][2]string{
+		{"api ops unchecked {\n    op ungated\n}\nfun f(log: Log) = log.info(\"a\")\nfun g(db: Db, log: Log): Either<String, Int> = db.tx { tx ->\n    log.warn(\"b\")\n    1\n}\n" +
+			"fun op(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either {\n    env.log.error(\"c\")\n}", ""},
+		{"fun f(a: Log, b: Log): Boolean = a == b", "5:36: handle-equality: "},
+	} {
+		f, err := syntax.Parse("t.kg", []byte(head+c[0]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, errs := Check(pre, []*syntax.File{f}, nil)
+		if c[1] == "" && errs != nil || c[1] != "" && (len(errs) != 1 || !strings.HasPrefix(errs[0].Error(), "t.kg:"+c[1])) {
+			t.Errorf("%s\n got %v\nwant %q", c[0], errs, c[1])
+		}
+	}
 }
 
 // Section 10.7: a block that holds a Tx may rerun or roll back, and

@@ -6466,3 +6466,79 @@ What the issue left to the run:
   as `java.time` writes it, so for a date after 1970 it says `long
   overflow` as Kotlin does, and not the epoch day's range that
   `plusDays` of the negation, itself, would name.
+
+## A logger in the prelude, `kogo.log` (DEV-1422), 1 Dec 2026
+
+- **A handle `Log`, made in `main` and held in the environment as
+  `Clock` is, with `info(text)`, `warn(text)` and `error(text)`**
+  (Greg, 1 Dec 2026, in the runner's design sitting). It is no
+  action, so it is called anywhere, a transaction included, and a
+  line is written at once: one from a transaction rolled back stays,
+  and one from a transaction run again is written each time.
+  `println` stays an action: "Printing is an action" (19 Nov 2026)
+  stands for `Console`, and its "reopens when logging is designed,
+  with its own handle" is answered here. Not taken: outcomes as
+  values with Go logging them, for which a job's `run` has no answer
+  to give.
+- **The logging rule**, in `doc/design.md`: `main` makes one logger
+  and hands it to everything, the handler, each HTTP handle, the
+  runner and the `Log`; Kogo's Go logs each boundary once, with a
+  fixed message and fields, none of the application's words and no
+  bodies; application code logs through `kogo.log` only what no
+  boundary can see. `logRefusal` stays for a no inside a 2xx, and the
+  DEV-1063 entry's "general logging stays open" is closed by this.
+  "Not logged at all" for inputs and answers (15 Nov 2026) stands.
+- **Known and not mended:** an application's line carries no request
+  id and no operation, since a `Log` made once in `main` knows
+  neither. Spec 12 says so; its review waits for the port to be code
+  complete.
+- **A line is the text as the message, at the call's level, with one
+  fixed field, `by=application`.** No line of Kogo's own carries
+  `by`, so a search tells the application's lines from the
+  boundaries'. Not taken: no field, which leaves an application's
+  `served` or `database` indistinguishable from Kogo's; a prefix on
+  the message, which changes the application's words.
+- **A test's environment holds a `Log` the test main makes, as the
+  server's main does, and its lines go where that main's logger
+  writes**: the example's test main sends them to stderr, apart from
+  the failures' JSON on stdout. Not taken: a `Log` of `kogo.test`'s
+  that keeps the lines for an assertion, which no test needs yet, or
+  one that drops them, which would hide what a failing test logged.
+- **`Log` joins the handles** of `handle-equality` and
+  `extension-handle`: Kotlin compares it by identity, and an
+  extension is handed none.
+
+## A `Json` read that finds another type is logged (DEV-1423), 1 Dec 2026
+
+- **One WARN line, `kogo.http: read another type`, with `method`,
+  `path`, `key`, `wanted` and `found`, never the value** (Greg, 1 Dec
+  2026: "just add it"), to the handle's logger, as a failed call and a
+  `logRefusal` are. The read still gives `null`, and nothing an author
+  writes changes: the readers, `==` and `raw()` are as before. This
+  sets aside, for this line alone, the DEV-1063 entry's reason against
+  `json.logRefusal`, that a `Json` would hide a logger inside a value:
+  nothing an author calls depends on what is hidden. Not taken: a
+  reader that says why it gave `null`, which changes every read an
+  author writes; a line from `logRefusal` alone, which a client writes
+  only where it already looked.
+- **A `Json` from `ask` or `perform` remembers its call in a field rt
+  does not see**, an unexported one, which `==` skips, and `at` and
+  `list` hand it on; `Json.parse` gives none, and a read of one logs
+  nothing, nor does an absent key or JSON's `null`. A 4xx's body
+  remembers its call too: it is the same call's answer. Not taken:
+  emitting the call beside each read, which moves the Go emitted for
+  every existing program.
+- **`wanted` is the Kogo type the reader gives** (`String`, `Long`,
+  `Double`, `Boolean`, `Json`, `List<Json>`, `List<String>`) **and
+  `found` JSON's** (`string`, `number`, `boolean`, `object`, `array`),
+  or `<type> in an array` for the first element of a list that is not
+  of the type wanted. A number with a fraction or an exponent, or past
+  a `Long`, read as a `Long` is logged as `found=number`: the service
+  changed what it sends. Not taken: a type found of Kotlin's, which
+  JSON's number does not split into.
+- **Not now: the `.kg` file and line of the read.** Each read's emitted
+  Go would gain them, and a change to Go cusoon2 has emitted waits for
+  the one batch after the port is code complete (`doc/roadmap.md`).
+  The key is a literal in the source, which is how a line is traced
+  meanwhile. Reopens with that batch, or when two reads of one key on
+  one call cannot be told apart.

@@ -3,6 +3,7 @@
 // back; a Db operation opens its own, and one it has committed stays.
 package example.ops
 
+import kogo.log.Log
 import kogo.rpc.Request
 import kogo.time.LocalDate
 import kogo.time.LocalTime
@@ -14,7 +15,7 @@ api ops checkedBy notFromAnotherSite {
     pickup     ungated
 }
 
-data class OpsEnv(val maxLooks: Int)
+data class OpsEnv(val maxLooks: Int, val log: Log)
 
 enum class InvoiceStatus { draft, sent, paid }
 
@@ -28,8 +29,10 @@ fun invoices(tx: Tx, env: OpsEnv, request: Request, input: Unit): Either<String,
     tx.query<InvoiceView>(sql"select number, status, total_cents from invoice order by number")
 }
 
-// The status is written before it is checked: the refusal undoes it.
+// The status is written before it is checked: the refusal undoes it,
+// and not the line logged, which is written at once.
 fun setStatus(tx: Tx, env: OpsEnv, request: Request, input: StatusChange): Either<String, InvoiceView> = either {
+    env.log.info("Setting invoice ${input.number} to ${input.status}.")
     val invoice = tx.queryOne<InvoiceView>(sql"""
         update invoice set status = ${input.status} where number = ${input.number}
         returning number, status, total_cents

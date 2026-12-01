@@ -130,7 +130,7 @@ its two sides must fit where the other's type is wanted (section 5.1),
 `?` aside, so `x == null` passes and `Int == Long` and `String == Int`
 are errors.
 A handle of the prelude's (`Db`, `Tx`, `SerializableTx`, `Http`,
-`Console`, `Clock`, `Request`, `Test`, `Raise`), a `Regex` and a
+`Console`, `Log`, `Clock`, `Request`, `Test`, `Raise`), a `Regex` and a
 `MatchResult` are the exception: Kotlin compares each by identity, so `==` on one, or on a
 value whose type holds one, is an error where check sees it
 (`handle-equality`, `regex-equality`), as for a `ByteArray` below, and
@@ -1484,6 +1484,18 @@ input and output, passed to the function that uses it as `Db` is:
 which gives the next line without its line break and panics past the
 end of the input.
 
+**Log** (`kogo.log`). A `Log` writes the application's own lines:
+`log.info(text)`, `log.warn(text)` and `log.error(text)`. `main` makes
+it, over the one logger it hands everything (`log.New`, in
+`prelude/kogo/log`), and the environment holds it as it holds a
+`Clock`. No call is an action (7.1), so one is made anywhere, a
+transaction included, and the line is written at once: one from a transaction rolled back stays, and one
+from a transaction run again is written each time. A line is the
+text, at its level, with `by=application`, which no line of Kogo's own
+carries. It names no request and no operation, since a `Log` made
+once in `main` knows neither. `println` stays an action, for a
+`Console`.
+
 **Text** (`kogo.text`). `plain(value: Double): String` writes a number
 as its shortest digits, with no exponent and no trailing `.0`: `5.0` is
 `5`, `12.5` is `12.5`, `1.0E7` is `10000000`. Negative zero is `0`. `NaN`
@@ -1632,7 +1644,14 @@ in Go, with its method, its path, its status where an answer came,
 why, and the length of the body read; never the body, which may echo
 what was sent. So is every `logRefusal`, with its method, its path
 and its `why`, its first 4 KiB with a mark where it is cut: no status
-and no body. A handle's own headers and query fields are never logged.
+and no body. So is every read of an answer, of a 4xx's body, or of
+what `at` and `list` read out of either, that finds its key holding
+another type, or a number that `long` or `double` cannot hold, as
+`kogo.http: read another type`, with the call's method and path, the
+key, the type wanted and the type found: never the value. The read
+still gives `null`. An absent key, JSON's `null` and every read of a
+`Json.parse` value log nothing. A handle's own headers and query
+fields are never logged.
 
 **Mail** (`kogo.mail`). A message is data that Kogo builds, and
 `eml(mail: Mail): ByteArray` writes it as the bytes of an EML file, for
@@ -1800,7 +1819,7 @@ data class Polygon(val name: String, val corners: List<Corner>)
   declare no funs (`extension-decl`).
 - **Pure only.** An extension takes values and gives a value. It takes
   and gives no handle (`Db`, `Tx`, `SerializableTx`, `Raise`, `Http`,
-  `Console`, `Clock`, `Request`, `Test`), nor a value that holds one,
+  `Console`, `Log`, `Clock`, `Request`, `Test`), nor a value that holds one,
   and has no type parameter, which could be handed one
   (`extension-handle`); it is not an `action fun` (`extension-action`).
   What reaches a database, a network or a clock is the prelude's. That
@@ -1993,8 +2012,8 @@ one returns an `Either` whose `Left` is a refusal in words:
 
 - The environment is one type of the application's, the same for
   every fun of a list, its check and gates included: a data
-  class of what lives as long as the server, the clock and the handles
-  of outbound calls (sections 7 and 13).
+  class of what lives as long as the server, the clock, the log and
+  the handles of outbound calls (sections 7, 12 and 13).
 - A `Request` is `kogo.rpc.Request` (section 12): the caller's
   cookies, headers and address.
 - The input is a wire type (15.4), or `Unit` for none, and `A` is a
@@ -2492,7 +2511,8 @@ val cardDiscount =
   when the test ends, however it ends. A test sees the rows the
   database began with and those it wrote, never another test's.
   The rollback covers `tx`; a `Db` the environment holds commits as
-  it does in the program.
+  it does in the program, and a `Log` writes where the test main's
+  logger does.
 - The transaction is at SERIALIZABLE, which the runner states and
   does not leave to the database's default, and is run once. A
   test's transaction is SERIALIZABLE and alone; a test that must see

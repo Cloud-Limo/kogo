@@ -340,9 +340,8 @@ func TestOneTransaction(t *testing.T) {
 }
 
 // What a test costs each way, printed and not held to a number: served
-// inside one transaction that is rolled back, and as cusoon2's Kotlin
-// tests of its daemon run, on a database of its own whose rows the
-// runner commits. Here that database is a schema made from
+// inside one transaction that is rolled back, and on a database of its
+// own whose rows the runner commits. Here that database is a schema made from
 // testdata/schema.sql, the only fresh one this repository makes.
 func TestServeCost(t *testing.T) {
 	const n = 20
@@ -418,7 +417,7 @@ func TestSessionEndedUnderAJob(t *testing.T) {
 
 // A job whose failed panics too: the row could not be marked, so it is
 // still owed, nobody is alerted and the pass is broken, which Run
-// waits 10 seconds after. cusoon2's Kotlin ends its daemon here.
+// waits 10 seconds after.
 func TestJobFailedPanics(t *testing.T) {
 	j := queueParcel(base)
 	j.Failed = func(kogo.Tx, env, kogo.Uuid, string) rt.Unit { panic("failed has a bug") }

@@ -631,7 +631,7 @@ func TestServe(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out = kogo(t, files, dir, dir)
-	want = `{"file":"parcels_test.kg","line":29,"column":1,"code":"outside","test":"example.parcels.parcelTests","message":"the environment of tests list example.parcels.parcelTests holds a handle to https://courier.example: a test's handles reach this machine alone, since a test that serves a queue really calls its act; give the test main's environment an address of 127.0.0.1, and a test a stand-in","at":""}
+	want = `{"file":"parcels_test.kg","line":29,"column":1,"code":"outside","test":"example.parcels.parcelTests","message":"the environment of tests list example.parcels.parcelTests holds a handle to https://courier.example: a test's handles reach this machine alone, since a test that serves a queue really calls its act; give the test main's environment an address on localhost, and a test a stand-in","at":""}
 `
 	if code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)

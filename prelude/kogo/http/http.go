@@ -97,10 +97,11 @@ func New(s Service) (Http, error) {
 }
 
 // Local says whether the handle's service is on this machine: its
-// address a loopback one. The test runner asks (prelude/kogo/test).
+// address localhost or a loopback one. The test runner asks (prelude/kogo/test).
 func (h Http) Local() (address string, local bool) {
-	ip := net.ParseIP(h.base.Hostname())
-	return h.base.String(), ip != nil && ip.IsLoopback()
+	host := h.base.Hostname()
+	ip := net.ParseIP(host)
+	return h.base.String(), host == "localhost" || ip != nil && ip.IsLoopback()
 }
 
 // At gives the handle as it would be for the same service at another

@@ -186,7 +186,7 @@ func kogoLine() string {
 func outside(env reflect.Value, list string) string {
 	if h, ok := env.Interface().(khttp.Http); ok {
 		if address, local := h.Local(); !local {
-			return fmt.Sprintf("the environment of tests list %s holds a handle to %s: a test's handles reach this machine alone, since a test that serves a queue really calls its act; give the test main's environment an address of 127.0.0.1, and a test a stand-in", list, address)
+			return fmt.Sprintf("the environment of tests list %s holds a handle to %s: a test's handles reach this machine alone, since a test that serves a queue really calls its act; give the test main's environment an address on localhost, and a test a stand-in", list, address)
 		}
 		return ""
 	}

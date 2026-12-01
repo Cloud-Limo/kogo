@@ -95,6 +95,12 @@ generated column, a constraint) with its size, made Kotlin first as
 above. Postgres holds what is true of the data; Kogo holds what is
 decided. cusoon2's `AGENTS.md`, "Backend", has the rule in full.
 
+**A role rule two answers share is an extension of the row.** Where
+the Kotlin reads two answers through one class around a row
+(`BookingValue`), a field whose value depends on who calls is written
+once, as an extension of the row that takes the call, never as two
+expressions (DEV-1326).
+
 **Read each pattern as Go's.** A `Regex`'s pattern is Go's (`spec.md`
 section 12), so the port reads each one against that section's list and
 writes it in a form Go reads as the Kotlin meant: where a vertical tab

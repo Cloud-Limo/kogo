@@ -1937,6 +1937,7 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `fun T?.f()`, `x.orEmpty()`, `x.isNullOrBlank()` | a parameter; `x ?: emptyList()`; `x == null \|\| x.isBlank()` |
 | `inline`, `reified`, `operator`, `infix` | a plain function |
 | `println`, `readln` | a `Console` parameter, from `kogo.io` |
+| SLF4J's `logger.info(...)`, `logger.warn(...)` | `log.info("… $x")`, `log.warn(...)`: one text, a string template for SLF4J's `{}` arguments, on the environment's `Log`, from `kogo.log` (section 12) |
 | value classes | `typealias`, in v0 |
 | packages that import each other, directly or through others | move what one takes from the other into a package both may import |
 | `fun <T> f(...)` or a default value in an interface's `fun` | a top-level fun that takes the value, or the argument at each call |

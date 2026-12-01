@@ -1765,9 +1765,9 @@ external fun List<Long>.sum(): Long
   its own `Timeout` alone. Nothing checks that a binding keeps to this;
   it is the rule for whoever writes one.
 - A binding runs a lambda it is handed before it returns, or hands it
-  a `Tx`, as `db.tx` does (7.1). `test` and `committing` (16.1) are
-  the exceptions: the test runner runs their lambda, once, when the
-  test runs, and an action in it is a test's, refused as
+  a `Tx`, as `db.tx` does (7.1). `committing` (16.1) is the
+  exception: it hands its lambda to the test runner, which runs it
+  once with a `Db`; an action in it is a test's, refused as
   `unmarked-action`.
 - `external class Name<T>` names a type that Go implements. It has no
   body, and Kogo code cannot construct or implement it. An external

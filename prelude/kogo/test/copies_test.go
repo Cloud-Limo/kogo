@@ -57,8 +57,9 @@ func TestCommitting(t *testing.T) {
 		{Test: Committing("commits a row and reads it back", func(db kogo.Db, _ struct{}) rt.Unit {
 			kogo.Db_Tx_Boolean_TxToA(db, nil, func(tx kogo.Tx) int32 {
 				databases = append(databases, kogo.Tx_Query(tx, "select current_database()", func(scan kogo.Scan) (s string) { scan(&s); return s })[0])
-				settings = append(settings, kogo.Tx_Query(tx, `select array_to_string(setconfig, ' ') from pg_db_role_setting s
-					join pg_database d on d.oid = s.setdatabase where d.datname = current_database() and s.setrole = 0`,
+				settings = append(settings, kogo.Tx_Query(tx, `select coalesce(r.rolname, '') || ' ' || array_to_string(setconfig, ' ')
+					from pg_db_role_setting s join pg_database d on d.oid = s.setdatabase left join pg_roles r on r.oid = s.setrole
+					where d.datname = current_database() order by 1`,
 					func(scan kogo.Scan) (s string) { scan(&s); return s })...)
 				return kogo.Tx_Execute(tx, "insert into shop (domain) values ('committed')")
 			})
@@ -82,7 +83,7 @@ func TestCommitting(t *testing.T) {
 	if len(databases) != 1 || !strings.HasPrefix(databases[0], template+"_") {
 		t.Errorf("the test ran on %v, not a copy of %s", databases, template)
 	}
-	if strings.Join(settings, "") != "TimeZone=Pacific/Chatham" {
+	if strings.Join(settings, "; ") != ` TimeZone=Pacific/Chatham; kogo search_path="$user", public` {
 		t.Errorf("the copy has the settings %q, not the template's", settings)
 	}
 	rows, _ := pool.Query(ctx, "select datname from pg_database where datname = any($1) order by 1", append(databases, left, live))

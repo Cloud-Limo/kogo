@@ -18,6 +18,9 @@ alter database :"db" set timezone = 'Pacific/Chatham';
 drop database if exists :"tpl" with (force);
 create database :"tpl" owner kogo;
 alter database :"tpl" set timezone = 'Pacific/Chatham';
+-- A role's setting in the template, and a list, which its copies
+-- carry as Postgres keeps them (prelude/kogo/test's tests).
+alter role kogo in database :"tpl" set search_path = "$user", public;
 \c :"db"
 -- A foreign server with no wrapper behind it, for foreign tables a
 -- statement can be prepared on and never run (sqlpass's tests).

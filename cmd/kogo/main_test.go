@@ -7,7 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -554,10 +556,20 @@ func TestKogoTest(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(context.Background())
-	var copies []string
+	// The test main's process is gone, and so must its copies be. A copy
+	// of a live process is another package's test running beside this
+	// one, and 4194305 is the prelude's test of the sweep.
+	var names []string
 	url := os.Getenv("DATABASE_URL")
 	err = conn.QueryRow(context.Background(), "select coalesce(array_agg(datname), '{}') from pg_database where starts_with(datname, $1)",
-		url[strings.LastIndex(url, "/")+1:]+"_template_").Scan(&copies)
+		url[strings.LastIndex(url, "/")+1:]+"_template_").Scan(&names)
+	var copies []string
+	for _, n := range names {
+		parts := strings.Split(n, "_")
+		if pid, _ := strconv.Atoi(parts[len(parts)-2]); pid != 4194305 && syscall.Kill(pid, 0) == syscall.ESRCH {
+			copies = append(copies, n)
+		}
+	}
 	if err != nil || len(copies) > 0 {
 		t.Errorf("after kogo test the copies %v stand (%v), want none", copies, err)
 	}

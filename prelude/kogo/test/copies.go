@@ -35,8 +35,15 @@ type copies struct {
 	pool     *pgxpool.Pool
 	template string
 	started  bool
-	settings []string // the template's own settings, each a statement with %s for the copy
+	settings []setting // the template's own settings
 	made     int
+}
+
+// setting is one of the template's own settings, its value as
+// pg_db_role_setting keeps it, for all roles where role is nil.
+type setting struct {
+	role       *string
+	key, value string
 }
 
 // open makes the next copy and gives a Db on a pool of its own, as the
@@ -58,11 +65,9 @@ func (c *copies) open(ctx context.Context) (kogo.Db, func() error) {
 	if _, err := c.pool.Exec(ctx, "create database "+quote(name)+" template "+quote(c.template)); err != nil {
 		panic(copyRefused(c.template, err))
 	}
-	for _, s := range c.settings {
-		if _, err := c.pool.Exec(ctx, fmt.Sprintf(s, quote(name))); err != nil {
-			c.dropCopy(ctx, name)
-			panic(fmt.Sprintf("the copy of template %s did not take the template's setting: %v", c.template, err))
-		}
+	if err := c.copySettings(ctx, name); err != nil {
+		c.dropCopy(ctx, name)
+		panic(fmt.Sprintf("the copy of template %s did not take the template's setting: %v", c.template, err))
 	}
 	cfg := c.pool.Config().Copy()
 	cfg.ConnConfig.Database = name
@@ -81,6 +86,31 @@ func (c *copies) open(ctx context.Context) (kogo.Db, func() error) {
 		p.Close()
 		return c.dropCopy(ctx, name)
 	}
+}
+
+// copySettings gives the copy the template's own settings. Each value
+// is set as Postgres keeps it and then stored from the session, so
+// that Postgres reads it as it read the template's: a list, as
+// search_path, keeps its quoting.
+func (c *copies) copySettings(ctx context.Context, name string) error {
+	if len(c.settings) == 0 {
+		return nil
+	}
+	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
+		for _, st := range c.settings {
+			if _, err := tx.Exec(ctx, "select set_config($1, $2, true)", st.key, st.value); err != nil {
+				return err
+			}
+			target := "database " + quote(name)
+			if st.role != nil {
+				target = "role " + quote(*st.role) + " in " + target
+			}
+			if _, err := tx.Exec(ctx, "alter "+target+" set "+st.key+" from current"); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // dropCopy drops a copy, ending any session still on it: one the test
@@ -133,23 +163,13 @@ func (c *copies) start(ctx context.Context) {
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var role *string
-		var setting string
-		if err := rows.Scan(&role, &setting); err != nil {
+		var st setting
+		var kv string
+		if err := rows.Scan(&st.role, &kv); err != nil {
 			panic(err)
 		}
-		key, value, _ := strings.Cut(setting, "=")
-		// A list, as search_path, is kept as its elements joined by ", ":
-		// each is set as one.
-		var values []string
-		for _, v := range strings.Split(value, ", ") {
-			values = append(values, "'"+strings.ReplaceAll(strings.ReplaceAll(v, "%", "%%"), "'", "''")+"'")
-		}
-		target := "database %s"
-		if role != nil {
-			target = "role " + strings.ReplaceAll(quote(*role), "%", "%%") + " in database %s"
-		}
-		c.settings = append(c.settings, "alter "+target+" set "+key+" = "+strings.Join(values, ", "))
+		st.key, st.value, _ = strings.Cut(kv, "=")
+		c.settings = append(c.settings, st)
 	}
 	if err := rows.Err(); err != nil {
 		panic(err)

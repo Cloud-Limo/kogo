@@ -4,6 +4,10 @@
 package kogo.test
 
 import kogo.http.Http
+import kogo.rpc.ApiList
+import kogo.rpc.Cookie
+import kogo.rpc.Request
+import kogo.rpc.Row
 import kogo.time.Clock
 import kogo.time.Instant
 
@@ -60,3 +64,34 @@ external fun Sent.header(name: String): String?
 // A clock that says one instant, handed over in the environment with
 // copy.
 external fun fixedClock(at: Instant): Clock
+
+// A call through a list's row (spec.md 16.5): the server's own code
+// for one request on the test's Db, the list's check, then the row's
+// gate and its work, each transaction committed or rolled back as the
+// server does, a conflict run again as the server runs it. A panic
+// fails the test, as does a call the server would answer with any
+// status but 200 and the check's 403.
+sealed interface Called<out A> {
+    data class Ok<A>(val value: A, val cookies: List<Cookie>) : Called<A>
+    data class Refused(val message: String) : Called<Nothing>     // the gate's or the work's no, a 200
+    data class Forbidden(val message: String) : Called<Nothing>   // the list's check's no, a 403
+}
+
+external fun <E, I, A> call(db: Db, env: E, request: Request, row: Row<E, I, A>, input: I): Called<A>
+
+external fun <A> Called<A>.ok(): A                  // the value, or a failed test that says what was answered
+external fun <A> Called<A>.refused(): String        // the refusal's words, or a failed test
+external fun <A> Called<A>.cookies(): List<Cookie>  // the cookies an answer set, or a failed test
+
+// The names of the rows of list that the test has not called so far,
+// in the list's order: a table of callers ends with
+// assertEquals(listOf(), uncalled(list)).
+external fun uncalled(list: ApiList): List<String>
+
+// Who calls: a request from this machine with no header and no
+// cookie, and one with a header, or a cookie, in the place of its own
+// of that name. The session a cookie names is a row the test writes.
+external fun request(): Request
+external fun Request.from(clientAddress: String): Request
+external fun Request.with(header: String, value: String): Request
+external fun Request.withCookie(name: String, value: String): Request

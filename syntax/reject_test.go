@@ -139,7 +139,7 @@ func TestFaults(t *testing.T) {
 		// A list's entries are separated by a comma or a line end.
 		{"api ops unchecked { a ungated, b ungated ‸c }", "syntax", "a row is b gatedBy <gate>, or b ungated, and nothing more: remove \"c\", or end the row with a comma or a new line"},
 		// A row of an api list names its gate or says ungated, on one
-		// line (spec.md 15.1).
+		// line (spec/15-operations.md 15.1).
 		{"api ops unchecked { ‸a }", "syntax", "a names no gate: a row is a gatedBy <gate>, or a ungated"},
 		{"api ops unchecked { ‸a, b ungated }", "syntax", "a names no gate"},
 		{"api ops unchecked { ‸a after s }", "syntax", "a names no gate"},
@@ -156,7 +156,7 @@ func TestFaults(t *testing.T) {
 		{"api ops checkedBy ‸{ a ungated }", "syntax", "expected a name"},
 		{"api ops ‸checked { a ungated }", "syntax", "expected {"},
 		{"tests ts<Unit> { a ‸b }", "syntax", "expected , or a new line between a list's entries"},
-		// A commands list names funs, one to an entry (spec.md 17).
+		// A commands list names funs, one to an entry (spec/17-commands.md).
 		{"commands admin { a ‸ungated }", "syntax", "an entry of a commands list is a fun's name and nothing more: remove \"ungated\""},
 		{"commands admin ‸unchecked { a }", "syntax", "expected {"},
 	} {
@@ -171,7 +171,7 @@ func TestFaults(t *testing.T) {
 }
 
 // A commands list is a name and its funs, and commands stays a name
-// elsewhere (spec.md 17).
+// elsewhere (spec/17-commands.md).
 func TestCommandsList(t *testing.T) {
 	if f, err := Parse("t.kg", []byte("package t\ncommands admin { a, b, }\nval commands: Int = 1")); err != nil ||
 		len(f.Cmds) != 1 || f.Cmds[0].Name != "admin" || len(f.Cmds[0].Funcs) != 2 || len(f.Decls) != 1 {
@@ -179,7 +179,7 @@ func TestCommandsList(t *testing.T) {
 	}
 }
 
-// A tests list names its environment's type (spec.md 16.1).
+// A tests list names its environment's type (spec/16-tests.md 16.1).
 func TestTestsList(t *testing.T) {
 	if f, err := Parse("t_test.kg", []byte("package t\ntests ts<List<Env>> { a, b, }\nval tests: Int = 1")); err != nil ||
 		len(f.Tests) != 1 || f.Tests[0].Name != "ts" || len(f.Tests[0].Vals) != 2 || len(f.Decls) != 1 || !f.IsTest() {

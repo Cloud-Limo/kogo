@@ -9,11 +9,11 @@
 //	                        their tests and run the Go main package in the directory main
 //
 // Each command takes -ext <ext> after its name: the .kg files under
-// ext are the application's own binding files (spec.md 13), and the Go
+// ext are the application's own binding files (spec/13-bindings.md), and the Go
 // behind each is the Go package in its own directory, so that
 // directory lies in a Go module. A program's walk passes over ext.
 //
-// A file named _test.kg is a test file (spec.md 16): check and test
+// A file named _test.kg is a test file (spec/16-tests.md): check and test
 // read it, and emit and ts leave it out of the program, as Go leaves
 // out a _test.go. test builds and runs <main>, the application's own
 // Go, which makes the environment and the pool and hands the tests

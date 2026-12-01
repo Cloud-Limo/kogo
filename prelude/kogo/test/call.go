@@ -8,7 +8,7 @@ import (
 	"github.com/Cloud-Limo/kogo/prelude/kogo/rpc"
 )
 
-// A test's call through a list's row (spec.md 16.5).
+// A test's call through a list's row (spec/16-tests.md 16.5).
 
 // Called and its three variants are prelude/test.kg's, written here
 // as the emitter would write them.

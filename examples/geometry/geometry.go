@@ -1,5 +1,5 @@
 // Package geometry is the Go behind examples/geometry/geometry.kg, an
-// application's own extension (spec.md 13). Its types are the binding
+// application's own extension (spec/13-bindings.md). Its types are the binding
 // file's, written by hand as kogo emit writes a type declared in Kogo.
 package geometry
 

@@ -2,7 +2,7 @@ package check
 
 import "github.com/Cloud-Limo/kogo/syntax"
 
-// Tests (spec.md 16): a tests list names top-level vals of its own
+// Tests (spec/16-tests.md): a tests list names top-level vals of its own
 // file, each a Test<E> of the list's one E.
 
 // A TestList is a tests list as the checker read it.
@@ -28,7 +28,7 @@ func (c *checker) testLists(program []*syntax.File) {
 			c.later(&c.sigs, func() {
 				g := c.info.Vars[v][0]
 				if n, ok := g.Type.(*Named); ok && n.Decl.Pkg == "kogo.test" && n.Decl.Name == "Test" && c.tested[v] == nil {
-					c.errorf(v, "test", "%s is a test that no tests list of this file names, so kogo test would never run it: add it to the list (spec.md 16.1)", v.Name)
+					c.errorf(v, "test", "%s is a test that no tests list of this file names, so kogo test would never run it: add it to the list (spec/16-tests.md 16.1)", v.Name)
 				}
 			})
 		}
@@ -40,18 +40,18 @@ func (c *checker) testLists(program []*syntax.File) {
 				test = p.types["Test"]
 			}
 			if !f.IsTest() || test == nil {
-				c.errorf(d, "test-file", "tests %s is in %s: a tests list stands in a file named _test.kg, which kogo emit leaves out and kogo test runs (spec.md 16)", d.Name, f.Name)
+				c.errorf(d, "test-file", "tests %s is in %s: a tests list stands in a file named _test.kg, which kogo emit leaves out and kogo test runs (spec/16-tests.md)", d.Name, f.Name)
 				continue
 			}
 			if len(d.Vals) == 0 {
-				c.errorf(d, "test", "tests %s names no test: name its tests, as tests %s<%s> { a, b } (spec.md 16.1)", d.Name, d.Name, l.Env)
+				c.errorf(d, "test", "tests %s names no test: name its tests, as tests %s<%s> { a, b } (spec/16-tests.md 16.1)", d.Name, d.Name, l.Env)
 			}
 			want := &Named{test, []Type{l.Env}}
 			for _, id := range d.Vals {
 				v := own[id.Name]
 				switch g := c.val(c.pkg, id.Name); {
 				case v == nil || g == nil || g.Decl != v:
-					c.errorf(id, "test", "%s is no top-level val of this file: a tests list names the tests of its own file, each as val %s = test(\"what it shows\") { tx, env -> ... } (spec.md 16.1)", id.Name, id.Name)
+					c.errorf(id, "test", "%s is no top-level val of this file: a tests list names the tests of its own file, each as val %s = test(\"what it shows\") { tx, env -> ... } (spec/16-tests.md 16.1)", id.Name, id.Name)
 				case c.tested[v] != nil:
 					c.errorf(id, "duplicate", "%s is already in a tests list, and kogo test would run it twice: name it once", id.Name)
 				default:
@@ -59,7 +59,7 @@ func (c *checker) testLists(program []*syntax.File) {
 					l.Tests = append(l.Tests, g)
 					c.later(&c.sigs, func() { // once the val's own type is read
 						if !fits(g.Type, want) || !fits(want, g.Type) {
-							c.errorf(id, "test", "%s is a %s, and tests %s runs a %s: leave its type out, as val %s = test(\"...\") { tx, env -> ... } (spec.md 16.1)", id.Name, g.Type, d.Name, want, id.Name)
+							c.errorf(id, "test", "%s is a %s, and tests %s runs a %s: leave its type out, as val %s = test(\"...\") { tx, env -> ... } (spec/16-tests.md 16.1)", id.Name, g.Type, d.Name, want, id.Name)
 						}
 					})
 				}

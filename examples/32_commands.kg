@@ -1,4 +1,4 @@
-// Commands (spec.md 17): funs that the binary runs by name, each
+// Commands (spec/17-commands.md): funs that the binary runs by name, each
 // reading its flags into the properties of its input, a flag to a
 // property under its name as written:
 //

@@ -1,5 +1,5 @@
 // Package ts writes the TypeScript of a checked program's api lists
-// (spec.md 15.6): for each list, the wire types its operations reach,
+// (spec/15-operations.md 15.6): for each list, the wire types its operations reach,
 // the answer's type and an interface naming each operation's input
 // and value.
 package ts
@@ -58,7 +58,7 @@ func File(list string, a *check.API) []byte {
 }
 
 // scalars gives the TypeScript of the prelude's types that cross the
-// wire (spec.md 15.4), kogo.time's two among them, but List. Unit's
+// wire (spec/15-operations.md 15.4), kogo.time's two among them, but List. Unit's
 // names no built-in, which a type of the program's could shadow.
 var scalars = map[string]string{
 	"Boolean": "boolean", "Int": "number", "Long": "number", "Double": "number",

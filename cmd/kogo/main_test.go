@@ -469,7 +469,7 @@ val clean =
     }
 `
 
-// Committing tests (spec.md 16.2): a fun that takes a Db and opens two
+// Committing tests (spec/16-tests.md 16.2): a fun that takes a Db and opens two
 // transactions, run on a copy of the template that commits; the second
 // test sees none of the first's rows, and fails with its message.
 const committing = `package example.ops
@@ -613,8 +613,8 @@ func TestCall(t *testing.T) {
 	files["desk.kg"] += "\nfun stray(): Int {\n    val row = desk.pallets\n    val list = desk\n    return 1\n}\n"
 	files["rows_test.kg"] = "package example.parcels\n\nimport kogo.test.call\nimport kogo.test.committing\n\ntests rows<DepotEnv> { noSuchRow }\n\nval noSuchRow =\n    committing(\"calls a row the list has not\") { db, env ->\n        call(db, env, page(), desk.unload, Unit)\n    }\n"
 	code, out := kogo(t, files, dir, dir)
-	if want := `{"file":"desk.kg","line":178,"column":20,"code":"test-only","message":"desk.pallets names a row of api desk and is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec.md 16.5)"}
-{"file":"desk.kg","line":179,"column":16,"code":"test-only","message":"api desk is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec.md 16.5)"}
+	if want := `{"file":"desk.kg","line":178,"column":20,"code":"test-only","message":"desk.pallets names a row of api desk and is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
+{"file":"desk.kg","line":179,"column":16,"code":"test-only","message":"api desk is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
 {"file":"rows_test.kg","line":10,"column":36,"code":"unknown-name","message":"api desk has no operation unload: its operations are pallets, withdraw, price, recall, signIn, rebook"}
 `; code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
@@ -863,7 +863,7 @@ func TestNoDatabase(t *testing.T) {
 }
 
 // An application's binding file declares marked, pure functions alone,
-// and a file calls one only when it opts in (spec.md 13).
+// and a file calls one only when it opts in (spec/13-bindings.md).
 func TestExtensionRefused(t *testing.T) {
 	ext, err := os.MkdirTemp(".", "ext") // inside the module, which names its Go
 	if err != nil {

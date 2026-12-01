@@ -10,7 +10,7 @@ import (
 	"github.com/Cloud-Limo/kogo/syntax"
 )
 
-// Operations (spec.md 15): an api list names top-level funs, each of
+// Operations (spec/15-operations.md): an api list names top-level funs, each of
 // the shape its place in the list gives it (15.2), and an operation's
 // input and answer cross the wire (15.4).
 
@@ -46,7 +46,7 @@ func reply(t Type) Type {
 	return nil
 }
 
-// A role is the shape of a fun that an api list names (spec.md 15.2).
+// A role is the shape of a fun that an api list names (spec/15-operations.md 15.2).
 type role struct {
 	code  string
 	what  string   // as a message names it
@@ -78,18 +78,18 @@ func (c *checker) apis(program []*syntax.File) {
 			if e, ok := lists[key]; !ok {
 				lists[key] = first{d.Name, fmt.Sprintf("%s:%d", f.Name, d.Line)}
 			} else if e.name == d.Name {
-				c.errorf(d, "duplicate", "api %s is already declared at %s: kogo ts writes each list to the file of its name, %s.ts, so rename one (spec.md 15.1)", d.Name, e.at, d.Name)
+				c.errorf(d, "duplicate", "api %s is already declared at %s: kogo ts writes each list to the file of its name, %s.ts, so rename one (spec/15-operations.md 15.1)", d.Name, e.at, d.Name)
 			} else {
-				c.errorf(d, "duplicate", "api %s is declared at %s as api %s: kogo ts writes each list to the file of its name, and %s.ts and %s.ts are one file where case is ignored, as on macOS, so rename one (spec.md 15.1)", d.Name, e.at, e.name, d.Name, e.name)
+				c.errorf(d, "duplicate", "api %s is declared at %s as api %s: kogo ts writes each list to the file of its name, and %s.ts and %s.ts are one file where case is ignored, as on macOS, so rename one (spec/15-operations.md 15.1)", d.Name, e.at, e.name, d.Name, e.name)
 			}
 			if Interface(d.Name) == "Outcome" {
-				c.errorf(d, "wire-name", "api %s's interface in TypeScript would be Outcome, the answer's own type: rename the list (spec.md 15.1)", d.Name)
+				c.errorf(d, "wire-name", "api %s's interface in TypeScript would be Outcome, the answer's own type: rename the list (spec/15-operations.md 15.1)", d.Name)
 			}
 			if len(d.Rows) == 0 {
-				c.errorf(d, "operation", "api %s names no fun: name its operations, as api %s unchecked { f ungated } (spec.md 15.1)", d.Name, d.Name)
+				c.errorf(d, "operation", "api %s names no fun: name its operations, as api %s unchecked { f ungated } (spec/15-operations.md 15.1)", d.Name, d.Name)
 			}
 			if d.Check == nil && !d.Unchecked {
-				c.errorf(d, "no-check", "api %s names no check: write api %s checkedBy <check>, with the fun the server runs before every row, or api %s unchecked for a list that no browser calls (spec.md 15.1)", d.Name, d.Name, d.Name)
+				c.errorf(d, "no-check", "api %s names no check: write api %s checkedBy <check>, with the fun the server runs before every row, or api %s unchecked for a list that no browser calls (spec/15-operations.md 15.1)", d.Name, d.Name, d.Name)
 			}
 			a := &API{}
 			c.info.APIs[d] = a
@@ -101,13 +101,13 @@ func (c *checker) apis(program []*syntax.File) {
 				if t := f.Params[slices.Index(r.kinds, "env")].Type; envOf == nil {
 					a.Env, envOf = t, id
 				} else if !same(t, a.Env) {
-					c.errorf(id, r.code, "%s takes the environment %s, and %s takes %s: the funs of one list take one environment type (spec.md 15.2)", id.Name, t, envOf.Name, a.Env)
+					c.errorf(id, r.code, "%s takes the environment %s, and %s takes %s: the funs of one list take one environment type (spec/15-operations.md 15.2)", id.Name, t, envOf.Name, a.Env)
 				}
 			}
 			if d.Check != nil {
 				if f, gives := c.shaped(d.Check, checkRole); f != nil {
 					if env(d.Check, f, checkRole); !is(gives, tUnit) && gives != unknown {
-						c.errorf(d.Check, "check-shape", "%s returns %s: a list's check returns Either<String, Unit>, a refusal or nothing (spec.md 15.2)", d.Check.Name, f.Result)
+						c.errorf(d.Check, "check-shape", "%s returns %s: a list's check returns Either<String, Unit>, a refusal or nothing (spec/15-operations.md 15.2)", d.Check.Name, f.Result)
 					}
 					a.Check = f
 				}
@@ -170,21 +170,21 @@ func (c *checker) operation(row *syntax.Row, env func(*syntax.Ident, *Func, *rol
 	c.inputs[f] = f.Params[2]
 	op := &Op{Func: f, Gate: g, Serializable: c.serializable(g.Params[0].Type), Given: given, Input: f.Params[2].Type, Answer: answer}
 	if d := named(given); d != nil && (c.isTx(given) || d == c.prelude("Db") || d.Pkg == "kogo.rpc" && d.Name == "Request") {
-		c.errorf(row.Gate, "gate", "%s answers a %s: gated work is handed no bare transaction, Db or Request, so answer a call, a data class that holds the transaction and what the gate found, or the facts alone (spec.md 15.2)", g.Name, given)
+		c.errorf(row.Gate, "gate", "%s answers a %s: gated work is handed no bare transaction, Db or Request, so answer a call, a data class that holds the transaction and what the gate found, or the facts alone (spec/15-operations.md 15.2)", g.Name, given)
 	} else if f.Action {
 		c.outlives(row.Gate, "action-gate", fmt.Sprintf("%s is an action fun, and its gate %s answers", id.Name, g.Name), given,
-			fmt.Sprintf("the server ends the gate's transaction before work that is an action fun runs, so name a gate that answers the facts %s needs, or make %s a fun, which runs in the transaction (spec.md 15.7)", id.Name, id.Name))
+			fmt.Sprintf("the server ends the gate's transaction before work that is an action fun runs, so name a gate that answers the facts %s needs, or make %s a fun, which runs in the transaction (spec/15-operations.md 15.7)", id.Name, id.Name))
 	}
 	if t := f.Params[1].Type; !same(t, given) {
-		c.errorf(id, "operation", "%s takes a %s second, and its gate %s answers a %s: gated work takes what its gate answers, so take a %s or name the gate that answers a %s (spec.md 15.2)", id.Name, t, g.Name, given, given, t)
+		c.errorf(id, "operation", "%s takes a %s second, and its gate %s answers a %s: gated work takes what its gate answers, so take a %s or name the gate that answers a %s (spec/15-operations.md 15.2)", id.Name, t, g.Name, given, given, t)
 	}
 	if len(g.Params) == 4 {
 		c.inputs[g] = g.Params[3]
 		if t := g.Params[3].Type; !same(t, op.Input) {
-			c.errorf(row.Gate, "gate", "%s reads a %s, and %s's input is a %s: a gate that reads an input takes its operation's (spec.md 15.2)", g.Name, t, id.Name, op.Input)
+			c.errorf(row.Gate, "gate", "%s reads a %s, and %s's input is a %s: a gate that reads an input takes its operation's (spec/15-operations.md 15.2)", g.Name, t, id.Name, op.Input)
 		}
 		if other, ok := gates[g]; ok {
-			c.errorf(row.Gate, "gate", "%s is %s's gate too, and it reads an input: a gate that more than one row names reads none, so write %s a gate of its own or take the input out of %s (spec.md 15.2)", g.Name, other, id.Name, g.Name)
+			c.errorf(row.Gate, "gate", "%s is %s's gate too, and it reads an input: a gate that more than one row names reads none, so write %s a gate of its own or take the input out of %s (spec/15-operations.md 15.2)", g.Name, other, id.Name, g.Name)
 		}
 	}
 	if _, ok := gates[g]; !ok {
@@ -223,7 +223,7 @@ func (c *checker) shaped(id *syntax.Ident, r *role) (*Func, Type) {
 	f, errs := fs[0], len(c.errs)
 	c.info.Uses[id] = f
 	if f.Name != id.Name && r == commandRole {
-		c.errorf(id, "command", "%s is imported as %s: a list names a command by its fun's own name, the name it is run by, so write %s in a file that imports it by that name (spec.md 17)", f.Name, id.Name, f.Name)
+		c.errorf(id, "command", "%s is imported as %s: a list names a command by its fun's own name, the name it is run by, so write %s in a file that imports it by that name (spec/17-commands.md)", f.Name, id.Name, f.Name)
 		return nil, nil
 	} else if f.Name != id.Name && r.code == "operation" {
 		c.errorf(id, "operation", "%s is imported as %s: a list names an operation by its fun's own name, its name on the wire, so write %s in a file that imports it by that name (spec.md 2)", f.Name, id.Name, f.Name)
@@ -232,12 +232,12 @@ func (c *checker) shaped(id *syntax.Ident, r *role) (*Func, Type) {
 	if r == gateRole && len(f.Params) == 4 {
 		r = inputGateRole
 	}
-	section := "15.2"
+	section := "spec/15-operations.md 15.2"
 	if r == commandRole {
-		section = "17"
+		section = "spec/17-commands.md"
 	}
 	bad := func(format string, args ...any) {
-		c.errorf(id, r.code, "%s "+format+" (spec.md "+section+")", append([]any{id.Name}, args...)...)
+		c.errorf(id, r.code, "%s "+format+" ("+section+")", append([]any{id.Name}, args...)...)
 	}
 	if len(f.TypeParams) > 0 {
 		bad("has type parameters: %s has none, so write its types out", r.what)
@@ -288,16 +288,16 @@ func (c *checker) shaped(id *syntax.Ident, r *role) (*Func, Type) {
 // noOperation reports a name in an api or a commands list, as r says,
 // that is not one fun in scope: n funs of the name are.
 func (c *checker) noOperation(id *syntax.Ident, n int, r *role) {
-	code, list, section := "operation", "an api list", "15.1"
+	code, list, section := "operation", "an api list", "spec/15-operations.md 15.1"
 	if r == commandRole {
-		code, list, section = "command", "a commands list", "17"
+		code, list, section = "command", "a commands list", "spec/17-commands.md"
 	}
 	if n > 1 {
 		c.errorf(id, code, "%d funs called %s are in scope, and %s names a fun by its name alone: rename all but one", n, id.Name, list)
 		return
 	}
 	notFun := func() {
-		c.errorf(id, code, "%s is not a top-level fun: %s names funs declared in a file, with no receiver (spec.md %s)", id.Name, list, section)
+		c.errorf(id, code, "%s is not a top-level fun: %s names funs declared in a file, with no receiver (%s)", id.Name, list, section)
 	}
 	for _, p := range c.homes(id.Name) {
 		for _, f := range p.funcs[id.Name] {
@@ -319,7 +319,7 @@ func (c *checker) noOperation(id *syntax.Ident, n int, r *role) {
 }
 
 // Interface gives the name of the TypeScript interface of the api
-// list called list (spec.md 15.6): Ops for ops.
+// list called list (spec/15-operations.md 15.6): Ops for ops.
 func Interface(list string) string {
 	r, n := utf8.DecodeRuneInString(list)
 	return string(unicode.ToUpper(r)) + list[n:]
@@ -338,30 +338,30 @@ type reach struct {
 func (c *checker) add(id *syntax.Ident, what string, w *reach, d *TypeDecl) {
 	w.seen[d] = true
 	if e := w.names[d.Simple()]; e != nil {
-		c.errorf(id, "wire-name", "%s's %s reaches %s.%s, and api %s reaches %s.%s: two wire types of one name in a list are one type in TypeScript, so rename one (spec.md 15.4)", id.Name, what, d.Pkg, d.Name, w.list, e.Pkg, e.Name)
+		c.errorf(id, "wire-name", "%s's %s reaches %s.%s, and api %s reaches %s.%s: two wire types of one name in a list are one type in TypeScript, so rename one (spec/15-operations.md 15.4)", id.Name, what, d.Pkg, d.Name, w.list, e.Pkg, e.Name)
 	} else {
 		w.names[d.Simple()] = d
 	}
 	if d.Simple() == "Outcome" {
-		c.errorf(id, "wire-name", "%s's %s reaches %s, and Outcome is the answer's own type in TypeScript: rename it (spec.md 15.4)", id.Name, what, d.Name)
+		c.errorf(id, "wire-name", "%s's %s reaches %s, and Outcome is the answer's own type in TypeScript: rename it (spec/15-operations.md 15.4)", id.Name, what, d.Name)
 	}
 	if r, _ := utf8.DecodeRuneInString(d.Simple()); unicode.IsLower(r) {
-		c.errorf(id, "wire-name", "%s's %s reaches %s, and a wire type's name begins with an upper-case letter, so that TypeScript does not keep it for its own, as it keeps string: rename it (spec.md 15.4)", id.Name, what, d.Name)
+		c.errorf(id, "wire-name", "%s's %s reaches %s, and a wire type's name begins with an upper-case letter, so that TypeScript does not keep it for its own, as it keeps string: rename it (spec/15-operations.md 15.4)", id.Name, what, d.Name)
 	}
 	if s := Interface(w.list); d.Simple() == s {
-		c.errorf(id, "wire-name", "%s's %s reaches %s, and %s is api %s's interface in TypeScript: rename it (spec.md 15.4)", id.Name, what, d.Name, s, w.list)
+		c.errorf(id, "wire-name", "%s's %s reaches %s, and %s is api %s's interface in TypeScript: rename it (spec/15-operations.md 15.4)", id.Name, what, d.Name, s, w.list)
 	}
 	w.Types = append(w.Types, d)
 }
 
 // wireTime says whether d is one of the two types of kogo.time that
-// cross the wire as their text, LocalDate and LocalTime (spec.md 15.4).
+// cross the wire as their text, LocalDate and LocalTime (spec/15-operations.md 15.4).
 func wireTime(d *TypeDecl) bool {
 	return d.Pkg == "kogo.time" && d.Kind == "external class" && (d.Name == "LocalDate" || d.Name == "LocalTime")
 }
 
 // wire checks that whole, the input or the answer of the operation at
-// id, crosses the wire (spec.md 15.4), and adds the types it reaches
+// id, crosses the wire (spec/15-operations.md 15.4), and adds the types it reaches
 // to w. An answer does not read a type the list already reached; an
 // input reads every type it reaches, so a marked, private or internal
 // constructor behind one reached earlier is found. Each walk reads a
@@ -374,7 +374,7 @@ func (c *checker) wire(id *syntax.Ident, what string, whole Type, w *reach) {
 		} else if t != whole {
 			where = "holds a " + t.String()
 		}
-		c.errorf(id, "wire", "%s's %s %s, %s (spec.md 15.4)", id.Name, what, where, why)
+		c.errorf(id, "wire", "%s's %s %s, %s (spec/15-operations.md 15.4)", id.Name, what, where, why)
 	}
 	been := map[*TypeDecl]bool{} // this walk's, for the input's marks
 	var walk func(t Type, path string)

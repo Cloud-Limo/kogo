@@ -44,7 +44,7 @@ func Emit(info *check.Info, prelude, program []*syntax.File, root, out string, e
 }
 
 // An Extension is an application's binding file, and the import path
-// of the Go package that implements it (spec.md 13).
+// of the Go package that implements it (spec/13-bindings.md).
 type Extension struct {
 	File *syntax.File
 	Path string

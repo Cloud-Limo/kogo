@@ -172,7 +172,7 @@ func TestDeclarations(t *testing.T) {
 	}
 
 	// An api list's head says checkedBy a fun or unchecked, and a row
-	// is one of two forms (spec.md 15.1). A list may end with a
+	// is one of two forms (spec/15-operations.md 15.1). A list may end with a
 	// comma, and api and a list's words are names elsewhere, an
 	// operation's among them.
 	f = parse(t, "api ops checkedBy ours { a gatedBy g, c ungated, }\napi other unchecked {\n    after ungated\n    ungated gatedBy gatedBy\n    after gatedBy unchecked\n}\nfun api(api: Int, ungated: Int): Int = api + ungated")
@@ -186,7 +186,7 @@ func TestDeclarations(t *testing.T) {
 	}
 
 	// An api, a tests or a commands list separates its entries by a comma, a new
-	// line or both, as Kotlin does a collection (spec.md 15.1).
+	// line or both, as Kotlin does a collection (spec/15-operations.md 15.1).
 	for _, sep := range []string{", ", "\n", ",\n", "\n,"} {
 		for _, list := range [][3]string{{"api l unchecked", " ungated", "[(Row (Ident a)) (Row (Ident b)) (Row (Ident c))]"}, {"tests l<Unit>", "", "[(Ident a) (Ident b) (Ident c)]"}, {"commands l", "", "[(Ident a) (Ident b) (Ident c)]"}} {
 			src := list[0] + " {\n    a" + list[1] + sep + "b" + list[1] + sep + "c" + list[1] + "\n}"

@@ -93,8 +93,8 @@ func TestVarInTx(t *testing.T) {
 }
 
 // A lambda that acts goes to a binding's parameter of function type
-// on the promise that the binding runs it before it returns (spec.md
-// 13). Each binding of the core and the prelude with such a parameter
+// on the promise that the binding runs it before it returns
+// (spec/13-bindings.md). Each binding of the core and the prelude with such a parameter
 // is sorted here by how it runs its lambda, so that one which keeps it,
 // or reruns it, comes in seen.
 func TestBindingsRunTheirLambdas(t *testing.T) {
@@ -108,7 +108,7 @@ func TestBindingsRunTheirLambdas(t *testing.T) {
 		"more than once for each element": {"List.sortedBy", "List.sortedByDescending"},
 		"with a Tx":                       {"Db.tx", "Db.tx", "test"}, // one entry for each form
 		// Kept, and run once, later, by a stand-in before its answer
-		// (spec.md 16.4). A block there that acts would be in an
+		// (spec/16-tests.md 16.4). A block there that acts would be in an
 		// action fun, and a test, which alone makes a stand-in answer,
 		// calls none (16.1).
 		"kept until a stand-in answers": {"Answer.first"},
@@ -142,7 +142,7 @@ func TestBindingsRunTheirLambdas(t *testing.T) {
 	}
 	for name, n := range found {
 		if listed[name] != n {
-			t.Errorf("%s has %d forms that take a function and is listed %d times: say how each runs it, in place, more than once for each element or with a Tx, and if it keeps it or runs it again, refuse a lambda that acts there (spec.md 13)", name, n, listed[name])
+			t.Errorf("%s has %d forms that take a function and is listed %d times: say how each runs it, in place, more than once for each element or with a Tx, and if it keeps it or runs it again, refuse a lambda that acts there (spec/13-bindings.md)", name, n, listed[name])
 		}
 	}
 	for name, n := range listed {

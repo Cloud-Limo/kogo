@@ -792,7 +792,7 @@ func clash(tx kogo.Tx, e labels, _ Request, _ rt.Unit) kogo.Either[string, strin
 	return kogo.Either_Right[string]{Value: "clashed"}
 }
 
-// A unique violation reruns the operation once (spec.md 15.3): a
+// A unique violation reruns the operation once (spec/15-operations.md 15.3): a
 // writer that took the key after the test is seen by the second run's
 // test, at READ COMMITTED and at SERIALIZABLE, and a second one is a
 // bug.

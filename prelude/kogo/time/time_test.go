@@ -131,7 +131,7 @@ func TestAtStartOfDay(t *testing.T) {
 	}
 }
 
-// The wire's texts (spec.md 15.4): what reads is written back as
+// The wire's texts (spec/15-operations.md 15.4): what reads is written back as
 // java.time writes it, and a date outside YYYY-MM-DD, or a field past
 // its range, does not read. mise run kotlin holds both to java.time.
 func TestReadText(t *testing.T) {

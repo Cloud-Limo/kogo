@@ -2,7 +2,7 @@ package check
 
 import "testing"
 
-// A gate only reads (spec.md 15.3): each statement it reaches, in a
+// A gate only reads (spec/15-operations.md 15.3): each statement it reaches, in a
 // fun it calls, a local fun, a lambda or a fun it names too, needs
 // select alone of each table, and a lock is a SerializableTx's to
 // refuse.

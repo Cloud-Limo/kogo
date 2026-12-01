@@ -1,4 +1,4 @@
-// An application's own extension (spec.md 13): a binding file, read
+// An application's own extension (spec/13-bindings.md): a binding file, read
 // with kogo -ext, and its Go, geometry.go, in the same directory. Its
 // functions take values and give a value, and each carries the
 // application's marker, so a file that calls one opts in.

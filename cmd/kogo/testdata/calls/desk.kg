@@ -1,6 +1,6 @@
 // The depot's desk: one api list over a depot's parcels and pallets,
-// with an operation of each kind of spec.md 15.1, for the tests of
-// desk_test.kg to call through its rows (spec.md 16.5; TestCall).
+// with an operation of each kind of spec/15-operations.md 15.1, for the tests of
+// desk_test.kg to call through its rows (spec/16-tests.md 16.5; TestCall).
 package example.parcels
 
 import kogo.http.Action
@@ -154,7 +154,7 @@ action fun rebook(db: Db, env: DepotEnv, request: Request, input: ParcelRef): Ei
     tracking
 }
 
-// A command's fun (spec.md 17): it takes a Db and opens its own
+// A command's fun (spec/17-commands.md): it takes a Db and opens its own
 // transactions. It moves a depot's waiting pallets to another, each
 // depot in a transaction that has entered it.
 data class MoveInput(val from: String, val to: String)

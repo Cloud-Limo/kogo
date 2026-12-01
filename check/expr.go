@@ -417,7 +417,7 @@ func (c *checker) ident(e *syntax.Ident) Type {
 // apiValue reads list or list.row, where list names an api list of
 // this package and ident would reach it, where no local, member of
 // this or top-level val has its name: the list as an ApiList, or its
-// row as a Row<Env, Input, Answer> (spec.md 16.5), each a test file's
+// row as a Row<Env, Input, Answer> (spec/16-tests.md 16.5), each a test file's
 // alone. It gives nil where e is neither.
 func (c *checker) apiValue(e syntax.Node, id *syntax.Ident, row string) Type {
 	d := c.apiNames[c.pkg.name+"."+id.Name]
@@ -430,7 +430,7 @@ func (c *checker) apiValue(e syntax.Node, id *syntax.Ident, row string) Type {
 		what = id.Name + "." + row + " names a row of api " + id.Name + " and"
 	}
 	if !c.file.IsTest() {
-		return c.errorf(e, "test-only", "%s is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec.md 16.5)", what)
+		return c.errorf(e, "test-only", "%s is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)", what)
 	}
 	a := c.info.APIs[d]
 	if row == "" {

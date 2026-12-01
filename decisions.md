@@ -6927,3 +6927,32 @@ lifted without the savepoint way, onto the committing kind.
   300 ms into the drop. Not taken: a real autovacuum worker, which
   takes a table slowed on purpose and up to a nap of a minute to
   arrive.
+
+## The spec's forms in a file each under `spec/` (DEV-1453), 1 Dec 2026
+
+- **Each file begins with a title**, `# Kogo v0 specification:
+  <form>`, then the section as it was. Not taken: the section's own
+  heading as the file's first line, which leaves a reader of the file
+  alone no word that it is part of the spec.
+- **A pointer that names `spec.md` and a moved section names the new
+  file instead**: `spec/15-operations.md 15.4`, or the file alone for
+  a whole section. Not taken: "spec 15.4" with no file, which leaves
+  the reader to the map. A pointer that gives the number alone, as
+  "spec 15.4" or "(15.4)", stands: the numbers are kept.
+- **15.5's row for a call out that got no answer points below**, at
+  the section's own bullet that says what counts as no answer and
+  what the panic's message holds; `prelude/http.kg` never said it
+  (DEV-1452's Review, item 13). Not taken: the sentence copied into
+  `prelude/http.kg`, since the status is the server's and 15.5 says
+  it already.
+- **15.7's sample of the checker's words** names the new file, since
+  the message it quotes does. It and the row above are the moved
+  text's only changes but 13.1's new sentence.
+- **This log's mentions of `spec.md` and a moved section stand**, as
+  DEV-1452's did for section 12: each says what the spec held then.
+- **`doc/clerk.md`'s check on a diff that changes the spec takes in
+  `spec/`**, in its two places, so a change to a form is read against
+  the Scope as one to `spec.md` is. Not taken: leaving it to
+  `spec.md`, which would loosen the check by the move. AGENTS.md's
+  Code review line, "(in Kogo, `spec.md` too)", stands: it is in the
+  part kept the same as cusoon2's, and the map leads to `spec/`.

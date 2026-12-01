@@ -8,7 +8,7 @@ import (
 	"github.com/Cloud-Limo/kogo/syntax"
 )
 
-// A transaction used after it ended (spec.md 15.7; doc/gates.md). A
+// A transaction used after it ended (spec/15-operations.md 15.7; doc/gates.md). A
 // value may hold its transaction in a plain property and pass it on.
 // What is refused is the two places a value outlives the transaction
 // it holds: the answer of a gate whose work is an action fun, and

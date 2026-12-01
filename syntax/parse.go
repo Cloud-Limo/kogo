@@ -181,7 +181,7 @@ func (p *parser) list(close string, item func()) {
 // entries reads the entries of an api, a tests or a commands list up
 // to close, each separated from the next by a comma, a line end or
 // both, with a comma allowed after the last, and steps past close
-// (spec.md 15.1).
+// (spec/15-operations.md 15.1).
 // entry reads one entry, words and all.
 func (p *parser) entries(close string, entry func()) {
 	for !p.at(close) {
@@ -247,7 +247,7 @@ func (p *parser) file() {
 }
 
 // api reads an api list: its head, api name checkedBy check or api
-// name unchecked, and its rows (spec.md 15.1). api and the words of a
+// name unchecked, and its rows (spec/15-operations.md 15.1). api and the words of a
 // list are names like any other elsewhere.
 func (p *parser) api() *API {
 	a := &API{Pos: p.tok.pos}
@@ -289,10 +289,10 @@ func (p *parser) row() *Row {
 	if word("gatedBy") {
 		r.Gate = name()
 	} else if !word("ungated") {
-		p.fail(pos, "syntax", "%s names no gate: a row is %s gatedBy <gate>, or %s ungated for an operation that finds out who is asking itself (spec.md 15.1)", op, op, op)
+		p.fail(pos, "syntax", "%s names no gate: a row is %s gatedBy <gate>, or %s ungated for an operation that finds out who is asking itself (spec/15-operations.md 15.1)", op, op, op)
 	}
 	if p.tok.kind != tEOF && !p.tok.nl && !p.at(",") && !p.at("}") {
-		p.fail(p.tok.pos, "syntax", "a row is %s gatedBy <gate>, or %s ungated, and nothing more: remove %s, or end the row with a comma or a new line (spec.md 15.1)", op, op, describe(p.tok))
+		p.fail(p.tok.pos, "syntax", "a row is %s gatedBy <gate>, or %s ungated, and nothing more: remove %s, or end the row with a comma or a new line (spec/15-operations.md 15.1)", op, op, describe(p.tok))
 	}
 	return r
 }
@@ -300,7 +300,7 @@ func (p *parser) row() *Row {
 // sameLine requires the token to stand on the line of the row of op.
 func (p *parser) sameLine(op string) {
 	if p.tok.nl {
-		p.fail(p.tok.pos, "syntax", "a row stays on one line: move %s onto %s's line (spec.md 15.1)", p.tok.text, op)
+		p.fail(p.tok.pos, "syntax", "a row stays on one line: move %s onto %s's line (spec/15-operations.md 15.1)", p.tok.text, op)
 	}
 }
 
@@ -311,7 +311,7 @@ func (p *parser) tests() *Tests {
 	p.next()
 	_, t.Name = p.ident()
 	if !p.at("<") {
-		p.fail(p.tok.pos, "syntax", "a tests list names its environment's type: tests %s<Env> { ... }, with <Unit> for none (spec.md 16.1)", t.Name)
+		p.fail(p.tok.pos, "syntax", "a tests list names its environment's type: tests %s<Env> { ... }, with <Unit> for none (spec/16-tests.md 16.1)", t.Name)
 	}
 	p.next()
 	t.Env = p.typ()
@@ -325,7 +325,7 @@ func (p *parser) tests() *Tests {
 }
 
 // commands reads a commands list, commands name { f, g }: a fun's
-// name to an entry (spec.md 17). commands is a name like any other
+// name to an entry (spec/17-commands.md). commands is a name like any other
 // elsewhere.
 func (p *parser) commands() *Commands {
 	c := &Commands{Pos: p.tok.pos}
@@ -336,7 +336,7 @@ func (p *parser) commands() *Commands {
 		pos, name := p.ident()
 		c.Funcs = append(c.Funcs, &Ident{pos, name})
 		if p.tok.kind != tEOF && !p.tok.nl && !p.at(",") && !p.at("}") {
-			p.fail(p.tok.pos, "syntax", "an entry of a commands list is a fun's name and nothing more: remove %s, or end the entry with a comma or a new line (spec.md 17)", describe(p.tok))
+			p.fail(p.tok.pos, "syntax", "an entry of a commands list is a fun's name and nothing more: remove %s, or end the entry with a comma or a new line (spec/17-commands.md)", describe(p.tok))
 		}
 	})
 	return c

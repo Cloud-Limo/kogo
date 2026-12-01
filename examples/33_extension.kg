@@ -1,4 +1,4 @@
-// An application's own extension (spec.md 13), declared in
+// An application's own extension (spec/13-bindings.md), declared in
 // geometry/geometry.kg and written in Go beside it. A file that calls
 // one opts in to the application's marker.
 @file:OptIn(Extension::class)

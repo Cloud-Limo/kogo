@@ -1,5 +1,5 @@
 // Command wire holds the wire's text of a LocalDate and a LocalTime
-// (spec.md 15.4) to java.time's parse and toString (kotlin/README.md).
+// (spec/15-operations.md 15.4) to java.time's parse and toString (kotlin/README.md).
 //
 //	wire gen                 the texts, one a line: date or time, a tab, the text
 //	wire diff <texts> <kotlin> each text the reader and java.time read apart; exits 1 if any, or if none was compared

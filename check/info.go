@@ -61,11 +61,11 @@ type Info struct {
 	// SQL holds each sql literal that one of the five calls of
 	// spec.md 10.2 takes, as matched with its row type and arguments.
 	SQL map[*syntax.SQL]*Query
-	// APIs holds each api list (spec.md 15) with its operations.
+	// APIs holds each api list (spec/15-operations.md) with its operations.
 	APIs map[*syntax.API]*API
-	// Tests holds each tests list (spec.md 16) with its tests.
+	// Tests holds each tests list (spec/16-tests.md) with its tests.
 	Tests map[*syntax.Tests]*TestList
-	// Commands holds each commands list (spec.md 17) with its commands.
+	// Commands holds each commands list (spec/17-commands.md) with its commands.
 	Commands map[*syntax.Commands]*CommandList
 	// Core is the checker's own file, check/core.kg, as these tables
 	// know it: its declarations are package kogo's, with the prelude's.
@@ -82,7 +82,7 @@ func (*Row) object()      {}
 
 // A Row is an api list named as a value in a test, desk, an ApiList,
 // or a row of one, desk.withdraw, a Row<E, I, A>, which a test hands
-// to call (spec.md 16.5). Op is nil for the list.
+// to call (spec/16-tests.md 16.5). Op is nil for the list.
 type Row struct {
 	List *syntax.API
 	Op   *Op

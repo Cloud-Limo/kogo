@@ -136,7 +136,7 @@ func (e *emitter) wrap(x syntax.Expr) string {
 }
 
 // apiValue writes an api list of this package as a test names it, an
-// rpc.ApiList, or a row of one, an rpc.Row (spec.md 16.5).
+// rpc.ApiList, or a row of one, an rpc.Row (spec/16-tests.md 16.5).
 func (e *emitter) apiValue(o *check.Row) string {
 	of := "Table"
 	if e.info.APIs[o.List].Check == nil {

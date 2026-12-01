@@ -16,7 +16,7 @@ import (
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
-// A stand-in (spec.md 16.4) is a server on this machine that a test
+// A stand-in (spec/16-tests.md 16.4) is a server on this machine that a test
 // makes in the place of an outside service: the test scripts its
 // answers, hands its handle over in the environment, and reads what
 // it was sent. It sits behind the wire, so the application's own

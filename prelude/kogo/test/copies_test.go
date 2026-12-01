@@ -16,7 +16,7 @@ import (
 )
 
 // A committing test runs on a copy of the template made for it alone
-// (spec.md 16.2): it commits in two transactions and reads back what
+// (spec/16-tests.md 16.2): it commits in two transactions and reads back what
 // it committed, which is not there for the next test; the copy
 // carries the template's own settings, and is dropped after, ending
 // the test's own sessions and waiting for one that the tests' role

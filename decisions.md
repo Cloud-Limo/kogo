@@ -6388,3 +6388,222 @@ What the issue left to the run:
   The key is a literal in the source, which is how a line is traced
   meanwhile. Reopens with that batch, or when two reads of one key on
   one call cannot be told apart.
+
+## The runner's rulings, first sitting (DEV-1141), 1 Dec 2026
+
+Greg's, in the guide's sitting on the sketch's twelve gaps (DEV-1141's
+comment "Guide: the sitting's rulings"). Pieces 4 and 6, the logger and
+a `Json` read of another type, are their own entries above (DEV-1422,
+DEV-1423). `doc/work.md` carries each.
+
+- **`over` and `enter`, two lines on each queue that needs them, first
+  in its block**, a job's and an effect's alike: `over` names a fun
+  `(tx, env): List<V>`, `enter` a fun `(tx, env, value: V)`; both or
+  neither, and `enter` takes what `over` lists. The runner asks `over`
+  with nothing entered, then enters each value and looks, one row a
+  value in a pass, and enters again at the start of each later
+  transaction of the row, a job's `failed` included. This is the form
+  "A worker keeps the loop over tenants" (23 Nov 2026) left to Greg,
+  and settles DEV-1127's A. Not taken: both stated once in the work
+  list's head. Told and accepted: each queue asks `over` for itself,
+  about 13 statements more a round for cusoon2 than the Kotlin's one
+  read of tenants; and nothing holds `over` to a table with no
+  row-level security, which the spec says.
+- **`attempts` is a whole number of 1 or more, or `unlimited`**, with
+  no default; `attempts 0` and a missing line are refused. The
+  back-off stays the Kotlin's, 1, 2, 4 and 8 minutes, then every 10.
+  Not taken: a back-off to 30 minutes, weighed and not asked for. A row
+  retried without limit alerts nobody: mail leans on the outbox's daily
+  report, as the Kotlin does.
+- **A work list's alert is a `fun` or an `action fun`**, taking the
+  environment and the `Alert` and no transaction, so silence is a plain
+  `fun` that does nothing. Not taken: `action fun` alone, with
+  `idle-action` excepting it.
+- **The panic line carries no input**, as spec 8 has it. Not taken:
+  the request's input on the line, about 5 / 10, which writes what a
+  person typed, a password among it, into the log. Reopens when a panic
+  cannot be reproduced from its message, its row and its trace.
+- **A handle's own timeout is shorter than the runner's lease**, which
+  `main` sets, and the spec says so. Not taken now: a deadline for each
+  call, the same gap as an application's line with no request id (a
+  handle made once in `main` knows nothing of the call it serves); both
+  join the review after the port is code complete (DEV-1424).
+- **How a test serves a queue was postponed** to the runs' answers and
+  ruled in the second sitting, below.
+
+## The test form, second sitting (DEV-1141), 1 Dec 2026
+
+Greg's, in the guide's sitting on the test shape (DEV-1141's comment
+"Guide: the test form is ruled"), against what runs 1 and 3 built and
+leaned to. `doc/tests.md` is the design; spec 16 changes with each
+build (DEV-1431, DEV-1432, DEV-1433, the runner's).
+
+- **A queue's test commits.** `committing("…") { db, env -> }` beside
+  `test`: the block takes a `Db`, and each such test runs on a database
+  of its own, copied from a template and dropped after. `serve(db, env,
+  queue)` and `serveEach` run the runner on real transactions; the
+  stand-in, `Served(outcome, alert)` and `fixedClock` are as run 1
+  built them. Not taken: `serve` on savepoints of a rolled-back test,
+  an imitation of the program's transactions whose gaps (another
+  session's commit unseen, a lock held to the test's end, one `now()`)
+  pass silently. Run 1's brief had asked for the rollback, so the
+  runs' leans to it were the premise's, not a finding.
+- **An operation's test commits.** `call(db, env, request, list.row,
+  input)` runs the server's own code. Greg: "This is not slow enough
+  for me to not do it, given the other benefits, and considering we
+  can optimize in slices, at will". Kept in hand, not built: `call` on
+  savepoints for a slow file, test by test (the sketch at 63c7075).
+  Spec 16.2's "a `Db` the environment holds commits as it does in the
+  program" stands; both runs had it rewritten.
+- **`call` as run 3 built it**: who calls is a `Request` the test
+  makes, its session a row the test writes; the operation is the
+  list's row as a value, a `Row<E, I, A>`; the answer `Called.Ok(value,
+  cookies)`, `Refused(message)` or `Forbidden(message)`, with `.ok()`.
+  This answers DEV-1417's Question 1 with (b). Not taken: (a), the gate
+  and the work called by hand, where no check runs and a refused write
+  stays; (c), a test file making its package's private call, where the
+  gate never runs.
+- **The clock is `fixedClock(at)`, handed over with `env.copy`**:
+  DEV-1417's Question 2, (a).
+- **A test hands the code what it takes.** Code that takes a `Tx` gets
+  the test's; code that opens its own transactions gets a `Db` that
+  commits.
+- **The three Kotlin tests that need two sessions wait**: "Three of 74
+  is rare enough for me not to care at this point". They are writable
+  in a committing test and are written with the daemon's port.
+- **Deferred constraints are not forced at the end of a plain
+  `test`**: no schema in hand has one, and a committing test is where
+  one fires. Not taken: `set constraints all immediate` at every
+  test's end, as Ecto advises.
+- **Kept as the runs built them, in one yes**: one `Clock` in a work
+  list's environment, which the runner reads; `answer(…).first { … }`;
+  a stand-in's answers in order, with `silence()` and `hangUp()`;
+  `serve` for one row and `serveEach` for a queue over values; any
+  answer but a 200 and the check's 403 fails the test; `outside`; a
+  queue's name a `Queue<E>`; a test sends a value, never bytes.
+- **"A test calls no action" (DEV-1395) stands in its words**, and is
+  bent: an action runs inside `serve` and `call`, against a stand-in,
+  with `outside` refusing a handle that leaves the machine. Its reason
+  becomes that the action would act for real, since a committing test
+  rolls nothing back.
+- **Overridden**: the seam in `kogo.Db` (`kogo.Within`, `SavepointsOf`)
+  and `nested(tx)`; `reset all` and `set constraints` round a step; "in
+  a test a conflict is a panic", since a `call` now reruns as the server
+  does. The sketch's entries for them are not brought over.
+
+## The lead's rulings on run 4 and DEV-1427, 1 Dec 2026
+
+- **No `owner(db)`.** DEV-1427 asked for a second `Db` so that a
+  command's test can act as the tables' owner. An application whose
+  command takes the owner's role itself, first in its own transaction,
+  as cusoon2's port does, is handed the test's `Db` and needs none.
+  What stays is the sentence: a test's `Db` and `Tx` act as the role
+  the program's requests do. Not taken: `owner(db)`, about 15 / 20,
+  and a second pool the test main names and a test asks for by name.
+- **A test main turns `synchronous_commit` off on its pool**: nothing a
+  test can see changes, only what a crash of the server keeps, and a
+  committing test's own work costs what it did on savepoints (run 4:
+  the desk's fifteen, copies left out, 55 ms to 47, from 165). Not
+  taken: commits that wait for the disk in a test.
+- **DEV-1427's lacks 3 to 7 and `uncalled(list)` are built with the
+  test form**, in DEV-1431, DEV-1432 and DEV-1433: `refused()` and
+  `cookies()`, `withCookie` that replaces, `assertContentEquals` and
+  `bytes-equality` for `assertEquals`, a line for a failure in a
+  `first` block or at a stand-in's end, `outside` asked of any handle
+  that reaches a service. Not taken: each waiting for the first port
+  that meets it.
+- **The sweep of copies a killed run left is safe on one machine**, and
+  the spec says so: a run on another machine against the same server
+  would look dead. Not taken: a sweep by age, which Postgres does not
+  record.
+
+## Taken building the runner's sketch and the test form (DEV-1141), kept
+
+The sketch's session took these where `doc/work.md` did not say (23
+Nov to 1 Dec 2026, runs 1, 3 and 4); none is Greg's ruling, and each
+still stands after the sittings. `doc/work.md` and `doc/tests.md` say
+each "as built". The branch does not merge; those the second sitting
+overrode are left on it.
+
+- **The runner is `prelude/kogo/work`, `kogo.work`**, not a file
+  beside `db.go`: it takes the clock of `kogo.time`, which imports
+  `kogo`. Not taken: package `kogo`, with the clock moved.
+- **An attempt is counted at each claim, a replay's too**, and the
+  limit read only after `Act.Unknown`, as the Kotlin counts; so
+  `attempts 1` does not bound the calls of `act`. Not taken: a replay
+  as the attempt cut short. Reopen if Greg wants `attempts` to bound
+  the calls.
+- **A `Left` or a panic from `prepare` or `record` rolls back what the
+  step wrote**: each runs in a savepoint.
+- **A panic in `act` is `Act.Unknown`.** Not taken: leaving the row
+  claimed, which sends again at every lease.
+- **`failed` and `recovery` run in a savepoint; where they panic the
+  row is failed all the same**, and the alert says so. Not taken:
+  rolling the failure back.
+- **A `next`, `enter` or `over` that panics is logged, alerts nobody,
+  and its queue waits 10 seconds.** Not taken: an alert with no row.
+- **A conflict in the runner runs its transaction again without
+  limit.** Not taken: a count, after which a job's row would fail for a
+  conflict.
+- **An effect's steps take a `Tx`, never a `SerializableTx`; a job runs
+  as its `next`'s first parameter says.** Reopen when an effect needs
+  SERIALIZABLE.
+- **`act` reaches no database**: an effect's environment holds no
+  `Db`, and neither a prepared value nor a job's row holds a
+  transaction (spec 15.7's rule for a gate). Not taken: leaving both to
+  review.
+- **A queue is found by its name across the program**; two of one
+  name are refused, a queue stands in one work list, a table under one
+  effect. Not taken: imports; two effects on one table.
+- **The runner holds a row's id as the driver reads it**, and its text
+  for the key and the alert, so a row is found by its index.
+- **The row is read by the checked `select` with `where id = $1 for
+  update` added by the runner.** Not taken: a parameter in the
+  statement the compiler builds.
+- **`Alert` has `id: String?` and `row`, the row's text**, and the alert
+  answers `Either<E, Unit>`. Not taken: `Uuid?`; `Unit`.
+- **The reset statement names no time.** Not taken: `next_attempt_at =
+  now()`, the database's clock.
+- **Rows due at one instant go by `id`.**
+- **The runner's columns are written twice**, in `check` and in the
+  runner, each with its type and whether it may be null. Not taken:
+  the checker importing the runner.
+- **A row's serving gives its alert back, and the loop sends it**:
+  `Served(outcome, alert)`. Not taken: an alert function a test
+  replaces.
+- **The runner reads the time from the environment's one `Clock`** and
+  has none of its own, and takes a `Db` to open its transactions and
+  how to wait between idle passes. Not taken: `serve(…, clock, …)`; an
+  opener of transactions handed to the runner. The checker's rule for
+  one `Clock` is owed.
+- **A queue's name is a value, a `Queue<E>`.** Not taken: a `String`.
+- **`serve`, `serveEach`, `standIn`, `fixedClock` and `call` are
+  `kogo.test`'s**, kept to test files; `serve` fails the test for a
+  queue over several values. Not taken: one `serve` that gives a list
+  for every queue.
+- **A stand-in is made from the handle it replaces**, gives its answers
+  in order, and fails its test for a request past the script or an
+  answer never asked for. Not taken: a stand-in in the test main's Go;
+  answers by path.
+- **`first` runs a block of the test before a stand-in answers**; a
+  block that acts is refused (`action-kept`).
+- **The test runner refuses a handle to anywhere but this machine**,
+  `outside`. Not taken: leaving the addresses to the test main.
+- **A row of an api list is a value in a test file**, for a list of the
+  test's own package; `test-only` elsewhere. Not taken: the fun's name
+  alone, since a fun may stand in two lists.
+- **`Called<A>`**, not an `Either<String, A>`, which has no place for
+  the check's 403 or a `Reply`'s cookies; a panic in a call fails the
+  test where it was raised.
+- **A test makes the request**: `request()`, `with`, `withCookie`,
+  `from`; only `kogo.test` makes a `Request`. Not taken: maps of
+  headers and cookies; a maker of sessions in the prelude.
+- **The test main names the template**; a copy is named
+  `<template>_<pid>_<n>` and dropped `with (force)`; a run sweeps the
+  copies whose process is gone, ending no session. Not taken: the
+  runner making the template from the pool's database, which Postgres
+  will not copy while the pool is on it; one copy of a fixed name.
+- **A copy is given the template's own settings**, which `create
+  database … template` does not carry.
+- **A committing test's helpers take a `Db`** and open their own
+  transaction. Not taken: helpers that take a `Tx`, each call wrapped.

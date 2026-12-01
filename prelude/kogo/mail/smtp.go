@@ -104,17 +104,21 @@ func Smtp_Send(this Smtp, eml kogo.ByteArray) kogo.Either[SmtpFailure, rt.Unit] 
 
 // send sorts a failure by how far it got: a 4xx or 5xx reply to any
 // command, the greeting and the message's end included, is Refused;
-// any other failure before the server takes DATA is NotSent, since no
-// server delivers a message whose end it has not read; after it,
-// Unknown, since the server may have read the end and taken it.
+// any other failure before the message's end is written is NotSent,
+// since no server delivers a message whose end it has not read; after
+// it, Unknown, since the server may have read the end and taken it.
 func (h Smtp) send(eml []byte) SmtpFailure {
 	from, to, err := envelope(eml)
 	if err != nil {
 		return SmtpFailure_NotSent{Why: "the bytes are no message to send: " + err.Error()}
 	}
 	data, c, err := h.converse(from, to)
+	ended := false // whether the message's end may have left
 	if err == nil {
+		// Dot-stuffing keeps the body from writing the end, so a
+		// failed Write is NotSent; only Close writes the end.
 		if _, err = data.Write(withoutBcc(eml)); err == nil {
+			ended = true
 			err = data.Close() // the message's end, and its reply
 		}
 		if err == nil {
@@ -128,7 +132,7 @@ func (h Smtp) send(eml []byte) SmtpFailure {
 		return nil
 	case errors.As(err, &reply) && reply.Code >= 400 && reply.Code < 600:
 		return SmtpFailure_Refused{Code: int32(reply.Code), Reply: reply.Msg}
-	case data == nil:
+	case !ended:
 		return SmtpFailure_NotSent{Why: err.Error()}
 	}
 	return SmtpFailure_Unknown{Why: err.Error()}
@@ -200,6 +204,9 @@ func envelope(eml []byte) (from string, to []string, err error) {
 	senders, err := m.Header.AddressList("From")
 	if err != nil {
 		return "", nil, fmt.Errorf("its From: %w", err)
+	}
+	if len(senders) == 0 {
+		return "", nil, errors.New("its From names no address")
 	}
 	for _, header := range []string{"To", "Cc", "Bcc"} {
 		list, err := m.Header.AddressList(header)

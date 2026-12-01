@@ -6708,16 +6708,18 @@ and the switches made for measuring.
 
 ## The SMTP binding, `Smtp` and `send` (DEV-1439), 1 Dec 2026
 
-- **`NotSent` lasts until the server answers `DATA` with 354**, and any
+- **`NotSent` lasts until the message's end is written**, and any
   failure after it that is no 4xx or 5xx reply is `Unknown`. SMTP has a
   line HTTP lacks: no server delivers a message whose end it has not
-  read, so a hang-up at `RCPT` sent nothing. The 354 and not the end
-  itself, since Go's `net/smtp` buffers the body and writes the end
-  with no error of its own: past the 354 a failure cannot say whether
-  the end left. Not taken: HTTP's rule, which the lead leaned to, a
-  send having left once it has a connection, which calls every
-  refusal-free failure `Unknown` and tells a caller nothing it can use
-  to send again at once.
+  read, so a hang-up at `RCPT` sent nothing. A failure writing the body
+  is `NotSent`, since dot-stuffing keeps the body from forming the end
+  and only `Close` writes it; a failure in `Close` is `Unknown`, since
+  Go's `net/smtp` swallows the error of writing the end and a failure
+  there cannot say whether the end left (Review of PR 261, which moved
+  the line from the 354). Not taken: HTTP's rule, which the lead
+  leaned to, a send having left once it has a connection, which calls
+  every refusal-free failure `Unknown` and tells a caller nothing it
+  can use to send again at once.
 - **One `Refused(code, reply)` for a 4xx and a 5xx, at any command**,
   the greeting and the message's end included; `reply` is the text
   without the code. Not taken: a case of its own for a 4xx, which the

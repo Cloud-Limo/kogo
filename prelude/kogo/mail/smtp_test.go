@@ -16,13 +16,15 @@ import (
 )
 
 // A script is how the test's server misbehaves: at one stage
-// ("greeting", "EHLO", "AUTH", "MAIL", "RCPT", "DATA", or "." for the
-// message's end) it gives the reply do, or with do "hang up" closes
-// the connection, or with "silent" never answers.
+// ("greeting", "EHLO", "AUTH", "MAIL", "RCPT", "DATA", "body" for the
+// message after the 354, or "." for the message's end) it gives the
+// reply do, or with do "hang up" closes the connection, or with
+// "silent" never answers; "silent" at "body" also stops reading.
 type script struct{ at, do string }
 
 // heard is what the server was sent: each command, and the message.
 type heard struct {
+	done     chan struct{} // closed when the test ends
 	mu       sync.Mutex
 	commands []string
 	data     string
@@ -50,7 +52,8 @@ func smtpServer(t *testing.T, sc script) (Server, *heard) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.Close() })
-	h := &heard{}
+	h := &heard{done: make(chan struct{})}
+	t.Cleanup(func() { close(h.done) })
 	go func() {
 		for {
 			conn, err := l.Accept()
@@ -114,6 +117,10 @@ func (h *heard) converse(conn net.Conn, sc script) {
 			if sc.at == "DATA" {
 				continue // refused: no message follows
 			}
+			if sc.at == "body" {
+				<-h.done // reads no more, so the client's writes fill the buffers
+				return
+			}
 			var data strings.Builder
 			for {
 				line, err := r.ReadString('\n')
@@ -170,9 +177,25 @@ func TestSendBcc(t *testing.T) {
 	}
 }
 
+// Each Bcc header goes, whatever its case or folding, and every other
+// byte stays, a Bcc line in the body included.
+func TestWithoutBcc(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"From: <a@a.example>\r\nbcc: <b@a.example>,\r\n\t<c@a.example>\r\nTo: <d@a.example>\r\n\r\nhi\r\n",
+			"From: <a@a.example>\r\nTo: <d@a.example>\r\n\r\nhi\r\n"},
+		{"Bcc: <b@a.example>\nTo: <d@a.example>\nBCC : <c@a.example>\n \t<e@a.example>\n\nBcc: body\n",
+			"To: <d@a.example>\n\nBcc: body\n"},
+		{"To: <d@a.example>\r\nBccx: kept\r\n\r\n", "To: <d@a.example>\r\nBccx: kept\r\n\r\n"},
+	} {
+		if got := string(withoutBcc([]byte(c.in))); got != c.want {
+			t.Errorf("withoutBcc(%q) is %q, not %q", c.in, got, c.want)
+		}
+	}
+}
+
 // A failure says how far the send got: a 4xx or 5xx reply at any stage
 // is Refused, with its code and text; any other failure before the
-// server takes DATA is NotSent, and after it Unknown. A server that
+// message's end is written is NotSent, and after it Unknown. A server that
 // never answers is ended by the handle's timeout.
 func TestSendFailure(t *testing.T) {
 	for _, c := range []struct {
@@ -195,6 +218,7 @@ func TestSendFailure(t *testing.T) {
 		{script{".", "hang up"}, "Unknown(why=EOF)"},
 		{script{"greeting", "silent"}, "NotSent(why=read tcp"},
 		{script{"RCPT", "silent"}, "NotSent(why=read tcp"},
+		{script{"body", "silent"}, "NotSent(why=write tcp"},
 		{script{".", "silent"}, "Unknown(why=read tcp"},
 	} {
 		s, h := smtpServer(t, c.sc)
@@ -203,9 +227,14 @@ func TestSendFailure(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		m := full()
+		if c.sc.at == "body" {
+			m.Text = strings.Repeat("x", 16<<20) // past loopback's socket buffers
+		}
+		eml := Eml(m)
 		start := gotime.Now()
-		got := rt.ToString(Smtp_Send(smtp, Eml(full())))
-		if !strings.HasPrefix(got, "Either.Left("+c.want) || strings.Contains(c.want, "read tcp") && !strings.HasSuffix(got, "i/o timeout))") {
+		got := rt.ToString(Smtp_Send(smtp, eml))
+		if !strings.HasPrefix(got, "Either.Left("+c.want) || strings.Contains(c.want, " tcp") && !strings.HasSuffix(got, "i/o timeout))") {
 			t.Errorf("%s at %s: send gave %s, not %s", c.sc.do, c.sc.at, got, c.want)
 		}
 		if took := gotime.Since(start); took > gotime.Second {
@@ -238,6 +267,7 @@ func TestSendNotSent(t *testing.T) {
 		{closed, Eml(full()), "connection refused"},
 		{s, Eml(none), "the bytes are no message to send: it has no recipient in To, Cc or Bcc"},
 		{s, []byte("no headers"), "the bytes are no message to send: "},
+		{s, []byte("From: undisclosed:;\r\nTo: <a@a.example>\r\n\r\nhi"), "its From names no address"},
 		{tls, Eml(full()), "the server offers no STARTTLS, which SMTP_TLS asks"},
 	} {
 		smtp, err := NewSmtp(c.s)

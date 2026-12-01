@@ -1745,10 +1745,11 @@ HTTP's. `Refused(code, reply)` is a 4xx or a 5xx reply to any command,
 the greeting and the message's end included: `reply` is its text
 without the code, a multi-line reply's lines joined by `\n`. A 4xx
 says try later and a 5xx no; which to do is the application's to say.
-Any other failure is `NotSent(why)` until the server has answered
-`DATA` with its 354, since no server delivers a message whose end it
-has not read: a server that cannot be reached, hangs up, never
-answers, or offers no STARTTLS to `SMTP_TLS`. After it, the failure is
+Any other failure is `NotSent(why)` until the message's end is
+written, since no server delivers a message whose end it has not read:
+a server that cannot be reached, hangs up, never answers, stops
+reading the message, or offers no STARTTLS to `SMTP_TLS`. After it,
+the failure is
 `Unknown(why)`: the server may have read the message's end and taken
 it.
 

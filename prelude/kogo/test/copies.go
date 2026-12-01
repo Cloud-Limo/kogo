@@ -114,9 +114,20 @@ func (c *copies) copySettings(ctx context.Context, name string) error {
 }
 
 // dropCopy drops a copy, ending any session still on it: one the test
-// left open.
+// left open. Where one is a backend the role may not end, an
+// autovacuum worker most often, it drops the copy without force:
+// Postgres then cancels a worker itself, and waits 5 s for the rest.
 func (c *copies) dropCopy(ctx context.Context, name string) error {
 	_, err := c.pool.Exec(ctx, "drop database if exists "+quote(name)+" with (force)")
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "42501" {
+		_, err = c.pool.Exec(ctx, "drop database if exists "+quote(name))
+	}
+	if errors.As(err, &pg) && pg.Code == "55006" {
+		var on string
+		c.pool.QueryRow(ctx, "select string_agg(format('pid %s, %s', pid, coalesce(backend_type || ' of role ' || usename, 'whose role it may not see')), '; ') from pg_stat_activity where datname = $1", name).Scan(&on)
+		return fmt.Errorf("copy %s still has a session after 5 s that the tests' role may not end (%s): end it, or grant the tests' role pg_signal_backend", name, on)
+	}
 	return err
 }
 

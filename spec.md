@@ -2639,10 +2639,13 @@ val cardDiscount =
 - The main names the template of committing tests in
   `test.Template`, before `test.Run`: a database with the schema, that
   no session is on (Postgres copies only such a database) and that the
-  pool's role may copy (`createdb`). Each committing test runs on a
+  pool's role may copy (`createdb`); the role needs nothing to signal
+  with. Each committing test runs on a
   copy of it, made for the test with the template's own settings
   (`alter database … set`, `alter role … in database … set`) and
-  dropped when the test ends, however it ends. A copy that a killed
+  dropped when the test ends, however it ends: the drop ends the
+  test's own sessions, and waits up to 5 s for one the role may not
+  end, an autovacuum worker's. A copy that a killed
   run left is dropped by the next run that makes one. A committing
   test that runs with no template named fails, and says to name one.
 - Each `test` runs in a transaction of its own, which is rolled back

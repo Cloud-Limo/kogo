@@ -6388,3 +6388,36 @@ What the issue left to the run:
   The key is a literal in the source, which is how a line is traced
   meanwhile. Reopens with that batch, or when two reads of one key on
   one call cannot be told apart.
+
+## The committing kind of test (DEV-1431), 1 Dec 2026
+
+The form, the copies and `synchronous_commit` are Greg's and the
+lead's rulings of 1 Dec 2026 on DEV-1141's run 4; the code is that
+run's `prelude/kogo/test/copies.go`, lifted without the savepoint way
+and the switches made for measuring.
+
+- **The template is named in a package variable, `test.Template`**,
+  which the test main sets before `test.Run`, so that `Run` keeps its
+  form and a test main written before this builds and runs unchanged.
+  A committing test run with it empty fails, `test-failed`, and its
+  message says to set it. Not taken: a fourth argument to `Run`, as
+  the sketch had, which every existing main would have to change for;
+  a second function, `RunWith(..., template, ...)`, which is two ways
+  to start one run; reading it from the environment, which hides what
+  a main runs on.
+- **`synchronous_commit` is turned off in `internal/testdb.Open`**,
+  which makes the pool of this repository's test main, with the
+  comment saying why; the test main points at it. Its Go tests' pools
+  take it too: it changes nothing a test sees. Not taken: a pool made
+  by hand in `cmd/kogo/testdata/testmain.go` alone, which repeats
+  `Open`'s schema handling there.
+- **A committing test's copy is made and dropped in the test's own
+  time**, one at a time. Not taken (the brief's Not here): the next
+  copy made ahead, which run 4 measured at 52 ms to 34 ms a test.
+- **The sweep is the sketch's**: at a run's first committing test, a
+  copy named for a pid that is no process on this machine is dropped,
+  unless a session is on it. Reopens when two machines run tests
+  against one server.
+- **`committing` is listed in `check`'s sorting of bindings that take
+  a lambda as run "by the test runner"**, beside `test`'s "with a
+  Tx": it keeps its lambda for the runner, which runs it once.

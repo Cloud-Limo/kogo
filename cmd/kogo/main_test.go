@@ -2,12 +2,15 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // kogo runs kogo check over a directory holding the files given, by
@@ -464,12 +467,42 @@ val clean =
     }
 `
 
+// Committing tests (spec.md 16.2): a fun that takes a Db and opens two
+// transactions, run on a copy of the template that commits; the second
+// test sees none of the first's rows, and fails with its message.
+const committing = `package example.ops
+
+import kogo.test.assertEquals
+import kogo.test.committing
+
+tests committed<OpsEnv> { twoTransactions, mustFail }
+
+fun draftTwo(db: Db, prefix: String): Long {
+    db.tx { tx -> draft(tx, "${prefix}1", null) }
+    db.tx { tx -> draft(tx, "${prefix}2", null) }
+    return db.tx(serializable = true) { tx -> drafts(tx, "$prefix%") }
+}
+
+val twoTransactions =
+    committing("drafts two invoices, each in a transaction it commits") { db, env ->
+        assertEquals(2L, draftTwo(db, "C-"))
+    }
+
+val mustFail =
+    committing("sees none of the drafts the test before it committed") { db, env ->
+        assertEquals(4L, draftTwo(db, "C-"), "the drafts")
+    }
+`
+
 // kogo test runs the tests of examples/23_test.kg, which pass: among
 // them one that sees no row of the test before it, and one that a
 // refused statement gives a Refusal and leaves its transaction open.
 // A test that fails is printed with its sentence, where it is
 // declared and the line that failed, and the tests after it run; and
-// kogo emit leaves the test files out.
+// kogo emit leaves the test files out. A test main written before
+// committing tests, which names no template, runs them unchanged; one
+// that names it runs committing tests, each on a copy that is gone
+// after.
 func TestKogoTest(t *testing.T) {
 	testDB(t)
 	dir, err := os.MkdirTemp(".", "emitted") // inside the module, as in TestEmittedGoRuns
@@ -482,6 +515,11 @@ func TestKogoTest(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := strings.ReplaceAll(string(main), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir))
+	named := "\ttest.Template = testdb.Template()\n"
+	if !strings.Contains(text, named) {
+		t.Fatalf("testdata/testmain.go names no template with %q", named)
+	}
+	before := strings.Replace(text, named, "", 1)
 	test := func(files map[string]string) (int, string) {
 		if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
@@ -489,16 +527,20 @@ func TestKogoTest(t *testing.T) {
 		return kogo(t, files, dir, dir)
 	}
 	files := examples(t, "22_api.kg", "23_test.kg")
+	text, named = before, text
 	if code, out := test(files); code != 0 || out != "" {
-		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+		t.Errorf("a test main that names no template: exit %d, want 0 and no output\n%s", code, out)
 	}
+	text = named
 	files["failing_test.kg"] = failing
+	files["committing_test.kg"] = committing
 	// A list whose environment the main gives none of, and one in a
 	// package the main does not import.
 	files["unit_test.kg"] = "package example.ops\n\nimport kogo.test.test\n\ntests units<Unit> { one }\n\nval one =\n    test(\"runs\") { tx, env -> }\n"
 	files["lone_test.kg"] = "package example.lone\n\nimport kogo.test.test\n\ntests lone<Unit> { one }\n\nval one =\n    test(\"runs\") { tx, env -> }\n"
 	code, out := test(files)
-	want := `{"file":"failing_test.kg","line":9,"column":1,"code":"test-failed","test":"adds one and one","message":"the sum. Expected <3>, actual <2>.","at":"failing_test.kg:12"}
+	want := `{"file":"committing_test.kg","line":19,"column":1,"code":"test-failed","test":"sees none of the drafts the test before it committed","message":"the drafts. Expected <4>, actual <2>.","at":"committing_test.kg:21"}
+{"file":"failing_test.kg","line":9,"column":1,"code":"test-failed","test":"adds one and one","message":"the sum. Expected <3>, actual <2>.","at":"failing_test.kg:12"}
 {"file":"failing_test.kg","line":15,"column":1,"code":"test-failed","test":"writes one number twice","message":"ERROR: duplicate key value violates unique constraint \"invoice_number_key\" (SQLSTATE 23505)","at":"23_test.kg:16"}
 {"file":"failing_test.kg","line":21,"column":1,"code":"test-failed","test":"is stopped, not refused","message":"ERROR: canceling statement due to statement timeout (SQLSTATE 57014)","at":"failing_test.kg:24"}
 {"file":"unit_test.kg","line":5,"column":1,"code":"no-env","test":"example.ops.units","message":"the test main gives test.Run no environment of the type that tests list example.ops.units takes: pass one","at":""}
@@ -506,6 +548,18 @@ func TestKogoTest(t *testing.T) {
 `
 	if code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
+	conn, err := pgx.Connect(context.Background(), os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(context.Background())
+	var copies []string
+	url := os.Getenv("DATABASE_URL")
+	err = conn.QueryRow(context.Background(), "select coalesce(array_agg(datname), '{}') from pg_database where starts_with(datname, $1)",
+		url[strings.LastIndex(url, "/")+1:]+"_template_").Scan(&copies)
+	if err != nil || len(copies) > 0 {
+		t.Errorf("after kogo test the copies %v stand (%v), want none", copies, err)
 	}
 	delete(files, "lone_test.kg") // its package's Go is stale once emit leaves it out
 	os.RemoveAll(filepath.Join(dir, "example/lone"))

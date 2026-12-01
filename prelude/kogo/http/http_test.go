@@ -436,6 +436,32 @@ func TestLogRefusal(t *testing.T) {
 	}
 }
 
+// A read of an answer that finds its key holding another type gives
+// null and logs one line: the call, the key and both types, never the
+// value. So does one of what at and list read out of it. An absent
+// key, a null and any read of a Json.parse value log nothing.
+func TestReadOfAnotherType(t *testing.T) {
+	text := `{"n": 4242, "null": null, "o": {"n": 4242}, "l": [{"n": 4242}], "s": ["a", 4242]}`
+	h, log := serve(t, Service{}, answer(200, text))
+	j := Http_Ask(h, look, nil).(kogo.Either_Right[Json]).Value
+	got := []*string{Json_String(j, "n"), Json_String(*Json_At(j, "o"), "n"), Json_String((*Json_List(j, "l"))[0], "n"),
+		Json_String(j, "absent"), Json_String(j, "null"), Json_String(*Json_Parse(text), "n")}
+	if Json_Strings(j, "s") != nil || Json_Strings(*Json_Parse(text), "s") != nil {
+		t.Error("strings of a number among strings is not null")
+	}
+	for i, g := range got {
+		if g != nil {
+			t.Errorf("read %d gives %q, want null", i, *g)
+		}
+	}
+	line := ` level=WARN msg="kogo.http: read another type" method=GET path=/thing key=n wanted=String found=number`
+	lines := strings.Split(strings.TrimSuffix(log.String(), "\n"), "\n")
+	if len(lines) != 4 || !strings.HasSuffix(lines[0], line) || !strings.HasSuffix(lines[1], line) || !strings.HasSuffix(lines[2], line) ||
+		!strings.HasSuffix(lines[3], ` key=s wanted=List<String> found="array with a number"`) || strings.Contains(log.String(), "4242") {
+		t.Errorf("not one line for each read of another type, with no value:\n%s", log)
+	}
+}
+
 func TestNewRefuses(t *testing.T) {
 	for _, s := range []Service{
 		{Address: "http://a.example", Encoding: Form, Timeout: time.Second},

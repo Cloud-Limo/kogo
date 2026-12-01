@@ -1632,7 +1632,13 @@ in Go, with its method, its path, its status where an answer came,
 why, and the length of the body read; never the body, which may echo
 what was sent. So is every `logRefusal`, with its method, its path
 and its `why`, its first 4 KiB with a mark where it is cut: no status
-and no body. A handle's own headers and query fields are never logged.
+and no body. So is every read of an answer, of a 4xx's body, or of
+what `at` and `list` read out of either, that finds its key holding
+another type, as `kogo.http: read another type`, with the call's
+method and path, the key, the type wanted and the type found: never
+the value. The read still gives `null`. An absent key, JSON's `null`
+and every read of a `Json.parse` value log nothing. A handle's own
+headers and query fields are never logged.
 
 **Mail** (`kogo.mail`). A message is data that Kogo builds, and
 `eml(mail: Mail): ByteArray` writes it as the bytes of an EML file, for

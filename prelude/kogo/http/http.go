@@ -250,8 +250,17 @@ type failed struct {
 // status when an answer came, why, and the length of the body read.
 // Never the body, which may echo what was sent, nor the query or the
 // handle's headers: the path is the endpoint's, which holds no query.
+// An answer, and a refusal's body, remember the call, for a read that
+// finds another type to be logged.
 func (h Http) send(e Endpoint, fields kogo.List[Field], again bool) (*Json, *failed) {
 	answer, f := h.call(e, fields, again)
+	from := &origin{h.s.Log, e.Method, e.Path}
+	if answer != nil {
+		answer.from = from
+	}
+	if f != nil && f.body != nil {
+		f.body.from = from
+	}
 	if f != nil {
 		args := []any{"method", e.Method, "path", e.Path}
 		if f.status != 0 {
@@ -381,7 +390,7 @@ func (h Http) call(e Endpoint, fields kogo.List[Field], again bool) (*Json, *fai
 	case status < 200 || status >= 300:
 		return nil, &failed{left: true, status: int32(status), length: len(text), why: answered}
 	case len(bytes.TrimSpace(text)) == 0:
-		return &Json{"{}"}, nil // done, with nothing to say
+		return &Json{Text: "{}"}, nil // done, with nothing to say
 	case answer == nil:
 		return nil, &failed{left: true, unreadable: true, status: int32(status), length: len(text), why: "the answer is not a JSON object"}
 	}

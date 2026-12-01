@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
@@ -123,6 +125,13 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 				Message: fmt.Sprintf("the test main gives test.Run no environment of the type that tests list %s takes: pass one", l.list.Name)})
 			continue
 		}
+		// An action runs during a test that serves a queue, so a
+		// test's handles reach this machine and nothing beyond it.
+		if where := outside(reflect.ValueOf(envs[i]), l.list.Name); where != "" {
+			failed++
+			enc.Encode(Failure{File: l.list.File, Line: l.list.Line, Column: l.list.Column, Code: "outside", Test: l.list.Name, Message: where})
+			continue
+		}
 		failed += l.run(ctx, pool, envs[i], enc)
 	}
 	for list := range strings.Lines(os.Getenv("KOGO_TEST_LISTS")) {
@@ -170,4 +179,25 @@ func kogoLine() string {
 			return ""
 		}
 	}
+}
+
+// outside names the first handle of env, or of a data class it holds,
+// whose service is not on this machine; "" where there is none.
+func outside(env reflect.Value, list string) string {
+	if h, ok := env.Interface().(khttp.Http); ok {
+		if address, local := h.Local(); !local {
+			return fmt.Sprintf("the environment of tests list %s holds a handle to %s: a test's handles reach this machine alone, since a test that serves a queue really calls its act; give the test main's environment an address of 127.0.0.1, and a test a stand-in", list, address)
+		}
+		return ""
+	}
+	if env.Kind() == reflect.Struct {
+		for i := range env.NumField() {
+			if f := env.Field(i); f.CanInterface() {
+				if where := outside(f, list); where != "" {
+					return where
+				}
+			}
+		}
+	}
+	return ""
 }

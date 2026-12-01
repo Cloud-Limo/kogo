@@ -4485,6 +4485,51 @@ simplest thing that let the runner run, taken by the session that built it where
   - Not taken: the checker importing the runner (`doc/remains.md` wants one list).
 - **The handed clock cannot wait, so the runner is handed `Wait` beside it.**
 
+## Taken building the test shape for queues (DEV-1141, run 1), 1 Dec 2026
+
+Research on the sketch's branch, as the guide's comment of 1 Dec 2026 on DEV-1141 asked;
+none of these is Greg's ruling. The run's answer on the issue says what each showed.
+
+- **A row's serving gives its alert back, and the pass sends it**: `Served(outcome, alert)`.
+  A test reads the alert the list's alert would have been handed, through the code that
+  serves a row for `Run`.
+  - Not taken: an alert function that a test replaces, which is a second thing to hand.
+- **The runner opens each transaction through one handed function**, a transaction of the
+  pool's for `Run` and a savepoint of the test's for `serve`.
+  - Not taken: the seam in `kogo.Db`, which would serve an operation's `db.tx` too; it
+    changes spec 16.2's "a `Db` the environment holds commits", so it is Greg's.
+- **The runner reads the time from the environment's one `Clock`** and has none of its own:
+  the sketch's own driver had moved one and not the other. It is found by reflection and a
+  panic says so where there is none or two.
+  - Not taken: `serve(tx, env, clock, queue)`; a rule in the checker, which is owed.
+- **A savepoint that stands for a transaction resets every setting before and after its
+  block, and checks deferred constraints where it would commit** (`reset all`, `set
+  constraints all immediate`, then the initially deferred ones deferred again by name).
+  - Not taken: the savepoint alone, which let a queue that never enters find its rows and a
+    commit that Postgres refuses pass (`TestOneTransaction`).
+  - Not mended: the test's snapshot, a lock held to the test's end, and `now()`.
+- **A queue's name is a value, a `Queue<Env>`**, so `serve(tx, env, bookCourier)` is typed.
+  - Not taken: the queue's name as a `String`; the work list and a name.
+- **`serve`, `serveEach`, `standIn` and `fixedClock` are `kogo.test`'s**, which the checker
+  already keeps to test files. `serve` panics for a queue served over more than one value.
+  - Not taken: one `serve` that gives a list for every queue.
+- **`over` and `enter` are parts of a job and an effect, first in the block, both or
+  neither**, as the sitting of 1 Dec 2026 agreed.
+- **A stand-in is like the handle it stands in for in everything but its address**
+  (`standIn(env.courier, answers)`), gives its answers in order, and fails its test for a
+  request past the script or an answer never asked for.
+  - Not taken: a stand-in for each service in the test main's Go, which no test scripts or
+    reads; answers matched by path, which nothing here needed.
+- **`first` runs a block of the test before a stand-in answers**, in the test's own
+  transaction: where another session's commit would land. A lambda that acts is refused
+  there (`action-kept`).
+- **The test runner refuses an environment that holds a handle to anywhere but this
+  machine**, code `outside`: an act really runs in a test that serves a queue.
+  - Not taken: leaving the test main's addresses to its author.
+- **A pass that broke is a panic in a test**, with what the runner logged.
+- **`Outcome` keeps the sketch's lower-case texts in Go** under the names an enum class
+  would give them; a build would emit the enum.
+
 ## A request ends at its limit (DEV-1136), 23 Nov 2026
 
 The agent's, on DEV-1133's stress run; the issue gave the three mends and left these.

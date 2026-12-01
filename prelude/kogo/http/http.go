@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"maps"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
@@ -93,6 +94,13 @@ func New(s Service) (Http, error) {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return Http{&s, base, client, headers}, nil
+}
+
+// Local says whether the handle's service is on this machine: its
+// address a loopback one. The test runner asks (prelude/kogo/test).
+func (h Http) Local() (address string, local bool) {
+	ip := net.ParseIP(h.base.Hostname())
+	return h.base.String(), ip != nil && ip.IsLoopback()
 }
 
 // At gives the handle as it would be for the same service at another

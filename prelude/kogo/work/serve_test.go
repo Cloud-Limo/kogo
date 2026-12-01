@@ -415,3 +415,18 @@ func TestSessionEndedUnderAJob(t *testing.T) {
 	s.want("the parcel", status, "failed")
 	s.want("the next pass", s.r.Pass(ctx, "queueParcel"), []Outcome{Idle})
 }
+
+// A job whose failed panics too: the row could not be marked, so it is
+// still owed, nobody is alerted and the pass is broken, which Run
+// waits 10 seconds after. cusoon2's Kotlin ends its daemon here.
+func TestJobFailedPanics(t *testing.T) {
+	j := queueParcel(base)
+	j.Failed = func(kogo.Tx, env, kogo.Uuid, string) rt.Unit { panic("failed has a bug") }
+	s := open(t, 3, j.Queue())
+	s.parcel(1, "nowhere", false)
+	s.want("outcome", s.r.Pass(ctx, "queueParcel"), []Outcome{Broken})
+	s.want("alerts", len(s.alerts), 0)
+	var status string
+	s.pool.QueryRow(ctx, "select status from parcel where id = $1", id(1)).Scan(&status)
+	s.want("the parcel", status, "new")
+}

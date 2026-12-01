@@ -239,6 +239,8 @@ go into `main`; cusoon2's are in Cloud Limo Relaunch and go into
 <!-- Workflow, shared: end -->
 
 `.claude/settings.json` turns off the harness's own attribution.
+Nothing but you holds a commit to the rules above: Kogo has no git
+hooks and wants none, though cusoon2 has them.
 
 - Go is pinned in `.mise.toml`; run it as `mise exec -- go ...`. Prefer
   a dependency release at least seven days old.

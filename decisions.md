@@ -5894,6 +5894,75 @@ in spec section 17. What the design left unsaid:
   which a goroutine's panic escaped. Reopen if a command's exit needs
   work that a deferred call in `main` cannot do.
 
+## The lead's memories, moved into the docs (DEV-1378), 30 Nov 2026
+
+- **A rule the lead follows is in `doc/lead.md`, not in Claude Code's
+  memory**: memory passes no Code review, loads into every session
+  started in `~/Dev/kogo`, the clerk's too, and reaches no run. Each
+  of the 61 memories was checked against the docs, the code and
+  Linear; the handoff lists each with its verdict. What stays in
+  memory is a fact about this VM, a pointer, or a preference of Greg's
+  that tunes a recommendation and binds nobody; three such stay,
+  trimmed to his words and the case, though the docs say them too:
+  easy to write over footgun-proofing, a line drawn on small findings,
+  and ceremony counted in a choice's cost. Not taken: one list of
+  rules appended to `doc/lead.md`; a file of Greg's preferences, one
+  more read at every start. Reopen if memory is again mostly rules.
+- **The audit is repeated on a count** (Greg, 1 Dec 2026): when the
+  lead's memory passes about 25 files again, the lead proposes it to
+  Greg, as one local run and one read of his. Not taken: a calendar,
+  which would run it whether or not rules have piled up. Reopen if
+  memory fills with rules well before that count.
+- **Each rule sits where its mistake is made**, in the section's own
+  voice, and one the docs already said is not said again. Already
+  said means said in a file the session that needs it reads: for the
+  lead, `AGENTS.md` and `doc/lead.md`. A rule for another reader went
+  to that reader's file: the explicit form first to `doc/guide.md`, no
+  git hooks to `AGENTS.md`. An issue's key stays in a rule only where
+  it is the place to act; where it is only the rule's origin, the
+  reason in words is enough.
+- **The memories go in two stages** (Ruling, 30 Nov 2026): at the
+  merge, the stale and the already said; about a week of sittings
+  later, the promoted. A lead that reaches for one that is gone writes
+  "missed: <what>" on DEV-1378, and that is the measure. Not taken:
+  deleting all at once. Reopen if the misses show a rule the docs lost.
+- **Not yet goes; You can do now stays a table, shown only when it
+  has a row** (Greg, 30 Nov and 1 Dec 2026). Not yet had restated the
+  same rows reply after reply, and became one sentence, Coming up. You
+  can do now stays a table, its rows numbered, one move a row too:
+  "I'd still like to have the table for 'what I can do next' so it
+  stands out from the wall of text." With nothing for him, the reply's
+  first line says so and no table follows. Not taken: the heading kept
+  over "nothing", as before; no table, his moves named in the first
+  line alone. Reopen if a move of his is missed or started too soon,
+  or the table goes unread again.
+- **The rare procedures have a section of their own** in `doc/lead.md`,
+  so that Answering the clerk, read for every `Clerk:` comment, keeps
+  to the usual path.
+- **The poller's restart is the lead's**, as any chore that reaches no
+  further than this VM: a clerk that ran it would stop itself, and a
+  lead does not. cusoon2's DEV-1380 made it a task, `lin
+  restart-clerk`, which the merge check's `hand on:` line names.
+  Reopen if Greg wants the restart his.
+- **`doc/lead.md`'s line for a cusoon2 branch older than DEV-917 is
+  deleted**, as it asked: both open cusoon2 PRs carry the shared
+  Workflow.
+- **Every run is on Opus** (Greg, 24 Nov 2026, written into the docs
+  on 1 Dec 2026), at the effort of its step in `doc/clerk.md`'s table,
+  and high for a design or a research run; Fable only when he names it
+  for that run. The clerk's row "Code, heavy design" on `fable high`
+  goes. Not taken: Fable for a heavy design, which had let his Fable
+  use creep up through briefs copied from older ones. Reopen if he
+  names Fable for a kind of step rather than a run.
+- **Zed leaves `doc/lead.md` but for one sentence** (Greg, 1 Dec
+  2026): he no longer runs steps in Zed sessions, so the lead places
+  each step as async, on paper first or local, and holds a step from
+  the clerk with the label and `lin local`. The sentence left says
+  what follows a phrase he says in a session of his own. `AGENTS.md`
+  keeps its Zed line, being shared with cusoon2 and still true. Not
+  taken: dropping Zed from the page entirely. Reopen if steps run in
+  Zed again.
+
 ## A test calls no action (DEV-1395), 1 Dec 2026
 
 - **A test calls no action, and what an action fun decides lives in

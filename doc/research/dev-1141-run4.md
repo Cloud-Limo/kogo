@@ -12,7 +12,7 @@ The sketch's 35 tests through `kogo test`, each way the median of three runs on 
 | **A suite of 300**, all committing | 1.4 s | **16 s** | **20.5 s** of operations' tests (55 s of queues') |
 | **A suite of 500**, all committing | 2.0 s | **26.5 s** | **25.5 s** of operations' tests (83 s of queues') |
 
-**Not clearly above the Kotlin's:** a committing test is twice the Kotlin's operation test, and Gradle's 13 s before the first test hides that up to about 460 tests; at 500 the two are level, and against the Kotlin's queue tests Kogo is a third. Everything is on the sketch's branch at its last commit, pushed, and `mise exec -- go test -count=1 ./...` passes.
+**Not clearly above the Kotlin's:** a committing test is twice the Kotlin's operation test, and Gradle's 13 s before the first test hides that up to about 460 tests; at 500 the two are level, and against the Kotlin's queue tests Kogo is a third. Everything is on the sketch's branch (`dev-1141-build-the-runner-from-docworkmd-as-a-sketch-and`), its code at 83d2e51, pushed; no PR, no `spec.md` change; and `mise exec -- go test -count=1 ./...` passes.
 
 ## What building it showed that the short design does not say
 

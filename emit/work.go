@@ -33,7 +33,11 @@ func (e *emitter) queue(d *syntax.Queue) {
 		}
 	}
 	// A queue that names no over serves one value, of no type.
-	types := []string{e.typ(q.Env), "struct{}", e.typ(q.Row)}
+	value := "struct{}"
+	if q.Value != nil {
+		value = e.typ(q.Value)
+	}
+	types := []string{e.typ(q.Env), value, e.typ(q.Row)}
 	kind := "Job"
 	if d.Effect {
 		kind, types = "Effect", append(types, e.typ(q.Prepared), e.typ(q.Result))

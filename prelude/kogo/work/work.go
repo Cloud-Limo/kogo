@@ -131,9 +131,9 @@ const (
 // The same, by the names the emitter gives the entries of Kogo's enum
 // class Outcome.
 const (
-	Outcome_Idle, Outcome_Done, Outcome_Retry, Outcome_Refused       = Idle, Done, Retry, Refused
-	Outcome_NotMade, Outcome_Exhausted, Outcome_Unrecorded           = NotMade, Exhausted, Unrecorded
-	Outcome_Failed, Outcome_Broken                         Outcome = Failed, Broken
+	Outcome_Idle, Outcome_Done, Outcome_Retry, Outcome_Refused         = Idle, Done, Retry, Refused
+	Outcome_NotMade, Outcome_Exhausted, Outcome_Unrecorded             = NotMade, Exhausted, Unrecorded
+	Outcome_Failed, Outcome_Broken                             Outcome = Failed, Broken
 )
 
 // A Served is what serving one row came to, and the alert that the
@@ -169,10 +169,10 @@ func NewList[Env, E any](name string, alert func(Env, Alert) kogo.Either[E, rt.U
 
 // A Runner serves a list's queues.
 type Runner[Env any] struct {
-	Pool  *pgxpool.Pool
-	Env   Env // its one Clock is the runner's
-	List  List[Env]
-	Log   *slog.Logger
+	Pool *pgxpool.Pool
+	Env  Env // its one Clock is the runner's
+	List List[Env]
+	Log  *slog.Logger
 	// Wait waits between passes that found no row; a test hands its
 	// own. The clock of kogo.time tells the time and cannot wait.
 	Wait func(context.Context, time.Duration)

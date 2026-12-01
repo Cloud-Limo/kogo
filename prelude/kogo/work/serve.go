@@ -48,9 +48,10 @@ func Serve[Env any](t kogo.Tx, env Env, q Queue[Env]) Served {
 // savepoints gives the runner its transactions as savepoints of t.
 // Three things a real transaction has are put back by hand, each
 // because a run showed the savepoint alone telling a test otherwise:
-// it begins with no setting an earlier one made, as a transaction on
-// a connection of the pool does (reset all: a setting made local to
-// the transaction outlasts the savepoint it was made in); its
+// it begins with no setting an earlier one made, the test's own
+// included, as a transaction on a connection of the pool does, and
+// leaves none behind (reset all, before and after: a setting made
+// local to the transaction outlasts the savepoint it was made in); its
 // deferred constraints are checked where it would commit (set
 // constraints all immediate); and those constraints are deferred
 // again for the next.
@@ -67,6 +68,7 @@ func savepoints(t kogo.Tx) func(bool, func(kogo.Tx)) {
 		kogo.Tx_Atomically(t, func() rt.Unit {
 			kogo.Tx_Execute(t, "reset all")
 			block(t)
+			kogo.Tx_Execute(t, "reset all")
 			kogo.Tx_Execute(t, "set constraints all immediate")
 			if *deferred != "" {
 				kogo.Tx_Execute(t, "set constraints "+*deferred+" deferred")

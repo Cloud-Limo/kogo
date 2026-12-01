@@ -25,7 +25,7 @@ func TestHandWritten(t *testing.T) {
 	for _, v := range []any{mail.Address{}, mail.Attachment{}, mail.Mail{}, rpc.Cookie{}, rpc.Reply[int]{},
 		http.HttpFailure_NotSent{}, http.HttpFailure_Unknown{}, http.HttpFailure_Refused{}, http.HttpFailure_Unreadable{},
 		work.Act_Done[int]{}, work.Act_Refused{}, work.Act_NotMade{}, work.Act_Unknown{},
-		work.Failure_Refused{}, work.Failure_NotMade{}, work.Failure_Exhausted{}, work.Failure_Unrecorded{}, work.Alert{}} {
+		work.Failure_Refused{}, work.Failure_NotMade{}, work.Failure_Exhausted{}, work.Failure_Unrecorded{}, work.Alert{}, work.Served{}} {
 		name, _, _ := strings.Cut(reflect.TypeOf(v).Name(), "[")
 		if tag := reflect.TypeOf(v).Field(0).Tag.Get("kogo"); name != tag && !strings.HasSuffix(name, "_"+tag) {
 			t.Errorf("%s is tagged %s", name, tag)

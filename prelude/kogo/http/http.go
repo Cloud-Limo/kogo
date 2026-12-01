@@ -95,6 +95,17 @@ func New(s Service) (Http, error) {
 	return Http{&s, base, client, headers}, nil
 }
 
+// At gives the handle as it would be for the same service at another
+// address: its encoding, limits and headers kept. It is how a test's
+// stand-in is reached (prelude/kogo/test).
+func (h Http) At(address string) (Http, error) {
+	s := *h.s
+	s.Address = address
+	at, err := New(s)
+	at.headers = h.headers.Clone()
+	return at, err
+}
+
 // Http_WithHeader is a new handle with one more header. One that the
 // handle has, from main or from an earlier call, cannot be set again.
 func Http_WithHeader(this Http, name, value string) Http {

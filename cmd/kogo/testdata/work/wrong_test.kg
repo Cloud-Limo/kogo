@@ -1,0 +1,40 @@
+// Tests that must fail, each for what its sentence says: what a
+// stand-in and serve refuse on a test's behalf (TestServe).
+package example.parcels
+
+import kogo.test.answer
+import kogo.test.serve
+import kogo.test.standIn
+import kogo.test.test
+
+tests wrong<DepotEnv> { scriptsAnAnswerNothingAsksFor, isAskedPastItsScript, panicsBeforeItAnswers, servesAQueueOverTwoDepots }
+
+val scriptsAnAnswerNothingAsksFor =
+    test("scripts a second answer that nothing asks for") { tx, env ->
+        queued(tx, env, "1 High St")
+        val courier = standIn(env.courier, listOf(answer(200, TRACKED), answer(200, TRACKED)))
+        serve(tx, env.copy(courier = courier.http), bookCourier)
+    }
+
+val isAskedPastItsScript =
+    test("is asked twice with one answer scripted") { tx, env ->
+        queued(tx, env, "1 High St")
+        queued(tx, env, "2 Low Rd")
+        val courier = standIn(env.courier, listOf(answer(200, TRACKED)))
+        serve(tx, env.copy(courier = courier.http), bookCourier)
+        serve(tx, env.copy(courier = courier.http), bookCourier)
+    }
+
+val panicsBeforeItAnswers =
+    test("panics in the block it runs before the stand-in answers") { tx, env ->
+        queued(tx, env, "1 High St")
+        val courier = standIn(env.courier, listOf(answer(200, TRACKED).first { check(status(tx, newId()) == "") { "unreached" } }))
+        serve(tx, env.copy(courier = courier.http), bookCourier)
+    }
+
+val servesAQueueOverTwoDepots =
+    test("calls serve, not serveEach, for a queue served over two depots") { tx, env ->
+        pallet(tx, env, "north")
+        pallet(tx, env, "south")
+        serve(tx, env, loadPallet)
+    }

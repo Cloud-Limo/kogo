@@ -587,6 +587,46 @@ func TestKogoTest(t *testing.T) {
 	}
 }
 
+// A test serves a queue (DEV-1141, run 1 of 1 Dec 2026; research):
+// the tests of testdata/work serve the queues of example 34 through
+// the runner's own code inside each test's transaction, against
+// stand-ins they script and read, and all pass. Those of wrong_test.kg
+// each fail for what a stand-in or serve refuses on a test's behalf.
+func TestServe(t *testing.T) {
+	testDB(t)
+	dir, err := os.MkdirTemp(".", "emitted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	read := func(name string) string {
+		text, err := os.ReadFile("testdata/work/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(text)
+	}
+	main := strings.ReplaceAll(read("main.go"), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir))
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files := examples(t, "34_work.kg")
+	files["parcels_test.kg"] = read("parcels_test.kg")
+	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
+		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+	}
+	files["wrong_test.kg"] = read("wrong_test.kg")
+	code, out := kogo(t, files, dir, dir)
+	want := `{"file":"wrong_test.kg","line":12,"column":1,"code":"test-failed","test":"scripts a second answer that nothing asks for","message":"a stand-in was scripted 1 more answers than it was asked for: it saw 1 requests","at":""}
+{"file":"wrong_test.kg","line":19,"column":1,"code":"test-failed","test":"is asked twice with one answer scripted","message":"a stand-in was sent POST /v1/bookings after its last scripted answer","at":""}
+{"file":"wrong_test.kg","line":28,"column":1,"code":"test-failed","test":"panics in the block it runs before the stand-in answers","message":"the block to run before a stand-in answered POST /v1/bookings panicked: querySingle read no row, and reads exactly one: select \"status\" from (select status from parcel where id = $1\n) _","at":""}
+{"file":"wrong_test.kg","line":35,"column":1,"code":"test-failed","test":"calls serve, not serveEach, for a queue served over two depots","message":"queue loadPallet is served over 2 values in a pass, and serve gives one row's outcome: call serveEach","at":"wrong_test.kg:39"}
+`
+	if code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
+}
+
 // emitModule makes a directory to emit into, inside a Go module of its
 // own that holds the user's main.go, and removes it when t ends.
 func emitModule(t *testing.T) string {

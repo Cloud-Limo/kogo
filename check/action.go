@@ -55,7 +55,9 @@ func (c *checker) keepsOut(f *Func, d *syntax.FunDecl) {
 // goes straight to a parameter of function type of a fun of the
 // prelude, which runs it before it returns.
 func (c *checker) ran(f *Func, p *Var, a syntax.Expr) {
-	if _, fn := nonNull(p.Type).(*FuncType); fn && f.External {
+	// A stand-in's first keeps its lambda and runs it when the request
+	// comes, so one that acts stays refused.
+	if _, fn := nonNull(p.Type).(*FuncType); fn && f.External && !(f.Pkg == "kogo.test" && f.Name == "first") {
 		l, _ := a.(*syntax.Lambda)
 		delete(c.acting, l)
 	}

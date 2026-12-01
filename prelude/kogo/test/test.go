@@ -146,6 +146,11 @@ func run[E any](db kogo.Db, env E, t Placed[E]) (failure *Failure) {
 		if p := recover(); p != nil {
 			failure = &Failure{t.File, t.Line, t.Column, "test-failed", t.Test.sentence, fmt.Sprint(p), kogoLine()}
 		}
+		// A stand-in the test made ends with it, and what was wrong
+		// with one fails a test that would otherwise pass.
+		if wrong := endStandIns(); len(wrong) > 0 && failure == nil {
+			failure = &Failure{t.File, t.Line, t.Column, "test-failed", t.Test.sentence, strings.Join(wrong, "; "), ""}
+		}
 	}()
 	kogo.RolledBack(db, func(tx kogo.Tx) { t.Test.body(tx, env) })
 	return nil

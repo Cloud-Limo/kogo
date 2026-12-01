@@ -23,6 +23,7 @@ type Queue struct {
 	Funcs    map[string]*Func // by its part's word
 	Prepared Type             // an effect's: what prepare gives and act takes
 	Result   Type             // an effect's: the R of act's Act<R>, which record takes
+	Value    Type             // what over lists and enter takes; nil where the queue names neither
 	Attempts int              // an effect's; 0 for unlimited
 	Soonest  string           // an effect's column, or ""
 	// Select reads an effect's row from its table: built from the
@@ -48,8 +49,8 @@ var RunnerColumns = [][2]string{{"id", ""}, {"attempts", "Int"}, {"next_attempt_
 
 // The words of an effect and of a job, in the order they run.
 var (
-	effectWords = []string{"soonest", "attempts", "prepare", "act", "record", "failed", "recovery"}
-	jobWords    = []string{"next", "run", "failed", "recovery"}
+	effectWords = []string{"over", "enter", "soonest", "attempts", "prepare", "act", "record", "failed", "recovery"}
+	jobWords    = []string{"over", "enter", "next", "run", "failed", "recovery"}
 )
 
 // works checks the job and effect forms and the work lists.
@@ -77,6 +78,14 @@ func (c *checker) works(program []*syntax.File) {
 				tables[d.Table.Name] = d.Name
 			}
 			c.info.Queues[d] = c.queue(d)
+			// A queue's name is a value, a Queue<Env>, so that a test
+			// hands it to serve (run 1 of 1 Dec 2026). No val of the
+			// package has its name.
+			if q, work := c.info.Queues[d], c.pkgs["kogo.work"].types["Queue"]; q != nil && q.Env != nil && work != nil && c.pkg.vals[d.Name] == nil {
+				v := &Var{Kind: Global, Name: d.Name, Type: &Named{work, []Type{q.Env}}, Decl: d, vis: vis{Pkg: c.pkg.name, file: c.file}}
+				c.pkg.vals[d.Name] = v
+				c.info.Vars[d] = []*Var{v}
+			}
 		}
 	}
 	listed := map[*syntax.Queue]bool{}
@@ -253,6 +262,24 @@ func (c *checker) queue(d *syntax.Queue) *Queue {
 		}
 	}
 	words2 := nullable(tString)
+	// over and enter (the sitting of 1 Dec 2026): two lines, first in
+	// the block, both or neither; enter takes what over lists.
+	if o, e := parts["over"], parts["enter"]; (o == nil) != (e == nil) {
+		c.errorf(cmp.Or(o, e), "part", "%s %s states %s alone: a queue states over and enter together, the values it is served for and how a transaction enters one, or neither", kind, d.Name, cmp.Or(o, e).Word)
+	}
+	if f := fun("over", "a queue's over", "tx: Tx, env: Env): List<Value>", "tx", "env"); f != nil {
+		if n, ok := f.Result.(*Named); ok && n.Decl == c.prelude("List") {
+			q.Value = n.Args[0]
+		} else {
+			c.errorf(parts["over"].Name, "over", "%s returns %s: a queue's over returns the values the queue is served for in turn, a List", f.Name, f.Result)
+		}
+	}
+	if f := fun("enter", "a queue's enter", "tx: Tx, env: Env, value: Value)", "tx", "env", ""); f != nil {
+		if q.Value != nil && !same(f.Params[2].Type, q.Value) {
+			c.errorf(parts["enter"].Name, "enter", "%s takes a %s third, and over lists %s: enter takes one value of over's", f.Name, f.Params[2].Type, q.Value)
+		}
+		gives("enter", f, tUnit, "a queue's enter")
+	}
 	if !d.Effect {
 		if f := fun("next", "a job's next", "tx: Tx, env: Env): Row?", "tx", "env"); f != nil {
 			if _, null := f.Result.(*Nullable); !null {

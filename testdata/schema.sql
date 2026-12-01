@@ -194,3 +194,18 @@ create domain d_tags as text[]; create domain d_amount as amount;
 
 -- A composite type with a field of an array type Postgres does not ship.
 create type tag_set as (tags d_tags, names d_text[]);
+
+-- A queue served for each depot in turn (examples/34_work.kg, over and
+-- enter): a pallet is seen only by a transaction that has entered its
+-- depot, the owner's too. depot has no policy: over reads it before
+-- any depot is entered.
+create table depot (name text primary key);
+
+create table pallet (
+    id uuid primary key,
+    depot text not null references depot,
+    status text not null default 'waiting'
+);
+alter table pallet enable row level security;
+alter table pallet force row level security;
+create policy pallet_depot on pallet using (depot = current_setting('parcels.depot', true));

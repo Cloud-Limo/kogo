@@ -26,6 +26,7 @@ data class DepotEnv(val courier: Http, val clock: Clock, val console: Console)
 work depot alertedBy tellTheDesk {
     queueParcel
     bookCourier
+    loadPallet
 }
 
 // The job. next claims one owed row, or none; run does it in that
@@ -80,6 +81,7 @@ data class Label(val address: String, val grams: Int)
 fun prepareBooking(tx: Tx, env: DepotEnv, row: Dispatch): Either<String, Label> = either {
     val label = tx.querySingle<Label>(sql"select address, grams from parcel where id = ${row.parcelId} for share")
     ensure(label.address != "") { "The parcel has no address." }
+    check(label.grams > 0) { "parcel ${row.parcelId} weighs nothing" }
     label
 }
 
@@ -96,7 +98,7 @@ action fun book(env: DepotEnv, key: EffectKey, label: Label): Act<String> {
                 is HttpFailure.NotSent -> Act.NotMade(failure.why)
                 is HttpFailure.Unknown -> Act.Unknown(failure.why)
                 is HttpFailure.Unreadable -> Act.Unknown("the courier booked it, and ${failure.why}")
-                is HttpFailure.Refused -> Act.Refused("The courier does not deliver there.")
+                is HttpFailure.Refused -> if (failure.status == 422) Act.Refused("The courier does not deliver there.") else Act.NotMade("the courier answered ${failure.status}")
             }
         },
         { answer ->
@@ -130,4 +132,40 @@ fun bookingRecovery(tx: Tx, env: DepotEnv, row: Dispatch, why: Failure): String?
 // row. Here it is a line on the console.
 action fun tellTheDesk(env: DepotEnv, alert: Alert): Either<String, Unit> = either {
     env.console.println("ALERT ${alert.queue} ${alert.row}: ${alert.cause}. ${alert.recovery ?: "No words."}")
+}
+
+// A queue served for each depot in turn. over lists the values and
+// enter binds a transaction to one, here for the pallet table's
+// row-level security: the runner calls enter first in each of a row's
+// transactions. A queue states both, first in its block, or neither.
+job loadPallet {
+    over    depots
+    enter   enterDepot
+    next    nextPallet
+    run     loadPalletOn
+    failed  palletFailed
+}
+
+fun depots(tx: Tx, env: DepotEnv): List<String> =
+    tx.query<String>(sql"select name from depot order by name")
+
+fun enterDepot(tx: Tx, env: DepotEnv, depot: String) {
+    tx.execute(sql"select set_config('parcels.depot', $depot, true)")
+}
+
+data class Pallet(val id: Uuid, val depot: String)
+
+fun nextPallet(tx: Tx, env: DepotEnv): Pallet? =
+    tx.queryOne<Pallet>(sql"""
+        select id, depot from pallet where status = 'waiting'
+        order by id limit 1 for update skip locked
+    """)
+
+fun loadPalletOn(tx: Tx, env: DepotEnv, pallet: Pallet) {
+    check(pallet.depot != "closed") { "depot closed takes no pallet" }
+    tx.execute(sql"update pallet set status = 'loaded' where id = ${pallet.id}")
+}
+
+fun palletFailed(tx: Tx, env: DepotEnv, pallet: Pallet, why: String) {
+    tx.execute(sql"update pallet set status = 'failed' where id = ${pallet.id}")
 }

@@ -28,3 +28,13 @@ sealed interface Failure {
 // application's alert. table, id and reset are an effect's.
 data class Alert(val queue: String, val table: String?, val id: String?, val row: String,
                  val cause: String, val recovery: String?, val reset: String?)
+
+// What serving one row came to (run 1 of 1 Dec 2026; research).
+enum class Outcome { Idle, Done, Retry, Refused, NotMade, Exhausted, Unrecorded, Failed, Stopped, Broken }
+
+// One row served: its outcome, and the alert the work list's alert is
+// handed for it, null where nobody is told.
+data class Served(val outcome: Outcome, val alert: Alert?)
+
+// A job or an effect, as the value its name is.
+external class Queue<E>

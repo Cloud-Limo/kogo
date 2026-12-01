@@ -524,6 +524,9 @@ func (c *checker) serializable(t Type) bool {
 
 // sel reads x.name or x?.name that is not called.
 func (c *checker) sel(e *syntax.Select) Type {
+	if t := c.apiRow(e); t != nil {
+		return t
+	}
 	if q := c.qualifier(e.X); q != "" {
 		if d, _ := c.findType(q + "." + e.Name); d != nil {
 			if c.see(e, d.Name, d.vis); d.Kind != "data object" {
@@ -570,6 +573,33 @@ func (c *checker) sel(e *syntax.Select) Type {
 		return c.errorf(e, "nullable", "this %s may be null: write ?.%s, or test it for null first", rt, e.Name)
 	}
 	return c.errorf(e, "unknown-name", "a %s has no property %s", base, e.Name)
+}
+
+// apiRow reads list.operation, a row of an api list of this package as
+// a value: a kogo.rpc.Row<Env, Input, Answer>, which a test hands to
+// call (run 3 of 1 Dec 2026; research). It gives nil where e is none.
+func (c *checker) apiRow(e *syntax.Select) Type {
+	id, ok := e.X.(*syntax.Ident)
+	if !ok || e.Safe || c.scope.lookup(id.Name) != nil {
+		return nil
+	}
+	d := c.apiNames[c.pkg.name+"."+id.Name]
+	rpc := c.pkgs["kogo.rpc"]
+	if d == nil || rpc == nil || rpc.types["Row"] == nil {
+		return nil
+	}
+	if !c.file.IsTest() {
+		return c.errorf(e, "test-only", "%s.%s names a row of api %s as a value, which is a test file's, one named _test.kg: a test hands it to call (spec.md 16)", id.Name, e.Name, id.Name)
+	}
+	a := c.info.APIs[d]
+	var names []string
+	for _, op := range a.Ops {
+		if names = append(names, op.Func.Name); op.Func.Name == e.Name && a.Env != nil && op.Input != nil && op.Answer != nil {
+			c.info.Uses[e] = &Row{d, op}
+			return &Named{rpc.types["Row"], []Type{a.Env, op.Input, op.Answer}}
+		}
+	}
+	return c.errorf(e, "unknown-name", "api %s has no operation %s: its operations are %s", id.Name, e.Name, strings.Join(names, ", "))
 }
 
 // The bindings that stand behind the operators (spec.md section 6).

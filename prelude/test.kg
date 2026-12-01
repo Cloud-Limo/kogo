@@ -4,6 +4,9 @@
 package kogo.test
 
 import kogo.http.Http
+import kogo.rpc.Cookie
+import kogo.rpc.Request
+import kogo.rpc.Row
 import kogo.time.Clock
 import kogo.time.Instant
 import kogo.work.Queue
@@ -64,3 +67,29 @@ external fun fixedClock(at: Instant): Clock
 // serveEach for a queue served over several values.
 external fun <E> serve(tx: SerializableTx, env: E, queue: Queue<E>): Served
 external fun <E> serveEach(tx: SerializableTx, env: E, queue: Queue<E>): List<Served>
+
+// A call through a list's row (run 3 of 1 Dec 2026; research): the
+// server's own code for one request, the list's check, then the row's
+// gate and its work, with each transaction the server opens a
+// savepoint of the test's, kept where the server would commit and
+// rolled back where it would roll back. The reply comes back as a
+// value. A panic fails the test, as does a call the server would
+// answer with any other status.
+sealed interface Called<out A> {
+    data class Ok<A>(val value: A, val cookies: List<Cookie>) : Called<A>
+    data class Refused(val message: String) : Called<Nothing>     // the gate's or the work's no, a 200
+    data class Forbidden(val message: String) : Called<Nothing>   // the list's check's no, a 403
+}
+
+external fun <E, I, A> call(tx: SerializableTx, env: E, request: Request, row: Row<E, I, A>, input: I): Called<A>
+
+// What was answered, or a failed test that says what was said instead.
+external fun <A> Called<A>.ok(): A
+
+// Who calls: a request from this machine with no header and no
+// cookie, and one more of either. The session a cookie names is a row
+// the test writes.
+external fun request(): Request
+external fun Request.from(clientAddress: String): Request
+external fun Request.with(header: String, value: String): Request
+external fun Request.withCookie(name: String, value: String): Request

@@ -89,21 +89,22 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 }
 
 type checker struct {
-	info    *Info
-	errs    []*syntax.Error
-	pkgs    map[string]*pkg
-	members map[string][]*Func // the bindings with a receiver, by name: in scope everywhere
-	imports map[*syntax.File]map[string]*pkg
-	sigs    []func() // reads each declaration's signature, once every name is declared
-	bodies  []func() // checks each body, once every signature is read
-	core    *syntax.File
-	signer  Signatures
-	optIns  map[*syntax.File]map[*TypeDecl]bool // the markers each file opts in to
-	reads   map[Object][]Object                 // the top-level vals and the funs each val's value and each fun refers to
-	stmts   map[Object][]reached                // the sql literals in each val's value and each fun's body, for gate.go
-	tested  map[*syntax.ValDecl]Type            // the Test<E> of each val a tests list names
-	inputs  map[*Func]*Var                      // the input parameter of each operation's work, ungated fun or gate that reads it
-	unread  map[*Var]bool                       // the local vals that hold an Either and that nothing has read yet
+	info     *Info
+	apiNames map[string]*syntax.API // each api list, by its package and name
+	errs     []*syntax.Error
+	pkgs     map[string]*pkg
+	members  map[string][]*Func // the bindings with a receiver, by name: in scope everywhere
+	imports  map[*syntax.File]map[string]*pkg
+	sigs     []func() // reads each declaration's signature, once every name is declared
+	bodies   []func() // checks each body, once every signature is read
+	core     *syntax.File
+	signer   Signatures
+	optIns   map[*syntax.File]map[*TypeDecl]bool // the markers each file opts in to
+	reads    map[Object][]Object                 // the top-level vals and the funs each val's value and each fun refers to
+	stmts    map[Object][]reached                // the sql literals in each val's value and each fun's body, for gate.go
+	tested   map[*syntax.ValDecl]Type            // the Test<E> of each val a tests list names
+	inputs   map[*Func]*Var                      // the input parameter of each operation's work, ungated fun or gate that reads it
+	unread   map[*Var]bool                       // the local vals that hold an Either and that nothing has read yet
 
 	// Where the checker is.
 	owner      Object // the val whose value, or the fun whose body, is being read

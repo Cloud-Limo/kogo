@@ -83,6 +83,14 @@ type Object interface{ object() }
 func (*Var) object()      {}
 func (*Func) object()     {}
 func (*TypeDecl) object() {}
+func (*Row) object()      {}
+
+// A Row is a row of an api list named as a value, desk.markPaid: what
+// a test hands to call (DEV-1141, run 3 of 1 Dec 2026; research).
+type Row struct {
+	List *syntax.API
+	Op   *Op
+}
 
 // Simple gives a type's name without the names it is nested in: Ok
 // for Outcome.Ok.

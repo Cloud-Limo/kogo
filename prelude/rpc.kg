@@ -17,3 +17,9 @@ data class Cookie(val name: String, val value: String, val path: String, val max
                   val sameSite: SameSite, val secure: Boolean, val httpOnly: Boolean)
 
 data class Reply<A>(val answer: A, val cookies: List<Cookie>)
+
+// A row of an api list, as the value its name is in a test file,
+// desk.markPaid (DEV-1141, run 3 of 1 Dec 2026; research, not in
+// spec.md): the list's check, the row's gate and its work, with the
+// environment, the input and the answer they take and give.
+external class Row<E, I, A>

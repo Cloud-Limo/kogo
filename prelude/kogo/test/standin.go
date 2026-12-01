@@ -10,6 +10,7 @@ import (
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"
+	"github.com/Cloud-Limo/kogo/prelude/kogo/rpc"
 	ktime "github.com/Cloud-Limo/kogo/prelude/kogo/time"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/work"
 	"github.com/Cloud-Limo/kogo/rt"
@@ -170,4 +171,69 @@ func Serve[E any](tx kogo.Tx, env E, queue work.Queue[E]) work.Served {
 }
 func ServeEach[E any](tx kogo.Tx, env E, queue work.Queue[E]) kogo.List[work.Served] {
 	return work.ServeEach(tx, env, queue)
+}
+
+// A test's call through a list's row (DEV-1141, run 3 of 1 Dec 2026):
+// research, not for merging.
+
+// Called and its three variants are prelude/test.kg's, written here
+// as the emitter would write them.
+type Called[A any] interface{}
+
+type Called_Ok[A any] struct {
+	_       struct{}              `kogo:"Ok"`
+	Value   A                     `kogo:"value"`
+	Cookies kogo.List[rpc.Cookie] `kogo:"cookies"`
+}
+
+type Called_Refused struct {
+	_       struct{} `kogo:"Refused"`
+	Message string   `kogo:"message"`
+}
+
+type Called_Forbidden struct {
+	_       struct{} `kogo:"Forbidden"`
+	Message string   `kogo:"message"`
+}
+
+// Call is call(tx, env, request, row, input): the server's own code
+// for one request (rpc.Within), over a Db whose every transaction is
+// a savepoint of the test's.
+func Call[E, I, A any](tx kogo.Tx, env E, request rpc.Request, row rpc.Row[E, I, A], input I) Called[A] {
+	switch c := rpc.Within(kogo.Within(tx), env, request, row, input); {
+	case c.Status == 403:
+		return Called_Forbidden{Message: c.Words}
+	case c.Refused:
+		return Called_Refused{Message: c.Words}
+	default:
+		if c.Cookies == nil {
+			c.Cookies = kogo.List[rpc.Cookie]{}
+		}
+		return Called_Ok[A]{Value: c.Value, Cookies: c.Cookies}
+	}
+}
+
+// CalledA_Ok_fun is called.ok(): the value, or a failed test.
+func CalledA_Ok_fun[A any](this Called[A]) A {
+	switch c := this.(type) {
+	case Called_Ok[A]:
+		return c.Value
+	case Called_Refused:
+		panic("the call was refused: " + c.Message)
+	case Called_Forbidden:
+		panic("the call was refused by its list's check: " + c.Message)
+	}
+	panic(fmt.Sprintf("a call gave a %T, which is no Called", this))
+}
+
+// A request a test makes: who calls.
+func Request() rpc.Request { return rpc.NewRequest("127.0.0.1", nil, nil) }
+func Request_From(this rpc.Request, clientAddress string) rpc.Request {
+	return rpc.Remade(this, clientAddress, nil, nil)
+}
+func Request_With(this rpc.Request, header, value string) rpc.Request {
+	return rpc.Remade(this, "", []string{header, value}, nil)
+}
+func Request_WithCookie(this rpc.Request, name, value string) rpc.Request {
+	return rpc.Remade(this, "", nil, []string{name, value})
 }

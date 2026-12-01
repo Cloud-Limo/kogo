@@ -638,6 +638,34 @@ func TestServe(t *testing.T) {
 	}
 }
 
+// TestCall runs the tests of an api list's operations, each called
+// through its list's row (DEV-1141, run 3 of 1 Dec 2026; research).
+func TestCall(t *testing.T) {
+	testDB(t)
+	dir, err := os.MkdirTemp(".", "emitted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	read := func(name string) string {
+		text, err := os.ReadFile("testdata/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(text)
+	}
+	main := strings.ReplaceAll(read("work/main.go"), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir))
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files := examples(t, "34_work.kg")
+	files["desk.kg"] = read("calls/desk.kg")
+	files["desk_test.kg"] = read("calls/desk_test.kg")
+	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
+		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+	}
+}
+
 // emitModule makes a directory to emit into, inside a Go module of its
 // own that holds the user's main.go, and removes it when t ends.
 func emitModule(t *testing.T) string {

@@ -209,3 +209,22 @@ create table pallet (
 alter table pallet enable row level security;
 alter table pallet force row level security;
 create policy pallet_depot on pallet using (depot = current_setting('parcels.depot', true));
+
+-- The depot's desk (cmd/kogo/testdata/calls; DEV-1141, run 3): who
+-- may call an operation. A clerk works at one depot, and a session's
+-- token is the desk's cookie. rebooks counts a clerk's tries, which a
+-- refusal after the count keeps. A parcel's price is what the courier
+-- quoted for it.
+create table clerk (
+    name text primary key,
+    depot text not null references depot,
+    manager boolean not null default false,
+    rebooks integer not null default 0
+);
+
+create table desk_session (
+    token uuid primary key,
+    clerk text not null references clerk
+);
+
+alter table parcel add column quoted_cents bigint;

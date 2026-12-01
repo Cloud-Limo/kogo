@@ -90,7 +90,19 @@ and holds only what a decision needs.
    and the line of runs. Backlog is not in it: when Greg asks to bring
    something back, `LINEAR_PROJECT='Kogo,Cloud Limo Relaunch' lin list
    backlog` is the parked work, each with what brings it back.
-2. Tell Greg, briefly and as "Talking to Greg" says. Open with what
+2. Read each issue the brief prints under `ahead`, with its `Went
+   ahead:` note: the clerk went ahead there, in one of the three cases
+   of `doc/clerk.md`'s On a Review. The choice stays yours: where, on
+   wider consideration, the clerk's was wrong, backtrack it, by a
+   `Ruling:` while the PR is open or an issue once it has merged, and
+   tell Greg in a line. File the follow-up a real hole in the note
+   needs; a line you would have added to the Fix is a Ruling that adds
+   a second Fix. Then `lin label DEV-NNN ahead --remove`. Greg, 1 Dec
+   2026: "as long as it's clear to the lead that it remains
+   responsible to backtrack a decision the clerk made if, under wider
+   consideration, it was the wrong choice. It will rarely happen so
+   it's worth incurring the overhead when it does."
+3. Tell Greg, briefly and as "Talking to Greg" says. Open with what
    waits on him, in bold, the issues labelled `lead` first; end with
    You can do now and the line Coming up, each when it has something,
    then the line of runs.

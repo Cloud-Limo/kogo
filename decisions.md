@@ -6134,6 +6134,28 @@ asked where the backstop is.
   map to one `<id>` (`a-b.kg` and `a_b.kg`), or a file with no package
   needs `@file:` annotations.
 
+## The clerk goes ahead on three hand-ons (DEV-1398), 1 Dec 2026
+
+From DEV-1240's measurement of 26 to 30 Nov 2026; Greg's yes, 1 Dec 2026.
+
+- **The clerk goes ahead, with a `Went ahead:` note and the label
+  `ahead`, where a Review's Fix cuts what an over-Budget PR added, an
+  item keeps or cuts an addition beyond the Scope, or a Review with no
+  Question leaves only the Handoff's findings, or new work its Next
+  step names, for the lead**, those on a money path included. They
+  were 30 of 85 `Clerk:` comments, each ruled as the clerk leaned, and
+  held a PR a median of 5 to 8 minutes by day and up to 540 by night.
+  The lead reads each note and backtracks a wrong choice. A choice the
+  Handoff leaves open is still handed on. Not taken: the hand-on as it
+  was. Reopen when a lead backtracks more than rarely, counted from
+  the `ahead` notes at the next measurement.
+- **The third case holds with Fixes or none.** The Scope asked for a
+  Review with Fixes; the lead's Ruling on PR #250 widened it, since
+  Greg's words were about the finding, not whether its Review had a
+  Fix, and a port whose Review is all Won't fix would otherwise still
+  wait on the lead. Not taken: Fixes required, with `doc/porting.md`
+  narrowed to say so.
+
 ## A `require` on an operation's own input (DEV-1391), 1 Dec 2026
 
 Greg took DEV-1387's lead 2, the narrow rule (1 Dec 2026): in the work,

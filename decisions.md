@@ -5925,3 +5925,17 @@ From DEV-1383's answer (B1), ruled by Greg on 1 Dec 2026.
   own error first and the refusal on the next check. Not taken: refusing
   at the type argument before the statement is signed, with a property
   name that does not fill.
+- **`mise run kotlin` gives kotlinc the refused and deviation files in
+  one call, and an error on a file's line there counts unless it is a
+  clash of names (redeclaration, conflicting declarations or overloads,
+  overload resolution ambiguity)** (DEV-1403). The files share packages
+  (`kt`, `refused`, the default), so in one call a file can be refused
+  for another file's names: a planted `class Tx` that kotlinc accepts
+  alone is a redeclaration beside `deviations/sql.kg`. A file not
+  refused on its line otherwise gets its own call, as before: 8 of 56
+  today, 7 whose own fault is a clash and `refused/erased.kg`, refused
+  only by the JVM backend. The task takes 33 s, from 142 s. Not taken:
+  any error on the line counts (about 12 s faster, and passes that
+  plant); a package of its own per file, written into the copy kotlinc
+  reads (changes bytes the check promises to give kotlinc as they are).
+  Reopen if the own calls grow enough to matter: they run one at a time.

@@ -7,6 +7,7 @@ package example.parcels
 
 import kogo.rpc.Cookie
 import kogo.rpc.Request
+import kogo.rpc.Row
 import kogo.test.Called
 import kogo.test.answer
 import kogo.test.assertEquals
@@ -26,7 +27,8 @@ tests counterTests<DepotEnv> {
     tellsTheDeskOnce, badgesInOnAFreshSession, countsEachWrongBadge, walksThePages,
     callsNobodyForAnUnknownParcel, seesAWithdrawalMadeWhileTheCourierWasOut,
     refusesAPalletWrittenForAnotherDepot, bindsTheClerksDepotForTheCall,
-    booksWhatTheDeskLodged, asksTheCourierOnceARequest
+    booksWhatTheDeskLodged, asksTheCourierOnceARequest, scriptsASignInInItsHelper,
+    undoesEachCellOfATable
 }
 
 // 1. A route that is no row of a served list: the webhook's operation
@@ -216,4 +218,44 @@ val asksTheCourierOnceARequest =
         assertEquals(Called.Refused("The courier gave no price: try again."), call(tx, there, ann, desk.price, ParcelRef(id)))
         assertEquals(Called.Refused("The courier gave no price: try again."), call(tx, there, ann, desk.price, ParcelRef(id)))
         assertNull(tx.querySingle<Long?>(sql"select quoted_cents from parcel where id = $id"))
+    }
+
+// 3 again. A helper that signs in scripts the courier for its own
+// call and no other, so a test that needs a signed-in clerk does not
+// carry the sign-in's answers in its own script: each stand-in ends
+// with the test.
+fun badged(tx: SerializableTx, env: DepotEnv, name: String, depot: String): Request {
+    val courier = standIn(env.courier, listOf(answer(200, """{"depot": "$depot"}""")))
+    val signedIn = call(tx, env.copy(courier = courier.http), page(), counter.badgeIn, BadgeInput(name, "1234"))
+    return page().withCookie("desk", cookieOf(signedIn).value)
+}
+
+val scriptsASignInInItsHelper =
+    test("prices a parcel for a clerk who signed in by badge, each on a courier of its own") { tx, env ->
+        clerk(tx, "ann", "north", false)
+        val ann = badged(tx, env, "ann", "north")
+        val id = parcelAt(tx, "north", "new")
+        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1250}""")))
+        assertEquals(1250L, call(tx, env.copy(courier = courier.http), ann, desk.price, ParcelRef(id)).ok())
+    }
+
+// 20. Every operation against every caller, each cell's writes
+// undone, so that one subject serves every cell: the Kotlin's matrix
+// builds its subject once and rolls each cell back. On the sketch's
+// savepoints a cell is undone by raising its verdict out of
+// tx.atomically. The ruled call(db, …) commits, and has no such way.
+fun <I, A> cell(tx: SerializableTx, env: DepotEnv, who: Request, row: Row<DepotEnv, I, A>, input: I): String {
+    val undone: Either<String, Unit> = either { tx.atomically<Unit> { raise(reach(tx, env, who, row, input)) } }
+    return undone.fold({ it }, { "no verdict" })
+}
+
+val undoesEachCellOfATable =
+    test("gives every caller the same parcel to withdraw, each withdrawal undone") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val mia = clerk(tx, "mia", "north", true)
+        val sam = clerk(tx, "sam", "south", true)
+        val id = handedOver(tx, "north", env.clock.now())
+        assertEquals(listOf("403", "refused", "refused", "ok", "ok", "refused"),
+            listOf(request(), page(), ann, mia, mia, sam).map { who -> cell(tx, env, who, desk.withdraw, ParcelRef(id)) })
+        assertEquals("booked", statusOf(tx, id))
     }

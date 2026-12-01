@@ -6093,6 +6093,29 @@ From DEV-1383's answer (B1), ruled by Greg on 1 Dec 2026.
   own error first and the refusal on the next check. Not taken: refusing
   at the type argument before the statement is signed, with a property
   name that does not fill.
+
+## A Kogo PR's merge check stops short of the Kotlin (DEV-1408), 1 Dec 2026
+
+From DEV-1399's and DEV-1402's answers; Greg's yes, 1 Dec 2026, having
+asked where the backstop is.
+
+- **A Kogo PR that changes more than `.md` files runs cusoon2's
+  `kogo/run.sh` with `KOGO_CASES=none`**: the port's Kogo tests, the
+  emit against the committed `kogo/go/out`, the wall's `kogo check`,
+  the Go builds and `go test ./cusoon2`, about 7 s warm, and no case.
+  The whole run took about 11.5 min a check, four times a day, in the
+  lane where clerks go one at a time, and in five days caught nothing
+  there the short run does not (one stale emit, two flakes). The
+  backstop is cusoon2's merge check: a port's PR, a pin move included,
+  runs the comparison whole, and `renew` requires it. Not taken: the
+  whole comparison as it was; a comparison filtered to the operations
+  that call a changed prelude name, whose filter misses what a kept
+  case stands on from earlier cases (cusoon2's `kogo/run.sh`, on
+  `KOGO_OPS`).
+- **Given up**: a prelude or runtime function that answers differently
+  from the Kotlin's is found at the next pin move, not at Kogo's merge.
+  Reopen when such a fault is found at a pin move, counted at the next
+  measurement.
 - **`mise run kotlin` gives kotlinc the refused and deviation files in
   one call, each copy in a package of its own, and an error on a file's
   line there counts** (DEV-1403). A file with `package P` is read as

@@ -436,8 +436,9 @@ line that says `fable high` is not his naming it.
   "Fixes DEV-NNN", so the issue closes at the last merge. A Kogo issue
   whose change moves what the emitter writes for existing programs has
   two PRs from the start, and its Scope says so: the Kogo PR cannot pass
-  its check alone, which runs cusoon2's `kogo/run.sh` against cusoon2's
-  committed `kogo/go/out`. The cusoon2 PR, a local run in
+  its check alone, which runs cusoon2's `kogo/run.sh`, stopped before
+  the cases (`KOGO_CASES=none`), and fails when its emit differs from
+  cusoon2's committed `kogo/go/out`. The cusoon2 PR, a local run in
   `cusoon2-dev-NNN`, pins the Kogo branch's head and commits the
   re-emit; its Handoff's first line ends `· and <Kogo PR url> at <sha>`.
   Greg merges it, then the clerk the Kogo PR. A change that only adds a

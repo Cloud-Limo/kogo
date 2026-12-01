@@ -53,6 +53,8 @@ func TestHeldTransactions(t *testing.T) {
 			"this db.tx block answers Call, which holds a transaction, tx, a property of Call: the transaction ends with the block"},
 		{model + "data class Box<T>(val v: T)\nfun f(db: Db): Box<Box<Tx>> = db.‸tx { tx -> Box(Box(tx)) }", "tx-escapes", "answers Box<Box<Tx>>, which holds a transaction, Tx"},
 		{model + "data class Kept(val n: Int, val tx: Tx?)\nfun f(db: Db): Kept = db.‸tx { tx -> Kept(1, tx) }", "tx-escapes", "answers Kept, which holds a transaction, tx, a property of Kept"},
+		// ... nor raises one: the E of its second form is a type argument too.
+		{model + "data class Raised(val tx: Tx)\nfun f(db: Db): Either<Raised, Int> = db.‸tx<Raised, Int> { tx -> raise(Raised(tx)) }", "tx-escapes", "this db.tx block raises Raised, which holds a transaction, tx, a property of Raised"},
 		// A private constructor is its file's: no other makes a call (section 2).
 		{model + "---\npackage u\nimport t.Call\nimport t.Person\nfun f(tx: SerializableTx, p: Person): Call = ‸Call(tx, p)", "not-visible", "Call's constructor is private to f2.kg"},
 	})

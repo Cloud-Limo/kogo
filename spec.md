@@ -609,8 +609,11 @@ action fun announce(console: Console, message: String) {
   15.7).
 - An action is not kept in a value (`action-kept`): there is no `::`
   reference to an `action fun`, no member of an interface or a data
-  class is one, and a lambda that acts is passed straight to a fun of
-  the prelude, which runs it before it returns.
+  class is one, and a lambda that acts is passed straight to a
+  parameter of function type of a fun of the prelude, which runs it
+  before it returns: not to one that takes a value, as `listOf`'s or
+  `to`'s. A fun that sorts by a selector, as `sortedBy`, runs it more
+  than once for each element.
 - `action` goes before a top-level `fun` only.
 
 ## 8. Bugs are panics
@@ -688,8 +691,11 @@ Outside a raise scope these forms are errors: wrap the code in
 
 - Every place a body can fail is marked in it: one of these forms, or
   a call with `.bind()`, so it reads without opening its callees. A
-  forgotten `bind` leaves an `Either` that is dropped or of the wrong
-  type, an error either way.
+  forgotten `bind` leaves an `Either` of the wrong type, or one that
+  is dropped or unread, and that is an error where the check looks:
+  the `Either` is a statement's value, a type argument of that value,
+  or what a local holds and nothing reads, where a `var` given another
+  value counts as read. A data class's property is not looked at.
 - Each form fails with a type that fits the scope's `E`: `raise(e)`
   needs an `e` that is an `E`, and `bind` an `Either<E2, A>` whose `E2`
   fits `E`. Convert any other failure with `mapLeft`, of one call,
@@ -739,6 +745,10 @@ Working with an `Either` value:
 
 An `Either` value that is computed and then dropped is a compile error:
 bind it, fold it, return it or assign it.
+So are a statement whose value holds one in a type argument, as the
+`List` that `ns.map { save(it) }` gives where a `forEach` was meant,
+and a local `val` or `var` that holds one and that nothing reads
+(`either-unread`), as Kotlin warns of an unused variable.
 
 `Either.Left` and `Either.Right` are the variants of the sealed
 interface `Either`, each with a `value`. An `Either` is built only with
@@ -1091,10 +1101,10 @@ fun checkout(db: Db, cart: Cart): Either<OrderError, Order> =
   `var`, called in the block, is not refused, nor is a `var` of the
   block assigned in `tx.atomically { }`, whose block is not handed a
   `Tx`: it keeps its value when the savepoint rolls back.
-- The transaction ends with the block, so the block answers nothing
-  that holds one (`tx-escapes`, 15.7): not the `Tx`, and not a value
-  with one in a property. It answers the facts the lines after it
-  need.
+- The transaction ends with the block, so the block answers or raises
+  nothing that holds one (`tx-escapes`, 15.7): not the `Tx`, and not a
+  value with one in a property. It answers the facts the lines after
+  it need.
 - A transaction's kind is its handle's type. `Tx` is any transaction: a
   function that takes one assumes nothing, and locks what it needs.
   `SerializableTx` is one at SERIALIZABLE, where a conflict is a
@@ -1718,6 +1728,8 @@ external fun List<Long>.sum(): Long
   deadline (15.5) is on its `Db`; `Http` does not carry it yet, and has
   its own `Timeout` alone. Nothing checks that a binding keeps to this;
   it is the rule for whoever writes one.
+- A binding runs a lambda it is handed before it returns, or hands it
+  a `Tx`, as `db.tx` does (7.1).
 - `external class Name<T>` names a type that Go implements. It has no
   body, and Kogo code cannot construct or implement it. An external
   object may share its name, which gives `Uuid.parseOrNull(text)`.

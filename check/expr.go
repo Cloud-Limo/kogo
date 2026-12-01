@@ -153,6 +153,9 @@ func (c *checker) readOverride(call *Call) {
 func (c *checker) read(o Object) {
 	v, isVar := o.(*Var)
 	_, isFunc := o.(*Func)
+	if isVar && v.Kind == Local {
+		delete(c.unread, v)
+	}
 	if c.owner != nil && (isVar && v.Kind == Global || isFunc) && !slices.Contains(c.reads[c.owner], o) {
 		c.reads[c.owner] = append(c.reads[c.owner], o)
 	}

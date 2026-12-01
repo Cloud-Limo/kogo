@@ -6060,3 +6060,20 @@ From DEV-1383's answer (B1), ruled by Greg on 1 Dec 2026.
   own error first and the refusal on the next check. Not taken: refusing
   at the type argument before the statement is signed, with a property
   name that does not fill.
+- **`mise run kotlin` gives kotlinc the refused and deviation files in
+  one call, each copy in a package of its own, and an error on a file's
+  line there counts** (DEV-1403). A file with `package P` is read as
+  `package P.<id>`, with each `P.` in it, imports included, as
+  `P.<id>.`; one with no package gets `package <id>` on its line 1, the
+  comment's, so no line moves. So no copy sees another's names: without
+  it, 22 files of `package kt` overload `fun f`, and a planted file
+  kotlinc accepts alone was refused for calling another file's `f`. A
+  file the one call does not refuse on its line gets its own call over
+  its bytes as they are, as before: today only `refused/erased.kg`,
+  refused only by the JVM backend, which a call with errors never
+  reaches. The task takes 17.5 s, from 142 s. Not taken: the shared
+  packages with clash errors (redeclaration, conflicting overloads)
+  not counted, which passes that plant; `-Xbuild-file` with a module
+  per file, which does not isolate them. Reopen if two files' paths
+  map to one `<id>` (`a-b.kg` and `a_b.kg`), or a file with no package
+  needs `@file:` annotations.

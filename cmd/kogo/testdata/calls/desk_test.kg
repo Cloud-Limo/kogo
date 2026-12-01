@@ -24,7 +24,8 @@ tests deskTests<DepotEnv> {
     listsTheDepotsPallets, answersAnUnknownParcel, refusesAClerkWhatAManagerMay, withdrawsAParcel,
     keepsNothingOfARefusedWithdrawal, withdrawsWithinHalfAnHour, forbidsACallFromAnotherPage,
     signsInAndCallsWithItsCookie, pricesAParcelByAskingTheCourier, recallsThroughTheCourier,
-    rebooksBetweenTwoTransactions, keepsTheCountOfARefusedRebooking, reachesWhatTheTableSays
+    rebooksBetweenTwoTransactions, keepsTheCountOfARefusedRebooking, withdrawsWhatAClerkPriced,
+    reachesWhatTheTableSays
 }
 
 // Who calls: the desk's page, and a clerk signed in at it, whose
@@ -202,6 +203,19 @@ val keepsTheCountOfARefusedRebooking =
         assertEquals(Called.Refused("The courier did not take it: try again."), call(tx, there, ann, desk.rebook, ParcelRef(failed)))
         assertEquals(2, rebooks(tx, "ann"))
         assertEquals("failed", statusOf(tx, failed))
+    }
+
+// Three calls by two callers, and the row they leave.
+val withdrawsWhatAClerkPriced =
+    test("keeps a clerk's price on a parcel that a manager then withdraws") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val mia = clerk(tx, "mia", "north", true)
+        val id = handedOver(tx, "north", env.clock.now())
+        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1250}""")))
+        call(tx, env.copy(courier = courier.http), ann, desk.price, ParcelRef(id)).ok()
+        assertEquals(Called.Refused("The courier has parcel $id: ask a manager."), call(tx, env, ann, desk.withdraw, ParcelRef(id)))
+        call(tx, env, mia, desk.withdraw, ParcelRef(id)).ok()
+        assertEquals(1250L, tx.querySingle<Long?>(sql"select quoted_cents from parcel where id = $id and status = 'withdrawn'"))
     }
 
 // A table of every operation against every caller. A cell is what

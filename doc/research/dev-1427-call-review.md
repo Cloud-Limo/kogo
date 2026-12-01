@@ -329,7 +329,7 @@ role, bound by the business tables' policies and by column grants.
 Its seven commands are the tables' owner, which no policy binds: only
 a command writes a grant, a business or the support mark. Its Kotlin
 tests log in as the owner acting as the web's role, and step back to
-the owner for a fixture or a command, 24 times in 8 files.
+the owner for a fixture or a command, in 8 of their files.
 
 The desk never met this, since it has one role and forces row-level
 security on its tables' owner (`testdata/schema.sql`: "the owner's
@@ -432,7 +432,7 @@ of:
 | --- | --- |
 | A committing test a cell, the subject in the template | 629 copies and drops, about 26 s at the form's 42 ms; and the subject, which operations build, must be put in the template by the test main's Go |
 | One committing test, the cells in turn | free, and each cell sees the writes of those before it: the table depends on its order, and a row that cancels must come last |
-| A fresh subject a cell, as `reachesWhatTheTableSays` | the subject is a dozen calls, 629 times |
+| A fresh subject a cell, as `reachesWhatTheTableSays` | the subject is some twenty calls and writes, 629 times |
 | `call(tx, …)` in a `test`, for this kind of test | the sketch's `kogo.Within`, about 130 lines and its three tests, stay instead of leaving; a matrix runs on an imitation of the server's transactions, which is what a matrix can bear: it reads who is refused, not what commits |
 
 The form already keeps the fourth "in hand as a later change for a
@@ -581,3 +581,224 @@ sender's handle answering it when it lands.
   session made under a pinned clock is kept. An application with
   `default now()` columns and a clock fixed far from today will meet
   it on its first test of an expiry.
+
+## 4. The second question: which parts are cusoon2's habits
+
+Set apart from whether the shape holds. For each candidate of the
+issue: whose it is, and what a second application would meet.
+
+### 4.1 A session as a cookie that names a row: not in the shape
+
+No code of the shape knows a session. `request()` gives a request
+with nothing, and a caller is whatever the application's gate reads
+from it. A second application that signs its callers in with a token
+writes the same test:
+
+```kotlin
+fun bearer(tx: Tx, name: String): Request {
+    val token = newId()
+    tx.execute(sql"insert into api_token (token, clerk) values ($token, $name)")
+    return request().with("Authorization", "Bearer $token")
+}
+```
+
+A token that is signed and names no row is made by the function the
+gate verifies it with, an own binding of the application's (13.1),
+and handed over the same way.
+
+The habit shows in two places. `withCookie` was written for one
+cookie set once (3.4). And a call's answer carries cookies and no
+header, because `Reply` does (15.2): an application that answers a
+new token in a header has no `Reply` for it. That is the language's
+to widen, and `Called.Ok` follows it.
+
+What the form's sentence "the session its cookie names is a row the
+test writes" leaves out is the other half cusoon2's check reads: a
+request with a session must carry its CSRF token in a header too.
+The helper that makes a signed-in caller is the application's, three
+lines, and the shape need not know.
+
+### 4.2 Row-level security entered once a transaction: Kogo's
+
+Kogo chose it, not cusoon2: a `Tx` runs no `set` (10.7), a gate binds
+the tenant with `set_config(…, true)` (15.3), and the runner's
+`enter` does the same for a queue. The form's sentence, that each
+`db.tx` of a test starts with nothing bound, is that rule seen from a
+test.
+
+A second application that binds a database role for each caller in
+the place of a setting writes `select set_config('role', $clerk,
+true)` in its gate, and its tests do not change.
+
+What a committing test pays is the entering, once for each of its
+own transactions, where a rolled-back test enters once:
+
+```kotlin
+// Every read and write of a depot's table, in a committing test.
+fun <A> inDepot(db: Db, env: DepotEnv, depot: String, block: (Tx) -> A): A =
+    db.tx { tx ->
+        enterDepot(tx, env, depot)
+        block(tx)
+    }
+
+val north = inDepot(db, env, "north") { tx -> pallet(tx, "north") }
+assertEquals("loaded", inDepot(db, env, "north") { tx -> palletStatus(tx, north) })
+```
+
+### 4.3 `Called.Refused` as a 200, and the check as the only 403: the wire's
+
+`Called` has a case for each thing the wire says to a page (15.5):
+an answer, a refusal in words, the check's 403. The wire was
+cusoon2's Kotlin wire first, and Kogo took it knowingly. The shape
+adds nothing of its own to it, and a fourth case would be a status
+the server does not send.
+
+A second application meets it in the language, not in its tests: a
+partner's API that must answer 404 or 409, or a provider's webhook
+that retries on anything but a 2xx. Each is a route of `main`'s in
+Go, which turns an operation's answer into a status, and that
+turning is outside every Kogo test (3.8, test 2). cusoon2 has one
+such route. An application with ten will want `doc/gates.md`'s
+"reopen at five routes" and a test form for a route with it.
+
+### 4.4 A stand-in that is HTTP alone: a habit, in two parts
+
+**HTTP alone** is Kogo's: `kogo.http` is the one outbound binding
+(spec 12), so the stand-in is its mirror. A second application's
+queue, cache or file store is an own binding in Go, and its double is
+Go in the test main, which no test scripts or reads: the option the
+form's section 8 did not take is then the only one, and `outside`
+does not see the handle (3.7).
+
+**Scripted in order, one answer a request** is the habit. It fits a
+service that a request asks once or twice, as the desk's courier and
+cusoon2's payments are. cusoon2's identity service is asked about
+ten times in test 3, over two handles: the user is looked up and
+made, the code started, sent and redeemed, the passkey enrolled, the
+login started and completed. The Kotlin has a fake with a memory, 150
+lines once, that every auth test shares. In the shape the same test
+holds by scoping, which `scriptsASignInInItsHelper` runs:
+
+```kotlin
+// Signs in by badge on a courier of its own: the test's script holds only its own call's answers.
+fun badged(tx: SerializableTx, env: DepotEnv, name: String, depot: String): Request {
+    val courier = standIn(env.courier, listOf(answer(200, """{"depot": "$depot"}""")))
+    val signedIn = call(tx, env.copy(courier = courier.http), page(), counter.badgeIn, BadgeInput(name, "1234"))
+    return page().withCookie("desk", cookieOf(signedIn).value)
+}
+```
+
+So it holds, at a price: each helper states the calls its operation
+makes, in order, with the service's own JSON. That is a test of the
+client's wire as well as of the operation, in every helper. Where
+an operation asks a service in an order the code does not fix, for
+each row of a query with no `order by`, a script cannot be written
+at all; the sample has no such test.
+
+### 4.5 A database small enough to copy for every test: a habit
+
+cusoon2's database with its fixtures is 10 MB, and the form's 27 ms
+copy and 15 ms drop are of that. Measured on this VM, five rounds
+each, `psql`'s start taken off, in scratch databases:
+
+| Template | A copy and a drop |
+| --- | ---: |
+| 8 MB, empty | 40 to 65 ms |
+| 37 MB | 85 to 115 ms |
+| 210 MB | 235 to 300 ms |
+
+The cost grows with the template, by either of Postgres's two ways
+to copy. An application whose tests need a table of postcodes or a
+year of prices pays a quarter of a second a test: 300 tests, 80 s.
+What it would do is what the form keeps in hand, the savepoint call
+in a rolled-back test, for the files that read and do not need the
+commit. The form should say that the copy is sized to the template,
+beside its figures.
+
+### 4.6 A test's `main` written in Go: Kogo's
+
+Kogo has no `fun main`, for a test as for the program (16.2). The
+desk's is 43 lines. With `committing` its contract changes (3.8's
+third sentence), and what the shape cannot hold lands in it: the
+double of a service that is not HTTP (4.4), the second role's
+settings (3.1), the seed of the template. None of that is cusoon2's.
+
+### 4.7 Handles as properties of one environment: Kogo's
+
+An environment is one data class of the application's (15.2), and
+`env.copy(courier = courier.http)` is all a test needs of it. Two
+lists with two environments are an environment of the tests' own
+(2.2, test 17).
+
+What does not fit is a service whose address is data: a customer's
+own webhook, a mail relay for each tenant held in a row. Kogo's
+`Http` is made in `main` with its address, so that application is
+outside the language before it is outside the tests.
+
+### 4.8 Two the list did not name, both the desk's
+
+- **One database role**, and row-level security forced on the owner
+  (3.1). cusoon2 has two roles, and the shape was ruled on a desk
+  with one.
+- **Operations bent to be tested.** `withdraw` writes first and
+  refuses after, so that a test has a write to see rolled back. The
+  Kotlin leaves its operations alone and writes one in the test
+  (test 7), which a test file's own `api` list does on the sketch
+  (3.8).
+
+### 4.9 What the sample cannot say
+
+An upload and an answer of bytes are in no test of cusoon2's, which
+has neither. A second application meets the language first:
+`ByteArray` is no wire type (15.4), so no operation takes or answers
+one, and a route that serves a file reads the database in Go,
+against `doc/design.md`'s "a route touches the database only through
+its operation". The test shape has nothing to hold there until the
+language does. For the lead: it is a gap in the language's claim to
+be for "request in, rules, SQL, response out", found here and not
+part of this review's answer.
+
+## 5. Owed in `spec.md`
+
+Nothing was changed. Beside the seven items of the form's own
+section 7, the changes above owe:
+
+1. 16.1: an `api` list may stand in a test file, and is in no
+   program (3.8).
+2. 16.2: the role a test's `Db` and `Tx` act as; `owner(db)` or the
+   lead's other way (3.1). The test main hands the runner how to open
+   a pool. A committing list refuses an environment that holds a
+   `Db`, with a code (3.8).
+3. 16.2, the failure's `at`: the line of a `first` block's panic, and
+   of the `standIn` call for a stand-in's own failure (3.6).
+4. 16, with `call`: `refused()` and `cookies()`; `withCookie` puts a
+   cookie in the place of one of its name (3.3, 3.4). If the matrix
+   keeps the savepoint call: `call(tx, …)` in a `test`, and what it
+   does not show; `uncalled(list)` (3.2).
+5. 12: `assertContentEquals`, `refused`, `cookies`, `owner` in
+   `kogo.test`.
+6. 3 and 14: `assertEquals` and `assertNotEquals` on a `ByteArray`
+   are `bytes-equality` (3.5).
+7. 15.5 or `doc/gates.md`: a route of `main`'s is tested in Go
+   (3.8).
+8. The form itself: `outside` is asked of any handle that reaches a
+   service (3.7); the copy is sized to the template (4.5).
+
+## 6. What is on this branch
+
+Research, for reading: nothing here merges. The branch is `main` with
+the sketch's 570ebdf merged in, and:
+
+- `doc/research/dev-1427-call-review.md`, this file.
+- `cmd/kogo/testdata/review/`: `counter.kg`, `counter_test.kg`,
+  `wrong_test.kg`, `wrong.txt`; `cmd/kogo/review_test.go` runs them
+  (`TestReview`).
+- `prelude/kogo/review_test.go`: `TestReviewHeldOpen`, test 15's two
+  transactions on the prelude's `Db`.
+- `testdata/schema.sql`: two tables for the counter, `badge_try` and
+  `desk_notice`.
+
+Not kept: a test that sends two cookies of one name, compares two
+`ByteArray`s and prices against a silent courier (3.4, 3.5), run
+once from a scratch file; the timings of 4.5, run in scratch
+databases that were dropped.

@@ -1,0 +1,10 @@
+// An application's own log lines (spec.md 12): a handle made in main
+// over the logger Kogo's Go writes to. No call is an action, so one
+// may be made anywhere, a transaction included.
+package kogo.log
+
+external class Log
+
+external fun Log.info(text: String)
+external fun Log.warn(text: String)
+external fun Log.error(text: String)

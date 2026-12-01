@@ -427,8 +427,12 @@ with its cause, since a serialization failure and a deadlock call for
 different investigations. For a database that is down, one line with
 the driver's error and no trace. For a panic: its message and a trace
 that names the Kogo file and line. Never an input, an answer or a refusal's
-words: they carry login codes and personal data. The lines go to a
-logger that `main` passes.
+words: they carry login codes and personal data. `main` makes one
+logger and hands it to everything: the handler, each HTTP handle, the
+runner and the `Log`. Kogo's Go logs each boundary once, with a fixed
+message and fields, none of the application's words and no bodies.
+Application code logs through `kogo.log` only what no boundary can
+see.
 
 **TypeScript.** `kogo ts` writes one file for each list from the
 checker's facts: the wire types, the answer's type and the table of

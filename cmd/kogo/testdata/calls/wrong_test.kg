@@ -5,50 +5,41 @@ package example.parcels
 import kogo.test.Called
 import kogo.test.assertEquals
 import kogo.test.call
-import kogo.test.committing
 import kogo.test.request
 import kogo.test.uncalled
 
-tests wrongCalls<DepotEnv> {
-    takesARefusalForAnAnswer, callsAnOperationThatPanics, expectsAWriteOfAForbiddenCall, leavesARowOutOfTheTable,
-    sendsAnInputTheServerRefuses
+environment DepotEnv
+
+committing "reads the answer of a call that was refused" { db, env ->
+    assertEquals("withdrawn", call(db, env, page(), desk.withdraw, ParcelRef(newId())).ok())
 }
 
-val takesARefusalForAnAnswer =
-    committing("reads the answer of a call that was refused") { db, env ->
-        assertEquals("withdrawn", call(db, env, page(), desk.withdraw, ParcelRef(newId())).ok())
-    }
-
-val callsAnOperationThatPanics =
-    committing("prices a parcel that weighs nothing") { db, env ->
-        val id = parcelAt(db, "north", "new")
-        db.tx { tx -> tx.execute(sql"update parcel set grams = 0 where id = $id") }
-        assertEquals(1L, call(db, env, clerk(db, "ann", "north", false), desk.price, ParcelRef(id)).ok())
-    }
+committing "prices a parcel that weighs nothing" { db, env ->
+    val id = parcelAt(db, "north", "new")
+    db.tx { tx -> tx.execute(sql"update parcel set grams = 0 where id = $id") }
+    assertEquals(1L, call(db, env, clerk(db, "ann", "north", false), desk.price, ParcelRef(id)).ok())
+}
 
 // A call the check forbade ran no work: the parcel is as the test
 // made it.
-val expectsAWriteOfAForbiddenCall =
-    committing("expects a write of a call the check forbade") { db, env ->
-        val id = parcelAt(db, "north", "new")
-        call(db, env, request(), desk.withdraw, ParcelRef(id))
-        assertEquals("withdrawn", statusOf(db, id))
-    }
+committing "expects a write of a call the check forbade" { db, env ->
+    val id = parcelAt(db, "north", "new")
+    call(db, env, request(), desk.withdraw, ParcelRef(id))
+    assertEquals("withdrawn", statusOf(db, id))
+}
 
 // A table of callers that has no column for signIn.
-val leavesARowOutOfTheTable =
-    committing("leaves a row of the desk out of its table") { db, env ->
-        val id = ParcelRef(newId())
-        assertEquals(Called.Forbidden("Open the desk's page first."), call(db, env, request(), desk.pallets, Unit))
-        assertEquals(Called.Forbidden("Open the desk's page first."), call(db, env, request(), desk.withdraw, id))
-        assertEquals(Called.Forbidden("Open the desk's page first."), call(db, env, request(), desk.price, id))
-        assertEquals(Called.Forbidden("Open the desk's page first."), call(db, env, request(), desk.recall, id))
-        assertEquals(Called.Forbidden("Open the desk's page first."), call(db, env, request(), desk.rebook, id))
-        assertEquals(listOf<String>(), uncalled(desk))
-    }
+committing "leaves a row of the desk out of its table" { db, env ->
+    val id = ParcelRef(newId())
+    assertEquals(Called.Forbidden("Open the desk's page first."), call(db, env, request(), desk.pallets, Unit))
+    assertEquals(Called.Forbidden("Open the desk's page first."), call(db, env, request(), desk.withdraw, id))
+    assertEquals(Called.Forbidden("Open the desk's page first."), call(db, env, request(), desk.price, id))
+    assertEquals(Called.Forbidden("Open the desk's page first."), call(db, env, request(), desk.recall, id))
+    assertEquals(Called.Forbidden("Open the desk's page first."), call(db, env, request(), desk.rebook, id))
+    assertEquals(listOf<String>(), uncalled(desk))
+}
 
 // An input the server would answer 400 for fails the test at its call.
-val sendsAnInputTheServerRefuses =
-    committing("signs in with a name that holds U+0000") { db, env ->
-        call(db, env, page(), desk.signIn, SignInInput("a\u0000b"))
-    }
+committing "signs in with a name that holds U+0000" { db, env ->
+    call(db, env, page(), desk.signIn, SignInInput("a\u0000b"))
+}

@@ -441,32 +441,27 @@ const failing = `package example.ops
 
 import kogo.test.assertEquals
 import kogo.test.assertNull
-import kogo.test.test
 
-tests failing<OpsEnv> { wrongSum, bug, timedOut, clean }
+environment OpsEnv
 
-val wrongSum =
-    test("adds one and one") { tx, env ->
-        draft(tx, "F-1", null)
-        assertEquals(3L, 1L + 1L, "the sum")
-    }
+test "adds one and one" { tx, env ->
+    draft(tx, "F-1", null)
+    assertEquals(3L, 1L + 1L, "the sum")
+}
 
-val bug =
-    test("writes one number twice") { tx, env ->
-        draft(tx, "F-2", null)
-        draft(tx, "F-2", null)
-    }
+test "writes one number twice" { tx, env ->
+    draft(tx, "F-2", null)
+    draft(tx, "F-2", null)
+}
 
-val timedOut =
-    test("is stopped, not refused") { tx, env ->
-        tx.execute(sql"select set_config('statement_timeout', '50', true)")
-        assertEquals("57014", tx.refusal(sql"select pg_sleep(1)")?.sqlState)
-    }
+test "is stopped, not refused" { tx, env ->
+    tx.execute(sql"select set_config('statement_timeout', '50', true)")
+    assertEquals("57014", tx.refusal(sql"select pg_sleep(1)")?.sqlState)
+}
 
-val clean =
-    test("sees no row of a test that failed") { tx, env ->
-        assertNull(tx.queryOne<String>(sql"select number from invoice where number like 'F-%' limit 1"))
-    }
+test "sees no row of a test that failed" { tx, env ->
+    assertNull(tx.queryOne<String>(sql"select number from invoice where number like 'F-%' limit 1"))
+}
 `
 
 // Committing tests (spec/16-tests.md 16.2): a fun that takes a Db and opens two
@@ -475,9 +470,8 @@ val clean =
 const committing = `package example.ops
 
 import kogo.test.assertEquals
-import kogo.test.committing
 
-tests committed<OpsEnv> { twoTransactions, mustFail }
+environment OpsEnv
 
 fun draftTwo(db: Db, prefix: String): Long {
     db.tx { tx -> draft(tx, "${prefix}1", null) }
@@ -485,15 +479,13 @@ fun draftTwo(db: Db, prefix: String): Long {
     return db.tx(serializable = true) { tx -> drafts(tx, "$prefix%") }
 }
 
-val twoTransactions =
-    committing("drafts two invoices, each in a transaction it commits") { db, env ->
-        assertEquals(2L, draftTwo(db, "C-"))
-    }
+committing "drafts two invoices, each in a transaction it commits" { db, env ->
+    assertEquals(2L, draftTwo(db, "C-"))
+}
 
-val mustFail =
-    committing("sees none of the drafts the test before it committed") { db, env ->
-        assertEquals(4L, draftTwo(db, "C-"), "the drafts")
-    }
+committing "sees none of the drafts the test before it committed" { db, env ->
+    assertEquals(4L, draftTwo(db, "C-"), "the drafts")
+}
 `
 
 // kogo test runs the tests of examples/23_test.kg, which pass: among
@@ -536,17 +528,17 @@ func TestKogoTest(t *testing.T) {
 	text = named
 	files["failing_test.kg"] = failing
 	files["committing_test.kg"] = committing
-	// A list whose environment the main gives none of, and one in a
-	// package the main does not import.
-	files["unit_test.kg"] = "package example.ops\n\nimport kogo.test.test\n\ntests units<Unit> { one }\n\nval one =\n    test(\"runs\") { tx, env -> }\n"
-	files["lone_test.kg"] = "package example.lone\n\nimport kogo.test.test\n\ntests lone<Unit> { one }\n\nval one =\n    test(\"runs\") { tx, env -> }\n"
+	// A test file whose environment the main gives none of, and one in
+	// a package the main does not import.
+	files["unit_test.kg"] = "package example.ops\n\nenvironment Unit\n\ntest \"runs\" { tx, env -> }\n"
+	files["lone_test.kg"] = "package example.lone\n\nenvironment Unit\n\ntest \"runs\" { tx, env -> }\n"
 	code, out := test(files)
-	want := `{"file":"committing_test.kg","line":19,"column":1,"code":"test-failed","test":"sees none of the drafts the test before it committed","message":"the drafts. Expected <4>, actual <2>.","at":"committing_test.kg:21"}
-{"file":"failing_test.kg","line":9,"column":1,"code":"test-failed","test":"adds one and one","message":"the sum. Expected <3>, actual <2>.","at":"failing_test.kg:12"}
-{"file":"failing_test.kg","line":15,"column":1,"code":"test-failed","test":"writes one number twice","message":"ERROR: duplicate key value violates unique constraint \"invoice_number_key\" (SQLSTATE 23505)","at":"23_test.kg:16"}
-{"file":"failing_test.kg","line":21,"column":1,"code":"test-failed","test":"is stopped, not refused","message":"ERROR: canceling statement due to statement timeout (SQLSTATE 57014)","at":"failing_test.kg:24"}
-{"file":"unit_test.kg","line":5,"column":1,"code":"no-env","test":"example.ops.units","message":"the test main gives test.Run no environment of the type that tests list example.ops.units takes: pass one","at":""}
-{"file":"lone_test.kg","line":5,"column":1,"code":"not-linked","test":"example.lone.lone","message":"the test main does not import the package of tests list example.lone.lone, so its tests did not run: import it, as _ if need be","at":""}
+	want := `{"file":"committing_test.kg","line":17,"column":1,"code":"test-failed","test":"sees none of the drafts the test before it committed","message":"the drafts. Expected <4>, actual <2>.","at":"committing_test.kg:18"}
+{"file":"failing_test.kg","line":8,"column":1,"code":"test-failed","test":"adds one and one","message":"the sum. Expected <3>, actual <2>.","at":"failing_test.kg:10"}
+{"file":"failing_test.kg","line":13,"column":1,"code":"test-failed","test":"writes one number twice","message":"ERROR: duplicate key value violates unique constraint \"invoice_number_key\" (SQLSTATE 23505)","at":"23_test.kg:15"}
+{"file":"failing_test.kg","line":18,"column":1,"code":"test-failed","test":"is stopped, not refused","message":"ERROR: canceling statement due to statement timeout (SQLSTATE 57014)","at":"failing_test.kg:20"}
+{"file":"unit_test.kg","line":3,"column":1,"code":"no-env","test":"","message":"the test main gives test.Run no environment of the type that the tests of unit_test.kg take: pass one","at":""}
+{"file":"lone_test.kg","line":3,"column":1,"code":"not-linked","test":"","message":"the test main does not import package example.lone, so the tests of lone_test.kg did not run: import it, as _ if need be","at":""}
 `
 	if code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
@@ -578,7 +570,7 @@ func TestKogoTest(t *testing.T) {
 	if code, out := kogo(t, files, dir); code != 0 || out != "" {
 		t.Fatalf("exit %d, want 0\n%s", code, out)
 	}
-	if text, err := os.ReadFile(filepath.Join(dir, "example/ops/kogo.go")); err != nil || bytes.Contains(text, []byte("InvoiceTests")) {
+	if text, err := os.ReadFile(filepath.Join(dir, "example/ops/kogo.go")); err != nil || bytes.Contains(text, []byte("t23_test")) {
 		t.Errorf("kogo emit wrote the tests of a _test.kg file, or nothing: %v", err)
 	}
 }
@@ -611,11 +603,11 @@ func TestCall(t *testing.T) {
 		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
 	}
 	files["desk.kg"] += "\nfun stray(): Int {\n    val row = desk.pallets\n    val list = desk\n    return 1\n}\n"
-	files["rows_test.kg"] = "package example.parcels\n\nimport kogo.test.call\nimport kogo.test.committing\n\ntests rows<DepotEnv> { noSuchRow }\n\nval noSuchRow =\n    committing(\"calls a row the list has not\") { db, env ->\n        call(db, env, page(), desk.unload, Unit)\n    }\n"
+	files["rows_test.kg"] = "package example.parcels\n\nimport kogo.test.call\n\nenvironment DepotEnv\n\ncommitting \"calls a row the list has not\" { db, env ->\n    call(db, env, page(), desk.unload, Unit)\n}\n"
 	code, out := kogo(t, files, dir, dir)
 	if want := `{"file":"desk.kg","line":178,"column":20,"code":"test-only","message":"desk.pallets names a row of api desk and is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
 {"file":"desk.kg","line":179,"column":16,"code":"test-only","message":"api desk is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
-{"file":"rows_test.kg","line":10,"column":36,"code":"unknown-name","message":"api desk has no operation unload: its operations are pallets, withdraw, price, recall, signIn, rebook"}
+{"file":"rows_test.kg","line":8,"column":32,"code":"unknown-name","message":"api desk has no operation unload: its operations are pallets, withdraw, price, recall, signIn, rebook"}
 `; code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
 	}
@@ -631,11 +623,11 @@ func TestCall(t *testing.T) {
 	}
 	files["wrong_test.kg"] = read("calls/wrong_test.kg")
 	code, out = kogo(t, files, dir, dir)
-	want := `{"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"reads the answer of a call that was refused","message":"the call was refused: Sign in at the desk.","at":"wrong_test.kg:19"}
-{"file":"wrong_test.kg","line":22,"column":1,"code":"test-failed","test":"prices a parcel that weighs nothing","message":"a parcel weighs nothing","at":"desk.kg:99"}
-{"file":"wrong_test.kg","line":31,"column":1,"code":"test-failed","test":"expects a write of a call the check forbade","message":"Expected <withdrawn>, actual <new>.","at":"wrong_test.kg:35"}
-{"file":"wrong_test.kg","line":39,"column":1,"code":"test-failed","test":"leaves a row of the desk out of its table","message":"Expected <[]>, actual <[signIn]>.","at":"wrong_test.kg:47"}
-{"file":"wrong_test.kg","line":51,"column":1,"code":"test-failed","test":"signs in with a name that holds U+0000","message":"signIn would be answered 400 signIn: input.name holds U+0000, which no input or setting may: leave it out","at":"wrong_test.kg:53"}
+	want := `{"file":"wrong_test.kg","line":13,"column":1,"code":"test-failed","test":"reads the answer of a call that was refused","message":"the call was refused: Sign in at the desk.","at":"wrong_test.kg:14"}
+{"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"prices a parcel that weighs nothing","message":"a parcel weighs nothing","at":"desk.kg:99"}
+{"file":"wrong_test.kg","line":25,"column":1,"code":"test-failed","test":"expects a write of a call the check forbade","message":"Expected <withdrawn>, actual <new>.","at":"wrong_test.kg:28"}
+{"file":"wrong_test.kg","line":32,"column":1,"code":"test-failed","test":"leaves a row of the desk out of its table","message":"Expected <[]>, actual <[signIn]>.","at":"wrong_test.kg:39"}
+{"file":"wrong_test.kg","line":43,"column":1,"code":"test-failed","test":"signs in with a name that holds U+0000","message":"signIn would be answered 400 signIn: input.name holds U+0000, which no input or setting may: leave it out","at":"wrong_test.kg:44"}
 `
 	if code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
@@ -954,82 +946,68 @@ import kogo.test.fixedClock
 import kogo.test.hangUp
 import kogo.test.silence
 import kogo.test.standIn
-import kogo.test.test
 import kogo.time.Instant
 
-tests courierTests<CourierEnv> { quoted, silent, hungUp }
+environment CourierEnv
 
-val quoted =
-    test("quotes what the courier answers, at the time the clock says") { tx, env ->
-        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1250}""")))
-        val at = env.copy(courier = courier.http, clock = fixedClock(Instant.ofEpochSecond(1795000000L, 0L)))
-        assertEquals("1250 cents at 1795000000".right(), quote(at, "p-1"))
-        assertEquals(listOf("GET /v1/quotes?parcel=p-1"), courier.seen().map { it.line })
-        assertEquals("Bearer of main", courier.seen()[0].header("Authorization"))
-    }
+test "quotes what the courier answers, at the time the clock says" { tx, env ->
+    val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1250}""")))
+    val at = env.copy(courier = courier.http, clock = fixedClock(Instant.ofEpochSecond(1795000000L, 0L)))
+    assertEquals("1250 cents at 1795000000".right(), quote(at, "p-1"))
+    assertEquals(listOf("GET /v1/quotes?parcel=p-1"), courier.seen().map { it.line })
+    assertEquals("Bearer of main", courier.seen()[0].header("Authorization"))
+}
 
-val silent =
-    test("gives up on a courier that never answers") { tx, env ->
-        val courier = standIn(env.courier, listOf(silence()))
-        val failed = quote(env.copy(courier = courier.http), "p-1").fold({ it is HttpFailure.Unknown }, { false })
-        assertTrue(failed, "an Unknown")
-    }
+test "gives up on a courier that never answers" { tx, env ->
+    val courier = standIn(env.courier, listOf(silence()))
+    val failed = quote(env.copy(courier = courier.http), "p-1").fold({ it is HttpFailure.Unknown }, { false })
+    assertTrue(failed, "an Unknown")
+}
 
-val hungUp =
-    test("gives up on a courier that hangs up after an answer") { tx, env ->
-        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1}"""), hangUp()))
-        val at = env.copy(courier = courier.http)
-        assertTrue(quote(at, "p-1").fold({ false }, { it.startsWith("1 cents") }), "quoted")
-        assertTrue(quote(at, "p-2").fold({ it is HttpFailure.Unknown }, { false }), "an Unknown")
-        assertEquals(2, courier.seen().size)
-    }
+test "gives up on a courier that hangs up after an answer" { tx, env ->
+    val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1}"""), hangUp()))
+    val at = env.copy(courier = courier.http)
+    assertTrue(quote(at, "p-1").fold({ false }, { it.startsWith("1 cents") }), "quoted")
+    assertTrue(quote(at, "p-2").fold({ it is HttpFailure.Unknown }, { false }), "an Unknown")
+    assertEquals(2, courier.seen().size)
+}
 `
 
-// Tests a stand-in fails, and a list whose environment reaches past
-// this machine.
+// Tests a stand-in fails.
 const courierWrong = `package example.courier
 
 import kogo.test.answer
 import kogo.test.assertEquals
 import kogo.test.standIn
-import kogo.test.test
+
+environment CourierEnv
 
 fun quoted(env: CourierEnv, parcel: String): String = quote(env, parcel).fold({ "failed" }, { "quoted" })
 
-tests wrong<CourierEnv> { pastTheScript, neverAsked, firstFails }
+test "asks once more than the script" { tx, env ->
+    val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1}""")))
+    assertEquals("quoted", quoted(env.copy(courier = courier.http), "p-1"))
+    assertEquals("quoted", quoted(env.copy(courier = courier.http), "p-2"))
+}
 
-val pastTheScript =
-    test("asks once more than the script") { tx, env ->
-        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1}""")))
-        assertEquals("quoted", quoted(env.copy(courier = courier.http), "p-1"))
-        assertEquals("quoted", quoted(env.copy(courier = courier.http), "p-2"))
-    }
+test "asks once less than the script" { tx, env ->
+    val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1}"""), answer(200, """{"cents": 2}""")))
+    assertEquals("quoted", quoted(env.copy(courier = courier.http), "p-1"))
+}
 
-val neverAsked =
-    test("asks once less than the script") { tx, env ->
-        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1}"""), answer(200, """{"cents": 2}""")))
-        assertEquals("quoted", quoted(env.copy(courier = courier.http), "p-1"))
-    }
-
-val firstFails =
-    test("fails in the block before an answer") { tx, env ->
-        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1}""").first {
-            assertEquals(1, 2)
-        }))
-        assertEquals("quoted", quoted(env.copy(courier = courier.http), "p-1"))
-    }
-
-tests far<FarEnv> { reaches }
-
-val reaches =
-    test("never runs") { tx, env -> }
+test "fails in the block before an answer" { tx, env ->
+    val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1}""").first {
+        assertEquals(1, 2)
+    }))
+    assertEquals("quoted", quoted(env.copy(courier = courier.http), "p-1"))
+}
 `
 
 // kogo test runs a test that scripts a stand-in and reads what it was
 // sent, and fails by name a test whose code asks past the script, one
 // that leaves an answer unasked and one whose block before an answer
-// fails, each at its Kogo line; and refuses a list whose environment
-// holds a handle past this machine.
+// fails, each at its Kogo line; and refuses a test file whose
+// environment holds a handle past this machine.
 func TestStandIn(t *testing.T) {
 	testDB(t)
 	dir, err := os.MkdirTemp(".", "emitted") // inside the module, as in TestEmittedGoRuns
@@ -1050,11 +1028,13 @@ func TestStandIn(t *testing.T) {
 		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
 	}
 	files["wrong_test.kg"] = courierWrong
+	// A test file whose environment reaches past this machine.
+	files["far_test.kg"] = "package example.courier\n\nenvironment FarEnv\n\ntest \"never runs\" { tx, env -> }\n"
 	code, out := kogo(t, files, dir, dir)
-	want := `{"file":"wrong_test.kg","line":12,"column":1,"code":"test-failed","test":"asks once more than the script","message":"Expected <quoted>, actual <failed>.; a stand-in was sent GET /v1/quotes?parcel=p-2 after its last scripted answer: script an answer for it, or find why the code asked","at":"wrong_test.kg:16"}
-{"file":"wrong_test.kg","line":19,"column":1,"code":"test-failed","test":"asks once less than the script","message":"a stand-in was asked for 1 of the 2 answers scripted for it: script fewer, or find why the code did not ask","at":"wrong_test.kg:21"}
-{"file":"wrong_test.kg","line":25,"column":1,"code":"test-failed","test":"fails in the block before an answer","message":"the block run before a stand-in answered GET /v1/quotes?parcel=p-1 failed: Expected <1>, actual <2>.","at":"wrong_test.kg:28"}
-{"file":"wrong_test.kg","line":33,"column":1,"code":"outside","test":"example.courier.far","message":"the environment of tests list example.courier.far holds a handle to https://courier.example: a test's handles reach this machine alone, so give the test main's environment an address on localhost, and a test a stand-in","at":""}
+	want := `{"file":"far_test.kg","line":3,"column":1,"code":"outside","test":"","message":"the environment of the tests of far_test.kg holds a handle to https://courier.example: a test's handles reach this machine alone, so give the test main's environment an address on localhost, and a test a stand-in","at":""}
+{"file":"wrong_test.kg","line":11,"column":1,"code":"test-failed","test":"asks once more than the script","message":"Expected <quoted>, actual <failed>.; a stand-in was sent GET /v1/quotes?parcel=p-2 after its last scripted answer: script an answer for it, or find why the code asked","at":"wrong_test.kg:14"}
+{"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"asks once less than the script","message":"a stand-in was asked for 1 of the 2 answers scripted for it: script fewer, or find why the code did not ask","at":"wrong_test.kg:18"}
+{"file":"wrong_test.kg","line":22,"column":1,"code":"test-failed","test":"fails in the block before an answer","message":"the block run before a stand-in answered GET /v1/quotes?parcel=p-1 failed: Expected <1>, actual <2>.","at":"wrong_test.kg:24"}
 `
 	if code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)

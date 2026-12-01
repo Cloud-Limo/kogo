@@ -2,56 +2,61 @@
 
 ## 16. Tests
 
-A test is a value: a sentence that says what it shows, and a block
-that shows it. A test file names its tests in a `tests` list, and
-`kogo test` runs each in a transaction of its own, or, for a
-committing test, on a database of its own.
+A test is a declaration of a test file: a sentence that says what it
+shows, and a block that shows it. A test file states once the
+environment its tests take, and `kogo test` runs its tests in the
+file's order, each in a transaction of its own, or, for a committing
+test, on a database of its own.
 
 ```kotlin
 package cusoon.invoice
 
 import kogo.test.assertEquals
-import kogo.test.test
 
-tests ledgerTests<Env> { cardDiscount, noDiscountOnAccount }
+environment Env
 
-val cardDiscount =
-    test("applies the 5% card discount and makes a card invoice due at once") { tx, env ->
-        val invoice = issue(tx, env.clock, cardBooking(tx))
-        assertEquals(9975L, invoice.totalCents)
-    }
+test "issue applies the 5% card discount and makes a card invoice due at once" { tx, env ->
+    val invoice = issue(tx, env.clock, cardBooking(tx))
+    assertEquals(9975L, invoice.totalCents)
+}
 ```
 
-### 16.1 The list
+### 16.1 The test
 
 - A test file is one named `_test.kg`. `kogo check` and `kogo test`
   read it with the rest of its package; `kogo emit` and `kogo ts`
   leave it out, as Go leaves out a `_test.go`, so the program holds
   nothing of its tests (section 2).
-- `tests name<Env> { a, b, c }` is a top-level declaration of a test
-  file, a list as `api` is (15.1). It names top-level vals of its own
-  file, each once and in one list, and at least one. Its entries are
-  separated as `api`'s are (15.1).
-- `Env` is the environment every test of the list takes: the
-  application's, as an operation's is (15.2), or `Unit` for none.
-- Each val a list names is a `Test<Env>`, and need not say so: this
-  is the one top-level val that states no type (section 5), since its
-  list states it. So `env` in the block has the list's type.
-- A test that no list names would never run, so it is a compile
-  error: a top-level val of a test file that states no type, or that
-  states `Test<...>`, stands in a list of its file.
-- `test(sentence) { tx, env -> ... }` makes a test. The sentence says
-  what the test shows, in the words a failure is reported with. The
-  block takes the `SerializableTx` of the test's transaction (16.2)
-  and the environment, and gives nothing. So a test calls a fun that
-  takes a `SerializableTx` as readily as one that takes a `Tx`.
-- `committing(sentence) { db, env -> ... }` makes a committing test,
-  for code that opens its own transactions: the block takes a `Db`
-  on a database made for the test alone (16.2), whose transactions
-  commit as they do in the program. Both kinds stand in one list. A
-  test hands the code what it takes: code that takes a `Tx` gets the
-  test's, in a `test`; code that takes a `Db` gets one that commits,
-  in a `committing` test.
+- `test "sentence" { tx, env -> ... }` is a test, and `committing
+  "sentence" { db, env -> ... }` a committing test: top-level
+  declarations of a test file. `test` and `committing` are words of
+  the language at the start of a top-level declaration, as `api` and
+  `commands` are, and names like any other elsewhere; no file imports
+  them. A test has no name: the sentence is how a person finds it.
+  A file's tests run in the file's order.
+- The sentence says what the test shows, in the words a failure is
+  reported with, and says it on its own, without its file's name: led
+  by what it tests where the rest would not say. It is a string
+  written out whole, with no template. Two tests of one file that say
+  the same sentence are a compile error, `duplicate-test`.
+- `environment Env` states the type of every test's `env`, the
+  application's environment, as an operation's is (15.2), or `Unit`
+  for none. A file that holds a test states it once, after its
+  imports and before any declaration; a file with a test and no
+  `environment`, or one with `environment` and no test, is a compile
+  error, `environment`, as is a second. `environment` is a name like
+  any other elsewhere.
+- A test's block takes the `SerializableTx` of the test's transaction
+  (16.2) and the environment, and gives nothing. So a test calls a fun
+  that takes a `SerializableTx` as readily as one that takes a `Tx`.
+- A committing test is for code that opens its own transactions: the
+  block takes a `Db` on a database made for the test alone (16.2),
+  whose transactions commit as they do in the program. Both kinds
+  stand in one file. A test hands the code what it takes: code that
+  takes a `Tx` gets the test's, in a `test`; code that takes a `Db`
+  gets one that commits, in a committing test.
+- A test or an `environment` in a file not named `_test.kg` is a
+  compile error, `test-file`.
 - A test of either kind calls no action (7.1): it would act for real,
   on whatever the environment's handles reach. What an action fun decides lives in
   an ordinary fun it calls, which a test calls with a value it
@@ -70,10 +75,10 @@ val cardDiscount =
   package in `<main>`. That main is the application's: it makes the
   pool and the environments, and hands over its id maker if it has
   one (section 7), as the server's main does, and hands the pool and
-  environments to the runner, `test.Run`. The runner runs every list the main
-  links in, each with the environment of its type; a list with no
-  environment of its type, or in a package the main does not import,
-  fails with code `no-env` or `not-linked`.
+  environments to the runner, `test.Run`. The runner runs every test
+  file the main links in, each with the environment of its type; a
+  file with no environment of its type, or in a package the main does
+  not import, fails with code `no-env` or `not-linked`.
 
   ```go
   cfg, _ := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
@@ -141,20 +146,19 @@ val cardDiscount =
   operation behind it is a row of an api list, which a test calls
   (16.5).
 - Each test that failed is printed as one JSON object a line: `file`,
-  `line` and `column` of the test's val, `code` (`test-failed`, or
-  the list's `no-env`, `not-linked` or `outside`, 16.4; a committing
-  test that could not be run, for want of its template, is
-  `test-failed`),
-  `test` (its sentence), `message` (the panic's) and `at`, the file
-  and line the panic came from. The exit status is 0 when every test
+  `line` and `column` of the test, `code` (`test-failed`; a
+  committing test that could not be run, for want of its template,
+  is one), `test` (its sentence), `message` (the panic's) and `at`,
+  the file and line the panic came from. A test file whose tests
+  could not run is one object, at its `environment`, with the code
+  `no-env`, `not-linked` or `outside` (16.4) and `test` empty. The exit status is 0 when every test
   passed, 1 when one failed, 2 when the tests could not be run.
 
 ### 16.3 The layout
 
-Every test is laid out one way: a break after `=`, `test("…") { tx,
-env ->` on the next line, one level in, and the body one level
-further. It is what ktfmt makes of the same Kotlin. Kogo has no
-formatter, so `examples/23_test.kg` is the rule.
+A test is laid out as a fun is: its head, `test "…" { tx, env ->`, on
+one line, the body one level in, and `}` on a line of its own. Kogo
+has no formatter, so `examples/23_test.kg` is the rule.
 
 ### 16.4 A stand-in and a fixed clock
 
@@ -164,12 +168,11 @@ answers, hands its handle over in the environment, and reads what it
 was sent. Where the code reads the time, the test sets it.
 
 ```kotlin
-val quoted =
-    test("quotes what the courier answers") { tx, env ->
-        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1250}""")))
-        assertEquals(1250L.right(), quote(env.copy(courier = courier.http), "p-1"))
-        assertEquals(listOf("GET /v1/quotes?parcel=p-1"), courier.seen().map { it.line })
-    }
+test "quote gives what the courier answers" { tx, env ->
+    val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1250}""")))
+    assertEquals(1250L.right(), quote(env.copy(courier = courier.http), "p-1"))
+    assertEquals(listOf("GET /v1/quotes?parcel=p-1"), courier.seen().map { it.line })
+}
 ```
 
 - `standIn(like, answers)` makes a server on this machine and gives a
@@ -195,7 +198,7 @@ val quoted =
   with the stand-in's faults after its own message.
 - `fixedClock(at)` is a `Clock` whose `now()` is `at`, handed over
   with `env.copy(clock = ...)`.
-- The runner refuses a list whose environment holds a handle to
+- The runner refuses a test file whose environment holds a handle to
   anywhere but this machine, `outside`, and runs none of its tests: an
   `Http`, or any other handle whose Go says where it reaches, held by
   the environment or by a value it holds, a list, a set or a map
@@ -211,14 +214,13 @@ makes; the session its cookie names is a row the test writes.
 ```kotlin
 fun page(): Request = request().with("Origin", "https://desk.example")
 
-val keepsNothingOfARefusedWithdrawal =
-    committing("keeps nothing of a withdrawal it refused") { db, env ->
-        val ann = clerk(db, "ann", "north", false)    // writes a session, gives page().withCookie("desk", token)
-        val id = handedOver(db, "north", env.clock.now())
-        assertEquals("The courier has parcel $id: ask a manager.",
-            call(db, env, ann, desk.withdraw, ParcelRef(id)).refused())
-        assertEquals("booked", statusOf(db, id))
-    }
+committing "withdraw keeps nothing of a withdrawal it refused" { db, env ->
+    val ann = clerk(db, "ann", "north", false)    // writes a session, gives page().withCookie("desk", token)
+    val id = handedOver(db, "north", env.clock.now())
+    assertEquals("The courier has parcel $id: ask a manager.",
+        call(db, env, ann, desk.withdraw, ParcelRef(id)).refused())
+    assertEquals("booked", statusOf(db, id))
+}
 ```
 
 - In a test file the name of an api list of the file's package,

@@ -19,7 +19,7 @@ each form you write:
 | 1 to 12, 14 | `spec.md` | any Kogo |
 | 13 Bindings, 13.1 an application's extensions | `spec/13-bindings.md` | a binding, or an extension |
 | 15 Operations | `spec/15-operations.md` | an `api` list and its operations |
-| 16 Tests | `spec/16-tests.md` | a `tests` list and its tests |
+| 16 Tests | `spec/16-tests.md` | a test file's tests and their environment |
 | 17 Commands | `spec/17-commands.md` | a `commands` list |
 | 18 Workers, to come | `spec/18-workers.md` | a queue's workers |
 
@@ -43,8 +43,8 @@ only bindings write `external` (section 13), so no author meets it:
 
 - the `sql"""..."""` literal (section 10);
 - the `external` binding declarations (section 13);
-- the lists, `api` (section 15), `tests` (section 16) and `commands`
-  (section 17);
+- the lists, `api` (section 15) and `commands` (section 17);
+- a test and its file's `environment` (section 16);
 - `action fun`, a function that changes something outside (7.1).
 
 Beside them, what kotlinc refuses Kogo refuses, whatever Go would make
@@ -95,7 +95,8 @@ import kogo.time.Instant
   Kotlin allows it.
 - A file holds any number of top-level declarations: functions, `val`
   constants, types, typealiases, marker annotations, `api` lists
-  (section 15) and, in a test file, `tests` lists (section 16).
+  (section 15) and, in a test file, tests and its `environment`
+  (section 16).
 - `private` means this file. `internal` means this package. No modifier
   means public. There is no `protected`.
 - Comments: `//`, `/* */` and `/** */`. KDoc is kept as a comment.
@@ -150,7 +151,7 @@ its two sides must fit where the other's type is wanted (section 5.1),
 `?` aside, so `x == null` passes and `Int == Long` and `String == Int`
 are errors.
 A handle of the prelude's (`Db`, `Tx`, `SerializableTx`, `Http`,
-`Console`, `Log`, `Clock`, `Request`, `Test`, `Raise`), a `Regex` and a
+`Console`, `Log`, `Clock`, `Request`, `Raise`), a `Regex` and a
 `MatchResult` are the exception: Kotlin compares each by identity, so `==` on one, or on a
 value whose type holds one, is an error where check sees it
 (`handle-equality`, `regex-equality`), as for a `ByteArray` below, and
@@ -356,8 +357,7 @@ fun <T> firstOr(items: List<T>, fallback: T): T = items.firstOrNull() ?: fallbac
   13): `fun String?.f()` does not exist; take the value as a parameter.
 - Every top-level function states its parameter types and its return type.
   The return type may be omitted only for `Unit`. Inference works inside a
-  function body only, so a top-level `val` states its type too, but
-  for a test, whose list states it (16.1).
+  function body only, so a top-level `val` states its type too.
 - Default arguments and named arguments as in Kotlin. No `vararg`.
 - Generic functions take plain type parameters: no bounds, no `where`, no
   `reified`, no `inline`.

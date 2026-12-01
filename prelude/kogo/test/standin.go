@@ -205,7 +205,7 @@ func reaches(env reflect.Value, list string, seen map[uintptr]bool) string {
 		switch h := env.Interface().(type) {
 		case Reaching:
 			if address, local := h.Local(); !local {
-				return fmt.Sprintf("the environment of tests list %s holds a handle to %s: a test's handles reach this machine alone, so give the test main's environment an address on localhost, and a test a stand-in", list, address)
+				return fmt.Sprintf("the environment of the tests of %s holds a handle to %s: a test's handles reach this machine alone, so give the test main's environment an address on localhost, and a test a stand-in", list, address)
 			}
 			return ""
 		case interface{ Keys() reflect.Value }: // a Set's elements, a Map's entries

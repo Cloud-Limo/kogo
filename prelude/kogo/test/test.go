@@ -28,15 +28,6 @@ type Test[E any] struct {
 	commits  func(kogo.Db, E) rt.Unit // a committing test's, on a database of its own
 }
 
-func Test_String_SerializableTxEToUnit[E any](sentence string, body func(kogo.Tx, E) rt.Unit) Test[E] {
-	return Test[E]{sentence: sentence, body: body}
-}
-
-// Committing is committing(sentence) { db, env -> } (spec/16-tests.md 16.1).
-func Committing[E any](sentence string, body func(kogo.Db, E) rt.Unit) Test[E] {
-	return Test[E]{sentence: sentence, commits: body}
-}
-
 // A Refusal is what Postgres said of a statement that tx.refusal ran.
 type Refusal = kogo.Refusal
 
@@ -44,42 +35,47 @@ func Refusal_SqlState(this Refusal) string    { return this.SqlState }
 func Refusal_Constraint(this Refusal) *string { return this.Constraint }
 func Refusal_Message(this Refusal) string     { return this.Message }
 
-// A Placed is a test and where its val is declared.
+// A Placed is a test and where it is declared.
 type Placed[E any] struct {
 	Test         Test[E]
 	File         string
 	Line, Column int
 }
 
-// At places a test: the emitter's call, for each name of a list.
-func At[E any](t Test[E], file string, line, column int) Placed[E] {
-	return Placed[E]{t, file, line, column}
+// Rolled is test "sentence" { tx, env -> } (spec/16-tests.md 16.1),
+// declared at file:line:column: the emitter's, for each test of a file.
+func Rolled[E any](sentence, file string, line, column int, body func(kogo.Tx, E) rt.Unit) Placed[E] {
+	return Placed[E]{Test[E]{sentence: sentence, body: body}, file, line, column}
 }
 
-// A List is a tests list: its Kogo name, as package.name, and where
-// it is declared.
+// Committing is committing "sentence" { db, env -> } (spec/16-tests.md 16.1).
+func Committing[E any](sentence, file string, line, column int, body func(kogo.Db, E) rt.Unit) Placed[E] {
+	return Placed[E]{Test[E]{sentence: sentence, commits: body}, file, line, column}
+}
+
+// A List is the tests of one test file: its name as kogo was given
+// it, where its environment is stated, and its tests in its order.
 type List[E any] struct {
 	Name         string
-	File         string
 	Line, Column int
 	Tests        []Placed[E]
 }
 
-// A list registered, with how to run it given the environments.
+// A test file registered, with how to run it given the environments.
 type registered struct {
-	list    List[struct{}] // the list without its tests: name and place
+	list    List[struct{}] // the list without its tests: file and place
 	matches func(env any) bool
 	run     func(ctx context.Context, pool *pgxpool.Pool, c *copies, env any, enc *json.Encoder) (failed int)
 }
 
 var lists []registered
 
-// Register makes a list one that Run runs: the emitter's
-// initializer of each list's var, so that every list linked into the
-// test main runs without the main naming it.
+// Register makes a test file's list one that Run runs: the emitter's
+// initializer of each test file's var, so that every test file linked
+// into the test main runs without the main naming it.
 func Register[E any](l List[E]) List[E] {
 	lists = append(lists, registered{
-		List[struct{}]{Name: l.Name, File: l.File, Line: l.Line, Column: l.Column},
+		List[struct{}]{Name: l.Name, Line: l.Line, Column: l.Column},
 		func(env any) bool { _, ok := env.(E); return ok },
 		func(ctx context.Context, pool *pgxpool.Pool, c *copies, env any, enc *json.Encoder) (failed int) {
 			for _, t := range l.Tests {
@@ -107,16 +103,16 @@ type Failure struct {
 	At      string `json:"at"`
 }
 
-// Run runs each test of every registered list, with the first of
-// envs that is the list's environment: a test in a transaction of its
-// own on pool, which is rolled back however the test ends, and a
-// committing test on a copy of Template, made for it and dropped
-// after it (copies.go). It writes each failure
-// to out, one JSON object a line. A list no env is the environment of
-// fails, as does a list whose environment holds a handle to anywhere
-// but this machine (outside), and a list that kogo test named in
-// KOGO_TEST_LISTS and the test main does not link. It gives how many tests and lists
-// failed, which the application's test main makes its exit status: 1
+// Run runs each test of every registered test file, in the file's
+// order, with the first of envs that is the file's environment: a
+// test in a transaction of its own on pool, which is rolled back
+// however the test ends, and a committing test on a copy of Template,
+// made for it and dropped after it (copies.go). It writes each failure
+// to out, one JSON object a line. A file no env is the environment of
+// fails, as does a file whose environment holds a handle to anywhere
+// but this machine (outside), and a file that kogo test named in
+// KOGO_TEST_FILES and the test main does not link. It gives how many
+// tests and files failed, which the application's test main makes its exit status: 1
 // for any. It panics on a pool the handler would refuse
 // (kogo.CheckPool), so that tests run as the program does.
 func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (failed int) {
@@ -130,28 +126,27 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 		i := slices.IndexFunc(envs, l.matches)
 		if i < 0 {
 			failed++
-			enc.Encode(Failure{File: l.list.File, Line: l.list.Line, Column: l.list.Column, Code: "no-env", Test: l.list.Name,
-				Message: fmt.Sprintf("the test main gives test.Run no environment of the type that tests list %s takes: pass one", l.list.Name)})
+			enc.Encode(Failure{File: l.list.Name, Line: l.list.Line, Column: l.list.Column, Code: "no-env",
+				Message: fmt.Sprintf("the test main gives test.Run no environment of the type that the tests of %s take: pass one", l.list.Name)})
 			continue
 		}
 		// A test's handles reach this machine and nothing beyond it, so
 		// that no test reaches a real service (16.4).
 		if where := outside(reflect.ValueOf(envs[i]), l.list.Name); where != "" {
 			failed++
-			enc.Encode(Failure{File: l.list.File, Line: l.list.Line, Column: l.list.Column, Code: "outside", Test: l.list.Name, Message: where})
+			enc.Encode(Failure{File: l.list.Name, Line: l.list.Line, Column: l.list.Column, Code: "outside", Message: where})
 			continue
 		}
 		failed += l.run(ctx, pool, c, envs[i], enc)
 	}
-	for list := range strings.Lines(os.Getenv("KOGO_TEST_LISTS")) {
-		f := strings.Split(strings.TrimSuffix(list, "\n"), "\t") // name, file, line, column
+	for list := range strings.Lines(os.Getenv("KOGO_TEST_FILES")) {
+		f := strings.Split(strings.TrimSuffix(list, "\n"), "\t") // file, package, line, column
 		if !linked[f[0]] && len(f) == 4 {
-			name := f[0]
 			line, _ := strconv.Atoi(f[2])
 			column, _ := strconv.Atoi(f[3])
 			failed++
-			enc.Encode(Failure{File: f[1], Line: line, Column: column, Code: "not-linked", Test: name,
-				Message: fmt.Sprintf("the test main does not import the package of tests list %s, so its tests did not run: import it, as _ if need be", name)})
+			enc.Encode(Failure{File: f[0], Line: line, Column: column, Code: "not-linked",
+				Message: fmt.Sprintf("the test main does not import package %s, so the tests of %s did not run: import it, as _ if need be", f[1], f[0])})
 		}
 	}
 	return failed

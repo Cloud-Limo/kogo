@@ -63,8 +63,9 @@ type Info struct {
 	SQL map[*syntax.SQL]*Query
 	// APIs holds each api list (spec/15-operations.md) with its operations.
 	APIs map[*syntax.API]*API
-	// Tests holds each tests list (spec/16-tests.md) with its tests.
-	Tests map[*syntax.Tests]*TestList
+	// Envs holds the environment of each test file that holds tests
+	// (spec/16-tests.md 16.1).
+	Envs map[*syntax.File]Type
 	// Commands holds each commands list (spec/17-commands.md) with its commands.
 	Commands map[*syntax.Commands]*CommandList
 	// Core is the checker's own file, check/core.kg, as these tables

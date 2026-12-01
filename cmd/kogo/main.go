@@ -16,8 +16,8 @@
 // A file named _test.kg is a test file (spec/16-tests.md): check and test
 // read it, and emit and ts leave it out of the program, as Go leaves
 // out a _test.go. test builds and runs <main>, the application's own
-// Go, which makes the environment and the pool and hands the tests
-// lists to test.Run of github.com/Cloud-Limo/kogo/prelude/kogo/test.
+// Go, which makes the environment and the pool and hands them to
+// test.Run of github.com/Cloud-Limo/kogo/prelude/kogo/test.
 // That program's output is test's, one JSON object a line for each
 // test that failed, and so is its exit status, which it makes 1 when a
 // test failed; a main that does not build is 2. Give test an <out> of
@@ -197,13 +197,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		tests := exec.Command(filepath.Join(dir, "tests"))
 		tests.Dir, tests.Stdout, tests.Stderr = args[3], stdout, stderr
-		var lists []string // each list the runner must find linked: name, file, line, column
+		var lists []string // each test file the runner must find linked: file, package, line, column
 		for _, f := range files {
-			for _, d := range f.Tests {
-				lists = append(lists, fmt.Sprintf("%s.%s\t%s\t%d\t%d", f.Package.Name, d.Name, f.Name, d.At().Line, d.At().Column))
+			if len(f.Tests) > 0 && f.Env != nil {
+				lists = append(lists, fmt.Sprintf("%s\t%s\t%d\t%d", f.Name, f.Package.Name, f.Env.Line, f.Env.Column))
 			}
 		}
-		tests.Env = append(os.Environ(), "KOGO_TEST_LISTS="+strings.Join(lists, "\n"))
+		tests.Env = append(os.Environ(), "KOGO_TEST_FILES="+strings.Join(lists, "\n"))
 		var exit *exec.ExitError
 		if err := tests.Run(); errors.As(err, &exit) {
 			return exit.ExitCode()

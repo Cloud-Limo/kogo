@@ -7,7 +7,7 @@ import (
 )
 
 // handles are the prelude's handles, each after its package under kogo.
-var handles = []string{"Db", "Tx", "SerializableTx", "Raise", "http.Http", "io.Console", "log.Log", "time.Clock", "rpc.Request", "test.Test"}
+var handles = []string{"Db", "Tx", "SerializableTx", "Raise", "http.Http", "io.Console", "log.Log", "time.Clock", "rpc.Request"}
 
 // handlePkg splits a name of handles into its package and its name.
 func handlePkg(h string) (pkg, name string) {

@@ -36,7 +36,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 		info: &Info{
 			Types: map[syntax.Node]Type{}, Uses: map[syntax.Node]Object{}, Calls: map[syntax.Node]*Call{},
 			Narrowed: map[*syntax.Ident]Type{}, Vars: map[syntax.Node][]*Var{}, Funcs: map[syntax.Node]*Func{},
-			Classes: map[*syntax.ClassDecl]*TypeDecl{}, Fails: map[syntax.Node]Type{}, SQL: map[*syntax.SQL]*Query{}, APIs: map[*syntax.API]*API{}, Tests: map[*syntax.Tests]*TestList{}, Commands: map[*syntax.Commands]*CommandList{}, Core: core,
+			Classes: map[*syntax.ClassDecl]*TypeDecl{}, Fails: map[syntax.Node]Type{}, SQL: map[*syntax.SQL]*Query{}, APIs: map[*syntax.API]*API{}, Envs: map[*syntax.File]Type{}, Commands: map[*syntax.Commands]*CommandList{}, Core: core,
 		},
 		pkgs: map[string]*pkg{}, members: map[string][]*Func{}, imports: map[*syntax.File]map[string]*pkg{},
 		core: core, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, apiNames: map[string]*syntax.API{},
@@ -67,7 +67,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 		c.optIn(f)
 	}
 	c.cycles(program)
-	c.testLists(program)
+	c.tests(program)
 	for i := 0; i < len(c.sigs); i++ {
 		c.sigs[i]()
 	}
@@ -100,7 +100,6 @@ type checker struct {
 	optIns  map[*syntax.File]map[*TypeDecl]bool // the markers each file opts in to
 	reads   map[Object][]Object                 // the top-level vals and the funs each val's value and each fun refers to
 	stmts   map[Object][]reached                // the sql literals in each val's value and each fun's body, for gate.go
-	tested  map[*syntax.ValDecl]Type            // the Test<E> of each val a tests list names
 	inputs  map[*Func]*Var                      // the input parameter of each operation's work, ungated fun or gate that reads it
 	unread  map[*Var]bool                       // the local vals that hold an Either and that nothing has read yet
 
@@ -698,12 +697,6 @@ func (c *checker) addFunc(f *Func, receiver bool) {
 // declared gives the type a top-level val states, which it must
 // (spec.md section 5: inference works inside a function body only).
 func (c *checker) declared(d *syntax.ValDecl) Type {
-	if t := c.tested[d]; d.Type == nil && t != nil {
-		return t // a test, whose type its list gives (spec/16-tests.md 16.1)
-	}
-	if d.Type == nil && c.file.IsTest() {
-		return c.errorf(d, "val-type", "the val %s states no type, and no tests list of this file names it: add it to the list, as tests name<Env> { %s }, or state its type (spec/16-tests.md 16.1)", d.Name, d.Name)
-	}
 	if d.Type == nil {
 		return c.errorf(d, "val-type", "a top-level val states its type: val %s: Type", d.Name)
 	}

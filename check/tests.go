@@ -2,68 +2,46 @@ package check
 
 import "github.com/Cloud-Limo/kogo/syntax"
 
-// Tests (spec/16-tests.md): a tests list names top-level vals of its own
-// file, each a Test<E> of the list's one E.
+// Tests (spec/16-tests.md 16.1): each a declaration of a test file,
+// its block taking the file's environment.
 
-// A TestList is a tests list as the checker read it.
-type TestList struct {
-	Env   Type   // the environment every test of the list takes
-	Tests []*Var // in the list's order
-}
-
-// testLists reads each tests list, before any signature is read: a
-// val that a list names and that states no type is a Test of the
-// list's environment, which is how its value is then read.
-func (c *checker) testLists(program []*syntax.File) {
-	c.tested = map[*syntax.ValDecl]Type{}
+// tests reads each file's environment and its tests, and queues the
+// check of each test's block with the bodies.
+func (c *checker) tests(program []*syntax.File) {
 	for _, f := range program {
+		if f.Env == nil && f.Tests == nil {
+			continue
+		}
 		c.enter(f, c.pkgOf(f.Package.Name))
-		own := map[string]*syntax.ValDecl{}
-		for _, d := range f.Decls {
-			if v, ok := d.(*syntax.ValDecl); ok && v.Receiver == nil && v.Destructure == nil {
-				own[v.Name] = v
-			}
+		var first syntax.Node = f.Env
+		if f.Env == nil {
+			first = f.Tests[0]
 		}
-		for _, v := range own { // a test that states its type and stands in no list
-			c.later(&c.sigs, func() {
-				g := c.info.Vars[v][0]
-				if n, ok := g.Type.(*Named); ok && n.Decl.Pkg == "kogo.test" && n.Decl.Name == "Test" && c.tested[v] == nil {
-					c.errorf(v, "test", "%s is a test that no tests list of this file names, so kogo test would never run it: add it to the list (spec/16-tests.md 16.1)", v.Name)
-				}
-			})
+		switch {
+		case !f.IsTest():
+			c.errorf(first, "test-file", "%s holds a test or an environment, which stand in a file named _test.kg alone, one that kogo emit leaves out and kogo test runs: move them into one (spec/16-tests.md 16.1)", f.Name)
+			continue
+		case f.Env == nil:
+			c.errorf(first, "environment", "this file holds tests and does not say what their env is: write environment Env after the imports, with the type every test's env takes, or environment Unit for none (spec/16-tests.md 16.1)")
+			continue
+		case f.Tests == nil:
+			c.errorf(f.Env, "environment", "this file holds no test, and environment says what a test's env is: remove the line, or add a test (spec/16-tests.md 16.1)")
 		}
-		for _, d := range f.Tests {
-			l := &TestList{Env: c.typ(d.Env)}
-			c.info.Tests[d] = l
-			var test *TypeDecl
-			if p := c.pkgs["kogo.test"]; p != nil {
-				test = p.types["Test"]
+		env := c.typ(f.Env.Type)
+		c.info.Envs[f] = env
+		said := map[string]*syntax.Test{}
+		for _, t := range f.Tests {
+			if u := said[t.Text()]; u != nil {
+				c.errorf(t.Sentence, "duplicate-test", "the test on line %d says this too, and a sentence is how a person finds a test: make each say what its own test shows, led by what it tests (spec/16-tests.md 16.1)", u.Line)
 			}
-			if !f.IsTest() || test == nil {
-				c.errorf(d, "test-file", "tests %s is in %s: a tests list stands in a file named _test.kg, which kogo emit leaves out and kogo test runs (spec/16-tests.md)", d.Name, f.Name)
-				continue
+			said[t.Text()] = t
+			// A test's block takes the test's transaction, or a Db for a
+			// committing test, and the environment.
+			handle := c.prelude("SerializableTx")
+			if t.Committing {
+				handle = c.prelude("Db")
 			}
-			if len(d.Vals) == 0 {
-				c.errorf(d, "test", "tests %s names no test: name its tests, as tests %s<%s> { a, b } (spec/16-tests.md 16.1)", d.Name, d.Name, l.Env)
-			}
-			want := &Named{test, []Type{l.Env}}
-			for _, id := range d.Vals {
-				v := own[id.Name]
-				switch g := c.val(c.pkg, id.Name); {
-				case v == nil || g == nil || g.Decl != v:
-					c.errorf(id, "test", "%s is no top-level val of this file: a tests list names the tests of its own file, each as val %s = test(\"what it shows\") { tx, env -> ... } (spec/16-tests.md 16.1)", id.Name, id.Name)
-				case c.tested[v] != nil:
-					c.errorf(id, "duplicate", "%s is already in a tests list, and kogo test would run it twice: name it once", id.Name)
-				default:
-					c.tested[v], c.info.Uses[id] = want, g
-					l.Tests = append(l.Tests, g)
-					c.later(&c.sigs, func() { // once the val's own type is read
-						if !fits(g.Type, want) || !fits(want, g.Type) {
-							c.errorf(id, "test", "%s is a %s, and tests %s runs a %s: leave its type out, as val %s = test(\"...\") { tx, env -> ... } (spec/16-tests.md 16.1)", id.Name, g.Type, d.Name, want, id.Name)
-						}
-					})
-				}
-			}
+			c.later(&c.bodies, func() { c.lambda(t.Body, []Type{&Named{Decl: handle}, env}, tUnit) })
 		}
 	}
 }

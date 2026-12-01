@@ -46,7 +46,7 @@ func TestActions(t *testing.T) {
 		// act { }, decided on 1 Dec 2026 and not built, as a binding: a lambda around it still acts.
 		{actHead + "action fun g(b: Bell) {\n    val hs = listOf(‸{ act { f(b) } })\n    hs.forEach { it() }\n}", "action-kept", "this lambda calls f, an action"},
 		{head + "interface I {\n    action ‸fun act()\n}", "action-kept", "act is a member of I, and a member is not an action fun"},
-		{"package kogo.io\nexternal class Bell\naction external fun Bell.ring()\n---\n" + strings.Replace(kt, "data class", "import kogo.io.Bell\ndata class", 1) + "tests ts<Bell> { a }\nval a = test(\"a\") { tx, b -> b.‸ring() }", "unmarked-action", "ring is an action, and a test calls none: it would act for real, on whatever the environment's handles reach, so test the ordinary funs it calls, and move what it decides into one"},
+		{"package kogo.io\nexternal class Bell\naction external fun Bell.ring()\n---\n" + "/*test*/import kogo.io.Bell\nenvironment Bell\ntest \"a\" { db, b -> b.‸ring() }", "unmarked-action", "ring is an action, and a test calls none: it would act for real, on whatever the environment's handles reach, so test the ordinary funs it calls, and move what it decides into one"},
 	})
 }
 
@@ -106,15 +106,12 @@ func TestBindingsRunTheirLambdas(t *testing.T) {
 			"List.flatMap", "List.forEach", "List.groupBy", "List.joinToString", "List.map", "List.mapIndexed", "List.mapNotNull", "List.minBy", "List.none",
 			"List.sumOf", "List.sumOf", "List.sumOf"}, // one entry for each form
 		"more than once for each element": {"List.sortedBy", "List.sortedByDescending"},
-		"with a Tx":                       {"Db.tx", "Db.tx", "test"}, // one entry for each form
+		"with a Tx":                       {"Db.tx", "Db.tx"}, // one entry for each form
 		// Kept, and run once, later, by a stand-in before its answer
 		// (spec/16-tests.md 16.4). A block there that acts would be in an
 		// action fun, and a test, which alone makes a stand-in answer,
 		// calls none (16.1).
 		"kept until a stand-in answers": {"Answer.first"},
-		// once, with a Db, when the test runs: an action in it is a
-		// test's, refused as unmarked-action
-		"by the test runner": {"committing"},
 	}
 	pre, err := prelude.Files()
 	if err != nil {

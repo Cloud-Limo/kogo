@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode"
@@ -194,8 +195,12 @@ func (e *emitter) name(files []*syntax.File) {
 				add(opValue{op}, d.Rows[i].Op, "", export(op.Func.Name)+"_op", export(d.Name)+"_"+export(op.Func.Name)+"_op")
 			}
 		}
-		for _, d := range f.Tests {
-			add(d, d, "", export(d.Name), export(d.Name)+"_tests")
+		if len(f.Tests) > 0 { // a test has no name: its file's and its place's
+			stem := testStem(f.Name)
+			add(f, f.Env, "", stem, stem)
+			for i, t := range f.Tests {
+				add(t, t, "", stem+"_"+strconv.Itoa(i+1), stem+"_"+strconv.Itoa(i+1))
+			}
 		}
 		for _, d := range f.Cmds {
 			add(d, d, "", export(d.Name), export(d.Name)+"_commands")
@@ -219,4 +224,20 @@ func (e *emitter) name(files []*syntax.File) {
 			taken[n], e.names[d.obj] = true, n
 		}
 	}
+}
+
+// testStem gives the Go name of a test file's test.List, and the start
+// of its tests': its name without .kg, as booking_test, each rune Go
+// takes in no name made _.
+func testStem(file string) string {
+	stem := []rune(strings.TrimSuffix(filepath.Base(file), ".kg"))
+	for i, r := range stem {
+		if r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			stem[i] = '_'
+		}
+	}
+	if unicode.IsDigit(stem[0]) {
+		return "t" + string(stem)
+	}
+	return string(stem)
 }

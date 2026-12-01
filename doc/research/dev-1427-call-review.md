@@ -6,8 +6,102 @@ at 570ebdf, with `cmd/kogo/testdata/calls/` and `kogo.test` beside
 it. Independent: of DEV-1141 no comment was read, nor the two runs'
 answers beside the form; of DEV-1417 only its table of areas.
 
-Written part by part as each was settled. **Status: part 1 stands;
-parts 2 to 5 are being written.**
+## The answer
+
+**The shape holds, with these changes.** `call(db, env, request, row,
+input)`, `Called`, `Row`, `request()`, the stand-in and the clock took
+every test of an operation in the sample as they stand. Seventeen of
+the 25 are written with no change to the shape, twelve of them run;
+none of the other eight asks for another `call`. What is missing is
+at the edges: who a test's `Db` is, one table that wants its cells
+undone, and five small things a sign-in's or a refusal's test writes
+by hand today.
+
+**The 25, by pile** (section 1 names each; section 2 shows each):
+
+| Pile | Count | Tests |
+| --- | ---: | --- |
+| Written and run, on the desk | 12 | 1, 3, 4, 7, 8, 10, 13, 14, 21, 23, 24, 25 |
+| Written on paper | 5 | 5, 6, 11, 15, 17 |
+| The shape lacked something | 8 | 2, 9, 12, 16, 18, 19, 20, 22 |
+
+Of the eight, three are owed nothing: 12 reads bytes through the
+server's reader, which the shape leaves to `rpc.TestStrict` by its
+own rule; 16 needs threads, which Kogo has not; 2 is Go in `main`.
+
+**Each lack, in a line** (section 3 has the code; sizes are guesses,
+code / tests):
+
+1. **Who a test's `Db` is.** The form does not say which database
+   role a test acts as. A program whose requests and whose commands
+   connect as two roles needs a second `Db` for a command's fun
+   (test 19): `owner(db)`, 15 / 20. Tests 18 and 22 need only a
+   sentence and a test main that logs in as cusoon2's Kotlin tests do.
+2. **A table of every operation against every caller** (test 20)
+   builds its subject once and rolls each of 629 cells back. `call(db,
+   …)` commits, so a cell is a database of its own, about 26 s by the
+   form's own figures, or sees the cells before it. The sketch's
+   `call(tx, …)` undoes a cell today (run). **Greg's choice**: keep
+   the savepoint call for this one kind of test, or pay. It also
+   wants the form's `uncalled(list)`, about 20 / 15.
+3. **`Called<A>.refused()` and `.cookies()`**, beside `.ok()`: the
+   words, or the cookies, or a failed test. A refusal is read in part
+   in about one of five of the Kotlin's 146; a sign-in's test reads
+   the cookies and the value. 10 / 10.
+4. **`withCookie` adds a second cookie of a name the request has**,
+   and the server reads the first: the request "after" a sign-in still
+   names the old session (run: it does). Make it replace. 3 / 5.
+5. **Bytes are not compared.** `assertEquals` on two `ByteArray`s of
+   the same bytes compiles and fails, `Expected <[97, 98]>, actual
+   <[97, 98]>.` (run). Kotlin's `assertContentEquals`, and
+   `bytes-equality` for the other. 10 / 10.
+6. **A failure in a `first` block, or at a stand-in's end, names no
+   line**: its `at` is empty (run). 5 / 5.
+7. **`outside` knows `Http` alone.** A handle of the application's
+   own binding, or the mail sender's, passes unseen, and a test may
+   reach its real service. An interface the handle answers. 5 / 10.
+8. **Four sentences the form owes**, no code: a route of `main`'s is
+   Go's to test (test 2); an `api` list may stand in a test file,
+   which is how a test sees inside a call (tests 7 and 23, run); the
+   test main can hold no connection to the template, so it hands the
+   runner how to open a pool and not a pool; an environment that
+   holds a `Db` is refused in a committing list.
+
+**The habits** (section 4). Of the seven candidates, four are not
+cusoon2's but the language's, kept faithfully by the shape: the wire's
+200 and 403 (spec 15.5), row-level security bound once a transaction
+(10.7, 15.3), a `main` in Go, and handles in one environment (15.2).
+Three are habits:
+
+- **A database small enough to copy.** cusoon2's is 10 MB. A copy
+  and drop measured here: about 50 ms at 8 MB, 100 ms at 37 MB, 270
+  ms at 210 MB. A second application with reference data pays that a
+  test.
+- **A stand-in that is HTTP alone**, scripted in order. It fits a
+  service asked once or twice a request. cusoon2's passkey tests ask
+  the identity service eight to ten times a test, and the Kotlin
+  holds a fake with a memory. It holds by giving each helper a
+  stand-in of its own (run). A service that is not HTTP is the
+  application's own binding, and its double is Go in the test main:
+  the option the form did not take is then the only one.
+- **A session as a cookie that names a row** is in no code of the
+  shape: `request().with("Authorization", …)` is written the same.
+  It shows in lack 4 alone, and in `Reply`, which sets cookies and no
+  header: the language's.
+
+Two habits the list did not name, both the **desk's** and not
+cusoon2's: one database role, with row-level security forced on the
+tables' owner, which is why the fifteen tests never met lack 1; and
+operations bent to be tested (`withdraw` writes first and refuses
+after, so that a refusal has a write to roll back), where the Kotlin
+writes an operation in the test (lack 8's second sentence).
+
+**Not the test shape's, found on the way, for the lead:** no
+operation can answer bytes (`ByteArray` is no wire type, 15.4), so a
+route that serves a file cannot reach the database through its
+operation, as `doc/design.md` says a route must. cusoon2 has no such
+route. And the desk's `rebook` books over a withdrawal made while the
+courier was out: test 14's kind found it on its first run.
 
 ## 1. The sample, and how it was picked
 

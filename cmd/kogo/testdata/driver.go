@@ -34,6 +34,7 @@ import (
 	"github.com/Cloud-Limo/kogo/prelude/kogo/command"
 	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/io"
+	klog "github.com/Cloud-Limo/kogo/prelude/kogo/log"
 	kmail "github.com/Cloud-Limo/kogo/prelude/kogo/mail"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/rpc"
 	ktime "github.com/Cloud-Limo/kogo/prelude/kogo/time"
@@ -244,8 +245,12 @@ func main() {
 	show("suppliers after", in(db, func(tx kogo.Tx) []example.SupplierRow { return example.SuppliersOf(tx, acme) }))
 
 	// 22: the table of an api list, served as main serves it, each
-	// request from one address.
-	var h http.Handler = rpc.NewHandler(ops.Ops, pool, ops.OpsEnv{MaxLooks: 2}, slog.New(slog.DiscardHandler))
+	// request from one address. The application's lines are printed
+	// without their time, and one stays from a transaction rolled back.
+	untimed := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+		return map[bool]slog.Attr{true: {}, false: a}[a.Key == slog.TimeKey]
+	}}))
+	var h http.Handler = rpc.NewHandler(ops.Ops, pool, ops.OpsEnv{MaxLooks: 2, Log: klog.New(untimed)}, slog.New(slog.DiscardHandler))
 	cookie := ""
 	post := func(what, op, body string) {
 		w := httptest.NewRecorder()
@@ -406,9 +411,7 @@ func main() {
 	show("no id", kogo.Either_MapLeft[khttp.HttpFailure, string](depot.Reserved(theDepot, "acme", "ghost", 1), depot.Said))
 	// A refusal inside a 200 leaves one line, written here without its
 	// time, and a price the client accepts leaves none.
-	service.Log = slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
-		return map[bool]slog.Attr{true: {}, false: a}[a.Key == slog.TimeKey]
-	}}))
+	service.Log = untimed
 	priced, _ := khttp.New(service)
 	show("price", depot.PriceOf(priced, "bolt"))
 	show("price refused", depot.PriceOf(priced, "anvil"))

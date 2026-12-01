@@ -6313,6 +6313,47 @@ What the issue left to the run:
   overflow` as Kotlin does, and not the epoch day's range that
   `plusDays` of the negation, itself, would name.
 
+## A logger in the prelude, `kogo.log` (DEV-1422), 1 Dec 2026
+
+- **A handle `Log`, made in `main` and held in the environment as
+  `Clock` is, with `info(text)`, `warn(text)` and `error(text)`**
+  (Greg, 1 Dec 2026, in the runner's design sitting). It is no
+  action, so it is called anywhere, a transaction included, and a
+  line is written at once: one from a transaction rolled back stays,
+  and one from a transaction run again is written each time.
+  `println` stays an action: "Printing is an action" (19 Nov 2026)
+  stands for `Console`, and its "reopens when logging is designed,
+  with its own handle" is answered here. Not taken: outcomes as
+  values with Go logging them, for which a job's `run` has no answer
+  to give.
+- **The logging rule**, in `doc/design.md`: `main` makes one logger
+  and hands it to everything, the handler, each HTTP handle, the
+  runner and the `Log`; Kogo's Go logs each boundary once, with a
+  fixed message and fields, none of the application's words and no
+  bodies; application code logs through `kogo.log` only what no
+  boundary can see. `logRefusal` stays for a no inside a 2xx, and the
+  DEV-1063 entry's "general logging stays open" is closed by this.
+  "Not logged at all" for inputs and answers (15 Nov 2026) stands.
+- **Known and not mended:** an application's line carries no request
+  id and no operation, since a `Log` made once in `main` knows
+  neither. Spec 12 says so; its review waits for the port to be code
+  complete.
+- **A line is the text as the message, at the call's level, with one
+  fixed field, `by=application`.** No line of Kogo's own carries
+  `by`, so a search tells the application's lines from the
+  boundaries'. Not taken: no field, which leaves an application's
+  `served` or `database` indistinguishable from Kogo's; a prefix on
+  the message, which changes the application's words.
+- **A test's environment holds a `Log` the test main makes, as the
+  server's main does, and its lines go where that main's logger
+  writes**: the example's test main sends them to stderr, apart from
+  the failures' JSON on stdout. Not taken: a `Log` of `kogo.test`'s
+  that keeps the lines for an assertion, which no test needs yet, or
+  one that drops them, which would hide what a failing test logged.
+- **`Log` joins the handles** of `handle-equality` and
+  `extension-handle`: Kotlin compares it by identity, and an
+  extension is handed none.
+
 ## A `Json` read that finds another type is logged (DEV-1423), 1 Dec 2026
 
 - **One WARN line, `kogo.http: read another type`, with `method`,

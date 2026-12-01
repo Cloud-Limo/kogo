@@ -5900,6 +5900,39 @@ in spec section 17. What the design left unsaid:
   which a goroutine's panic escaped. Reopen if a command's exit needs
   work that a deferred call in `main` cannot do.
 
+## A lambda that acts goes to a function parameter (DEV-1393), 1 Dec 2026
+
+From DEV-1382's answer (A2), on Greg's yes of 1 Dec 2026. A lambda
+that acts was cleared when passed to any parameter of a binding, so
+`listOf({ ... })` kept an action, and a `db.tx` that reran ran it
+twice.
+
+- **`ran` clears a lambda that acts only at a binding's parameter of
+  function type, as declared**, before its type arguments are filled
+  in: at a `T`, as `listOf`'s, `to`'s and `requireNotNull`'s, it is
+  `action-kept`. Not taken: a list of names in the checker whose
+  default is "refused", which says twice what the bindings' types say.
+- **A test sorts every binding with a function parameter by how it
+  runs its lambda**: in place, more than once for each element
+  (`sortedBy`, `sortedByDescending`), or with a `Tx` (`Db.tx`, both
+  forms, and `test`). One left off, or listed and gone, fails it. The
+  checker's default stays "allowed". Not taken: `inline` and
+  `crossinline` on the prelude's bindings, which would owe Kotlin's
+  non-local `return`.
+- **An action in `sortedBy`'s selector stays allowed**, its running
+  more than once said in spec 7.1. Not taken: refusing it, which needs
+  the checker to know names. Reopen if a program sorts by a selector
+  that acts.
+- **`act { }` (DEV-1389) changes nothing here**: it is a binding with
+  a function parameter, so `names.forEach { act { f(b) } }` passes and
+  `listOf({ act { f(b) } })` is refused, both tested with `act`
+  declared in the test.
+- **`tx-escapes` reads each type argument of `db.tx`**, the second
+  form's `E` as well as its `A`, as 15.7 counts a type argument: a
+  `Tx` raised out of the block is refused, though its first use would
+  panic and so it was never live. Not taken: reading the call's
+  result, `Either<E, A>`, which says the same and changed the
+  messages of the cases already tested.
 ## A forgotten `bind` in a list or an unread val (DEV-1390), 1 Dec 2026
 
 - **A statement whose type holds an `Either` in a type argument is

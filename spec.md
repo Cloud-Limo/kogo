@@ -609,8 +609,11 @@ action fun announce(console: Console, message: String) {
   15.7).
 - An action is not kept in a value (`action-kept`): there is no `::`
   reference to an `action fun`, no member of an interface or a data
-  class is one, and a lambda that acts is passed straight to a fun of
-  the prelude, which runs it before it returns.
+  class is one, and a lambda that acts is passed straight to a
+  parameter of function type of a fun of the prelude, which runs it
+  before it returns: not to one that takes a value, as `listOf`'s or
+  `to`'s. A fun that sorts by a selector, as `sortedBy`, runs it more
+  than once for each element.
 - `action` goes before a top-level `fun` only.
 
 ## 8. Bugs are panics
@@ -1089,10 +1092,10 @@ fun checkout(db: Db, cart: Cart): Either<OrderError, Order> =
 - A rerun comes after a short random pause, and either form may rerun,
   so the block must have no effect outside the transaction
   (`action-in-tx`, section 7).
-- The transaction ends with the block, so the block answers nothing
-  that holds one (`tx-escapes`, 15.7): not the `Tx`, and not a value
-  with one in a property. It answers the facts the lines after it
-  need.
+- The transaction ends with the block, so the block answers or raises
+  nothing that holds one (`tx-escapes`, 15.7): not the `Tx`, and not a
+  value with one in a property. It answers the facts the lines after
+  it need.
 - A transaction's kind is its handle's type. `Tx` is any transaction: a
   function that takes one assumes nothing, and locks what it needs.
   `SerializableTx` is one at SERIALIZABLE, where a conflict is a
@@ -1716,6 +1719,8 @@ external fun List<Long>.sum(): Long
   deadline (15.5) is on its `Db`; `Http` does not carry it yet, and has
   its own `Timeout` alone. Nothing checks that a binding keeps to this;
   it is the rule for whoever writes one.
+- A binding runs a lambda it is handed before it returns, or hands it
+  a `Tx`, as `db.tx` does (7.1).
 - `external class Name<T>` names a type that Go implements. It has no
   body, and Kogo code cannot construct or implement it. An external
   object may share its name, which gives `Uuid.parseOrNull(text)`.

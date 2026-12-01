@@ -664,8 +664,26 @@ func TestCall(t *testing.T) {
 	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
 	}
-	files["wrong_test.kg"] = read("calls/wrong_test.kg")
+	// The same tests with a Db that commits, as spec.md 16.2 has it
+	// today: the server's transactions are another connection's, which
+	// sees none of the test's rows.
+	t.Setenv("KOGO_TEST_DB", "commits")
 	code, out := kogo(t, files, dir, dir)
+	if failed := strings.Count(out, `"code":"test-failed"`); code != 1 || failed != 12 || !strings.Contains(out, "the call was refused: Sign in at the desk.") {
+		t.Errorf("with a Db that commits: exit %d and %d tests failed, want 1 and 12, each for a row of the test's that the server's transaction does not see\n%s", code, failed, out)
+	}
+	t.Setenv("KOGO_TEST_DB", "")
+	// By hand, the gate and the work called by the test: a refused
+	// call's write stays.
+	files["byhand_test.kg"] = read("calls/byhand_test.kg")
+	code, out = kogo(t, files, dir, dir)
+	if want := `{"file":"byhand_test.kg","line":35,"column":1,"code":"test-failed","test":"keeps nothing of a withdrawal it refused, by hand","message":"Expected <booked>, actual <withdrawn>.","at":"byhand_test.kg:40"}
+`; code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
+	delete(files, "byhand_test.kg")
+	files["wrong_test.kg"] = read("calls/wrong_test.kg")
+	code, out = kogo(t, files, dir, dir)
 	want := `{"file":"wrong_test.kg","line":12,"column":1,"code":"test-failed","test":"reads the answer of a call that was refused","message":"the call was refused: Sign in at the desk.","at":"wrong_test.kg:14"}
 {"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"prices a parcel that weighs nothing","message":"a parcel weighs nothing","at":"desk.kg:85"}
 {"file":"wrong_test.kg","line":26,"column":1,"code":"test-failed","test":"expects a write of a call the check forbade","message":"Expected <withdrawn>, actual <new>.","at":"wrong_test.kg:30"}

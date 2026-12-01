@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -151,6 +152,16 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 // run runs one test. A panic fails it, and only here is one caught:
 // the test is over by then.
 func run[E any](db kogo.Db, env E, t Placed[E]) (failure *Failure) {
+	// For a run that measures (DEV-1141): each test's time, a line a
+	// test, appended to the file KOGO_TEST_TIMES_FILE names.
+	if path := os.Getenv("KOGO_TEST_TIMES_FILE"); path != "" {
+		defer func(start time.Time) {
+			if f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+				fmt.Fprintf(f, "%s\t%d\t%s\n", t.File, time.Since(start).Microseconds(), t.Test.sentence)
+				f.Close()
+			}
+		}(time.Now())
+	}
 	defer func() {
 		if p := recover(); p != nil {
 			failure = &Failure{t.File, t.Line, t.Column, "test-failed", t.Test.sentence, fmt.Sprint(p), kogoLine()}
@@ -161,6 +172,7 @@ func run[E any](db kogo.Db, env E, t Placed[E]) (failure *Failure) {
 			failure = &Failure{t.File, t.Line, t.Column, "test-failed", t.Test.sentence, strings.Join(wrong, "; "), ""}
 		}
 	}()
+	pool = db
 	kogo.RolledBack(db, func(tx kogo.Tx) { t.Test.body(tx, env) })
 	return nil
 }

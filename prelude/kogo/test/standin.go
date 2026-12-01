@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 
@@ -70,6 +71,9 @@ type standIn struct {
 
 // the stand-ins of the test at hand, which run ends
 var standIns []*standIn
+
+// the Db of the pool the tests run on
+var pool kogo.Db
 
 // StandIn_Http_ListAnswer is standIn(like, answers): a server on a
 // port of this machine that gives the answers in order, one a
@@ -200,7 +204,13 @@ type Called_Forbidden struct {
 // for one request (rpc.Within), over a Db whose every transaction is
 // a savepoint of the test's.
 func Call[E, I, A any](tx kogo.Tx, env E, request rpc.Request, row rpc.Row[E, I, A], input I) Called[A] {
-	switch c := rpc.Within(kogo.Within(tx), env, request, row, input); {
+	db := kogo.Within(tx)
+	if os.Getenv("KOGO_TEST_DB") == "commits" {
+		// Spec 16.2 as it stands, for the run that shows the choice: the
+		// server's transactions are the pool's own, and commit.
+		db = pool
+	}
+	switch c := rpc.Within(db, env, request, row, input); {
 	case c.Status == 403:
 		return Called_Forbidden{Message: c.Words}
 	case c.Refused:

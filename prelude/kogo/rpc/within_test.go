@@ -231,7 +231,9 @@ func TestOneTransactionCall(t *testing.T) {
 		want    [3]string // the server, savepoints alone, a test's call
 	}{
 		{"a gate that forgot to enter its depot, the test having entered to write its pallet", enterAndLoad,
-			func(db kogo.Db, _ func(string) string) string { return called[int32](db, e, from("X-Depot", "north"), "forgot") },
+			func(db kogo.Db, _ func(string) string) string {
+				return called[int32](db, e, from("X-Depot", "north"), "forgot")
+			},
 			[3]string{"0", "1", "0"}},
 		{"the same gate, after a call whose gate entered", enterAndLoad,
 			func(db kogo.Db, _ func(string) string) string {
@@ -275,7 +277,9 @@ func TestOneTransactionCall(t *testing.T) {
 			},
 			[3]string{"writes at once", "waits out its lock timeout", "waits out its lock timeout"}},
 		{"now() in the two transactions of a Db operation", nothing,
-			func(db kogo.Db, _ func(string) string) string { return called[string](db, e, from("X", ""), "twoTransactions") },
+			func(db kogo.Db, _ func(string) string) string {
+				return called[string](db, e, from("X", ""), "twoTransactions")
+			},
 			[3]string{"two instants", "one instant", "one instant"}},
 	} {
 		if got := three(c.fixture, c.run); got != c.want {

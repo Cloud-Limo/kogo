@@ -614,6 +614,7 @@ func TestServe(t *testing.T) {
 	}
 	files := examples(t, "34_work.kg")
 	files["parcels_test.kg"] = read("parcels_test.kg")
+	files["sessions_test.kg"] = read("sessions_test.kg") // two sessions, in the committing kind (run 4)
 	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
 	}
@@ -629,6 +630,7 @@ func TestServe(t *testing.T) {
 	}
 	// A test main whose courier is somewhere else: no test of the list runs.
 	delete(files, "wrong_test.kg")
+	delete(files, "sessions_test.kg")
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(strings.Replace(main, "http://127.0.0.1:1", "https://courier.example", 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}

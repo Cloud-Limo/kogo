@@ -46,8 +46,9 @@ type File struct {
 	Package *Ident        // a dotted name, as example.ops
 	Imports []*Import
 	Decls   []Decl
-	APIs    []*API      // the api lists
-	Tests   []*Tests    // the tests lists
+	APIs    []*API       // the api lists
+	Env     *Environment // the environment its tests take; nil where it states none
+	Tests   []*Test      // the tests, in the file's order
 	Cmds    []*Commands // the commands lists
 	SQL     []*SQL      // every sql literal of the file, in source order
 	Lines   int         // the line the source ends on
@@ -86,14 +87,30 @@ type Row struct {
 	Gate *Ident // nil in an ungated row
 }
 
-// A Tests is a tests list, tests name<Env> { a, b }: the top-level
-// vals it names as tests, and the environment each takes
+// A Test is a test, test "sentence" { tx, env -> ... } or committing
+// "sentence" { db, env -> ... }: a declaration of a test file
 // (spec/16-tests.md 16.1).
-type Tests struct {
+type Test struct {
 	Pos
-	Name string
-	Env  Type
-	Vals []*Ident
+	Committing bool
+	Sentence   *StringLit // with no template
+	Body       *Lambda
+}
+
+// Text gives what a test's sentence says.
+func (t *Test) Text() string {
+	var b strings.Builder
+	for _, p := range t.Sentence.Parts {
+		b.WriteString(p.(*Literal).Value)
+	}
+	return b.String()
+}
+
+// An Environment is a test file's header, environment Env: the type
+// of every test's env (spec/16-tests.md 16.1).
+type Environment struct {
+	Pos
+	Type Type
 }
 
 // A Commands is a commands list, commands name { f, g }: the

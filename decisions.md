@@ -3016,7 +3016,7 @@ Each entry: what was decided, why, and what would reopen it.
 ## The test form (DEV-929, DEV-938, DEV-940), agreed with Greg 19 Nov 2026
 
 - **A test is a value, `test("sentence") { tx, env -> ... }`, named in a `tests` list**
-  (Greg, 19 Nov 2026: S3 of DEV-938, after the trial translation of
+  (reversed by DEV-1456, below: a test is a declaration) (Greg, 19 Nov 2026: S3 of DEV-938, after the trial translation of
   `InvoiceLedgerServiceTest.kt`). The checker takes the environment's type from the list,
   so a test writes no `: Test<Env>`. Every test breaks after `=`, the sentence on the next
   line; ktfmt 0.58 breaks the same Kotlin the same way, and Kogo has no formatter (Greg:
@@ -6956,3 +6956,54 @@ lifted without the savepoint way, onto the committing kind.
   `spec.md`, which would loosen the check by the move. AGENTS.md's
   Code review line, "(in Kogo, `spec.md` too)", stands: it is in the
   part kept the same as cusoon2's, and the map leads to `spec/`.
+
+## A test is a declaration, a sentence and a body (DEV-1456), 2 Dec 2026
+
+- **A test is `test "sentence" { tx, env -> }` or `committing "sentence" { db, env -> }`,
+  a top-level declaration of its test file, and the file states `environment Env` once**
+  (Greg, 2 Dec 2026). This reverses "A test is a value" and "The list names its
+  environment" of 19 Nov 2026 above, and with them the list, its checks, the
+  rule that a test's val stands in a list, and the break after `=`. Greg's reason: a test
+  reads at a glance, what is tested in the sentence and how in the body; the val's name
+  was read by nobody and written twice, once in the list, and the body sat a level deeper
+  than a fun's. Ruled before the translation of cusoon2's tests grows from 63 tests to
+  about 800. His note: if the spelling is disliked, a script changes it again, as one
+  changed it here. Not taken: `committing("sentence") { }` as a top-level call, which reads
+  as an expression to assign or loop over; `tests<OpsEnv>` as the header, which reads as
+  an unfinished expression; one environment per program (turned down 19 Nov 2026);
+  keeping a test a value, which none of the 63 used as one. Reopen if a test made for
+  each case is asked for: it needs a form of its own.
+- **Two tests of a file with one sentence are a compile error, `duplicate-test`** (Greg,
+  2 Dec 2026): the sentence is the only handle a person has on a test.
+- **A test's Go function is named by its file and place, `booking_test_3`, and the file's
+  `test.List` by its file, `booking_test`** (DEV-1456). The issue asked for a name from
+  the sentence instead if a Go panic's trace showed the Go name and not the `.kg` line:
+  it shows both, since the emitted Go's line directives make every frame's place the
+  `.kg` line, and the runner recovers a test's panic and reports the sentence, file and
+  line. A name renumbers when a test is inserted above it, which changes only Go that no
+  one commits: `kogo emit` leaves tests out. A file name that starts with a digit is led
+  by `t`, as `t23_test`, and a rune Go takes in no name becomes `_`. Not taken: a name
+  from the sentence, 60 runes and more of camel case for most of cusoon2's tests.
+- **`test`, `committing` and `environment` are read as words at the start of a
+  top-level declaration of any file**, a test's followed by a string and the header by a
+  type on its line, and the checker refuses either outside a `_test.kg` file,
+  `test-file`, saying to move it into one (DEV-1456). The issue said "of a `_test.kg`
+  file": read only there, the same lines elsewhere would be a syntax error that cannot
+  say what to do. Each is a name like any other everywhere else, so `val test` and `fun
+  committing` still compile.
+- **The checker's words for the header** (DEV-1456): a file with tests and none, "this
+  file holds tests and does not say what their env is: write environment Env after the
+  imports, with the type every test's env takes, or environment Unit for none"; a second,
+  a parser error naming the line of the first and saying to remove this one; one after a
+  declaration, "move it up"; one in a file with no test, "remove the line, or add a test".
+  The old list is a syntax error that gives the new form. Codes: `environment`, and
+  `syntax` for the list.
+- **A sentence is written out whole, with no template** (DEV-1456): it is compared for
+  `duplicate-test` and is how a person finds the test. Not taken: a `$val` in it, which
+  no test has written.
+- **A test file whose tests cannot run is reported once, at its `environment` line**
+  (DEV-1456): `no-env`, `not-linked` and `outside` are a file's now, with `test` empty
+  and the message naming the file; `kogo test` hands the runner `KOGO_TEST_FILES`, a
+  file, its package and the header's place each line, where it handed
+  `KOGO_TEST_LISTS`. Not taken: reporting each test of the file, which says one fault
+  as many times as the file has tests.

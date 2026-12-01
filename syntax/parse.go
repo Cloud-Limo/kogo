@@ -178,7 +178,7 @@ func (p *parser) list(close string, item func()) {
 	p.want(close)
 }
 
-// entries reads the entries of an api, a tests or a commands list up
+// entries reads the entries of an api or a commands list up
 // to close, each separated from the next by a comma, a line end or
 // both, with a comma allowed after the last, and steps past close
 // (spec/15-operations.md 15.1).
@@ -235,8 +235,12 @@ func (p *parser) file() {
 	for p.tok.kind != tEOF {
 		if p.at("api") && p.peek(1).kind == tIdent {
 			f.APIs = append(f.APIs, p.api())
+		} else if p.at("environment") && p.peek(1).kind == tIdent && !p.peek(1).nl {
+			p.environment()
+		} else if (p.at("test") || p.at("committing")) && p.peek(1).kind == tString {
+			f.Tests = append(f.Tests, p.test())
 		} else if p.at("tests") && p.peek(1).kind == tIdent {
-			f.Tests = append(f.Tests, p.tests())
+			p.fail(p.tok.pos, "syntax", "there is no tests list: write each test as a declaration of its own, test \"what it shows\" { tx, env -> ... }, run in the file's order, and the type of env once, environment Env, after the imports (spec/16-tests.md 16.1)")
 		} else if p.at("commands") && p.peek(1).kind == tIdent {
 			f.Cmds = append(f.Cmds, p.commands())
 		} else {
@@ -304,23 +308,42 @@ func (p *parser) sameLine(op string) {
 	}
 }
 
-// tests reads a tests list, tests name<Env> { a, b }. tests is a name
-// like any other elsewhere.
-func (p *parser) tests() *Tests {
-	t := &Tests{Pos: p.tok.pos}
-	p.next()
-	_, t.Name = p.ident()
-	if !p.at("<") {
-		p.fail(p.tok.pos, "syntax", "a tests list names its environment's type: tests %s<Env> { ... }, with <Unit> for none (spec/16-tests.md 16.1)", t.Name)
+// environment reads a test file's header, environment Env, which
+// stands once, after the imports (spec/16-tests.md 16.1). environment
+// is a name like any other elsewhere.
+func (p *parser) environment() {
+	e := &Environment{Pos: p.tok.pos}
+	switch {
+	case p.f.Env != nil:
+		p.fail(e.Pos, "environment", "this file states its tests' environment on line %d already: remove this one, as a file's tests all take one (spec/16-tests.md 16.1)", p.f.Env.Line)
+	case len(p.f.Decls)+len(p.f.APIs)+len(p.f.Tests)+len(p.f.Cmds) > 0:
+		p.fail(e.Pos, "environment", "environment stands after the imports, before any declaration: move it up (spec/16-tests.md 16.1)")
 	}
 	p.next()
-	t.Env = p.typ()
-	p.want(">")
-	p.want("{")
-	p.entries("}", func() {
-		pos, name := p.ident()
-		t.Vals = append(t.Vals, &Ident{pos, name})
-	})
+	e.Type = p.typ()
+	p.f.Env = e
+}
+
+// test reads a test, test "sentence" { tx, env -> ... } or committing
+// "sentence" { db, env -> ... }, its head on one line. test and
+// committing are names like any other elsewhere.
+func (p *parser) test() *Test {
+	t := &Test{Pos: p.tok.pos, Committing: p.at("committing")}
+	p.next()
+	t.Sentence = p.primary().(*StringLit)
+	for _, part := range t.Sentence.Parts {
+		if _, ok := part.(*Literal); !ok {
+			p.fail(part.At(), "syntax", "a test's sentence is written out whole, with no template: it is how a person finds the test (spec/16-tests.md 16.1)")
+		}
+	}
+	if !p.at("{") || p.tok.nl {
+		head := `test "..." { tx, env ->`
+		if t.Committing {
+			head = `committing "..." { db, env ->`
+		}
+		p.fail(p.tok.pos, "syntax", "a test's block opens on the line of its sentence: %s (spec/16-tests.md 16.1)", head)
+	}
+	t.Body = p.lambda()
 	return t
 }
 

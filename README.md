@@ -48,7 +48,7 @@ which `emit` and `ts` leave out; writes the Go, tests included, under
 `<out>`; and builds and runs the Go main package in `<main>`, the
 application's, which makes the pool and the environments and hands
 them to `test.Run` of `github.com/Cloud-Limo/kogo/prelude/kogo/test`,
-which runs every `tests` list the main links in
+which runs the tests of every test file the main links in
 (`cmd/kogo/testdata/testmain.go` is one). Each test runs in a
 transaction that is rolled back, and each that failed is one JSON line
 (spec/16-tests.md 16.2); exit 1 when one failed. Give it an `<out>` of its own,

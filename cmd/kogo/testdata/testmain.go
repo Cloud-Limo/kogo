@@ -1,6 +1,6 @@
 // The test main of TestKogoTest: what an application writes in Go to
 // run its Kogo tests. It makes the pool and the environment and hands
-// it to the runner, which runs every tests list linked in, each
+// it to the runner, which runs every test file linked in, each
 // committing test on a copy of the template it names; a test's
 // log lines go to stderr, apart from the failures on stdout. ROOT
 // stands for the import path of the directory the Go is written to.

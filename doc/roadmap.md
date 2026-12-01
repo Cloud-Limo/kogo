@@ -135,10 +135,11 @@ milestones' dates are hygiene, not deadlines (Greg, 19 Nov 2026).
 
 ## The test form (DEV-940; Greg, 1 Dec 2026)
 
-A test is a value named in a `tests` list, checked with Kotlin's
+A test is a sentence and a body, a declaration of its file since
+DEV-1456 (it was a value named in a `tests` list), checked with Kotlin's
 assertions from `kogo.test`; a statement Postgres refuses is seen
 through `tx.refusal(sql"...")`, and panics stay bugs, never caught. A
-test hands the code what it takes: `test("…") { tx, env -> }` gives
+test hands the code what it takes: `test "…" { tx, env -> }` gives
 code that takes a `Tx` a transaction always rolled back, and **a
 queue's test and an operation's test commit**, each on a copy of a
 template database (`committing`, then `serve` or `call`), with a

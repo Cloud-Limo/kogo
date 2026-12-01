@@ -21,19 +21,27 @@ met already and together they are about 35 / 40.
 **A queue's test and an operation's test commit.** That is the one
 sentence of this file the rest serves.
 
+**A test reads at a glance** (Greg, 2 Dec 2026, DEV-1456): its
+sentence says what is tested and its body how, and nothing else
+stands beside them, no name and no list. A sentence says what is
+tested on its own, without its file's name, so that a failure, a
+search or a person reading the file finds the test by it: where the
+Kotlin's sentence alone would not say, it is led by the operation or
+fun it tests.
+
 ## 1. Two kinds of test, by what the code takes
 
 A test hands the code what it takes.
 
-- `test("…") { tx, env -> }` is spec 16 as it stands: one transaction
+- `test "…" { tx, env -> }` is spec 16 as it stands: one transaction
   at SERIALIZABLE, always rolled back. It is for code that takes a
   `Tx`, and opens none.
-- `committing("…") { db, env -> }` is for code that opens its own
+- `committing "…" { db, env -> }` is for code that opens its own
   transactions: the runner, the server, a command's fun. The block
   takes a `Db`, and that `Db` commits as it does in the program,
   which spec 16.2 already says of one. A command's fun is handed the
   test's `Db` itself.
-- Both kinds stand in one `tests` list, and fail and report as spec
+- Both kinds stand in one test file, and fail and report as spec
   16.2 says.
 
 Why it commits: a test that rolls back can only imitate the program's
@@ -179,16 +187,15 @@ other. `now()` in a statement is Postgres's clock, not the test's.
 ## 4. A queue's test
 
 ```kotlin
-val booksACourier =
-    committing("books the courier once under the row's key, and records the tracking") { db, env ->
-        val id = db.tx { tx -> queued(tx, env, "1 High St") }
-        val courier = standIn(env.courier, listOf(answer(200, TRACKED)))
-        val there = env.copy(courier = courier.http)
-        assertEquals(Served(Outcome.Done, null), serve(db, there, bookCourier))
-        assertEquals(Outcome.Idle, serve(db, there, bookCourier).outcome)
-        assertEquals("POST /v1/bookings", courier.seen().single().line)
-        assertEquals("booked", db.tx { tx -> status(tx, id) })
-    }
+committing "bookCourier books the courier once under the row's key, and records the tracking" { db, env ->
+    val id = db.tx { tx -> queued(tx, env, "1 High St") }
+    val courier = standIn(env.courier, listOf(answer(200, TRACKED)))
+    val there = env.copy(courier = courier.http)
+    assertEquals(Served(Outcome.Done, null), serve(db, there, bookCourier))
+    assertEquals(Outcome.Idle, serve(db, there, bookCourier).outcome)
+    assertEquals("POST /v1/bookings", courier.seen().single().line)
+    assertEquals("booked", db.tx { tx -> status(tx, id) })
+}
 ```
 
 ```kotlin
@@ -222,7 +229,7 @@ data class Served(val outcome: Outcome, val alert: Alert?)
   all, is a panic in the test, with what the runner logged (as run 1
   built it).
 - A job's steps that take a `Tx` and open none are tested in a plain
-  `test`, by hand: `failedStopsNext` calls `next` and `failed`.
+  `test`, by hand, which calls `next` and `failed`.
 
 ## 5. An operation's test
 
@@ -236,14 +243,13 @@ fun clerk(tx: Tx, name: String, depot: String, manager: Boolean): Request {
     return page().withCookie("desk", token.toString())
 }
 
-val keepsNothingOfARefusedWithdrawal =
-    committing("keeps nothing of a withdrawal it refused") { db, env ->
-        val ann = db.tx { tx -> clerk(tx, "ann", "north", false) }
-        val id = db.tx { tx -> handedOver(tx, "north", env.clock.now()) }
-        assertEquals("The courier has parcel $id: ask a manager.",
-            call(db, env, ann, desk.withdraw, ParcelRef(id)).refused())
-        assertEquals("booked", db.tx { tx -> statusOf(tx, id) })
-    }
+committing "withdraw keeps nothing of a withdrawal it refused" { db, env ->
+    val ann = db.tx { tx -> clerk(tx, "ann", "north", false) }
+    val id = db.tx { tx -> handedOver(tx, "north", env.clock.now()) }
+    assertEquals("The courier has parcel $id: ask a manager.",
+        call(db, env, ann, desk.withdraw, ParcelRef(id)).refused())
+    assertEquals("booked", db.tx { tx -> statusOf(tx, id) })
+}
 ```
 
 ```kotlin

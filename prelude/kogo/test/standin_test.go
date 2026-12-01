@@ -43,7 +43,7 @@ func TestOutside(t *testing.T) {
 		{env{List: kogo.List[mailer]{{"localhost"}, {"smtp.example"}}}, "a handle to smtp.example"},
 		{env{Map: kogo.MapOf(kogo.Pair[string, mailer]{First: "m", Second: mailer{"smtp.example"}})}, "a handle to smtp.example"},
 	} {
-		if got := outside(reflect.ValueOf(c.env), "a.tests"); c.want == "" && got != "" || !strings.Contains(got, c.want) {
+		if got := outside(reflect.ValueOf(c.env), "a_test.kg"); c.want == "" && got != "" || !strings.Contains(got, c.want) {
 			t.Errorf("%+v: got %q, want %q", c.env, got, c.want)
 		}
 	}

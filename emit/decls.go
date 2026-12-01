@@ -300,21 +300,30 @@ func (e *emitter) table(d *syntax.API) {
 	e.w("var %s = %s[%s]{%s, %s}", e.names[d], rpc("Table"), env, fun(a.Check), rows)
 }
 
-// tests writes a tests list's test.List: each test with the file,
-// line and column of its val, which kogo test prints when it fails.
+// tests writes each test of a test file as a Go function, and the
+// file's test.List: each test with its sentence and its file, line and
+// column, which kogo test prints when it fails, in the file's order.
 // The file is named as kogo was given it.
-func (e *emitter) tests(d *syntax.Tests) {
-	defer e.enter(d)()
-	l := e.info.Tests[d]
+func (e *emitter) tests(f *syntax.File) {
+	env := e.typ(e.info.Envs[f])
 	var tests []string
-	for _, v := range l.Tests {
-		at := v.Decl.At()
-		tests = append(tests, fmt.Sprintf("%s(%s, %q, %d, %d)", e.qualify("kogo.test", "At"), e.names[v], e.file.Name, at.Line, at.Column))
+	for _, t := range f.Tests {
+		func() {
+			defer e.enter(t)()
+			e.fn = &scope{names: map[any]string{}, used: map[string]bool{"this_": true}}
+			e.this, e.result, e.loops, e.raise = nil, nil, nil, nil
+			e.w("func %s%s", e.names[t], strings.TrimPrefix(e.lambda(t.Body), "func"))
+		}()
+		kind := "Rolled"
+		if t.Committing {
+			kind = "Committing"
+		}
+		tests = append(tests, fmt.Sprintf("\t%s(%q, %q, %d, %d, %s),", e.qualify("kogo.test", kind), t.Text(), f.Name, t.Line, t.Column, e.names[t]))
 	}
-	env, at := e.typ(l.Env), d.At()
-	e.w("var %s = %s(%s[%s]{Name: %q, File: %q, Line: %d, Column: %d, Tests: []%s[%s]{%s}})",
-		e.names[d], e.qualify("kogo.test", "Register"), e.qualify("kogo.test", "List"), env, e.file.Package.Name+"."+d.Name,
-		e.file.Name, at.Line, at.Column, e.qualify("kogo.test", "Placed"), env, strings.Join(tests, ", "))
+	defer e.enter(f.Env)()
+	e.w("var %s = %s(%s[%s]{Name: %q, Line: %d, Column: %d, Tests: []%s[%s]{\n%s\n}})",
+		e.names[f], e.qualify("kogo.test", "Register"), e.qualify("kogo.test", "List"), env, f.Name, f.Env.Line, f.Env.Column,
+		e.qualify("kogo.test", "Placed"), env, strings.Join(tests, "\n"))
 }
 
 // commands writes a commands list's command.List: each command's name

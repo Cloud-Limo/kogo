@@ -104,8 +104,8 @@ func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir str
 				for _, d := range f.APIs {
 					e.table(d)
 				}
-				for _, d := range f.Tests {
-					e.tests(d)
+				if len(f.Tests) > 0 {
+					e.tests(f)
 				}
 				for _, d := range f.Cmds {
 					e.commands(d)

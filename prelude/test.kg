@@ -1,6 +1,8 @@
 // Package kogo.test: what a test file is written with, imported by
-// name, and in test files only (spec/16-tests.md). A test is a value, and a
-// statement Postgres refuses is one too (Refusal, spec.md 10.8).
+// name, and in test files only (spec/16-tests.md). A test is a
+// declaration, test "..." { tx, env -> } or committing "..." { db,
+// env -> }, and no part of this package (16.1). A statement Postgres
+// refuses is a value (Refusal, spec.md 10.8).
 // tx.refusal is the checker's own code, as the five calls of spec.md
 // 10.2 are. kogo.rpc has the types a test file names an api list's row
 // and the list by, Row<E, I, A> and ApiList.
@@ -14,15 +16,7 @@ import kogo.rpc.Row
 import kogo.time.Clock
 import kogo.time.Instant
 
-external class Test<E>
 external class Refusal
-
-external fun <E> test(sentence: String, body: (SerializableTx, E) -> Unit): Test<E>
-
-// A test that commits (spec/16-tests.md 16.1): for code that opens its own
-// transactions. The runner gives it a database of its own, a copy of
-// the template the test main names, and drops it when the test ends.
-external fun <E> committing(sentence: String, body: (Db, E) -> Unit): Test<E>
 
 external val Refusal.sqlState: String
 external val Refusal.constraint: String?

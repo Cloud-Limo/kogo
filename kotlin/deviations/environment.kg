@@ -1,0 +1,5 @@
+// kotlinc refuses line 5
+// A test file's environment (spec 16.1): kotlinc must refuse it.
+class Env
+
+environment Env

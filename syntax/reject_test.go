@@ -155,7 +155,6 @@ func TestFaults(t *testing.T) {
 		{"api ops unchecked {\n    a gatedBy\n    ‸g\n}", "syntax", "a row stays on one line: move g onto a's line"},
 		{"api ops checkedBy ‸{ a ungated }", "syntax", "expected a name"},
 		{"api ops ‸checked { a ungated }", "syntax", "expected {"},
-		{"tests ts<Unit> { a ‸b }", "syntax", "expected , or a new line between a list's entries"},
 		// A commands list names funs, one to an entry (spec/17-commands.md).
 		{"commands admin { a ‸ungated }", "syntax", "an entry of a commands list is a fun's name and nothing more: remove \"ungated\""},
 		{"commands admin ‸unchecked { a }", "syntax", "expected {"},
@@ -179,14 +178,28 @@ func TestCommandsList(t *testing.T) {
 	}
 }
 
-// A tests list names its environment's type (spec/16-tests.md 16.1).
-func TestTestsList(t *testing.T) {
-	if f, err := Parse("t_test.kg", []byte("package t\ntests ts<List<Env>> { a, b, }\nval tests: Int = 1")); err != nil ||
-		len(f.Tests) != 1 || f.Tests[0].Name != "ts" || len(f.Tests[0].Vals) != 2 || len(f.Decls) != 1 || !f.IsTest() {
-		t.Errorf("got %+v, %v: want one tests list of two names, and a val named tests", f, err)
+// A test is a declaration of its own, and a test file states its
+// tests' environment once, after the imports; test, committing and
+// environment stay names elsewhere (spec/16-tests.md 16.1).
+func TestTests(t *testing.T) {
+	src := "package t\nimport a.B\nenvironment List<Env>\ntest \"adds \\\"one\\\"\" { tx, env -> }\ncommitting \"commits\" { db, env ->\n    f(db)\n}\nval test: Int = 1\nfun committing(environment: Int) = environment"
+	f, err := Parse("t_test.kg", []byte(src))
+	if err != nil || show(f.Env) != "(Environment (NamedType List [(NamedType Env)]))" || len(f.Tests) != 2 || len(f.Decls) != 2 ||
+		f.Tests[0].Committing || f.Tests[0].Text() != `adds "one"` || !f.Tests[1].Committing || f.Tests[1].Text() != "commits" || len(f.Tests[1].Body.Params) != 2 {
+		t.Errorf("got %s %s %d declarations, %v: want an environment, a test and a committing test", show(f.Env), show(f.Tests), len(f.Decls), err)
 	}
-	e, line, column := fault(t, "tests ts ‸{ a }")
-	if e.Line != line || e.Column != column || e.Code != "syntax" || !strings.Contains(e.Message, "tests ts<Env> { ... }") {
-		t.Errorf("got %v, want a syntax error at %d:%d naming tests ts<Env> { ... }", e, line, column)
+	for _, c := range []struct{ src, code, message string }{
+		{"‸tests ts<Unit> { a }", "syntax", `there is no tests list: write each test as a declaration of its own, test "what it shows" { tx, env -> ... }`},
+		{"environment A\n‸environment B", "environment", "this file states its tests' environment on line 2 already: remove this one"},
+		{"val x: Int = 1\n‸environment A", "environment", "environment stands after the imports, before any declaration: move it up"},
+		{"test \"a\" { tx, env -> }\n‸environment A", "environment", "environment stands after the imports"},
+		{"test \"a $‸x\" { tx, env -> }", "syntax", "a test's sentence is written out whole, with no template"},
+		{"committing \"a\"\n‸{ db, env -> }", "syntax", `a test's block opens on the line of its sentence: committing "..." { db, env ->`},
+		{"test \"a\" ‸= 1", "syntax", `a test's block opens on the line of its sentence: test "..." { tx, env ->`},
+	} {
+		e, line, column := fault(t, c.src)
+		if e.Line != line || e.Column != column || e.Code != c.code || !strings.Contains(e.Message, c.message) {
+			t.Errorf("%s\n got %d:%d %s %s\nwant %d:%d %s ...%s...", c.src, e.Line, e.Column, e.Code, e.Message, line, column, c.code, c.message)
+		}
 	}
 }

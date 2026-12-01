@@ -227,10 +227,10 @@ are fifteen, and no checksum or `pgcrypto` is ported.
 | Area | Size |
 | --- | --- |
 | The `commands` list (DEV-1372, PR 235) and the nine `--op` commands, all merged, the last two by DEV-1401 (cusoon2 PR 1725); then `mail-test` (15 / 0) once the SMTP binding is built | 350 / 180 |
-| The forms `job`, `effect` and `work`, the runner and `serve`: one row, filed from DEV-1430's Handoff, not built; its design ruled on 1 Dec 2026 (`doc/work.md`, "Workers") | about 1,050 / 960 (DEV-1141's sketch) |
-| Mail: templates, outbox, bounces | 805 + 20 Go / 340 in the port, mail's slices 1 to 5 by DEV-1355's count, less the run sheet's email; its prelude is built (DEV-1357, DEV-1356, DEV-1358) but for `uppercase`, which the rest of mail does not call, `String.replace(oldValue, newValue)`, with DEV-1354, the SMTP binding (200 / 150) and `subjectOf` (30 / 40) |
+| The forms `job`, `effect` and `work`, the runner and `serve`: one row, to be filed from DEV-1430's Handoff, not built; its design ruled on 1 Dec 2026 (`doc/work.md`, "Workers") | about 1,050 / 960 (DEV-1141's sketch) |
+| Mail: templates, outbox, bounces | 805 + 20 Go / 340 in the port, mail's slices 1 to 5 by DEV-1355's count, which held the run sheet's email, removed since (DEV-1419); slices 1 to 4 merged; its prelude is built (DEV-1357, DEV-1356, DEV-1358) but for `uppercase`, which the rest of mail does not call, `String.replace(oldValue, newValue)`, with DEV-1354, the SMTP binding (200 / 150) and `subjectOf` (30 / 40) |
 | The PDFs: the invoice alone, over our own writer in Go | about 505 code, `markup.kt` 55, the invoice's layout 285, its payload 165 (DEV-1414), with a comparison harness of about 200 tests; built ahead: an application's extensions (DEV-1413, PR 251), the writer (cusoon2's DEV-1416, PR 1721), the names (DEV-1418, PR 252) |
-| The daemon's fifteen queues: the jobs, DEV-1127's five job slices less the run sheet's (its 5, 6, 9 and 10); mail's sender is mail's step 7, Stripe's two the next row | about 450 / 320 (DEV-1415) |
+| The daemon's fifteen queues: the jobs, DEV-1127's five job slices less the run sheet's (its 5, 6, 9 and 10, 450 / 320 by DEV-1415), with DEV-1127's Kotlin-first slices 1 and 2 (1 / 25; 25 + 15 SQL / 40) and its slice 12, the daemon served from Go (80 / 80, less the per-queue lock 26 Nov dropped; its side-by-side test is DEV-930's concurrency test, section 1); mail's sender is mail's step 7, Stripe's two the next row | about 570 / 465 (DEV-1415, DEV-1127) |
 | Stripe's client through `kogo.http` and its two queues, the card's and the charge's; with the keyed call (`keyedAction`, `performOnce`, `EffectKey`) 45 / 90 in Kogo | about 330 / 350 (DEV-1415) |
 | Google's client (legacy endpoints) through `kogo.http`, with 70 / 80 in the prelude; 13k's 230 / 120 is built, in table 1 | about 370 / 180 left |
 | The booker's 72 operations, all in Kotlin RPC since GraphQL left cusoon2 (DEV-893's first step, cusoon2 PR 1557), in 17 slices; its one paged list, `bookings`, seeks with a row comparison that passes `kogo check` as written (DEV-1146, "The paged list: facts") | about 3,930 / 2,860, with 225 / 295 in the prelude as DEV-1146 counted it, of which G2's 110 / 150 fell to Postgres's `pickup()` (DEV-1178); all merged |
@@ -366,7 +366,7 @@ In Kogo, beside it:
   and its tests on real transactions (`doc/tests.md`). Built from the
   first sitting: `kogo.log` (DEV-1422, PR 254) and a WARN line for a
   `Json` read that finds another type (DEV-1423, PR 253). The forms,
-  the runner and `serve` are the row filed from DEV-1430's Handoff,
+  the runner and `serve` are the row to be filed from DEV-1430's Handoff,
   with the `spec.md` changes it lists.
 - Mail's prelude is built (DEV-1357, DEV-1356, DEV-1358) but for
   the SMTP binding, mail's step 6; `subjectOf`, which step 5's

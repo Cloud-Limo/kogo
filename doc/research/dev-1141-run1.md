@@ -22,9 +22,11 @@ Answer: DEV-1141 run 1: one shape holds 60 of the 74 Kotlin tests that step a qu
 
 **What changing the database while the call is out came to.** Mended: `answer(200, …).first { tx.execute(…) }` runs a block of the test before the stand-in answers, in the test's own transaction, which is where another session's commit would land. Two Kotlin tests need it and their Kogo test passes.
 
-**Greg's hunch: yes, three times.** For a test and production to run one code path the runner takes (1) how each of its transactions is opened, (2) the environment, whose one clock is now the runner's only clock, and (3) the queue as a value; and a row's serving gives its alert back for the loop to send. Each changed the sketch's runner, and each made it simpler. The words are in "The hunch" below.
+**Greg's hunch: yes.** For a test and production to run one code path the runner takes how each of its transactions is opened, the environment, whose one clock is now the runner's only clock, and the queue as a value; and a row's serving gives its alert back for the loop to send. Three of those changed the sketch's runner, each making it smaller; the fourth, a queue's name as a value, changed the language. The words are in "The hunch" below.
 
 **What attempt 2 should change.** (1) Put the seam in `kogo.Db` and not in the runner, so that an operation's `db.tx` nests in a test the same way: it rewrites one sentence of spec 16.2, so it is Greg's. (2) Rule on the three differences that are not mended: write them into the spec, or add a second kind of test that commits for the few that need it (measured: 24 ms a test on a schema of its own here, 14 to 53 ms for a copy of a database of cusoon2's size, against 1.2 ms). I lean to writing them down. (3) Hold "the environment has one `Clock`" in the checker. (4) Build the SMTP stand-in with the mail sender, not before.
+
+**Left for Greg, none of it mine to settle.** Whether this is piece 3's shape; whether an `act` may run in a test at all (DEV-1395's entry, "What it overrides" below); whether a `Db` in a test nests or commits (attempt 2's first change); and what becomes of the three tests that need two sessions. Run 2's answer, on DEV-1421, bears on the first two.
 
 ## The shape, as it runs
 

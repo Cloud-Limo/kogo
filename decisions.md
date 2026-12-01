@@ -6388,3 +6388,54 @@ What the issue left to the run:
   The key is a literal in the source, which is how a line is traced
   meanwhile. Reopens with that batch, or when two reads of one key on
   one call cannot be told apart.
+
+## DEV-1432: the stand-in, the fixed clock and `outside`
+
+Lifted from DEV-1141's sketch (run 1, kept as built on 1 Dec 2026)
+with the three faults DEV-1427's review found in it (its section 3.5
+to 3.7).
+
+- **A stand-in's fault names a line**: a `first` block's panic its own
+  Kogo line, read from the panic's stack on the stand-in's goroutine;
+  a request past the script and an answer never asked for the line of
+  the `standIn(...)` call, which has none other. The failure's `at` is
+  the first fault's, and its message every fault's, joined with `; `.
+  Not taken: one failure line a fault, which makes a test that fails
+  in two ways count twice.
+- **A test's own panic wins over a stand-in's faults**, as on the
+  sketch: what the test itself said is printed, and the stand-in's
+  faults are not. Not taken: the `first` block's failure first, as the
+  likelier cause; reopens when a test is seen to hide one.
+- **`outside` asks an interface, `Local() (address, local)`, of each
+  value the environment holds**, through data classes, nullables and
+  sealed values, and a nullable handle that is null passes. Spec 13.1
+  gives an application's own binding no handle today, so the
+  interface serves the prelude's later handles, the mail sender's
+  first; the review's premise of an application's handle does not
+  hold yet. Not taken: a list of the handles' Go types, which a new
+  handle must remember to join.
+- **`assertEquals` and `assertNotEquals` refuse all that `==` does**:
+  a function, a `Regex` and a handle as well as a `ByteArray`, by the
+  same check and codes, since they compare as `==` does (spec 12) and
+  the review's riddle is the same for each. On a `ByteArray` itself
+  the fix names `assertContentEquals`. Not taken: bytes alone, which
+  leaves the other three to panic or fail at run time.
+- **`assertContentEquals` writes Kotlin's message** for arrays:
+  `Array sizes differ...` or `Array elements differ at index i...`,
+  then both arrays, each byte signed as Kotlin's `Byte` is.
+- **What a plain `test` cannot show of the stand-in**, without the
+  sketch's `serve` and `call`: an action's call through it, since a
+  test calls no action (16.1), so `perform` and a `hangUp()` on it
+  wait for the runner's build; and a `first` block that runs between
+  two of the code's transactions, which needs code that opens its own.
+  `hangUp()` is untested here: on a lookup, Go's transport may send a
+  GET again on a closed connection, which the script would read as a
+  request past it. The tests ask a lookup through a fun that takes
+  the environment.
+- **`Answer.first` keeps its block**, the one binding that runs a
+  lambda after it returns, and is listed so in
+  `TestBindingsRunTheirLambdas` with no refusal of an acting block:
+  such a block is only in an action fun, and a test, the one code that
+  makes a stand-in answer, calls none (16.1). Not taken: a check of
+  its own, `action-kept` for `first`, of about 10 lines, for a block
+  no test can reach. Reopens with `serve`, whose act a test calls.

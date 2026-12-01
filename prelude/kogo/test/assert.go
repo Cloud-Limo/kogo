@@ -5,9 +5,12 @@ package test
 // gives, which fails the test that called it.
 
 import (
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
@@ -81,3 +84,25 @@ func AssertContains_String_String_StringOrNull(charSequence, other string, messa
 // Fail panics with the message, or with Kotlin's null where there is
 // none.
 func Fail(message **string) rt.Nothing { panic(or(message, "null")) }
+
+// AssertContentEquals is Kotlin's for two ByteArrays: their bytes
+// compared one by one, and written as Kotlin writes a byte, signed.
+func AssertContentEquals(expected, actual kogo.ByteArray, message **string) rt.Unit {
+	text := func(b kogo.ByteArray) string {
+		s := make([]string, len(b))
+		for i, x := range b {
+			s[i] = strconv.Itoa(int(int8(x)))
+		}
+		return "[" + strings.Join(s, ", ") + "]"
+	}
+	both := "\nExpected <" + text(expected) + ">, actual <" + text(actual) + ">."
+	if len(expected) != len(actual) {
+		panic(said(message, fmt.Sprintf("Array sizes differ. Expected size is %d, actual size is %d.", len(expected), len(actual))+both))
+	}
+	for i := range expected {
+		if expected[i] != actual[i] {
+			panic(said(message, fmt.Sprintf("Array elements differ at index %d. Expected element <%d>, actual element <%d>.", i, int8(expected[i]), int8(actual[i]))+both))
+		}
+	}
+	return rt.Unit{}
+}

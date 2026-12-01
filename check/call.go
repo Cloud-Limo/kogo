@@ -916,6 +916,10 @@ func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, ty
 		call.TypeArgs = append(call.TypeArgs, b[p])
 	}
 	c.info.Calls[at] = call
+	if f.vis.Pkg == "kogo.test" && (f.Name == "assertEquals" || f.Name == "assertNotEquals") && len(f.TypeParams) == 1 {
+		// They compare as == does, so they refuse what == refuses.
+		c.funcEquality(where, f.Name, b[f.TypeParams[0]], b[f.TypeParams[0]])
+	}
 	if f.Kind == Copy {
 		c.builds(where, f.Owner)
 	} else {

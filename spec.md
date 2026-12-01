@@ -1722,15 +1722,21 @@ and one that is empty or is not panics likewise.
 name from `kogo.test`: `assertEquals(expected, actual)`, `assertNotEquals(illegal,
 actual)`, `assertTrue(actual)`, `assertFalse(actual)`,
 `assertNull(actual)`, `assertContains(list, element)`,
-`assertContains(string, other)` and `fail(message)`. Each takes a last
+`assertContains(string, other)`, `assertContentEquals(expected,
+actual)` for two `ByteArray`s and `fail(message)`. Each takes a last
 `message: String?`, which may be left out. One that fails panics
 (section 8) with Kotlin's message, and so fails its test:
 `assertEquals(3L, 2L)` with `Expected <3>, actual <2>.`, and with a
 message, `the sum. Expected <3>, actual <2>.`; `assertTrue` and
 `assertFalse` with the message alone where there is one. Values are
 compared as `==` compares them and written as `toString()` writes
-them. Another of Kotlin's assertions is added when a test first needs
-it. There is no `assertFails`: nothing catches a panic.
+them, so `assertEquals` and `assertNotEquals` refuse what `==` refuses
+(section 3): on a `ByteArray`, or a value that holds one, they are a
+compile error, `bytes-equality`, and `assertContentEquals` compares
+the bytes, with Kotlin's message for the first that differs. Another
+of Kotlin's assertions is added when a test first needs it. There is
+no `assertFails`: nothing catches a panic. A test's stand-in for an
+outside service and its fixed clock are `kogo.test`'s too (16.4).
 
 ## 13. Bindings
 
@@ -2539,7 +2545,7 @@ val cardDiscount =
   refuse is seen with `tx.refusal` (10.8).
 - Each test that failed is printed as one JSON object a line: `file`,
   `line` and `column` of the test's val, `code` (`test-failed`, or
-  the list's `no-env` or `not-linked`),
+  the list's `no-env`, `not-linked` or `outside`, 16.4),
   `test` (its sentence), `message` (the panic's) and `at`, the file
   and line the panic came from. The exit status is 0 when every test
   passed, 1 when one failed, 2 when the tests could not be run.
@@ -2550,6 +2556,46 @@ Every test is laid out one way: a break after `=`, `test("…") { tx,
 env ->` on the next line, one level in, and the body one level
 further. It is what ktfmt makes of the same Kotlin. Kogo has no
 formatter, so `examples/23_test.kg` is the rule.
+
+### 16.4 A stand-in and a fixed clock
+
+A test reaches no service but on this machine. Where the code it
+tests asks one, the test makes a stand-in for it, scripts its
+answers, hands its handle over in the environment, and reads what it
+was sent. Where the code reads the time, the test sets it.
+
+```kotlin
+val quoted =
+    test("quotes what the courier answers") { tx, env ->
+        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1250}""")))
+        assertEquals(1250L.right(), quote(env.copy(courier = courier.http), "p-1"))
+        assertEquals(listOf("GET /v1/quotes?parcel=p-1"), courier.seen().map { it.line })
+    }
+```
+
+- `standIn(like, answers)` makes a server on this machine and gives a
+  `StandIn`, whose `http` is a handle like `like` in everything but its
+  address: its encoding, its limits and its headers. The test hands
+  it over with `env.copy(...)`.
+- It gives `answers` in order, one a request: `answer(status, body)`;
+  `silence()`, which takes the request and never answers, so that the
+  handle's own limit ends the call; or `hangUp()`, which closes the
+  connection unanswered. `answer(...).first { ... }` runs the block
+  before it answers: what changed while the call was out.
+- `seen()` is each request it was sent, in order: its `line`, as
+  `"POST /v1/bookings?ref=7"`, its `body`, and `header(name)`, `null`
+  where it was not sent.
+- A stand-in ends with its test. A request past the script, an answer
+  scripted and never asked for, and a `first` block that panicked
+  each fail a test that would otherwise pass, its `at` the line of
+  the block's panic or of the `standIn(...)` call.
+- `fixedClock(at)` is a `Clock` whose `now()` is `at`, handed over
+  with `env.copy(clock = ...)`.
+- The runner refuses a list whose environment holds a handle to
+  anywhere but this machine, `outside`, and runs none of its tests: an
+  `Http`, or any other handle whose Go says where it reaches, held by
+  the environment or by a value it holds. The test main gives its
+  environment addresses on localhost, and a test a stand-in.
 
 ## 17. Commands
 

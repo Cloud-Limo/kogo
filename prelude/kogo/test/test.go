@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -104,8 +105,9 @@ type Failure struct {
 // envs that is the list's environment, in a transaction of its own,
 // which is rolled back however the test ends, and writes each failure
 // to out, one JSON object a line. A list no env is the environment of
-// fails, as does a list that kogo test named in KOGO_TEST_LISTS and
-// the test main does not link. It gives how many tests and lists
+// fails, as does a list whose environment holds a handle to anywhere
+// but this machine (outside), and a list that kogo test named in
+// KOGO_TEST_LISTS and the test main does not link. It gives how many tests and lists
 // failed, which the application's test main makes its exit status: 1
 // for any. It panics on a pool the handler would refuse
 // (kogo.CheckPool), so that tests run as the program does.
@@ -121,6 +123,13 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 			failed++
 			enc.Encode(Failure{File: l.list.File, Line: l.list.Line, Column: l.list.Column, Code: "no-env", Test: l.list.Name,
 				Message: fmt.Sprintf("the test main gives test.Run no environment of the type that tests list %s takes: pass one", l.list.Name)})
+			continue
+		}
+		// A test's handles reach this machine and nothing beyond it, so
+		// that no test reaches a real service (16.4).
+		if where := outside(reflect.ValueOf(envs[i]), l.list.Name); where != "" {
+			failed++
+			enc.Encode(Failure{File: l.list.File, Line: l.list.Line, Column: l.list.Column, Code: "outside", Test: l.list.Name, Message: where})
 			continue
 		}
 		failed += l.run(ctx, pool, envs[i], enc)
@@ -145,6 +154,16 @@ func run[E any](db kogo.Db, env E, t Placed[E]) (failure *Failure) {
 	defer func() {
 		if p := recover(); p != nil {
 			failure = &Failure{t.File, t.Line, t.Column, "test-failed", t.Test.sentence, fmt.Sprint(p), kogoLine()}
+		}
+		// A stand-in the test made ends with it, and what was wrong
+		// with one fails a test that would otherwise pass, at the line
+		// of the first fault.
+		if wrong := endStandIns(); len(wrong) > 0 && failure == nil {
+			words := make([]string, len(wrong))
+			for i, w := range wrong {
+				words[i] = w.message
+			}
+			failure = &Failure{t.File, t.Line, t.Column, "test-failed", t.Test.sentence, strings.Join(words, "; "), wrong[0].at}
 		}
 	}()
 	kogo.RolledBack(db, func(tx kogo.Tx) { t.Test.body(tx, env) })

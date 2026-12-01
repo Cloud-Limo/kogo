@@ -179,15 +179,35 @@ Read the Handoff and the Review on the PR, and `gh pr diff <PR url>
 
 - the Review has a Question;
 - you doubt a Fix or a Won't fix, having checked it against the code;
-- the Handoff says the PR outgrew its Budget or added what the Scope
-  did not name, and a Fix or a Question of the Review cuts something
-  or doubts a thing added;
 - the diff changes `spec.md` in a passage the issue's Scope did not ask
   for: read that diff against the Scope;
-- the Handoff's Next step names new work or a choice left open.
+- the Handoff's Next step names new work or a choice left open, but in
+  the third case below.
 
-Otherwise launch a Fix when the Review has one to make, and go to
-Merging when it has none. A Review with a fix or a question has its
+Go ahead, with a note for the lead in place of a hand-on, in three
+cases a lead has always ruled as the Review had it, when nothing above
+holds:
+
+1. the Handoff says the PR outgrew its Budget, and a Fix cuts
+   something it added;
+2. the Handoff says the PR added what the Scope did not name, and a
+   Fix or a Won't fix cuts or keeps that addition;
+3. the Review has Fixes and no Question, and only the Handoff's
+   findings or Next step are for the lead, those on a path that moves
+   money included: the lead files the follow-up a real hole needs.
+
+First post the note with `lin comment DEV-NNN < note.md`, its first
+line `Went ahead: <what, in a line>`, then what was cut or kept, or
+the findings, with the file and line to read, and `lin label DEV-NNN
+ahead`. The label holds nothing: `lin brief` prints the note for the
+lead, who backtracks a choice that was wrong. Everything else is
+handed on as this page says: a Review's Question, a `Fixed:` that leaves
+something Open, a check that fails, an issue that fits no row. Read
+the three narrowly.
+
+When nothing is handed on, launch a Fix when the Review has one to
+make, after the note when one is due, and go to Merging when it has
+none. A Review with a fix or a question has its
 clerk running beside others, so it launches a Fix or hands on, and
 never goes to Merging. A Budget outgrown's sizes go in your
 `Merged:` or `Checked:` comment.

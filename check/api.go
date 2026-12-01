@@ -152,6 +152,7 @@ func (c *checker) operation(row *syntax.Row, env func(*syntax.Ident, *Func, *rol
 			return nil
 		}
 		env(id, f, ungatedRole)
+		c.inputs[f] = f.Params[3]
 		op := &Op{Func: f, Tx: named(f.Params[0].Type) != c.prelude("Db"), Serializable: c.serializable(f.Params[0].Type), Input: f.Params[3].Type, Answer: answer}
 		if a := reply(answer); a != nil {
 			op.Answer = a
@@ -165,17 +166,19 @@ func (c *checker) operation(row *syntax.Row, env func(*syntax.Ident, *Func, *rol
 	}
 	env(row.Gate, g, gateRole)
 	env(id, f, workRole)
+	c.inputs[f] = f.Params[2]
 	op := &Op{Func: f, Gate: g, Serializable: c.serializable(g.Params[0].Type), Given: given, Input: f.Params[2].Type, Answer: answer}
 	if d := named(given); d != nil && (c.isTx(given) || d == c.prelude("Db") || d.Pkg == "kogo.rpc" && d.Name == "Request") {
 		c.errorf(row.Gate, "gate", "%s answers a %s: gated work is handed no bare transaction, Db or Request, so answer a call, a data class that holds the transaction and what the gate found, or the facts alone (spec.md 15.2)", g.Name, given)
 	} else if f.Action {
-		c.outlives(row.Gate, "action-gate", fmt.Sprintf("%s is an action fun, and its gate %s", id.Name, g.Name), given,
+		c.outlives(row.Gate, "action-gate", fmt.Sprintf("%s is an action fun, and its gate %s answers", id.Name, g.Name), given,
 			fmt.Sprintf("the server ends the gate's transaction before work that is an action fun runs, so name a gate that answers the facts %s needs, or make %s a fun, which runs in the transaction (spec.md 15.7)", id.Name, id.Name))
 	}
 	if t := f.Params[1].Type; !same(t, given) {
 		c.errorf(id, "operation", "%s takes a %s second, and its gate %s answers a %s: gated work takes what its gate answers, so take a %s or name the gate that answers a %s (spec.md 15.2)", id.Name, t, g.Name, given, given, t)
 	}
 	if len(g.Params) == 4 {
+		c.inputs[g] = g.Params[3]
 		if t := g.Params[3].Type; !same(t, op.Input) {
 			c.errorf(row.Gate, "gate", "%s reads a %s, and %s's input is a %s: a gate that reads an input takes its operation's (spec.md 15.2)", g.Name, t, id.Name, op.Input)
 		}

@@ -34,6 +34,7 @@ fun lists(f: String, xs: List<Long>, ys: List<Long>, n: Int, m: Int): String? = 
     "sum" -> "${xs.sum()}"
     "sumOfInt" -> "${xs.sumOf { if (it > 0L) n else m }}"
     "sumOfLong" -> "${xs.sumOf { it * it }}"
+    "sumOfDouble" -> "${xs.sumOf { it.toDouble() / 3.0 }} ${listOf<Long>().sumOf { it.toDouble() }} ${xs.sumOf { if (it > n) 0.1 else -0.0 }}"
     "plus" -> "${xs + ys} ${ys.plus(xs)}"
     "minus" -> "${xs - ys} ${ys.minus(xs)} ${(xs + ys).minus(listOf(xs.firstOrNull() ?: 0L))}"
     "count" -> "${xs.count { it > n }} ${ys.count { it % 2L == 0L }} ${listOf<Long>().count { true }} ${(xs + ys).count { it in xs }}"

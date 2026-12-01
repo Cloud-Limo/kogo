@@ -249,3 +249,22 @@ func TestPostgresRange(t *testing.T) {
 		t.Errorf("%d values are stored, want the 4 Postgres holds", n)
 	}
 }
+
+// minusDays is plusDays of the negation, but for Long.MIN_VALUE, whose
+// negation is itself: java.time's says long overflow there, as here,
+// where plusDays of it would name the epoch day. toEpochDay counts
+// from 1970-01-01, negative before it.
+func TestMinusDaysToEpochDay(t *testing.T) {
+	if got := LocalDate_MinusDays(LocalDate{2026, 3, 1}, 1); got != (LocalDate{2026, 2, 28}) {
+		t.Errorf("1 March 2026 minus 1 day is %v", got)
+	}
+	if a, b := LocalDate_ToEpochDay(LocalDate{1970, 1, 1}), LocalDate_ToEpochDay(LocalDate{1969, 12, 31}); a != 0 || b != -1 {
+		t.Errorf("toEpochDay of 1970-01-01 and 1969-12-31 are %d and %d", a, b)
+	}
+	defer func() {
+		if got := recover(); got != "long overflow" {
+			t.Errorf("minusDays(Long.MIN_VALUE) panics %v", got)
+		}
+	}()
+	LocalDate_MinusDays(LocalDate{2026, 1, 1}, math.MinInt64)
+}

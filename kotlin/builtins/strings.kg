@@ -37,6 +37,8 @@ fun strings(f: String, s: String, t: String, n: Int, m: Int): String? = when (f)
     "substringPlus" -> s.substring(0, n) + t + s.substring(n)
     "lowercaseContains" -> "${s.lowercase().contains(t.lowercase())} ${(s + t).lowercase()}"
     "split" -> "${s.split(t)} ${(t + s + t).split(t)} ${s.split(t).size}"
+    "lines" -> "${s.lines()} ${(s + "\r\n" + t + "\r" + s + "\n").lines()} ${"".lines()} ${(t + "\n\r\n").lines().size} ${"\r\r\n\n".lines()}"
+    "splitRegex" -> "${(" " + s + " " + t + " ").split(Regex("\\s+"))} ${s.split(Regex("[ab]"))} ${(t + "," + s).split(Regex(","))} ${"".split(Regex("a"))}"
     "padStart" -> "<${s.padStart(n % 9)}> <${s.padStart(m % 9, '0')}> <${s.padStart(m % 9, '\u00e9')}> <${s.padStart(m % 9, '\uFF21')}>"
     "pairs" -> (" a😀b&" + s + "😀" + t + "a ").let { p -> "<${p.filter { it != 'b' }}> <${p.filterNot { it.isWhitespace() }}> <${p.trim()}> <${p.trim('a')}> <${p.trimEnd()}> <${p.padStart(p.length + n % 9)}> ${p.split("b").joinToString("b")} ${p.split(t)} <${p.replace(Regex("&"), "&amp;")}> <${p.lowercase()}> <${p.substringAfter("a")}> <${p.substring(1, p.length)}> <${p.take(m % 9)}> <${p + t}>" }
     "toIntOrNull" -> "${s.toIntOrNull()} ${"$n".toIntOrNull()} ${"${n}0".toIntOrNull()} ${"+$m".toIntOrNull()} ${"$t$n".toIntOrNull()}"

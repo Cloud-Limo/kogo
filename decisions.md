@@ -6271,3 +6271,44 @@ What the issue left to the run:
   parameters is let through, as the issue names handles and actions
   alone. Reopen when an extension is handed a lambda: one that calls
   an action would run inside it.
+
+## The names the PDFs, the daemon and Stripe call (DEV-1418), 1 Dec 2026
+
+- **Seven names go into the prelude in one pass, with Kotlin's
+  meaning**, from the checker's lists in DEV-1414 and DEV-1415, before
+  those slices start. Two were in spec 12 and not built: `sumOf` with
+  a `Double` selector, and `coerceIn(min, max)` on `Int` and `Long`,
+  which panics with Kotlin's message where `max < min`. The lead
+  approved the other six on 1 Dec 2026, each Kotlin's or
+  `java.time`'s and a rule (`doc/design.md`, principle 3, point 4):
+  `minOf(a: Double, b: Double)`, `String.lines()`,
+  `String.split(regex: Regex)`, `LocalDate.toEpochDay()`,
+  `LocalDate.minusDays(days: Long)` and `Uuid.toString()`. Not taken,
+  though the lists name them, each with a way inside the spec that
+  the answers give: `emptyMap()` (Stripe's metadata is a
+  `List<Field>`, by DEV-1048's Decided), `ChronoUnit` (`toEpochDay`
+  and a subtraction), `Instant.minusDays` and its kind, which
+  `java.time`'s `Instant` lacks too (`minus(Duration.ofDays(1L))`),
+  `Year`, `Month` (carry the `Int`), `URI` (a `String`), `buildList`,
+  `buildMap` (`+` of lists) and `sortedWith` (two stable `sortedBy`s).
+- **`String.split(regex)` is declared in `prelude/text.kg`, not beside
+  `split(delimiter)` in `prelude/kogo.kg`.** A second `split` in
+  package `kogo` would spell both in full by the naming rule (DEV-830),
+  so `String_Split` would become `String_Split_String`, and cusoon2's
+  emitted mailer calls it: emitted Go would move, which DEV-1357's
+  Ruling refused for `replace`. A binding with a receiver is in scope
+  everywhere, so the program calls it with no import, and its Go is
+  `text.String_Split`. Not taken: the rename with a cusoon2 PR that
+  re-emits, or a Go name of its own outside the naming rule. Reopens
+  when a second overload of `split` is wanted in `kogo` anyway, or the
+  naming rule changes for the prelude.
+- **`split(regex)` keeps `replace`'s corner**: Go's `regexp` skips an
+  empty match that starts where a match ends, so
+  `"abc".split(Regex("b*"))` is `[, a, c, ]` where Kotlin's is
+  `[, a, , c, ]` (spec 12 says so beside `replace`). It takes no
+  `limit`. Not taken: a match loop of Java's own over RE2, which Go's
+  `regexp` offers no start offset for.
+- **`minusDays(Long.MIN_VALUE)` is `plusDays(Long.MAX_VALUE).plusDays(1)`**,
+  as `java.time` writes it, so it says `long overflow` as Kotlin does
+  and not the epoch day's range that `plusDays` of the negation, itself,
+  would name.

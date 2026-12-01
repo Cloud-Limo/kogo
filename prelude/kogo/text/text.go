@@ -6,8 +6,12 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	"github.com/Cloud-Limo/kogo/rt"
 )
+
+// String_Split is Kotlin's split(regex), which Regex.Split states.
+func String_Split(this string, regex kogo.Regex) kogo.List[string] { return regex.Split(this) }
 
 // Plain is plain(value), the text of Java's
 // BigDecimal.valueOf(value).stripTrailingZeros().toPlainString().

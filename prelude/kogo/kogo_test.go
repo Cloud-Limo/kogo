@@ -889,3 +889,34 @@ func TestTxRerunsUniqueOnce(t *testing.T) {
 		}
 	}
 }
+
+// The names DEV-1418 added, each at the corner Kotlin gives it: sumOf
+// of Doubles, coerceIn's empty range, minOf's NaN and -0.0, lines'
+// three line breaks and last "", split's empty ends, and a Uuid's
+// lower case.
+func TestDaemonPdfStripeNames(t *testing.T) {
+	half := func(x int32) float64 { return float64(x) / 2 }
+	id := Uuid_ParseOrNull("01934F2A-BCDE-7F01-89AB-CDEF01234567")
+	for _, c := range [][2]string{
+		{rt.ToString(ListT_SumOf_TToDouble(ListOf[int32](1, 2), half)) + " " + rt.ToString(ListT_SumOf_TToDouble(EmptyList[int32](), half)), "1.5 0.0"},
+		{rt.ToString(Long_CoerceIn(5, 0, 3)) + rt.ToString(Long_CoerceIn(-5, 0, 3)) + rt.ToString(Int_CoerceIn(2, 2, 2)), "302"},
+		{rt.ToString(MinOf(0.0, math.Copysign(0, -1))) + " " + rt.ToString(MinOf(math.Copysign(0, -1), 0.0)) + " " + rt.ToString(MinOf(1, math.NaN())), "-0.0 -0.0 NaN"},
+		{rt.ToString(String_Lines("a\r\nb\rc\n")) + rt.ToString(String_Lines("")) + rt.ToString(String_Lines("\r\r\n\n")), "[a, b, c, ][][, , , ]"},
+		{rt.ToString(Regex_String(`\s+`).Split(" a  b ")) + rt.ToString(Regex_String("a").Split("")) + rt.ToString(Regex_String(",").Split("x")), "[, a, b, ][][x]"},
+		{Uuid_ToString(*id), "01934f2a-bcde-7f01-89ab-cdef01234567"},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("got %q, want %q", c[0], c[1])
+		}
+	}
+	for _, empty := range []func(){func() { Long_CoerceIn(1, 3, 2) }, func() { Int_CoerceIn(1, 3, 2) }} {
+		func() {
+			defer func() {
+				if got := recover(); got != "Cannot coerce value to an empty range: maximum 2 is less than minimum 3." {
+					t.Errorf("coerceIn(3, 2) panics %v", got)
+				}
+			}()
+			empty()
+		}()
+	}
+}

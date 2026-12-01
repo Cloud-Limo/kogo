@@ -4,6 +4,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
 )
 
 // A Double is written as its shortest digits, with no exponent and no
@@ -40,5 +42,13 @@ func TestPlain(t *testing.T) {
 			}()
 			Plain(v)
 		}()
+	}
+}
+
+// split(regex) keeps the empty strings at both ends, as Kotlin's does.
+func TestSplitRegex(t *testing.T) {
+	got := String_Split(" a b ", kogo.Regex_String(`\s+`))
+	if strings.Join(got, "|") != "|a|b|" || len(got) != 4 {
+		t.Errorf(`" a b ".split(Regex("\\s+")) is %q`, got)
 	}
 }

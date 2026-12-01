@@ -18,6 +18,8 @@ fun time(f: String, s: String, t: String, x: Long, y: Long, n: Int, m: Int): Str
     "minusDuration" -> "${instant(x, n).minus(Duration.ofSeconds(y, m.toLong()))}"
     "atZone" -> "${ZoneId.of(zone(n * 10 + m))} ${instant(x, n).atZone(ZoneId.of(zone(n * 10 + m)))} ${instant(x, n).atZone(ZoneId.of(zone(n * 10 + m))).toLocalDate()}"
     "plusDays" -> "${instant(x, n).atZone(ZoneId.of(zone(n * 10 + m))).toLocalDate().plusDays(y)}"
+    "minusDays" -> "${instant(x, n).atZone(ZoneId.of("UTC")).toLocalDate().minusDays(y)} ${era(x, y, n).atZone(ZoneId.of("UTC")).toLocalDate().minusDays((x % 1000L))}"
+    "toEpochDay" -> "${era(x, y, n).atZone(ZoneId.of("UTC")).toLocalDate().toEpochDay()} ${instant(x, n).atZone(ZoneId.of("UTC")).toLocalDate().toEpochDay()} ${Instant.ofEpochSecond(-1L, 0L).atZone(ZoneId.of("UTC")).toLocalDate().toEpochDay()}"
     "plusDaysMax" -> "${Instant.ofEpochSecond(31556889832694400L - 86400L * (x % 8L), 0L).atZone(ZoneId.of("UTC")).toLocalDate().plusDays(y % 60L)}"
     "offsetOf" -> "${ZoneId.of(offset(n * 10 + m))}"
     "zoneId" -> zone(n * 10 + m)
@@ -58,6 +60,7 @@ fun time(f: String, s: String, t: String, x: Long, y: Long, n: Int, m: Int): Str
     "epochSecond" -> "${instant(x, n).epochSecond} ${Instant.ofEpochSecond(0L, -1L).epochSecond} ${Instant.ofEpochSecond(x % 100000L, y).epochSecond} ${era(x, y, n).atZone(ZoneId.of("UTC")).toInstant().epochSecond}"
     "parseOrNull" -> "${Uuid.parseOrNull(uuid(n))} ${Uuid.parseOrNull(s + uuid(m))} ${Uuid.parseOrNull("${Uuid.parseOrNull(uuid(n))}") == Uuid.parseOrNull(uuid(n))}"
     "parseOrNull32" -> "${Uuid.parseOrNull("01934f2abcde7f0189abcdef0123456" + s)}"
+    "uuidToString" -> "${Uuid.parseOrNull(uuid(n))?.toString()} ${Uuid.parseOrNull(uuid(m))?.toString() == uuid(m)}"
     else -> null
 }
 

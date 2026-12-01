@@ -288,6 +288,14 @@ func ListT_SumOf_TToLong[T any](this List[T], selector func(T) int64) int64 {
 	return sum
 }
 
+func ListT_SumOf_TToDouble[T any](this List[T], selector func(T) float64) float64 {
+	var sum float64
+	for _, x := range this {
+		sum += selector(x)
+	}
+	return sum
+}
+
 // List_Plus is a new list, never nil: neither operand's array is
 // written.
 func List_Plus[T any](this, elements List[T]) List[T] {
@@ -864,6 +872,22 @@ func String_Split(this, delimiter string) List[string] {
 	return append(out, "")
 }
 
+// String_Lines splits at \r\n, \n and \r, as Kotlin's lines(): a
+// line break at the end leaves a last "".
+func String_Lines(this string) List[string] {
+	out, start := List[string]{}, 0
+	for i := 0; i < len(this); i++ {
+		if c := this[i]; c == '\n' || c == '\r' {
+			out = append(out, this[start:i])
+			if c == '\r' && i+1 < len(this) && this[i+1] == '\n' {
+				i++
+			}
+			start = i + 1
+		}
+	}
+	return append(out, this[start:])
+}
+
 // String_PadStart counts in UTF-16 units and panics with Kotlin's
 // message for a negative length.
 func String_PadStart(this string, length int32, padChar *rt.Char) string {
@@ -954,6 +978,18 @@ func (r Regex) String() string { return r.pattern }
 // Regex_String is the fun Regex(pattern), named apart from the type.
 func Regex_String(pattern string) Regex {
 	return Regex{pattern, regexp.MustCompile(`\A(?:` + pattern + `)\z`), regexp.MustCompile(pattern)}
+}
+
+// Split is Kotlin's split(regex) of input: the text before each
+// match, and after the last, an empty string at either end included.
+// As in String_Replace, an empty match that starts where a match ends
+// is skipped. The Go of kogo.text's String.split(regex).
+func (r Regex) Split(input string) List[string] {
+	out, last := List[string]{}, 0
+	for _, m := range r.re.FindAllStringIndex(input, -1) {
+		out, last = append(out, input[last:m[0]]), m[1]
+	}
+	return append(out, input[last:])
 }
 
 func Regex_Matches(this Regex, input string) bool { return this.whole.MatchString(input) }
@@ -1056,6 +1092,7 @@ func Int_ToString(this int32) string       { return rt.ToString(this) }
 func Long_ToString(this int64) string      { return rt.ToString(this) }
 func Double_ToString(this float64) string  { return rt.ToString(this) }
 func Decimal_ToString(this Decimal) string { return rt.ToString(this) }
+func Uuid_ToString(this Uuid) string       { return this.String() }
 
 // Decimal_ToDouble is the closest Double, as Java's is; NaN and
 // Infinity, which Postgres holds, are Double's own.
@@ -1078,6 +1115,23 @@ func Min_Double_Double(a, b float64) float64 { return min(a, b) }
 
 func Long_CoerceAtLeast(this, minimumValue int64) int64 { return max(this, minimumValue) }
 func Long_CoerceAtMost(this, maximumValue int64) int64  { return min(this, maximumValue) }
+
+// Int_CoerceIn and Long_CoerceIn panic with Kotlin's message where
+// the range is empty.
+func Int_CoerceIn(this, minimumValue, maximumValue int32) int32 {
+	return int32(Long_CoerceIn(int64(this), int64(minimumValue), int64(maximumValue)))
+}
+
+func Long_CoerceIn(this, minimumValue, maximumValue int64) int64 {
+	if minimumValue > maximumValue {
+		panic(fmt.Sprintf("Cannot coerce value to an empty range: maximum %d is less than minimum %d.", maximumValue, minimumValue))
+	}
+	return min(max(this, minimumValue), maximumValue)
+}
+
+// MinOf is Java's Math.min, as Go's min is: NaN if either is NaN, and
+// -0.0 below 0.0.
+func MinOf(a, b float64) float64 { return min(a, b) }
 
 // Double_ToLong rounds toward zero, gives 0 for NaN and stops at the
 // ends of Long, as Kotlin does; Go leaves those to the machine.

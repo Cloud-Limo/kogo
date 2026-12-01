@@ -6868,7 +6868,9 @@ lifted without the savepoint way, onto the committing kind.
 
 - **A refused forced drop is followed by a plain one**, `drop database`
   without `force`, when Postgres says 42501 (a backend the tests' role
-  may not end). The plain drop cancels an autovacuum worker on the
+  may not end). First the runner ends the sessions of the tests' own
+  role on the copy, since the refused forced drop ended none. The
+  plain drop cancels an autovacuum worker on the
   copy itself, with no grant, and waits Postgres's 5 s for any other
   session; one still there then fails the test with the copy, the
   pid and what to change. Not taken: the forced drop tried again on a

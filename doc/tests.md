@@ -66,8 +66,9 @@ another test's.
   `kogo_test_NNN_template` from `testdata/schema.sql`, shuts it to
   connections and grants that. Where an autovacuum worker is on a copy
   the forced drop is refused, for a role without `pg_signal_backend`;
-  the runner then drops it without force, which cancels the worker and
-  waits up to 5 s for any other session (DEV-1451). Postgres 18's
+  the runner then ends the role's own sessions on it and drops it
+  without force, which cancels the worker and waits up to 5 s for any
+  other session (DEV-1451). Postgres 18's
   `pg_signal_autovacuum_worker` does not let the forced drop through.
 - A copy is named for the template, the run's process and a count, and
   dropped `with (force)` when its test ends. At its first committing

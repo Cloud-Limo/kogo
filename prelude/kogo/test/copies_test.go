@@ -18,11 +18,12 @@ import (
 // A committing test runs on a copy of the template made for it alone
 // (spec.md 16.2): it commits in two transactions and reads back what
 // it committed, which is not there for the next test; the copy
-// carries the template's own settings, and is dropped after, waiting
-// for a session that the tests' role may not end, as an autovacuum
-// worker's. A run drops the copies that a run whose process is gone
-// left, and no other; and with no template, or one the server has not, each
-// committing test fails and says what to change.
+// carries the template's own settings, and is dropped after, ending
+// the test's own sessions and waiting for one that the tests' role
+// may not end, as an autovacuum worker's. A run drops the copies that
+// a run whose process is gone left, and no other; and with no
+// template, or one the server has not, each committing test fails and
+// says what to change.
 func TestCommitting(t *testing.T) {
 	ctx := context.Background()
 	url := os.Getenv("KOGO_TEST_DATABASE_URL")
@@ -83,7 +84,12 @@ func TestCommitting(t *testing.T) {
 			other.Database = kogo.Db_Tx_Boolean_TxToA(db, nil, func(tx kogo.Tx) string {
 				return kogo.Tx_Query(tx, "select current_database()", func(scan kogo.Scan) (s string) { scan(&s); return s })[0]
 			})
+			own := cfg.ConnConfig.Copy()
+			own.Database = other.Database
 			conn, err := pgx.ConnectConfig(ctx, other)
+			if err == nil {
+				_, err = pgx.ConnectConfig(ctx, own)
+			}
 			if err != nil {
 				panic(err)
 			}

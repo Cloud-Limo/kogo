@@ -243,7 +243,9 @@ val scriptsASignInInItsHelper =
 // undone, so that one subject serves every cell: the Kotlin's matrix
 // builds its subject once and rolls each cell back. On the sketch's
 // savepoints a cell is undone by raising its verdict out of
-// tx.atomically. The ruled call(db, …) commits, and has no such way.
+// tx.atomically. The ruled call(db, …) commits, and has no such way:
+// there a cell that writes is given a target of its own, as
+// reachesWhatTheTableSays gives one.
 fun <I, A> cell(tx: SerializableTx, env: DepotEnv, who: Request, row: Row<DepotEnv, I, A>, input: I): String {
     val undone: Either<String, Unit> = either { tx.atomically<Unit> { raise(reach(tx, env, who, row, input)) } }
     return undone.fold({ it }, { "no verdict" })

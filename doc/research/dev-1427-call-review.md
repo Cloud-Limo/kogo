@@ -13,9 +13,9 @@ input)`, `Called`, `Row`, `request()`, the stand-in and the clock took
 every test of an operation in the sample as they stand. Seventeen of
 the 25 are written with no change to the shape, twelve of them run;
 none of the other eight asks for another `call`. What is missing is
-at the edges: who a test's `Db` is, one table that wants its cells
-undone, and five small things a sign-in's or a refusal's test writes
-by hand today.
+at the edges: who a test's `Db` is, the names of a list's rows, and
+five small things a sign-in's or a refusal's test writes by hand
+today.
 
 **The 25, by pile** (section 1 names each; section 2 shows each):
 
@@ -38,12 +38,15 @@ code / tests):
    (test 19): `owner(db)`, 15 / 20. Tests 18 and 22 need only a
    sentence and a test main that logs in as cusoon2's Kotlin tests do.
 2. **A table of every operation against every caller** (test 20)
-   builds its subject once and rolls each of 629 cells back. `call(db,
-   …)` commits, so a cell is a database of its own, about 26 s by the
-   form's own figures, or sees the cells before it. The sketch's
-   `call(tx, …)` undoes a cell today (run). **Greg's choice**: keep
-   the savepoint call for this one kind of test, or pay. It also
-   wants the form's `uncalled(list)`, about 20 / 15.
+   builds its subject once and rolls each of its 629 cells back.
+   `call(db, …)` commits, so a cell that writes needs a fresh target
+   of its own, as the desk's own table test makes one: no change to
+   the shape, and the cells' independence becomes the author's care
+   where it was the rollback's. The sketch's `call(tx, …)` undoes a
+   cell (run), and I do not ask for it back: an access table is the
+   test that most wants the program's real connections. What it does
+   want is the form's `uncalled(list)`, now and not "later", about
+   20 / 15.
 3. **`Called<A>.refused()` and `.cookies()`**, beside `.ok()`: the
    words, or the cookies, or a failed test. A refusal is read in part
    in about one of five of the Kotlin's 146; a sign-in's test reads
@@ -79,8 +82,8 @@ Three are habits:
   test.
 - **A stand-in that is HTTP alone**, scripted in order. It fits a
   service asked once or twice a request. cusoon2's passkey tests ask
-  the identity service eight to ten times a test, and the Kotlin
-  holds a fake with a memory. It holds by giving each helper a
+  the identity service about ten times a test, and the Kotlin holds
+  a fake with a memory. It holds by giving each helper a
   stand-in of its own (run). A service that is not HTTP is the
   application's own binding, and its double is Go in the test main:
   the option the form did not take is then the only one.
@@ -124,11 +127,11 @@ words: the Kotlin is not quoted.
 | 1 | `BouncesTest.kt:57` | A mail provider's webhook, sent twice for one failed delivery, tells the storefront's admin once | a route that is no row of a served list |
 | 2 | `BouncesTest.kt:92` | The webhook answers 401 with no secret, a wrong one, or an empty one configured | a refusal that is a status of its own |
 | 3 | `PasskeyIntegrationTest.kt:264` | A passkey login on a fresh session: the identity service is asked twice, the old session is deleted, a new one's cookies are set | a sign-in that is not a cookie naming a row |
-| 4 | `EmailLoginIntegrationTest.kt:320` | Five wrong emailed codes are each refused and counted, the sixth try is refused even with the right code, and no refusal sets a cookie | a write kept after a refusal; a sign-in |
+| 4 | `EmailLoginIntegrationTest.kt:320` | Each wrong emailed code is refused and counted, the try past the cap is refused even with the right code, and no refusal sets a cookie | a write kept after a refusal; a sign-in |
 | 5 | `InvoicePaymentServiceTest.kt:244` | Anyone holding an invoice's link reads its page, logged in or not; a made-up id opens nothing | a sign-in by a link |
 | 6 | `CusoonAppStateTest.kt:60` | Only the page's first call makes a session and sets cookies; a login's start, an open read and a later call make none | a session the call itself makes |
 | 7 | `StorefrontRpcTest.kt:28` | An operation written in the test, which writes and then refuses, leaves nothing | an operation that exists only for a test |
-| 8 | `PasskeyIntegrationTest.kt:222` | The 61st login start from one address in an hour is refused, those that found no passkey counted | many calls from one address |
+| 8 | `PasskeyIntegrationTest.kt:222` | A login start past the cap for one address is refused, those that found no passkey counted | many calls from one address |
 | 9 | `InvoiceLedgerServiceTest.kt:308` | An invoice's payload carries the storefront's logo, compared byte for byte | an answer that holds bytes |
 | 10 | `BookingsServiceTest.kt:19` | A list is walked forward page by page to its end and back to its start, and the two walks agree | a list that pages |
 | 11 | `StorefrontRpcTest.kt:106` | A call that names no storefront, or one that does not exist, is answered 403 | the check's 403, by a header that names a tenant |
@@ -157,8 +160,8 @@ Two kinds the issue names that cusoon2 does not have: **an upload**,
 and **an answer that is bytes**. Its three routes are two JSON lists
 and the webhook; a PDF is made by the daemon and mailed, and a logo
 is a row read into a payload (test 9 is the nearest). So the sample
-cannot say how the shape takes either: section 5 says what a second
-application would meet.
+cannot say how the shape takes either: section 4.9 says what a
+second application would meet.
 
 ## 2. Each test in the shape
 
@@ -198,9 +201,9 @@ Three things the runs showed that reading had not:
 
 - **Every one of the twelve passed the first time it compiled**, and
   each of the seven wrong ones failed for what its sentence says. The
-  two compile errors on the way were the language's, not the
+  three compile errors on the way were the language's, not the
   shape's (a `limit` wants its type written; `list + element` is not
-  bound).
+  bound; `tx.atomically` wants its type argument written).
 - **Test 14 found a fault in the desk.** `rebook`'s second
   transaction sets the parcel `booked` whatever happened meanwhile, so
   a manager's withdrawal made while the courier was out is lost. The
@@ -311,7 +314,7 @@ val carriesNoSessionToTheYard =
 | 16 | Threads, which Kogo has not. What it shows, that a conflict is run again, is `rpc.TestHandler`'s, and test 15's form shows it for one function without a race | – |
 | 18 | A sentence on which role a test acts as, and a fixture written as the owner | 3.1 |
 | 19 | A second `Db`, the owner's, for a command's fun | 3.1 |
-| 20 | Cells undone over one subject, and the names of a list's rows | 3.2 |
+| 20 | The names of a list's rows; and its cells are undone over one subject, which a call that commits answers with a fresh target for each cell that writes | 3.2 |
 | 22 | The same sentence as 18; then it is spec 16's `test` with `tx.refusal` | 3.1 |
 
 ## 3. What the shape lacked, as code
@@ -326,8 +329,8 @@ does in the program". It does not say **as which database role**.
 
 cusoon2 connects as two. Its requests and its daemon are the web's
 role, bound by the business tables' policies and by column grants.
-Its seven commands are the tables' owner, which no policy binds: only
-a command writes a grant, a business or the support mark. Its Kotlin
+Its commands are the tables' owner, which no policy binds: only a
+command writes a grant, a business or the support mark. Its Kotlin
 tests log in as the owner acting as the web's role, and step back to
 the owner for a fixture or a command, in 8 of their files.
 
@@ -393,8 +396,8 @@ external fun owner(db: Db): Db
 ```
 
 The runner copies and drops a database for each committing test, so
-it already connects as a role that owns one: `owner(db)` is that
-role's pool on the test's database. About 15 / 20. **Not mine to
+it already connects as a role that may make one. Where that role
+owns the tables, `owner(db)` is its pool on the test's database. About 15 / 20. **Not mine to
 choose**: the other way is that the test main hands the runner a
 second pool's settings under a name, and a test asks for it by that
 name, which serves three roles as well as two and costs a string in
@@ -430,27 +433,29 @@ of:
 
 | Way | Cost |
 | --- | --- |
-| A committing test a cell, the subject in the template | 629 copies and drops, about 26 s at the form's 42 ms; and the subject, which operations build, must be put in the template by the test main's Go |
-| One committing test, the cells in turn | free, and each cell sees the writes of those before it: the table depends on its order, and a row that cancels must come last |
-| A fresh subject a cell, as `reachesWhatTheTableSays` | the subject is some twenty calls and writes, 629 times |
-| `call(tx, …)` in a `test`, for this kind of test | the sketch's `kogo.Within`, about 130 lines and its three tests, stay instead of leaving; a matrix runs on an imitation of the server's transactions, which is what a matrix can bear: it reads who is refused, not what commits |
+| One committing test, and a fresh target for each cell that writes, as `reachesWhatTheTableSays` | no change to the shape. More than half the rows of cusoon2's two lists write, though most of their cells are refused and write nothing; a cell that does write makes its own job, invite or session by a call first. A write that reaches past its target, as a changed profile that later cells search for, is the author's to see: a cell's independence is by care, where the Kotlin's is by rollback |
+| A committing test a cell | 629 copies and drops, about 26 s at the form's 42 ms, and the table is 629 tests and no table |
+| `call(tx, …)` in a `test`, kept for this kind of test | the sketch's `kogo.Within`, about 130 lines and its three tests, stay instead of leaving. Every cell is independent again. But each transaction of a call is a savepoint, and the settings between them are reset by the imitation: a gate that bound its tenant for the session and not the transaction would leak into the next request on a real connection, and show nothing here |
 
-The form already keeps the fourth "in hand as a later change for a
-file whose tests are too slow". The matrix is that file, and it is
-in the first area DEV-1417 lists. **Greg's choice**, since he ruled
-the savepoint call out; I lean to the fourth, for a matrix alone.
+I lean to the first, which is the form as ruled. The third is what
+the form keeps "in hand as a later change for a file whose tests are
+too slow", and a matrix is not slow in the first way. It is the one
+test whose whole point is what one request can see of another's, so
+it is the last that should run on an imitation of the connection.
+The cost is real and is the port's: the two matrix files do not
+translate line for line, since their harness leans on the rollback.
 
 Either way the matrix's other test, that every operation of the list
 is probed or named as exempt, wants the names of a list's rows: the
 form's `uncalled(list)`, under "Later". It is owed with the first
-matrix, not later. About 20 / 15.
+matrix, which is in the first area DEV-1417 lists. About 20 / 15.
 
 ### 3.3 `refused()` and `cookies()`, beside `ok()`
 
 `.ok()` gives the value or a failed test. A refusal has no such
 reader, so a test compares the whole of `Called.Refused("…")`, or
 writes a `when` of five lines. cusoon2's Kotlin reads a refusal 146
-times, 30 of them in part ("Too many", "not right"). And `.ok()`
+times, 30 of them in part, by a few of its words. And `.ok()`
 drops the cookies, so `counter_test.kg` wrote this, as every
 application with a sign-in will:
 
@@ -772,9 +777,8 @@ section 7, the changes above owe:
 3. 16.2, the failure's `at`: the line of a `first` block's panic, and
    of the `standIn` call for a stand-in's own failure (3.6).
 4. 16, with `call`: `refused()` and `cookies()`; `withCookie` puts a
-   cookie in the place of one of its name (3.3, 3.4). If the matrix
-   keeps the savepoint call: `call(tx, …)` in a `test`, and what it
-   does not show; `uncalled(list)` (3.2).
+   cookie in the place of one of its name (3.3, 3.4); `uncalled(list)`
+   (3.2).
 5. 12: `assertContentEquals`, `refused`, `cookies`, `owner` in
    `kogo.test`.
 6. 3 and 14: `assertEquals` and `assertNotEquals` on a `ByteArray`

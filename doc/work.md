@@ -599,10 +599,10 @@ on 20 Nov 2026 (`decisions.md`, "Taken building `kogo.http`").
 `prepare` and `record` hold a `Tx`, so neither can act. `act` is
 handed no `Tx` and no `Db`, and Kogo has no globals (spec 7), so it
 cannot reach the database. That it is called with no transaction open
-is the runner's doing. The sentence was not true until the checker
-held it: the sketch found `act` writing through a `Db` its
-environment held (spec 7.1 lets an `action fun` use one), and through
-a prepared value that held `prepare`'s `Tx`, already committed. So
+is the runner's doing, and the checker holds the rest: without it,
+`act` could write through a `Db` its environment held (spec 7.1 lets
+an `action fun` use one), or through a prepared value that held
+`prepare`'s `Tx`, already committed, as the sketch's `act` did. So
 the checker refuses an effect's environment that holds a `Db`, a
 prepared value that holds a transaction, by spec 15.7's rule for a
 gate's answer, and a job's row that holds `next`'s (as the sketch
@@ -951,17 +951,17 @@ list whose order means nothing. There are no lanes, no sweep and no pass.
   for abandoned. And "two concurrent jobs for one card can still both
   insert" (`StripeQueues.kt`): both are the card queue's, served one
   after the other.
-- **A queue has one worker, and the runner holds it** (gap 6). The
-  sketch held neither half of the sentence this design had: a second
-  runner took a slow `act`'s row when its lease ended, `act` and
-  `record` each ran twice for one row, and the slower result was
-  written over a row already done. So the runner takes a lock for
-  each queue that a second runner waits on, and `record`'s
-  transaction writes only a row still held by the claim it served,
-  not done and with its `claimed_at` unchanged (the sketch's answer's
-  mend, unbuilt, about 10 / 25; which lock is the build's, since no
-  connection is held while an `act` is out). It is met when the first
-  queue is served from Go beside the Kotlin's daemon.
+- **A queue has one worker, and the runner holds it** (gap 6). Without
+  either half a second runner takes a slow `act`'s row when its lease
+  ends, `act` and `record` each run twice for one row, and the slower
+  result is written over a row already done, as on the sketch. So the
+  runner takes a lock for each queue that a second runner waits on,
+  and `record`'s transaction writes only a row still held by the claim
+  it served, not done and with its `claimed_at` unchanged (the
+  sketch's answer's mend, unbuilt, about 10 / 25; which lock is the
+  build's, since no connection is held while an `act` is out). It is
+  met when the first queue is served from Go beside the Kotlin's
+  daemon.
 - **A handle's own timeout is shorter than the queue's lease**, which
   `main` sets, and the spec says so (Greg, 1 Dec 2026), so a row is not
   taken for abandoned while its call is still out ("One deadline at
@@ -1383,18 +1383,19 @@ test reaches its 503 only by waiting.
   only through what it is handed. The runner's own SQL takes the time
   as a parameter and never says `now()`, as the Kotlin's runner does.
   `newId()` is the one exception it uses.
-- **The runner takes a `Db`, the environment and how to wait, and
-  nothing more.** A test and the program run one code path, so what
-  differs between them is handed (DEV-1141's run 1, kept by Greg on 1
-  Dec 2026): its transactions are opened through the `Db`, which in a
-  test commits on the test's own database; the time is the
-  environment's one `Clock`, so a test that moves it moves the
-  runner's (the sketch's runner had a clock of its own, and its own
-  driver moved one and left the other); and a row's serving gives its
-  alert back, so nothing of the application's is replaced in a test.
-  The queue is a value, `Queue<E>`, typed by its environment. The
-  wait between idle passes is handed to the loop alone, which a test
-  does not run.
+- **To open its transactions the runner takes a `Db` and nothing more;
+  beside it, the environment, how to wait, and the logger `main`
+  makes** (`doc/design.md`, the logger). A test and the program run
+  one code path, so what differs between them is handed (DEV-1141's
+  run 1, kept by Greg on 1 Dec 2026): its transactions are opened
+  through the `Db`, which in a test commits on the test's own
+  database; the time is the environment's one `Clock`, so a test that
+  moves it moves the runner's (the sketch's runner had a clock of its
+  own, and its own driver moved one and left the other); and a row's
+  serving gives its alert back, so nothing of the application's is
+  replaced in a test. The queue is a value, `Queue<E>`, typed by its
+  environment. The wait between idle passes is handed to the loop
+  alone, which a test does not run.
 - **Every boundary can be made to fail in a test.** The clock is
   moved; the service is a local server that misbehaves on purpose
   ("What Go would decide, Kogo states"); and the runner's steps are
@@ -1479,7 +1480,8 @@ handle's limit.
   `Alert`, `Outcome`, `Served` and `Queue<E>`; and the keyed call in
   `kogo.http` when it lands.
 - **16:** the test of a queue, `serve` and `serveEach`, with the
-  runner's build (`doc/tests.md`).
+  runner's build (`doc/tests.md`); in 12, both in `kogo.test`; in
+  16.1, an action runs inside `serve`, though a test calls none.
 - `doc/design.md`: "Not designed, on purpose" loses workers, and the
   timeouts of outbound calls.
 

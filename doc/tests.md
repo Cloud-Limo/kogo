@@ -3,12 +3,20 @@
 How a Kogo test runs code that opens its own transactions: a queue's
 runner, the server's handling of one request, a command's fun. Ruled
 by Greg on 1 Dec 2026, in the second sitting on DEV-1141, from what
-that issue's runs 1, 3 and 4 built on its branch; the lead's rulings
-of the same day are marked. Spec 16 is the plain test, and stands as
-written until each piece below lands with its own change to it:
-`committing` in DEV-1431, the stand-in and the clock in DEV-1432,
+that issue's runs 1, 3 and 4 built on its branch. What is not his is
+of two other kinds, each marked: the lead's rulings of the same day,
+and what run 1 or run 4 chose as it built, "as built", which no one
+has ruled and a build may change. Spec 16 is the plain test, and
+stands as written until each piece below lands with its own change to
+it: `committing` in DEV-1431, the stand-in and the clock in DEV-1432,
 `call` in DEV-1433, `serve` with the runner's build. The runner itself
 is `doc/work.md`, "Workers".
+
+What is marked "DEV-1427's review" is a lack that review found in
+the shape, met each by a test of its sample; that each is built with
+the form, in the issue named, and does not wait for the first port
+that meets it, is the lead's ruling of 1 Dec 2026, since every one was
+met already and together they are about 35 / 40.
 
 **A queue's test and an operation's test commit.** That is the one
 sentence of this file the rest serves.
@@ -44,27 +52,28 @@ A test sees the rows the template held and those it committed, never
 another test's.
 
 - The test main names the template, beside the pool it hands
-  `test.Run`. Postgres copies a database only while nobody is
-  connected to it, so the template is not the pool's database and
-  no session stays on it. A list with a committing test and no
-  template fails and says what to add to the test main. How the
+  `test.Run` (as run 4 built it). Postgres copies a database only
+  while nobody is connected to it, so the template is not the pool's
+  database and no session stays on it. A list with a committing test
+  and no template fails and says what to add to the test main. How the
   template is named, keeping `test.Run`'s form, is DEV-1431's.
 - A copy carries the template's own settings (`alter database … set`
   and `alter role … in database … set`), which `create database …
   template` does not: the runner reads them once and sets them on
-  each copy.
+  each copy (as run 4 built it).
 - The tests' role may create a database. In this repository `mise run
   testdb` makes `kogo_test_NNN_template` from `testdata/schema.sql`,
   shuts it to connections and grants that.
-- A copy is named for the template, the run's process and a count,
-  and dropped `with (force)` when its test ends. At its first
-  committing test a run drops the copies whose process is no process
-  of this machine, ending no session and keeping a copy that has
-  one. **The sweep is safe on one machine** (the lead, 1 Dec 2026),
-  and the spec says so: a run on another machine against the same
-  server would look dead to it, and a copy in its first milliseconds,
-  made and not yet connected to, could be dropped. Postgres records no
-  time a database was made, so there is no sweep by age.
+- A copy is named for the template, the run's process and a count, and
+  dropped `with (force)` when its test ends. At its first committing
+  test a run drops the copies whose process is no process of this
+  machine, ending no session and keeping a copy that has one (as run 4
+  built it). **The sweep is safe on one machine** (the lead, 1 Dec
+  2026), and the spec says so: a run on another machine against the
+  same server would look dead to it, and a copy in its first
+  milliseconds, made and not yet connected to, could be dropped.
+  Postgres records no time a database was made, so there is no sweep
+  by age.
 - **The test main turns `synchronous_commit` off on its pool** (the
   lead, 1 Dec 2026), with a comment that says why. Nothing a test can
   see changes, only what a crash of the server would keep, and a
@@ -75,13 +84,14 @@ another test's.
 
 **Who a test is.** A test's `Db` and `Tx` act as the role the
 program's requests do (the lead, 1 Dec 2026), so that a test of a
-policy cannot pass for the wrong reason. There is no `owner(db)`:
-DEV-1427 asked for a second `Db` through which a command's test acts
-as the tables' owner, but an application whose command takes the
-owner's role itself, first in its own transaction, as cusoon2's port
-does, is handed the test's `Db` and needs none. A fixture that only
-the owner may write takes the role the same way, for its own
-transaction.
+policy cannot pass for the wrong reason. There is no `owner(db)`
+(the lead, 1 Dec 2026): DEV-1427 asked for a second `Db` through
+which a command's test acts as the tables' owner, but an application
+whose command takes the owner's role itself, first in its own
+transaction, as cusoon2's port does, is handed the test's `Db` and
+needs none. An application that connects as two roles brings it
+back. A fixture that only the owner may write takes the role the
+same way, for its own transaction.
 
 **In a committing test**, the code's serialization failures and
 deadlocks are run again as in the program; "nothing reruns it" is of a
@@ -90,7 +100,7 @@ a transaction that commits and begins with no setting left from the one
 before, so a table under row-level security is entered each time. A
 helper of the test file that takes a `Db` and opens its own
 transaction keeps a test as short as before: `fun dispatch(db: Db, id:
-Uuid): Row = db.tx { tx -> … }`.
+Uuid): Row = db.tx { tx -> … }` (as run 4 built it).
 
 **An environment that holds a `Db`** is refused in a list with a
 committing test: it points at the database the test main opened, not
@@ -202,6 +212,9 @@ data class Served(val outcome: Outcome, val alert: Alert?)
   skipped, twice; a lock's strength); they are written with the
   daemon's port. Greg: "Three of 74 is rare enough for me not to care
   at this point".
+- A pass that broke, where the runner could not serve the queue at
+  all, is a panic in the test, with what the runner logged (as run 1
+  built it).
 - A job's steps that take a `Tx` and open none are tested in a plain
   `test`, by hand: `failedStopsNext` calls `next` and `failed`.
 
@@ -323,6 +336,14 @@ its drop: every `drop database` makes Postgres take a checkpoint of
 the whole cluster, 9 ms to 125 ms by what else is dirty. Greg: "This
 is not slow enough for me to not do it, given the other benefits, and
 considering we can optimize in slices, at will".
+
+**The copy is sized to the template**, and those figures are of a
+small one, cusoon2's 10 MB. A copy and a drop take 40 to 65 ms at
+8 MB, 85 to 115 ms at 37 MB and 235 to 300 ms at 210 MB (DEV-1427's
+review, 4.5). An application whose tests need reference data, a table
+of postcodes or a year of prices, pays a quarter of a second a test,
+80 s for 300; for its files that read and need no commit it would
+reach for the savepoints kept in hand (section 8).
 
 ## 8. Kept in hand, not built
 

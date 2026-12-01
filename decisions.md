@@ -6500,6 +6500,7 @@ build (DEV-1431, DEV-1432, DEV-1433, the runner's).
   What stays is the sentence: a test's `Db` and `Tx` act as the role
   the program's requests do. Not taken: `owner(db)`, about 15 / 20,
   and a second pool the test main names and a test asks for by name.
+  Reopen when an application connects as two roles.
 - **A test main turns `synchronous_commit` off on its pool**: nothing a
   test can see changes, only what a crash of the server keeps, and a
   committing test's own work costs what it did on savepoints (run 4:
@@ -6510,8 +6511,10 @@ build (DEV-1431, DEV-1432, DEV-1433, the runner's).
   `cookies()`, `withCookie` that replaces, `assertContentEquals` and
   `bytes-equality` for `assertEquals`, a line for a failure in a
   `first` block or at a stand-in's end, `outside` asked of any handle
-  that reaches a service. Not taken: each waiting for the first port
-  that meets it.
+  that reaches a service. Each was met by a test of the review's
+  sample, so none waits on a port to be found, and together they are
+  about 35 / 40. Not taken: each waiting for the first port that meets
+  it.
 - **The sweep of copies a killed run left is safe on one machine**, and
   the spec says so: a run on another machine against the same server
   would look dead. Not taken: a sweep by age, which Postgres does not
@@ -6607,3 +6610,5 @@ overrode are left on it.
   database … template` does not carry.
 - **A committing test's helpers take a `Db`** and open their own
   transaction. Not taken: helpers that take a `Tx`, each call wrapped.
+- **A pass that broke is a panic in a test**, with what the runner
+  logged (run 1).

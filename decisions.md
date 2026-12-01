@@ -3338,8 +3338,8 @@ Each entry: what was decided, why, and what would reopen it.
   question): `Console.println` and `print` stay actions, as built. Not taken: (b) printing
   is neither kind. Reopens when logging is designed, with its own handle rather than
   `Console`.
-- **Open: a `kogo test` cannot call an `action fun` today**: a test is a `val`, and its
-  block is handed a `Tx`. Decided in row 9 with the fake `Http`, and brought to Greg then.
+- **A `kogo test` cannot call an `action fun`**: a test is a `val`, and its block is
+  handed a `Tx`. Decided as "a test calls no action" on 1 Dec 2026 (DEV-1395), below.
 
 ## Taken telling `SerializableTx` from `Tx` (DEV-965), not yet discussed
 
@@ -5893,6 +5893,29 @@ in spec section 17. What the design left unsaid:
   the same way. Not taken: a `defer recover` printing the trace itself,
   which a goroutine's panic escaped. Reopen if a command's exit needs
   work that a deferred call in `main` cannot do.
+
+## A test calls no action (DEV-1395), 1 Dec 2026
+
+- **A test calls no action, and what an action fun decides lives in
+  ordinary funs, which tests reach** (Greg, 1 Dec 2026, from DEV-1382's
+  answer, A3). In a test file a call of an action from a test is still
+  `unmarked-action`, and says to test the ordinary funs the action
+  calls and move what it decides into one, in place of "move the call
+  into an action fun", which no test can follow. Spec 16.1 says so,
+  and `doc/work.md`'s worker `charge` reads Stripe's answer in an
+  ordinary `chargeOf`. Not taken: a test that may act, `test(sentence)
+  { db: Db, env -> ... }`, about 25 lines of code and 25 of tests,
+  which loses the rollback and the test's being alone (16.2) and acts
+  for real against whatever the environment's handles point at. Also
+  not taken: a rule that an action fun holds no deciding, which would
+  refuse what is not the mistake. Reopen when a port meets a test it
+  cannot write this way.
+- **The message is a case of `acts` for a call whose owner is no fun,
+  in a test file**: a test's block, or any other top-level val's
+  there. A fun of a test file that calls an action is told to be an
+  action fun, as anywhere; a test that calls that one is then told
+  this. Not taken: telling a test's val from the file's other vals,
+  which say nothing different.
 
 ## A nullable scalar under `queryOne` is refused (DEV-1388), 1 Dec 2026
 

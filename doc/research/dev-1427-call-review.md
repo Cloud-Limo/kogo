@@ -280,7 +280,7 @@ the outer on the inner's block.
 Through `call`, a second caller gets in only where the operation
 calls outside (`first`, test 14). An operation with two transactions
 and no call between them has no place for one. cusoon2 has none such:
-its three `Db` operations each call a service between.
+each of its ten `Db` operations calls a service between.
 
 **17. Two lists side by side.** `call` takes a row of any list whose
 environment the test holds, so a session of one list is handed to the
@@ -313,3 +313,271 @@ val carriesNoSessionToTheYard =
 | 19 | A second `Db`, the owner's, for a command's fun | 3.1 |
 | 20 | Cells undone over one subject, and the names of a list's rows | 3.2 |
 | 22 | The same sentence as 18; then it is spec 16's `test` with `tx.refusal` | 3.1 |
+
+## 3. What the shape lacked, as code
+
+Sizes are guesses, code / tests, in lines. The numbers are the
+answer's.
+
+### 3.1 Who a test's `Db` is (tests 18, 19, 22)
+
+The form says a committing test is handed a `Db` that "commits as it
+does in the program". It does not say **as which database role**.
+
+cusoon2 connects as two. Its requests and its daemon are the web's
+role, bound by the business tables' policies and by column grants.
+Its seven commands are the tables' owner, which no policy binds: only
+a command writes a grant, a business or the support mark. Its Kotlin
+tests log in as the owner acting as the web's role, and step back to
+the owner for a fixture or a command, 24 times in 8 files.
+
+The desk never met this, since it has one role and forces row-level
+security on its tables' owner (`testdata/schema.sql`: "the owner's
+too"). That is the desk's habit, not cusoon2's and not most
+applications': a role that owns the tables and migrates them, and
+another that serves, is the common way to keep a request from what
+it must not write.
+
+Three things follow, and only the third needs code.
+
+**A sentence.** A test's `Db` and `Tx` act as the role the program's
+requests do. Otherwise a test of a policy passes for the wrong
+reason: an owner without `force` is bound by no policy.
+
+**A fixture as the owner needs nothing new**, where the test main
+logs in as cusoon2's Kotlin tests do. A role is a setting, and a `Tx`
+binds a setting for its transaction with `set_config` (10.7). Checked
+in `psql` here: it holds for the transaction and is gone at its
+commit.
+
+```kotlin
+// The rows no request may write: as the tables' owner, for this transaction.
+fun asOwner(tx: Tx) {
+    tx.execute(sql"select set_config('role', 'none', true)")
+}
+
+val refusesWithoutAGrant =
+    committing("refuses a recall to a clerk no grant makes a manager") { db, env ->
+        val mia = db.tx { tx -> clerk(tx, "mia", "north", false) }
+        val id = db.tx { tx -> handedOver(tx, "north", env.clock.now()) }
+        assertEquals(Called.Refused("Only a manager recalls a parcel."), call(db, env, mia, desk.recall, ParcelRef(id)))
+        db.tx { tx ->
+            asOwner(tx)
+            tx.execute(sql"insert into manager_grant (clerk, depot) values ('mia', 'north')")
+        }
+        // … and with the grant, the recall goes through.
+    }
+```
+
+Test 22 is then spec 16's `test` as it stands: `asOwner(tx)` for its
+rows, the web's role bound again, and `tx.refusal` for each
+statement the role may not run (`42501`).
+
+**A command's fun needs a second `Db`** (test 19). It takes a `Db`
+and opens its own transactions, so the test cannot bind a role inside
+them:
+
+```kotlin
+val endsAGrantByCommand =
+    committing("ends a manager's grant by command, and refuses their next recall") { db, env ->
+        val mia = db.tx { tx -> asOwner(tx); manager(tx, "mia", "north") }
+        val id = db.tx { tx -> handedOver(tx, "north", env.clock.now()) }
+        assertEquals("mia no longer manages north".right(), endGrant(owner(db), env, GrantRef("mia", "north")))
+        assertEquals(Called.Refused("Only a manager recalls a parcel."), call(db, env, mia, desk.recall, ParcelRef(id)))
+    }
+```
+
+```kotlin
+// kogo.test: the same database, as the role that owns it.
+external fun owner(db: Db): Db
+```
+
+The runner copies and drops a database for each committing test, so
+it already connects as a role that owns one: `owner(db)` is that
+role's pool on the test's database. About 15 / 20. **Not mine to
+choose**: the other way is that the test main hands the runner a
+second pool's settings under a name, and a test asks for it by that
+name, which serves three roles as well as two and costs a string in
+every test.
+
+### 3.2 A table of every operation against every caller (test 20)
+
+cusoon2 has two: 21 operations of the ops site by 9 kinds of session,
+and 55 of the storefront by 8. The subject (people, a supplier, an
+invite, three jobs) is built once by calling operations, and
+committed. Each of the 629 cells then runs in a transaction that is
+rolled back, so a cell that cancels a job leaves it for the next
+cell. The table is compared with a checked-in file, so a change to
+who may call what shows in the PR's diff.
+
+On the desk the kind runs twice. `desk_test.kg`'s
+`reachesWhatTheTableSays` makes a fresh subject for each cell that
+writes. `counter_test.kg`'s `undoesEachCellOfATable` gives six
+callers **one** parcel to withdraw, and undoes each withdrawal:
+
+```kotlin
+fun <I, A> cell(tx: SerializableTx, env: DepotEnv, who: Request, row: Row<DepotEnv, I, A>, input: I): String {
+    val undone: Either<String, Unit> = either { tx.atomically<Unit> { raise(reach(tx, env, who, row, input)) } }
+    return undone.fold({ it }, { "no verdict" })
+}
+```
+
+It raises the verdict out of `tx.atomically`, whose savepoint rolls
+the call back: nothing new in the language, and it works because the
+sketch's `call(tx, …)` runs on the test's transaction. **The ruled
+`call(db, …)` commits, and has no such way.** There a matrix is one
+of:
+
+| Way | Cost |
+| --- | --- |
+| A committing test a cell, the subject in the template | 629 copies and drops, about 26 s at the form's 42 ms; and the subject, which operations build, must be put in the template by the test main's Go |
+| One committing test, the cells in turn | free, and each cell sees the writes of those before it: the table depends on its order, and a row that cancels must come last |
+| A fresh subject a cell, as `reachesWhatTheTableSays` | the subject is a dozen calls, 629 times |
+| `call(tx, …)` in a `test`, for this kind of test | the sketch's `kogo.Within`, about 130 lines and its three tests, stay instead of leaving; a matrix runs on an imitation of the server's transactions, which is what a matrix can bear: it reads who is refused, not what commits |
+
+The form already keeps the fourth "in hand as a later change for a
+file whose tests are too slow". The matrix is that file, and it is
+in the first area DEV-1417 lists. **Greg's choice**, since he ruled
+the savepoint call out; I lean to the fourth, for a matrix alone.
+
+Either way the matrix's other test, that every operation of the list
+is probed or named as exempt, wants the names of a list's rows: the
+form's `uncalled(list)`, under "Later". It is owed with the first
+matrix, not later. About 20 / 15.
+
+### 3.3 `refused()` and `cookies()`, beside `ok()`
+
+`.ok()` gives the value or a failed test. A refusal has no such
+reader, so a test compares the whole of `Called.Refused("…")`, or
+writes a `when` of five lines. cusoon2's Kotlin reads a refusal 146
+times, 30 of them in part ("Too many", "not right"). And `.ok()`
+drops the cookies, so `counter_test.kg` wrote this, as every
+application with a sign-in will:
+
+```kotlin
+fun <A> cookieOf(called: Called<A>): Cookie =
+    when (called) {
+        is Called.Ok -> called.cookies.single()
+        is Called.Refused, is Called.Forbidden -> fail("the call set no cookie: $called")
+    }
+```
+
+```kotlin
+// kogo.test
+external fun <A> Called<A>.refused(): String          // the refusal's words, or a failed test that says what was answered
+external fun <A> Called<A>.cookies(): List<Cookie>    // the cookies an answer set, or a failed test
+```
+
+About 10 / 10.
+
+### 3.4 `withCookie` on a request that has the cookie
+
+After a sign-in the natural line is `ann.withCookie("desk",
+cookie.value)`. On the sketch that request carries **two** `desk`
+cookies, and `request.cookie("desk")` reads the first: the session
+the sign-in ended. Run, as a test that failed for it:
+
+```kotlin
+val both = ann.withCookie("desk", bob.cookie("desk") ?: "")
+assertEquals(bob.cookie("desk"), both.cookie("desk"))    // Expected bob's, actual ann's
+```
+
+`counter_test.kg` writes `page().withCookie(…)` to stay clear of it.
+A browser keeps one cookie of a name, so `withCookie` should put the
+new one in the old one's place, as `with` does a header. About 3 / 5.
+
+### 3.5 Bytes compared (test 9)
+
+Run on the sketch:
+
+```kotlin
+val a = tx.querySingle<ByteArray>(sql"""select 'ab'::bytea as "b!"""")
+val b = tx.querySingle<ByteArray>(sql"""select 'ab'::bytea as "b!"""")
+assertEquals(a, b)     // fails: Expected <[97, 98]>, actual <[97, 98]>.
+```
+
+It is Kotlin's answer, which compares two arrays by identity, and
+`==` on a `ByteArray` is already refused for that (`bytes-equality`).
+`assertEquals` slips past the rule and prints a riddle. Kotlin's own
+name for what the test wants:
+
+```kotlin
+// kogo.test
+external fun assertContentEquals(expected: ByteArray, actual: ByteArray, message: String? = null)
+```
+
+with `assertEquals` and `assertNotEquals` on a `ByteArray`, or a
+value that holds one, refused as `==` is. About 10 / 10.
+
+### 3.6 A failure with no line
+
+Three of the seven wrong tests fail at a stand-in, and each prints
+`"at":""` (`cmd/kogo/testdata/review/wrong.txt`): an answer scripted
+and never asked for, a request past the script, and an assertion
+that failed inside a `first` block. The first two have no line to
+give but the stand-in's own, where `standIn(…)` was called. The third
+has one, and it is lost: the block runs on the stand-in's goroutine,
+and its panic is kept as words. About 5 / 5 to keep the Kogo line of
+a `first` block's panic, and to give the other two the line that
+made the stand-in.
+
+### 3.7 `outside` and a handle that is not `Http`
+
+The form's table says "a test reaches no real service" is held by
+the runner's `outside`. The sketch's `outside` walks the environment
+for values of one Go type, `khttp.Http`
+(`prelude/kogo/test/test.go`). A handle of an application's own
+binding (13.1), and the mail sender's when it is built, are other
+types: `outside` passes them, and a test that serves a queue really
+sends. An interface the walk asks instead:
+
+```go
+// prelude/kogo/test: a handle that reaches a service says where.
+type Reaching interface{ Local() (address string, local bool) }
+```
+
+`khttp.Http` has the method already. About 5 / 10, with the mail
+sender's handle answering it when it lands.
+
+### 3.8 Four sentences
+
+- **A route of `main`'s is Go's to test** (test 2). The webhook's
+  secret and the reading of its body are Go, by `doc/gates.md`. The
+  operation behind it is a row, and `tellsTheDeskOnce` calls it. The
+  401 is seen by a Go test of `main`'s route, about 15 lines with
+  `net/http/httptest`, or by nobody. The form should say which, so
+  that a port does not look for the Kogo test.
+- **An `api` list may stand in a test file.** It does on the sketch,
+  unsaid: `counter_test.kg`'s `api probes`. It is how a test sees
+  what a gate bound (test 23), and how the Kotlin tests the frame
+  with an operation written for the purpose (test 7). The desk bent
+  `withdraw` instead, "so that a refusal has a write to roll back".
+  A test file's list is in no program: `kogo emit` and `kogo ts`
+  leave the file out.
+- **The test main holds no connection to the template.** Postgres
+  copies a database only while nobody else is connected to it. So
+  the test main cannot hand the runner a pool, as `test.Run` takes
+  today: it hands over how to open one on a database of a given
+  name.
+- **An environment that holds a `Db`** points at the database the
+  test main opened, not at the test's copy. Spec 16.2 allows one
+  today. A committing list should refuse it, as `outside` refuses a
+  far `Http`.
+
+### 3.9 Noted, with no change asked
+
+- **`request()` is from 127.0.0.1.** cusoon2 exempts loopback from
+  its sign-in limits, so a test of a limit must say `.from(…)`, as
+  test 8's does. Forgotten, the test fails, which is loud enough.
+- **A service reached by two handles** (cusoon2's identity service,
+  with a key and without) is two stand-ins and two scripts, and the
+  order between them is not held. No test of the sample asserts it.
+- **A 503.** A panic that names a call that got no answer is
+  answered 503 and not 500 (15.5), by what the panic's message
+  holds. `call` fails the test for either, so no test can pin that an
+  operation says the one and not the other. No Kotlin test does.
+- **`now()` in a statement** is not the test's clock, as the form
+  says. cusoon2 passes its clock everywhere, and has a test that a
+  session made under a pinned clock is kept. An application with
+  `default now()` columns and a clock fixed far from today will meet
+  it on its first test of an expiry.

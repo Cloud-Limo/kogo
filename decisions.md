@@ -6110,3 +6110,34 @@ From DEV-1383's answer (B1), ruled by Greg on 1 Dec 2026.
   per file, which does not isolate them. Reopen if two files' paths
   map to one `<id>` (`a-b.kg` and `a_b.kg`), or a file with no package
   needs `@file:` annotations.
+
+## A `require` on an operation's own input (DEV-1391), 1 Dec 2026
+
+Greg took DEV-1387's lead 2, the narrow rule (1 Dec 2026): in the work,
+an ungated fun or a gate that reads the input, a `require` or a
+`requireNotNull` whose argument reads the input parameter is refused,
+`panics-on-input`, and the message names `ensure` or `ensureNotNull`
+(spec 15.5). `require` still panics everywhere and `ensure` refuses,
+Kotlin's and Arrow's meanings. What the issue left to the run:
+
+- **`check` and `checkNotNull` come in with the two.** On the input
+  they panic on what the caller sent just as `require` does, and
+  refuse nothing correct that `require` would not: none of the four is
+  on the input in an operation in `examples/` or the tests' programs.
+  Not taken: `require` alone, which leaves `check(input.n > 0)` a 500
+  for the sake of a word.
+- **`valueOf`, `first()`, `single()`, `last()` and an index on the
+  input stay out.** A guard on an earlier line, as `ensure(input.codes
+  .isNotEmpty())` before `input.codes.first()`, makes each correct, and
+  the rule reads one call. None is in `examples/` or the tests'
+  programs. Reopen if a port writes one of them unguarded on its input.
+- **`querySingle` whose statement binds the input stays out.** It
+  fires on a correct example: `22_api.kg`'s `pickup` selects from no
+  table and so has one row whatever the caller sends.
+- **What the argument reads is any name in it that is the input
+  parameter**, the message's lambda aside: `require(found != null)
+  { "no order ${input.id}" }` is a check of a row, not of the input.
+  Not taken: following a value from the input through a `val` or a
+  call (the issue's "not taken"). Reopen if a port's refused line is
+  right, as cusoon2's `requireNotNull(statusOf(tx, input.id))` after
+  the line that found the order is, more than once.

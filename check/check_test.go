@@ -1004,6 +1004,13 @@ func TestFailures(t *testing.T) {
 		// A dropped Either.
 		{"fun g(): Either<String, Int> = either { 1 }\nfun f() {\n    ‸g()\n}", "either-dropped", "this Either<String, Int> is dropped, and a failure with it: bind it, fold it, return it or assign it"},
 		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(xs: List<Int>) {\n    xs.forEach { ‸g(it) }\n}", "either-dropped", "is dropped"},
+		// Inside the statement's type, and in a local never read.
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(xs: List<Int>): Either<String, Int> = either {\n    ‸xs.map { g(it) }\n    xs.size\n}", "either-dropped", "this List<Either<String, Int>> holds an Either that is dropped, and a failure with it: bind each where it is made, with .bind(), or return it or assign it"},
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(n: Int) {\n    ‸mapOf(n to g(n))\n}", "either-dropped", "this Map<Int, Either<String, Int>> holds an Either"},
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(n: Int): Either<String, Int> = either {\n    ‸val saved = g(n)\n    n\n}", "either-unread", "saved is never read, and a failure in its Either<String, Int> is lost with it: bind it where it is made, with .bind(), or read it"},
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(n: Int): Int {\n    ‸val (_, m) = g(n) to n\n    return m\n}", "either-unread", "this _ holds an Either<String, Int> that is dropped, and a failure with it: bind it where it is made, with .bind(), or name it and read it"},
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(n: Int): Int {\n    ‸var r = g(n)\n    return n\n}", "either-unread", "r is never read, and a failure in its Either<String, Int> is lost with it"},
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>): Int {\n    ‸val (a, b) = ns.map { g(it) } to 1\n    return b\n}", "either-unread", "a is never read, and a failure in its List<Either<String, Int>> is lost"},
 		// Nothing settles what either's block raises: spec.md 5.1's first row.
 		{"fun f(): Int {\n    val r = ‸either { 1 }\n    return 1\n}", "type-arguments", "nothing settles either's type parameter E before its block is read: write its type arguments, either<...> { ... }"},
 		// A program writes no Raise<E>, and a fun with that receiver
@@ -1040,6 +1047,8 @@ func TestFailures(t *testing.T) {
 		{acct + "fun Acct.f(): Either<String, String> = either {\n    fun h(): String = g(‸this)\n    h()\n}", "raise-this", rename},
 		{"interface Shown {\n    fun show(): Either<String, String>\n}\ndata class Box(val n: Int) : Shown {\n    override fun show(): Either<String, String> = either { \"box $‸this\" }\n}", "raise-this", "not this Box: name it in a val before the block, as val box = this"},
 	})
+	// An Either held and read, or returned, is no forgotten bind.
+	passes(t, "fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>): Pair<String, List<Either<String, Int>>> {\n    val saved = g(1)\n    val all = ns.map { g(it) }\n    return \"$saved\" to all\n}")
 	passes(t, acct+"fun Acct.f(): Either<String, String> = either { this.name + name + this.f2() }\nfun Acct.f2(): String = \"I am $this\"\nfun Acct.f3(): Either<String, String> {\n    val acct = this\n    return either { g(acct) }\n}")
 	// Only a refused Raise<E> receiver keeps quiet about the body: an
 	// unknown type there still lets raise-scope be said.
@@ -1056,7 +1065,8 @@ func TestSQL(t *testing.T) {
 		`data class Row(val id: Uuid, val legalName: String, val abn: String?)
 fun f(tx: Tx, id: Uuid): List<Row> = tx.query<Row>(sql"$id: Uuid -> id: Uuid, legal_name: String, abn: String?")
 fun g(tx: Tx): Row? = tx.queryOne<Row>(sql" -> abn: String, legal_name: String, id: Uuid")
-fun h(tx: Tx): String? = tx.queryOne<String?>(sql" -> abn: String?")
+fun h(tx: Tx): String? = tx.querySingle<String?>(sql" -> abn: String?")
+fun j(tx: Tx): List<String?> = tx.query<String?>(sql" -> abn: String?")
 fun k(tx: Tx): Long = tx.querySingle<Long>(sql" -> n: Long")
 fun m(tx: Tx, id: Uuid): Boolean = tx.exists(sql"$id: Uuid -> v: Void")
 fun n(tx: Tx): Int = tx.execute(sql" -> v: Void")`,
@@ -1146,6 +1156,17 @@ external class Instant`,
 			"this statement gives 2 columns, and a Long is one: read them into a data class with a property for each, or select one column"},
 		{"fun f(tx: Tx): List<Long> = tx.query<Long>(‸sql\"\")", "sql-columns", "this statement gives no columns: call execute, or add returning"},
 		{"data class Row(val n: Long)\nfun f(tx: Tx): Row? = tx.queryOne<Row?>(‸sql\" -> n: Long\")", "sql-columns", "a row is never null: write Row, not Row?"},
+		// queryOne<String?>'s one null would be both no row and a null
+		// column (DEV-1388), a typealias of String? too.
+		{"fun f(tx: Tx): String? = tx.queryOne<‸String?>(sql\" -> abn: String?\")", "sql-columns",
+			"queryOne<String?> gives the same null where no row is found and where column abn is null: read the column into a data class of one property, as data class Row(val abn: String?), whose queryOne<Row> is null only where no row is found, or call querySingle<String?>, which panics where no row is found"},
+		{"typealias Abn = String?\nfun f(tx: Tx): Abn = tx.queryOne<‸Abn>(sql\" -> abn: String?\")", "sql-columns", "queryOne<String?> gives the same null"},
+		// Over a column never null, the null is no row alone.
+		{"fun f(tx: Tx): String? = tx.queryOne<‸String?>(sql\" -> legal_name: String\")", "sql-columns",
+			"column legal_name is never null, so queryOne<String> is null only where no row is found: write queryOne<String>"},
+		// queryOne<String> over a nullable column is not sent to String?.
+		{"fun f(tx: Tx): String? = tx.queryOne<‸String>(sql\" -> abn: String?\")", "sql-nullable",
+			"column abn may be null, and queryOne<String?> would give the same null where no row is found and where it is null: read the column into a data class of one property, as data class Row(val abn: String?), whose queryOne<Row> is null only where no row is found, or call querySingle<String?>, which panics where no row is found, or if the column is never null, name it as \"abn!\""},
 		// No parameter is a data class (10.3): $cart.id meant ${cart.id}.
 		{cart + "fun f(tx: Tx, cart: Cart): Int = tx.execute(sql\"where id = ‸$cart.id\")", "sql-parameter-type",
 			"$cart is a Cart, which no parameter can be: write ${cart.id} for its property id"},

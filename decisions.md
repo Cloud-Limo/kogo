@@ -314,6 +314,10 @@ Each entry: what was decided, why, and what would reopen it.
   may hold an enum, and commits. Not taken: any wire type as the refusal, which lets a
   page branch on a refusal that rolled back, and lets an internal error type onto the
   wire. Widening later breaks no operation, though the answer's object gains a key.
+  Kept on 1 Dec 2026 (Greg, DEV-1392) for a reason of Kogo's own: a refusal rolls back,
+  so what a page must act on is an outcome and goes in the answer. Reopen when an
+  application needs a page to branch on a refusal that rolled back, or to show its
+  refusals in more than one language.
 - **`kogo ts` writes the types and the table of operations, and no client** (15 Nov 2026;
   spec 15.6). The types are where a mistake between backend and frontend is caught.
   cusoon2's client is 79 lines of `fetch`, a CSRF header and a React hook, which depend on
@@ -569,13 +573,15 @@ Each entry: what was decided, why, and what would reopen it.
   no function with a `Raise<E>` receiver or `context(Raise<E>)`, and `withError` is gone;
   each is refused where it is written, with the fix. Two spellings of one thing went against
   principle 6. With `Either` only, every place a body can fail is marked in it, at a call by
-  `.bind()`, so it reads without opening the callee, and a forgotten `bind` is always caught
-  as a dropped or mistyped `Either`. `withError` served calling receiver code of another
-  error type; without that, it was a second way to write
-  `either<E2, A> { ... }.mapLeft { ... }.bind()`. `Raise<E>` stays inside `check/core.kg`,
-  the receiver of `raise`, `ensure` and `ensureNotNull` and of either's block. Accepted
-  cost: cusoon2's 26 receiver functions each become `= either { ... }`, with `.bind()` at
-  their calls. Reopen if ports read worse for `.bind()` at every call.
+  `.bind()`, so it reads without opening the callee, and a forgotten `bind` is caught as an
+  `Either` mistyped, dropped or held unread where the check looks: a statement's value, a
+  type argument of it, or a local (DEV-1390); a data class's property is not looked at.
+  `withError` served calling receiver code of another error type; without that, it was a
+  second way to write `either<E2, A> { ... }.mapLeft { ... }.bind()`. `Raise<E>` stays
+  inside `check/core.kg`, the receiver of `raise`, `ensure` and `ensureNotNull` and of
+  either's block. Accepted cost: cusoon2's 26 receiver functions each become
+  `= either { ... }`, with `.bind()` at their calls. Reopen if ports read worse for
+  `.bind()` at every call.
 - **The TypeScript file names no built-in, and no wire type takes its list's interface
   name** (15 Nov 2026; spec 15.4, 15.6). A type the file declares shadows TypeScript's own
   of that name, so `Unit` is written `{[k: string]: never}`, not `Record<string, never>`,
@@ -3338,8 +3344,8 @@ Each entry: what was decided, why, and what would reopen it.
   question): `Console.println` and `print` stay actions, as built. Not taken: (b) printing
   is neither kind. Reopens when logging is designed, with its own handle rather than
   `Console`.
-- **Open: a `kogo test` cannot call an `action fun` today**: a test is a `val`, and its
-  block is handed a `Tx`. Decided in row 9 with the fake `Http`, and brought to Greg then.
+- **A `kogo test` cannot call an `action fun`**: a test is a `val`, and its block is
+  handed a `Tx`. Decided as "a test calls no action" on 1 Dec 2026 (DEV-1395), below.
 
 ## Taken telling `SerializableTx` from `Tx` (DEV-965), not yet discussed
 
@@ -3470,6 +3476,11 @@ Each entry: what was decided, why, and what would reopen it.
     Not taken: three cases with the client borrowing `Unknown`, which says "may have been
     done" of a call that was answered; a panic, since what the runner makes of a panic in
     `act` is not written.
+    - **Its messages say "has no readable X"** (DEV-1388, from DEV-1383's B2, Greg,
+      1 Dec 2026): a `Json` read is `null` for an absent key, JSON's `null` and a value of
+      another type alike, so "has no X" sends an op looking for a missing key that is
+      there as a string. Not taken: a reader that tells the three apart, which no read
+      has needed; a line in the log for a read of the wrong type, for DEV-1141's sitting.
   - **An `HttpFailure` is one call's.** A function that makes more than one call gives
     what the whole came to, in a type of its own, as an `Act` is: passed on from two
     calls, a failure no longer says which call it was, and a lookup that cannot connect
@@ -5922,3 +5933,180 @@ twice.
   panic and so it was never live. Not taken: reading the call's
   result, `Either<E, A>`, which says the same and changed the
   messages of the cases already tested.
+## A forgotten `bind` in a list or an unread val (DEV-1390), 1 Dec 2026
+
+- **A statement whose type holds an `Either` in a type argument is
+  `either-dropped`**, as one that is an `Either` is: `ns.map { save(it) }`
+  written for a `forEach` gives a `List` of them, and a `Map`'s values,
+  a `Pair`, a `Set` and a generic data class's argument are held the
+  same way. The rule walks type arguments only, not a data class's
+  declared properties: no example or test program holds an `Either` in
+  a property, and a call for its effects that returns a data class is
+  common. Nor a function type's result, which is a failure not yet
+  run. Reopen if a port drops a data class that holds one.
+- **A local `val` or `var` that holds an `Either`, by the same walk,
+  and that nothing reads by the end of its block is `either-unread`**,
+  as Kotlin warns of an unused variable. Each name of a destructuring
+  counts, `_` included: a `_` that holds an `Either` drops it. A `var`
+  given another value counts as read, since the assignment reads its
+  name. A `val` whose own line was refused says no more. A `_` is told
+  to be named and read, since it cannot be read as it is. Accepted: the
+  one correct program this refuses, `val (_, m) = p` where the `Either`
+  in `_` is still held and bound through `p`; write `val m = p.second`.
+  Not taken: a code of its own for each, or the warning Kotlin gives,
+  which `kogo check` has no form for; and refusing an `Either` wherever
+  it is held, since a `val` that is read, a list that is returned and
+  an `Either` in a template are in use.
+- **Neither fires on `examples/` or the checker's passing programs**
+  (`kogo check examples` exits 0, `go test ./...` passes). The seven
+  forms `either-dropped` caught before stay caught by the same check.
+
+## A panic that names its row, a `String` that is words (DEV-1392), 30 Nov 2026
+
+- **Both rules are docs alone, with no checker rule** (Greg, 1 Dec
+  2026, DEV-1387 leads 3 and 4). Not taken: a rule on what a panic's
+  message holds; refusing a template that writes a typed failure into
+  a `String` inside a `mapLeft`, which fires on correct code. Reopen if
+  a port's tidy (DEV-1333) still leaves panics that name no row, or a
+  `String` helper that carries a service's text.
+
+## The lead's memories, moved into the docs (DEV-1378), 30 Nov 2026
+
+- **A rule the lead follows is in `doc/lead.md`, not in Claude Code's
+  memory**: memory passes no Code review, loads into every session
+  started in `~/Dev/kogo`, the clerk's too, and reaches no run. Each
+  of the 61 memories was checked against the docs, the code and
+  Linear; the handoff lists each with its verdict. What stays in
+  memory is a fact about this VM, a pointer, or a preference of Greg's
+  that tunes a recommendation and binds nobody; three such stay,
+  trimmed to his words and the case, though the docs say them too:
+  easy to write over footgun-proofing, a line drawn on small findings,
+  and ceremony counted in a choice's cost. Not taken: one list of
+  rules appended to `doc/lead.md`; a file of Greg's preferences, one
+  more read at every start. Reopen if memory is again mostly rules.
+- **The audit is repeated on a count** (Greg, 1 Dec 2026): when the
+  lead's memory passes about 25 files again, the lead proposes it to
+  Greg, as one local run and one read of his. Not taken: a calendar,
+  which would run it whether or not rules have piled up. Reopen if
+  memory fills with rules well before that count.
+- **Each rule sits where its mistake is made**, in the section's own
+  voice, and one the docs already said is not said again. Already
+  said means said in a file the session that needs it reads: for the
+  lead, `AGENTS.md` and `doc/lead.md`. A rule for another reader went
+  to that reader's file: the explicit form first to `doc/guide.md`, no
+  git hooks to `AGENTS.md`. An issue's key stays in a rule only where
+  it is the place to act; where it is only the rule's origin, the
+  reason in words is enough.
+- **The memories go in two stages** (Ruling, 30 Nov 2026): at the
+  merge, the stale and the already said; about a week of sittings
+  later, the promoted. A lead that reaches for one that is gone writes
+  "missed: <what>" on DEV-1378, and that is the measure. Not taken:
+  deleting all at once. Reopen if the misses show a rule the docs lost.
+- **Not yet goes; You can do now stays a table, shown only when it
+  has a row** (Greg, 30 Nov and 1 Dec 2026). Not yet had restated the
+  same rows reply after reply, and became one sentence, Coming up. You
+  can do now stays a table, its rows numbered, one move a row too:
+  "I'd still like to have the table for 'what I can do next' so it
+  stands out from the wall of text." With nothing for him, the reply's
+  first line says so and no table follows. Not taken: the heading kept
+  over "nothing", as before; no table, his moves named in the first
+  line alone. Reopen if a move of his is missed or started too soon,
+  or the table goes unread again.
+- **The rare procedures have a section of their own** in `doc/lead.md`,
+  so that Answering the clerk, read for every `Clerk:` comment, keeps
+  to the usual path.
+- **The poller's restart is the lead's**, as any chore that reaches no
+  further than this VM: a clerk that ran it would stop itself, and a
+  lead does not. cusoon2's DEV-1380 made it a task, `lin
+  restart-clerk`, which the merge check's `hand on:` line names.
+  Reopen if Greg wants the restart his.
+- **`doc/lead.md`'s line for a cusoon2 branch older than DEV-917 is
+  deleted**, as it asked: both open cusoon2 PRs carry the shared
+  Workflow.
+- **Every run is on Opus** (Greg, 24 Nov 2026, written into the docs
+  on 1 Dec 2026), at the effort of its step in `doc/clerk.md`'s table,
+  and high for a design or a research run; Fable only when he names it
+  for that run. The clerk's row "Code, heavy design" on `fable high`
+  goes. Not taken: Fable for a heavy design, which had let his Fable
+  use creep up through briefs copied from older ones. Reopen if he
+  names Fable for a kind of step rather than a run.
+- **Zed leaves `doc/lead.md` but for one sentence** (Greg, 1 Dec
+  2026): he no longer runs steps in Zed sessions, so the lead places
+  each step as async, on paper first or local, and holds a step from
+  the clerk with the label and `lin local`. The sentence left says
+  what follows a phrase he says in a session of his own. `AGENTS.md`
+  keeps its Zed line, being shared with cusoon2 and still true. Not
+  taken: dropping Zed from the page entirely. Reopen if steps run in
+  Zed again.
+
+## A test calls no action (DEV-1395), 1 Dec 2026
+
+- **A test calls no action, and what an action fun decides lives in
+  ordinary funs, which tests reach** (Greg, 1 Dec 2026, from DEV-1382's
+  answer, A3). In a test file a call of an action from a test is still
+  `unmarked-action`, and says to test the ordinary funs the action
+  calls and move what it decides into one, in place of "move the call
+  into an action fun", which no test can follow. Spec 16.1 says so,
+  and `doc/work.md`'s worker `charge` reads Stripe's answer in an
+  ordinary `chargeOf`. Not taken: a test that may act, `test(sentence)
+  { db: Db, env -> ... }`, about 25 lines of code and 25 of tests,
+  which loses the rollback and the test's being alone (16.2) and acts
+  for real against whatever the environment's handles point at. Also
+  not taken: a rule that an action fun holds no deciding, which would
+  refuse what is not the mistake. Reopen when a port meets a test it
+  cannot write this way.
+- **The message is a case of `acts` for a call whose owner is no fun,
+  in a test file**: a test's block, or any other top-level val's
+  there. A fun of a test file that calls an action is told to be an
+  action fun, as anywhere; a test that calls that one is then told
+  this. Not taken: telling a test's val from the file's other vals,
+  which say nothing different.
+
+## A nullable scalar under `queryOne` is refused (DEV-1388), 1 Dec 2026
+
+From DEV-1383's answer (B1), ruled by Greg on 1 Dec 2026.
+
+- **`queryOne<String?>` is a compile error** (`sql-columns`, at the type
+  argument): its `null` stood both for no row and for a row whose column
+  is null, as the emitted Go returns the same nil `*string` for each.
+  A typealias of a nullable scalar is refused the same. Not taken:
+  folding the two, as before, which is Kotlin's typing of `R?` but loses
+  the reason (DEV-1179 refused the same folding for a type parameter).
+  `query<String?>` and `querySingle<String?>` stay, since neither has a
+  second null. Reopen if a port needs "no row or a null column" as one
+  answer often enough that a `coalesce` or a data class is a burden:
+  cusoon2's port had none of 59 `queryOne` calls on 1 Dec 2026.
+- **The error offers a data class of one property first, then
+  `querySingle<String?>`, saying that it panics where no row is found**
+  (Greg, 1 Dec 2026). The one-word change to `querySingle` is the
+  tempting fix, and turns an id the caller chose that names no row into
+  a panic, a 500. Not taken: `querySingle` first, as the sketch had it.
+  The code stays `sql-columns`, beside "a row is never null". Not taken:
+  a code of its own.
+- **The refusal is made once the statement's column is known** (DEV-1388's
+  Review), so its data class is named after the column, `Row(val abn:
+  String?)`, and follows it as written. Over a column never null it says
+  to write `queryOne<String>`, and `queryOne<String>` over a nullable
+  column, `sql-nullable`, is offered the same two forms (and `"abn!"`)
+  rather than `String?`, which is refused. The cost: a statement Postgres
+  refuses, one of 2 columns, or one whose column does not map shows its
+  own error first and the refusal on the next check. Not taken: refusing
+  at the type argument before the statement is signed, with a property
+  name that does not fill.
+- **`mise run kotlin` gives kotlinc the refused and deviation files in
+  one call, each copy in a package of its own, and an error on a file's
+  line there counts** (DEV-1403). A file with `package P` is read as
+  `package P.<id>`, with each `P.` in it, imports included, as
+  `P.<id>.`; one with no package gets `package <id>` on its line 1, the
+  comment's, so no line moves. So no copy sees another's names: without
+  it, 22 files of `package kt` overload `fun f`, and a planted file
+  kotlinc accepts alone was refused for calling another file's `f`. A
+  file the one call does not refuse on its line gets its own call over
+  its bytes as they are, as before: today only `refused/erased.kg`,
+  refused only by the JVM backend, which a call with errors never
+  reaches. The task takes 17.5 s, from 142 s. Not taken: the shared
+  packages with clash errors (redeclaration, conflicting overloads)
+  not counted, which passes that plant; `-Xbuild-file` with a module
+  per file, which does not isolate them. Reopen if two files' paths
+  map to one `<id>` (`a-b.kg` and `a_b.kg`), or a file with no package
+  needs `@file:` annotations.

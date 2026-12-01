@@ -49,7 +49,9 @@ must refuse. It needs a JVM and is not part of `go test ./...`.
   a file.
 
 - `refused/*.kg` are forms kotlinc refuses that `kogo check` once
-  passed (spec 1), one file each, each its own package. Both must
+  passed (spec 1), one file each. kotlinc reads them and the
+  deviations in one call, each copy in a package of its own, and
+  again alone a file that call does not refuse on its line. Both must
   refuse it on the line its first line names, `// kotlinc refuses
   line N`, or, where the two place the fault apart, `// kotlinc
   refuses line N, kogo check line M`. A form found later adds a file.

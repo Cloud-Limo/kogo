@@ -18,6 +18,8 @@ func (c *checker) acts(at syntax.Node, f *Func) {
 	}
 	c.acted = true
 	switch owner, _ := c.owner.(*Func); {
+	case owner == nil && c.file.IsTest():
+		c.errorf(at, "unmarked-action", "%s is an action, and a test calls none: an action is not rolled back with the test, so test the ordinary funs it calls, and move what it decides into one (spec.md 16)", f.Name)
 	case owner == nil || owner.Kind != Fun:
 		c.errorf(at, "unmarked-action", "%s is an action, and only an action fun calls one: move the call into an action fun (spec.md 7.1)", f.Name)
 	case !owner.Action && (owner.Owner != nil || !slices.Contains(c.file.Decls, syntax.Decl(owner.Decl.(*syntax.FunDecl)))):

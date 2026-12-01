@@ -1,6 +1,10 @@
 package check
 
-import "github.com/Cloud-Limo/kogo/syntax"
+import (
+	"slices"
+
+	"github.com/Cloud-Limo/kogo/syntax"
+)
 
 // block checks a block's statements in a scope of their own, where
 // known holds. When used, its last statement is its value, checked
@@ -26,6 +30,16 @@ func (c *checker) block(b *syntax.Block, want Type, used bool, known facts) Type
 		}
 		dead = dead || is(last, tNothing)
 	}
+	for _, s := range b.Stmts {
+		for _, v := range c.info.Vars[s] {
+			switch {
+			case c.unread[v] && v.Name == "_":
+				c.errorf(s, "either-unread", "this _ holds an %s that is dropped, and a failure with it: bind it where it is made, with .bind(), or name it and read it", v.Type)
+			case c.unread[v]:
+				c.errorf(s, "either-unread", "%s is never read, and a failure in its %s is lost with it: bind it where it is made, with .bind(), or read it", v.Name, v.Type)
+			}
+		}
+	}
 	switch {
 	case dead:
 		return tNothing
@@ -44,6 +58,7 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 	switch s := s.(type) {
 	case *syntax.ValDecl:
 		var t Type = unknown
+		errs := len(c.errs)
 		switch {
 		case s.Receiver != nil:
 			c.errorf(s, "val-type", "an extension val is declared at the top level of a file")
@@ -61,6 +76,11 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 			c.destructure(s, s.Destructure, t)
 		} else {
 			c.local(s, s.Name, t, s.Var)
+		}
+		for _, v := range c.info.Vars[s] {
+			if c.holdsEither(v.Type) && len(c.errs) == errs { // a val already refused says no more
+				c.unread[v] = true
+			}
 		}
 	case *syntax.FunDecl:
 		f := &Func{Kind: Fun, Name: s.Name, Decl: s, vis: vis{Pkg: c.pkg.name, file: c.file}}
@@ -126,10 +146,19 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 			c.errorf(first(s), "value-unused", "this statement is only a value, which nothing uses: assign it, return it or remove it")
 		case c.either(nonNull(t)) != nil:
 			c.errorf(first(s), "either-dropped", "this %s is dropped, and a failure with it: bind it, fold it, return it or assign it", t)
+		case c.holdsEither(t):
+			c.errorf(first(s), "either-dropped", "this %s holds an Either that is dropped, and a failure with it: bind each where it is made, with .bind(), or return it or assign it", t)
 		}
 		return t
 	}
 	return tUnit
+}
+
+// holdsEither reports whether t is an Either or holds one in a type
+// argument, as a List, a Map's values or a Pair do.
+func (c *checker) holdsEither(t Type) bool {
+	n, ok := nonNull(t).(*Named)
+	return ok && (c.either(n) != nil || slices.ContainsFunc(n.Args, c.holdsEither))
 }
 
 // loop checks the body of a for or a while, where break and continue

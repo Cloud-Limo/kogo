@@ -45,6 +45,7 @@ func TestActions(t *testing.T) {
 		// act { }, decided on 1 Dec 2026 and not built, as a binding: a lambda around it still acts.
 		{actHead + "action fun g(b: Bell) {\n    val hs = listOf(‸{ act { f(b) } })\n    hs.forEach { it() }\n}", "action-kept", "this lambda calls f, an action"},
 		{head + "interface I {\n    action ‸fun act()\n}", "action-kept", "act is a member of I, and a member is not an action fun"},
+		{"package kogo.io\nexternal class Bell\naction external fun Bell.ring()\n---\n" + strings.Replace(kt, "data class", "import kogo.io.Bell\ndata class", 1) + "tests ts<Bell> { a }\nval a = test(\"a\") { tx, b -> b.‸ring() }", "unmarked-action", "ring is an action, and a test calls none: an action is not rolled back with the test, so test the ordinary funs it calls, and move what it decides into one"},
 	})
 }
 

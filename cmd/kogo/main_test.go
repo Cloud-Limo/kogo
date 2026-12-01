@@ -669,8 +669,8 @@ func TestCall(t *testing.T) {
 	// sees none of the test's rows.
 	t.Setenv("KOGO_TEST_DB", "commits")
 	code, out := kogo(t, files, dir, dir)
-	if failed := strings.Count(out, `"code":"test-failed"`); code != 1 || failed != 13 || !strings.Contains(out, "the call was refused: Sign in at the desk.") {
-		t.Errorf("with a Db that commits: exit %d and %d tests failed, want 1 and 13, each for a row of the test's that the server's transaction does not see\n%s", code, failed, out)
+	if failed := strings.Count(out, `"code":"test-failed"`); code != 1 || failed != 14 || !strings.Contains(out, "the call was refused: Sign in at the desk.") {
+		t.Errorf("with a Db that commits: exit %d and %d tests failed, want 1 and 14, each for a row of the test's that the server's transaction does not see\n%s", code, failed, out)
 	}
 	t.Setenv("KOGO_TEST_DB", "")
 	// A row of a list is a value in a test file alone, and of the
@@ -678,7 +678,7 @@ func TestCall(t *testing.T) {
 	files["desk.kg"] += "\nfun stray(): Int { val row = desk.pallets\n    return 1 }\n"
 	files["rows_test.kg"] = "package example.parcels\n\nimport kogo.test.call\nimport kogo.test.test\n\ntests rows<DepotEnv> { noSuchRow }\n\nval noSuchRow =\n    test(\"calls a row the list has not\") { tx, env ->\n        call(tx, env, page(), desk.unload, Unit)\n    }\n"
 	code, out = kogo(t, files, dir, dir)
-	if want := `{"file":"desk.kg","line":143,"column":35,"code":"test-only","message":"desk.pallets names a row of api desk as a value, which is a test file's, one named _test.kg: a test hands it to call (spec.md 16)"}
+	if want := `{"file":"desk.kg","line":163,"column":35,"code":"test-only","message":"desk.pallets names a row of api desk as a value, which is a test file's, one named _test.kg: a test hands it to call (spec.md 16)"}
 {"file":"rows_test.kg","line":10,"column":36,"code":"unknown-name","message":"api desk has no operation unload: its operations are pallets, withdraw, price, recall, signIn, rebook"}
 `; code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)

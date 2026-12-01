@@ -14,6 +14,7 @@ import kogo.test.assertNull
 import kogo.test.call
 import kogo.test.fail
 import kogo.test.fixedClock
+import kogo.test.nested
 import kogo.test.request
 import kogo.test.standIn
 import kogo.test.test
@@ -25,7 +26,7 @@ tests deskTests<DepotEnv> {
     keepsNothingOfARefusedWithdrawal, withdrawsWithinHalfAnHour, forbidsACallFromAnotherPage,
     signsInAndCallsWithItsCookie, pricesAParcelByAskingTheCourier, recallsThroughTheCourier,
     rebooksBetweenTwoTransactions, keepsTheCountOfARefusedRebooking, withdrawsWhatAClerkPriced,
-    reachesWhatTheTableSays
+    reachesWhatTheTableSays, movesPalletsInTwoTransactions
 }
 
 // Who calls: the desk's page, and a clerk signed in at it, whose
@@ -254,4 +255,17 @@ val reachesWhatTheTableSays =
         assertEquals(listOf("ok",      "ok",      "refused", "refused", "ok",      "ok"),      reaches(tx, env, ann, listOf(cents, booked)))
         assertEquals(listOf("ok",      "ok",      "ok",      "ok",      "ok",      "ok"),      reaches(tx, env, mia, listOf(cents, booked, booked)))
         assertEquals(listOf("ok",      "refused", "refused", "refused", "refused", "ok"),      reaches(tx, env, sam, listOf()))
+    }
+
+// A command's fun takes a Db: the test hands it one whose transactions
+// nest in its own. Each begins with no depot entered, the test's own
+// entering included, so the fun's second transaction must enter too.
+val movesPalletsInTwoTransactions =
+    test("moves a depot's waiting pallets to another, or says none waits") { tx, env ->
+        val bob = clerk(tx, "bob", "south", false)
+        clerk(tx, "ann", "north", false)
+        val id = pallet(tx, env, "north")
+        assertEquals("1 moved to south".right(), movePallets(nested(tx), env, MoveInput("north", "south")))
+        assertEquals("No pallet waits at north.".left(), movePallets(nested(tx), env, MoveInput("north", "south")))
+        assertEquals(listOf(PalletLine(id, "waiting")), call(tx, env, bob, desk.pallets, Unit).ok())
     }

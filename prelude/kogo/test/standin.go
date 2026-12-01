@@ -247,3 +247,6 @@ func Request_With(this rpc.Request, header, value string) rpc.Request {
 func Request_WithCookie(this rpc.Request, name, value string) rpc.Request {
 	return rpc.Remade(this, "", nil, []string{name, value})
 }
+
+// Nested is nested(tx): the Db a test hands a fun that takes one.
+func Nested(tx kogo.Tx) kogo.Db { return kogo.Within(tx) }

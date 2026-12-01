@@ -139,3 +139,23 @@ action fun rebook(db: Db, env: DepotEnv, request: Request, input: ParcelRef): Ei
     db.tx { tx -> tx.execute(sql"update parcel set status = 'booked' where id = ${input.id}") }.bind()
     tracking
 }
+
+// A command's fun (spec.md 17): it takes a Db and opens its own
+// transactions. It moves a depot's waiting pallets to another, each
+// depot in a transaction that has entered it.
+data class MoveInput(val from: String, val to: String)
+
+fun movePallets(db: Db, env: DepotEnv, input: MoveInput): Either<String, String> = either {
+    val moving = db.tx { tx ->
+        enterDepot(tx, env, input.from)
+        tx.query<Uuid>(sql"delete from pallet where status = 'waiting' returning id")
+    }.bind()
+    ensure(moving.isNotEmpty()) { "No pallet waits at ${input.from}." }
+    db.tx { tx ->
+        enterDepot(tx, env, input.to)
+        for (id in moving) {
+            tx.execute(sql"insert into pallet (id, depot) values ($id, ${input.to})")
+        }
+    }.bind()
+    "${moving.size} moved to ${input.to}"
+}

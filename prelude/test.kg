@@ -93,3 +93,7 @@ external fun request(): Request
 external fun Request.from(clientAddress: String): Request
 external fun Request.with(header: String, value: String): Request
 external fun Request.withCookie(name: String, value: String): Request
+
+// A Db for a fun that takes one, a command's among them: each
+// transaction it opens is a savepoint of the test's, as a call's are.
+external fun nested(tx: SerializableTx): Db

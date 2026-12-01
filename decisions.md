@@ -6705,3 +6705,68 @@ and the switches made for measuring.
 - **`committing` is listed in `check`'s sorting of bindings that take
   a lambda as run "by the test runner"**, beside `test`'s "with a
   Tx": it keeps its lambda for the runner, which runs it once.
+
+## Taken building the worker's runner, `kogo/work` (DEV-1435), 1 Dec 2026
+
+The runner is the sketch's of DEV-1141, lifted without the savepoint
+way, with run 1's three changes, and the two mends `doc/work.md` left
+unbuilt (gaps 6 and 7).
+
+- **A queue's lock is a session-level advisory lock**, taken by
+  `kogo.Hold` on a connection of its own, made with the pool's
+  settings but outside the pool, which holds the lock and runs
+  nothing else. Run's loop for a queue takes it before its first
+  pass and holds it until it ends, so a second runner's loop for the
+  queue waits on it, its transactions untouched. No transaction is
+  open while an `act` is out, and no connection of the pool is held
+  then; the lock's connection is, idle. A process that dies releases
+  the lock with its connection, so a replay after a crash waits for
+  nothing but the lease. The key is `hashtextextended('kogo.work
+  <queue>', 0)`, in the database's one space of advisory locks.
+  Costs one connection of the server a queue, outside the pool: 16
+  for cusoon2. Not taken: a transaction-level advisory lock taken in
+  each of a row's transactions, which ends at each commit and so lets
+  a second runner claim the row while its `act` is out, once the lease
+  has ended; a lease row in a table of the runner's, which every
+  application's schema would need, renewed, and which a crash leaves
+  held until it runs out; the lock on a connection of the pool, which
+  holds one of the pool's across every `act`.
+- **`Pass` takes no lock**: it is one row's serving, a test's entry,
+  and Run's loop holds the lock round it. So the guard in `record`'s
+  transaction is what a lockless second worker meets, and a test
+  shows it.
+- **The guard's branch for a row that is gone when `record` comes is
+  the one for a row another claim holds**: `record`'s transaction
+  locks the row only where it is not done, not failed and its
+  `claimed_at` is the claim's; where none is, nothing is written, the
+  runner logs that the row is no longer the claim's, with what `act`
+  came to, and the outcome is `Broken`, which alerts nobody and has
+  the loop wait 10 seconds. The lead's lean. Not taken: an alert for
+  a row deleted with its write made, which would need a row to name
+  and a reset for none; a new `Outcome`, `Lost`, one more word for a
+  case the log already names.
+- **The Go of `prelude/work.kg`'s types lives in `kogo/work`'s
+  `work.go`**, as `HttpFailure`'s does in `kogo/http`'s `http.go`, and
+  `prelude/prelude_test.go`'s `TestHandWritten` holds them to the
+  prelude, a nested class by its Go name (`Act_Refused`), as the
+  sketch did. Not taken: a file of their own in the package.
+- **`Outcome` has no `Stopped`.** The sketch's stand-in for a crash
+  between `act` and `record` was an exported switch and an outcome
+  every Kogo test would see in the enum. It is now an unexported field
+  of the runner, `crash`, that only this package's tests set, and the
+  pass gives a zero `Served`. Not taken: keeping it, which puts a
+  test's hook in the language.
+- **The runner's `Wait` is handed and required**: `Run` panics where
+  it is nil, and `work.Sleep` is the one `main` hands. The runner
+  waits only through what it is handed, as it reads the time. Not
+  taken: the sketch's default of a real timer where none is handed.
+- **The runner's transactions are opened on its `Db` as `main` made
+  it**, with that `Db`'s context; `Run`'s context ends the loops and
+  never a row in flight. Not taken: the sketch's `Db.With`, a new
+  method of `kogo.Db` for one caller.
+- **A loop waits after any pass with a job's row failed** (gap 7), as
+  when idle and growing as idle does, even where another value of its
+  `over` was busy in that pass, so a `failed` that does not stop
+  `next` alerts at most once a wait. A broken pass waits 10 seconds,
+  likewise whatever else the pass did. Not taken: the sketch's order,
+  where a busy value skipped the broken pass's wait.

@@ -518,8 +518,8 @@ left, by the mend its answer proposed, unbuilt.
 | 3 | A Kogo test cannot call `act` or step a queue | Greg: a queue's test commits, through `serve` | `doc/tests.md`; "Each queue is served on its own" |
 | 4 | A `Left` from `prepare` or `record` keeps what the step wrote | as built: each step in a savepoint | "When a row fails" |
 | 5 | `attempts` does not bound the calls of `act` | as built: the Kotlin's count, said plainly | "Retry is each queue's stated choice" |
-| 6 | Nothing holds a queue to one worker | the answer's mend, unbuilt: a lock for each queue and a guard in `record`'s transaction | "Each queue is served on its own" |
-| 7 | A job's `failed` that does not stop `next` alerts as fast as the loop turns | the answer's mend, unbuilt: the queue's loop waits after a job's row fails | "When a row fails" |
+| 6 | Nothing holds a queue to one worker | the answer's mend, built by DEV-1435: a lock for each queue and a guard in `record`'s transaction | "Each queue is served on its own" |
+| 7 | A job's `failed` that does not stop `next` alerts as fast as the loop turns | the answer's mend, built by DEV-1435: the queue's loop waits after a job's row fails | "When a row fails" |
 | 8 | `act` could reach the database, two ways | as built: the checker refuses both | "An effect's `act` is the only place a worker acts" |
 | 9 | A silent alert cannot be written | Greg: the alert is a `fun` or an `action fun` | "An alert is the application's to send" |
 | 10 | The key is not tied to the call | as built: `EffectKey` gives its text until the keyed call lands | "A key comes only from the runner" |
@@ -958,10 +958,13 @@ list whose order means nothing. There are no lanes, no sweep and no pass.
   runner takes a lock for each queue that a second runner waits on,
   and `record`'s transaction writes only a row still held by the claim
   it served, not done and with its `claimed_at` unchanged (the
-  sketch's answer's mend, unbuilt, about 10 / 25; which lock is the
-  build's, since no connection is held while an `act` is out). It is
-  met when the first queue is served from Go beside the Kotlin's
-  daemon.
+  sketch's answer's mend, built by DEV-1435). The lock is a
+  session-level advisory lock that a queue's loop holds on a
+  connection of its own, outside the pool, so no transaction and no
+  connection of the pool is held while an `act` is out; a row gone
+  when `record` comes is logged as one another claim holds, and
+  alerts nobody (`decisions.md`, DEV-1435). It is met when the first
+  queue is served from Go beside the Kotlin's daemon.
 - **A handle's own timeout is shorter than the queue's lease**, which
   `main` sets, and the spec says so (Greg, 1 Dec 2026), so a row is not
   taken for abandoned while its call is still out ("One deadline at
@@ -1102,7 +1105,7 @@ test's, a plain `test` that calls `next` and `failed` by hand
 runner outlives (gap 7): on the sketch it sent 2,941 alerts in one
 second, as fast as the loop turned. So a queue's loop waits, as it
 does when idle, after a job's row fails (the sketch's answer's mend,
-unbuilt, about 3 / 10). An effect's `failed` stays optional, since the runner marks
+built by DEV-1435). An effect's `failed` stays optional, since the runner marks
 its rows in its own columns; `recovery` stays optional for both.
 Perhaps 10 lines of checker. Agreed with Greg on 17 Nov 2026.
 
@@ -1501,9 +1504,9 @@ handle's limit.
   - Three things are called `Refused`: a 4xx (`HttpFailure`), the
     customer's no (`Act`) and the row's (`Failure`). The sketch's own
     test of the prelude took two of them for one.
-- Found by the sketch, not in the design: a row deleted while its
-  `act` is out (the write made, nothing recorded, nobody alerted),
-  and a step that panics while a row is being failed.
+- Found by the sketch, not in the design: a step that panics while a
+  row is being failed. A row deleted while its `act` is out is logged
+  and alerts nobody, as one another claim holds (DEV-1435).
 - The runner's columns are written twice, in the checker and in the
   runner's Go, where `doc/remains.md` wants one list.
 - The printed table of queues, the reset and release statements as

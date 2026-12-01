@@ -1716,6 +1716,44 @@ local part) is refused: a customer who has one brings it. A `mimeType`
 is printable ASCII, a parameter such as `; charset=utf-8` included,
 and one that is empty or is not panics likewise.
 
+**Workers** (`kogo.work`). What a worker's runner hands a queue's
+functions and what they answer: a queue is a `job` or an `effect`,
+served by the runner, whose forms and rules are not built yet.
+
+```kotlin
+external class EffectKey                 // an effect's row's key, <table>-<id>; only the runner makes one
+external val EffectKey.text: String
+
+sealed interface Act<out R> {            // what an effect's act came to
+    data class Done<R>(val result: R) : Act<R>          // the write was made
+    data class Refused(val why: String) : Act<Nothing>  // the service's no, for the customer: nobody is alerted
+    data class NotMade(val why: String) : Act<Nothing>  // it was not made, and will not be tried again
+    data class Unknown(val why: String) : Act<Nothing>  // it may have been made: offer the row again
+}
+
+sealed interface Failure {               // why an effect's row failed for good
+    data class Refused(val why: String) : Failure
+    data class NotMade(val why: String) : Failure
+    data class Exhausted(val why: String) : Failure     // act answered Unknown at its last attempt
+    data class Unrecorded(val why: String) : Failure    // the write was made, and record gave a Left or panicked
+}
+
+data class Alert(val queue: String, val table: String?, val id: String?, val row: String,
+                 val cause: String, val recovery: String?, val reset: String?)
+enum class Outcome { Idle, Done, Retry, Refused, NotMade, Exhausted, Unrecorded, Failed, Broken }
+data class Served(val outcome: Outcome, val alert: Alert?)
+external class Queue<E>                  // a job or an effect, as the value its name is
+```
+
+An `Alert` is what the runner knows of a row that failed for good, for
+the work list's alert function: `table`, `id` and `reset`, the
+statement that offers the row again, are an effect's, and null for a
+job's; `row` is the row as text; `recovery` is the queue's own words,
+or null. A `Served` is what serving one row came to, with the alert
+its serving gives, null where nobody is told. `Broken` is a pass with
+no row to fail, or a row whose result could not be recorded: it is
+logged, and alerts nobody.
+
 **Tests** (`kogo.test`; test files only, section 16).
 `kogo.test` has `Test<E>`, `test(sentence) { tx, env -> ... }` and
 `Refusal` (10.8), and `kotlin.test`'s assertions, each imported by

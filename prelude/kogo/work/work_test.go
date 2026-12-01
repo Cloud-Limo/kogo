@@ -1,0 +1,883 @@
+package work
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Cloud-Limo/kogo/internal/testdb"
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	ktime "github.com/Cloud-Limo/kogo/prelude/kogo/time"
+	"github.com/Cloud-Limo/kogo/rt"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// The queues of these tests are written in Go as the emitter would
+// write an effect's and a job's entry: a parcel's dispatch books a
+// courier, and a job queues a new parcel's dispatch.
+
+type env struct {
+	Clock ktime.Clock // the runner's
+	mu    *sync.Mutex
+	keys  *[]string                 // the key of each call of act, in order
+	sent  *[]Alert                  // each alert the list's alert was handed, in order
+	act   func(l label) Act[string] // what the courier answers
+	alert func() kogo.Either[string, rt.Unit]
+}
+
+type dispatch struct {
+	_        struct{}  `kogo:"Dispatch"`
+	Id       kogo.Uuid `kogo:"id"`
+	ParcelId kogo.Uuid `kogo:"parcelId"`
+}
+
+type label struct {
+	_       struct{} `kogo:"Label"`
+	Address string   `kogo:"address"`
+	Grams   int32    `kogo:"grams"`
+}
+
+func text(scan kogo.Scan) string { var s string; scan(&s); return s }
+
+func bookCourier(attempts int) Effect[env, string, dispatch, label, string] {
+	return Effect[env, string, dispatch, label, string]{
+		Name: "bookCourier", Table: "parcel_dispatch", Soonest: "express_since", Attempts: attempts,
+		Select: "select id, parcel_id from parcel_dispatch",
+		Read:   func(scan kogo.Scan) (d dispatch) { scan(&d.Id, &d.ParcelId); return d },
+		Prepare: func(t kogo.Tx, e env, row dispatch) kogo.Either[string, label] {
+			l := kogo.Tx_QuerySingle(t, "select address, grams from parcel where id = $1", func(scan kogo.Scan) (l label) {
+				scan(&l.Address, &l.Grams)
+				return l
+			}, row.ParcelId)
+			if l.Address == "" {
+				return kogo.Either_Left[string]{Value: "The parcel has no address."}
+			}
+			if l.Grams < 0 {
+				panic("a parcel weighs less than nothing")
+			}
+			return kogo.Either_Right[label]{Value: l}
+		},
+		Act: func(e env, key EffectKey, l label) Act[string] {
+			e.mu.Lock()
+			*e.keys = append(*e.keys, EffectKey_Text(key))
+			e.mu.Unlock()
+			return e.act(l)
+		},
+		Record: func(t kogo.Tx, e env, row dispatch, tracking string) kogo.Either[string, rt.Unit] {
+			kogo.Tx_Execute(t, "update parcel_dispatch set tracking = $2 where id = $1", row.Id, tracking)
+			if tracking == "withdrawn" {
+				return kogo.Either_Left[string]{Value: "The parcel was withdrawn while the courier was booked."}
+			}
+			return kogo.Either_Right[rt.Unit]{}
+		},
+		Failed: func(t kogo.Tx, e env, row dispatch, why Failure) rt.Unit {
+			kogo.Tx_Execute(t, "update parcel_dispatch set failed_message = $2 where id = $1", row.Id, strings.TrimPrefix(fmt.Sprintf("%T", why), "work."))
+			return rt.Unit{}
+		},
+		Recovery: func(t kogo.Tx, e env, row dispatch, why Failure) *string {
+			if _, exhausted := why.(Failure_Exhausted); exhausted {
+				return nil
+			}
+			return rt.Ptr("Ring the courier, then run the reset statement below.")
+		},
+	}
+}
+
+// queueParcel is the job: next claims a new parcel, run queues its
+// dispatch and marks it, failed marks it so that next stops finding it.
+func queueParcel(at time.Time) Job[env, string, kogo.Uuid] {
+	return Job[env, string, kogo.Uuid]{
+		Name: "queueParcel",
+		Next: func(t kogo.Tx, e env) *kogo.Uuid {
+			return kogo.Tx_QueryOne(t, "select id from parcel where status = 'new' order by id limit 1 for update skip locked",
+				func(scan kogo.Scan) *kogo.Uuid { var id kogo.Uuid; scan(&id); return &id })
+		},
+		Run: func(t kogo.Tx, e env, id kogo.Uuid) rt.Unit {
+			kogo.Tx_Execute(t, "update parcel set status = 'queued' where id = $1", id)
+			kogo.Tx_Execute(t, "insert into parcel_dispatch (id, next_attempt_at, parcel_id) values ($1, $2, $1)", id, at)
+			if kogo.Tx_QuerySingle(t, "select address from parcel where id = $1", text, id) == "nowhere" {
+				panic("no depot serves nowhere")
+			}
+			return rt.Unit{}
+		},
+		Failed: func(t kogo.Tx, e env, id kogo.Uuid, why string) rt.Unit {
+			kogo.Tx_Execute(t, "update parcel set status = 'failed' where id = $1", id)
+			return rt.Unit{}
+		},
+	}
+}
+
+var base = time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC)
+
+func clock(at time.Time) ktime.Clock { return ktime.FixedClock(ktime.Instant{Seconds: at.Unix()}) }
+
+// A stage is a test's database, its runner at 09:00 and what the
+// queues' functions saw.
+type stage struct {
+	t      *testing.T
+	pool   *pgxpool.Pool
+	r      *Runner[env]
+	keys   []string
+	alerts []Alert // what a pass gave back
+	sent   []Alert // what Run's loop sent
+	answer Act[string]
+	told   kogo.Either[string, rt.Unit]
+	reruns strings.Builder // the SQLSTATE of each transaction run again
+	logged strings.Builder // each error the runner logged
+}
+
+// logs keeps the code of each transaction the runner ran again, and
+// the message of each error.
+type logs struct{ reruns, errors *strings.Builder }
+
+func (l logs) Enabled(context.Context, slog.Level) bool { return true }
+func (l logs) WithAttrs([]slog.Attr) slog.Handler      { return l }
+func (l logs) WithGroup(string) slog.Handler           { return l }
+func (l logs) Handle(_ context.Context, r slog.Record) error {
+	if r.Level == slog.LevelError {
+		l.errors.WriteString(r.Message + "\n")
+	}
+	r.Attrs(func(a slog.Attr) bool {
+		if a.Key == "code" {
+			l.reruns.WriteString(a.Value.String() + "\n")
+		}
+		return true
+	})
+	return nil
+}
+
+var ctx = context.Background()
+
+func open(t *testing.T, attempts int, queues ...Queue[env]) *stage {
+	url := os.Getenv("KOGO_TEST_DATABASE_URL")
+	if url == "" {
+		url = "postgres://kogo:kogo@127.0.0.1/kogo_test"
+	}
+	t.Setenv("DATABASE_URL", url)
+	pool, drop := testdb.Open(ctx, "../../../testdata/schema.sql")
+	t.Cleanup(drop)
+	s := &stage{t: t, pool: pool, answer: Act_Done[string]{Result: "T-1"}, told: kogo.Either_Right[rt.Unit]{}}
+	e := env{mu: &sync.Mutex{}, keys: &s.keys, sent: &s.sent,
+		act:   func(label) Act[string] { return s.answer },
+		alert: func() kogo.Either[string, rt.Unit] { return s.told }}
+	if queues == nil {
+		queues = []Queue[env]{bookCourier(attempts).Queue(), queueParcel(base).Queue()}
+	}
+	list := NewList("depot", func(e env, a Alert) kogo.Either[string, rt.Unit] {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		*e.sent = append(*e.sent, a)
+		return e.alert()
+	}, queues...)
+	e.Clock = clock(base)
+	s.r = &Runner[env]{Db: kogo.NewDb(ctx, pool), Env: e, List: list, Wait: Sleep, Log: slog.New(logs{&s.reruns, &s.logged})}
+	return s
+}
+
+func (s *stage) exec(sql string, args ...any) {
+	s.t.Helper()
+	if _, err := s.pool.Exec(ctx, sql, args...); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+func id(n int) string { return fmt.Sprintf("00000000-0000-0000-0000-%012d", n) }
+
+// parcel adds parcel n and, where queued, its dispatch, due at 09:00.
+// An address that begins with - is a parcel that weighs less than
+// nothing, which prepare panics on.
+func (s *stage) parcel(n int, address string, queued bool) {
+	s.exec("insert into parcel (id, depot, address, grams) values ($1, 'north', $2, $3)", id(n), strings.TrimPrefix(address, "-"), map[bool]int{true: -1, false: 500}[strings.HasPrefix(address, "-")])
+	if queued {
+		s.exec("insert into parcel_dispatch (id, next_attempt_at, parcel_id) values ($1, $2, $1)", id(n), base)
+	}
+}
+
+// pass serves the queue once and keeps the alerts the pass gave back.
+func (s *stage) pass(queue string) []Outcome {
+	var outs []Outcome
+	for _, served := range s.r.Pass(queue) {
+		if outs = append(outs, served.Outcome); served.Alert != nil {
+			s.alerts = append(s.alerts, *served.Alert)
+		}
+	}
+	return outs
+}
+
+// at moves the clock to minutes past 09:00 and serves the queue once.
+func (s *stage) at(minutes float64, queue string) Outcome {
+	s.r.Env.Clock = clock(base.Add(time.Duration(minutes * float64(time.Minute))))
+	return s.pass(queue)[0]
+}
+
+// row gives dispatch n's columns as one line.
+func (s *stage) row(n int) string {
+	s.t.Helper()
+	var line string
+	err := s.pool.QueryRow(ctx, `select concat_ws(' ', 'attempts', attempts, case when failed then 'failed' end,
+		case when done_at is not null then 'done' end, case when claimed_at is not null then 'claimed' end,
+		'next +' || extract(epoch from next_attempt_at - $2)::int / 60, 'tracking ' || tracking, failed_message, '(' || last_error || ')')
+		from parcel_dispatch where id = $1`, id(n), base).Scan(&line)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return line
+}
+
+func (s *stage) want(what string, got, want any) {
+	s.t.Helper()
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		s.t.Errorf("%s:\n got %v\nwant %v", what, got, want)
+	}
+}
+
+// run runs the runner until stop is called, and gives what waits for
+// it to return.
+func run(r *Runner[env]) (stop func(), wait func()) {
+	ctx, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { r.Run(ctx); close(done) }()
+	return stop, func() { <-done }
+}
+
+// A case is one of the runner's rules, its sentence and its test.
+type rule struct {
+	sentence string
+	test     func(t *testing.T)
+}
+
+func cases(t *testing.T, rules []rule) {
+	for _, r := range rules {
+		t.Run(r.sentence, r.test)
+	}
+}
+
+// The runner's cases for an effect, each a sentence (doc/work.md, "How
+// it is tested").
+func TestEffect(t *testing.T) {
+	key := "parcel_dispatch-" + id(1)
+	cases(t, []rule{
+		{"act done, record commits: done_at is set and the queue's own result is written", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "1 High St", true)
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Done)
+			s.want("row", s.row(1), "attempts 0 done next +0 tracking T-1")
+			s.want("keys", s.keys, []string{key})
+			s.want("again", s.at(1, "bookCourier"), Outcome_Idle)
+			s.want("alerts", len(s.alerts), 0)
+		}},
+		{"act unknown: the row backs off 1, 2 and 4 minutes, is offered again under the same key, and at its third attempt is failed as exhausted with an alert", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "1 High St", true)
+			s.answer = Act_Unknown{Why: "the courier did not answer"}
+			s.want("first", s.at(0, "bookCourier"), Outcome_Retry)
+			s.want("row", s.row(1), "attempts 1 next +1 (the courier did not answer)")
+			s.want("too soon", s.at(0.5, "bookCourier"), Outcome_Idle)
+			s.want("second", s.at(1, "bookCourier"), Outcome_Retry)
+			s.want("row", s.row(1), "attempts 2 next +3 (the courier did not answer)")
+			s.want("third", s.at(3, "bookCourier"), Outcome_Exhausted)
+			s.want("row", s.row(1), "attempts 3 failed next +3 Failure_Exhausted (the courier did not answer)")
+			s.want("keys", s.keys, []string{key, key, key})
+			s.want("alerts", len(s.alerts), 1)
+			s.want("recovery", s.alerts[0].Recovery, (*string)(nil))
+			s.want("failed is not offered", s.at(60, "bookCourier"), Outcome_Idle)
+		}},
+		{"act unknown with attempts unlimited: the row is offered for ever, 1, 2, 4 and 8 minutes apart and then every 10", func(t *testing.T) {
+			s := open(t, 0)
+			s.parcel(1, "1 High St", true)
+			s.answer = Act_Unknown{Why: "the courier did not answer"}
+			for i, minute := range []float64{0, 1, 3, 7, 15, 25, 35} {
+				s.want(fmt.Sprint("attempt ", i+1), s.at(minute, "bookCourier"), Outcome_Retry)
+			}
+			s.want("row", s.row(1), "attempts 7 next +45 (the courier did not answer)")
+			s.want("alerts", len(s.alerts), 0)
+		}},
+		{"act refused: the row is failed, the queue's failed is called and nobody is alerted", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "1 High St", true)
+			s.answer = Act_Refused{Why: "The courier does not go there."}
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Refused)
+			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Refused (The courier does not go there.)")
+			s.want("alerts", len(s.alerts), 0)
+		}},
+		{"act not made: the row is failed, and the pass gives back, unsent, an alert with the queue's words and the runner's reset statement", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "1 High St", true)
+			s.answer = Act_NotMade{Why: "the courier's site is closed"}
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_NotMade)
+			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_NotMade (the courier's site is closed)")
+			s.want("alerts", len(s.alerts), 1)
+			s.want("sent", len(s.sent), 0)
+			a := s.alerts[0]
+			s.want("alert", fmt.Sprint(a.Queue, " ", *a.Table, " ", *a.Id, " ", a.Row, " ", a.Cause, " ", *a.Recovery),
+				"bookCourier parcel_dispatch "+id(1)+" Dispatch(id="+id(1)+", parcelId="+id(1)+") the courier's site is closed Ring the courier, then run the reset statement below.")
+			s.exec(*a.Reset)
+			s.want("after the reset", s.row(1), "attempts 0 next +0 Failure_NotMade")
+		}},
+		{"the reset statement, run after an unrecorded failure, has act called again at once under the same key", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "1 High St", true)
+			s.answer = Act_Done[string]{Result: "withdrawn"}
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Unrecorded)
+			s.exec(*s.alerts[0].Reset)
+			s.answer = Act_Done[string]{Result: "T-2"}
+			s.want("at once", s.at(0, "bookCourier"), Outcome_Done)
+			s.want("keys", s.keys, []string{key, key})
+		}},
+		{"prepare refuses: the row is failed, using an attempt, act is never called, nobody is alerted, and what prepare wrote is rolled back", func(t *testing.T) {
+			e := bookCourier(3)
+			prepare := e.Prepare
+			e.Prepare = func(t kogo.Tx, v env, row dispatch) kogo.Either[string, label] {
+				kogo.Tx_Execute(t, "update parcel_dispatch set tracking = 'prepared' where id = $1", row.Id)
+				return prepare(t, v, row)
+			}
+			s := open(t, 3, e.Queue())
+			s.parcel(1, "", true)
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Refused)
+			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Refused (The parcel has no address.)")
+			s.want("keys", len(s.keys), 0)
+			s.want("alerts", len(s.alerts), 0)
+		}},
+		{"prepare panics: the row is failed as not made, act is never called, and ops are alerted", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "-1 High St", true)
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_NotMade)
+			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_NotMade (prepare panicked: a parcel weighs less than nothing)")
+			s.want("keys", len(s.keys), 0)
+			s.want("alerts", len(s.alerts), 1)
+		}},
+		{"record gives a Left: the row is failed as unrecorded with an alert, and what record wrote is rolled back", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "1 High St", true)
+			s.answer = Act_Done[string]{Result: "withdrawn"}
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Unrecorded)
+			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Unrecorded (The parcel was withdrawn while the courier was booked.)")
+			s.want("alerts", len(s.alerts), 1)
+		}},
+		{"record panics: the row is failed as unrecorded with an alert, and what record wrote is rolled back", func(t *testing.T) {
+			e := bookCourier(3)
+			record := e.Record
+			e.Record = func(t kogo.Tx, v env, row dispatch, tracking string) kogo.Either[string, rt.Unit] {
+				record(t, v, row, tracking)
+				panic("record has a bug")
+			}
+			s := open(t, 3, e.Queue())
+			s.parcel(1, "1 High St", true)
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Unrecorded)
+			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Unrecorded (the act was made, and record panicked: record has a bug)")
+			s.want("alerts", len(s.alerts), 1)
+		}},
+		{"act panics: taken for unknown, so the row backs off", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "1 High St", true)
+			s.r.Env.act = func(label) Act[string] { panic("a nil in the client") }
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Retry)
+			s.want("row", s.row(1), "attempts 1 next +1 (act panicked: a nil in the client)")
+		}},
+		{"act panics on a queue with attempts unlimited: the row is offered for ever, and nobody is ever alerted", func(t *testing.T) {
+			s := open(t, 0)
+			s.parcel(1, "1 High St", true)
+			s.r.Env.act = func(label) Act[string] { panic("a nil in the client") }
+			for i, minute := range []float64{0, 1, 3, 7, 15, 25, 35} {
+				s.want(fmt.Sprint("attempt ", i+1), s.at(minute, "bookCourier"), Outcome_Retry)
+			}
+			s.want("row", s.row(1), "attempts 7 next +45 (act panicked: a nil in the client)")
+			s.want("alerts", len(s.alerts), 0)
+		}},
+		{"the queue's failed panics: the row is failed all the same, what failed wrote is rolled back, and the alert says so, a refusal's too", func(t *testing.T) {
+			e := bookCourier(3)
+			e.Failed = func(t kogo.Tx, v env, row dispatch, why Failure) rt.Unit {
+				kogo.Tx_Execute(t, "update parcel_dispatch set failed_message = 'half' where id = $1", row.Id)
+				panic("failed has a bug")
+			}
+			s := open(t, 3, e.Queue())
+			s.parcel(1, "", true)
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Refused)
+			s.want("row", s.row(1), "attempts 1 failed next +0 (The parcel has no address.)")
+			s.want("alerts", len(s.alerts), 1)
+			s.want("cause", s.alerts[0].Cause, "The parcel has no address.; and the queue's failed or recovery panicked, and wrote nothing: failed has a bug")
+		}},
+		{"the process dies after act, before record: the row is not claimed again inside the lease, and when the lease ends it is, under the same key: with attempts 1, act is called twice", func(t *testing.T) {
+			s := open(t, 1)
+			s.parcel(1, "1 High St", true)
+			s.r.crash = true
+			s.at(0, "bookCourier")
+			s.want("row", s.row(1), "attempts 1 claimed next +0")
+			s.r.crash = false
+			s.want("inside the lease", s.at(1.9, "bookCourier"), Outcome_Idle)
+			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Done)
+			s.want("row", s.row(1), "attempts 0 done next +0 tracking T-1")
+			s.want("keys", s.keys, []string{key, key})
+		}},
+		{"the process dies after act, and at the replay act answers unknown: the replay was the row's second attempt of 1, and the row is exhausted", func(t *testing.T) {
+			s := open(t, 1)
+			s.parcel(1, "1 High St", true)
+			s.r.crash = true
+			s.at(0, "bookCourier")
+			s.r.crash = false
+			s.answer = Act_Unknown{Why: "the courier did not answer"}
+			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Exhausted)
+			s.want("row", s.row(1), "attempts 2 failed next +0 Failure_Exhausted (the courier did not answer)")
+		}},
+		{"a row claimed more than 20 hours ago is parked: never replayed, never failed, and nobody is told", func(t *testing.T) {
+			s := open(t, 1)
+			s.parcel(1, "1 High St", true)
+			s.r.crash = true
+			s.at(0, "bookCourier")
+			s.r.crash = false
+			s.want("after the window", s.at(20*60, "bookCourier"), Outcome_Idle)
+			s.want("row", s.row(1), "attempts 1 claimed next +0")
+			s.want("alerts", len(s.alerts), 0)
+		}},
+		{"a row past its not_after is never acted on, and stays neither done nor failed", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "1 High St", true)
+			s.exec("update parcel_dispatch set not_after = $1", base.Add(time.Minute))
+			s.want("before it", s.at(0.5, "bookCourier"), Outcome_Done)
+			s.exec("update parcel_dispatch set done_at = null")
+			s.want("at it", s.at(1, "bookCourier"), Outcome_Idle)
+			s.want("row", s.row(1), "attempts 0 next +0 tracking T-1")
+			s.want("keys", len(s.keys), 1)
+		}},
+		{"soonest: a row with a time in the queue's column goes before an older row with none", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "1 High St", true)
+			s.parcel(2, "2 High St", true)
+			s.exec("update parcel_dispatch set next_attempt_at = $2 where id = $1", id(1), base.Add(-time.Hour))
+			s.exec("update parcel_dispatch set express_since = $2 where id = $1", id(2), base)
+			s.at(0, "bookCourier")
+			s.at(0, "bookCourier")
+			s.want("keys", s.keys, []string{"parcel_dispatch-" + id(2), "parcel_dispatch-" + id(1)})
+		}},
+		{"rows due at one instant go by id, whatever order they were written in", func(t *testing.T) {
+			s := open(t, 3)
+			for _, n := range []int{3, 1, 2} {
+				s.parcel(n, "1 High St", true)
+			}
+			s.exec("update parcel_dispatch set next_attempt_at = $1, tracking = 'x'", base) // rewritten, so the heap's order is not the ids'
+			for range 3 {
+				s.at(0, "bookCourier")
+			}
+			s.want("keys", s.keys, []string{"parcel_dispatch-" + id(1), "parcel_dispatch-" + id(2), "parcel_dispatch-" + id(3)})
+		}},
+		{"a table named with its schema: the key is the table's name without it", func(t *testing.T) {
+			e := bookCourier(3)
+			e.Table = fmt.Sprintf("test_%d.parcel_dispatch", os.Getpid())
+			s := open(t, 3, e.Queue())
+			s.parcel(1, "1 High St", true)
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Done)
+			s.want("keys", s.keys, []string{key})
+		}},
+		{"record deadlocks with another transaction: its transaction is run again, act is not, and the row is done", func(t *testing.T) {
+			e := bookCourier(3)
+			record, locked := e.Record, make(chan struct{}, 1)
+			e.Record = func(t kogo.Tx, v env, row dispatch, tracking string) kogo.Either[string, rt.Unit] {
+				kogo.Tx_Execute(t, "select 1 from parcel where id = $1 for update", id(1))
+				select {
+				case locked <- struct{}{}:
+				default:
+				}
+				kogo.Tx_Execute(t, "select 1 from parcel where id = $1 for update", id(2))
+				return record(t, v, row, tracking)
+			}
+			s := open(t, 3, e.Queue())
+			s.parcel(1, "1 High St", true)
+			s.parcel(2, "2 High St", false)
+			other, err := s.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			other.Exec(ctx, "select 1 from parcel where id = $1 for update", id(2))
+			done := make(chan error)
+			go func() { // once record waits on parcel 2, wait on parcel 1: record's wait began first, so it is the one Postgres ends
+				<-locked
+				time.Sleep(300 * time.Millisecond)
+				_, err := other.Exec(ctx, "select 1 from parcel where id = $1 for update", id(1))
+				if err == nil {
+					err = other.Commit(ctx)
+				}
+				done <- err
+			}()
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Done)
+			s.want("the other transaction", <-done, nil)
+			s.want("row", s.row(1), "attempts 0 done next +0 tracking T-1")
+			s.want("keys", s.keys, []string{key})
+			s.want("reruns", s.reruns.String(), "40P01\n")
+		}},
+		{"a second worker that holds no lock takes a slow act's row when its lease ends: the first's record then writes nothing, alerts nobody and is logged", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "1 High St", true)
+			slow, release, first := *s.r, make(chan struct{}), make(chan []Served)
+			slow.Env.act = func(label) Act[string] { <-release; return Act_Done[string]{Result: "T-slow"} }
+			go func() { first <- slow.Pass("bookCourier") }()
+			for s.row(1) != "attempts 1 claimed next +0" {
+				time.Sleep(5 * time.Millisecond)
+			}
+			s.want("inside the lease", s.at(1.9, "bookCourier"), Outcome_Idle)
+			s.want("the second worker", s.at(2, "bookCourier"), Outcome_Done)
+			close(release)
+			s.want("the first worker", <-first, []Served{{Outcome: Outcome_Broken}})
+			s.want("row", s.row(1), "attempts 0 done next +0 tracking T-1")
+			s.want("keys", s.keys, []string{key, key})
+			s.want("logged", strings.Contains(s.logged.String(), "no longer this claim's"), true)
+		}},
+		{"the row is deleted while its act is out: the write was made, nothing records it, nobody is alerted, and it is logged", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "1 High St", true)
+			s.r.Env.act = func(label) Act[string] {
+				s.exec("delete from parcel_dispatch")
+				return Act_Done[string]{Result: "T-1"}
+			}
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Broken)
+			s.want("keys", s.keys, []string{key})
+			s.want("alerts", len(s.alerts), 0)
+			s.want("logged", strings.Contains(s.logged.String(), "no longer this claim's"), true)
+		}},
+		{"over or enter panics: there is no row to fail, so the pass is broken, logged, and nobody is alerted", func(t *testing.T) {
+			e := bookCourier(3)
+			e.Over = func(kogo.Tx, env) kogo.List[string] { panic("over has a bug") }
+			e.Enter = func(kogo.Tx, env, string) rt.Unit { return rt.Unit{} }
+			s := open(t, 3, e.Queue())
+			s.parcel(1, "1 High St", true)
+			s.want("over", s.pass("bookCourier"), []Outcome{Outcome_Broken})
+			e.Over = func(kogo.Tx, env) kogo.List[string] { return kogo.List[string]{"north"} }
+			e.Enter = func(kogo.Tx, env, string) rt.Unit { panic("enter has a bug") }
+			s.r.List.Queues = []Queue[env]{e.Queue()}
+			s.want("enter", s.pass("bookCourier"), []Outcome{Outcome_Broken})
+			s.want("row", s.row(1), "attempts 0 next +0")
+			s.want("alerts", len(s.alerts), 0)
+			s.want("logged", s.logged.String(), "work: over panicked\nwork: an effect's row could not be served\n")
+		}},
+	})
+}
+
+// The runner's cases for a job.
+func TestJob(t *testing.T) {
+	cases(t, []rule{
+		{"run commits: the parcel is queued with its dispatch, and next finds no more", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "1 High St", false)
+			s.want("outcome", s.at(0, "queueParcel"), Outcome_Done)
+			s.want("row", s.row(1), "attempts 0 next +0")
+			s.want("again", s.at(0, "queueParcel"), Outcome_Idle)
+		}},
+		{"run panics: its writes are rolled back, failed marks the row in a transaction of its own, ops are alerted with the row, and next no longer finds it", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "nowhere", false)
+			s.want("outcome", s.at(0, "queueParcel"), Outcome_Failed)
+			var status string
+			var dispatches int
+			s.pool.QueryRow(ctx, "select status, (select count(*) from parcel_dispatch) from parcel").Scan(&status, &dispatches)
+			s.want("status", status, "failed")
+			s.want("dispatches", dispatches, 0)
+			s.want("alerts", len(s.alerts), 1)
+			s.want("alert", fmt.Sprint(s.alerts[0].Queue, " ", s.alerts[0].Table, " ", s.alerts[0].Row, " ", s.alerts[0].Cause), "queueParcel <nil> "+id(1)+" no depot serves nowhere")
+			s.want("again", s.at(0, "queueParcel"), Outcome_Idle)
+		}},
+		{"run panics and failed panics too: the row is still owed, the pass is broken and logged, and nobody is alerted", func(t *testing.T) {
+			j := queueParcel(base)
+			j.Failed = func(kogo.Tx, env, kogo.Uuid, string) rt.Unit { panic("failed has a bug") }
+			s := open(t, 3, j.Queue())
+			s.parcel(1, "nowhere", false)
+			s.want("outcome", s.at(0, "queueParcel"), Outcome_Broken)
+			var status string
+			s.pool.QueryRow(ctx, "select status from parcel").Scan(&status)
+			s.want("status", status, "new")
+			s.want("alerts", len(s.alerts), 0)
+		}},
+		{"a job whose next takes a SerializableTx runs at SERIALIZABLE, and its failed too", func(t *testing.T) {
+			j, levels := queueParcel(base), []string{}
+			j.Serializable = true
+			run, failed := j.Run, j.Failed
+			j.Run = func(t kogo.Tx, e env, id kogo.Uuid) rt.Unit {
+				levels = append(levels, kogo.Tx_QuerySingle(t, "show transaction_isolation", text))
+				return run(t, e, id)
+			}
+			j.Failed = func(t kogo.Tx, e env, id kogo.Uuid, why string) rt.Unit {
+				levels = append(levels, kogo.Tx_QuerySingle(t, "show transaction_isolation", text))
+				return failed(t, e, id, why)
+			}
+			s := open(t, 3, j.Queue())
+			s.parcel(1, "nowhere", false)
+			s.want("outcome", s.at(0, "queueParcel"), Outcome_Failed)
+			s.want("levels", levels, []string{"serializable", "serializable"})
+		}},
+		{"next panics: there is no row to fail, so nothing is marked and nobody is alerted", func(t *testing.T) {
+			j := queueParcel(base)
+			j.Next = func(kogo.Tx, env) *kogo.Uuid { panic("next has a bug") }
+			s := open(t, 3, j.Queue())
+			s.parcel(1, "1 High St", false)
+			s.want("outcome", s.at(0, "queueParcel"), Outcome_Broken)
+			s.want("alerts", len(s.alerts), 0)
+		}},
+	})
+}
+
+// The cases of a queue's loop, which Run serves it by.
+func TestLoop(t *testing.T) {
+	key := "parcel_dispatch-" + id(1)
+	cases(t, []rule{
+		{"two runners on one queue: the second waits on the queue's lock while the first's act is out, past the lease, so act is called once", func(t *testing.T) {
+			s := open(t, 3, bookCourier(3).Queue())
+			s.parcel(1, "1 High St", true)
+			out, release := make(chan struct{}), make(chan struct{})
+			first := *s.r
+			first.Env.act = func(label) Act[string] { close(out); <-release; return Act_Done[string]{Result: "T-first"} }
+			stopFirst, waitFirst := run(&first)
+			<-out
+			second := *s.r
+			second.Env.Clock = clock(base.Add(Lease)) // the first's lease has ended
+			stopSecond, waitSecond := run(&second)
+			time.Sleep(300 * time.Millisecond) // time enough for the second to claim, had it not waited
+			s.r.Env.mu.Lock()
+			s.want("calls of act while the first's is out", len(s.keys), 1)
+			s.r.Env.mu.Unlock()
+			close(release)
+			for !strings.Contains(s.row(1), "done") {
+				time.Sleep(5 * time.Millisecond)
+			}
+			stopFirst()
+			waitFirst()
+			time.Sleep(100 * time.Millisecond) // the second now holds the lock, and finds nothing owed
+			stopSecond()
+			waitSecond()
+			s.want("row", s.row(1), "attempts 0 done next +0 tracking T-first")
+			s.want("keys", s.keys, []string{key})
+		}},
+		{"a job whose failed does not stop its next: the loop waits after each failed row, as when idle, and alerts once a wait", func(t *testing.T) {
+			j := queueParcel(base)
+			j.Failed = func(kogo.Tx, env, kogo.Uuid, string) rt.Unit { return rt.Unit{} }
+			s := open(t, 3, j.Queue())
+			s.parcel(1, "nowhere", false)
+			ctx, stop := context.WithTimeout(ctx, 20*time.Second)
+			defer stop()
+			var waits []time.Duration
+			s.r.Wait = func(_ context.Context, d time.Duration) {
+				if waits = append(waits, d); len(waits) == 3 {
+					stop()
+				}
+			}
+			s.r.Env.alert = func() kogo.Either[string, rt.Unit] {
+				if len(s.sent) == 50 { // the loop turns without waiting: stop it
+					stop()
+				}
+				return kogo.Either_Right[rt.Unit]{}
+			}
+			s.r.Run(ctx)
+			s.want("waits", waits, []time.Duration{10 * time.Millisecond, 20 * time.Millisecond, 40 * time.Millisecond})
+			s.want("alerts sent", len(s.sent), 3)
+		}},
+		{"the loop sends each alert once the row's transaction has committed; an alert that answers a failure, or panics, is logged and the loop goes on", func(t *testing.T) {
+			s := open(t, 3, bookCourier(3).Queue())
+			for n := 1; n <= 3; n++ {
+				s.parcel(n, "1 High St", true)
+			}
+			s.answer = Act_NotMade{Why: "the courier's site is closed"}
+			sent := 0
+			s.r.Env.alert = func() kogo.Either[string, rt.Unit] {
+				var failed int
+				s.pool.QueryRow(ctx, "select count(*) from parcel_dispatch where failed").Scan(&failed)
+				if sent++; failed != sent {
+					t.Errorf("alert %d is sent with %d rows failed", sent, failed)
+				}
+				if sent == 2 {
+					panic("no operators")
+				}
+				return kogo.Either_Left[string]{Value: "the mail server is down"}
+			}
+			stop, wait := run(s.r)
+			for s.row(3)[:17] != "attempts 1 failed" {
+				time.Sleep(5 * time.Millisecond)
+			}
+			stop()
+			wait()
+			s.want("sent", len(s.sent), 3)
+			s.want("logged", s.logged.String(), "work: the alert failed\nwork: the alert panicked\nwork: the alert failed\n")
+		}},
+		{"a queue whose pass was broken waits 10 seconds before its next, each time", func(t *testing.T) {
+			j := queueParcel(base)
+			j.Next = func(kogo.Tx, env) *kogo.Uuid { panic("next has a bug") }
+			s := open(t, 3, j.Queue())
+			ctx, stop := context.WithCancel(ctx)
+			var waits []time.Duration
+			s.r.Wait = func(_ context.Context, d time.Duration) {
+				if waits = append(waits, d); len(waits) == 2 {
+					stop()
+				}
+			}
+			s.r.Run(ctx)
+			s.want("waits", waits, []time.Duration{10 * time.Second, 10 * time.Second})
+		}},
+		{"Run, stopped while an act is out, lets the row in flight reach its record before it returns", func(t *testing.T) {
+			s := open(t, 3, bookCourier(3).Queue())
+			s.parcel(1, "1 High St", true)
+			out, release := make(chan struct{}), make(chan struct{})
+			s.r.Env.act = func(label) Act[string] { close(out); <-release; return Act_Done[string]{Result: "T-1"} }
+			stop, wait := run(s.r)
+			<-out
+			stop()
+			returned := make(chan struct{})
+			go func() { wait(); close(returned) }()
+			select {
+			case <-returned:
+				t.Fatal("Run returned while an act was out")
+			case <-time.After(100 * time.Millisecond):
+			}
+			close(release)
+			<-returned
+			s.want("row", s.row(1), "attempts 0 done next +0 tracking T-1")
+		}},
+		{"Run serves every queue in a loop of its own: the job feeds the effect, and every parcel is booked once", func(t *testing.T) {
+			s := open(t, 3)
+			for n := 1; n <= 20; n++ {
+				s.parcel(n, "1 High St", false)
+			}
+			stop, wait := run(s.r)
+			deadline := time.Now().Add(20 * time.Second)
+			for booked := 0; booked < 20 && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+				s.pool.QueryRow(ctx, "select count(*) from parcel_dispatch where done_at is not null").Scan(&booked)
+			}
+			stop()
+			wait()
+			keys := slices.Clone(s.keys)
+			slices.Sort(keys)
+			s.want("calls of act", len(keys), 20)
+			s.want("each once", len(slices.Compact(keys)), 20)
+		}},
+	})
+}
+
+// With over, a queue names a function that gives the values to serve,
+// and the runner enters each before it looks: one row a value in a
+// pass, under row-level security that hides every other value's rows.
+func TestOver(t *testing.T) {
+	// over runs before any value is entered, so it reads a table with
+	// no row-level security, as a tenant table is.
+	depots := func(t kogo.Tx, e env) kogo.List[string] {
+		return kogo.Tx_Query(t, "select distinct depot from parcel_depot order by depot", text)
+	}
+	enter := func(t kogo.Tx, e env, depot string) rt.Unit {
+		kogo.Tx_Execute(t, "select set_config('depot.name', $1, true)", depot)
+		return rt.Unit{}
+	}
+	e, j := bookCourier(3), queueParcel(base)
+	e.Over, e.Enter, j.Over, j.Enter = depots, enter, depots, enter
+	s := open(t, 3, e.Queue(), j.Queue())
+	for n, depot := range []string{"north", "north", "north", "south", "west", "west", "south"} {
+		s.parcel(n+1, map[bool]string{true: "nowhere", false: "1 High St"}[n == 6], false)
+		s.exec("update parcel set depot = $2 where id = $1", id(n+1), depot)
+	}
+	s.exec(`create table parcel_depot as select id, depot from parcel;
+		alter table parcel enable row level security; alter table parcel force row level security;
+		create policy own on parcel using (depot = current_setting('depot.name', true));
+		alter table parcel_dispatch enable row level security; alter table parcel_dispatch force row level security;
+		create policy own on parcel_dispatch using
+			((select depot from parcel_depot d where d.id = parcel_id) = current_setting('depot.name', true))`)
+	var seen int
+	s.pool.QueryRow(ctx, "select count(*) from parcel").Scan(&seen)
+	s.want("parcels seen unbound", seen, 0)
+	s.want("the job's first pass", s.pass("queueParcel"), []Outcome{Outcome_Done, Outcome_Done, Outcome_Done})
+	// South's second parcel is one run panics on: failed is called
+	// with south entered again, or under row-level security it would
+	// mark no row and the parcel would fail on every pass.
+	s.want("its second", s.pass("queueParcel"), []Outcome{Outcome_Done, Outcome_Failed, Outcome_Done})
+	s.want("its third", s.pass("queueParcel"), []Outcome{Outcome_Done, Outcome_Idle, Outcome_Idle})
+	s.want("alerts", len(s.alerts), 1)
+	s.want("the effect's first pass", s.pass("bookCourier"), []Outcome{Outcome_Done, Outcome_Done, Outcome_Done})
+	s.want("keys", s.keys, []string{"parcel_dispatch-" + id(1), "parcel_dispatch-" + id(4), "parcel_dispatch-" + id(5)})
+	s.want("its second", s.pass("bookCourier"), []Outcome{Outcome_Done, Outcome_Idle, Outcome_Done})
+	s.want("its third", s.pass("bookCourier"), []Outcome{Outcome_Done, Outcome_Idle, Outcome_Idle})
+}
+
+// counted counts what a pool sends: the statements, and the begins and
+// commits round them.
+type counted struct{ statements, brackets *int }
+
+func (c counted) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
+	if sql := strings.ToLower(q.SQL); strings.HasPrefix(sql, "begin") || strings.HasPrefix(sql, "commit") {
+		*c.brackets++
+	} else {
+		*c.statements++
+	}
+	return ctx
+}
+func (counted) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// second gives a second pool on the test's schema, of at most max
+// connections, its statements counted where count is given.
+func (s *stage) second(max int32, count *counted) *pgxpool.Pool {
+	cfg, err := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = fmt.Sprintf("test_%d, public", os.Getpid())
+	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	if cfg.MaxConns = max; count != nil {
+		cfg.ConnConfig.Tracer = *count
+	}
+	p, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.t.Cleanup(p.Close)
+	return p
+}
+
+// What an idle pass costs with over: each queue asks over for itself,
+// then enters and looks once for each value, each in a transaction.
+func TestIdleCost(t *testing.T) {
+	depots := func(t kogo.Tx, e env) kogo.List[string] {
+		return kogo.Tx_Query(t, "select depot from parcel_depot order by depot", text)
+	}
+	enter := func(t kogo.Tx, e env, depot string) rt.Unit {
+		kogo.Tx_Execute(t, "select set_config('depot.name', $1, true)", depot)
+		return rt.Unit{}
+	}
+	e, j := bookCourier(3), queueParcel(base)
+	e.Over, e.Enter, j.Over, j.Enter = depots, enter, depots, enter
+	s := open(t, 3, e.Queue(), j.Queue())
+	s.exec("create table parcel_depot (depot text); insert into parcel_depot values ('north'), ('south')")
+	var statements, brackets int
+	s.r.Db = kogo.NewDb(ctx, s.second(4, &counted{&statements, &brackets}))
+	s.want("the effect's idle pass", s.pass("bookCourier"), []Outcome{Outcome_Idle, Outcome_Idle})
+	s.want("its statements, and begins and commits", []int{statements, brackets}, []int{5, 6})
+	statements, brackets = 0, 0
+	s.want("the job's idle pass", s.pass("queueParcel"), []Outcome{Outcome_Idle, Outcome_Idle})
+	s.want("its statements, and begins and commits", []int{statements, brackets}, []int{5, 6})
+}
+
+// Each queue holds at most one connection of the pool, and none while
+// its act is out or its alert is sent: two queues are served through
+// a pool of one connection. Their locks are held outside it.
+func TestOneConnection(t *testing.T) {
+	s := open(t, 3)
+	for n := 1; n <= 10; n++ {
+		s.parcel(n, map[bool]string{true: "nowhere", false: "1 High St"}[n == 5], false)
+	}
+	one := s.second(1, nil)
+	s.r.Db = kogo.NewDb(ctx, one)
+	s.r.Env.act = func(label) Act[string] {
+		if n := one.Stat().AcquiredConns(); n != 0 {
+			t.Errorf("%d connections are held while act is out", n)
+		}
+		return Act_Done[string]{Result: "T-1"}
+	}
+	stop, wait := run(s.r)
+	deadline := time.Now().Add(20 * time.Second)
+	for booked := 0; booked < 9 && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		s.pool.QueryRow(ctx, "select count(*) from parcel_dispatch where done_at is not null").Scan(&booked)
+	}
+	stop()
+	wait()
+	var booked int
+	s.pool.QueryRow(ctx, "select count(*) from parcel_dispatch where done_at is not null").Scan(&booked)
+	s.want("booked", booked, 9)
+	s.want("alerts sent", len(s.sent), 1)
+}

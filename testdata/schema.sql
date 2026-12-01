@@ -167,3 +167,30 @@ create domain d_tags as text[]; create domain d_amount as amount;
 
 -- A composite type with a field of an array type Postgres does not ship.
 create type tag_set as (tags d_tags, names d_text[]);
+
+-- A worker's queues (prelude/kogo/work; doc/work.md, "Workers"). A
+-- parcel waits to be handed to a courier: a job queues its dispatch,
+-- and an effect, whose table holds the runner's columns before its
+-- own, books the courier.
+create table parcel (
+    id uuid primary key,
+    depot text not null,
+    address text not null,
+    grams integer not null,
+    status text not null default 'new'
+);
+
+create table parcel_dispatch (
+    id uuid primary key,
+    attempts integer not null default 0,
+    next_attempt_at timestamptz not null,
+    claimed_at timestamptz,
+    last_error text,
+    failed boolean not null default false,
+    done_at timestamptz,
+    not_after timestamptz,
+    parcel_id uuid not null references parcel,
+    express_since timestamptz,
+    tracking text,
+    failed_message text
+);

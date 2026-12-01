@@ -619,10 +619,18 @@ A broken invariant is not an error value.
 
 ```kotlin
 require(amountCents > 0) { "payment amount must be positive" }
-check(updated == rows.size) { "the eligible fees changed" }
-val share = checkNotNull(invite.driverSharePercent) { "an outside invite has a share" }
+check(updated == rows.size) { "invoice ${invoice.number}: $updated of ${rows.size} fees recorded" }
+val share = checkNotNull(invite.driverSharePercent) { "outside invite ${invite.id} has no share" }
+val time = requireNotNull(pickupOf(tx, order.id)) { "order ${order.number} has no pickup" }
 error("unreachable")
 ```
+
+A message a program writes for a panic names the row it broke on,
+where there is one. The server logs the message with the request's
+id, the operation and a trace that holds the `.kg` line (15.5), and
+not the input, so `"an order has a pickup"` says which promise broke
+and not for which order. The block runs only when the panic does, so
+the row costs nothing until then.
 
 A helper requires its own arguments, as here; an operation refuses
 what its caller sent (15.5).
@@ -740,8 +748,15 @@ interface `Either`, each with a `value`. An `Either` is built only with
 as Arrow does, `Either.Left(value)`, not as a data class. The functions of
 this table are the prelude's, in `prelude/either.kg`.
 
-The error type `E` is any type. cusoon2 uses `String` (words for the
-user) at the RPC boundary and sealed interfaces elsewhere.
+The error type `E` is any type. As a rule of thumb, a `String` failure
+is words for a person, and any other failure keeps its type: a call
+to a service fails with that service's failure, not with it as text.
+An operation turns a typed failure into words with `mapLeft` (15.2),
+and binding it there unconverted is refused (`raise-type`); a helper
+that answers the service's failure as a `String` passes, and its
+`bind` carries the service's text onto the page.
+cusoon2 uses `String` at the RPC boundary and sealed interfaces
+elsewhere.
 
 Nothing else from Arrow exists: no `Raise<E>` receivers (section 14),
 `withError`, `Option`, `NonEmptyList`, `zipOrAccumulate`, `recover`,
@@ -868,7 +883,13 @@ column.
   only where each one's constructor may be called (sections 2 and 11).
 - A data class `R` is not written nullable, since a row is never null;
   `queryOne<R>` gives the `R?`. A scalar `R` is a `T?` where its column
-  may be null: `queryOne<String?>`.
+  may be null, under `query` and `querySingle`: `querySingle<String?>`.
+  Under `queryOne` it is an error, since its one `null` would stand both
+  for no row and for a null column: read the column into a data class
+  of one property, `queryOne<Abn>` of `data class Abn(val abn: String?)`,
+  whose `null` is no row alone, or with `querySingle` where the row must
+  be there, since it panics where no row is found. Over a column that is
+  never null, `queryOne<String>` is the form.
 - `select t.*` is allowed when the data class has exactly the table's
   columns. `kogo schema`, which is not built yet, is to write `schema.kg`
   with one such data class per table and one enum per Postgres enum; it
@@ -1533,8 +1554,8 @@ each form.
   was; `Refused(status: Int, body: Json?)` for a 4xx, the body `null`
   when it is not a JSON object; and `Unreadable(why)` for a 2xx that is
   not one JSON object. What a refusal means is the client's to say, and
-  a client raises `Unreadable` itself for an answer that lacks what the
-  service always sends.
+  a client raises `Unreadable` itself for an answer that lacks, or holds
+  in another type, what the service always sends.
 - An `HttpFailure` says how far a call got and nothing else. It is
   one call's: a function that makes more than one call gives what the
   whole came to, in a type of its own. When a service says no inside
@@ -1552,8 +1573,8 @@ private fun asked(google: Http, endpoint: Lookup, fields: List<Field>): Either<G
         "OK" -> json
         "NOT_FOUND" -> raise(GoogleFailure.NotFound)
         else -> {
-            google.logRefusal(endpoint, status ?: "no status")
-            raise(GoogleFailure.Refused(status ?: "no status"))
+            google.logRefusal(endpoint, status ?: "no readable status")
+            raise(GoogleFailure.Refused(status ?: "no readable status"))
         }
     }
 }
@@ -2345,6 +2366,11 @@ val cardDiscount =
   block takes the `SerializableTx` of the test's transaction (16.2)
   and the environment, and gives nothing. So a test calls a fun that
   takes a `SerializableTx` as readily as one that takes a `Tx`.
+- A test calls no action (7.1): an action is not rolled back with
+  the test (16.2), so it would act for real, on whatever the
+  environment's handles reach. What an action fun decides lives in
+  an ordinary fun it calls, which a test calls with a value it
+  makes. A test that calls one is refused, `unmarked-action`.
 
 ### 16.2 The run
 

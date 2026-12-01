@@ -36,23 +36,28 @@ go run ./cases diff _work/cases _work/kogo _work/kotlin
 # refuses f: kotlinc must refuse the file f with an error on the line
 # its first line names, "// kotlinc refuses line N", and with
 # ", kogo check line M" after that, kogo check must refuse it on line M,
-# or without it on line N, when kogo is set. Each file is a package.
+# or without it on line N, when kogo is set. One kotlinc call over a
+# copy of every file, each copy in a package of its own so no file sees
+# another's names, settles most, in _work/all; a file that call does
+# not refuse on its line gets a call of its own over its bytes as they
+# are (the one call never reaches the JVM backend).
 refuses() {
     local f=$1 dir head line ours out
     dir=_work/$(basename "$(dirname "$f")")/$(basename "$f" .kg)
-    mkdir -p "$dir"
     head=$(head -1 "$f")
     line=$(sed -n 's|^// kotlinc refuses line \([0-9][0-9]*\)\(, kogo check line [0-9][0-9]*\)\{0,1\}$|\1|p' <<<"$head")
     ours=$(sed -n 's|^// kotlinc refuses line [0-9]*, kogo check line \([0-9][0-9]*\)$|\1|p' <<<"$head")
-    cp "$f" "$dir/$(basename "$f" .kg).kt"
-    if out=$(kotlinc -nowarn "$dir"/*.kt -d "$dir" 2>&1); then
-        echo "$f: kotlinc accepts it, and it must be refused" >&2
-        return 1
-    fi
-    if [[ -z $line ]] || ! grep -qE "^$dir/[^:]*:$line:[0-9]+: error:" <<<"$out"; then
-        echo "$f: kotlinc did not refuse line ${line:-?} (first line: // kotlinc refuses line N):" >&2
-        echo "$out" >&2
-        return 1
+    out=$(grep -E "^_work/one/$dir/[^:]*:${line:-x}:[0-9]+: error:" _work/all || true)
+    if [[ -z $out ]]; then
+        if out=$(kotlinc -nowarn "$dir"/*.kt -d "$dir" 2>&1); then
+            echo "$f: kotlinc accepts it, and it must be refused" >&2
+            return 1
+        fi
+        if [[ -z $line ]] || ! grep -qE "^$dir/[^:]*:$line:[0-9]+: error:" <<<"$out"; then
+            echo "$f: kotlinc did not refuse line ${line:-?} (first line: // kotlinc refuses line N):" >&2
+            echo "$out" >&2
+            return 1
+        fi
     fi
     [[ -n ${2:-} ]] || return 0
     cp "$f" "$dir/"
@@ -66,6 +71,17 @@ refuses() {
         return 1
     fi
 }
+
+for f in deviations/*.kg refused/*.kg; do
+    dir=_work/$(basename "$(dirname "$f")")/$(basename "$f" .kg)
+    mkdir -p "$dir" "_work/one/$dir" && cp "$f" "$dir/$(basename "$f" .kg).kt"
+    # The copy's package is P.<id>, its own P. names and imports with it,
+    # or <id> on line 1, the comment's, so no line moves.
+    p=$(sed -n 's/^package //p' "$f") id=p_$(tr -c '[:alnum:]\n' _ <<<"$dir")
+    sub="1s/^/package $id /" && [[ -z $p ]] || sub="s/\<$p\./$p.$id./g; s/^package $p$/package $p.$id/"
+    sed "$sub" "$f" > "_work/one/$dir/$(basename "$f" .kg).kt"
+done
+kotlinc -nowarn _work/one/_work/*/*/*.kt -d _work/all.jar > _work/all 2>&1 || true
 
 # Each deliberate deviation is refused by kotlinc on the line its
 # file's first line names, so no Kotlin habit applies to one unnoticed.

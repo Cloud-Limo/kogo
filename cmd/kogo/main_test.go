@@ -153,9 +153,12 @@ today in Sydney: 2026-11-16
 today in New York: 2026-11-15
 pickup: 21 November 2026 - 12:05 pm, Saturday, Nov 21
 suppliers: [SupplierRow(id=00000000-0000-0000-0000-000000000002, legalName=Bolt Couriers, driverSharePercent=40)]
-abn of acme: 51824753556
-abn of bolt: null
+abn of acme: Abn(abn=51824753556)
+abn of bolt: Abn(abn=null)
 abn of nobody: null
+known abn of bolt: null
+id of acme: 00000000-0000-0000-0000-000000000001
+id of no slug: null
 legal name: Bolt Couriers
 ann administers acme: true
 nobody administers acme: false
@@ -255,7 +258,7 @@ reserved: Either.Right(r-1)
 the depot is sent: POST /v1/items/anvil/reservations? [Bearer of main acme] {"count":1,"for":{"name":"Ann","gift":true},"notes":["fragile","this way up"]}
 sold out: Either.Left(refused 409: sold out)
 the depot is sent: POST /v1/items/ghost/reservations? [Bearer of main acme] {"count":1,"for":{"name":"Ann","gift":true},"notes":["fragile","this way up"]}
-no id: Either.Left(unreadable: the answer has no reservation)
+no id: Either.Left(unreadable: the answer has no readable reservation)
 the depot is sent: GET /v1/prices?item=bolt [Bearer of main ] 
 price: Either.Right(250)
 the depot is sent: GET /v1/prices?item=anvil [Bearer of main ] 

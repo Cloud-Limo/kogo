@@ -1,4 +1,4 @@
-// Tests (spec.md 16): each a value, named in a tests list and run by
+// Tests (spec/16-tests.md): each a value, named in a tests list and run by
 // kogo test in a transaction that is rolled back when it ends. This
 // file is the layout of every test: a break after =, the sentence on
 // the next line, the body one level in.
@@ -57,7 +57,7 @@ val refusesNoNumber =
 
 // A test's transaction is SERIALIZABLE and alone, so its block is
 // handed a SerializableTx: it calls a fun that takes one, as it calls
-// draft, which takes a Tx (spec.md 16.1).
+// draft, which takes a Tx (spec/16-tests.md 16.1).
 fun drafts(tx: SerializableTx, prefix: String): Long =
     tx.queryOne<Long>(sql"""
         select count(*) as "count!" from invoice where status = 'draft' and number like $prefix

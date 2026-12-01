@@ -1,4 +1,4 @@
-// Package command runs a commands list (spec.md 17): a fun the binary
+// Package command runs a commands list (spec/17-commands.md): a fun the binary
 // runs by name, its input read from flags, one to a property, by the
 // reader of an operation's input, and its outcome the exit code.
 package command

@@ -13,7 +13,7 @@ import (
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
-// A test's call (spec.md 16.5): a test calls an operation through its
+// A test's call (spec/16-tests.md 16.5): a test calls an operation through its
 // list's row, by the code a Handler serves a browser's call with: the
 // id, the limit, the list's check, the row's gate and work, the commit
 // or the rollback, and the reruns. One thing is handed in the pool's

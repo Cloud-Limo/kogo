@@ -91,7 +91,7 @@ func (t LocalTime) String() string {
 	return text
 }
 
-// The texts the wire reads (spec.md 15.4): a date as YYYY-MM-DD, four
+// The texts the wire reads (spec/15-operations.md 15.4): a date as YYYY-MM-DD, four
 // digits of year, and a time as java.time's LocalTime.parse reads one,
 // HH:mm, HH:mm:ss or HH:mm:ss and a fraction of up to nine digits.
 // Each field is checked here: a pattern lets 2026-02-30 and 24:00 by.

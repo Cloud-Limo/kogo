@@ -1,6 +1,6 @@
 // Package rpc is the Go behind Kogo's package kogo.rpc, in
-// prelude/rpc.kg, and the server of a table of operations (spec.md
-// section 15; doc/design.md, "The server").
+// prelude/rpc.kg, and the server of a table of operations
+// (spec/15-operations.md; doc/design.md, "The server").
 package rpc
 
 import (

@@ -14,7 +14,7 @@ import (
 	"github.com/Cloud-Limo/kogo/syntax"
 )
 
-// A prelude of the tests' own: spec.md section 13 lets the checker be
+// A prelude of the tests' own: spec/13-bindings.md lets the checker be
 // tested against any bindings.
 const bindings = `package kogo
 external class List<out T>
@@ -67,7 +67,7 @@ func split(src string) []string {
 }
 
 // fileName names the i'th file: f<i>.kg, or f<i>_test.kg, a test
-// file (spec.md 16), where its text holds /*test*/.
+// file (spec/16-tests.md), where its text holds /*test*/.
 func fileName(i int, text string) string {
 	if strings.Contains(text, "/*test*/") {
 		return fmt.Sprintf("f%d_test.kg", i)
@@ -268,8 +268,8 @@ func TestNames(t *testing.T) {
 		{"package a\nimport ‸kogo.time.seconds\n---\npackage kogo.time\nexternal class Stamp\nexternal fun Stamp.seconds(): Int", "member-import", "seconds is a member, in scope wherever a value of its receiver's type is: remove this import"},
 		// Section 13: only the prelude declares bindings, and an
 		// external object holds funs.
-		{"external ‸fun String.shout(): String", "external", "only the prelude and an application's binding files declare bindings (spec.md 13): give this a body in Kogo, or move it to a binding file under kogo -ext <dir>"},
-		{"package kogo\nexternal object Zone {\n    ‸val utc: Long\n}", "external-object", "an external object holds funs only (spec.md 13): declare fun utc(): ... instead"},
+		{"external ‸fun String.shout(): String", "external", "only the prelude and an application's binding files declare bindings (spec/13-bindings.md): give this a body in Kogo, or move it to a binding file under kogo -ext <dir>"},
+		{"package kogo\nexternal object Zone {\n    ‸val utc: Long\n}", "external-object", "an external object holds funs only (spec/13-bindings.md): declare fun utc(): ... instead"},
 		{"package a\nimport ‸c.g\n---\npackage c\nprivate fun g(): Int = 1", "not-visible", "g is private to f2.kg: remove private"},
 		{"package a\nimport ‸c.g\n---\npackage c\ninternal fun g(): Int = 1", "not-visible", "g is internal to package c: remove internal"},
 		{"package a\nfun f(): Int = ‸g()\n---\npackage a\nprivate fun g(): Int = 1", "not-visible", "g is private to f2.kg"},
@@ -1296,7 +1296,7 @@ func TestMarkedConstructor(t *testing.T) {
 }
 
 // A constructor that is private or internal is a wall as a marked one
-// is (spec.md 15.4): no input holds its class, alone, nested or in a
+// is (spec/15-operations.md 15.4): no input holds its class, alone, nested or in a
 // List, and an answer may.
 func TestWalledConstructorOnTheWire(t *testing.T) {
 	head := "package kogo.rpc\nexternal class Request\n---\nimport kogo.rpc.Request\ndata class Env(val n: Int)\n"

@@ -9,7 +9,10 @@ Kogo is a small language in Kotlin's syntax that compiles to Go, for one
 shape of program: request in, rules, SQL, response out, on Postgres. Greg
 is building it because he wants to; do not argue whether it is practical.
 
-- `spec.md` is the whole language. `prelude/*.kg` is its library's
+- `spec.md` and `spec/` are the whole language: `spec.md` holds what
+  every author needs and a map, and `spec/` a file for each of the
+  language's own forms (bindings, operations, tests, commands), which
+  keeps its section's number. `prelude/*.kg` is its library's
   reference: each package's declarations, with its rules in the
   comments beside them. `examples/` are programs in it.
 - `decisions.md` records each choice with its reason and what reopens it.
@@ -36,9 +39,9 @@ is building it because he wants to; do not argue whether it is practical.
    package with its own tests, usable without the others.
 4. Errors are machine-readable (file, line, column, code, message) and
    say what to change.
-5. A change to the language changes `spec.md` in the same commit; a
-   change to a prelude package changes its file's comments in the same
-   commit.
+5. A change to the language changes `spec.md`, or the `spec/` file of
+   the form it touches, in the same commit; a change to a prelude
+   package changes its file's comments in the same commit.
 6. Test what the language promises. Check each new test fails without
    its fix. A change does not loosen a test or a check in order to pass
    (an assertion, a lint, a CI step, the comparison of a port with its

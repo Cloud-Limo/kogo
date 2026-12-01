@@ -12,7 +12,7 @@ import (
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
-// Wire types as the emitter writes them: every row of spec.md 15.4.
+// Wire types as the emitter writes them: every row of spec/15-operations.md 15.4.
 
 type State string
 

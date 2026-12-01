@@ -1,5 +1,5 @@
 // Package prelude holds the declarations that every Kogo program is
-// checked against: spec.md sections 12 and 13.
+// checked against: spec.md section 12 and spec/13-bindings.md.
 package prelude
 
 import (

@@ -86,7 +86,7 @@ func with(flag, value string) []string {
 }
 
 // Each type a flag takes is read as an operation's JSON value is
-// (spec.md 15.4), and a nullable flag left out is null.
+// (spec/15-operations.md 15.4), and a nullable flag left out is null.
 func TestRead(t *testing.T) {
 	code, out, errs := run(every...)
 	want := `Every(on=true, count=-7, big=9007199254740991, ratio=2.5, name=Zoë, "quoted", id=00000000-0000-0000-0000-00000000000a, day=2028-02-29, at=10:30:45.500, kind=large, note=, limit=3)` + "\n"

@@ -1,15 +1,15 @@
 // Package kogo.rpc: what an operation is handed of the HTTP request
-// and what it may answer with (spec.md 15).
+// and what it may answer with (spec/15-operations.md).
 package kogo.rpc
 
 // What the server read of one HTTP request, passed to an operation
-// (spec.md 15.2). A header's name is matched whatever its case. A
+// (spec/15-operations.md 15.2). A header's name is matched whatever its case. A
 // String a program holds is text, so reading a header whose value is
 // not UTF-8 ends the request with a 400 that names the header and never
 // its value, "updateJob: the header Origin is not UTF-8", from the
 // list's check as from an operation; a header no program reads is not
 // looked at. A program does not build or change one; a test file does,
-// with kogo.test's request() (spec.md 16.5).
+// with kogo.test's request() (spec/16-tests.md 16.5).
 external class Request
 
 external fun Request.header(name: String): String?
@@ -22,12 +22,12 @@ data class Cookie(val name: String, val value: String, val path: String, val max
                   val sameSite: SameSite, val secure: Boolean, val httpOnly: Boolean)
 
 // An ungated operation's answer with the cookies the server sets as it
-// sends it (spec.md 15.2): the answer goes as the JSON, each cookie as
+// sends it (spec/15-operations.md 15.2): the answer goes as the JSON, each cookie as
 // one Set-Cookie header, and a refusal sets none.
 data class Reply<A>(val answer: A, val cookies: List<Cookie>)
 
 // A row of an api list, as the value its name is in a test file,
-// desk.withdraw (spec.md 16.5): the list's check, the row's gate and
+// desk.withdraw (spec/16-tests.md 16.5): the list's check, the row's gate and
 // its work, with the environment, the input and the answer they take
 // and give. An api list's name is an ApiList there, desk.
 external class Row<E, I, A>

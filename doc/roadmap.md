@@ -108,7 +108,7 @@ milestones' dates are hygiene, not deadlines (Greg, 19 Nov 2026).
 - **What may happen inside a transaction is Kogo's rule** (Greg,
   DEV-968): an action is never made inside one; a lookup may be asked
   in one, the transaction waiting for it. An operation is one of the
-  five kinds in `spec.md` 15.1's table (PR 94), which says where it
+  five kinds in `spec/15-operations.md` 15.1's table (PR 94), which says where it
   may ask outside and where it may change it. Since cusoon2's DEV-991
   the driver's job pages read a place through
   `PlaceModel.compositePlace`, which asks Place Details when the cache

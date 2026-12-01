@@ -1,7 +1,8 @@
 // Package kogo: what Go provides to every Kogo file, with no import
-// (spec.md sections 12 and 13). Each name here is Kotlin's and means
-// what Kotlin's means; the corners where it does not are listed
-// together in spec.md 12, "Where the prelude differs from Kotlin". A
+// (spec.md section 12 and spec/13-bindings.md). Each name here is
+// Kotlin's and means what Kotlin's means; the corners where it does
+// not are listed together in spec.md 12, "Where the prelude differs
+// from Kotlin". A
 // comment says what Kogo's rules add to a name. A name not declared
 // here is not built: kogo check says unknown-name, and spec.md 12 names
 // the few approved for a port and not built yet.

@@ -179,8 +179,8 @@ Read the Handoff and the Review on the PR, and `gh pr diff <PR url>
 
 - the Review has a Question;
 - you doubt a Fix or a Won't fix, having checked it against the code;
-- the diff changes `spec.md` in a passage the issue's Scope did not ask
-  for: read that diff against the Scope;
+- the diff changes `spec.md` or a file under `spec/` in a passage the
+  issue's Scope did not ask for: read that diff against the Scope;
 - the Handoff's Next step leaves a choice open, or names new work but
   in the third case below.
 
@@ -234,9 +234,9 @@ Read while it runs: the Handoff, the Review, its Rulings and the Fixed
 on the PR, and the fix commits against them,
 `git log -p <the Review's sha>..<that head>` in the same place. Hand
 on unless both hold: the fix commits make every Fix the Review and its
-Rulings left standing, and change no `spec.md` but as a Fix or a
-Ruling said; the Fixed has nothing under Open that a later Ruling has
-not answered.
+Rulings left standing, and change no `spec.md` or file under `spec/`
+but as a Fix or a Ruling said; the Fixed has nothing under Open that a
+later Ruling has not answered.
 
 When the read is done, run
 `until [ -e <dir>/done ]; do sleep 5; done; cat <dir>/check` as a

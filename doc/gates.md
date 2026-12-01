@@ -240,7 +240,7 @@ action fun testPrinter(env: DeskEnv, printing: Printing, input: Unit): Either<St
   holds a transaction is a compile error:
 
   ```
-  api.kg:6:25 action-gate: testPrinter is an action fun, and its gate atDesk answers DeskCall, which holds a transaction, tx, a property of DeskCall: the server ends the gate's transaction before work that is an action fun runs, so name a gate that answers the facts testPrinter needs, or make testPrinter a fun, which runs in the transaction (spec.md 15.7)
+  api.kg:6:25 action-gate: testPrinter is an action fun, and its gate atDesk answers DeskCall, which holds a transaction, tx, a property of DeskCall: the server ends the gate's transaction before work that is an action fun runs, so name a gate that answers the facts testPrinter needs, or make testPrinter a fun, which runs in the transaction (spec/15-operations.md 15.7)
   ```
 - What the work needs of the request is a fact of the gate's answer,
   as the address is here.

@@ -35,7 +35,7 @@ must refuse. It needs a JVM and is not part of `go test ./...`.
   input differs.
 
 - `wire/main.go` and `wire.kt` hold the wire's text of a `LocalDate`
-  and a `LocalTime` (spec.md 15.4) to `java.time`: `wire gen` writes
+  and a `LocalTime` (spec/15-operations.md 15.4) to `java.time`: `wire gen` writes
   edges and generated texts, `wire.kt` reads each with `parse` and
   writes it with `toString`, and `wire diff` compares the reader's
   results. A date `java.time` reads and the reader refuses is counted

@@ -747,7 +747,7 @@ func TestPlainTxRerunsDeadlock(t *testing.T) {
 }
 
 // A test's transaction is SERIALIZABLE, as RolledBack states it
-// (spec.md 16.2).
+// (spec/16-tests.md 16.2).
 func TestRolledBackIsSerializable(t *testing.T) {
 	ctx, pool := testPool(t)
 	var level string
@@ -830,7 +830,7 @@ func TestAffectedPastInt(t *testing.T) {
 }
 
 // A pool is refused, naming the setting, unless every connection is
-// in UTC and has a longest life (spec.md 15.5, the database handle).
+// in UTC and has a longest life (spec/15-operations.md 15.5, the database handle).
 func TestCheckPool(t *testing.T) {
 	for _, c := range []struct {
 		edit func(*pgxpool.Config)

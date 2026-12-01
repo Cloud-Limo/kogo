@@ -1,4 +1,4 @@
-// A list's check (spec.md 15.1, 15.3; doc/origin.md): it refuses a
+// A list's check (spec/15-operations.md 15.1, 15.3; doc/origin.md): it refuses a
 // request that another site's page made, by what the browser says of
 // the request, and one that carries a session without its token. The
 // server runs it first, in a read-only transaction of its own, and

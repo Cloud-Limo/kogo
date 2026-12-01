@@ -41,7 +41,7 @@ data class Env(val n: Int)
 fun ping(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either { }
 `
 
-// Each row of spec.md 15.4's table, an enum with no constants, a type
+// Each row of spec/15-operations.md 15.4's table, an enum with no constants, a type
 // that holds itself, and the types in the order of their names, not
 // the order reached.
 func TestFile(t *testing.T) {

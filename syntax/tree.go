@@ -1,5 +1,6 @@
 // Package syntax reads Kogo source files into syntax trees: spec.md
-// sections 2 to 13, 15.1 and 16.1. It resolves no names and checks no
+// sections 2 to 12, spec/13-bindings.md, spec/15-operations.md 15.1
+// and spec/16-tests.md 16.1. It resolves no names and checks no
 // types.
 package syntax
 
@@ -69,7 +70,7 @@ func (i *Import) Local() string {
 }
 
 // An API is an api list, api name checkedBy check { rows }: its check
-// and its operations, each with its gate (spec.md 15.1).
+// and its operations, each with its gate (spec/15-operations.md 15.1).
 type API struct {
 	Pos
 	Name      string
@@ -86,8 +87,8 @@ type Row struct {
 }
 
 // A Tests is a tests list, tests name<Env> { a, b }: the top-level
-// vals it names as tests, and the environment each takes (spec.md
-// 16.1).
+// vals it names as tests, and the environment each takes
+// (spec/16-tests.md 16.1).
 type Tests struct {
 	Pos
 	Name string
@@ -96,7 +97,7 @@ type Tests struct {
 }
 
 // A Commands is a commands list, commands name { f, g }: the
-// top-level funs that the binary runs by name (spec.md 17).
+// top-level funs that the binary runs by name (spec/17-commands.md).
 type Commands struct {
 	Pos
 	Name  string
@@ -104,7 +105,7 @@ type Commands struct {
 }
 
 // IsTest reports whether a file is a test file, by its name: one that
-// kogo emit leaves out and kogo test runs (spec.md 16).
+// kogo emit leaves out and kogo test runs (spec/16-tests.md).
 func (f *File) IsTest() bool { return strings.HasSuffix(f.Name, "_test.kg") }
 
 // An Annotation is @Name or @Name(args), and in a file's head,
@@ -121,8 +122,8 @@ type Modifiers struct {
 	Visibility  string // "", "private" or "internal"
 	Override    bool
 	Const       bool
-	External    bool   // a binding: spec.md section 13
-	Calls       string // "action" before fun: spec.md 7.1 and 13
+	External    bool   // a binding: spec/13-bindings.md
+	Calls       string // "action" before fun: spec.md 7.1 and spec/13-bindings.md
 }
 
 // A FunDecl is a function. A body is a block, an = expression, or in

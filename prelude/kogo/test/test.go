@@ -1,5 +1,5 @@
 // Package test is the Go behind Kogo's package kogo.test, in
-// prelude/test.kg, and the runner of kogo test (spec.md section 16).
+// prelude/test.kg, and the runner of kogo test (spec/16-tests.md).
 package test
 
 import (
@@ -32,7 +32,7 @@ func Test_String_SerializableTxEToUnit[E any](sentence string, body func(kogo.Tx
 	return Test[E]{sentence: sentence, body: body}
 }
 
-// Committing is committing(sentence) { db, env -> } (spec.md 16.1).
+// Committing is committing(sentence) { db, env -> } (spec/16-tests.md 16.1).
 func Committing[E any](sentence string, body func(kogo.Db, E) rt.Unit) Test[E] {
 	return Test[E]{sentence: sentence, commits: body}
 }

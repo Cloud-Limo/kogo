@@ -1,0 +1,256 @@
+# Kogo v0 specification: tests
+
+## 16. Tests
+
+A test is a value: a sentence that says what it shows, and a block
+that shows it. A test file names its tests in a `tests` list, and
+`kogo test` runs each in a transaction of its own, or, for a
+committing test, on a database of its own.
+
+```kotlin
+package cusoon.invoice
+
+import kogo.test.assertEquals
+import kogo.test.test
+
+tests ledgerTests<Env> { cardDiscount, noDiscountOnAccount }
+
+val cardDiscount =
+    test("applies the 5% card discount and makes a card invoice due at once") { tx, env ->
+        val invoice = issue(tx, env.clock, cardBooking(tx))
+        assertEquals(9975L, invoice.totalCents)
+    }
+```
+
+### 16.1 The list
+
+- A test file is one named `_test.kg`. `kogo check` and `kogo test`
+  read it with the rest of its package; `kogo emit` and `kogo ts`
+  leave it out, as Go leaves out a `_test.go`, so the program holds
+  nothing of its tests (section 2).
+- `tests name<Env> { a, b, c }` is a top-level declaration of a test
+  file, a list as `api` is (15.1). It names top-level vals of its own
+  file, each once and in one list, and at least one. Its entries are
+  separated as `api`'s are (15.1).
+- `Env` is the environment every test of the list takes: the
+  application's, as an operation's is (15.2), or `Unit` for none.
+- Each val a list names is a `Test<Env>`, and need not say so: this
+  is the one top-level val that states no type (section 5), since its
+  list states it. So `env` in the block has the list's type.
+- A test that no list names would never run, so it is a compile
+  error: a top-level val of a test file that states no type, or that
+  states `Test<...>`, stands in a list of its file.
+- `test(sentence) { tx, env -> ... }` makes a test. The sentence says
+  what the test shows, in the words a failure is reported with. The
+  block takes the `SerializableTx` of the test's transaction (16.2)
+  and the environment, and gives nothing. So a test calls a fun that
+  takes a `SerializableTx` as readily as one that takes a `Tx`.
+- `committing(sentence) { db, env -> ... }` makes a committing test,
+  for code that opens its own transactions: the block takes a `Db`
+  on a database made for the test alone (16.2), whose transactions
+  commit as they do in the program. Both kinds stand in one list. A
+  test hands the code what it takes: code that takes a `Tx` gets the
+  test's, in a `test`; code that takes a `Db` gets one that commits,
+  in a `committing` test.
+- A test of either kind calls no action (7.1): it would act for real,
+  on whatever the environment's handles reach. What an action fun decides lives in
+  an ordinary fun it calls, which a test calls with a value it
+  makes. A test that calls one is refused, `unmarked-action`. An
+  operation that acts runs inside `call` (16.5), where the server
+  would run it, against the stand-ins a test hands over (16.4).
+- An `api` list may stand in a test file, which is how a test sees
+  what a gate bound, or tests the server's frame with an operation of
+  its own. Like the rest of the file it is in no program.
+
+### 16.2 The run
+
+- `kogo test <dir> <out> <main>` checks the program with its test
+  files and, when it passes, writes its Go under `<out>` as `kogo
+  emit` does, tests included, then builds and runs the Go main
+  package in `<main>`. That main is the application's: it makes the
+  pool and the environments, and hands over its id maker if it has
+  one (section 7), as the server's main does, and hands the pool and
+  environments to the runner, `test.Run`. The runner runs every list the main
+  links in, each with the environment of its type; a list with no
+  environment of its type, or in a package the main does not import,
+  fails with code `no-env` or `not-linked`.
+
+  ```go
+  cfg, _ := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
+  cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+  // A test's commit does not wait for the disk: it changes nothing a
+  // test sees, only what a crash of the server would keep.
+  cfg.ConnConfig.RuntimeParams["synchronous_commit"] = "off"
+  pool, _ := pgxpool.NewWithConfig(ctx, cfg)
+  test.Template = "shop_test_template" // for committing tests
+  failed := test.Run(ctx, pool, os.Stdout, shop.Env{Log: logger})
+  ```
+
+- The main names the template of committing tests in
+  `test.Template`, before `test.Run`: a database with the schema, that
+  no session is on (Postgres copies only such a database) and that the
+  pool's role may copy (`createdb`); the role needs nothing to signal
+  with. Each committing test runs on a
+  copy of it, made for the test with the template's own settings
+  (`alter database … set`, `alter role … in database … set`) and
+  dropped when the test ends, however it ends: the drop ends the
+  test's own sessions, and waits up to 5 s for one the role may not
+  end, an autovacuum worker's. A copy that a killed
+  run left is dropped by the next run that makes one. A committing
+  test that runs with no template named fails, and says to name one.
+- Each `test` runs in a transaction of its own, which is rolled back
+  when the test ends, however it ends. A test sees the rows the
+  database began with and those it wrote, never another test's.
+  The rollback covers `tx`; a `Db` the environment holds commits as
+  it does in the program, and a `Log` writes where the test main's
+  logger does. Such a `Db` is the test main's database, never a
+  committing test's copy: a committing test hands the code its own
+  `db`.
+- A test's `Tx` and `Db` act as the role the program's requests do:
+  the test main's pool connects as that role, and a committing test's
+  copy is reached as it. A command that takes the owner's role first,
+  in its own transaction, is handed the test's `Db` like any other
+  code that takes one.
+- The transaction is at SERIALIZABLE, which the runner states and
+  does not leave to the database's default, and is run once. A
+  test's transaction is SERIALIZABLE and alone; a test that must see
+  what another connection commits meanwhile is written as a
+  committing test. Alone means in the runner, which runs one test at a time:
+  a `Db` the environment holds is another connection, and the test
+  sees what that or any other connection committed before the test's
+  first statement and nothing committed after it. A write that meets
+  such a commit is a serialization failure, as is a cycle with
+  another SERIALIZABLE transaction. Nothing reruns a `test`: a
+  serialization failure in one is a panic that fails the test, as
+  any statement Postgres stopped is (10.8). In a committing test,
+  each `db.tx` is run again on a conflict as in the program (10.7).
+- A `test`'s transaction never commits, so a deferred constraint never fires
+  in it, and a test cannot make it fire: `set constraints` is a
+  utility statement, which a `Tx` does not run (10.7). A value
+  taken from a sequence is not rolled back, so a test does not assert
+  one.
+- A test passes when its block returns. A panic fails it: a failed
+  assertion (`prelude/test.kg`), a bug in the code it calls, a statement
+  Postgres refuses. Nothing catches a panic (section 8) but the
+  runner, once, when the test is over. The tests after it run.
+- An expected failure is tested as the value it is: call the fun and
+  compare its `Left` (section 9). A statement that Postgres must
+  refuse is seen with `tx.refusal` (10.8).
+- A route of `main`'s, as a webhook's secret and the reading of its
+  body, is Go's, and tested in Go, with `net/http/httptest`; the
+  operation behind it is a row of an api list, which a test calls
+  (16.5).
+- Each test that failed is printed as one JSON object a line: `file`,
+  `line` and `column` of the test's val, `code` (`test-failed`, or
+  the list's `no-env`, `not-linked` or `outside`, 16.4; a committing
+  test that could not be run, for want of its template, is
+  `test-failed`),
+  `test` (its sentence), `message` (the panic's) and `at`, the file
+  and line the panic came from. The exit status is 0 when every test
+  passed, 1 when one failed, 2 when the tests could not be run.
+
+### 16.3 The layout
+
+Every test is laid out one way: a break after `=`, `test("…") { tx,
+env ->` on the next line, one level in, and the body one level
+further. It is what ktfmt makes of the same Kotlin. Kogo has no
+formatter, so `examples/23_test.kg` is the rule.
+
+### 16.4 A stand-in and a fixed clock
+
+A test reaches no service but on this machine. Where the code it
+tests asks one, the test makes a stand-in for it, scripts its
+answers, hands its handle over in the environment, and reads what it
+was sent. Where the code reads the time, the test sets it.
+
+```kotlin
+val quoted =
+    test("quotes what the courier answers") { tx, env ->
+        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1250}""")))
+        assertEquals(1250L.right(), quote(env.copy(courier = courier.http), "p-1"))
+        assertEquals(listOf("GET /v1/quotes?parcel=p-1"), courier.seen().map { it.line })
+    }
+```
+
+- `standIn(like, answers)` makes a server on this machine and gives a
+  `StandIn`, whose `http` is a handle like `like` in everything but its
+  address: its encoding, its limits and its headers. The test hands
+  it over with `env.copy(...)`.
+- It gives `answers` in order, one a request: `answer(status, body)`;
+  `silence()`, which takes the request and never answers, so that the
+  handle's own limit ends the call; or `hangUp()`, which closes the
+  connection unanswered. `answer(...).first { ... }` runs the block
+  before it answers: what changed while the call was out.
+- `seen()` is each request it was sent, in order: its `line`, as
+  `"POST /v1/bookings?ref=7"`, its `body`, and `header(name)`, `null`
+  where it was not sent.
+- A request past the script is answered 500.
+- A stand-in ends with its test, once any `first` block it is running
+  has ended. A request past the script, an answer scripted and never
+  asked for, a `first` block that panicked, and one that ran past the
+  handle's limit, so that the code gave up on the answer while the
+  block shared the test's `tx`, each fail the test: one that would
+  otherwise pass at the line of the block's panic or of the
+  `standIn(...)` call, and one that failed itself at its own line,
+  with the stand-in's faults after its own message.
+- `fixedClock(at)` is a `Clock` whose `now()` is `at`, handed over
+  with `env.copy(clock = ...)`.
+- The runner refuses a list whose environment holds a handle to
+  anywhere but this machine, `outside`, and runs none of its tests: an
+  `Http`, or any other handle whose Go says where it reaches, held by
+  the environment or by a value it holds, a list, a set or a map
+  among them. The test main gives its
+  environment addresses on localhost, and a test a stand-in.
+
+### 16.5 A call through a list's row
+
+A test of an operation calls it as the server does, through its
+list's row, in a committing test. Who calls is a request the test
+makes; the session its cookie names is a row the test writes.
+
+```kotlin
+fun page(): Request = request().with("Origin", "https://desk.example")
+
+val keepsNothingOfARefusedWithdrawal =
+    committing("keeps nothing of a withdrawal it refused") { db, env ->
+        val ann = clerk(db, "ann", "north", false)    // writes a session, gives page().withCookie("desk", token)
+        val id = handedOver(db, "north", env.clock.now())
+        assertEquals("The courier has parcel $id: ask a manager.",
+            call(db, env, ann, desk.withdraw, ParcelRef(id)).refused())
+        assertEquals("booked", statusOf(db, id))
+    }
+```
+
+- In a test file the name of an api list of the file's package,
+  where no local, member or val has that name, is a value, an
+  `ApiList`, and `list.operation` is its row, a `Row<E, I, A>` of the
+  list's environment and the operation's input and answer. Elsewhere
+  either is a compile error, `test-only`; a row the list does not
+  name is `unknown-name`.
+- `call(db, env, request, row, input)` runs what the server runs for
+  one request, on `db`: the list's check, the gate the list names for
+  the row, the work, and the commit, or the rollback of a refusal. A
+  conflict is run again as the server runs it (15.3). It gives a
+  `Called<A>`: `Called.Ok(value, cookies)` for an answer, with the
+  cookies a `Reply` set, `Called.Refused(message)` for the gate's or
+  the work's refusal, and `Called.Forbidden(message)` for the check's,
+  the 403. A test sends a value, never bytes.
+- `called.ok()` is the value, `called.refused()` the refusal's words
+  and `called.cookies()` the cookies an answer set; each fails the
+  test where the call answered otherwise, and says what it answered.
+- A panic in a call fails the test at the line that raised it. Any
+  other answer than a 200 and the check's 403, as a 400 for an input
+  the reader refuses, fails the test and says what a browser would
+  have been answered, with what the server logged.
+- `request()` is a request from this machine with no header and no
+  cookie. `request.from(address)` is one from another client address,
+  `request.with(header, value)` one with the header in the place of
+  its own of that name, and `request.withCookie(name, value)` one with
+  the cookie in the place of its own of that name, as a browser keeps
+  one cookie a name.
+- `uncalled(list)` gives the names of the rows of `list` the test has
+  not called so far, in the list's order. A table of every operation
+  against every caller ends with `assertEquals(listOf<String>(),
+  uncalled(list))`, which fails when an operation of the list has no
+  column. Each cell that writes takes a fresh target: a cell's
+  independence is its author's care, since the test commits.

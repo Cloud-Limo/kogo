@@ -4,7 +4,7 @@ A small language in Kotlin®'s syntax that compiles to Go, for Postgres
 backends that serve web front ends. SQL is written as SQL and checked
 against the real schema at build time.
 
-- `spec.md`: the language, v0.
+- `spec.md` and `spec/`: the language, v0; `spec.md` begins with a map.
 - `examples/`: programs in it.
 - `decisions.md`: what was decided and why.
 - `doc/design.md`: principles and how it compiles.
@@ -42,7 +42,7 @@ wrote for a package the program no longer has, as after a rename: remove
 that file or emit into another directory. Every other file in `<out>`,
 such as your own `main.go`, is left alone.
 `kogo ts` checks them and then writes `<out>/<name>.ts` for each `api`
-list: its wire types and an interface of its operations (spec.md 15.6).
+list: its wire types and an interface of its operations (spec/15-operations.md 15.6).
 `kogo test` checks them with their test files, those named `_test.kg`,
 which `emit` and `ts` leave out; writes the Go, tests included, under
 `<out>`; and builds and runs the Go main package in `<main>`, the
@@ -51,7 +51,7 @@ them to `test.Run` of `github.com/Cloud-Limo/kogo/prelude/kogo/test`,
 which runs every `tests` list the main links in
 (`cmd/kogo/testdata/testmain.go` is one). Each test runs in a
 transaction that is rolled back, and each that failed is one JSON line
-(spec.md 16.2); exit 1 when one failed. Give it an `<out>` of its own,
+(spec/16-tests.md 16.2); exit 1 when one failed. Give it an `<out>` of its own,
 not the server's: the Go there holds the tests.
 
 ```

@@ -1,4 +1,4 @@
-// Operations (spec.md 15): an api list of ungated rows, served over
+// Operations (spec/15-operations.md): an api list of ungated rows, served over
 // HTTP. A Tx operation runs in one transaction, which a refusal rolls
 // back; a Db operation opens its own, and one it has committed stays.
 package example.ops
@@ -66,7 +66,7 @@ fun lookUp(db: Db, env: OpsEnv, request: Request, input: LookUp): Either<String,
     invoice ?: raise("There is no invoice ${input.number}.")
 }
 
-// A date and a time cross the wire as their text (spec.md 15.4). The
+// A date and a time cross the wire as their text (spec/15-operations.md 15.4). The
 // reader refuses one that names no day or no time, 2026-02-30 or
 // 24:00, with a 400, and the operation does not run; Postgres gets
 // the pair the caller sent.

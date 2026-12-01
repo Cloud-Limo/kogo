@@ -1,4 +1,4 @@
-// Gates (spec.md 15.1, 15.2, 15.7; doc/gates.md): a list names its
+// Gates (spec/15-operations.md 15.1, 15.2, 15.7; doc/gates.md): a list names its
 // check, and each row its gate or says ungated. A gate finds out who
 // is asking and answers a call: the transaction, in a plain property,
 // and who asked. The work is a plain fun handed the call. Its first

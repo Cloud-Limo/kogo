@@ -15,7 +15,7 @@ import (
 var coreSource []byte
 
 // Check checks the files of a program against the prelude's, which
-// alone may declare bindings (spec.md 13), asking sigs for the
+// alone may declare bindings (spec/13-bindings.md), asking sigs for the
 // signature of each sql literal. It gives what it learned and the
 // errors it found, file by file, the prelude's first.
 func Check(prelude, program []*syntax.File, sigs Signatures) (*Info, []*syntax.Error) {
@@ -24,7 +24,7 @@ func Check(prelude, program []*syntax.File, sigs Signatures) (*Info, []*syntax.E
 
 // CheckWith checks as Check does, with ext an application's own
 // binding files, read as the prelude's are and held to an
-// extension's rules (spec.md 13).
+// extension's rules (spec/13-bindings.md).
 func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []*syntax.Error) {
 	core, err := syntax.Parse("check/core.kg", coreSource)
 	if err != nil {
@@ -53,7 +53,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 		}
 		for _, d := range f.Decls {
 			if i >= len(prelude) && external(d) {
-				c.errorf(d, "external", "only the prelude and an application's binding files declare bindings (spec.md 13): give this a body in Kogo, or move it to a binding file under kogo -ext <dir>")
+				c.errorf(d, "external", "only the prelude and an application's binding files declare bindings (spec/13-bindings.md): give this a body in Kogo, or move it to a binding file under kogo -ext <dir>")
 			}
 			if i >= len(prelude) {
 				c.topLevel(d)
@@ -238,7 +238,7 @@ func (c *checker) missing(at syntax.Node, name string) Type {
 		}
 	}
 	if homes == nil && tested {
-		return c.errorf(at, "test-only", "%s is a test file's, one named _test.kg: use it there (spec.md 16)", name)
+		return c.errorf(at, "test-only", "%s is a test file's, one named _test.kg: use it there (spec/16-tests.md)", name)
 	}
 	if slices.Sort(homes); homes != nil {
 		return c.errorf(at, "unknown-name", "%s is not in scope: add import %s", name, strings.Join(homes, " or import "))
@@ -291,7 +291,7 @@ func (c *checker) see(at syntax.Node, name string, v vis) {
 	switch {
 	case c.visible(v):
 	case v.file != nil && v.file.IsTest() && !c.file.IsTest():
-		c.errorf(at, "not-visible", "%s is declared in the test file %s, which kogo emit leaves out of the program: move it out of there, or this use into a _test.kg file (spec.md 16)", name, v.file.Name)
+		c.errorf(at, "not-visible", "%s is declared in the test file %s, which kogo emit leaves out of the program: move it out of there, or this use into a _test.kg file (spec/16-tests.md)", name, v.file.Name)
 	case v.visibility == "private":
 		c.errorf(at, "not-visible", "%s is private to %s: remove private there, or move this use into that file", name, v.file.Name)
 	default:
@@ -324,7 +324,7 @@ func (c *checker) importAll(f *syntax.File) {
 		j := max(strings.LastIndexByte(imp.Name[:i], '.'), 0) // before a nested type's outer one
 		switch {
 		case from != nil && testOnly[from.name] && !f.IsTest():
-			c.errorf(imp, "test-import", "package %s is for test files, those named _test.kg: move what uses %s into one (spec.md 16)", from.name, name)
+			c.errorf(imp, "test-import", "package %s is for test files, those named _test.kg: move what uses %s into one (spec/16-tests.md)", from.name, name)
 		case from == nil && c.kotlinFix(imp.Name[:i], name) != "":
 			c.errorf(imp, "unknown-import", "there is no package %s in Kogo: %s", imp.Name[:i], c.kotlinFix(imp.Name[:i], name))
 		case from == nil && c.pkgs[imp.Name[:j]] != nil:
@@ -699,10 +699,10 @@ func (c *checker) addFunc(f *Func, receiver bool) {
 // (spec.md section 5: inference works inside a function body only).
 func (c *checker) declared(d *syntax.ValDecl) Type {
 	if t := c.tested[d]; d.Type == nil && t != nil {
-		return t // a test, whose type its list gives (spec.md 16.1)
+		return t // a test, whose type its list gives (spec/16-tests.md 16.1)
 	}
 	if d.Type == nil && c.file.IsTest() {
-		return c.errorf(d, "val-type", "the val %s states no type, and no tests list of this file names it: add it to the list, as tests name<Env> { %s }, or state its type (spec.md 16.1)", d.Name, d.Name)
+		return c.errorf(d, "val-type", "the val %s states no type, and no tests list of this file names it: add it to the list, as tests name<Env> { %s }, or state its type (spec/16-tests.md 16.1)", d.Name, d.Name)
 	}
 	if d.Type == nil {
 		return c.errorf(d, "val-type", "a top-level val states its type: val %s: Type", d.Name)
@@ -880,7 +880,7 @@ func (c *checker) class(td *TypeDecl) {
 		switch m := m.(type) {
 		case *syntax.ValDecl:
 			if d.Kind == "external object" {
-				c.errorf(m, "external-object", "an external object holds funs only (spec.md 13): declare fun %s(): ... instead", m.Name)
+				c.errorf(m, "external-object", "an external object holds funs only (spec/13-bindings.md): declare fun %s(): ... instead", m.Name)
 				continue
 			}
 			v := &Var{Kind: Property, Name: m.Name, Type: c.declared(m), Owner: td, Decl: m}

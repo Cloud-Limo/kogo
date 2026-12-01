@@ -1,5 +1,5 @@
 // Package kogo.test: what a test file is written with, imported by
-// name, and in test files only (spec.md 16). A test is a value, and a
+// name, and in test files only (spec/16-tests.md). A test is a value, and a
 // statement Postgres refuses is one too (Refusal, spec.md 10.8).
 // tx.refusal is the checker's own code, as the five calls of spec.md
 // 10.2 are. kogo.rpc has the types a test file names an api list's row
@@ -19,7 +19,7 @@ external class Refusal
 
 external fun <E> test(sentence: String, body: (SerializableTx, E) -> Unit): Test<E>
 
-// A test that commits (spec.md 16.1): for code that opens its own
+// A test that commits (spec/16-tests.md 16.1): for code that opens its own
 // transactions. The runner gives it a database of its own, a copy of
 // the template the test main names, and drops it when the test ends.
 external fun <E> committing(sentence: String, body: (Db, E) -> Unit): Test<E>
@@ -51,7 +51,7 @@ external fun assertContains(charSequence: String, other: String, message: String
 external fun fail(message: String? = null): Nothing
 external fun assertContentEquals(expected: ByteArray, actual: ByteArray, message: String? = null)   // two ByteArrays
 
-// A stand-in (spec.md 16.4): a server on this machine that a test
+// A stand-in (spec/16-tests.md 16.4): a server on this machine that a test
 // makes in the place of an outside service, like the handle it stands
 // in for in everything but its address. The test scripts its answers,
 // one a request and in order, hands its handle over in the
@@ -79,7 +79,7 @@ external fun Sent.header(name: String): String?
 // copy.
 external fun fixedClock(at: Instant): Clock
 
-// A call through a list's row (spec.md 16.5): the server's own code
+// A call through a list's row (spec/16-tests.md 16.5): the server's own code
 // for one request on the test's Db, the list's check, then the row's
 // gate and its work, each transaction committed or rolled back as the
 // server does, a conflict run again as the server runs it. A panic

@@ -537,7 +537,7 @@ func object(fields []Field) []byte {
 // A NoAnswer is a call that got no answer: its service's host, and
 // why, refused or timed out before any status came. kogo.rpc answers
 // a panic that names one 503, as a database that is down
-// (spec.md 15.5).
+// (spec/15-operations.md 15.5).
 type NoAnswer struct{ Service, Why string }
 
 // watched holds, by goroutine, the newest call that got no answer of

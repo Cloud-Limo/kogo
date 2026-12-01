@@ -18,7 +18,7 @@ import (
 )
 
 // Template names the database a committing test's copy is made from
-// (spec.md 16.2): one with the schema, that no session is connected
+// (spec/16-tests.md 16.2): one with the schema, that no session is connected
 // to and that the test main's role may copy. The test main sets it
 // before test.Run; a main with no committing test leaves it empty.
 var Template string

@@ -59,8 +59,8 @@ func Hold(ctx context.Context, db Db, key string) (release func(), err error) {
 }
 
 // CheckPool panics, naming the setting, where pool is not as Kogo
-// requires of the pool an application makes and hands over (spec.md
-// 15.5, the database handle): every connection in UTC, and each
+// requires of the pool an application makes and hands over
+// (spec/15-operations.md 15.5, the database handle): every connection in UTC, and each
 // closed past a longest life. The handler and the test runner check
 // it at start.
 func CheckPool(pool *pgxpool.Pool) {
@@ -75,9 +75,9 @@ func CheckPool(pool *pgxpool.Pool) {
 		}
 	}
 	if !utc {
-		panic(`the pool does not set timezone to UTC, which Kogo requires: set ConnConfig.RuntimeParams["timezone"] = "UTC", and no other key that is timezone in another case (spec.md 15.5)`)
+		panic(`the pool does not set timezone to UTC, which Kogo requires: set ConnConfig.RuntimeParams["timezone"] = "UTC", and no other key that is timezone in another case (spec/15-operations.md 15.5)`)
 	} else if c.MaxConnLifetime <= 0 {
-		panic("the pool's MaxConnLifetime is not above 0, so a connection lives for ever: leave pgxpool's hour or set another (spec.md 15.5)")
+		panic("the pool's MaxConnLifetime is not above 0, so a connection lives for ever: leave pgxpool's hour or set another (spec/15-operations.md 15.5)")
 	}
 }
 
@@ -144,7 +144,7 @@ func InTx[A any](db Db, serializable bool, again func(conflict *pgconn.PgError) 
 
 // ReadOnlyTx runs block in a transaction of its own that Postgres
 // holds to reading, and rolls it back: the server's, for a list's
-// check (spec.md 15.3).
+// check (spec/15-operations.md 15.3).
 func ReadOnlyTx[A any](db Db, block func(Tx) A) A {
 	tx := must(db.pool.BeginTx(db.ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}))
 	defer tx.Rollback(db.ctx)
@@ -205,7 +205,7 @@ func Tx_Atomically[A any](this Tx, block func() A) A {
 // RolledBack runs block once in a transaction at SERIALIZABLE, as
 // stated and not left to the database's default, that is rolled back
 // when block ends, however it ends: kogo test's, one for each test,
-// whose block is handed a SerializableTx (spec.md 16.1).
+// whose block is handed a SerializableTx (spec/16-tests.md 16.1).
 func RolledBack(db Db, block func(Tx)) {
 	tx := must(db.pool.BeginTx(db.ctx, pgx.TxOptions{IsoLevel: pgx.Serializable}))
 	decimals(tx.Conn().TypeMap())

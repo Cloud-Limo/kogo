@@ -10,7 +10,7 @@ set client_min_messages = warning;
 select 'create role kogo login password ''kogo'''
 where not exists (select from pg_roles where rolname = 'kogo') \gexec
 -- A committing test runs on a copy of the template, which the tests'
--- role makes and drops (spec.md 16.2).
+-- role makes and drops (spec/16-tests.md 16.2).
 alter role kogo createdb;
 -- A role whose sessions kogo may not end, as an autovacuum worker's
 -- (prelude/kogo/test's tests).

@@ -162,7 +162,7 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 // panicsOnInput refuses, in a fun an api list names, the prelude's
 // require, requireNotNull, check or checkNotNull whose argument reads
 // the operation's input: it panics on what the caller sent, which an
-// operation refuses instead (spec.md 15.5). It is one call, read where
+// operation refuses instead (spec/15-operations.md 15.5). It is one call, read where
 // it is written: a value found from the input, or a helper's
 // argument, is not followed.
 func (c *checker) panicsOnInput(e *syntax.Call, f *Func) {

@@ -212,7 +212,7 @@ label, each with a position.
 ## The checker
 
 The checker reads the parser's trees, the prelude's declarations
-(`spec.md` section 13) and the SQL pass's signatures. It reports errors,
+(`spec/13-bindings.md`) and the SQL pass's signatures. It reports errors,
 or hands the emitter facts beside the syntax tree: tables keyed by tree
 node, as Go's own type checker gives.
 
@@ -363,7 +363,7 @@ which rolls back on its way out as a failure does.
 
 ## The server
 
-Serving operations (`spec.md` section 15) adds no stage to the
+Serving operations (`spec/15-operations.md`) adds no stage to the
 pipeline: the checker reads each `api` list, the emitter writes a table
 for it, a Go library serves the table, and the application's own Go
 starts it.

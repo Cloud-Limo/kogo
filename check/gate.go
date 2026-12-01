@@ -4,7 +4,7 @@ import (
 	"github.com/Cloud-Limo/kogo/syntax"
 )
 
-// A gate reads and decides; it does not write (spec.md 15.3;
+// A gate reads and decides; it does not write (spec/15-operations.md 15.3;
 // doc/gates.md). The server holds a gate on a SerializableTx to it
 // when it runs; this holds every gate to it when it compiles, by what
 // Postgres's tree says each statement the gate reaches needs of each
@@ -61,10 +61,10 @@ func (c *checker) strays(lit *syntax.SQL, q *Query, op *Op) bool {
 		for _, need := range t.Needs {
 			switch {
 			case need == "lock" && op.Serializable:
-				c.errorf(lit, "gate-writes", "this statement locks %s, and a gate on a SerializableTx only reads: lock it in the work (the gate %s reaches it; spec.md 15.3)", t.Name, op.Gate.Name)
+				c.errorf(lit, "gate-writes", "this statement locks %s, and a gate on a SerializableTx only reads: lock it in the work (the gate %s reaches it; spec/15-operations.md 15.3)", t.Name, op.Gate.Name)
 				return true
 			case need != "lock":
-				c.errorf(lit, "gate-writes", "this statement %s %s, and a gate only reads: move it to the work (the gate %s reaches it; spec.md 15.3)", does[need], t.Name, op.Gate.Name)
+				c.errorf(lit, "gate-writes", "this statement %s %s, and a gate only reads: move it to the work (the gate %s reaches it; spec/15-operations.md 15.3)", does[need], t.Name, op.Gate.Name)
 				return true
 			}
 		}

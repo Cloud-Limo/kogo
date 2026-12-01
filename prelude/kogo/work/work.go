@@ -23,7 +23,6 @@ import (
 	ktime "github.com/Cloud-Limo/kogo/prelude/kogo/time"
 	"github.com/Cloud-Limo/kogo/rt"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // The types of prelude/work.kg, written here as the emitter would
@@ -169,7 +168,10 @@ func NewList[Env, E any](name string, alert func(Env, Alert) kogo.Either[E, rt.U
 
 // A Runner serves a list's queues.
 type Runner[Env any] struct {
-	Pool *pgxpool.Pool
+	// Db opens each of the runner's transactions: the pool's, or for a
+	// test (Serve) one whose every transaction is a savepoint of the
+	// test's.
+	Db   kogo.Db
 	Env  Env // its one Clock is the runner's
 	List List[Env]
 	Log  *slog.Logger
@@ -179,10 +181,6 @@ type Runner[Env any] struct {
 	// StopAfterAct stands in for a process that dies between act and
 	// record: the row stays claimed.
 	StopAfterAct bool
-	// within, where not nil, runs block as one of the runner's
-	// transactions, in place of a transaction of Pool's: Serve's, whose
-	// every transaction is a savepoint of a test's.
-	within func(serializable bool, block func(kogo.Tx))
 	// mute leaves the list's alert uncalled: Serve's, which hands each
 	// alert back.
 	mute bool
@@ -270,11 +268,7 @@ func (r *Runner[Env]) Run(ctx context.Context) {
 // tx runs block in a transaction of the runner's, and again for as
 // long as Postgres ends it with a deadlock or a serialization failure.
 func tx[Env, A any](r *Runner[Env], ctx context.Context, serializable bool, block func(kogo.Tx) A) (a A) {
-	if r.within != nil {
-		r.within(serializable, func(t kogo.Tx) { a = block(t) })
-		return a
-	}
-	return kogo.InTx(kogo.NewDb(ctx, r.Pool), serializable, func(conflict *pgconn.PgError) bool {
+	return kogo.InTx(r.Db.With(ctx), serializable, func(conflict *pgconn.PgError) bool {
 		r.Log.Info("work: a transaction is run again", "code", conflict.Code)
 		return true
 	}, block)

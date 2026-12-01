@@ -174,7 +174,7 @@ func open(t *testing.T, attempts int, queues ...Queue[env]) *stage {
 		return e.alert()
 	}, queues...)
 	e.Clock = clock(base)
-	s.r = &Runner[env]{Pool: pool, Env: e, List: list, Log: slog.New(codes{slog.NewTextHandler(io.Discard, nil), &s.reruns})}
+	s.r = &Runner[env]{Db: kogo.NewDb(ctx, pool), Env: e, List: list, Log: slog.New(codes{slog.NewTextHandler(io.Discard, nil), &s.reruns})}
 	return s
 }
 
@@ -617,7 +617,7 @@ func TestIdleCost(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer counted.Close()
-	s.r.Pool = counted
+	s.r.Db = kogo.NewDb(ctx, counted)
 	s.want("the effect's idle pass", s.r.Pass(ctx, "bookCourier"), []Outcome{Idle, Idle})
 	s.want("its statements, and begins and commits", []int{statements, brackets}, []int{5, 6})
 	statements, brackets = 0, 0
@@ -644,7 +644,7 @@ func TestOneConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer one.Close()
-	s.r.Pool = one
+	s.r.Db = kogo.NewDb(ctx, one)
 	s.r.Env.act = func(label) Act[string] {
 		if n := one.Stat().AcquiredConns(); n != 0 {
 			t.Errorf("%d connections are held while act is out", n)

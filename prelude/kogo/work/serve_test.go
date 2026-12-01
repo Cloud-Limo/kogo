@@ -113,7 +113,9 @@ func (s *stage) threeWays(queue string, fixture func(tx kogo.Tx), read func(q fu
 			if fixture != nil {
 				fixture(tx)
 			}
-			got = served(func() kogo.List[Served] { return serveWithin(savepoints(tx, mended), s.r.Env, s.queue(queue)) })
+			got = served(func() kogo.List[Served] {
+				return serveWith(map[bool]func(kogo.Tx) kogo.Db{true: kogo.Within, false: kogo.SavepointsOf}[mended](tx), s.r.Env, s.queue(queue))
+			})
 			if read != nil && !strings.Contains(got, "SQLSTATE") { // a transaction Postgres has ended reads nothing
 				got += ": " + read(func(sql string, args ...any) string { return kogo.Tx_QuerySingle(tx, sql, text, args...) })
 			}

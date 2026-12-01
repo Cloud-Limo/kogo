@@ -469,7 +469,7 @@ func main() {
 		panic(err)
 	}
 	nine := ktime.Instant{Seconds: 1795424400} // 2026-11-23T09:00:00Z
-	runner := &work.Runner[parcels.DepotEnv]{Pool: pool, List: parcels.Depot, Log: slog.New(slog.DiscardHandler),
+	runner := &work.Runner[parcels.DepotEnv]{Db: kogo.NewDb(ctx, pool), List: parcels.Depot, Log: slog.New(slog.DiscardHandler),
 		Env: parcels.DepotEnv{Courier: theCourier, Clock: ktime.FixedClock(nine), Console: io.NewConsole(os.Stdin, os.Stdout)}}
 	for range 5 {
 		show("queueParcel", runner.Pass(ctx, "queueParcel"))

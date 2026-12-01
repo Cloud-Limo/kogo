@@ -24,15 +24,111 @@ import (
 // the driver refuses is a bug (section 8): a panic whose value is the
 // driver's error.
 
-// A Db is a connection pool, as one request sees it.
+// A Db is a connection pool, as one request sees it. How a
+// transaction is opened is the Db's (DEV-1141, run 3 of 1 Dec 2026;
+// research): one of the pool's, or for a test's Db (Within) a
+// savepoint of the test's own transaction.
 type Db struct {
-	ctx  context.Context
-	pool *pgxpool.Pool
+	ctx    context.Context
+	pool   *pgxpool.Pool
+	within *within
 }
 
 // NewDb is how a driver makes a Db: from its pool and the context of
 // the request that the Db serves.
-func NewDb(ctx context.Context, pool *pgxpool.Pool) Db { return Db{ctx, pool} }
+func NewDb(ctx context.Context, pool *pgxpool.Pool) Db { return Db{ctx: ctx, pool: pool} }
+
+// With gives db for another request: the same pool, or the same
+// test's transaction, under ctx.
+func (db Db) With(ctx context.Context) Db { db.ctx = ctx; return db }
+
+// A within is the test's transaction that a test's Db opens its own
+// inside.
+type within struct {
+	tx       Tx
+	mended   bool
+	deferred *string // the constraints that are initially deferred, once read
+}
+
+// Within gives a Db whose every transaction is a savepoint of t, a
+// test's transaction: what the runner of a queue, the server of an
+// operation and a fun that takes a Db are handed in a test, so that
+// what they commit is rolled back with it. Three things a real
+// transaction has are put back by hand, each because a run showed
+// the savepoint alone telling a test otherwise: it begins with no
+// setting an earlier one made, the test's own included, as a
+// transaction on a connection of the pool does, and leaves none
+// behind (reset all, before and after: a setting made local to the
+// transaction outlasts the savepoint it was made in); its deferred
+// constraints are checked where it would commit (set constraints all
+// immediate); and those constraints are deferred again for the next.
+//
+// Three things are not put back. The level: t is at SERIALIZABLE and
+// has one snapshot, whatever the block asked for. A conflict: Postgres
+// would end it the same way again, so it is a panic that fails the
+// test, and only a unique violation is run again, once, as in the
+// program. And now(), which is t's.
+func Within(t Tx) Db { return Db{ctx: t.ctx, within: &within{tx: t, mended: true}} }
+
+// SavepointsOf is Within with nothing put back: the savepoint alone,
+// for the tests that show each difference.
+func SavepointsOf(t Tx) Db { return Db{ctx: t.ctx, within: &within{tx: t}} }
+
+// nested runs block as one transaction of a test's Db: in a savepoint
+// of the test's transaction, read-only where readOnly, and kept where
+// keep, as a commit keeps, or rolled back.
+func nested[A any](w *within, readOnly, keep bool, block func(Tx) A) A {
+	t := w.tx
+	if !w.mended {
+		return savepoint(t, readOnly, keep, func() A { return block(t) })
+	}
+	if w.deferred == nil {
+		names := Tx_Query(t, `select distinct quote_ident(n.nspname) || '.' || quote_ident(c.conname)
+			from pg_constraint c join pg_namespace n on n.oid = c.connamespace
+			where c.condeferrable and c.condeferred order by 1`,
+			func(scan Scan) (s string) { scan(&s); return s })
+		w.deferred = new(string)
+		*w.deferred = strings.Join(names, ", ")
+	}
+	return savepoint(t, readOnly, keep, func() A {
+		Tx_Execute(t, "reset all")
+		a := block(t)
+		Tx_Execute(t, "reset all")
+		if keep {
+			Tx_Execute(t, "set constraints all immediate")
+			if *w.deferred != "" {
+				Tx_Execute(t, "set constraints "+*w.deferred+" deferred")
+			}
+		}
+		return a
+	})
+}
+
+// A rolledBack carries a block's answer out of a savepoint that is
+// not kept.
+type rolledBack struct{ a any }
+
+func savepoint[A any](t Tx, readOnly, keep bool, block func() A) (a A) {
+	defer func() {
+		if p := recover(); p != nil {
+			back, ok := p.(rolledBack)
+			if !ok {
+				panic(p)
+			}
+			a = back.a.(A)
+		}
+	}()
+	return Tx_Atomically(t, func() A {
+		if readOnly {
+			Tx_Execute(t, "set local transaction_read_only = on")
+		}
+		if a := block(); !keep {
+			panic(rolledBack{a})
+		} else {
+			return a
+		}
+	})
+}
 
 // CheckPool panics, naming the setting, where pool is not as Kogo
 // requires of the pool an application makes and hands over (spec.md
@@ -105,7 +201,7 @@ func InTx[A any](db Db, serializable bool, again func(conflict *pgconn.PgError) 
 			return a
 		}
 		unique := conflict.Code == "23505"
-		if unique && clashed || !again(conflict) {
+		if unique && clashed || db.within != nil && !unique || !again(conflict) {
 			panic(conflict)
 		}
 		clashed = clashed || unique
@@ -122,6 +218,9 @@ func InTx[A any](db Db, serializable bool, again func(conflict *pgconn.PgError) 
 // holds to reading, and rolls it back: the server's, for a list's
 // check (spec.md 15.3).
 func ReadOnlyTx[A any](db Db, block func(Tx) A) A {
+	if db.within != nil {
+		return nested(db.within, true, false, block)
+	}
 	tx := must(db.pool.BeginTx(db.ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}))
 	defer tx.Rollback(db.ctx)
 	decimals(tx.Conn().TypeMap())
@@ -131,22 +230,31 @@ func ReadOnlyTx[A any](db Db, block func(Tx) A) A {
 // attempt runs block in one transaction. It gives the conflict that
 // ended the transaction where it is to be run again.
 func attempt[A any](db Db, opts pgx.TxOptions, block func(Tx) A) (a A, conflict *pgconn.PgError) {
-	tx := must(db.pool.BeginTx(db.ctx, opts))
-	decimals(tx.Conn().TypeMap())
+	var tx pgx.Tx
+	if db.within == nil {
+		tx = must(db.pool.BeginTx(db.ctx, opts))
+		decimals(tx.Conn().TypeMap())
+	}
 	done := false
 	defer func() {
 		if done {
 			return
 		}
 		p := recover()
-		tx.Rollback(db.ctx)
+		if tx != nil {
+			tx.Rollback(db.ctx)
+		}
 		if err, ok := p.(error); !ok || !errors.As(err, &conflict) ||
 			conflict.Code != "40001" && conflict.Code != "40P01" && conflict.Code != "23505" {
 			panic(p)
 		}
 	}()
-	a = block(Tx{db.ctx, tx})
-	must(0, tx.Commit(db.ctx))
+	if db.within != nil {
+		a = nested(db.within, false, true, block)
+	} else {
+		a = block(Tx{db.ctx, tx})
+		must(0, tx.Commit(db.ctx))
+	}
 	done = true
 	return a, nil
 }

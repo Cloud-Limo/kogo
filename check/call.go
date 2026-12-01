@@ -211,7 +211,7 @@ func walk(v reflect.Value, visit func(syntax.Node)) {
 }
 
 // zoneOffset refuses kogo.time's ZoneId.of on a string literal that
-// is an offset ID, outside Kogo's subset (spec.md 12); any other
+// is an offset ID, outside Kogo's subset (prelude/time.kg); any other
 // string is refused when the program runs.
 func (c *checker) zoneOffset(e *syntax.Call, f *Func) {
 	if f.Pkg != "kogo.time" || f.Owner == nil || f.Owner.Name != "ZoneId" || f.Name != "of" || len(e.Args) != 1 {
@@ -219,7 +219,7 @@ func (c *checker) zoneOffset(e *syntax.Call, f *Func) {
 	}
 	if s, ok := e.Args[0].Value.(*syntax.StringLit); ok && len(s.Parts) == 1 {
 		if l, ok := s.Parts[0].(*syntax.Literal); ok && offsetID.MatchString(l.Value) {
-			c.errorf(s, "zone-offset", "ZoneId.of takes a region name, such as Australia/Melbourne; offsets are not supported (spec 12)")
+			c.errorf(s, "zone-offset", "ZoneId.of takes a region name, such as Australia/Melbourne; offsets are not supported (prelude/time.kg)")
 		}
 	}
 }
@@ -240,7 +240,7 @@ func (c *checker) regexPattern(e *syntax.Call, f *Func) {
 	}
 }
 
-// layoutExample holds kogo.time's layout to its limits (spec.md 12):
+// layoutExample holds kogo.time's layout to its limits (prelude/time.kg):
 // its example is a literal, read here as Go's Format reads it, a piece
 // at a time and the longest first, and holds only the pieces Kogo
 // lists, at least one, and none its first argument's type lacks.
@@ -265,7 +265,7 @@ func (c *checker) layoutExample(e *syntax.Call, f *Func) {
 		}
 	}
 	if !ok {
-		c.errorf(arg.Value, "layout-literal", "layout takes its example as a string literal with no template in it, as layout(day, \"02 Jan 2006\"): put any words in a template around the call (spec 12)")
+		c.errorf(arg.Value, "layout-literal", "layout takes its example as a string literal with no template in it, as layout(day, \"02 Jan 2006\"): put any words in a template around the call (prelude/time.kg)")
 		return
 	}
 	var pieces []string
@@ -287,16 +287,16 @@ func (c *checker) layoutExample(e *syntax.Call, f *Func) {
 	}
 	switch {
 	case pieces == nil:
-		c.errorf(s, "layout-empty", "layout's example holds no piece of Go's reference layout, the moment Monday 2 January 2006, 3:04:05 pm, MST, -0700 written the way the answer should look, as \"02 Jan 2006\" (spec 12)")
+		c.errorf(s, "layout-empty", "layout's example holds no piece of Go's reference layout, the moment Monday 2 January 2006, 3:04:05 pm, MST, -0700 written the way the answer should look, as \"02 Jan 2006\" (prelude/time.kg)")
 		return
 	case stray != "":
-		c.errorf(s, "layout-word", "%q is no piece of layout's example, which holds only the pieces spec 12 lists, spaces and punctuation (Go would read the 5 of \"Top 5\" as the second): put the words in a template around the call, as \"Top 5 for ${layout(day, \"2 Jan\")}\"", stray)
+		c.errorf(s, "layout-word", "%q is no piece of layout's example, which holds only the pieces prelude/time.kg lists, spaces and punctuation (Go would read the 5 of \"Top 5\" as the second): put the words in a template around the call, as \"Top 5 for ${layout(day, \"2 Jan\")}\"", stray)
 		return
 	}
 	for _, p := range pieces {
 		kind := layoutKinds[p]
 		if (at.Decl.Name == "LocalDate" && kind != "date") || (at.Decl.Name == "LocalTime" && kind != "time") {
-			c.errorf(s, "layout-kind", "a %s has no %s, and %s in layout's example writes one: take it out, or write a ZonedDateTime (spec 12)", at.Decl.Name, kind, p)
+			c.errorf(s, "layout-kind", "a %s has no %s, and %s in layout's example writes one: take it out, or write a ZonedDateTime (prelude/time.kg)", at.Decl.Name, kind, p)
 			return
 		}
 	}

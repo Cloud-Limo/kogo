@@ -1,7 +1,7 @@
 package test
 
 // Kotlin's assertions, in Kogo's package kogo.test
-// (spec.md 12). One that fails panics with the message Kotlin's
+// (prelude/test.kg). One that fails panics with the message Kotlin's
 // gives, which fails the test that called it.
 
 import (

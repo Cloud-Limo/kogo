@@ -244,7 +244,7 @@ func TestNames(t *testing.T) {
 		{"package a\nimport ‸kotlin.math.abs\n---\npackage kogo\nexternal fun abs(n: Long): Long", "unknown-import", "abs needs no import: remove this one"},
 		{"package a\nimport ‸kotlin.math.sin\n---\npackage kogo.math\nexternal fun sin(x: Double): Double", "unknown-import", "no package kotlin.math in Kogo: import kogo.math.sin instead"},
 		// Section 12: an offset ID written as a literal is outside the subset.
-		{"package a\nimport kogo.time.ZoneId\nfun f(): ZoneId = ZoneId.of(‸\"+05:30\")\n---\npackage kogo.time\nexternal class ZoneId\nexternal object ZoneId {\n    fun of(name: String): ZoneId\n}", "zone-offset", "ZoneId.of takes a region name, such as Australia/Melbourne; offsets are not supported (spec 12)"},
+		{"package a\nimport kogo.time.ZoneId\nfun f(): ZoneId = ZoneId.of(‸\"+05:30\")\n---\npackage kogo.time\nexternal class ZoneId\nexternal object ZoneId {\n    fun of(name: String): ZoneId\n}", "zone-offset", "ZoneId.of takes a region name, such as Australia/Melbourne; offsets are not supported (prelude/time.kg)"},
 		{"package a\nimport kogo.time.ZoneId\nfun f(): ZoneId = ZoneId.of(‸\"Z\")\n---\npackage kogo.time\nexternal class ZoneId\nexternal object ZoneId {\n    fun of(name: String): ZoneId\n}", "zone-offset", "offsets are not supported"},
 		// A literal pattern is compiled by Go's regexp at check (spec.md 12).
 		{"package a\nfun f(): Regex = Regex(‸\"a(?=b)\")\n---\npackage kogo\nexternal class Regex\nexternal fun Regex(pattern: String): Regex", "regex-pattern", "Go cannot read this pattern: invalid or unsupported Perl syntax: `(?=`. A Regex's pattern is Go's, not Kotlin's: write it in Go's syntax (spec 12)"},
@@ -429,7 +429,7 @@ func TestRandomString(t *testing.T) {
 }
 
 // kogo.time's layout is a plain function imported by name, and its
-// example, read as Go reads it, holds only the pieces spec.md 12 lists,
+// example, read as Go reads it, holds only the pieces prelude/time.kg lists,
 // at least one, and none its first argument's type lacks. Each limit
 // has a case that fails it and, beside it, one that passes.
 func TestLayout(t *testing.T) {
@@ -479,8 +479,8 @@ func TestLayout(t *testing.T) {
 	}
 }
 
-// toString is Int's, Long's, Double's and Decimal's, as spec.md 12
-// lists it, and no other built-in type's.
+// toString is Int's, Long's, Double's and Decimal's, as prelude/kogo.kg
+// declares it, and no other built-in type's.
 func TestNumberToString(t *testing.T) {
 	preludeCases(t, [][2]string{
 		{"fun f(n: Long): String = n.toString()\nfun g(n: Int, d: Double, m: Decimal): String = n.toString() + d.toString() + m.toString()", ""},
@@ -490,7 +490,7 @@ func TestNumberToString(t *testing.T) {
 }
 
 // joinToString takes a lambda giving each element's String, which a
-// List<String> alone may leave out (spec.md 12).
+// List<String> alone may leave out (prelude/kogo.kg).
 func TestJoinToString(t *testing.T) {
 	preludeCases(t, [][2]string{
 		{"fun f(ns: List<Long>): String = ns.joinToString(\",\")", "t.kg:2:36: no-overload: no joinToString fits this call with (String): the candidates are fun List<String>.joinToString(separator: String): String; fun <T> List<T>.joinToString("},

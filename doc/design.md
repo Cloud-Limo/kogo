@@ -500,8 +500,8 @@ commit it matches.
   saying what Kogo does, the default kept or another, and a test
   holds the row. A setting of what the application makes and hands
   over, as its pool, is a requirement, checked at start with a
-  message that names it. The tables are in spec 12 (`kogo.http`,
-  `kogo.mail`) and 15.5 (the handler, the database handle); an
+  message that names it. The tables are in `prelude/http.kg`,
+  `prelude/mail.kg` and spec 15.5 (the handler, the database handle); an
   application's `main` is its own (`doc/main.md`).
 - Bindings wrap Go libraries; they are declarations and compile to
   nothing.

@@ -247,7 +247,7 @@ func (d Duration) IntervalValue() (pgtype.Interval, error) {
 }
 
 // A ZoneId is a region of the tz database, as java.time's ZoneId.of
-// names it. Offset IDs are outside Kogo's subset (spec 12).
+// names it. Offset IDs are outside Kogo's subset (prelude/time.kg).
 type ZoneId struct {
 	Name string
 	loc  *gotime.Location
@@ -260,7 +260,7 @@ func (z ZoneId) String() string { return z.Name }
 // java.time reads, panics with Kogo's limit instead.
 func ZoneId_Of(id string) ZoneId {
 	if offsetID.MatchString(id) {
-		panic("ZoneId.of takes a region name, such as Australia/Melbourne; offsets are not supported (spec 12)")
+		panic("ZoneId.of takes a region name, such as Australia/Melbourne; offsets are not supported (prelude/time.kg)")
 	}
 	if len(utf16.Encode([]rune(id))) <= 1 {
 		panic("Invalid ID for ZoneOffset, invalid format: " + id)
@@ -527,7 +527,7 @@ func Instant_EpochSecond(this Instant) int64 { return this.Seconds }
 
 // Layout_ZonedDateTime_String, Layout_LocalDate_String and
 // Layout_LocalTime_String write a value by Go's reference layout, in
-// English; kogo check has read the example (spec.md 12).
+// English; kogo check has read the example (prelude/time.kg).
 func Layout_ZonedDateTime_String(at ZonedDateTime, example string) string {
 	return at.local().Format(example)
 }

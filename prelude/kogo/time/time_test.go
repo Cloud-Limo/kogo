@@ -14,7 +14,7 @@ import (
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
-const limit = "ZoneId.of takes a region name, such as Australia/Melbourne; offsets are not supported (spec 12)"
+const limit = "ZoneId.of takes a region name, such as Australia/Melbourne; offsets are not supported (prelude/time.kg)"
 
 // A date is read in a named zone, and each type writes itself as
 // java.time does.
@@ -54,7 +54,7 @@ func TestTime(t *testing.T) {
 	}
 	for id, want := range map[string]string{"Mars/Olympus": "Unknown time-zone ID: Mars/Olympus", "EST": "Unknown time-zone ID: EST",
 		"Factory": "Unknown time-zone ID: Factory", "a b": "Invalid ID for region-based ZoneId, invalid format: a b",
-		// Offset IDs are outside the subset (spec 12): Kogo refuses them.
+		// Offset IDs are outside the subset (prelude/time.kg): Kogo refuses them.
 		"Z": limit, "+05:30": limit, "-0930": limit, "GMT+1": limit, "UTC+10": limit, "UT-0": limit} {
 		func() {
 			defer func() {

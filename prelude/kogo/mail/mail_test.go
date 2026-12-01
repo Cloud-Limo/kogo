@@ -37,7 +37,7 @@ func full() Mail {
 	}
 }
 
-// Every byte of a message is stated in spec.md section 12: the order
+// Every byte of a message is stated in prelude/mail.kg: the order
 // of the headers, the date in UTC, an address to a line, the fixed
 // boundary, base64 at 76 to a line, and text lines ended by CR LF.
 func TestBytes(t *testing.T) {
@@ -222,7 +222,7 @@ func TestNoInjectedHeader(t *testing.T) {
 	} {
 		func() {
 			defer func() {
-				want := "a mail's " + strings.TrimSpace(what) + " is an ASCII addr-spec, as spec.md section 12 states it: "
+				want := "a mail's " + strings.TrimSpace(what) + " is an ASCII addr-spec, as prelude/mail.kg states it: "
 				if what == "mime type" {
 					want = "a mail's mime type is printable ASCII: "
 				}

@@ -101,7 +101,7 @@ import kogo.time.Instant
 | `Unit` | the single value `Unit` |
 | `Nothing` | no value; the type of `raise`, `error` and `return` |
 | `Uuid`, `Instant`, `LocalDate`, `LocalTime`, `ZoneId`, `ZonedDateTime`, `Duration`, `Decimal` | prelude types, section 12 |
-| `List<T>`, `Set<T>`, `Map<K, V>`, `Pair<A, B>`, `Triple<A, B, C>` | immutable collections, section 12 |
+| `List<T>`, `Set<T>`, `Map<K, V>`, `Pair<A, B>`, `Triple<A, B, C>` | immutable collections, `prelude/kogo.kg` |
 | `ByteArray` | bytes that are carried and never read: below |
 | `T?` | `T` or `null` |
 | `(A, B) -> R` | function type |
@@ -1216,10 +1216,11 @@ No other annotation exists.
 
 The prelude is a library, not part of the core. Names match Kotlin's
 standard library and `java.time` where the meaning is the same. Its
-signatures are bindings (section 13) kept in `prelude/`: the lists below
-are what Kogo will have, and the declarations say what each takes and
-gives. A name not built yet is `unknown-name` from `kogo check`; each is
-added when a program first needs it.
+signatures are bindings (section 13) kept in `prelude/`, and those
+files are its reference: the declarations say what each name takes
+and gives, and the comments beside them what Kogo's rules add. A
+name no file declares is not built, and is `unknown-name` from `kogo
+check`; each is added when a program first needs it.
 
 The prelude adds no function or property to a type that Kotlin has: on
 a `Double`, a `String` or a `List`, every member is Kotlin's and means
@@ -1238,59 +1239,30 @@ an engine is Go's or Postgres's under a name of Kogo's own
 (`doc/design.md`, principle 3).
 `ByteArray` (section 3) and `Uuid` are Kotlin's names and need no
 import either: `Uuid.parseOrNull` is Kotlin's own (principle 3, point
-3), with the corner that **Ids** states.
+3), with the corner its declaration in `prelude/kogo.kg` states.
 
-**Collections** (immutable; "changing" one returns a new one).
-`listOf`, `emptyList`, `setOf`, `mapOf`, `size`, `isEmpty`, `isNotEmpty`,
-`contains`/`in`, `list[i]`, `getOrNull(i)`, `map[k]` (gives `V?`),
-`first`, `firstOrNull`, `last`, `lastOrNull`, `single`, `singleOrNull`,
-`map`, `mapIndexed`, `mapNotNull`, `flatMap`, `filter`, `filterNot`,
-`filterNotNull`, `any`, `all`, `none`, `count`, `sum`, `sumOf`,
-`maxOrNull`, `minOrNull`, `minBy` (an empty list panics), `sortedBy`,
-`sortedByDescending`, `sorted`,
-`reversed`, `distinct`, `distinctBy`, `take`, `drop`, `zip`, a
-`List`'s `plus` (`+`) of a `List`, giving a new `List` (an element
-after a `List`'s `+` is not taken yet: write `xs + listOf(x)`), a
-`List`'s `minus` (`-`) of a `List`, giving in order each element the
-second does not hold, a `Set`'s `plus` (`+`) and `minus` (`-`) of an
-element, a `List` or a `Set`, `groupBy`, `associateBy`, `associate`,
-`toSet`, `toList`,
-`joinToString`, `forEach`, `keys`, `values`, `listOfNotNull`, a
-`Pair`'s `first` and `second`, `Triple(a, b, c)` and a `Triple`'s
-`first`, `second` and `third`. A `Map` and a `Set` iterate in
-insertion order and compare keys as `==` does, by value, so any type
-may be a key. A key that is a `String`, an `Int`, a `Long`, a
-`Boolean`, a `Uuid` or an enum is found at once. A key of any other
-type, a `T?` among them, is found by walking the keys: a
-lookup costs the size of the collection and building one its square,
-so think hard before keying a large `Set` or `Map` (or a `distinct`,
-`distinctBy`, `groupBy`, `associate` or `associateBy`) by anything
-else. `==` of two `Set`s or two `Map`s walks
-whatever the kind of key, so comparing two large ones costs the product
-of their sizes. This may be mended; nothing promises it.
+Package `kogo.<name>` is `prelude/<name>.kg`, and `kogo` is
+`prelude/kogo.kg` and `prelude/either.kg`.
 
-There are no mutable collections, sequences or arrays. Build a list with
-`map`/`filter`/`+`, or accumulate into a local `var` of an immutable list.
+**Reading a package's file.** An `external` declaration is one Go
+provides (section 13). An `external fun` or `val` with a receiver is a
+member as Kotlin writes it, `xs.first()`, and an `external object`'s
+functions are the type's own, `Uuid.parseOrNull(text)`. An `action
+external fun` is an action (section 7.1). A `data class`, a `sealed
+interface` or an `enum class` there is Kogo, as in any file. A
+comment over a file's `package` speaks of the package; one over a
+declaration speaks of it and of those after it up to a blank line or
+the next comment. A name a comment does not mention means Kotlin's, or
+`java.time`'s in `kogo.time`. What is not declared is not there,
+overloads included: `List<Long>.sum()` is, `List<Int>.sum()` is not.
+An operator is the function section 6 names, and an enum's `valueOf`
+is the language's (section 3.3).
 
-**Enums.** `valueOf(name)`, as section 3.3 says.
-
-**Strings.** `length`, `isEmpty`, `isBlank`, `isNotBlank`, `ifEmpty`,
-`ifBlank`, `trim`, `trim(char)`, `trimEnd`,
-`lowercase`, `uppercase`, `startsWith`, `endsWith`, `contains`,
-`substring`, `substringAfter`, `take`, `replace`, `split(delimiter)`,
-`lines()` (cut at `\r\n`, `\n` and `\r`, so a line break at the end
-leaves a last `""`), `padStart`, `toIntOrNull`, `toLongOrNull`,
-`equals(other, ignoreCase = true)`, `contains(other, ignoreCase =
-true)`, which folds as `equals` does, `filter`, `filterNot`, `map` (over
-`Char`), and on `Char`: `isWhitespace`, `isDigit`, `digitToInt`.
-`Regex(pattern)` with `matches`, `containsMatchIn`, `find` (the first
-match, or null), `String.replace(regex, text)` and
-`String.split(regex)` (the text between matches, with an empty
-string at either end where a match touches it), and a
-`MatchResult`'s `groupValues`: the whole match and then each group,
-`""` for a group that took no part; the pattern is read as Go's `regexp`
-reads it (RE2), and nothing of Kotlin's is promised for it. Case
-conversion never reads a locale.
+**Approved for a port and not built yet**: `containsMatchIn`,
+`isDigit`, `sorted`, `uppercase`, a `Map`'s `values` and a `String`'s
+`replace(oldValue, newValue)`. Each is Kotlin's, with Kotlin's meaning,
+and goes into `prelude/kogo.kg` when a program first needs it
+(`doc/porting.md`, "Add what the prelude declares").
 
 **Where the prelude differs from Kotlin.** A name that Kotlin has means
 what Kotlin's means in ordinary use. The corners where it does not are
@@ -1352,483 +1324,10 @@ and not a promise that it is all:
   whose text names no group says so in Kogo's words; and `minBy` of an
   empty list says `List is empty.`, where Kotlin's exception has no
   message.
-- `sin`, `cos` and `asin` (`kogo.math`, below) are Go's.
+- `sin`, `cos` and `asin` (`kogo.math`) are Go's.
 - A `Decimal` writes the digits Postgres sent, where Java's `BigDecimal`
   writes an exponent for a small number: `0.0000001` is `1E-7` in
   Kotlin.
-
-**Numbers.** `coerceAtLeast`, `coerceAtMost`, `coerceIn`, `abs`, `max`,
-`min`, `minOf` (of two `Double`s), `toInt`, `toLong`, `roundToLong`,
-`toDouble`, `toString`. `minOf` is Java's `Math.min`: `NaN` if either
-is, and `-0.0` below `0.0`. `coerceIn(min, max)` of an `Int` or a
-`Long` panics with Kotlin's message where `max` is below `min`:
-`Cannot coerce value to an empty range: maximum 2 is less than
-minimum 3.`
-`roundToLong` is Kotlin's: the nearest `Long`, a tie toward positive
-infinity (`2.5` is 3, `-2.5` is -2, `0.49999999999999994` is 0), and
-a value past either end of `Long` that end; `NaN` is a bug, and it
-panics with Kotlin's message, `Cannot round NaN value.` A `Decimal` holds what
-Postgres sent, exactly: it has `toDouble` (the closest `Double`),
-`toString` (Postgres's text, as `1.50`), `==` and `< <= > >=`, and no
-arithmetic in v0. Its `==` is Java's `equals`, which counts the scale:
-`1.50 == 1.5` is false.
-
-**Time** (`kogo.time`). `Instant` (`Instant.ofEpochSecond(seconds,
-nanos)`, `isBefore`, `isAfter`, `< <= > >=` (`compareTo`),
-`plus(duration)`, `minus(duration)`, `epochSecond`, the floor of a
-moment with a fraction: `-1` a nanosecond before 1970),
-`LocalDate` (`plusDays`, `minusDays`, `toEpochDay`, the days since
-1970-01-01, `year`, `monthValue`, `dayOfMonth`,
-`dayOfWeek`, `atStartOfDay(zone): ZonedDateTime`), `DayOfWeek`, an
-enum (section 3.3) of `java.time`'s constants as it spells them,
-`MONDAY` to `SUNDAY`, with `value`, 1 for Monday to 7 for Sunday, and
-no arithmetic (`valueOf`'s message names `kogo.time.DayOfWeek`),
-`LocalTime`, `ZoneId.of(name)`,
-`ZonedDateTime` (`instant.atZone(zone)`, `hour`, `minute`,
-`toLocalDate`, `plusSeconds`, `toInstant`, `withHour`, `withMinute`,
-`withSecond`, `withNano`), `Duration` (`ofDays`, `ofHours`,
-`ofMinutes`, `Duration.ofSeconds(seconds, nanos)`,
-`Duration.between(start, end)`, `seconds`, `toMinutes`, the whole
-seconds over 60 toward zero, as `java.time`'s), `Clock.now()`.
-`ofEpochSecond`, `ofSeconds`, `ofDays`, `ofHours`, `ofMinutes`, `plus`, `minus`, `atZone`,
-`plusDays`, `minusDays`, `plusSeconds` and `ZoneId.of` panic where `java.time`'s
-throw, with its message: `Instant exceeds minimum or maximum
-instant`, `long overflow`, `Invalid value for EpochDay` past a
-`LocalDate`'s years ±999,999,999, or `Unknown time-zone ID: X`.
-`withHour`, `withMinute`, `withSecond` and `withNano` panic on a value
-out of range, as `java.time`'s do: `Invalid value for HourOfDay (valid
-values 0 - 23): 24`, and so for `MinuteOfHour` and `SecondOfMinute` (0
-to 59) and `NanoOfSecond` (0 to 999999999).
-`ZoneId.of` takes a region name of the tz
-database (`Australia/Melbourne`, `UTC`), and an unknown or malformed one
-panics with `java.time`'s message. An offset ID (`Z`, `+05:30`,
-`GMT+1`, `UTC+10`) is outside Kogo's subset of `java.time` and panics
-`ZoneId.of takes a region name, such as Australia/Melbourne; offsets
-are not supported (spec 12)`; on a string literal, `kogo check` refuses
-it with that message and code `zone-offset`. There is no default zone: every
-conversion names its zone. `atStartOfDay(zone)` is the day's earliest
-time in the zone: where midnight is skipped, the end of the gap.
-`withHour`, `withMinute`, `withSecond` and `withNano` each set one
-field of the local date and time, in the same zone, and keep the old
-offset where it is still one of that time's: so in an hour that comes
-twice, 02:30 at +11:00 in Sydney set to hour 2 stays at +11:00 and at
-+10:00 stays at +10:00, and a time earlier or later that day keeps
-its own offset, +11:00 before the change and +10:00 after it.
-A time a change skips moves on by the gap: in New York, 01:30 on 8
-March 2026 set to hour 2 is 03:30-04:00.
-Each writes itself as `java.time` does, in a template too: an
-`Instant` as `2026-11-15T14:30:00.120Z`, with the fraction in groups
-of three digits and none when it is zero; a `LocalDate` as
-`2026-11-15`; a `ZonedDateTime` as
-`2026-11-16T01:30:00.120+11:00[Australia/Sydney]`, without the seconds
-when they and the fraction are zero.
-
-**Writing a date or a time as words.** `layout(at: ZonedDateTime,
-example: String): String`, and the same of a `LocalDate` and of a
-`LocalTime`, from `kogo.time` (`import kogo.time.layout`). It is Kogo's
-own and Go's underneath, so a plain function and no member: `example`
-is Go's reference layout, the moment Monday 2 January 2006, 3:04:05
-pm, MST, -0700 written the way the answer should look. A
-`ZonedDateTime` is written in its zone: noon and five on 21 November
-2026 in `Australia/Melbourne`, with `layout(at, "02 January 2006 -
-03:04 pm")`, is `21 November 2026 - 12:05 pm`. The pieces:
-
-| Piece | Writes |
-| --- | --- |
-| `2006`, `06` | the year, in four digits or two |
-| `January`, `Jan`, `01`, `1` | the month: its name, its first three letters, two digits, one or two |
-| `02`, `2` | the day of the month: two digits, one or two |
-| `Monday`, `Mon` | the day of the week: its name, its first three letters |
-| `15`, `03`, `3` | the hour: 0 to 23 in two digits, 1 to 12 in two, 1 to 12 in one or two |
-| `04` | the minute, in two digits |
-| `05` | the second, in two digits |
-| `PM`, `pm` | `AM` or `PM`, `am` or `pm` |
-| `MST` | the zone's abbreviation (`AEDT`), or its offset (`+11`) where the zone has none |
-| `-07:00`, `-0700`, `-07` | the offset: `+11:00`, `+1100`, and its hours alone, `+11` |
-
-The words are English, whatever the tenant: there is no `Locale`
-(September is `Sep`, where `java.time` in an Australian locale writes
-`Sept`). The example is read as Go reads it, a piece at a time and the
-longest first: `January` before `Jan`, `02` before `2`, `15` before
-`1`, and `Jan` or `Mon` before a lower-case letter is no piece. `kogo
-check` refuses, each with a message that says what to write:
-
-- an `example` that is not a string literal, or holds a template
-  (`layout-literal`);
-- a letter or digit in it that is no piece above (`layout-word`): its
-  only other characters are spaces and punctuation, and prose goes in a
-  template around the call, `"Top 5 for ${layout(day, "2 Jan")}"`,
-  since Go would read the `5` of `"Top 5"` as the second. Go's pieces
-  that the table leaves out (`_2`, `__2`, `002`, `.000`, a lone `4` or
-  `5`) are refused so;
-- an `example` that holds no piece (`layout-empty`), such as Java's
-  `"dd MMM yyyy"`: the message names Go's layout and shows `"02 Jan
-  2006"`;
-- a `LocalDate`'s that holds a piece of a time or a zone, and a
-  `LocalTime`'s that holds one of a date or a zone (`layout-kind`).
-
-**Mathematics** (`kogo.math`). Kotlin's `kotlin.math` names, each
-imported from `kogo.math` (`import kogo.math.sin`): `PI`, and `sqrt`,
-`sin`, `cos` and `asin`, each of a `Double`, in radians for the last
-three, and giving one. Degrees are `degrees * (PI / 180.0)`. `PI` and
-`sqrt` are Kotlin's to the bit, as `+`, `-`, `*` and `/` are. `NaN`
-is what Kotlin gives too: outside `asin`'s domain, of a negative to
-`sqrt`, and of an infinity to `sin` or `cos`. `sin`, `cos` and `asin`
-give Go's result, which may differ from Kotlin's in its last digits.
-Round such a result before comparing it for equality or showing it, as
-`(metres * 100.0).roundToLong()` does, or compare what it chose.
-
-**Input and output** (`kogo.io`). A `Console` is a program's standard
-input and output, passed to the function that uses it as `Db` is:
-`console.println(text)`, `console.print(text)` and `console.readln()`,
-which gives the next line without its line break and panics past the
-end of the input.
-
-**Log** (`kogo.log`). A `Log` writes the application's own lines:
-`log.info(text)`, `log.warn(text)` and `log.error(text)`. `main` makes
-it, over the one logger it hands everything (`log.New`, in
-`prelude/kogo/log`), and the environment holds it as it holds a
-`Clock`. No call is an action (7.1), so one is made anywhere, a
-transaction included, and the line is written at once: one from a transaction rolled back stays, and one
-from a transaction run again is written each time. A line is the
-text, at its level, with `by=application`, which no line of Kogo's own
-carries. It names no request and no operation, since a `Log` made
-once in `main` knows neither. `println` stays an action, for a
-`Console`.
-
-**Text** (`kogo.text`). `plain(value: Double): String` writes a number
-as its shortest digits, with no exponent and no trailing `.0`: `5.0` is
-`5`, `12.5` is `12.5`, `1.0E7` is `10000000`. Negative zero is `0`. `NaN`
-and an infinity have no digits and are a bug: `plain` panics. Every
-other `Double` reads as Java's `BigDecimal` writes it but eight below
-`1.0E-322`, 1, 2, 10, 12, 14, 16, 18 and 20 times the smallest: where
-the shortest digits are one, Java writes the closest two, so the
-smallest `Double` ends in `5` here and `49` in Java. The difference is
-`plain`'s alone: a template and `toString` write these as Java does.
-
-**Ids.** `Uuid`, `Uuid.parseOrNull(text): Uuid?`, `newId(): Uuid`
-(an id no other call gives: section 7). `Uuid.parseOrNull` reads 36
-characters, hyphens at 8, 13, 18 and 23 and hex digits of either case
-elsewhere, and gives `null` for any other text;
-`Uuid.parseOrNull("$id") == id`. `id.toString()` is `"$id"`: the 36
-characters, hex in lower case. Kotlin's also reads 32 hex digits
-without hyphens; Kogo's gives `null` for them.
-
-**Secrets.** `randomString(length: Int): String` gives `length`
-characters, each drawn evenly from the 62 letters and digits (`a` to
-`z`, `A` to `Z`, `0` to `9`) by the operating system's cryptographic
-source, so it cannot be guessed: a session's token. Zero gives `""`;
-a negative `length` is a bug, and it panics with
-`randomString's length <n> is negative`. A token goes in no message
-a `require`, `check` or `error` gives, in no operation's refusal and
-in no endpoint's path, since each may be logged, and is looked up by
-SQL's `=`, never read back to compare with `==`.
-
-**Requests** (`kogo.rpc`). A `Request` is what the server read of one
-HTTP request, passed to an operation (section 15):
-`request.header(name): String?`, `request.cookie(name): String?` and
-`request.clientAddress: String`. A header's name is matched whatever
-its case. A `String` a program holds is text, so reading a header
-whose value is not UTF-8 ends the request with a 400 that names the
-header and never its value, `updateJob: the header Origin is not
-UTF-8`, from the list's check as from an operation; a header no
-program reads is not looked at. A program does not build or change
-one; a test file does, with `kogo.test`'s `request()` (16.5). An
-ungated operation that sets cookies answers a `Reply<A>(answer: A,
-cookies: List<Cookie>)`, each a `Cookie(name, value, path,
-maxAgeSeconds: Long, sameSite: SameSite, secure, httpOnly)`, with
-`SameSite` one of `Strict`, `Lax` and `None` (15.2).
-
-**An outside service** (`kogo.http`). The prelude's one outbound call.
-An `Http` is a handle for one service, made in `main` with its address,
-the headers and query fields that go with every call (its credentials:
-Kogo code holds no secret), its encoding, the most bytes of an answer
-it reads and the longest one call may take. `examples/29_http.kg` has
-each form.
-
-- An endpoint is declared once, with its kind: `lookup(method, path):
-  Lookup` asks and changes nothing, and `action(method, path): Action`
-  changes something outside. `http.ask(endpoint: Lookup, fields:
-  List<Field>): Either<HttpFailure, Json>` is a lookup and
-  `http.perform(endpoint: Action, fields: List<Field>):
-  Either<HttpFailure, Json>` is an action (7.1), so `ask` of an
-  `Action` is a type error. The kind is not the method, which is one
-  of `GET`, `POST`, `PUT`, `PATCH` and `DELETE`: a lookup may be a
-  `POST`, as a search is. Nothing checks an endpoint's kind: it is its
-  author's word.
-- An id in a path is an argument: `lookup(method, before, id)` and
-  `lookup(method, before, id, after)`, and so for `action`. The parts
-  are joined as written and the id alone is escaped, so one that holds
-  a `/` or a `?` stays one piece of the path. It panics (section 8)
-  where `before` does not end in `/` or `after` does not begin with
-  one. An id that is empty, `.` or `..`, which would name the path it
-  sits in or the one above and may come from a caller or a row, is no
-  panic: `ask` and `perform` of that endpoint send nothing and give
-  `NotSent`, `an id in a path is not ".."`. A written part
-  of a path is written as it is sent: one that holds what a path
-  escapes (a `?`, a space, a `%`) panics, with or without an id.
-- A field is a name and a value: `field(name, value)` of a `String`, a
-  `Long`, a `Double` (written as `toString()` writes it; `NaN` and an
-  infinity panic) or a `Boolean`; `field(name, values: List<String>)`;
-  `group(name, fields)`; and `field(name, json: Json)`, a JSON object
-  sent as it is. Every name is a literal string of the service's. Kogo
-  code never says how fields travel: a `GET`'s are in the query, and
-  any other call's are the body, in the handle's encoding and the order
-  written; a `DELETE` with no fields sends no body and no
-  `Content-Type`, and a `POST`, `PUT` or `PATCH` with none sends `{}`
-  or the empty form. A form writes a group's field as `group[name]`, a
-  list's values each as `name[]` and a `Json` as its text; JSON writes a
-  group as an object and a list as an array.
-- `http.withHeader(name, value): Http` is a new handle with one more
-  header, for a value that is no secret. A header the handle already
-  has, from `main` or an earlier `withHeader`, panics.
-- An answer is one JSON object, read by key: `json.string(key)`,
-  `long`, `double`, `boolean`, `at(key): Json?` (a nested object) and
-  `list(key): List<Json>?` (an array of objects) and
-  `strings(key): List<String>?` (an array of strings). A read gives
-  `null` where the key is absent, is JSON's `null` or holds another
-  type, an array with one element of another type among them: a
-  string that holds digits is not a number. `json.raw(): String` is the
-  object's text untouched, and `Json.parse(text): Json?` is `null` for
-  text that is not one JSON object. A 2xx answer with no body reads as
-  an object with no keys, and a 2xx answer that is anything else than
-  one JSON object is `Unreadable`.
-- A call that gives no answer gives an `HttpFailure`, by how far it got
-  and its status alone, whichever call it was: `NotSent(why)` when no
-  connection was made; `Unknown(why)` when it left and no answer came
-  that can be used, any status that is not a 2xx or a 4xx, no answer,
-  or one that broke off or is past the limit, so an action may have been done: a `303` says it
-  was; `Refused(status: Int, body: Json?)` for a 4xx, the body `null`
-  when it is not a JSON object; and `Unreadable(why)` for a 2xx that is
-  not one JSON object. What a refusal means is the client's to say, and
-  a client raises `Unreadable` itself for an answer that lacks, or holds
-  in another type, what the service always sends.
-- An `HttpFailure` says how far a call got and nothing else. It is
-  one call's: a function that makes more than one call gives what the
-  whole came to, in a type of its own. When a service says no inside
-  a 2xx and its client raises that, the client raises it in a failure
-  type of its own, and logs it with `http.logRefusal(endpoint, why:
-  String)`, for an endpoint of either kind, `why` its own word for the
-  no. `logRefusal` is no action, as `ask`'s own logging is not, so a
-  lookup that reads its answer stays one:
-
-```kotlin
-private fun asked(google: Http, endpoint: Lookup, fields: List<Field>): Either<GoogleFailure, Json> = either {
-    val json = google.ask(endpoint, fields).mapLeft { GoogleFailure.Wire(it) }.bind()
-    val status = json.string("status")
-    when (status) {
-        "OK" -> json
-        "NOT_FOUND" -> raise(GoogleFailure.NotFound)
-        else -> {
-            google.logRefusal(endpoint, status ?: "no readable status")
-            raise(GoogleFailure.Refused(status ?: "no readable status"))
-        }
-    }
-}
-```
-
-Where Go's HTTP client would decide, Kogo states it:
-
-| What | Kogo's rule |
-| --- | --- |
-| A second send | `perform` is never sent twice. `ask` may be, at once, when a kept connection fails before any answer; each second send is logged. |
-| A redirect | None is followed: a 3xx is `Unknown`, whichever call it answers. |
-| A proxy | None: nothing of the environment says where a call goes. |
-| An answer's length | One past the handle's limit is `Unknown`, whatever its status. Its headers are held to the same limit, apart from its body. |
-| An answer's form | No `Accept-Encoding` is sent, so an answer is read as the service wrote it, never unpacked. |
-| `User-Agent` | None is sent unless the handle has one among its headers. |
-| A JSON number | `long` is exact, and `null` for a number written with a fraction or an exponent, or past a `Long`. `double` is the nearest `Double`. |
-| A time limit | The handle's own, which `main` must state, from the call's start to the end of its answer; past it a call that left is `Unknown`. |
-
-Every call that `ask` or `perform` ends in an `HttpFailure` is logged
-in Go, with its method, its path, its status where an answer came,
-why, and the length of the body read; never the body, which may echo
-what was sent. So is every `logRefusal`, with its method, its path
-and its `why`, its first 4 KiB with a mark where it is cut: no status
-and no body. So is every read of an answer, of a 4xx's body, or of
-what `at` and `list` read out of either, that finds its key holding
-another type, or a number that `long` or `double` cannot hold, as
-`kogo.http: read another type`, with the call's method and path, the
-key, the type wanted and the type found: never the value. The read
-still gives `null`. An absent key, JSON's `null` and every read of a
-`Json.parse` value log nothing. A handle's own headers and query
-fields are never logged.
-
-**Mail** (`kogo.mail`). A message is data that Kogo builds, and
-`eml(mail: Mail): ByteArray` writes it as the bytes of an EML file, for
-a row to hold until a sender sends them. `examples/30_mail.kg` builds
-one and keeps it.
-
-```kotlin
-data class Address(val name: String, val address: String)
-data class Attachment(val name: String, val mimeType: String, val data: ByteArray)
-data class Mail(val messageId: String, val date: Instant, val from: Address, val replyTo: Address?,
-                val to: List<Address>, val cc: List<Address>, val bcc: List<Address>,
-                val subject: String, val text: String, val html: String?, val attachments: List<Attachment>)
-```
-
-`eml` reads no clock and makes nothing up: the same `Mail` gives the
-same bytes, every time, so a message stored twice is the same message.
-The application chooses the Message-ID and the date, and keeps each
-address once across `to`, `cc` and `bcc`. A name of `""` is no name.
-`bcc` is written into the bytes, as a `Bcc` header: they are all a
-sender is given, so it reads who the message goes to from them and
-leaves that header out of what it sends.
-
-Where Go's `net/mail` and `mime` packages would decide, Kogo writes
-the bytes itself and states them:
-
-| What | Kogo's rule |
-| --- | --- |
-| The headers' order | `Message-ID`, `Date`, `From`, `Reply-To`, `To`, `Cc`, `Bcc`, `Subject`, `MIME-Version: 1.0`, then the content's. One with nothing to say (no `replyTo`, an empty list) is not written. No other header is: no `User-Agent`, no `X-Mailer`. |
-| `Message-ID` | `<` `messageId` `>`, as given: the application writes the `@` and what follows it, by the address rule below. |
-| `Date` | In UTC, to the second: `Mon, 16 Nov 2026 14:30:00 +0000`. |
-| An address | `"name" <address>`, or `<address>` with no name; a list has one address to a line, each but the last ending in `,`. A name is quoted, with `\` before a `"` or a `\`, when it is printable ASCII, holds no `=?` and has no run of over 60 characters without a space; any other is encoded words. |
-| The subject | As it is by the same rule as a name, unquoted; if not, encoded words. |
-| A control character | In a name or a subject, a space, CR and LF included, so that no reader gives one back. |
-| Folding | A header's line is broken, as CR LF before a space, wherever it would pass 78 characters, but never before the header's first word. |
-| Encoded words | `=?UTF-8?B?...?=`, each the base64 of at most 39 bytes of UTF-8 and of whole characters, a space between, so that one fits a line after its header's name. |
-| `text` and `html` | `text/plain; charset=UTF-8` and `text/html; charset=UTF-8`, quoted-printable, by these rules alone: a byte outside printable ASCII but a tab, and `=`, is `=XX`, in capitals; a space or a tab that ends a line is `=20` or `=09`; a line break is CR LF; when the next character's encoding would take a line past 75 characters, a soft break, `=` and CR LF, comes before it; and a text that does not end in a line break ends in a soft break. |
-| An attachment's body | Base64, 76 characters to a line. |
-| The parts | `text` alone is the message's body. With `html`, a `multipart/alternative` of `text`, then `html`. With attachments, a `multipart/mixed` of that body, then each attachment in order. |
-| A boundary | `boundary="=_kogo-mixed"` and `boundary="=_kogo-alternative"`, always: quoted-printable writes `=` only before two hex digits or a line end, and base64 only at a line's end, so no body holds `=_`. |
-| An attachment | `Content-Type:` its `mimeType`, then `Content-Disposition: attachment; filename="name"`, quoted as a name is, when that is printable ASCII and at most 45 characters; any other name is RFC 2231's pieces, a line each, `filename*0*=UTF-8''...;`, `filename*1*=...`, of its UTF-8 percent-encoded but for letters, digits, `.`, `-` and `_`, each at most 60 characters with the first's `UTF-8''`. |
-| Line ends | CR LF, every one. |
-
-No line is then over 78 characters but the `Message-ID`'s, an
-address's and an attachment's `Content-Type`, each of which the
-application chooses.
-
-**The address rule.** `Address.address`, wherever one is written,
-`replyTo` included, and `messageId` match
-
-```
-^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*$
-```
-
-and are at most 254 characters: an ASCII addr-spec of RFC 5322's atext
-and dots with one `@`, so that none ends its header or names a second
-recipient. One that does not is a bug in the caller, and `eml` panics
-(section 8). An address a person typed is checked against this rule,
-with `Regex`, where the application takes it, so that the person meets
-a refusal there and never the panic; an application's own rule is no
-wider than this one. An address outside ASCII (an IDN domain, a UTF-8
-local part) is refused: a customer who has one brings it. A `mimeType`
-is printable ASCII, a parameter such as `; charset=utf-8` included,
-and one that is empty or is not panics likewise.
-
-**Sending.** An `Smtp` is a handle for one SMTP server, made in `main`
-with its host, port, security, login (a username and a password, both
-or neither: Kogo code holds no secret) and the longest one send may
-take; its constructor checks them without the network.
-
-```kotlin
-external class Smtp
-action external fun Smtp.send(eml: ByteArray): Either<SmtpFailure, Unit>
-
-sealed interface SmtpFailure {
-    data class NotSent(val why: String) : SmtpFailure
-    data class Unknown(val why: String) : SmtpFailure
-    data class Refused(val code: Int, val reply: String) : SmtpFailure
-}
-```
-
-`smtp.send(eml)` is an action (7.1) and sends the bytes once, as they
-are stored: from the first address of their `From`, to every address
-of their `To`, `Cc` and `Bcc`, and with each `Bcc` header, its folded
-lines included, left out of the DATA it sends; every other byte goes
-as it is. Bytes that are no message, or name no recipient, are
-`NotSent`, `the bytes are no message to send: ...`, and reach no
-server. Bytes `eml` did not write are read too, by RFC 5322.
-
-An `SmtpFailure` says how far the send got, and is mail's own, not
-HTTP's. `Refused(code, reply)` is a 4xx or a 5xx reply to any command,
-the greeting and the message's end included: `reply` is its text
-without the code, a multi-line reply's lines joined by `\n`. A 4xx
-says try later and a 5xx no; which to do is the application's to say.
-Any other failure is `NotSent(why)` until the message's end is
-written, since no server delivers a message whose end it has not read:
-a server that cannot be reached, hangs up, never answers, stops
-reading the message, or offers no STARTTLS to `SMTP_TLS`. After it,
-the failure is
-`Unknown(why)`: the server may have read the message's end and taken
-it.
-
-Where Go's `net/smtp` would decide, Kogo states it:
-
-| What | Kogo's rule |
-| --- | --- |
-| Security | `SMTP`: STARTTLS where the server offers it, and plain where not. `SMTP_TLS`: STARTTLS, or `NotSent`. `SMTPS`: TLS from the first byte. A certificate is checked against the host. |
-| A login | `AUTH PLAIN`, sent only over TLS or to this machine: a plain send with a login to another is `NotSent`. |
-| The greeting | `EHLO localhost`, and `HELO localhost` where `EHLO` is refused. |
-| A time limit | The handle's own, which `main` must state, from the dial to the reply to the message's end, since `net/smtp` takes none; past it a send is `NotSent` or `Unknown` by the rule above. |
-| A second send | None: a send is one conversation, and a failure is the caller's to act on. |
-| `QUIT` | Sent once the message is taken; a failure then changes nothing. |
-
-**Workers** (`kogo.work`). What a worker's runner hands a queue's
-functions and what they answer: a queue is a `job` or an `effect`,
-served by the runner, whose forms and rules are not built yet.
-
-```kotlin
-external class EffectKey                 // an effect's row's key, <table>-<id>; only the runner makes one
-external val EffectKey.text: String
-
-sealed interface Act<out R> {            // what an effect's act came to
-    data class Done<R>(val result: R) : Act<R>          // the write was made
-    data class Refused(val why: String) : Act<Nothing>  // the service's no, for the customer: nobody is alerted
-    data class NotMade(val why: String) : Act<Nothing>  // it was not made, and will not be tried again
-    data class Unknown(val why: String) : Act<Nothing>  // it may have been made: offer the row again
-}
-
-sealed interface Failure {               // why an effect's row failed for good
-    data class Refused(val why: String) : Failure
-    data class NotMade(val why: String) : Failure
-    data class Exhausted(val why: String) : Failure     // act answered Unknown at its last attempt
-    data class Unrecorded(val why: String) : Failure    // the write was made, and record gave a Left or panicked
-}
-
-data class Alert(val queue: String, val table: String?, val id: String?, val row: String,
-                 val cause: String, val recovery: String?, val reset: String?)
-enum class Outcome { Idle, Done, Retry, Refused, NotMade, Exhausted, Unrecorded, Failed, Broken }
-data class Served(val outcome: Outcome, val alert: Alert?)
-external class Queue<E>                  // a job or an effect, as the value its name is
-```
-
-An `Alert` is what the runner knows of a row that failed for good, for
-the work list's alert function: `table`, `id` and `reset`, the
-statement that offers the row again, are an effect's, and null for a
-job's; `row` is the row as text; `recovery` is the queue's own words,
-or null. A `Served` is what serving one row came to, with the alert
-its serving gives, null where nobody is told. `Broken` is a pass with
-no row to fail, or a row whose result could not be recorded: it is
-logged, and alerts nobody.
-
-**Tests** (`kogo.test`; test files only, section 16).
-`kogo.test` has `Test<E>`, `test(sentence) { tx, env -> ... }` and
-`Refusal` (10.8), and `kotlin.test`'s assertions, each imported by
-name from `kogo.test`: `assertEquals(expected, actual)`, `assertNotEquals(illegal,
-actual)`, `assertTrue(actual)`, `assertFalse(actual)`,
-`assertNull(actual)`, `assertContains(list, element)`,
-`assertContains(string, other)`, `assertContentEquals(expected,
-actual)` for two `ByteArray`s and `fail(message)`. Each takes a last
-`message: String?`, which may be left out. One that fails panics
-(section 8) with Kotlin's message, and so fails its test:
-`assertEquals(3L, 2L)` with `Expected <3>, actual <2>.`, and with a
-message, `the sum. Expected <3>, actual <2>.`; `assertTrue` and
-`assertFalse` with the message alone where there is one. Values are
-compared as `==` compares them and written as `toString()` writes
-them, so `assertEquals` and `assertNotEquals` refuse what `==` refuses
-(section 3): on a `ByteArray`, or a value that holds one, they are a
-compile error, `bytes-equality`, and `assertContentEquals` compares
-the bytes, with Kotlin's message for the first that differs. Another
-of Kotlin's assertions is added when a test first needs it. There is
-no `assertFails`: nothing catches a panic. A test's stand-in for an
-outside service and its fixed clock are `kogo.test`'s too (16.4), as
-are a call through a list's row and what it answers: `call`,
-`Called` with `ok()`, `refused()` and `cookies()`, `uncalled`, and
-`request()` with `from`, `with` and `withCookie` (16.5). `kogo.rpc`
-has the types a test file names an api list's row and the list by,
-`Row<E, I, A>` and `ApiList`.
 
 ## 13. Bindings
 
@@ -1988,13 +1487,13 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | jOOQ (`ctx.select...`, records, `.store()`, `into(X::class.java)`) | `sql"""` and a data class |
 | `X::class`, reflection | nothing; the only `::class` is inside `@file:OptIn(...)` |
 | annotations other than markers | nothing |
-| `String.format`, `Locale`, `DateTimeFormatter` | string templates, `padStart`, or `plain`, or a prelude function; a date's or a time's words with `layout(at, "2 Jan 2006")` (section 12) |
+| `String.format`, `Locale`, `DateTimeFormatter` | string templates, `padStart`, or `plain`, or a prelude function; a date's or a time's words with `layout(at, "2 Jan 2006")` (`prelude/time.kg`) |
 | `by lazy`, delegation | compute it once and pass it |
 | `vararg`, `*spread` | a `List` |
 | `fun T?.f()`, `x.orEmpty()`, `x.isNullOrBlank()` | a parameter; `x ?: emptyList()`; `x == null \|\| x.isBlank()` |
 | `inline`, `reified`, `operator`, `infix` | a plain function |
 | `println`, `readln` | a `Console` parameter, from `kogo.io` |
-| SLF4J's `logger.info(...)`, `logger.warn(...)` | `log.info("… $x")`, `log.warn(...)`: one text, a string template for SLF4J's `{}` arguments, on the environment's `Log`, from `kogo.log` (section 12) |
+| SLF4J's `logger.info(...)`, `logger.warn(...)` | `log.info("… $x")`, `log.warn(...)`: one text, a string template for SLF4J's `{}` arguments, on the environment's `Log`, from `kogo.log` (`prelude/log.kg`) |
 | value classes | `typealias`, in v0 |
 | packages that import each other, directly or through others | move what one takes from the other into a package both may import |
 | `fun <T> f(...)` or a default value in an interface's `fun` | a top-level fun that takes the value, or the argument at each call |
@@ -2119,7 +1618,7 @@ one returns an `Either` whose `Left` is a refusal in words:
   every fun of a list, its check and gates included: a data
   class of what lives as long as the server, the clock, the log and
   the handles of outbound calls (sections 7, 12 and 13).
-- A `Request` is `kogo.rpc.Request` (section 12): the caller's
+- A `Request` is `kogo.rpc.Request` (`prelude/rpc.kg`): the caller's
   cookies, headers and address.
 - The input is a wire type (15.4), or `Unit` for none, and `A` is a
   wire type, or `Unit` for an operation with nothing to say.
@@ -2364,14 +1863,14 @@ application chooses.
 | the operation or its gate refused | 200 | the `refused` object |
 | the list's check refused, whatever else is wrong | 403 | the check's words, as text |
 | the input does not read (15.4) | 400 | the operation and the key, never the value |
-| a header read is not UTF-8 (12) | 400 | the operation and the header, never its value |
+| a header read is not UTF-8 (`prelude/rpc.kg`) | 400 | the operation and the header, never its value |
 | the body is past the list's limit (15.4) | 413 | the operation and the limit |
 | no operation of that name | 404 | |
 | a method other than `POST` | 405 | |
 | a panic (section 8) | 500 | the request's id |
 | the request did not end within its limit | 503 | the request's id |
 | the database cannot be reached, or ended the connection | 503 | the request's id |
-| a panic that names a call out that got no answer (12) | 503 | the request's id |
+| a panic that names a call out that got no answer (`prelude/http.kg`) | 503 | the request's id |
 | the client left before the answer | 499, which nobody reads | |
 
 - A request has one limit, from its start to its answer: 90 seconds
@@ -2680,7 +2179,7 @@ val cardDiscount =
   taken from a sequence is not rolled back, so a test does not assert
   one.
 - A test passes when its block returns. A panic fails it: a failed
-  assertion (section 12), a bug in the code it calls, a statement
+  assertion (`prelude/test.kg`), a bug in the code it calls, a statement
   Postgres refuses. Nothing catches a panic (section 8) but the
   runner, once, when the test is over. The tests after it run.
 - An expected failure is tested as the value it is: call the fun and

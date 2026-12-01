@@ -1,4 +1,4 @@
-// Mail (spec.md section 12): a message is built as data, written as
+// Mail (prelude/mail.kg): a message is built as data, written as
 // the bytes of an EML file by eml, and kept in a bytea column for a
 // sender to send later. A ByteArray is named, passed, stored and read
 // back, and nothing else (spec.md section 3).

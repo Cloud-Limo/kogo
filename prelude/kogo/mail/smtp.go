@@ -1,7 +1,7 @@
 package mail
 
 // The SMTP binding: a handle made in main, and send, which sends the
-// stored bytes of a message (spec.md section 12, "Mail").
+// stored bytes of a message (prelude/mail.kg).
 
 import (
 	"bytes"

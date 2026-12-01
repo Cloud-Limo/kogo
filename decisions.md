@@ -6864,6 +6864,50 @@ lifted without the savepoint way, onto the committing kind.
 - **`refused()` on an answer says what it answered**, "the call was
   not refused: it answered 7". Not taken: the `Called`'s Go form.
 
+## The prelude's reference in its declarations (DEV-1452), 1 Dec 2026
+
+- **Six names are approved and not built, not four.** Besides
+  `containsMatchIn`, `isDigit`, `sorted` and `uppercase`, which
+  DEV-1450 counted, the old lists named a `Map`'s `values` and a
+  `String`'s `replace` with no `Regex`, and `kogo check` refuses both
+  (`unknown-name` and a `type-mismatch` for a `String` where a `Regex`
+  is wanted). Spec 12's one line names all six. Not taken: the four,
+  which would leave two names promised nowhere and refused.
+- **A rule a deleted list carried is a comment beside its name** in
+  `prelude/kogo.kg`: that collections are immutable, how a key is
+  found, `lines()`, `minOf`, `coerceIn`'s and `roundToLong`'s panics,
+  `Decimal`, `Uuid`. The names alone went. Not taken: keeping them in
+  spec 12, which would leave package prose there.
+- **A paragraph about several declarations sits over the first of them
+  in the file**, as the brief has it, and the files keep their order:
+  how a time writes itself over `Instant`, the table of Go's client
+  over `Http`, the address rule over `Address`. A comment speaks of
+  the declarations after it up to a blank line or the next comment, as
+  spec 12 says, so a blank line ends each comment's run, and a
+  paragraph about names across the whole file (`java.time`'s panics,
+  `kogo.http`'s logging) is in the package's comment (DEV-1452's
+  Review, item 1). Not taken: reordering a file to fit its prose,
+  which would make a move a reordering too; rewording spec 12's rule
+  to "a comment speaks of what it names", which `test.kg`'s
+  assertions comment, with its "Each", needs the run for.
+- **The spec's tables are plain text in a comment**, in aligned
+  columns or a list, since a `.kg` file is read as text. Not taken:
+  Markdown's pipes, which read badly unrendered.
+- **A message points at the file of the package whose rule it is**:
+  `zone-offset` and the four `layout-` codes at `prelude/time.kg`, and
+  `eml`'s panic at `prelude/mail.kg`. `regex-pattern`, `sort-key` and
+  `set-operand` keep `spec 12`, since "Where the prelude differs" holds
+  their rule. Not taken: `spec 12` for all, which now holds none of
+  the first two's rules.
+- **Spec 12 says in one sentence which file is which package**, so
+  the reader who opens the section finds where each package's
+  reference is. Not taken: a table of packages with what each holds,
+  which was a condensed reference the Scope rules out and repeated
+  each file's package comment (DEV-1452's Review, item 2).
+- **This log's mentions of section 12 stand**: each says what was
+  decided then, and a later reader takes "spec 12" in an entry before
+  this one as the section it was.
+
 ## The drop of a test's copy past a worker (DEV-1451), 1 Dec 2026
 
 - **A refused forced drop is followed by a plain one**, `drop database`

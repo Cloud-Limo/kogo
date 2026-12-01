@@ -507,7 +507,7 @@ func List_Associate[T, K, V any](this List[T], transform func(T) Pair[K, V]) Map
 // ordered holds each key once, in the order first given, comparing
 // keys as == does (decisions.md). Set and Map are built on it. A key
 // of a plain kind is found through at, where Go's == is Kotlin's;
-// any other is found by walking the keys (spec.md 12). Add only to a
+// any other is found by walking the keys (prelude/kogo.kg). Add only to a
 // value being built: a copy shares the keys' array, at and a Map's
 // values, so whatever adds to a copy (a plus, say) builds its own first.
 type ordered[K any] struct {

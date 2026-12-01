@@ -1,4 +1,4 @@
-// An outside service (spec.md section 12): a handle for it arrives as
+// An outside service (prelude/http.kg): a handle for it arrives as
 // a parameter, made in main with its address and credentials. An
 // endpoint is declared once, as a Lookup or an Action, and that kind
 // decides which call takes it. Every name of the service's is a

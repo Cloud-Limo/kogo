@@ -6,8 +6,8 @@ Agreed with Greg in discussion on 17 Nov 2026, as the design to work
 from, beside `doc/gates.md`. It is not built and not in `spec.md`:
 until it is, the spec stands as written. No example here has been
 through `kogo check`, the names in them are invented, and every size
-is a guess. Built since: `kogo.http` but for the keyed action (spec 12,
-"An outside service"; `examples/29_http.kg`). The outside step is out
+is a guess. Built since: `kogo.http` but for the keyed action
+(`prelude/http.kg`; `examples/29_http.kg`). The outside step is out
 since 21 Nov 2026 (DEV-1039, `decisions.md`). The workers were built
 as a sketch on DEV-1141's branch, which does not merge, and Greg ruled
 on what it found on 1 Dec 2026, in two sittings; "What the sketch
@@ -130,8 +130,8 @@ external fun subjectOf(eml: ByteArray): String?      // for the bounce handler
 external class Smtp                                  // a handle, made in main with server, port and login
 action external fun Smtp.send(eml: ByteArray): Either<SmtpFailure, Unit>
 
-// Mail's own failure, by how far the send got: settled in spec.md
-// section 12 (DEV-1439).
+// Mail's own failure, by how far the send got: settled in
+// prelude/mail.kg (DEV-1439).
 sealed interface SmtpFailure {
     data class NotSent(val why: String) : SmtpFailure
     data class Unknown(val why: String) : SmtpFailure
@@ -156,13 +156,13 @@ fun enqueueMail(at: AtTenant, id: ID, now: Instant, mail: Mail, label: String, n
   chosen (`"outbound-$id"`, as the Kotlin's). Go holds the MIME and
   the SMTP conversation, with a deadline on the connection, since Go's
   `net/smtp` takes none.
-- The stored bytes hold a `Bcc` header (spec 12), which `send` reads
-  for the envelope and leaves out of the DATA it sends: the outbox's
-  port has a test that the bytes it sends hold no `Bcc`, since Go's
-  `net/smtp.SendMail` sends them as they are. Nothing shows the stored
-  bytes to a person raw (a page, a download, a support person's
-  forward, a log of a failed send): each would show every recipient
-  the `Bcc` list. Ruling on PR 103 (DEV-988), 20 Nov 2026.
+- The stored bytes hold a `Bcc` header (`prelude/mail.kg`), which `send`
+  reads for the envelope and leaves out of the DATA it sends: the
+  outbox's port has a test that the bytes it sends hold no `Bcc`, since
+  Go's `net/smtp.SendMail` sends them as they are. Nothing shows the
+  stored bytes to a person raw (a page, a download, a support person's
+  forward, a log of a failed send): each would show every recipient the
+  `Bcc` list. Ruling on PR 103 (DEV-988), 20 Nov 2026.
 - Perhaps 80 lines of Go and 20 of prelude. Weighed and not taken:
   the message's parts in columns, built into an EML when sent, which
   changes cusoon2's schema and outbox for nothing a replay or the

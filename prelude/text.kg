@@ -1,12 +1,21 @@
-// Text that Kotlin would have Java's library write.
+// Package kogo.text: text that Kotlin would have Java's library write.
 package kogo.text
 
-// The shortest digits that read back as value, with no exponent and
-// no trailing ".0": 5.0 is "5", 12.5 is "12.5".
+// Writes a number as its shortest digits, with no exponent and no
+// trailing ".0": 5.0 is "5", 12.5 is "12.5", 1.0E7 is "10000000".
+// Negative zero is "0". NaN and an infinity have no digits and are a
+// bug: plain panics. Every other Double reads as Java's BigDecimal
+// writes it but eight below 1.0E-322, 1, 2, 10, 12, 14, 16, 18 and 20
+// times the smallest: where the shortest digits are one, Java writes
+// the closest two, so the smallest Double ends in 5 here and 49 in
+// Java. The difference is plain's alone: a template and toString write
+// these as Java does.
 external fun plain(value: Double): String
 
 // Kotlin's split at each match of regex, which needs no import: a
-// binding with a receiver is in scope everywhere. It is declared here
-// and not beside split(delimiter) so that kogo's String_Split keeps
-// its Go name (decisions.md, DEV-1418).
+// binding with a receiver is in scope everywhere. It gives the text
+// between matches, with an empty string at either end where a match
+// touches it, and takes no limit. It is declared here and not beside
+// split(delimiter) so that kogo's String_Split keeps its Go name
+// (decisions.md, DEV-1418).
 external fun String.split(regex: Regex): List<String>

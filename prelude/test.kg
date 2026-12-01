@@ -1,6 +1,9 @@
-// What a test file is written with (spec.md 16): a test is a value,
-// and a statement Postgres refuses is one too. tx.refusal is the
-// checker's own code, as the five calls of section 10.2 are.
+// Package kogo.test: what a test file is written with, imported by
+// name, and in test files only (spec.md 16). A test is a value, and a
+// statement Postgres refuses is one too (Refusal, spec.md 10.8).
+// tx.refusal is the checker's own code, as the five calls of spec.md
+// 10.2 are. kogo.rpc has the types a test file names an api list's row
+// and the list by, Row<E, I, A> and ApiList.
 package kogo.test
 
 import kogo.http.Http
@@ -25,8 +28,19 @@ external val Refusal.sqlState: String
 external val Refusal.constraint: String?
 external val Refusal.message: String
 
-// Kotlin's assertions, with Kotlin's names (spec.md 12). Each
-// panics with Kotlin's message when it fails.
+// kotlin.test's assertions, with Kotlin's names. Each takes a last
+// message: String?, which may be left out. One that fails panics
+// (spec.md 8) with Kotlin's message, and so fails its test:
+// assertEquals(3L, 2L) with "Expected <3>, actual <2>.", and with a
+// message, "the sum. Expected <3>, actual <2>."; assertTrue and
+// assertFalse with the message alone where there is one. Values are
+// compared as == compares them and written as toString() writes them,
+// so assertEquals and assertNotEquals refuse what == refuses (spec.md
+// 3): on a ByteArray, or a value that holds one, they are a compile
+// error, bytes-equality, and assertContentEquals compares the bytes,
+// with Kotlin's message for the first that differs. Another of
+// Kotlin's assertions is added when a test first needs it. There is no
+// assertFails: nothing catches a panic.
 external fun <T> assertEquals(expected: T, actual: T, message: String? = null)
 external fun <T> assertNotEquals(illegal: T, actual: T, message: String? = null)
 external fun assertTrue(actual: Boolean, message: String? = null)
@@ -35,7 +49,7 @@ external fun <T> assertNull(actual: T?, message: String? = null)
 external fun <T> assertContains(iterable: List<T>, element: T, message: String? = null)
 external fun assertContains(charSequence: String, other: String, message: String? = null)
 external fun fail(message: String? = null): Nothing
-external fun assertContentEquals(expected: ByteArray, actual: ByteArray, message: String? = null)
+external fun assertContentEquals(expected: ByteArray, actual: ByteArray, message: String? = null)   // two ByteArrays
 
 // A stand-in (spec.md 16.4): a server on this machine that a test
 // makes in the place of an outside service, like the handle it stands
@@ -76,7 +90,6 @@ sealed interface Called<out A> {
     data class Refused(val message: String) : Called<Nothing>     // the gate's or the work's no, a 200
     data class Forbidden(val message: String) : Called<Nothing>   // the list's check's no, a 403
 }
-
 external fun <E, I, A> call(db: Db, env: E, request: Request, row: Row<E, I, A>, input: I): Called<A>
 
 external fun <A> Called<A>.ok(): A                  // the value, or a failed test that says what was answered

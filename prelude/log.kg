@@ -1,6 +1,13 @@
-// An application's own log lines (spec.md 12): a handle made in main
-// over the logger Kogo's Go writes to. No call is an action, so one
-// may be made anywhere, a transaction included.
+// Package kogo.log: the application's own log lines. main makes a Log
+// over the one logger it hands everything (log.New, in
+// prelude/kogo/log), and the environment holds it as it holds a Clock.
+// No call is an action (spec.md 7.1), so one is made anywhere, a
+// transaction included, and the line is written at once: one from a
+// transaction rolled back stays, and one from a transaction run again
+// is written each time. A line is the text, at its level, with
+// by=application, which no line of Kogo's own carries. It names no
+// request and no operation, since a Log made once in main knows
+// neither. println stays an action, for a Console (kogo.io).
 package kogo.log
 
 external class Log

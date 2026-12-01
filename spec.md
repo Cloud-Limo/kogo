@@ -866,7 +866,13 @@ column.
   only where each one's constructor may be called (sections 2 and 11).
 - A data class `R` is not written nullable, since a row is never null;
   `queryOne<R>` gives the `R?`. A scalar `R` is a `T?` where its column
-  may be null: `queryOne<String?>`.
+  may be null, under `query` and `querySingle`: `querySingle<String?>`.
+  Under `queryOne` it is an error, since its one `null` would stand both
+  for no row and for a null column: read the column into a data class
+  of one property, `queryOne<Abn>` of `data class Abn(val abn: String?)`,
+  whose `null` is no row alone, or with `querySingle` where the row must
+  be there, since it panics where no row is found. Over a column that is
+  never null, `queryOne<String>` is the form.
 - `select t.*` is allowed when the data class has exactly the table's
   columns. `kogo schema`, which is not built yet, is to write `schema.kg`
   with one such data class per table and one enum per Postgres enum; it
@@ -1531,8 +1537,8 @@ each form.
   was; `Refused(status: Int, body: Json?)` for a 4xx, the body `null`
   when it is not a JSON object; and `Unreadable(why)` for a 2xx that is
   not one JSON object. What a refusal means is the client's to say, and
-  a client raises `Unreadable` itself for an answer that lacks what the
-  service always sends.
+  a client raises `Unreadable` itself for an answer that lacks, or holds
+  in another type, what the service always sends.
 - An `HttpFailure` says how far a call got and nothing else. It is
   one call's: a function that makes more than one call gives what the
   whole came to, in a type of its own. When a service says no inside
@@ -1550,8 +1556,8 @@ private fun asked(google: Http, endpoint: Lookup, fields: List<Field>): Either<G
         "OK" -> json
         "NOT_FOUND" -> raise(GoogleFailure.NotFound)
         else -> {
-            google.logRefusal(endpoint, status ?: "no status")
-            raise(GoogleFailure.Refused(status ?: "no status"))
+            google.logRefusal(endpoint, status ?: "no readable status")
+            raise(GoogleFailure.Refused(status ?: "no readable status"))
         }
     }
 }

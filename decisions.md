@@ -3470,6 +3470,11 @@ Each entry: what was decided, why, and what would reopen it.
     Not taken: three cases with the client borrowing `Unknown`, which says "may have been
     done" of a call that was answered; a panic, since what the runner makes of a panic in
     `act` is not written.
+    - **Its messages say "has no readable X"** (DEV-1388, from DEV-1383's B2, Greg,
+      1 Dec 2026): a `Json` read is `null` for an absent key, JSON's `null` and a value of
+      another type alike, so "has no X" sends an op looking for a missing key that is
+      there as a string. Not taken: a reader that tells the three apart, which no read
+      has needed; a line in the log for a read of the wrong type, for DEV-1141's sitting.
   - **An `HttpFailure` is one call's.** A function that makes more than one call gives
     what the whole came to, in a type of its own, as an `Act` is: passed on from two
     calls, a failure no longer says which call it was, and a lookup that cannot connect
@@ -5888,3 +5893,35 @@ in spec section 17. What the design left unsaid:
   the same way. Not taken: a `defer recover` printing the trace itself,
   which a goroutine's panic escaped. Reopen if a command's exit needs
   work that a deferred call in `main` cannot do.
+
+## A nullable scalar under `queryOne` is refused (DEV-1388), 1 Dec 2026
+
+From DEV-1383's answer (B1), ruled by Greg on 1 Dec 2026.
+
+- **`queryOne<String?>` is a compile error** (`sql-columns`, at the type
+  argument): its `null` stood both for no row and for a row whose column
+  is null, as the emitted Go returns the same nil `*string` for each.
+  A typealias of a nullable scalar is refused the same. Not taken:
+  folding the two, as before, which is Kotlin's typing of `R?` but loses
+  the reason (DEV-1179 refused the same folding for a type parameter).
+  `query<String?>` and `querySingle<String?>` stay, since neither has a
+  second null. Reopen if a port needs "no row or a null column" as one
+  answer often enough that a `coalesce` or a data class is a burden:
+  cusoon2's port had none of 59 `queryOne` calls on 1 Dec 2026.
+- **The error offers a data class of one property first, then
+  `querySingle<String?>`, saying that it panics where no row is found**
+  (Greg, 1 Dec 2026). The one-word change to `querySingle` is the
+  tempting fix, and turns an id the caller chose that names no row into
+  a panic, a 500. Not taken: `querySingle` first, as the sketch had it.
+  The code stays `sql-columns`, beside "a row is never null". Not taken:
+  a code of its own.
+- **The refusal is made once the statement's column is known** (DEV-1388's
+  Review), so its data class is named after the column, `Row(val abn:
+  String?)`, and follows it as written. Over a column never null it says
+  to write `queryOne<String>`, and `queryOne<String>` over a nullable
+  column, `sql-nullable`, is offered the same two forms (and `"abn!"`)
+  rather than `String?`, which is refused. The cost: a statement Postgres
+  refuses, one of 2 columns, or one whose column does not map shows its
+  own error first and the refusal on the next check. Not taken: refusing
+  at the type argument before the statement is signed, with a property
+  name that does not fill.

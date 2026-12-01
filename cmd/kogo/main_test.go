@@ -621,12 +621,21 @@ func TestCall(t *testing.T) {
 	}
 	files["desk.kg"] = read("calls/desk.kg")
 	delete(files, "rows_test.kg")
+	// A member of this or a val of the list's name is read before it.
+	held := map[string]string{
+		"desk.kg": files["desk.kg"] + "\ndata class Holder(val desk: String)\n\nfun Holder.len(): Int = desk.length\n",
+		"held.kg": "package example.parcels\n\nval desk: String = \"x\"\n\nfun deskLength(): Int = desk.length\n",
+	}
+	if code, out := kogo(t, held); code != 0 || out != "" {
+		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+	}
 	files["wrong_test.kg"] = read("calls/wrong_test.kg")
 	code, out = kogo(t, files, dir, dir)
-	want := `{"file":"wrong_test.kg","line":16,"column":1,"code":"test-failed","test":"reads the answer of a call that was refused","message":"the call was refused: Sign in at the desk.","at":"wrong_test.kg:18"}
-{"file":"wrong_test.kg","line":21,"column":1,"code":"test-failed","test":"prices a parcel that weighs nothing","message":"a parcel weighs nothing","at":"desk.kg:99"}
-{"file":"wrong_test.kg","line":30,"column":1,"code":"test-failed","test":"expects a write of a call the check forbade","message":"Expected <withdrawn>, actual <new>.","at":"wrong_test.kg:34"}
-{"file":"wrong_test.kg","line":38,"column":1,"code":"test-failed","test":"leaves a row of the desk out of its table","message":"Expected <[]>, actual <[signIn]>.","at":"wrong_test.kg:46"}
+	want := `{"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"reads the answer of a call that was refused","message":"the call was refused: Sign in at the desk.","at":"wrong_test.kg:19"}
+{"file":"wrong_test.kg","line":22,"column":1,"code":"test-failed","test":"prices a parcel that weighs nothing","message":"a parcel weighs nothing","at":"desk.kg:99"}
+{"file":"wrong_test.kg","line":31,"column":1,"code":"test-failed","test":"expects a write of a call the check forbade","message":"Expected <withdrawn>, actual <new>.","at":"wrong_test.kg:35"}
+{"file":"wrong_test.kg","line":39,"column":1,"code":"test-failed","test":"leaves a row of the desk out of its table","message":"Expected <[]>, actual <[signIn]>.","at":"wrong_test.kg:47"}
+{"file":"wrong_test.kg","line":51,"column":1,"code":"test-failed","test":"signs in with a name that holds U+0000","message":"signIn would be answered 400 signIn: input.name holds U+0000, which no input or setting may: leave it out","at":"wrong_test.kg:53"}
 `
 	if code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)

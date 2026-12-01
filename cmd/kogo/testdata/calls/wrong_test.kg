@@ -10,7 +10,8 @@ import kogo.test.request
 import kogo.test.uncalled
 
 tests wrongCalls<DepotEnv> {
-    takesARefusalForAnAnswer, callsAnOperationThatPanics, expectsAWriteOfAForbiddenCall, leavesARowOutOfTheTable
+    takesARefusalForAnAnswer, callsAnOperationThatPanics, expectsAWriteOfAForbiddenCall, leavesARowOutOfTheTable,
+    sendsAnInputTheServerRefuses
 }
 
 val takesARefusalForAnAnswer =
@@ -44,4 +45,10 @@ val leavesARowOutOfTheTable =
         assertEquals(Called.Forbidden("Open the desk's page first."), call(db, env, request(), desk.recall, id))
         assertEquals(Called.Forbidden("Open the desk's page first."), call(db, env, request(), desk.rebook, id))
         assertEquals(listOf<String>(), uncalled(desk))
+    }
+
+// An input the server would answer 400 for fails the test at its call.
+val sendsAnInputTheServerRefuses =
+    committing("signs in with a name that holds U+0000") { db, env ->
+        call(db, env, page(), desk.signIn, SignInInput("a\u0000b"))
     }

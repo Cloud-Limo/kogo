@@ -415,13 +415,14 @@ func (c *checker) ident(e *syntax.Ident) Type {
 }
 
 // apiValue reads list or list.row, where list names an api list of
-// this package and no local: the list as an ApiList, or its row as a
-// Row<Env, Input, Answer> (spec.md 16.5), each a test file's alone. It
-// gives nil where e is neither.
+// this package and ident would reach it, where no local, member of
+// this or top-level val has its name: the list as an ApiList, or its
+// row as a Row<Env, Input, Answer> (spec.md 16.5), each a test file's
+// alone. It gives nil where e is neither.
 func (c *checker) apiValue(e syntax.Node, id *syntax.Ident, row string) Type {
 	d := c.apiNames[c.pkg.name+"."+id.Name]
 	rpc := c.pkgs["kogo.rpc"]
-	if d == nil || c.scope.lookup(id.Name) != nil || rpc == nil || rpc.types["Row"] == nil {
+	if d == nil || c.shadowed(id.Name) || rpc == nil || rpc.types["Row"] == nil {
 		return nil
 	}
 	what := "api " + id.Name
@@ -447,6 +448,25 @@ func (c *checker) apiValue(e syntax.Node, id *syntax.Ident, row string) Type {
 		}
 	}
 	return c.errorf(e, "unknown-name", "api %s has no operation %s: its operations are %s", id.Name, row, strings.Join(names, ", "))
+}
+
+// shadowed reports whether ident reads name before an api list of
+// that name: a local, a member of this or a top-level val has it.
+func (c *checker) shadowed(name string) bool {
+	if c.scope.lookup(name) != nil {
+		return true
+	}
+	if this := c.this(); this != nil {
+		if n, ok := this.(*Named); ok && slices.ContainsFunc(n.Decl.Props, func(v *Var) bool { return v.Name == name }) {
+			return true
+		}
+		for _, f := range c.funcs(name) {
+			if _, ok := c.receives(f, this, true); ok && f.Kind == Getter {
+				return true
+			}
+		}
+	}
+	return slices.ContainsFunc(c.homes(name), func(p *pkg) bool { return c.val(p, name) != nil })
 }
 
 // narrowedThis notes that the name id reads a member of this,

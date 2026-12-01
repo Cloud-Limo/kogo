@@ -82,10 +82,10 @@ type Called[A any] struct {
 // answered 500 for is panicked again, so that it fails the test where
 // it was raised; any status but 200 and the check's 403 is a panic
 // that says what a browser would have been answered, and what the
-// server logged of it.
+// server logged of it as a warning or an error.
 func CallRow[Env, I, A any](db kogo.Db, env Env, r Request, row Row[Env, I, A], input I) Called[A] {
 	var log bytes.Buffer
-	h := newServer(row.check, row.ops, row.enums, db, env, slog.New(slog.NewTextHandler(&log, nil)))
+	h := newServer(row.check, row.ops, row.enums, db, env, slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelWarn})))
 	h.rethrow = true
 	res := h.run(r.r, row.name, func(Operation[Env]) (any, result) {
 		if err := h.read.valid(reflect.ValueOf(&input).Elem(), "input"); err != nil {
@@ -97,7 +97,11 @@ func CallRow[Env, I, A any](db kogo.Db, env Env, r Request, row Row[Env, I, A], 
 	case res.status == http.StatusForbidden:
 		return Called[A]{Status: res.status, Words: res.text}
 	case res.status != http.StatusOK:
-		panic(fmt.Sprintf("%s would be answered %d %s: %s", row.name, res.status, res.text, strings.TrimSpace(log.String())))
+		said := fmt.Sprintf("%s would be answered %d %s", row.name, res.status, res.text)
+		if logged := strings.TrimSpace(log.String()); logged != "" {
+			said += ": " + logged
+		}
+		panic(said)
 	case res.refused:
 		return Called[A]{Status: res.status, Refused: true, Words: res.text}
 	}

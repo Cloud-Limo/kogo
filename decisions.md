@@ -6717,7 +6717,10 @@ lifted without the savepoint way, onto the committing kind.
   tests call, and in whatever order they run. Not taken: the calls of
   every test of the run so far, as the issue words it, under which a
   table that leaves out `signIn` passes because another test signed
-  in, and whose answer hangs on the order of the tests.
+  in, and whose answer hangs on the order of the tests. The lead's
+  Ruling on PR 260 (1 Dec 2026) holds it, and `doc/tests.md` section
+  5 with it. Reopen if a run needs to know that some test reaches
+  every row.
 - **An api list's name is a value, `ApiList`**, in a test file, as its
   rows are, for `uncalled` to take: the list's name and its rows' in
   order. Not taken: `uncalled("desk")`, a string the checker cannot

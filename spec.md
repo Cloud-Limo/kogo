@@ -1533,10 +1533,11 @@ whose value is not UTF-8 ends the request with a 400 that names the
 header and never its value, `updateJob: the header Origin is not
 UTF-8`, from the list's check as from an operation; a header no
 program reads is not looked at. A program does not build or change
-one; a test file does, with `kogo.test`'s `request()` (16.5). An ungated operation that sets cookies answers a
-`Reply<A>(answer: A, cookies: List<Cookie>)`, each a `Cookie(name,
-value, path, maxAgeSeconds: Long, sameSite: SameSite, secure,
-httpOnly)`, with `SameSite` one of `Strict`, `Lax` and `None` (15.2).
+one; a test file does, with `kogo.test`'s `request()` (16.5). An
+ungated operation that sets cookies answers a `Reply<A>(answer: A,
+cookies: List<Cookie>)`, each a `Cookie(name, value, path,
+maxAgeSeconds: Long, sameSite: SameSite, secure, httpOnly)`, with
+`SameSite` one of `Strict`, `Lax` and `None` (15.2).
 
 **An outside service** (`kogo.http`). The prelude's one outbound call.
 An `Http` is a handle for one service, made in `main` with its address,
@@ -2680,11 +2681,12 @@ val keepsNothingOfARefusedWithdrawal =
     }
 ```
 
-- In a test file the name of an api list of the file's package is a
-  value, an `ApiList`, and `list.operation` is its row, a `Row<E, I,
-  A>` of the list's environment and the operation's input and answer.
-  Elsewhere either is a compile error, `test-only`; a row the list
-  does not name is `unknown-name`.
+- In a test file the name of an api list of the file's package,
+  where no local, member or val has that name, is a value, an
+  `ApiList`, and `list.operation` is its row, a `Row<E, I, A>` of the
+  list's environment and the operation's input and answer. Elsewhere
+  either is a compile error, `test-only`; a row the list does not
+  name is `unknown-name`.
 - `call(db, env, request, row, input)` runs what the server runs for
   one request, on `db`: the list's check, the gate the list names for
   the row, the work, and the commit, or the rollback of a refusal. A

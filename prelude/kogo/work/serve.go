@@ -24,8 +24,12 @@ import (
 // the pass broke, with what the runner logged of it: a test has no
 // log to read.
 func ServeEach[Env any](t kogo.Tx, env Env, q Queue[Env]) kogo.List[Served] {
+	return serveWithin(savepoints(t, true), env, q)
+}
+
+func serveWithin[Env any](within func(bool, func(kogo.Tx)), env Env, q Queue[Env]) kogo.List[Served] {
 	var log bytes.Buffer
-	r := &Runner[Env]{Env: env, Log: slog.New(slog.NewTextHandler(&log, nil)), mute: true, within: savepoints(t)}
+	r := &Runner[Env]{Env: env, Log: slog.New(slog.NewTextHandler(&log, nil)), mute: true, within: within}
 	served := q.pass(r, context.Background())
 	for _, s := range served {
 		if s.Outcome == Broken {
@@ -55,9 +59,16 @@ func Serve[Env any](t kogo.Tx, env Env, q Queue[Env]) Served {
 // deferred constraints are checked where it would commit (set
 // constraints all immediate); and those constraints are deferred
 // again for the next.
-func savepoints(t kogo.Tx) func(bool, func(kogo.Tx)) {
+//
+// mended is false only in the tests that show each of the three: the
+// savepoint alone.
+func savepoints(t kogo.Tx, mended bool) func(bool, func(kogo.Tx)) {
 	var deferred *string
 	return func(_ bool, block func(kogo.Tx)) {
+		if !mended {
+			kogo.Tx_Atomically(t, func() rt.Unit { block(t); return rt.Unit{} })
+			return
+		}
 		if deferred == nil {
 			names := kogo.Tx_Query(t, `select distinct quote_ident(n.nspname) || '.' || quote_ident(c.conname)
 				from pg_constraint c join pg_namespace n on n.oid = c.connamespace

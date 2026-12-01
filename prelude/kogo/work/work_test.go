@@ -122,14 +122,15 @@ func clock(at time.Time) ktime.Clock { return ktime.FixedClock(ktime.Instant{Sec
 // A stage is a test's database, its runner at 09:00 and what the
 // queues' functions saw.
 type stage struct {
-	t      *testing.T
-	pool   *pgxpool.Pool
-	r      *Runner[env]
-	keys   []string
-	alerts []Alert
-	answer Act[string]
-	told   kogo.Either[string, rt.Unit]
-	reruns strings.Builder // the SQLSTATE of each transaction run again
+	t       *testing.T
+	pool    *pgxpool.Pool
+	r       *Runner[env]
+	keys    []string
+	alerts  []Alert
+	answer  Act[string]
+	told    kogo.Either[string, rt.Unit]
+	reruns  strings.Builder // the SQLSTATE of each transaction run again
+	between func()          // run between the ways of threeWays, to put back what one changed
 }
 
 // codes keeps the code of each transaction the runner ran again.

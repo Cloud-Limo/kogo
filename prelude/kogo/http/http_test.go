@@ -438,12 +438,21 @@ func TestLogRefusal(t *testing.T) {
 
 // A read of an answer that finds its key holding another type gives
 // null and logs one line: the call, the key and both types, never the
-// value. So does one of what at and list read out of it. An absent
-// key, a null and any read of a Json.parse value log nothing.
+// value. So does one of what at and list read out of it, or of a 4xx's
+// body, and a long of a number a Long cannot hold. An absent key, a
+// null and any read of a Json.parse value log nothing; == and raw()
+// do not see the call.
 func TestReadOfAnotherType(t *testing.T) {
-	text := `{"n": 4242, "null": null, "o": {"n": 4242}, "l": [{"n": 4242}], "s": ["a", 4242]}`
+	text := `{"n": 4242, "null": null, "o": {"n": 4242}, "l": [{"n": 4242}], "s": ["a", 4242], "f": 1.5}`
 	h, log := serve(t, Service{}, answer(200, text))
 	j := Http_Ask(h, look, nil).(kogo.Either_Right[Json]).Value
+	if !rt.Equal(j, *Json_Parse(text)) || Json_Raw(j) != text {
+		t.Error("an answer is not equal to its text parsed, or its raw() is not its text")
+	}
+	if Json_Long(j, "f") != nil {
+		t.Error("long of 1.5 is not null")
+	}
+	line := ` level=WARN msg="kogo.http: read another type" method=GET path=/thing key=n wanted=String found=number`
 	got := []*string{Json_String(j, "n"), Json_String(*Json_At(j, "o"), "n"), Json_String((*Json_List(j, "l"))[0], "n"),
 		Json_String(j, "absent"), Json_String(j, "null"), Json_String(*Json_Parse(text), "n")}
 	if Json_Strings(j, "s") != nil || Json_Strings(*Json_Parse(text), "s") != nil {
@@ -454,10 +463,15 @@ func TestReadOfAnotherType(t *testing.T) {
 			t.Errorf("read %d gives %q, want null", i, *g)
 		}
 	}
-	line := ` level=WARN msg="kogo.http: read another type" method=GET path=/thing key=n wanted=String found=number`
+	refused, refusedLog := serve(t, Service{}, answer(422, text))
+	body := Http_Ask(refused, look, nil).(kogo.Either_Left[HttpFailure]).Value.(HttpFailure_Refused).Body
+	if Json_String(*body, "n") != nil || !strings.HasSuffix(refusedLog.String(), line+"\n") {
+		t.Errorf("a read of another type in a 4xx's body is not null and logged:\n%s", refusedLog)
+	}
 	lines := strings.Split(strings.TrimSuffix(log.String(), "\n"), "\n")
-	if len(lines) != 4 || !strings.HasSuffix(lines[0], line) || !strings.HasSuffix(lines[1], line) || !strings.HasSuffix(lines[2], line) ||
-		!strings.HasSuffix(lines[3], ` key=s wanted=List<String> found="array with a number"`) || strings.Contains(log.String(), "4242") {
+	if len(lines) != 5 || !strings.HasSuffix(lines[0], ` key=f wanted=Long found=number`) || !strings.HasSuffix(lines[1], line) ||
+		!strings.HasSuffix(lines[2], line) || !strings.HasSuffix(lines[3], line) ||
+		!strings.HasSuffix(lines[4], ` key=s wanted=List<String> found="number in an array"`) || strings.Contains(log.String(), "4242") {
 		t.Errorf("not one line for each read of another type, with no value:\n%s", log)
 	}
 }

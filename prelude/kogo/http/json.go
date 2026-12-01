@@ -165,7 +165,7 @@ func elements(j Json, key, wanted, of string) *[]json.RawMessage {
 	}
 	for _, raw := range *raws {
 		if kind(raw) != of {
-			j.another(key, wanted, "array with a "+kind(raw))
+			j.another(key, wanted, kind(raw)+" in an array")
 			return nil
 		}
 	}

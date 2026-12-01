@@ -6336,7 +6336,7 @@ What the issue left to the run:
 - **`wanted` is the Kogo type the reader gives** (`String`, `Long`,
   `Double`, `Boolean`, `Json`, `List<Json>`, `List<String>`) **and
   `found` JSON's** (`string`, `number`, `boolean`, `object`, `array`),
-  or `array with a <type>` for the first element of a list that is not
+  or `<type> in an array` for the first element of a list that is not
   of the type wanted. A number with a fraction or an exponent, or past
   a `Long`, read as a `Long` is logged as `found=number`: the service
   changed what it sends. Not taken: a type found of Kotlin's, which

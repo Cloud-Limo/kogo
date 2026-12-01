@@ -826,12 +826,13 @@ import kogo.test.answer
 import kogo.test.assertEquals
 import kogo.test.assertTrue
 import kogo.test.fixedClock
+import kogo.test.hangUp
 import kogo.test.silence
 import kogo.test.standIn
 import kogo.test.test
 import kogo.time.Instant
 
-tests courierTests<CourierEnv> { quoted, silent }
+tests courierTests<CourierEnv> { quoted, silent, hungUp }
 
 val quoted =
     test("quotes what the courier answers, at the time the clock says") { tx, env ->
@@ -847,6 +848,15 @@ val silent =
         val courier = standIn(env.courier, listOf(silence()))
         val failed = quote(env.copy(courier = courier.http), "p-1").fold({ it is HttpFailure.Unknown }, { false })
         assertTrue(failed, "an Unknown")
+    }
+
+val hungUp =
+    test("gives up on a courier that hangs up after an answer") { tx, env ->
+        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1}"""), hangUp()))
+        val at = env.copy(courier = courier.http)
+        assertTrue(quote(at, "p-1").fold({ false }, { it.startsWith("1 cents") }), "quoted")
+        assertTrue(quote(at, "p-2").fold({ it is HttpFailure.Unknown }, { false }), "an Unknown")
+        assertEquals(2, courier.seen().size)
     }
 `
 
@@ -867,7 +877,7 @@ val pastTheScript =
     test("asks once more than the script") { tx, env ->
         val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1}""")))
         assertEquals("quoted", quoted(env.copy(courier = courier.http), "p-1"))
-        assertEquals("failed", quoted(env.copy(courier = courier.http), "p-2"))
+        assertEquals("quoted", quoted(env.copy(courier = courier.http), "p-2"))
     }
 
 val neverAsked =
@@ -916,7 +926,7 @@ func TestStandIn(t *testing.T) {
 	}
 	files["wrong_test.kg"] = courierWrong
 	code, out := kogo(t, files, dir, dir)
-	want := `{"file":"wrong_test.kg","line":12,"column":1,"code":"test-failed","test":"asks once more than the script","message":"a stand-in was sent GET /v1/quotes?parcel=p-2 after its last scripted answer: script an answer for it, or find why the code asked","at":"wrong_test.kg:14"}
+	want := `{"file":"wrong_test.kg","line":12,"column":1,"code":"test-failed","test":"asks once more than the script","message":"Expected <quoted>, actual <failed>.; a stand-in was sent GET /v1/quotes?parcel=p-2 after its last scripted answer: script an answer for it, or find why the code asked","at":"wrong_test.kg:16"}
 {"file":"wrong_test.kg","line":19,"column":1,"code":"test-failed","test":"asks once less than the script","message":"a stand-in was asked for 1 of the 2 answers scripted for it: script fewer, or find why the code did not ask","at":"wrong_test.kg:21"}
 {"file":"wrong_test.kg","line":25,"column":1,"code":"test-failed","test":"fails in the block before an answer","message":"the block run before a stand-in answered GET /v1/quotes?parcel=p-1 failed: Expected <1>, actual <2>.","at":"wrong_test.kg:28"}
 {"file":"wrong_test.kg","line":33,"column":1,"code":"outside","test":"example.courier.far","message":"the environment of tests list example.courier.far holds a handle to https://courier.example: a test's handles reach this machine alone, so give the test main's environment an address on localhost, and a test a stand-in","at":""}

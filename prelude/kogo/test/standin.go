@@ -1,6 +1,7 @@
 package test
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -89,6 +90,10 @@ func StandIn_Http_ListAnswer(like khttp.Http, answers kogo.List[Answer]) StandIn
 		panic(err)
 	}
 	s.server = &http.Server{Handler: http.HandlerFunc(s.serve)}
+	// Each request on a connection of its own: on a kept one, Go's
+	// transport takes a hangUp() for a stale connection and asks again,
+	// which the script would read as a request past it.
+	s.server.SetKeepAlivesEnabled(false)
 	go s.server.Serve(l)
 	standIns = append(standIns, s)
 	return StandIn{s}
@@ -131,6 +136,13 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 			}()
 			a.first()
 		}()
+		// A block that ran past the handle's limit shared the test's
+		// transaction with it, and its answer came too late.
+		if r.Context().Err() != nil {
+			s.mu.Lock()
+			s.wrong = append(s.wrong, fault{fmt.Sprintf("the block run before a stand-in answered %s ran past the handle's limit, so the code gave up on the answer while the block used the test's transaction: make the block shorter, or the handle's limit longer", line), s.at})
+			s.mu.Unlock()
+		}
 	}
 	switch {
 	case a.status != 0:
@@ -154,7 +166,7 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 func endStandIns() (wrong []fault) {
 	for _, s := range standIns {
 		close(s.closed)
-		s.server.Close()
+		s.server.Shutdown(context.Background()) // waits for a first block
 		s.mu.Lock()
 		wrong = append(wrong, s.wrong...)
 		if n := len(s.answers); n > 0 {
@@ -190,14 +202,23 @@ func reaches(env reflect.Value, list string, seen map[uintptr]bool) string {
 		return "" // a nullable handle that is null reaches nothing
 	}
 	if env.CanInterface() {
-		if h, ok := env.Interface().(Reaching); ok {
+		switch h := env.Interface().(type) {
+		case Reaching:
 			if address, local := h.Local(); !local {
 				return fmt.Sprintf("the environment of tests list %s holds a handle to %s: a test's handles reach this machine alone, so give the test main's environment an address on localhost, and a test a stand-in", list, address)
 			}
 			return ""
+		case interface{ Keys() reflect.Value }: // a Set's elements, a Map's entries
+			return reaches(h.Keys(), list, seen)
 		}
 	}
 	switch env.Kind() {
+	case reflect.Slice, reflect.Array:
+		for i := range env.Len() {
+			if where := reaches(env.Index(i), list, seen); where != "" {
+				return where
+			}
+		}
 	case reflect.Pointer:
 		if !seen[env.Pointer()] {
 			seen[env.Pointer()] = true

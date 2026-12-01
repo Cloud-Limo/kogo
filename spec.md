@@ -2585,16 +2585,22 @@ val quoted =
 - `seen()` is each request it was sent, in order: its `line`, as
   `"POST /v1/bookings?ref=7"`, its `body`, and `header(name)`, `null`
   where it was not sent.
-- A stand-in ends with its test. A request past the script, an answer
-  scripted and never asked for, and a `first` block that panicked
-  each fail a test that would otherwise pass, its `at` the line of
-  the block's panic or of the `standIn(...)` call.
+- A request past the script is answered 500.
+- A stand-in ends with its test, once any `first` block it is running
+  has ended. A request past the script, an answer scripted and never
+  asked for, a `first` block that panicked, and one that ran past the
+  handle's limit, so that the code gave up on the answer while the
+  block shared the test's `tx`, each fail the test: one that would
+  otherwise pass at the line of the block's panic or of the
+  `standIn(...)` call, and one that failed itself at its own line,
+  with the stand-in's faults after its own message.
 - `fixedClock(at)` is a `Clock` whose `now()` is `at`, handed over
   with `env.copy(clock = ...)`.
 - The runner refuses a list whose environment holds a handle to
   anywhere but this machine, `outside`, and runs none of its tests: an
   `Http`, or any other handle whose Go says where it reaches, held by
-  the environment or by a value it holds. The test main gives its
+  the environment or by a value it holds, a list, a set or a map
+  among them. The test main gives its
   environment addresses on localhost, and a test a stand-in.
 
 ## 17. Commands

@@ -100,6 +100,9 @@ func New(s Service) (Http, error) {
 // address localhost or a loopback one. The test runner asks it of each
 // handle a test's environment holds (prelude/kogo/test, Reaching).
 func (h Http) Local() (address string, local bool) {
+	if h.base == nil {
+		return "", true // Go's zero Http, which reaches nothing
+	}
 	host := h.base.Hostname()
 	ip := net.ParseIP(host)
 	return h.base.String(), host == "localhost" || ip != nil && ip.IsLoopback()

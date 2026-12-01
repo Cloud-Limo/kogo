@@ -157,13 +157,19 @@ func run[E any](db kogo.Db, env E, t Placed[E]) (failure *Failure) {
 		}
 		// A stand-in the test made ends with it, and what was wrong
 		// with one fails a test that would otherwise pass, at the line
-		// of the first fault.
-		if wrong := endStandIns(); len(wrong) > 0 && failure == nil {
+		// of the first fault. A test that failed itself keeps its own
+		// message and line, and the faults follow the message: they
+		// are often its cause.
+		if wrong := endStandIns(); len(wrong) > 0 {
 			words := make([]string, len(wrong))
 			for i, w := range wrong {
 				words[i] = w.message
 			}
-			failure = &Failure{t.File, t.Line, t.Column, "test-failed", t.Test.sentence, strings.Join(words, "; "), wrong[0].at}
+			if failure == nil {
+				failure = &Failure{t.File, t.Line, t.Column, "test-failed", t.Test.sentence, strings.Join(words, "; "), wrong[0].at}
+			} else {
+				failure.Message += "; " + strings.Join(words, "; ")
+			}
 		}
 	}()
 	kogo.RolledBack(db, func(tx kogo.Tx) { t.Test.body(tx, env) })

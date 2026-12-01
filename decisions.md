@@ -6402,13 +6402,16 @@ to 3.7).
   the first fault's, and its message every fault's, joined with `; `.
   Not taken: one failure line a fault, which makes a test that fails
   in two ways count twice.
-- **A test's own panic wins over a stand-in's faults**, as on the
-  sketch: what the test itself said is printed, and the stand-in's
-  faults are not. Not taken: the `first` block's failure first, as the
-  likelier cause; reopens when a test is seen to hide one.
+- **A test that fails itself says the stand-in's faults too**, after
+  its own message and with its own `at`, as the Ruling on the review
+  of PR 257 has it: a request past the script is answered 500, the
+  assertion after it is where that showed, and the fault is its
+  cause. Not taken: the test's own failure alone, as on the sketch,
+  which hid that cause in the common case.
 - **`outside` asks an interface, `Local() (address, local)`, of each
   value the environment holds**, through data classes, nullables and
-  sealed values, and a nullable handle that is null passes. Spec 13.1
+  sealed values, lists, sets and maps, and a nullable handle that is
+  null passes, as does Go's zero `Http`. Spec 13.1
   gives an application's own binding no handle today, so the
   interface serves the prelude's later handles, the mail sender's
   first; the review's premise of an application's handle does not
@@ -6428,10 +6431,17 @@ to 3.7).
   test calls no action (16.1), so `perform` and a `hangUp()` on it
   wait for the runner's build; and a `first` block that runs between
   two of the code's transactions, which needs code that opens its own.
-  `hangUp()` is untested here: on a lookup, Go's transport may send a
-  GET again on a closed connection, which the script would read as a
-  request past it. The tests ask a lookup through a fun that takes
-  the environment.
+  The tests ask a lookup through a fun that takes the environment,
+  `hangUp()` among them.
+- **A stand-in's server keeps no connection alive**: on a kept one,
+  Go's transport took a `hangUp()` after an answer for a stale
+  connection and sent the GET again, which the script read as a
+  request past it. Not taken: a transport on the handle that never
+  retries, which changes the handle the code runs with.
+- **A stand-in's end waits for a `first` block, and one that ran past
+  the handle's limit is a fault**: it shared the test's `tx` with the
+  test, and a panic after the code gave up was lost. Not taken: a
+  limit of the block's own, which a test would have to state.
 - **`Answer.first` keeps its block**, the one binding that runs a
   lambda after it returns, and is listed so in
   `TestBindingsRunTheirLambdas` with no refusal of an acting block:

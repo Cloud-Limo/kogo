@@ -315,9 +315,15 @@ type server[Env any] struct {
 	check func(kogo.Tx, Env, Request) kogo.Either[string, rt.Unit]
 	ops   map[string]Operation[Env]
 	read  reader
-	pool  *pgxpool.Pool
-	env   Env
-	log   *slog.Logger
+	// db opens each transaction of a request: the pool's, or for a
+	// test's call (Within) one whose every transaction is a savepoint
+	// of the test's.
+	db  kogo.Db
+	env Env
+	log *slog.Logger
+	// rethrow panics again with a panic that would be answered 500:
+	// a test's call, which the panic fails.
+	rethrow bool
 }
 
 // NewHandler serves t over pool with env, and logs to log. Its Limit
@@ -328,14 +334,19 @@ func NewHandler[Env any](t Table[Env], pool *pgxpool.Pool, env Env, log *slog.Lo
 	if t.Check == nil {
 		panic("the table has no check: a list that a browser calls names one, api name checkedBy check")
 	}
-	return &Handler[Env]{newServer(t.Check, t.Operations, t.Enums, pool, env, log), 64 << 10}
+	return &Handler[Env]{newServer(t.Check, t.Operations, t.Enums, pooled(pool), env, log), 64 << 10}
 }
 
-func newServer[Env any](check func(kogo.Tx, Env, Request) kogo.Either[string, rt.Unit], ops []Operation[Env], enums []any, pool *pgxpool.Pool, env Env, log *slog.Logger) *server[Env] {
+// pooled gives the Db of a server over pool, which it checks.
+func pooled(pool *pgxpool.Pool) kogo.Db {
 	if pool != nil {
 		kogo.CheckPool(pool)
 	}
-	h := &server[Env]{90 * time.Second, check, map[string]Operation[Env]{}, newReader(enums), pool, env, log}
+	return kogo.NewDb(context.Background(), pool)
+}
+
+func newServer[Env any](check func(kogo.Tx, Env, Request) kogo.Either[string, rt.Unit], ops []Operation[Env], enums []any, db kogo.Db, env Env, log *slog.Logger) *server[Env] {
+	h := &server[Env]{90 * time.Second, check, map[string]Operation[Env]{}, newReader(enums), db, env, log, false}
 	for _, op := range ops {
 		h.read.check(op.input, map[reflect.Type]bool{})
 		h.ops[op.Name] = op
@@ -455,6 +466,8 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 		case noAnswer:
 			log.Error("service", "service", service.Service, "error", service.Why)
 			res = result{status: http.StatusServiceUnavailable, text: "request " + id}
+		case h.rethrow:
+			panic(p)
 		default:
 			log.Error("panic", "message", fmt.Sprint(p), "trace", string(debug.Stack()))
 			res = result{status: http.StatusInternalServerError, text: "request " + id}
@@ -463,7 +476,7 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 	// The list's check runs first, once, in a read-only transaction
 	// of its own: its refusal is a 403 with its words. An unchecked
 	// list has none, and only Call reaches it.
-	db := kogo.NewDb(ctx, h.pool)
+	db := h.db.With(ctx)
 	if h.check != nil {
 		checked := kogo.ReadOnlyTx(db, func(tx kogo.Tx) kogo.Either[string, rt.Unit] { return h.check(tx, h.env, Request{r}) })
 		if refusal, refused := checked.(kogo.Either_Left[string]); refused {
@@ -512,7 +525,7 @@ type Calls[Env any] struct {
 
 // NewCalls is NewHandler for an unchecked list.
 func NewCalls[Env any](u Unserved[Env], pool *pgxpool.Pool, env Env, log *slog.Logger) *Calls[Env] {
-	return &Calls[Env]{server: newServer(nil, u.operations, u.enums, pool, env, log)}
+	return &Calls[Env]{server: newServer(nil, u.operations, u.enums, pooled(pool), env, log)}
 }
 
 // Refused is the error Call gives for an operation's refusal, with
@@ -555,4 +568,104 @@ func Call[Env, I, A any](c *Calls[Env], r *http.Request, op Op[Env, I, A], input
 		return none, Refused(res.text)
 	}
 	return res.answer.value.(A), nil
+}
+
+// A test's call (DEV-1141, run 3 of 1 Dec 2026): research, not for
+// merging. A test calls an operation through its list's row, by the
+// code a Handler serves a browser's call with: the id, the limit, the
+// list's check, the row's gate and work and the reruns. One thing is
+// handed in the test's place, the Db, so that each transaction the
+// server opens is a savepoint of the test's own (kogo.Within).
+
+// A Row is a row of an api list as a test names it, desk.markPaid:
+// the emitter's TableRow or UnservedRow, with the input's and the
+// answer's types, so that Go checks a call as Kogo did.
+type Row[Env, I, A any] struct {
+	check func(kogo.Tx, Env, Request) kogo.Either[string, rt.Unit]
+	ops   []Operation[Env]
+	enums []any
+	name  string
+}
+
+func TableRow[I, A, Env any](t Table[Env], name string) Row[Env, I, A] {
+	return Row[Env, I, A]{t.Check, t.Operations, t.Enums, name}
+}
+
+func UnservedRow[I, A, Env any](u Unserved[Env], name string) Row[Env, I, A] {
+	return Row[Env, I, A]{nil, u.operations, u.enums, name}
+}
+
+// A Called is how a test's call ended: at 200 an answer with its
+// cookies, or a refusal in Words; at 403 the check's Words.
+type Called[A any] struct {
+	Status  int
+	Refused bool
+	Words   string
+	Value   A
+	Cookies kogo.List[Cookie]
+}
+
+// Within runs row once with input for the request r, as a Handler
+// runs a browser's call, over db. A panic that a browser would be
+// answered 500 for is panicked again, so that it fails the test where
+// it was raised; any status but 200 and the check's 403 is a panic
+// that says what a browser would have been answered, and what the
+// server logged of it.
+func Within[Env, I, A any](db kogo.Db, env Env, r Request, row Row[Env, I, A], input I) Called[A] {
+	var log bytes.Buffer
+	h := newServer(row.check, row.ops, row.enums, db, env, slog.New(slog.NewTextHandler(&log, nil)))
+	h.rethrow = true
+	res := h.run(r.r, row.name, func(Operation[Env]) (any, result) {
+		if err := h.read.valid(reflect.ValueOf(&input).Elem(), "input"); err != nil {
+			return nil, result{status: http.StatusBadRequest, text: row.name + ": " + err.Error()}
+		}
+		return input, result{}
+	})
+	switch {
+	case res.status == http.StatusForbidden:
+		return Called[A]{Status: res.status, Words: res.text}
+	case res.status != http.StatusOK:
+		panic(fmt.Sprintf("%s would be answered %d %s: %s", row.name, res.status, res.text, strings.TrimSpace(log.String())))
+	case res.refused:
+		return Called[A]{Status: res.status, Refused: true, Words: res.text}
+	}
+	called := Called[A]{Status: res.status}
+	if reply, ok := res.answer.value.(interface {
+		reply() (reflect.Value, kogo.List[Cookie])
+	}); ok {
+		v, cookies := reply.reply()
+		called.Value, called.Cookies = v.Interface().(A), cookies
+	} else {
+		called.Value = res.answer.value.(A)
+	}
+	return called
+}
+
+// NewRequest is a request that a test makes: from address, with the
+// headers and the cookies given, each a name and its value in turn.
+// Nothing else makes a Request: an operation's is one that a Handler,
+// Call or a test's call was handed.
+func NewRequest(address string, headers, cookies []string) Request {
+	return Remade(Request{&http.Request{Method: http.MethodPost, Header: http.Header{}}}, address, headers, cookies)
+}
+
+// Remade gives r as a test changes it: from address where that is
+// not "", with each header given in the place of its own of that name,
+// and with the cookies given besides its own.
+func Remade(r Request, address string, headers, cookies []string) Request {
+	to := r.r.Clone(context.Background())
+	if address != "" {
+		to.RemoteAddr = address
+	}
+	for i := 0; i+1 < len(headers); i += 2 {
+		if strings.EqualFold(headers[i], "Host") {
+			to.Host = headers[i+1]
+		} else {
+			to.Header.Set(headers[i], headers[i+1])
+		}
+	}
+	for i := 0; i+1 < len(cookies); i += 2 {
+		to.AddCookie(&http.Cookie{Name: cookies[i], Value: cookies[i+1]})
+	}
+	return Request{to}
 }

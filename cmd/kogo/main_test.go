@@ -75,8 +75,8 @@ func examples(t *testing.T, patterns ...string) map[string]string {
 func TestExamples(t *testing.T) {
 	testDB(t)
 	files := examples(t, "*.kg")
-	if len(files) != 34 {
-		t.Fatalf("%d examples, want 34", len(files))
+	if len(files) != 35 {
+		t.Fatalf("%d examples, want 35", len(files))
 	}
 	if code, out := kogoExt(t, "../../examples/geometry", files); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0\n%s", code, out)
@@ -86,8 +86,9 @@ func TestExamples(t *testing.T) {
 // The Go that kogo emit writes for the examples is built with
 // testdata/driver.go and run, 10 to 19, 21 and 22 against the test
 // database, 22, 24, 25, 27 and 28 served over HTTP, 29 calling a local
-// server, 30 keeping a message's bytes, 33 calling an application's Go: each result was worked out by hand
-// from the Kogo and the rows the driver begins with.
+// server, 30 keeping a message's bytes, 33 calling an application's Go,
+// 34 served by the runner a pass at a time: each result was worked out by
+// hand from the Kogo and the rows the driver begins with.
 func TestEmittedGoRuns(t *testing.T) {
 	testDB(t)
 	// Inside the module, which holds the rt and the prelude it imports.
@@ -294,6 +295,37 @@ read back as eml wrote it: true
 no letter: null
 area of a square: 9.0
 bends: left
+queueParcel: [done]
+queueParcel: [done]
+queueParcel: [done]
+ALERT queueParcel NewParcel(id=00000000-0000-0000-0000-0000000000a4, address=nowhere): no depot serves nowhere. No words.
+queueParcel: [failed]
+queueParcel: [idle]
+after the job:
+  a1 queued attempts 0 next 09:00
+  a2 queued attempts 0 next 09:00
+  a3 queued attempts 0 next 09:00
+  a4 failed
+the courier is sent: /v1/bookings [parcel_dispatch-00000000-0000-0000-0000-0000000000a1] {"address":"1 High St","grams":500}
+bookCourier at 09:00: [done]
+the courier is sent: /v1/bookings [parcel_dispatch-00000000-0000-0000-0000-0000000000a2] {"address":"2 Low Rd","grams":900}
+bookCourier at 09:00: [retry]
+the courier is sent: /v1/bookings [parcel_dispatch-00000000-0000-0000-0000-0000000000a3] {"address":"the moon","grams":100}
+bookCourier at 09:00: [refused]
+bookCourier at 09:00: [idle]
+at 09:00:
+  a1 booked attempts 0 done next 09:00 T-35
+  a2 queued attempts 1 next 09:01 (the service answered 503)
+  a3 queued attempts 1 failed next 09:00 The courier does not deliver there. (The courier does not deliver there.)
+  a4 failed
+the courier is sent: /v1/bookings [parcel_dispatch-00000000-0000-0000-0000-0000000000a2] {"address":"2 Low Rd","grams":900}
+bookCourier at 09:01: [done]
+bookCourier at 09:01: [idle]
+at 09:01:
+  a1 booked attempts 0 done next 09:00 T-35
+  a2 booked attempts 0 done next 09:01 T-34
+  a3 queued attempts 1 failed next 09:00 The courier does not deliver there. (The courier does not deliver there.)
+  a4 failed
 `
 	if err != nil || string(out) != want {
 		t.Errorf("%v\n got:\n%s\nwant:\n%s", err, out, want)
@@ -330,6 +362,46 @@ setTotal's flags:
 		if run.ProcessState.ExitCode() != c.code || stdout.String() != c.stdout || !strings.HasPrefix(stderr.String(), c.stderr) || c.code != 2 && stderr.String() != c.stderr {
 			t.Errorf("%s: exit %d, want %d\nstdout: %s\nwant: %s\nstderr: %s\nwant: %s", strings.Join(c.args, " "), run.ProcessState.ExitCode(), c.code, &stdout, c.stdout, &stderr, c.stderr)
 		}
+	}
+}
+
+// An effect's table is checked against the database where the program
+// holds no sql literal: Postgres says which of the runner's columns the
+// table lacks.
+func TestEffectWithNoLiteral(t *testing.T) {
+	testDB(t)
+	code, out := kogo(t, map[string]string{"w.kg": `package p
+
+import kogo.io.Console
+import kogo.work.Act
+import kogo.work.Alert
+import kogo.work.EffectKey
+
+data class Env(val console: Console)
+data class Row(val id: Uuid)
+
+fun prep(tx: Tx, env: Env, row: Row): Either<String, Int> = either { 1 }
+
+action fun send(env: Env, key: EffectKey, n: Int): Act<String> {
+    env.console.println("sent")
+    return Act.Done("x")
+}
+
+fun rec(tx: Tx, env: Env, row: Row, s: String): Either<String, Unit> = either { }
+
+action fun tell(env: Env, alert: Alert): Either<String, Unit> = either { env.console.println(alert.cause) }
+
+effect e on parcel {
+    attempts 1
+    prepare prep
+    act send
+    record rec
+}
+
+work w alertedBy tell { e }
+`})
+	if code != 1 || !strings.Contains(out, `"code":"effect-table"`) || !strings.Contains(out, `column \"attempts\" does not exist`) {
+		t.Errorf("exit %d, want 1 and effect-table for the column the table lacks\n%s", code, out)
 	}
 }
 
@@ -514,6 +586,124 @@ func TestKogoTest(t *testing.T) {
 	}
 	if text, err := os.ReadFile(filepath.Join(dir, "example/ops/kogo.go")); err != nil || bytes.Contains(text, []byte("InvoiceTests")) {
 		t.Errorf("kogo emit wrote the tests of a _test.kg file, or nothing: %v", err)
+	}
+}
+
+// A test serves a queue (DEV-1141, run 1 of 1 Dec 2026; research):
+// the tests of testdata/work serve the queues of example 34 through
+// the runner's own code inside each test's transaction, against
+// stand-ins they script and read, and all pass. Those of wrong_test.kg
+// each fail for what a stand-in or serve refuses on a test's behalf.
+func TestServe(t *testing.T) {
+	testDB(t)
+	dir, err := os.MkdirTemp(".", "emitted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	read := func(name string) string {
+		text, err := os.ReadFile("testdata/work/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(text)
+	}
+	main := strings.ReplaceAll(read("main.go"), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir))
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files := examples(t, "34_work.kg")
+	files["parcels_test.kg"] = read("parcels_test.kg")
+	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
+		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+	}
+	files["wrong_test.kg"] = read("wrong_test.kg")
+	code, out := kogo(t, files, dir, dir)
+	want := `{"file":"wrong_test.kg","line":12,"column":1,"code":"test-failed","test":"scripts a second answer that nothing asks for","message":"a stand-in was scripted 1 more answers than it was asked for: it saw 1 requests","at":""}
+{"file":"wrong_test.kg","line":19,"column":1,"code":"test-failed","test":"is asked twice with one answer scripted","message":"a stand-in was sent POST /v1/bookings after its last scripted answer","at":""}
+{"file":"wrong_test.kg","line":28,"column":1,"code":"test-failed","test":"panics in the block it runs before the stand-in answers","message":"the block to run before a stand-in answered POST /v1/bookings panicked: querySingle read no row, and reads exactly one: select \"status\" from (select status from parcel where id = $1\n) _","at":""}
+{"file":"wrong_test.kg","line":35,"column":1,"code":"test-failed","test":"calls serve, not serveEach, for a queue served over two depots","message":"queue loadPallet is served over 2 values in a pass, and serve gives one row's outcome: call serveEach","at":"wrong_test.kg:39"}
+`
+	if code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
+	// A test main whose courier is somewhere else: no test of the list runs.
+	delete(files, "wrong_test.kg")
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(strings.Replace(main, "http://127.0.0.1:1", "https://courier.example", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out = kogo(t, files, dir, dir)
+	want = `{"file":"parcels_test.kg","line":29,"column":1,"code":"outside","test":"example.parcels.parcelTests","message":"the environment of tests list example.parcels.parcelTests holds a handle to https://courier.example: a test's handles reach this machine alone, since a test that serves a queue really calls its act; give the test main's environment an address on localhost, and a test a stand-in","at":""}
+`
+	if code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
+}
+
+// TestCall runs the tests of an api list's operations, each called
+// through its list's row (DEV-1141, run 3 of 1 Dec 2026; research).
+func TestCall(t *testing.T) {
+	testDB(t)
+	dir, err := os.MkdirTemp(".", "emitted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	read := func(name string) string {
+		text, err := os.ReadFile("testdata/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(text)
+	}
+	main := strings.ReplaceAll(read("work/main.go"), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir))
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files := examples(t, "34_work.kg")
+	files["desk.kg"] = read("calls/desk.kg")
+	files["desk_test.kg"] = read("calls/desk_test.kg")
+	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
+		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+	}
+	// The same tests with a Db that commits, as spec.md 16.2 has it
+	// today: the server's transactions are another connection's, which
+	// sees none of the test's rows.
+	t.Setenv("KOGO_TEST_DB", "commits")
+	code, out := kogo(t, files, dir, dir)
+	if failed := strings.Count(out, `"code":"test-failed"`); code != 1 || failed != 14 || !strings.Contains(out, "the call was refused: Sign in at the desk.") {
+		t.Errorf("with a Db that commits: exit %d and %d tests failed, want 1 and 14, each for a row of the test's that the server's transaction does not see\n%s", code, failed, out)
+	}
+	t.Setenv("KOGO_TEST_DB", "")
+	// A row of a list is a value in a test file alone, and of the
+	// list's own operations.
+	files["desk.kg"] += "\nfun stray(): Int { val row = desk.pallets\n    return 1 }\n"
+	files["rows_test.kg"] = "package example.parcels\n\nimport kogo.test.call\nimport kogo.test.test\n\ntests rows<DepotEnv> { noSuchRow }\n\nval noSuchRow =\n    test(\"calls a row the list has not\") { tx, env ->\n        call(tx, env, page(), desk.unload, Unit)\n    }\n"
+	code, out = kogo(t, files, dir, dir)
+	if want := `{"file":"desk.kg","line":163,"column":35,"code":"test-only","message":"desk.pallets names a row of api desk as a value, which is a test file's, one named _test.kg: a test hands it to call (spec.md 16)"}
+{"file":"rows_test.kg","line":10,"column":36,"code":"unknown-name","message":"api desk has no operation unload: its operations are pallets, withdraw, price, recall, signIn, rebook"}
+`; code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
+	files["desk.kg"] = read("calls/desk.kg")
+	delete(files, "rows_test.kg")
+	// By hand, the gate and the work called by the test: a refused
+	// call's write stays.
+	files["byhand_test.kg"] = read("calls/byhand_test.kg")
+	code, out = kogo(t, files, dir, dir)
+	if want := `{"file":"byhand_test.kg","line":35,"column":1,"code":"test-failed","test":"keeps nothing of a withdrawal it refused, by hand","message":"Expected <booked>, actual <withdrawn>.","at":"byhand_test.kg:40"}
+`; code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
+	delete(files, "byhand_test.kg")
+	files["wrong_test.kg"] = read("calls/wrong_test.kg")
+	code, out = kogo(t, files, dir, dir)
+	want := `{"file":"wrong_test.kg","line":12,"column":1,"code":"test-failed","test":"reads the answer of a call that was refused","message":"the call was refused: Sign in at the desk.","at":"wrong_test.kg:14"}
+{"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"prices a parcel that weighs nothing","message":"a parcel weighs nothing","at":"desk.kg:85"}
+{"file":"wrong_test.kg","line":26,"column":1,"code":"test-failed","test":"expects a write of a call the check forbade","message":"Expected <withdrawn>, actual <new>.","at":"wrong_test.kg:30"}
+`
+	if code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
 	}
 }
 

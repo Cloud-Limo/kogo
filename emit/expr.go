@@ -149,6 +149,9 @@ func (e *emitter) ident(x *syntax.Ident) string {
 			code, _ := e.thisAt(x)
 			return e.prop(code, o)
 		case check.Global:
+			if q, ok := o.Decl.(*syntax.Queue); ok { // a queue's name, as a value
+				return e.qualify(o.Pkg, e.names[q])
+			}
 			return e.qualify(o.Pkg, e.names[o])
 		}
 		code := e.fn.names[o]
@@ -197,6 +200,12 @@ func (e *emitter) sel(x *syntax.Select, recv *operand, rt check.Type) (string, c
 		return e.call(x, c, recv, rt)
 	}
 	switch o := e.info.Uses[x].(type) {
+	case *check.Row: // a row of an api list, as a value
+		of := "TableRow"
+		if e.info.APIs[o.List].Check == nil {
+			of = "UnservedRow"
+		}
+		return fmt.Sprintf("%s[%s, %s](%s, %q)", e.qualify("kogo.rpc", of), e.typ(o.Op.Input), e.typ(o.Op.Answer), e.names[o.List], o.Op.Func.Name), e.info.Types[x]
 	case *check.TypeDecl: // a data object
 		return e.typ(&check.Named{Decl: o}) + "{}", e.info.Types[x]
 	case *check.Var:

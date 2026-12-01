@@ -36,7 +36,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 		info: &Info{
 			Types: map[syntax.Node]Type{}, Uses: map[syntax.Node]Object{}, Calls: map[syntax.Node]*Call{},
 			Narrowed: map[*syntax.Ident]Type{}, Vars: map[syntax.Node][]*Var{}, Funcs: map[syntax.Node]*Func{},
-			Classes: map[*syntax.ClassDecl]*TypeDecl{}, Fails: map[syntax.Node]Type{}, SQL: map[*syntax.SQL]*Query{}, APIs: map[*syntax.API]*API{}, Tests: map[*syntax.Tests]*TestList{}, Commands: map[*syntax.Commands]*CommandList{}, Core: core,
+			Classes: map[*syntax.ClassDecl]*TypeDecl{}, Fails: map[syntax.Node]Type{}, SQL: map[*syntax.SQL]*Query{}, APIs: map[*syntax.API]*API{}, Queues: map[*syntax.Queue]*Queue{}, Works: map[*syntax.Work]*WorkList{}, Tests: map[*syntax.Tests]*TestList{}, Commands: map[*syntax.Commands]*CommandList{}, Core: core,
 		},
 		pkgs: map[string]*pkg{}, members: map[string][]*Func{}, imports: map[*syntax.File]map[string]*pkg{},
 		core: core, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{},
@@ -75,6 +75,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 	c.overloads()
 	c.apis(program)
 	c.commandLists(program)
+	c.works(program)
 	for i := 0; i < len(c.bodies); i++ {
 		c.bodies[i]()
 	}
@@ -129,6 +130,8 @@ type checker struct {
 	straight           syntax.Expr
 	buried, buriedLoop bool
 	inLambda           bool // inside a lambda of the fun at hand, which holds no return
+
+	apiNames map[string]*syntax.API // each api list, by its package and name: a row of one is a value in a test (apiRow)
 }
 
 // A pkg is the declarations of the files that share a package line.

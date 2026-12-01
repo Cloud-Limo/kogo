@@ -45,6 +45,8 @@ func TestActions(t *testing.T) {
 		{head + "action fun g(b: Bell) {\n    val p = 1 to ‸{ f(b) }\n    f(b)\n}", "action-kept", "this lambda calls f, an action"},
 		// act { }, decided on 1 Dec 2026 and not built, as a binding: a lambda around it still acts.
 		{actHead + "action fun g(b: Bell) {\n    val hs = listOf(‸{ act { f(b) } })\n    hs.forEach { it() }\n}", "action-kept", "this lambda calls f, an action"},
+		// A stand-in keeps the lambda of first until its request comes.
+		{"package kogo.test\nexternal class Bell\naction external fun Bell.ring()\nexternal class Answer\nexternal fun answer(status: Int, body: String): Answer\nexternal fun Answer.first(block: () -> Unit): Answer\n---\n/*test*/import kogo.test.Bell\nimport kogo.test.answer\naction fun g(b: Bell) {\n    val a = answer(200, \"\").first ‸{ b.ring() }\n    b.ring()\n}", "action-kept", "this lambda calls ring, an action"},
 		{head + "interface I {\n    action ‸fun act()\n}", "action-kept", "act is a member of I, and a member is not an action fun"},
 		{"package kogo.io\nexternal class Bell\naction external fun Bell.ring()\n---\n" + strings.Replace(kt, "data class", "import kogo.io.Bell\ndata class", 1) + "tests ts<Bell> { a }\nval a = test(\"a\") { tx, b -> b.‸ring() }", "unmarked-action", "ring is an action, and a test calls none: an action is not rolled back with the test, so test the ordinary funs it calls, and move what it decides into one"},
 	})
@@ -105,8 +107,9 @@ func TestBindingsRunTheirLambdas(t *testing.T) {
 			"List.any", "List.associate", "List.associateBy", "List.count", "List.distinctBy", "List.filter", "List.filterNot", "List.firstOrNull",
 			"List.flatMap", "List.forEach", "List.groupBy", "List.joinToString", "List.map", "List.mapIndexed", "List.mapNotNull", "List.minBy", "List.none",
 			"List.sumOf", "List.sumOf", "List.sumOf"}, // one entry for each form
-		"more than once for each element": {"List.sortedBy", "List.sortedByDescending"},
-		"with a Tx":                       {"Db.tx", "Db.tx", "test"}, // one entry for each form
+		"more than once for each element":      {"List.sortedBy", "List.sortedByDescending"},
+		"with a Tx":                            {"Db.tx", "Db.tx", "test"}, // one entry for each form
+		"kept, and a lambda that acts refused": {"Answer.first"},
 	}
 	pre, err := prelude.Files()
 	if err != nil {

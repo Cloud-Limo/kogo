@@ -3,6 +3,15 @@
 // checker's own code, as the five calls of section 10.2 are.
 package kogo.test
 
+import kogo.http.Http
+import kogo.rpc.Cookie
+import kogo.rpc.Request
+import kogo.rpc.Row
+import kogo.time.Clock
+import kogo.time.Instant
+import kogo.work.Queue
+import kogo.work.Served
+
 external class Test<E>
 external class Refusal
 
@@ -22,3 +31,69 @@ external fun <T> assertNull(actual: T?, message: String? = null)
 external fun <T> assertContains(iterable: List<T>, element: T, message: String? = null)
 external fun assertContains(charSequence: String, other: String, message: String? = null)
 external fun fail(message: String? = null): Nothing
+
+// A stand-in (DEV-1141, run 1 of 1 Dec 2026; research, not in spec.md):
+// a local server that a test makes in the place of an outside service.
+// The test scripts its answers, one a request and in order, hands its
+// handle over in the environment with copy, and reads what it was sent.
+// It is like the handle it stands in for in everything but its address.
+// A request past the script fails the test, as does an answer that was
+// scripted and never asked for.
+external class StandIn
+external class Answer
+external class Sent
+
+external fun standIn(like: Http, answers: List<Answer>): StandIn
+external val StandIn.http: Http
+external fun StandIn.seen(): List<Sent>
+
+external fun answer(status: Int, body: String): Answer
+external fun silence(): Answer                          // takes the request and never answers
+external fun hangUp(): Answer                           // closes the connection unanswered
+external fun Answer.first(block: () -> Unit): Answer    // run before it answers: what changed while the call was out
+
+external val Sent.line: String                          // as "POST /v1/bookings"
+external val Sent.body: String
+external fun Sent.header(name: String): String?
+
+// A clock that says one instant: a test hands it over in the
+// environment with copy, and the runner reads the time from it.
+external fun fixedClock(at: Instant): Clock
+
+// One pass of a queue through the runner's own code (run 1 of 1 Dec
+// 2026; research): each of the runner's transactions is a savepoint of
+// the test's, act is really called, with what env holds, and the alert
+// is not: it comes back in Served. serve is for a pass of one row,
+// serveEach for a queue served over several values.
+external fun <E> serve(tx: SerializableTx, env: E, queue: Queue<E>): Served
+external fun <E> serveEach(tx: SerializableTx, env: E, queue: Queue<E>): List<Served>
+
+// A call through a list's row (run 3 of 1 Dec 2026; research): the
+// server's own code for one request, the list's check, then the row's
+// gate and its work, with each transaction the server opens a
+// savepoint of the test's, kept where the server would commit and
+// rolled back where it would roll back. The reply comes back as a
+// value. A panic fails the test, as does a call the server would
+// answer with any other status.
+sealed interface Called<out A> {
+    data class Ok<A>(val value: A, val cookies: List<Cookie>) : Called<A>
+    data class Refused(val message: String) : Called<Nothing>     // the gate's or the work's no, a 200
+    data class Forbidden(val message: String) : Called<Nothing>   // the list's check's no, a 403
+}
+
+external fun <E, I, A> call(tx: SerializableTx, env: E, request: Request, row: Row<E, I, A>, input: I): Called<A>
+
+// What was answered, or a failed test that says what was said instead.
+external fun <A> Called<A>.ok(): A
+
+// Who calls: a request from this machine with no header and no
+// cookie, and one more of either. The session a cookie names is a row
+// the test writes.
+external fun request(): Request
+external fun Request.from(clientAddress: String): Request
+external fun Request.with(header: String, value: String): Request
+external fun Request.withCookie(name: String, value: String): Request
+
+// A Db for a fun that takes one, a command's among them: each
+// transaction it opens is a savepoint of the test's, as a call's are.
+external fun nested(tx: SerializableTx): Db

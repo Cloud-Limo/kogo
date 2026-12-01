@@ -1,0 +1,271 @@
+// The tests of the desk's operations (DEV-1141, run 3 of 1 Dec 2026):
+// research. Each calls an operation through its list's row: the
+// server's own code, the check, the gate and the work, with every
+// transaction the server opens a savepoint of the test's.
+package example.parcels
+
+import kogo.rpc.Request
+import kogo.rpc.Row
+import kogo.test.Answer
+import kogo.test.Called
+import kogo.test.answer
+import kogo.test.assertEquals
+import kogo.test.assertNull
+import kogo.test.call
+import kogo.test.fail
+import kogo.test.fixedClock
+import kogo.test.nested
+import kogo.test.request
+import kogo.test.standIn
+import kogo.test.test
+import kogo.time.Duration
+import kogo.time.Instant
+
+tests deskTests<DepotEnv> {
+    listsTheDepotsPallets, answersAnUnknownParcel, refusesAClerkWhatAManagerMay, withdrawsAParcel,
+    keepsNothingOfARefusedWithdrawal, withdrawsWithinHalfAnHour, forbidsACallFromAnotherPage,
+    signsInAndCallsWithItsCookie, pricesAParcelByAskingTheCourier, recallsThroughTheCourier,
+    rebooksBetweenTwoTransactions, keepsTheCountOfARefusedRebooking, withdrawsWhatAClerkPriced,
+    reachesWhatTheTableSays, movesPalletsInTwoTransactions
+}
+
+// Who calls: the desk's page, and a clerk signed in at it, whose
+// session is a row the test writes.
+fun page(): Request = request().with("Origin", "https://desk.example")
+
+fun clerk(tx: Tx, name: String, depot: String, manager: Boolean): Request {
+    val token = newId()
+    tx.execute(sql"insert into depot (name) values ($depot) on conflict do nothing")
+    tx.execute(sql"insert into clerk (name, depot, manager) values ($name, $depot, $manager)")
+    tx.execute(sql"insert into desk_session (token, clerk) values ($token, $name)")
+    return page().withCookie("desk", token.toString())
+}
+
+// The test's own rows.
+fun pallet(tx: Tx, env: DepotEnv, depot: String): Uuid {
+    val id = newId()
+    enterDepot(tx, env, depot)
+    tx.execute(sql"insert into pallet (id, depot) values ($id, $depot)")
+    return id
+}
+
+fun parcelAt(tx: Tx, depot: String, status: String): Uuid {
+    val id = newId()
+    tx.execute(sql"insert into parcel (id, depot, address, grams, status) values ($id, $depot, '1 High St', 500, $status)")
+    return id
+}
+
+// A parcel the courier took at an instant, under a tracking.
+fun handedOver(tx: Tx, depot: String, at: Instant): Uuid {
+    val id = parcelAt(tx, depot, "booked")
+    tx.execute(sql"""
+        insert into parcel_dispatch (id, next_attempt_at, parcel_id, done_at, tracking) values ($id, $at, $id, $at, 'T-1')
+    """)
+    return id
+}
+
+fun statusOf(tx: Tx, id: Uuid): String = tx.querySingle<String>(sql"select status from parcel where id = $id")
+
+fun rebooks(tx: Tx, name: String): Int = tx.querySingle<Int>(sql"select rebooks from clerk where name = $name")
+
+fun later(env: DepotEnv, minutes: Long): DepotEnv =
+    env.copy(clock = fixedClock(env.clock.now().plus(Duration.ofMinutes(minutes))))
+
+val listsTheDepotsPallets =
+    test("lists the pallets of the clerk's depot, and no other's") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val bob = clerk(tx, "bob", "south", false)
+        val north = pallet(tx, env, "north")
+        val south = pallet(tx, env, "south")
+        assertEquals(listOf(PalletLine(north, "waiting")), call(tx, env, ann, desk.pallets, Unit).ok())
+        assertEquals(listOf(PalletLine(south, "waiting")), call(tx, env, bob, desk.pallets, Unit).ok())
+    }
+
+val answersAnUnknownParcel =
+    test("answers an unknown parcel, and another depot's, as not there") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val unknown = newId()
+        val theirs = parcelAt(tx, "south", "new")
+        assertEquals(Called.Refused("There is no parcel $unknown to withdraw at north."), call(tx, env, ann, desk.withdraw, ParcelRef(unknown)))
+        assertEquals(Called.Refused("There is no parcel $theirs to withdraw at north."), call(tx, env, ann, desk.withdraw, ParcelRef(theirs)))
+    }
+
+val refusesAClerkWhatAManagerMay =
+    test("refuses a clerk both of a manager's writes") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val id = handedOver(tx, "north", env.clock.now())
+        assertEquals(Called.Refused("The courier has parcel $id: ask a manager."), call(tx, env, ann, desk.withdraw, ParcelRef(id)))
+        assertEquals(Called.Refused("Only a manager recalls a parcel."), call(tx, env, ann, desk.recall, ParcelRef(id)))
+    }
+
+val withdrawsAParcel =
+    test("withdraws a parcel, once") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val id = parcelAt(tx, "north", "queued")
+        assertEquals("withdrawn", call(tx, env, ann, desk.withdraw, ParcelRef(id)).ok())
+        assertEquals("withdrawn", statusOf(tx, id))
+        assertEquals(Called.Refused("There is no parcel $id to withdraw at north."), call(tx, env, ann, desk.withdraw, ParcelRef(id)))
+    }
+
+// withdraw writes and then refuses: the server rolls the call back.
+val keepsNothingOfARefusedWithdrawal =
+    test("keeps nothing of a withdrawal it refused") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val id = handedOver(tx, "north", env.clock.now())
+        assertEquals(Called.Refused("The courier has parcel $id: ask a manager."), call(tx, env, ann, desk.withdraw, ParcelRef(id)))
+        assertEquals("booked", statusOf(tx, id))
+    }
+
+val withdrawsWithinHalfAnHour =
+    test("lets a manager withdraw what the courier has had for less than half an hour") { tx, env ->
+        val mia = clerk(tx, "mia", "north", true)
+        val late = handedOver(tx, "north", env.clock.now())
+        assertEquals(Called.Refused("The courier has had parcel $late for half an hour: it stays."),
+            call(tx, later(env, 30L), mia, desk.withdraw, ParcelRef(late)))
+        assertEquals("withdrawn", call(tx, later(env, 29L), mia, desk.withdraw, ParcelRef(late)).ok())
+    }
+
+val forbidsACallFromAnotherPage =
+    test("answers 403 to a call that is not from the desk's page, signed in or not") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        assertEquals(Called.Forbidden("Open the desk's page first."), call(tx, env, request(), desk.pallets, Unit))
+        assertEquals(Called.Forbidden("Open the desk's page first."),
+            call(tx, env, ann.with("Origin", "https://elsewhere.example"), desk.signIn, SignInInput("ann")))
+        assertEquals(Called.Refused("Sign in at the desk."), call(tx, env, page(), desk.pallets, Unit))
+    }
+
+// An ungated operation sets a cookie, and the next call is made with it.
+val signsInAndCallsWithItsCookie =
+    test("signs a clerk in, whose cookie then passes the gate") { tx, env ->
+        clerk(tx, "ann", "north", false)
+        val north = pallet(tx, env, "north")
+        assertEquals(Called.Refused("Nobody called zed works here."), call(tx, env, page(), desk.signIn, SignInInput("zed")))
+        val signedIn = call(tx, env, page(), desk.signIn, SignInInput("ann"))
+        val cookie = when (signedIn) {
+            is Called.Ok -> {
+                assertEquals("north", signedIn.value)
+                signedIn.cookies.single()
+            }
+            is Called.Refused, is Called.Forbidden -> fail("signIn answered $signedIn")
+        }
+        assertEquals("desk", cookie.name)
+        assertEquals(listOf(PalletLine(north, "waiting")), call(tx, env, page().withCookie("desk", cookie.value), desk.pallets, Unit).ok())
+    }
+
+// An operation that asks outside in its transaction: the courier is a
+// stand-in the test scripts and reads.
+val pricesAParcelByAskingTheCourier =
+    test("asks the courier for a parcel's price and keeps it, or keeps nothing") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val id = parcelAt(tx, "north", "new")
+        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1250}"""), answer(500, "")))
+        val there = env.copy(courier = courier.http)
+        assertEquals(1250L, call(tx, there, ann, desk.price, ParcelRef(id)).ok())
+        assertEquals("GET /v1/rates?grams=500", courier.seen().first().line)
+        assertEquals(Called.Refused("The courier gave no price: try again."), call(tx, there, ann, desk.price, ParcelRef(id)))
+        assertEquals(1250L, tx.querySingle<Long?>(sql"select quoted_cents from parcel where id = $id"))
+    }
+
+// Gated work that is an action fun: the gate's transaction ends, and
+// the work really calls the courier, with none open.
+val recallsThroughTheCourier =
+    test("recalls a parcel through the courier, for a manager") { tx, env ->
+        val mia = clerk(tx, "mia", "north", true)
+        val id = handedOver(tx, "north", env.clock.now())
+        val courier = standIn(env.courier, listOf(answer(200, "{}")))
+        assertEquals("T-1", call(tx, env.copy(courier = courier.http), mia, desk.recall, ParcelRef(id)).ok())
+        val sent = courier.seen().single()
+        assertEquals("POST /v1/recalls", sent.line)
+        assertEquals("""{"tracking":"T-1"}""", sent.body)
+        assertEquals("booked", statusOf(tx, id))
+    }
+
+// An operation that takes a Db: two transactions of its own, and the
+// courier between them.
+val rebooksBetweenTwoTransactions =
+    test("books a failed parcel again: counts the try, calls the courier, records the booking") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val id = parcelAt(tx, "north", "failed")
+        val courier = standIn(env.courier, listOf(answer(200, """{"tracking": "T-2"}""")))
+        assertEquals("T-2", call(tx, env.copy(courier = courier.http), ann, desk.rebook, ParcelRef(id)).ok())
+        assertEquals("""{"address":"1 High St","grams":500}""", courier.seen().single().body)
+        assertEquals("booked", statusOf(tx, id))
+        assertEquals(1, rebooks(tx, "ann"))
+    }
+
+val keepsTheCountOfARefusedRebooking =
+    test("keeps the count of a try it then refused, and of one the courier refused") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val queued = parcelAt(tx, "north", "queued")
+        val failed = parcelAt(tx, "north", "failed")
+        val courier = standIn(env.courier, listOf(answer(503, "")))
+        val there = env.copy(courier = courier.http)
+        assertEquals(Called.Refused("There is no failed parcel $queued to book again."), call(tx, there, ann, desk.rebook, ParcelRef(queued)))
+        assertEquals(Called.Refused("The courier did not take it: try again."), call(tx, there, ann, desk.rebook, ParcelRef(failed)))
+        assertEquals(2, rebooks(tx, "ann"))
+        assertEquals("failed", statusOf(tx, failed))
+    }
+
+// Three calls by two callers, and the row they leave.
+val withdrawsWhatAClerkPriced =
+    test("keeps a clerk's price on a parcel that a manager then withdraws") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val mia = clerk(tx, "mia", "north", true)
+        val id = handedOver(tx, "north", env.clock.now())
+        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1250}""")))
+        call(tx, env.copy(courier = courier.http), ann, desk.price, ParcelRef(id)).ok()
+        assertEquals(Called.Refused("The courier has parcel $id: ask a manager."), call(tx, env, ann, desk.withdraw, ParcelRef(id)))
+        call(tx, env, mia, desk.withdraw, ParcelRef(id)).ok()
+        assertEquals(1250L, tx.querySingle<Long?>(sql"select quoted_cents from parcel where id = $id and status = 'withdrawn'"))
+    }
+
+// A table of every operation against every caller. A cell is what
+// came back, in a word.
+fun <I, A> reach(tx: SerializableTx, env: DepotEnv, who: Request, row: Row<DepotEnv, I, A>, input: I): String =
+    when (call(tx, env, who, row, input)) {
+        is Called.Ok -> "ok"
+        is Called.Refused -> "refused"
+        is Called.Forbidden -> "403"
+    }
+
+// The courier answers each call that reaches it, in the row's order:
+// a caller who is refused reaches no courier, or the stand-in fails
+// the test for an answer nobody asked for.
+fun reaches(tx: SerializableTx, env: DepotEnv, who: Request, courier: List<Answer>): List<String> {
+    val there = env.copy(courier = standIn(env.courier, courier).http)
+    return listOf(
+        reach(tx, there, who, desk.pallets, Unit),
+        reach(tx, there, who, desk.price, ParcelRef(parcelAt(tx, "north", "new"))),
+        reach(tx, there, who, desk.recall, ParcelRef(handedOver(tx, "north", env.clock.now()))),
+        reach(tx, there, who, desk.withdraw, ParcelRef(handedOver(tx, "north", env.clock.now()))),
+        reach(tx, there, who, desk.rebook, ParcelRef(parcelAt(tx, "north", "failed"))),
+        reach(tx, there, who, desk.signIn, SignInInput("ann")))
+}
+
+val reachesWhatTheTableSays =
+    test("lets each caller reach what the table says, and no more") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val mia = clerk(tx, "mia", "north", true)
+        val sam = clerk(tx, "sam", "south", true)
+        val cents = answer(200, """{"cents": 1}""")
+        val booked = answer(200, """{"tracking": "T-9"}""")
+        //                  pallets    price      recall     withdraw   rebook     signIn
+        assertEquals(listOf("403",     "403",     "403",     "403",     "403",     "403"),     reaches(tx, env, request(), listOf()))
+        assertEquals(listOf("refused", "refused", "refused", "refused", "refused", "ok"),      reaches(tx, env, page(), listOf()))
+        assertEquals(listOf("ok",      "ok",      "refused", "refused", "ok",      "ok"),      reaches(tx, env, ann, listOf(cents, booked)))
+        assertEquals(listOf("ok",      "ok",      "ok",      "ok",      "ok",      "ok"),      reaches(tx, env, mia, listOf(cents, booked, booked)))
+        assertEquals(listOf("ok",      "refused", "refused", "refused", "refused", "ok"),      reaches(tx, env, sam, listOf()))
+    }
+
+// A command's fun takes a Db: the test hands it one whose transactions
+// nest in its own. Each begins with no depot entered, the test's own
+// entering included, so the fun's second transaction must enter too.
+val movesPalletsInTwoTransactions =
+    test("moves a depot's waiting pallets to another, or says none waits") { tx, env ->
+        val bob = clerk(tx, "bob", "south", false)
+        clerk(tx, "ann", "north", false)
+        val id = pallet(tx, env, "north")
+        assertEquals("1 moved to south".right(), movePallets(nested(tx), env, MoveInput("north", "south")))
+        assertEquals("No pallet waits at north.".left(), movePallets(nested(tx), env, MoveInput("north", "south")))
+        assertEquals(listOf(PalletLine(id, "waiting")), call(tx, env, bob, desk.pallets, Unit).ok())
+    }

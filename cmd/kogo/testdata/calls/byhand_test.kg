@@ -1,0 +1,41 @@
+// The same tests by hand (DEV-1417's Question 1, option (a)): the
+// test builds a request, calls the gate itself and hands its answer
+// to the work. No server code runs: no check, no transaction of the
+// call's own, no rollback of a refusal. The third test fails for that
+// (TestCall): it is keepsNothingOfARefusedWithdrawal, word for word
+// but for how it calls.
+package example.parcels
+
+import kogo.test.assertEquals
+import kogo.test.fail
+import kogo.test.test
+
+tests byHand<DepotEnv> { withdrawsAParcelByHand, answersAnUnknownParcelByHand, keepsNothingOfARefusedWithdrawalByHand }
+
+fun <A> right(answered: Either<String, A>): A = answered.fold({ refusal -> fail("refused: $refusal") }, { it })
+
+fun <A> left(answered: Either<String, A>): String = answered.fold({ it }, { answer -> fail("answered $answer") })
+
+val withdrawsAParcelByHand =
+    test("withdraws a parcel, once, by hand") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val id = parcelAt(tx, "north", "queued")
+        assertEquals("withdrawn", right(withdraw(env, right(atDepot(tx, env, ann)), ParcelRef(id))))
+        assertEquals("withdrawn", statusOf(tx, id))
+        assertEquals("There is no parcel $id to withdraw at north.", left(withdraw(env, right(atDepot(tx, env, ann)), ParcelRef(id))))
+    }
+
+val answersAnUnknownParcelByHand =
+    test("answers an unknown parcel as not there, by hand") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val unknown = newId()
+        assertEquals("There is no parcel $unknown to withdraw at north.", left(withdraw(env, right(atDepot(tx, env, ann)), ParcelRef(unknown))))
+    }
+
+val keepsNothingOfARefusedWithdrawalByHand =
+    test("keeps nothing of a withdrawal it refused, by hand") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val id = handedOver(tx, "north", env.clock.now())
+        assertEquals("The courier has parcel $id: ask a manager.", left(withdraw(env, right(atDepot(tx, env, ann)), ParcelRef(id))))
+        assertEquals("booked", statusOf(tx, id))
+    }

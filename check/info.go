@@ -63,6 +63,11 @@ type Info struct {
 	SQL map[*syntax.SQL]*Query
 	// APIs holds each api list (spec.md 15) with its operations.
 	APIs map[*syntax.API]*API
+	// Queues holds each job and effect, and Works each work list
+	// (doc/work.md; a sketch, DEV-1141). A queue that was refused is
+	// nil.
+	Queues map[*syntax.Queue]*Queue
+	Works  map[*syntax.Work]*WorkList
 	// Tests holds each tests list (spec.md 16) with its tests.
 	Tests map[*syntax.Tests]*TestList
 	// Commands holds each commands list (spec.md 17) with its commands.
@@ -78,6 +83,14 @@ type Object interface{ object() }
 func (*Var) object()      {}
 func (*Func) object()     {}
 func (*TypeDecl) object() {}
+func (*Row) object()      {}
+
+// A Row is a row of an api list named as a value, desk.markPaid: what
+// a test hands to call (DEV-1141, run 3 of 1 Dec 2026; research).
+type Row struct {
+	List *syntax.API
+	Op   *Op
+}
 
 // Simple gives a type's name without the names it is nested in: Ok
 // for Outcome.Ok.

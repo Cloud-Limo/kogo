@@ -167,3 +167,49 @@ create domain d_tags as text[]; create domain d_amount as amount;
 
 -- A composite type with a field of an array type Postgres does not ship.
 create type tag_set as (tags d_tags, names d_text[]);
+
+-- The depot's desk (cmd/kogo/testdata/calls): a parcel waits to be
+-- handed to a courier, and its dispatch says when the courier took it.
+-- A pallet is seen only by a transaction that has entered its depot.
+-- A clerk works at one depot, and a session's token is the desk's
+-- cookie. rebooks counts a clerk's tries, which a refusal after the
+-- count keeps. A parcel's price is what the courier quoted for it.
+create table parcel (
+    id uuid primary key,
+    depot text not null,
+    address text not null,
+    grams integer not null,
+    status text not null default 'new',
+    quoted_cents bigint
+);
+
+create table parcel_dispatch (
+    id uuid primary key,
+    next_attempt_at timestamptz not null,
+    parcel_id uuid not null references parcel,
+    done_at timestamptz,
+    tracking text
+);
+
+create table depot (name text primary key);
+
+create table pallet (
+    id uuid primary key,
+    depot text not null references depot,
+    status text not null default 'waiting'
+);
+alter table pallet enable row level security;
+alter table pallet force row level security;
+create policy pallet_depot on pallet using (depot = current_setting('parcels.depot', true));
+
+create table clerk (
+    name text primary key,
+    depot text not null references depot,
+    manager boolean not null default false,
+    rebooks integer not null default 0
+);
+
+create table desk_session (
+    token uuid primary key,
+    clerk text not null references clerk
+);

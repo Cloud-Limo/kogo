@@ -10,6 +10,7 @@ import (
 	"github.com/Cloud-Limo/kogo/prelude/kogo/http"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/mail"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/rpc"
+	ktest "github.com/Cloud-Limo/kogo/prelude/kogo/test"
 	"github.com/Cloud-Limo/kogo/syntax"
 )
 
@@ -17,13 +18,18 @@ import (
 // struct the emitter would write (decisions.md, DEV-988): its name
 // tag, then each property's field and tag in order, so that a property
 // dropped, renamed or moved on one side alone fails here, and its text
-// stays Kotlin's.
+// stays Kotlin's. A nested class is found by its Go name, Outer_Name:
+// HttpFailure and Called each have a Refused.
 func TestHandWritten(t *testing.T) {
 	goes := map[string]reflect.Type{}
 	for _, v := range []any{mail.Address{}, mail.Attachment{}, mail.Mail{},
 		mail.SmtpFailure_NotSent{}, mail.SmtpFailure_Unknown{}, mail.SmtpFailure_Refused{}, rpc.Cookie{}, rpc.Reply[int]{},
-		http.HttpFailure_NotSent{}, http.HttpFailure_Unknown{}, http.HttpFailure_Refused{}, http.HttpFailure_Unreadable{}} {
+		http.HttpFailure_NotSent{}, http.HttpFailure_Unknown{}, http.HttpFailure_Refused{}, http.HttpFailure_Unreadable{},
+		ktest.Called_Ok[int]{}, ktest.Called_Refused{}, ktest.Called_Forbidden{}} {
 		name, _, _ := strings.Cut(reflect.TypeOf(v).Name(), "[") // Reply[int] is Reply
+		if tag := reflect.TypeOf(v).Field(0).Tag.Get("kogo"); name != tag && !strings.HasSuffix(name, "_"+tag) {
+			t.Errorf("%s is tagged %s", name, tag)
+		}
 		goes[name] = reflect.TypeOf(v)
 	}
 	files, err := Files()
@@ -39,11 +45,8 @@ func TestHandWritten(t *testing.T) {
 			if !ok {
 				continue
 			}
-			name := c.Name
-			if outer != "" {
-				name = outer + "_" + c.Name
-			}
-			walk(name, c.Body)
+			name := outer + c.Name
+			walk(name+"_", c.Body)
 			if c.Kind != "data class" {
 				continue
 			}

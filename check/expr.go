@@ -399,6 +399,9 @@ func (c *checker) ident(e *syntax.Ident) Type {
 			return v.Type
 		}
 	}
+	if t := c.apiValue(e, e, ""); t != nil {
+		return t
+	}
 	d, a := c.findType(e.Name)
 	switch {
 	case d != nil && (d.Kind == "data object" || d == tUnit.Decl):
@@ -409,6 +412,61 @@ func (c *checker) ident(e *syntax.Ident) Type {
 		return c.errorf(e, "not-a-value", "%s is a type, not a value", e.Name)
 	}
 	return c.missing(e, e.Name)
+}
+
+// apiValue reads list or list.row, where list names an api list of
+// this package and ident would reach it, where no local, member of
+// this or top-level val has its name: the list as an ApiList, or its
+// row as a Row<Env, Input, Answer> (spec.md 16.5), each a test file's
+// alone. It gives nil where e is neither.
+func (c *checker) apiValue(e syntax.Node, id *syntax.Ident, row string) Type {
+	d := c.apiNames[c.pkg.name+"."+id.Name]
+	rpc := c.pkgs["kogo.rpc"]
+	if d == nil || c.shadowed(id.Name) || rpc == nil || rpc.types["Row"] == nil {
+		return nil
+	}
+	what := "api " + id.Name
+	if row != "" {
+		what = id.Name + "." + row + " names a row of api " + id.Name + " and"
+	}
+	if !c.file.IsTest() {
+		return c.errorf(e, "test-only", "%s is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec.md 16.5)", what)
+	}
+	a := c.info.APIs[d]
+	if row == "" {
+		c.info.Uses[e] = &Row{List: d}
+		return &Named{rpc.types["ApiList"], nil}
+	}
+	var names []string
+	for _, op := range a.Ops {
+		if names = append(names, op.Func.Name); op.Func.Name == row {
+			if a.Env == nil || op.Input == nil || op.Answer == nil {
+				return unknown // refused where the list was checked
+			}
+			c.info.Uses[e] = &Row{d, op}
+			return &Named{rpc.types["Row"], []Type{a.Env, op.Input, op.Answer}}
+		}
+	}
+	return c.errorf(e, "unknown-name", "api %s has no operation %s: its operations are %s", id.Name, row, strings.Join(names, ", "))
+}
+
+// shadowed reports whether ident reads name before an api list of
+// that name: a local, a member of this or a top-level val has it.
+func (c *checker) shadowed(name string) bool {
+	if c.scope.lookup(name) != nil {
+		return true
+	}
+	if this := c.this(); this != nil {
+		if n, ok := this.(*Named); ok && slices.ContainsFunc(n.Decl.Props, func(v *Var) bool { return v.Name == name }) {
+			return true
+		}
+		for _, f := range c.funcs(name) {
+			if _, ok := c.receives(f, this, true); ok && f.Kind == Getter {
+				return true
+			}
+		}
+	}
+	return slices.ContainsFunc(c.homes(name), func(p *pkg) bool { return c.val(p, name) != nil })
 }
 
 // narrowedThis notes that the name id reads a member of this,
@@ -524,6 +582,11 @@ func (c *checker) serializable(t Type) bool {
 
 // sel reads x.name or x?.name that is not called.
 func (c *checker) sel(e *syntax.Select) Type {
+	if id, ok := e.X.(*syntax.Ident); ok && !e.Safe {
+		if t := c.apiValue(e, id, e.Name); t != nil {
+			return t
+		}
+	}
 	if q := c.qualifier(e.X); q != "" {
 		if d, _ := c.findType(q + "." + e.Name); d != nil {
 			if c.see(e, d.Name, d.vis); d.Kind != "data object" {

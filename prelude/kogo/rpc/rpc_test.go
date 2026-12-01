@@ -707,7 +707,7 @@ func TestDeadline(t *testing.T) {
 	}
 	down, _ := pgxpool.New(ctx, "postgres://kogo:kogo@127.0.0.1:1/kogo_test")
 	defer down.Close()
-	h.pool = down
+	h.db = kogo.NewDb(ctx, down)
 	if status, _ := post(ctx, "who"); status != 503 {
 		t.Errorf("a database that cannot be reached answers %d, want 503", status)
 	}

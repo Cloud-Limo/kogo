@@ -315,9 +315,14 @@ type server[Env any] struct {
 	check func(kogo.Tx, Env, Request) kogo.Either[string, rt.Unit]
 	ops   map[string]Operation[Env]
 	read  reader
-	pool  *pgxpool.Pool
-	env   Env
-	log   *slog.Logger
+	// db opens each transaction of a request: the pool's, or for a
+	// test's call (CallRow) the test's own database.
+	db  kogo.Db
+	env Env
+	log *slog.Logger
+	// rethrow panics again with a panic that would be answered 500:
+	// a test's call, which the panic fails where it was raised.
+	rethrow bool
 }
 
 // NewHandler serves t over pool with env, and logs to log. Its Limit
@@ -328,14 +333,19 @@ func NewHandler[Env any](t Table[Env], pool *pgxpool.Pool, env Env, log *slog.Lo
 	if t.Check == nil {
 		panic("the table has no check: a list that a browser calls names one, api name checkedBy check")
 	}
-	return &Handler[Env]{newServer(t.Check, t.Operations, t.Enums, pool, env, log), 64 << 10}
+	return &Handler[Env]{newServer(t.Check, t.Operations, t.Enums, pooled(pool), env, log), 64 << 10}
 }
 
-func newServer[Env any](check func(kogo.Tx, Env, Request) kogo.Either[string, rt.Unit], ops []Operation[Env], enums []any, pool *pgxpool.Pool, env Env, log *slog.Logger) *server[Env] {
+// pooled is the Db of a server over pool, which it checks.
+func pooled(pool *pgxpool.Pool) kogo.Db {
 	if pool != nil {
 		kogo.CheckPool(pool)
 	}
-	h := &server[Env]{90 * time.Second, check, map[string]Operation[Env]{}, newReader(enums), pool, env, log}
+	return kogo.NewDb(context.Background(), pool)
+}
+
+func newServer[Env any](check func(kogo.Tx, Env, Request) kogo.Either[string, rt.Unit], ops []Operation[Env], enums []any, db kogo.Db, env Env, log *slog.Logger) *server[Env] {
+	h := &server[Env]{90 * time.Second, check, map[string]Operation[Env]{}, newReader(enums), db, env, log, false}
 	for _, op := range ops {
 		h.read.check(op.input, map[reflect.Type]bool{})
 		h.ops[op.Name] = op
@@ -455,6 +465,8 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 		case noAnswer:
 			log.Error("service", "service", service.Service, "error", service.Why)
 			res = result{status: http.StatusServiceUnavailable, text: "request " + id}
+		case h.rethrow:
+			panic(p)
 		default:
 			log.Error("panic", "message", fmt.Sprint(p), "trace", string(debug.Stack()))
 			res = result{status: http.StatusInternalServerError, text: "request " + id}
@@ -463,7 +475,7 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 	// The list's check runs first, once, in a read-only transaction
 	// of its own: its refusal is a 403 with its words. An unchecked
 	// list has none, and only Call reaches it.
-	db := kogo.NewDb(ctx, h.pool)
+	db := h.db.With(ctx)
 	if h.check != nil {
 		checked := kogo.ReadOnlyTx(db, func(tx kogo.Tx) kogo.Either[string, rt.Unit] { return h.check(tx, h.env, Request{r}) })
 		if refusal, refused := checked.(kogo.Either_Left[string]); refused {
@@ -512,7 +524,7 @@ type Calls[Env any] struct {
 
 // NewCalls is NewHandler for an unchecked list.
 func NewCalls[Env any](u Unserved[Env], pool *pgxpool.Pool, env Env, log *slog.Logger) *Calls[Env] {
-	return &Calls[Env]{server: newServer(nil, u.operations, u.enums, pool, env, log)}
+	return &Calls[Env]{server: newServer(nil, u.operations, u.enums, pooled(pool), env, log)}
 }
 
 // Refused is the error Call gives for an operation's refusal, with

@@ -4,13 +4,16 @@ Agreed with Greg on 19 Nov 2026, from three research runs: DEV-928 (what
 Kogo lacks, ops site first), DEV-929 and DEV-938 (the test form) and
 DEV-930 (moving piece by piece, restated on 26 Nov 2026 for dev and
 CI only, DEV-1252). Every size is an estimate in code /
-test lines, from counting the Kotlin a piece replaces or from the
-designs' own guesses; nothing was built to measure it. The ops
+test lines, from counting the Kotlin a piece replaces, from the
+designs' own guesses, or, from mail's on, from the checker's list
+over a throwaway transcription of the Kotlin (DEV-1355, DEV-1414,
+DEV-1415). The ops
 site's table marks each piece built, with its PR, or not; Linear holds
 the state of what is not. This file holds the order and the reasons,
-and is rewritten when either moves. Last rewritten 27 Nov 2026
-(DEV-1299), with `kogo.math` and `!in` built, the booker's slices 1
-to 6 merged, and Greg's rule of that day on changing emitted Go.
+and is rewritten when either moves. Last rewritten 1 Dec 2026
+(DEV-1425): the run sheet removed, not ported; the PDFs, the queues
+and Stripe measured by the checker; the tests' row sized; the runner
+and the test form ruled.
 
 ## The goal
 
@@ -127,16 +130,26 @@ milestones' dates are hygiene, not deadlines (Greg, 19 Nov 2026).
   in SQL; the 21 operations move to Go together, in dev and CI, once
   all 21 compare clean;
   a PDF compared by its marks (text, positions to 0.01 pt); only Go
-  writes log lines for now; Go's port has a key of its own; the
-  printed table's command is named when it is built.
+  writes log lines (until `kogo.log`, DEV-1422); Go's port has a key
+  of its own; the printed table's command is named when it is built.
 
-## The test form (DEV-940)
+## The test form (DEV-940; Greg, 1 Dec 2026)
 
-A test is a value, `test("sentence") { tx, env -> ... }`, named in a
-`tests` list, run in a transaction always rolled back, checked with
-Kotlin's assertions, imported from `kogo.test`. A statement Postgres refuses is seen through
-`tx.refusal(sql"...")`, a value; panics stay bugs and are never caught.
-Every prelude name is imported from a `kogo.` package (DEV-939, DEV-954).
+A test is a value named in a `tests` list, checked with Kotlin's
+assertions from `kogo.test`; a statement Postgres refuses is seen
+through `tx.refusal(sql"...")`, and panics stay bugs, never caught. A
+test hands the code what it takes: `test("…") { tx, env -> }` gives
+code that takes a `Tx` a transaction always rolled back, and **a
+queue's test and an operation's test commit**, each on a copy of a
+template database (`committing`, then `serve` or `call`), with a
+stand-in for an outside service and a fixed clock. `doc/tests.md` is
+the design, from the second sitting on DEV-1141. A committing test
+measured 52 ms, level with the Kotlin's suite at 500 tests; DEV-1427's
+review held `call` against 25 Kotlin tests, with small changes, which
+are built with the form. Built in this order: DEV-1430 wrote the
+rulings in (PR 258); `committing` (DEV-1431, PR 256) and the stand-in
+and the clock (DEV-1432, PR 257); `call` (DEV-1433) follows, not
+built. `serve` comes with the runner's row (section 2).
 
 ## The work, in order
 
@@ -201,22 +214,27 @@ built; before the first queue moves, the concurrency test.
 
 ### 2. The rest of cusoon2
 
-Mail's, the PDF's, Stripe's and Google's sizes were measured by four
-explorations of cusoon2's Kotlin (DEV-1046 to DEV-1049, 21 Nov 2026),
-and the booker's by slicing it (DEV-1146, 23 Nov 2026); the rest are
-estimates.
+Google's size was measured by an exploration of cusoon2's Kotlin
+(DEV-1049, 21 Nov 2026), and the booker's by slicing it (DEV-1146, 23
+Nov 2026); mail's, the PDFs', the queues' and Stripe's by the
+checker's lists (DEV-1355; DEV-1414 and DEV-1415, 1 Dec 2026); the
+rest are estimates. **The run sheet is removed, not ported** (Greg, 1
+Dec 2026: no longer used; cusoon2's DEV-1419, PR 1724, took its queue,
+PDF, email and table out of the Kotlin and the port): mail's slice 4 is
+the four invoice emails alone, the PDFs lose its layout, the queues
+are fifteen, and no checksum or `pgcrypto` is ported.
 
 | Area | Size |
 | --- | --- |
-| The `commands` list (DEV-1372), then nine `--op` commands, then `mail-test` (15 / 0) once the SMTP binding is built | 350 / 180 |
-| The work list and the runner | about 1,050 / 960 (DEV-1141's sketch) |
-| Mail: templates, outbox, bounces | 1,345 / 415 in the port by DEV-1046's count; DEV-1355 recounts the emails and the bounces, DEV-1046's 980 + 50 Go / 230, at 805 + 20 Go / 340 (mail's slices 1 to 5); 295 / 260 in the prelude, DEV-1046's count: its names are built but for `uppercase`, which the rest of mail does not call, and `String.replace(oldValue, newValue)`, which goes with DEV-1354 and slice 1 writes around; `layout` (DEV-1356, DEV-1358) took the place of a formatter by locale; the SMTP binding (200 / 150) and `subjectOf` (30 / 40) are not built |
-| PDF: our own small writer (about 380 Go and font data) and the layouts | 1,610 / 640, the tests holding a comparison harness of about 200 |
-| The daemon's 16 queues, Stripe's two among them (245 / 200) | 1,400 / 600 |
-| Stripe's client through `kogo.http`, with the keyed call (`keyedAction`, `performOnce`, `EffectKey`) 45 / 90 in Kogo | 127 / 150 |
+| The `commands` list (DEV-1372, PR 235) and the nine `--op` commands, all merged, the last two by DEV-1401 (cusoon2 PR 1725); then `mail-test` (15 / 0) once the SMTP binding is built | 350 / 180 |
+| The forms `job`, `effect` and `work`, the runner and `serve`: one row, to be filed from DEV-1430's Handoff, not built; its design ruled on 1 Dec 2026 (`doc/work.md`, "Workers") | about 1,050 / 960 (DEV-1141's sketch) |
+| Mail: templates, outbox, bounces | 805 + 20 Go / 340 in the port, mail's slices 1 to 5 by DEV-1355's count, which held the run sheet's email, removed since (DEV-1419); slices 1 to 4 merged; its prelude is built (DEV-1357, DEV-1356, DEV-1358) but for `uppercase`, which the rest of mail does not call, `String.replace(oldValue, newValue)`, with DEV-1354, the SMTP binding (200 / 150) and `subjectOf` (30 / 40) |
+| The PDFs: the invoice alone, over our own writer in Go | about 505 code, `markup.kt` 55, the invoice's layout 285, its payload 165 (DEV-1414), with a comparison harness of about 200 tests; built ahead: an application's extensions (DEV-1413, PR 251), the writer (cusoon2's DEV-1416, PR 1721), the names (DEV-1418, PR 252) |
+| The daemon's fifteen queues: the jobs, DEV-1127's five job slices less the run sheet's (its 5, 6, 9 and 10, 450 / 320 by DEV-1415), with DEV-1127's Kotlin-first slices 1 and 2 (1 / 25; 25 + 15 SQL / 40) and its slice 12, the daemon served from Go (80 / 80, less the per-queue lock 26 Nov dropped; its side-by-side test is DEV-930's concurrency test, section 1); mail's sender is mail's step 7, Stripe's two the next row | about 570 / 465 (DEV-1415, DEV-1127) |
+| Stripe's client through `kogo.http` and its two queues, the card's and the charge's; with the keyed call (`keyedAction`, `performOnce`, `EffectKey`) 45 / 90 in Kogo | about 330 / 350 (DEV-1415) |
 | Google's client (legacy endpoints) through `kogo.http`, with 70 / 80 in the prelude; 13k's 230 / 120 is built, in table 1 | about 370 / 180 left |
-| The booker's 72 operations, all in Kotlin RPC since GraphQL left cusoon2 (DEV-893's first step, cusoon2 PR 1557), in 17 slices; its one paged list, `bookings`, seeks with a row comparison that passes `kogo check` as written (DEV-1146, "The paged list: facts") | about 3,930 / 2,860, with 225 / 295 in the prelude as DEV-1146 counted it, of which G2's 110 / 150 fell to Postgres's `pickup()` (DEV-1178) |
-| Translating cusoon2's tests into the test form, area by area | |
+| The booker's 72 operations, all in Kotlin RPC since GraphQL left cusoon2 (DEV-893's first step, cusoon2 PR 1557), in 17 slices; its one paged list, `bookings`, seeks with a row comparison that passes `kogo check` as written (DEV-1146, "The paged list: facts") | about 3,930 / 2,860, with 225 / 295 in the prelude as DEV-1146 counted it, of which G2's 110 / 150 fell to Postgres's `pickup()` (DEV-1178); all merged |
+| Translating cusoon2's tests into the test form, area by area; it starts after `call` (DEV-1433), which is what holds it | about 4,300 Kogo lines for the 135 files, 3,000 to 6,500, by DEV-1417's table of nine areas; a translated test is 0.62 of its Kotlin |
 
 #### The order (Greg, 24 Nov 2026)
 
@@ -252,9 +270,13 @@ In cusoon2, in this order:
 9. Mail's slices in order, as below, with the commands beside them
    as the one piece that touches other files: the `commands` list
    built in Kogo first (DEV-1372), then the nine commands ported in
-   cusoon2. Then the PDFs, then the daemon's queues, which wait on
-   the runner, with Stripe's client and its keyed call beside them,
-   since the queues are what need it.
+   cusoon2. Slices 1 to 4 and the nine commands are merged.
+10. Next, in order: mail's bounce webhook (slice 5); then the PDFs'
+   slices, filed from DEV-1414 (DEV-1047's 5 to 7, then 9, which
+   draws the invoice alone); then the daemon's queues, which wait on
+   the runner's row, with Stripe's client and its keyed call beside
+   them, since the queues are what need it. The tests' row starts
+   after `call` (DEV-1433), beside these.
 
 The slices are DEV-1146's, with its later answers applied. Sizes are
 Kogo code / tests; slice 1's code is measured, the rest are the
@@ -294,13 +316,13 @@ transcription of the Kotlin:
 | --- | --- | --- | --- |
 | 0a | The checker's list of what mail's Kotlin needs (DEV-1355) | research | done |
 | 0b | The prelude made right in one pass: the names (DEV-1357) and `layout(t, ...)` (DEV-1356, DEV-1358) | | merged, Kogo PR 228, 229, 230 |
-| 1 | The HTML helpers and the booking payload, with its read | 175 / 60 | DEV-1369 |
-| 2 | The confirmation end to end, with every rule the booking emails share; a pickup's time prints its zone's short name, Kotlin first | 330 / 120 | DEV-1370, after 1 |
-| 3 | The other five booking kinds, wording | 75 / 50 | from slice 2's Handoff |
-| 4 | The four invoice emails and the run sheet's | 110 / 50 | the attachment waits on the PDFs |
-| 5 | The bounce webhook, before the runner | 115 + 20 Go / 60 | a `subject` column on `outbound_message` is settled with it |
-| 6 | The SMTP binding, `Smtp` and `send`, in Kogo; its first caller is `--op mail-test` (15 / 0), a command | 200 / 150 | after "Guide DEV-1141": `SmtpFailure` is what the runner reads |
-| 7 | The sender, the outbox's housekeeping and the ops alert, a slice each | 50 / 80, 55 / 40, 25 / 20 | the runner, after "Guide DEV-1141" |
+| 1 | The HTML helpers and the booking payload, with its read | 175 / 60 | merged, DEV-1369, cusoon2 PR 1707 |
+| 2 | The confirmation end to end, with every rule the booking emails share; a pickup's time prints its zone's short name, Kotlin first | 330 / 120 | merged, DEV-1370, cusoon2 PR 1709 |
+| 3 | The other five booking kinds, wording | 75 / 50 | merged, DEV-1376, cusoon2 PR 1712 |
+| 4 | The four invoice emails (the run sheet's, ported with them, went with DEV-1419) | 110 / 50 | merged, DEV-1400, cusoon2 PR 1716; the attachment waits on the PDFs |
+| 5 | The bounce webhook, before the runner | 115 + 20 Go / 60 | next; a `subject` column on `outbound_message` is settled with it |
+| 6 | The SMTP binding, `Smtp` and `send`, in Kogo; its first caller is `--op mail-test` (15 / 0), a command | 200 / 150 | with the runner's row, since `SmtpFailure` is what the runner reads (its design ruled, 1 Dec 2026) |
+| 7 | The sender, the outbox's housekeeping and the ops alert, a slice each | 50 / 80, 55 / 40, 25 / 20 | after the runner's row |
 
 Slice 2's form was put on paper first, by DEV-1355, and counted
 against all twelve kinds, since slices 3 and 4 copy it. The cases
@@ -308,8 +330,8 @@ render every kind for every booking of the worlds on both sides and
 compare the whole message, and each handoff lists by name its
 functions that hold a rule: Greg reads those and skims the wording.
 The webhook's operation answers what happened as a value and its Go
-route logs it; whether Kogo gets a logger is for the runner's design
-sitting.
+route logs it; a line that no boundary can see is the application's,
+through `kogo.log` (DEV-1422, PR 254; Greg, 1 Dec 2026).
 
 What the answers to DEV-1146 changed in the booker's slices:
 
@@ -336,13 +358,27 @@ In Kogo, beside it:
 - `!in` is built (DEV-1283, PR 205).
 - `kogo.math` is built, with `roundToLong` (DEV-1299, PR 210).
 - The keyed call before the queues' Stripe calls, 45 / 90.
-- The runner after "Guide DEV-1141": four of its sketch's twelve gaps
-  are Greg's, so its design is a sitting, not a run.
+- The runner's design is ruled (Greg, 1 Dec 2026, two sittings on
+  DEV-1141's sketch; `doc/work.md`, "What the sketch settled", and
+  `decisions.md`): `over` and `enter` on a queue, `attempts` a whole
+  number or `unlimited`, the alert a `fun` or an `action fun`, no
+  input on the panic line, a handle's timeout shorter than the lease,
+  and its tests on real transactions (`doc/tests.md`). Built from the
+  first sitting: `kogo.log` (DEV-1422, PR 254) and a WARN line for a
+  `Json` read that finds another type (DEV-1423, PR 253). The forms,
+  the runner and `serve` are the row to be filed from DEV-1430's Handoff,
+  with the `spec.md` changes it lists.
 - Mail's prelude is built (DEV-1357, DEV-1356, DEV-1358) but for
   the SMTP binding, mail's step 6; `subjectOf`, which step 5's
   `subject` column may replace; and `String.replace(oldValue,
-  newValue)`, with DEV-1354. The PDF writer is not, and comes before
-  the PDFs.
+  newValue)`, with DEV-1354.
+- Built ahead of the PDFs: an application's extensions (DEV-1413, PR
+  251), the writer in Go (cusoon2's DEV-1416, PR 1721), and the names
+  the PDFs, the queues and Stripe call (DEV-1418, PR 252).
+- In the port, beside mail: the run sheet's removal (DEV-1419, cusoon2
+  PR 1724) and each answer's role rule written once (DEV-1420, PR
+  1726), both merged; the comparison's pairing of times (DEV-1429),
+  not merged.
 
 No slice puts Go in front of a user or deletes Kotlin, so none waits
 on a research run. There is one switch-over, at launch, when staging
@@ -362,5 +398,3 @@ longest lead time and can go out early.
 
 - From the test form's build (DEV-940): what three refusals buried in
   application code and two expected panics become.
-- `doc/remains.md`'s review of `find` and `fair`, with the runner.
-  Settled on 23 Nov 2026 ("A worker keeps the loop over tenants").

@@ -58,6 +58,7 @@ import (
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/command"
 	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"
+	klog "github.com/Cloud-Limo/kogo/prelude/kogo/log"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/mail"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/rpc"
 	ktime "github.com/Cloud-Limo/kogo/prelude/kogo/time"
@@ -93,9 +94,10 @@ func run() int {
 	kogo.MakeIdsWith(cusoonId) // first: newId() gives cusoon2's layout, the one its Kotlin orders by
 	clock := ktime.SystemClock()
 	cfg, err := load(*path) // [1]
+	log := slog.New(slog.NewJSONHandler(os.Stdout, nil)) // before the environment, which holds its Log
 	var env app.Env
 	if err == nil {
-		env, err = environment(cfg, clock) // [2]
+		env, err = environment(cfg, clock, log) // [2]
 	}
 	if mode == "check-config" { // [6] reads and builds; opens nothing
 		if err != nil {
@@ -109,7 +111,6 @@ func run() int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	pool, err := open(ctx, cfg) // [3]
@@ -207,7 +208,7 @@ func load(path string) (c Config, err error) {
 // [2] The settings, a handle for each service, and the environment that
 // carries them. The reader and each constructor check their values and
 // touch no network.
-func environment(c Config, clock ktime.Clock) (app.Env, error) {
+func environment(c Config, clock ktime.Clock, log *slog.Logger) (app.Env, error) {
 	// A setting is a property of Settings in Kogo and a key of "settings"
 	// in the file: this line never changes. It refuses a setting that is
 	// missing and reports, on stderr, a key Settings does not have.
@@ -230,7 +231,7 @@ func environment(c Config, clock ktime.Clock) (app.Env, error) {
 	// 23 Nov 2026, built (DEV-1125): a refusal from the settings is returned
 	// alone, not joined: the identity service's address is a setting, so the
 	// join printed two lines about an empty address under it.
-	return app.Env_().Clock(clock).Stripe(stripe).Google(google).Idp(idp).Smtp(smtp).Settings(settings),
+	return app.Env_().Clock(clock).Log(klog.New(log)).Stripe(stripe).Google(google).Idp(idp).Smtp(smtp).Settings(settings),
 		errors.Join(e0, e1, e2, e3, e4)
 }
 

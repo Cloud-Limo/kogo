@@ -38,6 +38,26 @@ func NewDb(ctx context.Context, pool *pgxpool.Pool) Db { return Db{ctx, pool} }
 // Db, a pool's or a test's, for one request.
 func (d Db) With(ctx context.Context) Db { return Db{ctx, d.pool} }
 
+// Hold waits for the advisory lock that key names, at the level of a
+// session: on a connection of its own, made with the settings of db's
+// pool but outside it, which holds the lock and runs nothing else. It
+// gives what releases the lock by closing that connection, or the
+// error that stopped it, ctx's end among them. A process that dies
+// releases it with its connection. It is the runner's lock for each
+// queue (prelude/kogo/work), which outlasts the transactions round an
+// act, where none is open.
+func Hold(ctx context.Context, db Db, key string) (release func(), err error) {
+	conn, err := pgx.ConnectConfig(ctx, db.pool.Config().ConnConfig.Copy())
+	if err != nil {
+		return nil, err
+	}
+	if _, err := conn.Exec(ctx, "select pg_advisory_lock(hashtextextended($1, 0))", key); err != nil {
+		conn.Close(context.Background())
+		return nil, err
+	}
+	return func() { conn.Close(context.Background()) }, nil
+}
+
 // CheckPool panics, naming the setting, where pool is not as Kogo
 // requires of the pool an application makes and hands over (spec.md
 // 15.5, the database handle): every connection in UTC, and each

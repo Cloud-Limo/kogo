@@ -174,6 +174,10 @@ create type tag_set as (tags d_tags, names d_text[]);
 -- A clerk works at one depot, and a session's token is the desk's
 -- cookie. rebooks counts a clerk's tries, which a refusal after the
 -- count keeps. A parcel's price is what the courier quoted for it.
+--
+-- A worker's queues (prelude/kogo/work; doc/work.md, "Workers") use
+-- them too: a job queues a parcel's dispatch, and an effect books its
+-- courier, on the runner's columns, which follow the desk's.
 create table parcel (
     id uuid primary key,
     depot text not null,
@@ -188,7 +192,14 @@ create table parcel_dispatch (
     next_attempt_at timestamptz not null,
     parcel_id uuid not null references parcel,
     done_at timestamptz,
-    tracking text
+    tracking text,
+    attempts integer not null default 0,
+    claimed_at timestamptz,
+    last_error text,
+    failed boolean not null default false,
+    not_after timestamptz,
+    express_since timestamptz,
+    failed_message text
 );
 
 create table depot (name text primary key);

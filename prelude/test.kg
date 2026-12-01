@@ -8,6 +8,11 @@ external class Refusal
 
 external fun <E> test(sentence: String, body: (SerializableTx, E) -> Unit): Test<E>
 
+// A test that commits (spec.md 16.1): for code that opens its own
+// transactions. The runner gives it a database of its own, a copy of
+// the template the test main names, and drops it when the test ends.
+external fun <E> committing(sentence: String, body: (Db, E) -> Unit): Test<E>
+
 external val Refusal.sqlState: String
 external val Refusal.constraint: String?
 external val Refusal.message: String

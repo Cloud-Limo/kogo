@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -30,6 +31,10 @@ func Open(ctx context.Context, schemaFile string) (pool *pgxpool.Pool, drop func
 	schema := fmt.Sprintf("test_%d", os.Getpid())
 	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ", public"
 	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC" // as kogo.CheckPool requires
+	// A test's commit does not wait for the disk: a committing test
+	// commits as the program does, and this changes nothing a test can
+	// see, only what a crash of the server would keep (DEV-1141, run 4).
+	cfg.ConnConfig.RuntimeParams["synchronous_commit"] = "off"
 	pool, err = pgxpool.NewWithConfig(ctx, cfg)
 	must(err)
 	_, err = pool.Exec(ctx, "drop schema if exists "+schema+" cascade; create schema "+schema+"; "+string(statements))
@@ -38,4 +43,14 @@ func Open(ctx context.Context, schemaFile string) (pool *pgxpool.Pool, drop func
 		pool.Exec(ctx, "drop schema "+schema+" cascade")
 		pool.Close()
 	}
+}
+
+// Template names the database a committing test's copy is made from:
+// the one $DATABASE_URL names, with _template, which mise run testdb
+// makes with the same schema and shuts to connections.
+func Template() string {
+	url := os.Getenv("DATABASE_URL")
+	name := url[strings.LastIndex(url, "/")+1:]
+	name, _, _ = strings.Cut(name, "?")
+	return name + "_template"
 }

@@ -41,10 +41,10 @@ have thought about the area for days.
   meets them, long enough to show where each value in it first comes
   from. Each piece is one proposal: yours, and where it differs from
   the document's lean, say so in a clause.
-- **Nothing to choose** is said in a piece's first line. One of
-  DEV-1141's was three spellings with one answer each, put as a
-  design, and he asked "what are you really asking me to choose
-  between?".
+- **A piece with nothing to choose says so** in its first line. In
+  DEV-1141's second sitting one was three spellings with one answer
+  each, put as a design, and he asked "what are you really asking me
+  to choose between?".
 - **Explicit first.** Write the piece out whole, every name declared
   and every call written, and add shorthand a step at a time, stopping
   where he is uncomfortable. Where a form matches anything by name, or
@@ -65,8 +65,9 @@ have thought about the area for days.
   a leak. Show one row before and after each statement, not labelled
   bullets. If you cannot build one, say so, since that is the answer.
 - **Step it out in time.** For anything that runs, give the steps in
-  the order they happen, with one row before and after each: "step it
-  out in chronological time" was what made DEV-1141's `serve` land.
+  the order they happen, with one row before and after each: in
+  DEV-1141's second sitting, "step it out in chronological time" was
+  what made `serve` land.
 - Where the piece is about the language, say what Kotlin does there,
   from a run, and whether the piece is Kotlin's rule or stricter:
   Kogo's `.mise.toml` pins `kotlinc`, and `mise-tasks/kotlin` shows a

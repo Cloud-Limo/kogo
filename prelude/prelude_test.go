@@ -20,31 +20,42 @@ import (
 // stays Kotlin's.
 func TestHandWritten(t *testing.T) {
 	goes := map[string]reflect.Type{}
-	for _, v := range []any{mail.Address{}, mail.Attachment{}, mail.Mail{}, rpc.Cookie{}, rpc.Reply[int]{},
+	for _, v := range []any{mail.Address{}, mail.Attachment{}, mail.Mail{},
+		mail.SmtpFailure_NotSent{}, mail.SmtpFailure_Unknown{}, mail.SmtpFailure_Refused{}, rpc.Cookie{}, rpc.Reply[int]{},
 		http.HttpFailure_NotSent{}, http.HttpFailure_Unknown{}, http.HttpFailure_Refused{}, http.HttpFailure_Unreadable{}} {
-		goes[reflect.TypeOf(v).Field(0).Tag.Get("kogo")] = reflect.TypeOf(v)
+		name, _, _ := strings.Cut(reflect.TypeOf(v).Name(), "[") // Reply[int] is Reply
+		goes[name] = reflect.TypeOf(v)
 	}
 	files, err := Files()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var walk func([]syntax.Decl)
-	walk = func(decls []syntax.Decl) {
+	// A nested class's Go is its outer's name, "_", then its own, as
+	// HttpFailure_NotSent and SmtpFailure_NotSent.
+	var walk func(outer string, decls []syntax.Decl)
+	walk = func(outer string, decls []syntax.Decl) {
 		for _, d := range decls {
 			c, ok := d.(*syntax.ClassDecl)
 			if !ok {
 				continue
 			}
-			walk(c.Body)
+			name := c.Name
+			if outer != "" {
+				name = outer + "_" + c.Name
+			}
+			walk(name, c.Body)
 			if c.Kind != "data class" {
 				continue
 			}
-			g, ok := goes[c.Name]
+			g, ok := goes[name]
 			if !ok {
-				t.Errorf("data class %s has no Go here", c.Name)
+				t.Errorf("data class %s has no Go here", name)
 				continue
 			}
-			delete(goes, c.Name)
+			delete(goes, name)
+			if tag := g.Field(0).Tag.Get("kogo"); tag != c.Name {
+				t.Errorf("%s: Go's name tag is %q, the prelude's name %q", name, tag, c.Name)
+			}
 			var want, got []string
 			for _, p := range c.Params {
 				want = append(want, fmt.Sprintf("%c%s %s", unicode.ToUpper(rune(p.Name[0])), p.Name[1:], p.Name))
@@ -58,7 +69,7 @@ func TestHandWritten(t *testing.T) {
 		}
 	}
 	for _, f := range files {
-		walk(f.Decls)
+		walk("", f.Decls)
 	}
 	for name := range goes {
 		t.Errorf("%s is in no prelude file", name)

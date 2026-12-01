@@ -1,6 +1,6 @@
 // A mail message, built as data and written as the bytes of an EML
-// file for a row to hold (spec.md section 12, "Mail"). Sending comes
-// with the outbox.
+// file for a row to hold, and a handle that sends those bytes over
+// SMTP (spec.md section 12, "Mail").
 package kogo.mail
 
 import kogo.time.Instant
@@ -12,3 +12,13 @@ data class Mail(val messageId: String, val date: Instant, val from: Address, val
                 val subject: String, val text: String, val html: String?, val attachments: List<Attachment>)
 
 external fun eml(mail: Mail): ByteArray
+
+external class Smtp
+action external fun Smtp.send(eml: ByteArray): Either<SmtpFailure, Unit>
+
+// Why a send failed, by how far it got.
+sealed interface SmtpFailure {
+    data class NotSent(val why: String) : SmtpFailure                // the server did not take DATA: no message left
+    data class Unknown(val why: String) : SmtpFailure                // it took DATA and no reply to its end came
+    data class Refused(val code: Int, val reply: String) : SmtpFailure   // a 4xx or 5xx reply, at any command
+}

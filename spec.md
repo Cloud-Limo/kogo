@@ -1716,6 +1716,53 @@ local part) is refused: a customer who has one brings it. A `mimeType`
 is printable ASCII, a parameter such as `; charset=utf-8` included,
 and one that is empty or is not panics likewise.
 
+**Sending.** An `Smtp` is a handle for one SMTP server, made in `main`
+with its host, port, security, login (a username and a password, both
+or neither: Kogo code holds no secret) and the longest one send may
+take; its constructor checks them without the network.
+
+```kotlin
+external class Smtp
+action external fun Smtp.send(eml: ByteArray): Either<SmtpFailure, Unit>
+
+sealed interface SmtpFailure {
+    data class NotSent(val why: String) : SmtpFailure
+    data class Unknown(val why: String) : SmtpFailure
+    data class Refused(val code: Int, val reply: String) : SmtpFailure
+}
+```
+
+`smtp.send(eml)` is an action (7.1) and sends the bytes once, as they
+are stored: from the first address of their `From`, to every address
+of their `To`, `Cc` and `Bcc`, and with each `Bcc` header, its folded
+lines included, left out of the DATA it sends; every other byte goes
+as it is. Bytes that are no message, or name no recipient, are
+`NotSent`, `the bytes are no message to send: ...`, and reach no
+server. Bytes `eml` did not write are read too, by RFC 5322.
+
+An `SmtpFailure` says how far the send got, and is mail's own, not
+HTTP's. `Refused(code, reply)` is a 4xx or a 5xx reply to any command,
+the greeting and the message's end included: `reply` is its text
+without the code, a multi-line reply's lines joined by `\n`. A 4xx
+says try later and a 5xx no; which to do is the application's to say.
+Any other failure is `NotSent(why)` until the server has answered
+`DATA` with its 354, since no server delivers a message whose end it
+has not read: a server that cannot be reached, hangs up, never
+answers, or offers no STARTTLS to `SMTP_TLS`. After it, the failure is
+`Unknown(why)`: the server may have read the message's end and taken
+it.
+
+Where Go's `net/smtp` would decide, Kogo states it:
+
+| What | Kogo's rule |
+| --- | --- |
+| Security | `SMTP`: STARTTLS where the server offers it, and plain where not. `SMTP_TLS`: STARTTLS, or `NotSent`. `SMTPS`: TLS from the first byte. A certificate is checked against the host. |
+| A login | `AUTH PLAIN`, sent only over TLS or to this machine: a plain send with a login to another is `NotSent`. |
+| The greeting | `EHLO localhost`, and `HELO localhost` where `EHLO` is refused. |
+| A time limit | The handle's own, which `main` must state, from the dial to the reply to the message's end, since `net/smtp` takes none; past it a send is `NotSent` or `Unknown` by the rule above. |
+| A second send | None: a send is one conversation, and a failure is the caller's to act on. |
+| `QUIT` | Sent once the message is taken; a failure then changes nothing. |
+
 **Tests** (`kogo.test`; test files only, section 16).
 `kogo.test` has `Test<E>`, `test(sentence) { tx, env -> ... }` and
 `Refusal` (10.8), and `kotlin.test`'s assertions, each imported by

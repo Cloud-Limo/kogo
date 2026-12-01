@@ -74,7 +74,7 @@ code / tests):
 cusoon2's but the language's, kept faithfully by the shape: the wire's
 200 and 403 (spec 15.5), row-level security bound once a transaction
 (10.7, 15.3), a `main` in Go, and handles in one environment (15.2).
-Three are habits:
+Two are habits, and one is in no code of the shape:
 
 - **A database small enough to copy.** cusoon2's is 10 MB. A copy
   and drop measured here: about 50 ms at 8 MB, 100 ms at 37 MB, 270

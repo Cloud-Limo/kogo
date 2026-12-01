@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -127,11 +128,28 @@ const (
 	Broken     Outcome = "broken"     // a panic with no row to fail: logged
 )
 
+// The same, by the names the emitter gives the entries of Kogo's enum
+// class Outcome.
+const (
+	Outcome_Idle, Outcome_Done, Outcome_Retry, Outcome_Refused       = Idle, Done, Retry, Refused
+	Outcome_NotMade, Outcome_Exhausted, Outcome_Unrecorded           = NotMade, Exhausted, Unrecorded
+	Outcome_Failed, Outcome_Broken                         Outcome = Failed, Broken
+)
+
+// A Served is what serving one row came to, and the alert that the
+// work list's alert is handed for it: nil where nobody is told. Run
+// hands it over; a test reads it (Serve).
+type Served struct {
+	_       struct{} `kogo:"Served"`
+	Outcome Outcome  `kogo:"outcome"`
+	Alert   *Alert   `kogo:"alert"`
+}
+
 // A Queue is one job or effect as the runner serves it.
 type Queue[Env any] struct {
 	Name  string
 	Table string // an effect's; "" for a job
-	pass  func(r *Runner[Env], ctx context.Context) []Outcome
+	pass  func(r *Runner[Env], ctx context.Context) []Served
 }
 
 // A List is a work list: its queues and the application's alert.
@@ -152,8 +170,7 @@ func NewList[Env, E any](name string, alert func(Env, Alert) kogo.Either[E, rt.U
 // A Runner serves a list's queues.
 type Runner[Env any] struct {
 	Pool  *pgxpool.Pool
-	Clock ktime.Clock
-	Env   Env
+	Env   Env // its one Clock is the runner's
 	List  List[Env]
 	Log   *slog.Logger
 	// Wait waits between passes that found no row; a test hands its
@@ -162,11 +179,39 @@ type Runner[Env any] struct {
 	// StopAfterAct stands in for a process that dies between act and
 	// record: the row stays claimed.
 	StopAfterAct bool
+	// within, where not nil, runs block as one of the runner's
+	// transactions, in place of a transaction of Pool's: Serve's, whose
+	// every transaction is a savepoint of a test's.
+	within func(serializable bool, block func(kogo.Tx))
+	// mute leaves the list's alert uncalled: Serve's, which hands each
+	// alert back.
+	mute bool
 }
 
+// now reads the environment's clock, the runner's only one, so that a
+// row a job queues by env.clock and the runner's claim of it read one
+// time, and a test that hands an environment hands the runner's time.
 func (r *Runner[Env]) now() time.Time {
-	i := ktime.Clock_Now(r.Clock)
+	i := ktime.Clock_Now(ClockOf(r.Env))
 	return time.Unix(i.Seconds, int64(i.Nanos)).UTC()
+}
+
+// ClockOf gives the one Clock that env holds. It panics where env
+// holds none, or two: the runner would not know which tells a row's
+// time.
+func ClockOf(env any) ktime.Clock {
+	var found []ktime.Clock
+	if v := reflect.ValueOf(env); v.Kind() == reflect.Struct {
+		for i := range v.NumField() {
+			if f := v.Type().Field(i); f.IsExported() && f.Type == reflect.TypeFor[ktime.Clock]() {
+				found = append(found, v.Field(i).Interface().(ktime.Clock))
+			}
+		}
+	}
+	if len(found) != 1 {
+		panic(fmt.Sprintf("the environment %T holds %d clocks, and the runner reads the time from its one: give it one property of type Clock", env, len(found)))
+	}
+	return found[0]
 }
 
 // Pass serves the named queue once: one row, or with over one row for
@@ -174,7 +219,12 @@ func (r *Runner[Env]) now() time.Time {
 func (r *Runner[Env]) Pass(ctx context.Context, queue string) []Outcome {
 	for _, q := range r.List.Queues {
 		if q.Name == queue {
-			return q.pass(r, ctx)
+			served := q.pass(r, ctx)
+			outs := make([]Outcome, len(served))
+			for i, s := range served {
+				outs[i] = s.Outcome
+			}
+			return outs
 		}
 	}
 	panic("work list " + r.List.Name + " has no queue " + queue)
@@ -198,8 +248,8 @@ func (r *Runner[Env]) Run(ctx context.Context) {
 			idle := 10 * time.Millisecond
 			for ctx.Err() == nil {
 				busy := false
-				for _, o := range q.pass(r, context.WithoutCancel(ctx)) {
-					if o == Broken {
+				for _, s := range q.pass(r, context.WithoutCancel(ctx)) {
+					if o := s.Outcome; o == Broken {
 						idle = 10 * time.Second
 					} else if o != Idle {
 						busy = true
@@ -219,7 +269,11 @@ func (r *Runner[Env]) Run(ctx context.Context) {
 
 // tx runs block in a transaction of the runner's, and again for as
 // long as Postgres ends it with a deadlock or a serialization failure.
-func tx[Env, A any](r *Runner[Env], ctx context.Context, serializable bool, block func(kogo.Tx) A) A {
+func tx[Env, A any](r *Runner[Env], ctx context.Context, serializable bool, block func(kogo.Tx) A) (a A) {
+	if r.within != nil {
+		r.within(serializable, func(t kogo.Tx) { a = block(t) })
+		return a
+	}
 	return kogo.InTx(kogo.NewDb(ctx, r.Pool), serializable, func(conflict *pgconn.PgError) bool {
 		r.Log.Info("work: a transaction is run again", "code", conflict.Code)
 		return true
@@ -285,11 +339,12 @@ func values[Env, V any](r *Runner[Env], ctx context.Context, name string, over f
 	return vs, false
 }
 
-// tell calls the application's alert, best effort: a failure or a
-// panic of its own is logged.
-func (r *Runner[Env]) tell(a *Alert) {
-	if a == nil {
-		return
+// tell calls the application's alert for a row served, best effort: a
+// failure or a panic of its own is logged. It gives the row back.
+func (r *Runner[Env]) tell(s Served) Served {
+	a := s.Alert
+	if a == nil || r.mute {
+		return s
 	}
 	var failure any
 	var failed bool
@@ -298,6 +353,7 @@ func (r *Runner[Env]) tell(a *Alert) {
 	} else if failed {
 		r.Log.Error("work: the alert failed", "queue", a.Queue, "row", a.Row, "failure", rt.ToString(failure))
 	}
+	return s
 }
 
 // A Job is a job's form: next claims one owed row or none, run does it
@@ -315,20 +371,20 @@ type Job[Env, V, Row any] struct {
 }
 
 func (j Job[Env, V, Row]) Queue() Queue[Env] {
-	return Queue[Env]{Name: j.Name, pass: func(r *Runner[Env], ctx context.Context) []Outcome {
+	return Queue[Env]{Name: j.Name, pass: func(r *Runner[Env], ctx context.Context) []Served {
 		vs, broken := values(r, ctx, j.Name, j.Over)
 		if broken {
-			return []Outcome{Broken}
+			return []Served{{Outcome: Broken}}
 		}
-		outs := make([]Outcome, len(vs))
+		outs := make([]Served, len(vs))
 		for i, v := range vs {
-			outs[i] = j.serve(r, ctx, v)
+			outs[i] = r.tell(j.serve(r, ctx, v))
 		}
 		return outs
 	}}
 }
 
-func (j Job[Env, V, Row]) serve(r *Runner[Env], ctx context.Context, v V) Outcome {
+func (j Job[Env, V, Row]) serve(r *Runner[Env], ctx context.Context, v V) Served {
 	var row *Row
 	panicked := caught(func() {
 		tx(r, ctx, j.Serializable, func(t kogo.Tx) rt.Unit {
@@ -343,12 +399,12 @@ func (j Job[Env, V, Row]) serve(r *Runner[Env], ctx context.Context, v V) Outcom
 	})
 	switch {
 	case panicked == nil && row == nil:
-		return Idle
+		return Served{Outcome: Idle}
 	case panicked == nil:
-		return Done
+		return Served{Outcome: Done}
 	case row == nil: // enter or next panicked: there is no row to fail
 		r.Log.Error("work: a job panicked before it had a row", "queue", j.Name, "panic", fmt.Sprint(panicked))
-		return Broken
+		return Served{Outcome: Broken}
 	}
 	why := fmt.Sprint(panicked)
 	r.Log.Error("work: a job's run panicked", "queue", j.Name, "row", rt.ToString(*row), "panic", why)
@@ -365,10 +421,9 @@ func (j Job[Env, V, Row]) serve(r *Runner[Env], ctx context.Context, v V) Outcom
 		})
 	}); p != nil {
 		r.Log.Error("work: a job's failed panicked, and its row is still owed", "queue", j.Name, "row", rt.ToString(*row), "panic", fmt.Sprint(p))
-		return Broken
+		return Served{Outcome: Broken}
 	}
-	r.tell(&Alert{Queue: j.Name, Row: rt.ToString(*row), Cause: why, Recovery: words})
-	return Failed
+	return Served{Outcome: Failed, Alert: &Alert{Queue: j.Name, Row: rt.ToString(*row), Cause: why, Recovery: words}}
 }
 
 // An Effect is an effect's form: one outside write for one row of
@@ -392,16 +447,16 @@ type Effect[Env, V, Row, P, R any] struct {
 }
 
 func (e Effect[Env, V, Row, P, R]) Queue() Queue[Env] {
-	return Queue[Env]{Name: e.Name, Table: e.Table, pass: func(r *Runner[Env], ctx context.Context) []Outcome {
+	return Queue[Env]{Name: e.Name, Table: e.Table, pass: func(r *Runner[Env], ctx context.Context) []Served {
 		vs, broken := values(r, ctx, e.Name, e.Over)
 		if broken {
-			return []Outcome{Broken}
+			return []Served{{Outcome: Broken}}
 		}
-		outs := make([]Outcome, len(vs))
+		outs := make([]Served, len(vs))
 		for i, v := range vs {
-			if p := caught(func() { outs[i] = e.serve(r, ctx, v) }); p != nil {
+			if p := caught(func() { outs[i] = r.tell(e.serve(r, ctx, v)) }); p != nil {
 				r.Log.Error("work: an effect's row could not be served", "queue", e.Name, "panic", fmt.Sprint(p))
-				outs[i] = Broken
+				outs[i] = Served{Outcome: Broken}
 			}
 		}
 		return outs
@@ -483,7 +538,7 @@ func (e Effect[Env, V, Row, P, R]) enter(t kogo.Tx, env Env, v V) {
 	}
 }
 
-func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], ctx context.Context, v V) Outcome {
+func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], ctx context.Context, v V) Served {
 	now := r.now()
 	// The first transaction: claim, prepare, and mark the row claimed.
 	var h *held[Row, P]
@@ -514,8 +569,8 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], ctx context.Context, v 
 		}
 		return rt.Unit{}
 	})
-	if r.tell(alert); h == nil {
-		return out
+	if h == nil {
+		return Served{Outcome: out, Alert: alert}
 	}
 	// act, with no transaction open. A panic there is taken for
 	// Act.Unknown: the write may have been made.
@@ -528,7 +583,7 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], ctx context.Context, v 
 	}
 	r.Log.Info("work: act", "queue", e.Name, "id", h.text, "result", fmt.Sprintf("%T", result), "duration", time.Since(start))
 	if r.StopAfterAct {
-		return Stopped
+		return Served{Outcome: Stopped}
 	}
 	// The second transaction: record, back off or fail.
 	now = r.now()
@@ -565,6 +620,5 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], ctx context.Context, v 
 		}
 		return rt.Unit{}
 	})
-	r.tell(alert)
-	return out
+	return Served{Outcome: out, Alert: alert}
 }

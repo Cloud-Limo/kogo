@@ -25,6 +25,7 @@ import (
 // dispatch books a courier, and a job queues a new parcel's dispatch.
 
 type env struct {
+	Clock  ktime.Clock // the runner's
 	mu     *sync.Mutex
 	keys   *[]string                 // the key of each call of act, in order
 	alerts *[]Alert                  // each alert, in order
@@ -171,7 +172,8 @@ func open(t *testing.T, attempts int, queues ...Queue[env]) *stage {
 		*e.alerts = append(*e.alerts, a)
 		return e.alert()
 	}, queues...)
-	s.r = &Runner[env]{Pool: pool, Clock: clock(base), Env: e, List: list, Log: slog.New(codes{slog.NewTextHandler(io.Discard, nil), &s.reruns})}
+	e.Clock = clock(base)
+	s.r = &Runner[env]{Pool: pool, Env: e, List: list, Log: slog.New(codes{slog.NewTextHandler(io.Discard, nil), &s.reruns})}
 	return s
 }
 
@@ -194,7 +196,7 @@ func (s *stage) parcel(n int, address string, queued bool) {
 
 // at moves the clock to minutes past 09:00 and serves the queue once.
 func (s *stage) at(minutes float64, queue string) Outcome {
-	s.r.Clock = clock(base.Add(time.Duration(minutes * float64(time.Minute))))
+	s.r.Env.Clock = clock(base.Add(time.Duration(minutes * float64(time.Minute))))
 	return s.r.Pass(ctx, queue)[0]
 }
 

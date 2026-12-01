@@ -469,7 +469,7 @@ func main() {
 		panic(err)
 	}
 	nine := ktime.Instant{Seconds: 1795424400} // 2026-11-23T09:00:00Z
-	runner := &work.Runner[parcels.DepotEnv]{Pool: pool, Clock: ktime.FixedClock(nine), List: parcels.Depot, Log: slog.New(slog.DiscardHandler),
+	runner := &work.Runner[parcels.DepotEnv]{Pool: pool, List: parcels.Depot, Log: slog.New(slog.DiscardHandler),
 		Env: parcels.DepotEnv{Courier: theCourier, Clock: ktime.FixedClock(nine), Console: io.NewConsole(os.Stdin, os.Stdout)}}
 	for range 5 {
 		show("queueParcel", runner.Pass(ctx, "queueParcel"))
@@ -486,7 +486,7 @@ func main() {
 		show("bookCourier at 09:00", runner.Pass(ctx, "bookCourier"))
 	}
 	dispatches("at 09:00")
-	runner.Clock = ktime.FixedClock(ktime.Instant{Seconds: nine.Seconds + 60})
+	runner.Env.Clock = ktime.FixedClock(ktime.Instant{Seconds: nine.Seconds + 60})
 	show("bookCourier at 09:01", runner.Pass(ctx, "bookCourier"))
 	show("bookCourier at 09:01", runner.Pass(ctx, "bookCourier"))
 	dispatches("at 09:01")

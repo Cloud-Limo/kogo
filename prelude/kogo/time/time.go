@@ -337,6 +337,17 @@ func checkEpochDay(day int64) {
 	}
 }
 
+// LocalDate_MinusDays is plusDays of the negation, as java.time's,
+// which subtracts Long.MIN_VALUE in two steps.
+func LocalDate_MinusDays(this LocalDate, daysToSubtract int64) LocalDate {
+	if daysToSubtract == math.MinInt64 {
+		return LocalDate_PlusDays(LocalDate_PlusDays(this, math.MaxInt64), 1)
+	}
+	return LocalDate_PlusDays(this, -daysToSubtract)
+}
+
+func LocalDate_ToEpochDay(this LocalDate) int64 { return this.epochDay() }
+
 // Instant_AtZone panics, as java.time's does, where the date in zone
 // is past a LocalDate's range.
 func Instant_AtZone(this Instant, zone ZoneId) ZonedDateTime {

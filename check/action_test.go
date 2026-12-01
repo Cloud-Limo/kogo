@@ -79,7 +79,7 @@ func TestBindingsRunTheirLambdas(t *testing.T) {
 			"String.ifBlank", "String.ifEmpty", "String.map", "Set.all", "Set.filter", "Set.forEach", "Set.mapNotNull", "Set.none", "List.all",
 			"List.any", "List.associate", "List.associateBy", "List.count", "List.distinctBy", "List.filter", "List.filterNot", "List.firstOrNull",
 			"List.flatMap", "List.forEach", "List.groupBy", "List.joinToString", "List.map", "List.mapIndexed", "List.mapNotNull", "List.minBy", "List.none",
-			"List.sumOf", "List.sumOf"}, // one entry for each form
+			"List.sumOf", "List.sumOf", "List.sumOf"}, // one entry for each form
 		"more than once for each element": {"List.sortedBy", "List.sortedByDescending"},
 		"with a Tx":                       {"Db.tx", "Db.tx", "test"}, // one entry for each form
 	}

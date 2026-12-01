@@ -17,6 +17,8 @@ external fun Clock.now(): Instant
 external fun Instant.atZone(zone: ZoneId): ZonedDateTime
 external fun ZonedDateTime.toLocalDate(): LocalDate
 external fun LocalDate.plusDays(daysToAdd: Long): LocalDate
+external fun LocalDate.minusDays(daysToSubtract: Long): LocalDate
+external fun LocalDate.toEpochDay(): Long
 external fun LocalDate.atStartOfDay(zone: ZoneId): ZonedDateTime
 external fun ZonedDateTime.toInstant(): Instant
 external fun ZonedDateTime.plusSeconds(seconds: Long): ZonedDateTime

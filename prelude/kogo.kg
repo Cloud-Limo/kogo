@@ -52,6 +52,7 @@ external fun <T> List<T>.joinToString(separator: String = ", ", transform: (T) -
 external fun List<Long>.sum(): Long
 external fun <T> List<T>.sumOf(selector: (T) -> Int): Int
 external fun <T> List<T>.sumOf(selector: (T) -> Long): Long
+external fun <T> List<T>.sumOf(selector: (T) -> Double): Double
 external fun <T> List<T>.plus(elements: List<T>): List<T>
 external fun <T> List<T>.minus(elements: List<T>): List<T>
 external fun <T, R> List<T>.mapNotNull(transform: (T) -> R?): List<R>
@@ -128,6 +129,7 @@ external fun String.substring(startIndex: Int, endIndex: Int): String
 external fun String.substringAfter(delimiter: String): String
 external fun String.take(n: Int): String
 external fun String.split(delimiter: String): List<String>
+external fun String.lines(): List<String>
 external fun String.padStart(length: Int, padChar: Char = ' '): String
 external fun String.toIntOrNull(): Int?
 external fun String.toLongOrNull(): Long?
@@ -146,6 +148,8 @@ external fun Long.toDouble(): Double
 external fun Long.toInt(): Int
 external fun Long.coerceAtLeast(minimumValue: Long): Long
 external fun Long.coerceAtMost(maximumValue: Long): Long
+external fun Int.coerceIn(minimumValue: Int, maximumValue: Int): Int
+external fun Long.coerceIn(minimumValue: Long, maximumValue: Long): Long
 external fun abs(n: Long): Long
 external fun max(a: Int, b: Int): Int
 external fun max(a: Long, b: Long): Long
@@ -153,6 +157,7 @@ external fun max(a: Double, b: Double): Double
 external fun min(a: Int, b: Int): Int
 external fun min(a: Long, b: Long): Long
 external fun min(a: Double, b: Double): Double
+external fun minOf(a: Double, b: Double): Double
 external fun Double.toLong(): Long
 external fun Double.roundToLong(): Long
 external fun Double.toInt(): Int
@@ -161,6 +166,7 @@ external fun Int.toString(): String
 external fun Long.toString(): String
 external fun Double.toString(): String
 external fun Decimal.toString(): String
+external fun Uuid.toString(): String
 
 external fun <T, R> T.let(block: (T) -> R): R
 external fun <T> T.also(block: (T) -> Unit): T

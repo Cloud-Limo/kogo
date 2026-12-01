@@ -1278,12 +1278,15 @@ There are no mutable collections, sequences or arrays. Build a list with
 `ifBlank`, `trim`, `trim(char)`, `trimEnd`,
 `lowercase`, `uppercase`, `startsWith`, `endsWith`, `contains`,
 `substring`, `substringAfter`, `take`, `replace`, `split(delimiter)`,
-`padStart`, `toIntOrNull`, `toLongOrNull`,
+`lines()` (cut at `\r\n`, `\n` and `\r`, so a line break at the end
+leaves a last `""`), `padStart`, `toIntOrNull`, `toLongOrNull`,
 `equals(other, ignoreCase = true)`, `contains(other, ignoreCase =
 true)`, which folds as `equals` does, `filter`, `filterNot`, `map` (over
 `Char`), and on `Char`: `isWhitespace`, `isDigit`, `digitToInt`.
 `Regex(pattern)` with `matches`, `containsMatchIn`, `find` (the first
-match, or null) and `String.replace(regex, text)`, and a
+match, or null), `String.replace(regex, text)` and
+`String.split(regex)` (the text between matches, with an empty
+string at either end where a match touches it), and a
 `MatchResult`'s `groupValues`: the whole match and then each group,
 `""` for a group that took no part; the pattern is read as Go's `regexp`
 reads it (RE2), and nothing of Kotlin's is promised for it. Case
@@ -1316,9 +1319,13 @@ and not a promise that it is all:
   (section 3), where Kotlin's two made apart are not.
 - `lowercase()` does not read the letters either side: a final `Σ`
   becomes `σ` where Kotlin's is `ς`.
-- `replace(regex, text)` skips an empty match that starts where a match
-  ends: `"abc".replace(Regex("b*"), "-")` is `"-a-c-"` where Kotlin's is
-  `"-a--c-"`. The text is read as Kotlin reads it: `$1` and `${name}`
+- `replace(regex, text)` and `split(regex)` skip an empty match that
+  starts where a match ends: `"abc".replace(Regex("b*"), "-")` is
+  `"-a-c-"` where Kotlin's is `"-a--c-"`, and `"abc".split(Regex("b*"))`
+  is `[, a, c, ]` where Kotlin's is `[, a, , c, ]`. Neither finds an
+  empty match between the halves of a surrogate pair:
+  `"😀".split(Regex(""))` is `[, 😀, ]` where Kotlin's holds each half
+  apart. The text is read as Kotlin reads it: `$1` and `${name}`
   are groups, and a backslash takes the next character as it is.
 - `sortedBy` and `sortedByDescending` order by an `Int`, a `Long`, a
   `Double`, a `String`, a `Char` or a `Boolean`, or one of these that
@@ -1336,7 +1343,8 @@ and not a promise that it is all:
   a `Set<Any>`. Write `setOf(x)` to add or remove `x` whole.
 - `trim(char)` takes one `Char`, where Kotlin's takes any number.
 - `split(delimiter)` takes one `String`, where Kotlin's also takes
-  several, a `Char`, `ignoreCase` and `limit`.
+  several, a `Char`, `ignoreCase` and `limit`; `split(regex)` takes no
+  `limit`.
 - A bug's message is Kotlin's but for these three. Kotlin words an index
   outside a list by the list's class, so `emptyList<Int>()[0]` is
   `Empty list doesn't contain element at index 0.` there and `Index 0
@@ -1350,7 +1358,12 @@ and not a promise that it is all:
   Kotlin.
 
 **Numbers.** `coerceAtLeast`, `coerceAtMost`, `coerceIn`, `abs`, `max`,
-`min`, `toInt`, `toLong`, `roundToLong`, `toDouble`, `toString`.
+`min`, `minOf` (of two `Double`s), `toInt`, `toLong`, `roundToLong`,
+`toDouble`, `toString`. `minOf` is Java's `Math.min`: `NaN` if either
+is, and `-0.0` below `0.0`. `coerceIn(min, max)` of an `Int` or a
+`Long` panics with Kotlin's message where `max` is below `min`:
+`Cannot coerce value to an empty range: maximum 2 is less than
+minimum 3.`
 `roundToLong` is Kotlin's: the nearest `Long`, a tie toward positive
 infinity (`2.5` is 3, `-2.5` is -2, `0.49999999999999994` is 0), and
 a value past either end of `Long` that end; `NaN` is a bug, and it
@@ -1364,7 +1377,8 @@ arithmetic in v0. Its `==` is Java's `equals`, which counts the scale:
 nanos)`, `isBefore`, `isAfter`, `< <= > >=` (`compareTo`),
 `plus(duration)`, `minus(duration)`, `epochSecond`, the floor of a
 moment with a fraction: `-1` a nanosecond before 1970),
-`LocalDate` (`plusDays`, `year`, `monthValue`, `dayOfMonth`,
+`LocalDate` (`plusDays`, `minusDays`, `toEpochDay`, the days since
+1970-01-01, `year`, `monthValue`, `dayOfMonth`,
 `dayOfWeek`, `atStartOfDay(zone): ZonedDateTime`), `DayOfWeek`, an
 enum (section 3.3) of `java.time`'s constants as it spells them,
 `MONDAY` to `SUNDAY`, with `value`, 1 for Monday to 7 for Sunday, and
@@ -1377,7 +1391,7 @@ no arithmetic (`valueOf`'s message names `kogo.time.DayOfWeek`),
 `Duration.between(start, end)`, `seconds`, `toMinutes`, the whole
 seconds over 60 toward zero, as `java.time`'s), `Clock.now()`.
 `ofEpochSecond`, `ofSeconds`, `ofDays`, `ofHours`, `ofMinutes`, `plus`, `minus`, `atZone`,
-`plusDays`, `plusSeconds` and `ZoneId.of` panic where `java.time`'s
+`plusDays`, `minusDays`, `plusSeconds` and `ZoneId.of` panic where `java.time`'s
 throw, with its message: `Instant exceeds minimum or maximum
 instant`, `long overflow`, `Invalid value for EpochDay` past a
 `LocalDate`'s years ±999,999,999, or `Unknown time-zone ID: X`.
@@ -1484,7 +1498,8 @@ smallest `Double` ends in `5` here and `49` in Java. The difference is
 (an id no other call gives: section 7). `Uuid.parseOrNull` reads 36
 characters, hyphens at 8, 13, 18 and 23 and hex digits of either case
 elsewhere, and gives `null` for any other text;
-`Uuid.parseOrNull("$id") == id`. Kotlin's also reads 32 hex digits
+`Uuid.parseOrNull("$id") == id`. `id.toString()` is `"$id"`: the 36
+characters, hex in lower case. Kotlin's also reads 32 hex digits
 without hyphens; Kogo's gives `null` for them.
 
 **Secrets.** `randomString(length: Int): String` gives `length`

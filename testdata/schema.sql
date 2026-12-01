@@ -228,3 +228,18 @@ create table desk_session (
 );
 
 alter table parcel add column quoted_cents bigint;
+
+-- The desk's counter (cmd/kogo/testdata/review; DEV-1427): research.
+-- A try at a badge is counted by the address it came from, and kept
+-- when the try is refused. A notice tells the desk once of what the
+-- courier said of a parcel, however often the courier says it.
+create table badge_try (
+    address text not null,
+    name text not null
+);
+
+create table desk_notice (
+    parcel_id uuid not null references parcel,
+    event text not null,
+    primary key (parcel_id, event)
+);

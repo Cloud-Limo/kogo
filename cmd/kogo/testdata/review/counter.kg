@@ -1,0 +1,97 @@
+// The desk's counter (DEV-1427): research. Operations of the kinds
+// that the desk's fifteen tests never met, each the invented desk's
+// own, for the tests of counter_test.kg: a route that is no row of a
+// served list, a sign-in that is not a cookie naming a row, a list
+// that pages, and a write that a queue serves.
+package example.parcels
+
+import kogo.http.Lookup
+import kogo.http.field
+import kogo.http.lookup
+import kogo.rpc.Cookie
+import kogo.rpc.Reply
+import kogo.rpc.Request
+import kogo.rpc.SameSite
+
+api counter checkedBy fromTheDesk {
+    parcelsPage  gatedBy atDepot    // a list that pages
+    lodge        gatedBy atDepot    // writes a row that a queue serves
+    badgeIn      ungated            // a Db: counts the try, asks the courier, renews the session
+}
+
+// What the courier's server sends us: no browser's call, so no check.
+// The application's main mounts no handler for it: a route of main's,
+// in Go, reads the courier's secret and body and calls the row.
+api hooks unchecked {
+    courierSays  ungated
+}
+
+data class PageInput(val after: Uuid?, val size: Int)
+
+data class ParcelPage(val parcels: List<Uuid>, val next: Uuid?)
+
+// A page of the depot's parcels by id, and where the next begins.
+fun parcelsPage(env: DepotEnv, call: DeskCall, input: PageInput): Either<String, ParcelPage> = either {
+    ensure(input.size in 1..50) { "A page holds 1 to 50 parcels." }
+    val found = call.tx.query<Uuid>(sql"""
+        select id from parcel
+        where depot = ${call.clerk.depot} and (${input.after}::uuid is null or id > ${input.after})
+        order by id limit ${input.size + 1}::int
+    """)
+    ParcelPage(found.take(input.size), if (found.size > input.size) found[input.size - 1] else null)
+}
+
+data class LodgeInput(val address: String, val grams: Int)
+
+// A parcel handed in at the desk: the worker's queues take it from
+// here (examples/34_work.kg).
+fun lodge(env: DepotEnv, call: DeskCall, input: LodgeInput): Either<String, Uuid> = either {
+    ensure(input.grams > 0) { "A parcel weighs something." }
+    val id = newId()
+    call.tx.execute(sql"""
+        insert into parcel (id, depot, address, grams) values ($id, ${call.clerk.depot}, ${input.address}, ${input.grams})
+    """)
+    id
+}
+
+data class BadgeInput(val name: String, val code: String)
+
+val BADGES: Lookup = lookup("GET", "/v1/badges")
+
+// A sign-in by a badge that the courier's service knows and we do not.
+// It counts the try in a transaction of its own, which a refusal
+// keeps, asks the courier with none open, and in a second ends the
+// session the request came with and makes another, whose cookie it
+// sets: a session is never carried through a sign-in.
+fun badgeIn(db: Db, env: DepotEnv, request: Request, input: BadgeInput): Either<String, Reply<String>> = either {
+    val tries = db.tx { tx ->
+        tx.execute(sql"insert into badge_try (address, name) values (${request.clientAddress}, ${input.name})")
+        tx.querySingle<Long>(sql"""select count(*) as "tries!" from badge_try where address = ${request.clientAddress}""")
+    }.bind()
+    ensure(tries <= 3L) { "Too many tries from this address." }
+    val answer = env.courier.ask(BADGES, listOf(field("name", input.name), field("code", input.code)))
+        .mapLeft { failure -> "That badge is not right." }.bind()
+    val depot = answer.string("depot") ?: raise("That badge is not right.")
+    val token = newId()
+    val old = request.cookie("desk")
+    db.tx { tx ->
+        if (old != null) {
+            tx.execute(sql"delete from desk_session where token::text = $old")
+        }
+        tx.execute(sql"insert into desk_session (token, clerk) values ($token, ${input.name})")
+    }.bind()
+    Reply(depot, listOf(Cookie("desk", token.toString(), "/", 28800L, SameSite.Lax, true, true)))
+}
+
+data class CourierEvent(val tracking: String, val event: String)
+
+// The courier says what became of a parcel. The desk is told once of
+// each event, however often the courier sends it.
+fun courierSays(tx: Tx, env: DepotEnv, request: Request, input: CourierEvent): Either<String, String> = either {
+    val parcel = tx.queryOne<Uuid>(sql"select parcel_id from parcel_dispatch where tracking = ${input.tracking}")
+        ?: raise("No parcel has tracking ${input.tracking}.")
+    val told = tx.execute(sql"""
+        insert into desk_notice (parcel_id, event) values ($parcel, ${input.event}) on conflict do nothing
+    """)
+    if (told == 1) "told" else "known"
+}

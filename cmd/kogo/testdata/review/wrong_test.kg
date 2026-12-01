@@ -1,0 +1,75 @@
+// Tests of the counter that must fail, each for what its sentence
+// says (TestReview): what the shape tells an author whose test, or
+// whose code, is wrong.
+package example.parcels
+
+import kogo.test.Called
+import kogo.test.answer
+import kogo.test.assertEquals
+import kogo.test.assertNull
+import kogo.test.call
+import kogo.test.serve
+import kogo.test.standIn
+import kogo.test.test
+import kogo.work.Outcome
+import kogo.work.Served
+
+tests wrongCounter<DepotEnv> {
+    expectsTheCourierToBeAsked, asksWhenToldToAskNobody, expectsAnotherAnswerMidway,
+    readsTheCookieOfARefusedSignIn, expectsAnotherDepotsPalletToBeTaken, expectsAnotherClerksDepot,
+    servesAQueueNothingWasLodgedOn
+}
+
+val expectsTheCourierToBeAsked =
+    test("scripts an answer for a call the code does not make") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val unknown = newId()
+        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1}""")))
+        assertEquals(Called.Refused("There is no parcel $unknown at north."),
+            call(tx, env.copy(courier = courier.http), ann, desk.price, ParcelRef(unknown)))
+    }
+
+val asksWhenToldToAskNobody =
+    test("hands over a stand-in with no answers to code that asks") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val id = parcelAt(tx, "north", "new")
+        val nobody = standIn(env.courier, listOf())
+        assertEquals(Called.Refused("The courier gave no price: try again."),
+            call(tx, env.copy(courier = nobody.http), ann, desk.price, ParcelRef(id)))
+    }
+
+val expectsAnotherAnswerMidway =
+    test("expects another answer of the call made while the courier was out") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val id = parcelAt(tx, "north", "failed")
+        val courier = standIn(env.courier, listOf(answer(200, """{"tracking": "T-2"}""").first {
+            assertEquals("gone", call(tx, env, ann, desk.withdraw, ParcelRef(id)).ok())
+        }))
+        assertEquals("T-2", call(tx, env.copy(courier = courier.http), ann, desk.rebook, ParcelRef(id)).ok())
+    }
+
+val readsTheCookieOfARefusedSignIn =
+    test("reads the cookie of a sign-in that was refused") { tx, env ->
+        clerk(tx, "ann", "north", false)
+        val courier = standIn(env.courier, listOf(answer(404, "")))
+        assertEquals("desk", cookieOf(call(tx, env.copy(courier = courier.http), page(), counter.badgeIn, BadgeInput("ann", "0000"))).name)
+    }
+
+val expectsAnotherDepotsPalletToBeTaken =
+    test("expects a pallet written for another depot to be taken") { tx, env ->
+        tx.execute(sql"insert into depot (name) values ('north'), ('south')")
+        enterDepot(tx, env, "south")
+        assertNull(tx.refusal(sql"insert into pallet (id, depot) values (${newId()}, 'north')")?.sqlState)
+    }
+
+val expectsAnotherClerksDepot =
+    test("expects the gate to have bound another clerk's depot") { tx, env ->
+        clerk(tx, "ann", "north", false)
+        val bob = clerk(tx, "bob", "south", false)
+        assertEquals("north", call(tx, env, bob, probes.bound, Unit).ok())
+    }
+
+val servesAQueueNothingWasLodgedOn =
+    test("serves the worker's queue when nothing was lodged") { tx, env ->
+        assertEquals(Served(Outcome.Done, null), serve(tx, env, queueParcel))
+    }

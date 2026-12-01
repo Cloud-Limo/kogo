@@ -1,0 +1,219 @@
+// The tests of the desk's counter (DEV-1427): research. Each is a
+// kind of test that cusoon2's Kotlin has and the desk's fifteen did
+// not meet, written in the shape under review and run on the sketch,
+// whose call(tx, …) has the ruled call(db, …)'s surface but for its
+// first argument (doc/research/dev-1427-call-review.md, section 2).
+package example.parcels
+
+import kogo.rpc.Cookie
+import kogo.rpc.Request
+import kogo.test.Called
+import kogo.test.answer
+import kogo.test.assertEquals
+import kogo.test.assertNotEquals
+import kogo.test.assertNull
+import kogo.test.call
+import kogo.test.fail
+import kogo.test.hangUp
+import kogo.test.request
+import kogo.test.serve
+import kogo.test.standIn
+import kogo.test.test
+import kogo.work.Outcome
+import kogo.work.Served
+
+tests counterTests<DepotEnv> {
+    tellsTheDeskOnce, badgesInOnAFreshSession, countsEachWrongBadge, walksThePages,
+    callsNobodyForAnUnknownParcel, seesAWithdrawalMadeWhileTheCourierWasOut,
+    refusesAPalletWrittenForAnotherDepot, bindsTheClerksDepotForTheCall,
+    booksWhatTheDeskLodged, asksTheCourierOnceARequest
+}
+
+// 1. A route that is no row of a served list: the webhook's operation
+// is a row of an unchecked list, and a test calls it as any other.
+// The request is the courier's server's: no Origin, no cookie.
+val tellsTheDeskOnce =
+    test("tells the desk once of what the courier says, however often it says it") { tx, env ->
+        val id = handedOver(tx, "north", env.clock.now())
+        assertEquals("told", call(tx, env, request(), hooks.courierSays, CourierEvent("T-1", "lost")).ok())
+        assertEquals("known", call(tx, env, request(), hooks.courierSays, CourierEvent("T-1", "lost")).ok())
+        assertEquals(Called.Refused("No parcel has tracking T-9."),
+            call(tx, env, request(), hooks.courierSays, CourierEvent("T-9", "lost")))
+        assertEquals(1, tx.querySingle<Int>(sql"""select count(*)::int as "n!" from desk_notice where parcel_id = $id"""))
+    }
+
+// The cookie a call set, or a failed test: .ok() gives the value and
+// drops the cookies, so a sign-in's test writes this.
+fun <A> cookieOf(called: Called<A>): Cookie =
+    when (called) {
+        is Called.Ok -> called.cookies.single()
+        is Called.Refused, is Called.Forbidden -> fail("the call set no cookie: $called")
+    }
+
+fun sessions(tx: Tx, name: String): Int =
+    tx.querySingle<Int>(sql"""select count(*)::int as "n!" from desk_session where clerk = $name""")
+
+// 3. A sign-in that is not a cookie naming a row: who the clerk is,
+// the courier's service says. The session the request came with is
+// ended and another made, and the new cookie passes the gate.
+val badgesInOnAFreshSession =
+    test("signs a clerk in by a badge the courier knows, on a new session") { tx, env ->
+        val before = clerk(tx, "ann", "north", false)
+        val north = pallet(tx, env, "north")
+        val courier = standIn(env.courier, listOf(answer(200, """{"depot": "north"}""")))
+        val signedIn = call(tx, env.copy(courier = courier.http), before, counter.badgeIn, BadgeInput("ann", "1234"))
+        assertEquals("north", signedIn.ok())
+        assertEquals("GET /v1/badges?name=ann&code=1234", courier.seen().single().line)
+        val cookie = cookieOf(signedIn)
+        assertNotEquals(before.cookie("desk"), cookie.value)
+        assertEquals(1, sessions(tx, "ann"))
+        assertEquals(Called.Refused("Sign in at the desk."), call(tx, env, before, desk.pallets, Unit))
+        assertEquals(listOf(PalletLine(north, "waiting")), call(tx, env, page().withCookie("desk", cookie.value), desk.pallets, Unit).ok())
+    }
+
+// 4 and 8. A try that is refused is still counted, by the address it
+// came from: three wrong badges reach the courier, and the fourth try
+// does not, right or wrong. Another address is not held back.
+val countsEachWrongBadge =
+    test("counts each wrong badge by its address, and refuses the fourth try unasked") { tx, env ->
+        clerk(tx, "ann", "north", false)
+        val courier = standIn(env.courier, listOf(answer(404, ""), answer(404, ""), answer(404, ""), answer(200, """{"depot": "north"}""")))
+        val there = env.copy(courier = courier.http)
+        val stranger = page().from("203.0.113.9")
+        for (i in 1..3) {
+            assertEquals(Called.Refused("That badge is not right."), call(tx, there, stranger, counter.badgeIn, BadgeInput("ann", "000$i")))
+        }
+        assertEquals(Called.Refused("Too many tries from this address."), call(tx, there, stranger, counter.badgeIn, BadgeInput("ann", "1234")))
+        assertEquals(3, courier.seen().size)
+        assertEquals(4, tx.querySingle<Int>(sql"""select count(*)::int as "n!" from badge_try where address = '203.0.113.9'"""))
+        assertEquals(1, sessions(tx, "ann"))
+        assertEquals("north", call(tx, there, page().from("203.0.113.10"), counter.badgeIn, BadgeInput("ann", "1234")).ok())
+    }
+
+// 10. A list that pages: the test walks it to its end, each call made
+// with what the last answered.
+val walksThePages =
+    test("pages through a depot's parcels in order, two at a time, to the last") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        parcelAt(tx, "south", "new")
+        val ours = listOf(parcelAt(tx, "north", "new"), parcelAt(tx, "north", "new"), parcelAt(tx, "north", "new"),
+            parcelAt(tx, "north", "new"), parcelAt(tx, "north", "new"))
+        var seen = emptyList<Uuid>()
+        var sizes = emptyList<Int>()
+        var after: Uuid? = null
+        var more = true
+        while (more) {
+            val page = call(tx, env, ann, counter.parcelsPage, PageInput(after, 2)).ok()
+            seen = seen + page.parcels
+            sizes = sizes + listOf(page.parcels.size)
+            after = page.next
+            more = page.next != null
+        }
+        assertEquals(listOf(2, 2, 1), sizes)
+        assertEquals(ours.sortedBy { it.toString() }, seen)
+        assertEquals(Called.Refused("A page holds 1 to 50 parcels."), call(tx, env, ann, counter.parcelsPage, PageInput(null, 0)))
+    }
+
+// 13. A service that must not be called: a stand-in with no answers
+// fails the test for any request.
+val callsNobodyForAnUnknownParcel =
+    test("asks the courier nothing about a parcel that is not there") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val unknown = newId()
+        val nobody = standIn(env.courier, listOf())
+        assertEquals(Called.Refused("There is no parcel $unknown at north."),
+            call(tx, env.copy(courier = nobody.http), ann, desk.price, ParcelRef(unknown)))
+    }
+
+// 14. A second caller midway: while the courier is out between
+// rebook's two transactions, a manager withdraws the parcel, by a
+// call of their own that runs before the stand-in answers. The test
+// sees what the desk then does: rebook's second transaction books
+// over the withdrawal, a fault of the desk's that only such a test
+// shows.
+val seesAWithdrawalMadeWhileTheCourierWasOut =
+    test("sees a manager's withdrawal made while the courier was asked to book again") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val mia = clerk(tx, "mia", "north", true)
+        val id = parcelAt(tx, "north", "failed")
+        val courier = standIn(env.courier, listOf(answer(200, """{"tracking": "T-2"}""").first {
+            assertEquals("withdrawn", call(tx, env, mia, desk.withdraw, ParcelRef(id)).ok())
+        }))
+        assertEquals("T-2", call(tx, env.copy(courier = courier.http), ann, desk.rebook, ParcelRef(id)).ok())
+        assertEquals("booked", statusOf(tx, id))
+        assertEquals(1, rebooks(tx, "ann"))
+    }
+
+// 21. A test of row-level security itself calls no operation: it is
+// spec 16's test as it stands, with tx.refusal for the policy's no.
+val refusesAPalletWrittenForAnotherDepot =
+    test("hides a depot's pallets from another, and refuses a pallet written for another") { tx, env ->
+        tx.execute(sql"insert into depot (name) values ('north'), ('south')")
+        val north = pallet(tx, env, "north")
+        enterDepot(tx, env, "south")
+        assertEquals(0, tx.querySingle<Int>(sql"""select count(*)::int as "n!" from pallet"""))
+        assertEquals(0, tx.execute(sql"update pallet set status = 'loaded' where id = $north"))
+        assertEquals("42501", tx.refusal(sql"insert into pallet (id, depot) values (${newId()}, 'north')")?.sqlState)
+        assertNull(tx.refusal(sql"insert into pallet (id, depot) values (${newId()}, 'south')"))
+        enterDepot(tx, env, "")
+        assertEquals(0, tx.querySingle<Int>(sql"""select count(*)::int as "n!" from pallet"""))
+    }
+
+// 7 and 23. What a gate bound, seen from inside the call, and an
+// operation that exists only for a test: a list of the test file's
+// own, under the application's check and gate. bound answers the
+// depot the gate entered; writesThenRefuses is the Kotlin's
+// renameThenRefuse.
+api probes checkedBy fromTheDesk {
+    bound              gatedBy atDepot
+    writesThenRefuses  gatedBy atDepot
+}
+
+fun bound(env: DepotEnv, call: DeskCall, input: Unit): Either<String, String> = either {
+    call.tx.querySingle<String>(sql"""select current_setting('parcels.depot', true) as "depot!"""")
+}
+
+fun writesThenRefuses(env: DepotEnv, call: DeskCall, input: ParcelRef): Either<String, Unit> = either {
+    call.tx.execute(sql"update parcel set status = 'withdrawn' where id = ${input.id}")
+    raise("Refused after a write.")
+}
+
+val bindsTheClerksDepotForTheCall =
+    test("binds the clerk's depot for the call and for no longer, and keeps nothing of a refused call") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val bob = clerk(tx, "bob", "south", false)
+        assertEquals("north", call(tx, env, ann, probes.bound, Unit).ok())
+        assertEquals("south", call(tx, env, bob, probes.bound, Unit).ok())
+        assertEquals("", tx.querySingle<String>(sql"""select coalesce(current_setting('parcels.depot', true), '') as "depot!""""))
+        val id = parcelAt(tx, "north", "new")
+        assertEquals(Called.Refused("Refused after a write."), call(tx, env, ann, probes.writesThenRefuses, ParcelRef(id)))
+        assertEquals("new", statusOf(tx, id))
+    }
+
+// 24. A call, then a queue served: the operation writes a row, the
+// worker's job queues its dispatch, and its effect books the courier.
+val booksWhatTheDeskLodged =
+    test("books a courier for a parcel lodged at the desk, once the worker has been round") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val id = call(tx, env, ann, counter.lodge, LodgeInput("1 High St", 500)).ok()
+        assertEquals("new", statusOf(tx, id))
+        assertEquals(Served(Outcome.Done, null), serve(tx, env, queueParcel))
+        val courier = standIn(env.courier, listOf(answer(200, """{"tracking": "T-1"}""")))
+        assertEquals(Served(Outcome.Done, null), serve(tx, env.copy(courier = courier.http), bookCourier))
+        assertEquals("""{"address":"1 High St","grams":500}""", courier.seen().single().body)
+        assertEquals("booked", statusOf(tx, id))
+    }
+
+// 25. A service that fails, and how often it was asked: each call
+// asks once and is refused in words; the stand-in's end holds the
+// count, since a third request or a missing second fails the test.
+val asksTheCourierOnceARequest =
+    test("refuses a price in words when the courier hangs up, asking once a request") { tx, env ->
+        val ann = clerk(tx, "ann", "north", false)
+        val id = parcelAt(tx, "north", "new")
+        val courier = standIn(env.courier, listOf(hangUp(), hangUp()))
+        val there = env.copy(courier = courier.http)
+        assertEquals(Called.Refused("The courier gave no price: try again."), call(tx, there, ann, desk.price, ParcelRef(id)))
+        assertEquals(Called.Refused("The courier gave no price: try again."), call(tx, there, ann, desk.price, ParcelRef(id)))
+        assertNull(tx.querySingle<Long?>(sql"select quoted_cents from parcel where id = $id"))
+    }

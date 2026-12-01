@@ -1441,28 +1441,6 @@ func at(lines []string, i int) string {
 	return "(the end)"
 }
 
-// walk visits every node of a tree.
-func walk(v reflect.Value, visit func(syntax.Node)) {
-	switch v.Kind() {
-	case reflect.Interface, reflect.Pointer:
-		if v.IsNil() {
-			return
-		}
-		if n, ok := v.Interface().(syntax.Node); ok && v.Kind() == reflect.Pointer {
-			visit(n)
-		}
-		walk(v.Elem(), visit)
-	case reflect.Struct:
-		for i := range v.NumField() {
-			walk(v.Field(i), visit)
-		}
-	case reflect.Slice:
-		for i := range v.Len() {
-			walk(v.Index(i), visit)
-		}
-	}
-}
-
 // dump prints what info holds for the nodes of one file, a line for
 // each fact, in source order.
 func dump(info *Info, f *syntax.File) string {

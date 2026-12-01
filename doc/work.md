@@ -1066,7 +1066,10 @@ The spec states the rule, since `record` is the designed case of
 
 **A step with no row to fail**, a `next`, `enter` or `over` that
 panics, is logged, alerts nobody, and its queue waits 10 seconds
-(as the sketch built it; not taken: an alert with no row). A
+before its next pass, unless another value of its `over` was busy in
+that pass (as the sketch built it; not taken: an alert with no row,
+or a wait whatever else the pass did, which has one value's bug pace
+every other value to a row each 10 seconds). A
 deadlock or a serialization failure runs its transaction again
 without limit (not taken: a count, after which a job's row would be
 failed for a conflict); `act` is never run again for one. Where a queue gives

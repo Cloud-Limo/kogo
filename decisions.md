@@ -6741,7 +6741,7 @@ unbuilt (gaps 6 and 7).
   `claimed_at` is the claim's; where none is, nothing is written, the
   runner logs that the row is no longer the claim's, with what `act`
   came to, and the outcome is `Broken`, which alerts nobody and has
-  the loop wait 10 seconds. The lead's lean. Not taken: an alert for
+  the loop wait 10 seconds unless another value was busy. The lead's lean. Not taken: an alert for
   a row deleted with its write made, which would need a row to name
   and a reset for none; a new `Outcome`, `Lost`, one more word for a
   case the log already names.
@@ -6767,6 +6767,16 @@ unbuilt (gaps 6 and 7).
 - **A loop waits after any pass with a job's row failed** (gap 7), as
   when idle and growing as idle does, even where another value of its
   `over` was busy in that pass, so a `failed` that does not stop
-  `next` alerts at most once a wait. A broken pass waits 10 seconds,
-  likewise whatever else the pass did. Not taken: the sketch's order,
-  where a busy value skipped the broken pass's wait.
+  `next` alerts at most once a wait. A broken pass waits 10 seconds
+  only where no other value of its `over` was busy, as the sketch did
+  (the Ruling on the Review's item 18): the wait is there so that a
+  step with no row to fail does not spin the loop, not to pace the
+  values that work. Not taken: a broken pass waiting 10 seconds
+  whatever else it did, which has one tenant's bug hold every other
+  tenant's rows to one each 10 seconds, with only the log to say so.
+- **The claim keeps the `claimed_at` Postgres stored**, from its
+  update's `returning`, and `record`'s guard compares that: a column
+  of less than microseconds rounds the time the runner sent, and the
+  guard would otherwise turn every record away. Not taken: requiring
+  `timestamptz` of full precision, which the checker would have to
+  hold every effect's table to.

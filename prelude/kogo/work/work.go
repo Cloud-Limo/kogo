@@ -120,9 +120,8 @@ type Served struct {
 
 // A Queue is one job or effect as the runner serves it.
 type Queue[Env any] struct {
-	Name  string
-	Table string // an effect's; "" for a job
-	pass  func(r *Runner[Env]) []Served
+	Name string
+	pass func(r *Runner[Env]) []Served
 }
 
 // The runner's constants (decisions.md, "A queue's lease is a constant
@@ -140,9 +139,6 @@ func backOff(attempts int) time.Duration {
 	}
 	return 10 * time.Minute
 }
-
-// Columns are the runner's columns, which an effect's table has.
-var Columns = []string{"id", "attempts", "next_attempt_at", "claimed_at", "last_error", "failed", "done_at", "not_after"}
 
 // A List is a work list: its queues and the application's alert.
 type List[Env any] struct {
@@ -243,15 +239,15 @@ func (r *Runner[Env]) Run(ctx context.Context) {
 				var busy, failed, broken bool
 				for _, s := range q.pass(r) {
 					r.tell(s)
-					busy = busy || s.Outcome != Outcome_Idle
+					busy = busy || s.Outcome != Outcome_Idle && s.Outcome != Outcome_Broken
 					failed = failed || s.Outcome == Outcome_Failed
 					broken = broken || s.Outcome == Outcome_Broken
 				}
 				switch {
-				case broken:
-					r.Wait(ctx, 10*time.Second)
 				case busy && !failed: // a job's failed that does not stop its next waits as when idle (gap 7)
 					idle = 10 * time.Millisecond
+				case broken && !busy: // a broken value does not pace the values that work
+					r.Wait(ctx, 10*time.Second)
 				default:
 					r.Wait(ctx, idle)
 					idle = min(2*idle, 200*time.Millisecond)
@@ -454,7 +450,7 @@ type Effect[Env, V, Row, P, R any] struct {
 }
 
 func (e Effect[Env, V, Row, P, R]) Queue() Queue[Env] {
-	return Queue[Env]{Name: e.Name, Table: e.Table, pass: func(r *Runner[Env]) []Served {
+	return Queue[Env]{Name: e.Name, pass: func(r *Runner[Env]) []Served {
 		vs, broken := values(r, e.Name, e.Over)
 		if broken {
 			return []Served{{Outcome: Outcome_Broken}}
@@ -574,8 +570,10 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 		} else if refused != nil {
 			out, alert = e.fail(r, t, c, row, Failure_Refused{Why: *refused}, *refused, Outcome_Refused)
 		} else {
-			kogo.Tx_Execute(t, "update "+e.Table+" set claimed_at = $2 where id = $1", c.id, now)
-			c.at = now
+			// The claimed_at Postgres stored, which a column of less
+			// than microseconds rounds, is what record's guard compares.
+			c.at = kogo.Tx_QuerySingle(t, "update "+e.Table+" set claimed_at = $2 where id = $1 returning claimed_at",
+				func(scan kogo.Scan) (at time.Time) { scan(&at); return at }, c.id, now)
 			h = &held[Row, P]{c, attempts, prepared}
 		}
 		return rt.Unit{}

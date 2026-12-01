@@ -383,7 +383,10 @@ them:
 ```kotlin
 val endsAGrantByCommand =
     committing("ends a manager's grant by command, and refuses their next recall") { db, env ->
-        val mia = db.tx { tx -> asOwner(tx); manager(tx, "mia", "north") }
+        val mia = db.tx { tx ->
+            asOwner(tx)
+            manager(tx, "mia", "north")
+        }
         val id = db.tx { tx -> handedOver(tx, "north", env.clock.now()) }
         assertEquals("mia no longer manages north".right(), endGrant(owner(db), env, GrantRef("mia", "north")))
         assertEquals(Called.Refused("Only a manager recalls a parcel."), call(db, env, mia, desk.recall, ParcelRef(id)))
@@ -397,11 +400,11 @@ external fun owner(db: Db): Db
 
 The runner copies and drops a database for each committing test, so
 it already connects as a role that may make one. Where that role
-owns the tables, `owner(db)` is its pool on the test's database. About 15 / 20. **Not mine to
-choose**: the other way is that the test main hands the runner a
-second pool's settings under a name, and a test asks for it by that
-name, which serves three roles as well as two and costs a string in
-every test.
+owns the tables, `owner(db)` is its pool on the test's database.
+About 15 / 20. **Not mine to choose**: the other way is that the
+test main hands the runner a second pool's settings under a name, and
+a test asks for it by that name, which serves three roles as well as
+two and costs a string in every test.
 
 ### 3.2 A table of every operation against every caller (test 20)
 

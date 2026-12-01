@@ -1771,7 +1771,10 @@ external fun List<Long>.sum(): Long
   its own `Timeout` alone. Nothing checks that a binding keeps to this;
   it is the rule for whoever writes one.
 - A binding runs a lambda it is handed before it returns, or hands it
-  a `Tx`, as `db.tx` does (7.1).
+  a `Tx`, as `db.tx` does (7.1). `committing` (16.1) is the
+  exception: it hands its lambda to the test runner, which runs it
+  once with a `Db`; an action in it is a test's, refused as
+  `unmarked-action`.
 - `external class Name<T>` names a type that Go implements. It has no
   body, and Kogo code cannot construct or implement it. An external
   object may share its name, which gives `Uuid.parseOrNull(text)`.
@@ -2455,7 +2458,8 @@ transaction or any other.
 
 A test is a value: a sentence that says what it shows, and a block
 that shows it. A test file names its tests in a `tests` list, and
-`kogo test` runs each in a transaction of its own.
+`kogo test` runs each in a transaction of its own, or, for a
+committing test, on a database of its own.
 
 ```kotlin
 package cusoon.invoice
@@ -2495,9 +2499,15 @@ val cardDiscount =
   block takes the `SerializableTx` of the test's transaction (16.2)
   and the environment, and gives nothing. So a test calls a fun that
   takes a `SerializableTx` as readily as one that takes a `Tx`.
-- A test calls no action (7.1): an action is not rolled back with
-  the test (16.2), so it would act for real, on whatever the
-  environment's handles reach. What an action fun decides lives in
+- `committing(sentence) { db, env -> ... }` makes a committing test,
+  for code that opens its own transactions: the block takes a `Db`
+  on a database made for the test alone (16.2), whose transactions
+  commit as they do in the program. Both kinds stand in one list. A
+  test hands the code what it takes: code that takes a `Tx` gets the
+  test's, in a `test`; code that takes a `Db` gets one that commits,
+  in a `committing` test.
+- A test of either kind calls no action (7.1): it would act for real,
+  on whatever the environment's handles reach. What an action fun decides lives in
   an ordinary fun it calls, which a test calls with a value it
   makes. A test that calls one is refused, `unmarked-action`.
 
@@ -2513,7 +2523,28 @@ val cardDiscount =
   links in, each with the environment of its type; a list with no
   environment of its type, or in a package the main does not import,
   fails with code `no-env` or `not-linked`.
-- Each test runs in a transaction of its own, which is rolled back
+
+  ```go
+  cfg, _ := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
+  cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+  // A test's commit does not wait for the disk: it changes nothing a
+  // test sees, only what a crash of the server would keep.
+  cfg.ConnConfig.RuntimeParams["synchronous_commit"] = "off"
+  pool, _ := pgxpool.NewWithConfig(ctx, cfg)
+  test.Template = "shop_test_template" // for committing tests
+  failed := test.Run(ctx, pool, os.Stdout, shop.Env{Log: logger})
+  ```
+
+- The main names the template of committing tests in
+  `test.Template`, before `test.Run`: a database with the schema, that
+  no session is on (Postgres copies only such a database) and that the
+  pool's role may copy (`createdb`). Each committing test runs on a
+  copy of it, made for the test with the template's own settings
+  (`alter database … set`, `alter role … in database … set`) and
+  dropped when the test ends, however it ends. A copy that a killed
+  run left is dropped by the next run that makes one. A committing
+  test that runs with no template named fails, and says to name one.
+- Each `test` runs in a transaction of its own, which is rolled back
   when the test ends, however it ends. A test sees the rows the
   database began with and those it wrote, never another test's.
   The rollback covers `tx`; a `Db` the environment holds commits as
@@ -2522,17 +2553,18 @@ val cardDiscount =
 - The transaction is at SERIALIZABLE, which the runner states and
   does not leave to the database's default, and is run once. A
   test's transaction is SERIALIZABLE and alone; a test that must see
-  what another connection commits meanwhile is not written in this
-  form yet. Alone means in the runner, which runs one test at a time:
+  what another connection commits meanwhile is written as a
+  committing test. Alone means in the runner, which runs one test at a time:
   a `Db` the environment holds is another connection, and the test
   sees what that or any other connection committed before the test's
   first statement and nothing committed after it. A write that meets
   such a commit is a serialization failure, as is a cycle with
-  another SERIALIZABLE transaction. Nothing reruns it: a
-  serialization failure in a test is a panic that fails the test, as
-  any statement Postgres stopped is (10.8).
-- The transaction never commits, so a deferred constraint never fires
-  in a test, and a test cannot make it fire: `set constraints` is a
+  another SERIALIZABLE transaction. Nothing reruns a `test`: a
+  serialization failure in one is a panic that fails the test, as
+  any statement Postgres stopped is (10.8). In a committing test,
+  each `db.tx` is run again on a conflict as in the program (10.7).
+- A `test`'s transaction never commits, so a deferred constraint never fires
+  in it, and a test cannot make it fire: `set constraints` is a
   utility statement, which a `Tx` does not run (10.7). A value
   taken from a sequence is not rolled back, so a test does not assert
   one.
@@ -2545,7 +2577,9 @@ val cardDiscount =
   refuse is seen with `tx.refusal` (10.8).
 - Each test that failed is printed as one JSON object a line: `file`,
   `line` and `column` of the test's val, `code` (`test-failed`, or
-  the list's `no-env`, `not-linked` or `outside`, 16.4),
+  the list's `no-env`, `not-linked` or `outside`, 16.4; a committing
+  test that could not be run, for want of its template, is
+  `test-failed`),
   `test` (its sentence), `message` (the panic's) and `at`, the file
   and line the panic came from. The exit status is 0 when every test
   passed, 1 when one failed, 2 when the tests could not be run.

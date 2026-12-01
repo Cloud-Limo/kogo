@@ -48,15 +48,16 @@ A function the runtime calls takes, in this order:
 | outside | `api` | nothing (an `action fun`) | the proof; the input | nothing, or the answer where there is no work |
 | ungated | `api` | a `SerializableTx`, `Tx` or `Db` | the request; the input | the answer, or a `Reply` |
 | command | `commands` | a `Db` | the input | words |
+| over | `job`, `effect` | a `Tx`, nothing entered | | the values to serve in turn |
+| enter | `job`, `effect` | a `Tx` | a value of `over` | |
 | next | `job` | a `Tx` | | a row, or none |
 | run | `job` | that `Tx` | the row | |
-| enter | `effect` | a `Tx` | the claim | |
 | prepare | `effect` | that `Tx` | the row | a prepared value, or a refusal |
 | act | `effect` | nothing (an `action fun`) | the key; the prepared value | an `Act` of the result |
 | record | `effect` | a `Tx` | the row; the result | nothing, or a reason it could not record |
 | failed | `job`, `effect` | a `Tx` | the row; why | |
 | recovery | `job`, `effect` | that `Tx` | the row; why | words, or none |
-| alert | `work` | nothing (an `action fun`) | the alert | |
+| alert | `work` | nothing (a `fun` or an `action fun`) | the alert | |
 
 A row here is the whole of a role's shape. What is a list's own stays
 in its own design: that a gate only reads, the runner's columns, what
@@ -66,11 +67,12 @@ is owed.
 
 - **`enter` takes the environment.** It was the one role that runs in
   a transaction and was not handed it:
-  `bindTenantOf(tx: Tx, env: Env, claim: Claim)`.
+  `enterTenant(tx: Tx, env: Env, tenant: Uuid)`, a value of `over`
+  (Greg, 1 Dec 2026).
 - **The spec states lists once**: one section with the rule and the
   table, and in each list's section only what is its own.
 - **The checker is driven by the table**: one piece of code that fits
-  stages, with the fifteen rows as data, and no rule written by hand
+  stages, with the sixteen rows as data, and no rule written by hand
   for each list.
 - **The next list is a row**, or a few, and not a section.
 - **The spelling has at most two forms**: a list of rows, for many
@@ -139,9 +141,10 @@ work daemon alertedBy opsAlert {
   an effect's parts are not a list: they stand one a line, with no
   commas.
 - **An effect's and a job's lines are in the order they run**, and
-  the checker refuses any other: settings `find`, `fair`, `soonest`,
-  `attempts`; steps `enter`, `prepare`, `act`, `record`; on failure
-  `failed`, `recovery`; a job `next`, `run`, `failed`, `recovery`.
+  the checker refuses any other: `over` and `enter` first, both or
+  neither; then an effect's settings `soonest`, `attempts`, its steps
+  `prepare`, `act`, `record`, and on failure `failed`, `recovery`; a
+  job's `next`, `run`, `failed`, `recovery` (Greg, 1 Dec 2026).
 - **Each form gets one example in `examples/`**, compiled by the
   tests, when the lists are built: the examples are the agents'
   cheat-sheet, and a role's shape stays in the spec and the

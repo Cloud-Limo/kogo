@@ -180,11 +180,13 @@ Agreed subject to this review:
   on its own"); routes are Go (`doc/gates.md`, "Routes that are not
   operations").
 - **The test form.** Its shape is settled (`doc/roadmap.md`, "The
-  test form"; DEV-940); how a test makes a call time out, so that the
-  rare path runs every day, waits on it; so does moving cusoon2's
-  tests (DEV-893), and the record of Google's answers they replay
-  (`GoogleMapsFileCache`, a test's files kept beside the code), which
-  `kogo.http` would need a mode for.
+  test form"; DEV-940), and how a test serves a queue or calls an
+  operation was ruled on 1 Dec 2026 (`doc/tests.md`): a test that
+  commits, a stand-in for a service, whose `silence()` makes a call
+  time out, and a fixed clock. Moving cusoon2's tests (DEV-893)
+  waits on its build, and so does the record of Google's answers they
+  replay (`GoogleMapsFileCache`, a test's files kept beside the
+  code), which `kogo.http` would need a mode for.
 - **The order of the migration.** Settled 19 Nov 2026
   (`doc/roadmap.md`, "How it moves"): two steps per area, GraphQL to
   Kotlin RPC and then to Kogo (DEV-893); piece by piece, Go serving

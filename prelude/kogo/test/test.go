@@ -24,11 +24,17 @@ import (
 // shows it.
 type Test[E any] struct {
 	sentence string
-	body     func(kogo.Tx, E) rt.Unit
+	body     func(kogo.Tx, E) rt.Unit // a test's, in one transaction rolled back
+	commits  func(kogo.Db, E) rt.Unit // a committing test's, on a database of its own
 }
 
 func Test_String_SerializableTxEToUnit[E any](sentence string, body func(kogo.Tx, E) rt.Unit) Test[E] {
-	return Test[E]{sentence, body}
+	return Test[E]{sentence: sentence, body: body}
+}
+
+// Committing is committing(sentence) { db, env -> } (spec.md 16.1).
+func Committing[E any](sentence string, body func(kogo.Db, E) rt.Unit) Test[E] {
+	return Test[E]{sentence: sentence, commits: body}
 }
 
 // A Refusal is what Postgres said of a statement that tx.refusal ran.
@@ -63,7 +69,7 @@ type List[E any] struct {
 type registered struct {
 	list    List[struct{}] // the list without its tests: name and place
 	matches func(env any) bool
-	run     func(ctx context.Context, pool *pgxpool.Pool, env any, enc *json.Encoder) (failed int)
+	run     func(ctx context.Context, pool *pgxpool.Pool, c *copies, env any, enc *json.Encoder) (failed int)
 }
 
 var lists []registered
@@ -75,9 +81,9 @@ func Register[E any](l List[E]) List[E] {
 	lists = append(lists, registered{
 		List[struct{}]{Name: l.Name, File: l.File, Line: l.Line, Column: l.Column},
 		func(env any) bool { _, ok := env.(E); return ok },
-		func(ctx context.Context, pool *pgxpool.Pool, env any, enc *json.Encoder) (failed int) {
+		func(ctx context.Context, pool *pgxpool.Pool, c *copies, env any, enc *json.Encoder) (failed int) {
 			for _, t := range l.Tests {
-				if f := run(kogo.NewDb(ctx, pool), env.(E), t); f != nil {
+				if f := run(ctx, kogo.NewDb(ctx, pool), c, env.(E), t); f != nil {
 					failed++
 					enc.Encode(f)
 				}
@@ -102,8 +108,10 @@ type Failure struct {
 }
 
 // Run runs each test of every registered list, with the first of
-// envs that is the list's environment, in a transaction of its own,
-// which is rolled back however the test ends, and writes each failure
+// envs that is the list's environment: a test in a transaction of its
+// own on pool, which is rolled back however the test ends, and a
+// committing test on a copy of Template, made for it and dropped
+// after it (copies.go). It writes each failure
 // to out, one JSON object a line. A list no env is the environment of
 // fails, as does a list whose environment holds a handle to anywhere
 // but this machine (outside), and a list that kogo test named in
@@ -113,6 +121,7 @@ type Failure struct {
 // (kogo.CheckPool), so that tests run as the program does.
 func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (failed int) {
 	kogo.CheckPool(pool)
+	c := &copies{pool: pool, template: Template}
 	enc := json.NewEncoder(out)
 	enc.SetEscapeHTML(false)
 	linked := map[string]bool{}
@@ -132,7 +141,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 			enc.Encode(Failure{File: l.list.File, Line: l.list.Line, Column: l.list.Column, Code: "outside", Test: l.list.Name, Message: where})
 			continue
 		}
-		failed += l.run(ctx, pool, envs[i], enc)
+		failed += l.run(ctx, pool, c, envs[i], enc)
 	}
 	for list := range strings.Lines(os.Getenv("KOGO_TEST_LISTS")) {
 		f := strings.Split(strings.TrimSuffix(list, "\n"), "\t") // name, file, line, column
@@ -150,7 +159,8 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 
 // run runs one test. A panic fails it, and only here is one caught:
 // the test is over by then.
-func run[E any](db kogo.Db, env E, t Placed[E]) (failure *Failure) {
+func run[E any](ctx context.Context, db kogo.Db, c *copies, env E, t Placed[E]) (failure *Failure) {
+	var dropped error // a committing test's copy that could not be dropped
 	defer func() {
 		if p := recover(); p != nil {
 			failure = &Failure{t.File, t.Line, t.Column, "test-failed", t.Test.sentence, fmt.Sprint(p), kogoLine()}
@@ -171,7 +181,16 @@ func run[E any](db kogo.Db, env E, t Placed[E]) (failure *Failure) {
 				failure.Message += "; " + strings.Join(words, "; ")
 			}
 		}
+		if dropped != nil && failure == nil {
+			failure = &Failure{t.File, t.Line, t.Column, "test-failed", t.Test.sentence, "the test's copy of the template could not be dropped: " + dropped.Error(), ""}
+		}
 	}()
+	if t.Test.commits != nil {
+		own, drop := c.open(ctx)
+		defer func() { dropped = drop() }()
+		t.Test.commits(own, env)
+		return nil
+	}
 	kogo.RolledBack(db, func(tx kogo.Tx) { t.Test.body(tx, env) })
 	return nil
 }

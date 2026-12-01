@@ -8,7 +8,11 @@ until it is, the spec stands as written. No example here has been
 through `kogo check`, the names in them are invented, and every size
 is a guess. Built since: `kogo.http` but for the keyed action (spec 12,
 "An outside service"; `examples/29_http.kg`). The outside step is out
-since 21 Nov 2026 (DEV-1039, `decisions.md`).
+since 21 Nov 2026 (DEV-1039, `decisions.md`). The workers were built
+as a sketch on DEV-1141's branch, which does not merge, and Greg ruled
+on what it found on 1 Dec 2026, in two sittings; "What the sketch
+settled" says where each finding is closed. How a test serves a queue
+or calls an operation is `doc/tests.md`.
 
 ## Outside services
 
@@ -490,8 +494,43 @@ it: `sendOpsEmail` sends at once and any job may call it.
 Its transactions are at READ COMMITTED, and it locks what it reads.
 So a worker's functions take a `Tx`, not a `SerializableTx`, and each
 read writes its lock in its statement (`doc/gates.md`, "Two kinds of
-transaction"). A queue whose steps took a `SerializableTx` would be
-run that way.
+transaction"). A job runs as its `next`'s first parameter says, so a
+job whose steps take a `SerializableTx` is run at SERIALIZABLE, its
+`failed` too. An effect's steps take a `Tx` and never a
+`SerializableTx`, and the checker refuses one: the claim and two
+transactions of an effect have no design at SERIALIZABLE, and none of
+cusoon2's effects needs it (as the sketch built it; reopens when an
+effect does).
+
+### What the sketch settled
+
+DEV-1141 built the runner as a sketch on its branch, with one invented
+queue running end to end on Postgres, and found twelve places where
+this design did not say enough or did not hold. Each is closed in the
+section named: by Greg's ruling of 1 Dec 2026 where he ruled, as the
+sketch built it where he did not, and, for three the sketch found and
+left, by the mend its answer proposed, unbuilt.
+
+| # | The gap | Closed by | Where |
+| --- | --- | --- | --- |
+| 1 | No form names the values a queue is served over, so nothing under row-level security is claimed, and `enter` has nothing to take | Greg: `over` and `enter` | "Over, then enter" |
+| 2 | `attempts` has no word for no limit | Greg: `attempts unlimited` | "Retry is each queue's stated choice" |
+| 3 | A Kogo test cannot call `act` or step a queue | Greg: a queue's test commits, through `serve` | `doc/tests.md`; "Each queue is served on its own" |
+| 4 | A `Left` from `prepare` or `record` keeps what the step wrote | as built: each step in a savepoint | "When a row fails" |
+| 5 | `attempts` does not bound the calls of `act` | as built: the Kotlin's count, said plainly | "Retry is each queue's stated choice" |
+| 6 | Nothing holds a queue to one worker | the answer's mend, unbuilt: a lock for each queue and a guard in `record`'s transaction | "Each queue is served on its own" |
+| 7 | A job's `failed` that does not stop `next` alerts as fast as the loop turns | the answer's mend, unbuilt: the queue's loop waits after a job's row fails | "When a row fails" |
+| 8 | `act` could reach the database, two ways | as built: the checker refuses both | "An effect's `act` is the only place a worker acts" |
+| 9 | A silent alert cannot be written | Greg: the alert is a `fun` or an `action fun` | "An alert is the application's to send" |
+| 10 | The key is not tied to the call | as built: `EffectKey` gives its text until the keyed call lands | "A key comes only from the runner" |
+| 11 | A parked row, and one past its `not_after`, are left with nobody told | the answer's mend: the application's to find, and the spec says so | "Owed is the runner's rule" |
+| 12 | An effect's step may name a transaction it is not given | as built: an effect's steps take a `Tx` | above |
+
+Run 1 of the same issue changed the runner three ways, kept in the
+second sitting: a row's serving gives its alert back for the loop to
+send, the runner reads the time from the environment's one `Clock`
+and has none of its own, and it takes a `Db` to open its transactions
+("How it is tested").
 
 ### A job cannot call an action
 
@@ -560,7 +599,14 @@ on 20 Nov 2026 (`decisions.md`, "Taken building `kogo.http`").
 `prepare` and `record` hold a `Tx`, so neither can act. `act` is
 handed no `Tx` and no `Db`, and Kogo has no globals (spec 7), so it
 cannot reach the database. That it is called with no transaction open
-is the runner's doing.
+is the runner's doing, and the checker holds the rest: without it,
+`act` could write through a `Db` its environment held (spec 7.1 lets
+an `action fun` use one), or through a prepared value that held
+`prepare`'s `Tx`, already committed, as the sketch's `act` did. So
+the checker refuses an effect's environment that holds a `Db`, a
+prepared value that holds a transaction, by spec 15.7's rule for a
+gate's answer, and a job's row that holds `next`'s (as the sketch
+built it, about 30 / 15).
 
 Kogo has no exceptions. What a throw from the Kotlin's `act` meant,
 "back off and offer the row again", becomes a value beside done,
@@ -568,7 +614,10 @@ refused and not made, so the choice to try again is written where the
 Kotlin leaves it to whatever throws. A binding turns its library's
 error into the `Left` side once, in its Go; a bug there is a panic,
 which the runner catches at the job's edge, as the server does at a
-request's.
+request's. A panic in `act` is `Act.Unknown`, since the write may
+have been made, and the row is offered again under its key (as the
+sketch built it; not taken: leaving the row claimed, which sends
+again at every lease).
 
 ### Retry is each queue's stated choice
 
@@ -578,10 +627,36 @@ repeat and is retried without limit, since a second message is a
 nuisance and a lost one is worse; its charge is safe to repeat under
 its key and is never retried (DEV-714 there, 27 Sep 2026), since every
 retry weighed had a silent double charge as its worst case. So each
-queue states its attempts, with no default, as the Kotlin has it. An
-attempt is one call of `act`: the one second send of a keyed call on
-a dead connection is the binding's, inside it ("What Go would decide,
-Kogo states").
+queue states its attempts, with no default, as the Kotlin has it:
+
+```kotlin
+effect sendMail on outbound_message {
+    attempts  unlimited    // mail: a second message is a nuisance, a lost one worse
+    ...
+}
+```
+
+- **`attempts` is a whole number of 1 or more, or the word
+  `unlimited`**; `attempts 0` and a missing line are refused (Greg, 1
+  Dec 2026). Not taken: a default, and no word, a large number
+  standing for none.
+- **The back-off is the Kotlin's**: 1, 2, 4 and 8 minutes, then every
+  10 (Greg, 1 Dec 2026: he weighed 30 and did not ask for it).
+- **A row retried without limit alerts nobody.** Mail leans on the
+  outbox's daily report of what is unsent, as the Kotlin does; a panic
+  in `act` on such a queue is offered for ever, and is seen there too.
+- **An attempt is counted at each claim**, a replay's too, and the
+  limit is read only after `Act.Unknown`, as the Kotlin counts (as the
+  sketch built it). So `attempts 1` does not bound the calls of `act`:
+  a crash after `act` claims the row again when its lease ends and
+  calls `act` a second time under the same key, and a refused
+  `prepare` uses an attempt with no call. What `attempts` promises is
+  how often the runner offers a row, and the key is what makes a
+  second call safe. Not taken: a replay as the attempt that was cut
+  short, which leaves the Kotlin. Reopens if Greg wants `attempts` to
+  bound the calls.
+- The one second send of a keyed call on a dead connection is the
+  binding's, inside one call ("What Go would decide, Kogo states").
 
 ### A key comes only from the runner
 
@@ -599,6 +674,11 @@ prefix.
   attaching a card), so a replay makes no second customer.
 - The key is not built by hand, as the Kotlin's is.
 - A row has one key, so a replay after a crash sends the same one.
+- **Until the keyed call lands** in `kogo.http`, with Stripe's client,
+  `EffectKey` gives its text and an `act` sets the header itself, so
+  an `act` that never reads its key, or that makes two calls, checks
+  (as the sketch built it). The text goes when the keyed call lands,
+  and the key is then tied to the call.
 - **The Kotlin takes the text first**, to be confirmed safe before it
   changes (`doc/charge.md`, "What the Kotlin takes first"; Q8,
   `decisions.md`).
@@ -628,6 +708,26 @@ not_after     -- null, or the time after which the write is not made; set by wha
   stated choice" below).
 - **A queue's own result stays**: `record` writes `stripe_charge_id`
   as before, and the runner no longer reads it.
+- **The columns have types**, read from Postgres by the checker:
+  `id` any type, held by the runner as the driver reads it and as
+  text for the key and the alert, so a row is found by its index and
+  not by `id::text`; `attempts` an integer; `failed` a boolean; the
+  times `timestamptz`; and of them only `claimed_at`, `last_error`,
+  `done_at` and `not_after` may be null, since a row whose
+  `next_attempt_at` is null is never due (as the sketch built it).
+- **The claim needs a partial index** on each effect's table, `where
+  done_at is null`: on 200,000 done rows an idle claim took 11.4 ms
+  without one and 0.02 ms with it. The slice that adds `done_at` in
+  the Kotlin adds the index with it.
+- **Rows due at one instant go by `id`**, so that a test under a fixed
+  clock has one order.
+- **A parked row is the application's to find.** A row that fails for
+  good alerts ops; a row past its `not_after`, and a row backing off
+  without limit, are left in its table, not done and not failed, and
+  the runner never reads the first again. Nobody is told of either by
+  the runner: an application that cares reports them itself, as
+  cusoon2's outbox report does for mail, and the spec says so (the
+  sketch's answer; DEV-1127's F).
 
 In the Kotlin's runner (`runEffectQueue`) it is small: `done_at` is
 one line beside `attempts = 0` where a done act is recorded, in the
@@ -675,14 +775,13 @@ effect sendMail on outbound_message {
   its name are cusoon2's to choose. It replaces the Kotlin's `order by
   stripe_customer_id is null desc`, and goes into the Kotlin first.
   A charge has no `not_after` ("An effect someone is watching"
-  below). *23 Nov 2026*: a waiting payer goes first within a tenant,
-  not across all tenants, since the loop over tenants is kept ("A
-  worker keeps the loop over tenants", `decisions.md`).
+  below). A waiting payer goes first within a tenant, not across all
+  tenants, since a queue is served one row a value of `over` in a
+  pass ("Over, then enter").
 - **`not_after` means one thing for every queue**: the time after
   which the write is not made.
 - **The checker holds**, by Postgres's answer, that the column is one
-  of what the runner claims from, the `find` view where there is one
-  and the table where not, and that it is a `timestamptz`.
+  of the effect's table and that it is a `timestamptz`.
 
 Perhaps 10 lines of checker, 5 of runner and 20 of tests. Weighed and
 not taken:
@@ -707,9 +806,10 @@ worker runs.
 ```kotlin
 // charge.kg
 effect chargeCard on stripe_charge_job {
+    over      activeTenants       // "Over, then enter" below
+    enter     enterTenant
     soonest   payer_waiting_since
     attempts  1
-    enter     bindTenantOf
     prepare   prepareCharge
     act       charge
     record    recordCharge
@@ -717,6 +817,8 @@ effect chargeCard on stripe_charge_job {
 
 // notices.kg
 job notifyBooker {
+    over    activeTenants
+    enter   enterTenant
     next    nextBookerNotice      // claims one owed row, or none
     run     sendBookerNotice
     failed  bookerNoticeFailed
@@ -726,7 +828,6 @@ job notifyBooker {
 work daemon alertedBy opsAlert {  // "An alert is the application's to send" below
     saveCard
     chargeCard
-    sendRunSheet
     frequently, platformDaily, tenantDaily
     runBatchJob
     notifyBooker, remindBooker
@@ -742,30 +843,42 @@ queues as a list, whose entries are separated by a comma, a new line
 or both, as every list's are (spec 15.1; Greg, 19 Nov 2026, DEV-947).
 A job's and an effect's parts are not a list: they stand one a line,
 with no commas. They come in the order they run, and the checker
-refuses any other: the settings `find`, `fair`, `soonest`,
-`attempts`; the steps `enter`, `prepare`, `act`, `record`; on failure
-`failed`, `recovery`. A job's are `next`, `run`, `failed`,
-`recovery`. Agreed with Greg on 18 Nov 2026 (DEV-894). Perhaps
-10 / 10.
+refuses any other: `over` and `enter` first, for a job and an effect
+alike; then an effect's settings `soonest`, `attempts`; its steps
+`prepare`, `act`, `record`; on failure `failed`, `recovery`. A job's
+are `next`, `run`, `failed`, `recovery` after `over` and `enter`.
+Agreed with Greg on 18 Nov 2026 (DEV-894), and `over` and `enter`
+first on 1 Dec 2026. Perhaps 10 / 10.
 
 The checker holds that:
 
 - what `prepare` gives is what `act` takes, and what `act` answers is
   what `record` takes;
 - `act` takes the environment, the key and the prepared value, and no
-  transaction;
+  transaction; the environment holds no `Db`, and the prepared value
+  holds no transaction (gap 8);
+- `over` and `enter` are both stated or neither, and `enter` takes
+  what `over` lists;
 - the effect's table has the runner's columns, by Postgres's answer
   (the Kotlin's `EffectFields`, written by hand for each table);
-- `attempts` is stated;
+- `attempts` is stated, a whole number of 1 or more or `unlimited`;
 - a column named by `soonest` is a `timestamptz`, by Postgres's
   answer;
 - the properties of the row the steps take are columns of the
-  effect's table, by Postgres's answer ("Discover, then enter");
+  effect's table, by Postgres's answer ("Over, then enter");
 - no step of a job acts;
 - every job states `failed`;
 - an effect's and a job's lines are in the order they run;
-- every `work` list is `alertedBy` an `action fun` that takes the
-  environment and an `Alert`;
+- every `work` list is `alertedBy` a `fun` or an `action fun` that
+  takes the environment and an `Alert`, and no transaction;
+- a work list's environment holds exactly one `Clock`, which the
+  runner reads the time from, with a code for none or two (the sketch
+  finds it at run time and panics; the checker's rule is owed, about
+  10 / 5);
+- a queue's name is unique across the program; a queue stands in one
+  work list, and a table under one effect (as the sketch built it;
+  not taken: two effects on one table, which would share its rows and
+  its keys);
 - every `job` and `effect` is named in some `work` list. One that is
   not is refused, with a message that says to add it to a list, so no
   queue's rows pile up unserved and unseen. A declared queue cannot
@@ -794,8 +907,8 @@ notifyBooker   job
 ```
 
 - **A queue has one set of lines**, over every function it names
-  that holds a transaction: `enter`, `prepare` and `record`, or `next`
-  and `run`. Which step touches a table is in the code. `act` holds no
+  that holds a transaction: `over`, `enter`, `prepare` and `record`,
+  or `over`, `enter`, `next` and `run`. Which step touches a table is in the code. `act` holds no
   transaction and adds no table: what it calls is on the `acts` line
   (`doc/gates.md`, "The table is printed").
 - **An effect's table is on its first line and not below.** The
@@ -835,27 +948,43 @@ list whose order means nothing. There are no lanes, no sweep and no pass.
   both of its notes are about one queue. The lease "is safe only
   because one daemon thread claims, sends and records one row at a
   time" (`JobQueue.kt`), or a second worker takes a slow send's row
-  for abandoned: a queue still has one worker, and `act` has the
-  lease as its deadline besides. And "two concurrent jobs for one
-  card can still both insert" (`StripeQueues.kt`): both are the card
-  queue's, served one after the other.
-- **`soonest` and `fair` stay.** They order the rows of one queue,
-  which is still served a row at a time. *23 Nov 2026*: `fair` goes; a
-  queue serves one row a value in turn ("A worker keeps the loop over
-  tenants", `decisions.md`).
+  for abandoned. And "two concurrent jobs for one card can still both
+  insert" (`StripeQueues.kt`): both are the card queue's, served one
+  after the other.
+- **A queue has one worker, and the runner holds it** (gap 6). Without
+  either half a second runner takes a slow `act`'s row when its lease
+  ends, `act` and `record` each run twice for one row, and the slower
+  result is written over a row already done, as on the sketch. So the
+  runner takes a lock for each queue that a second runner waits on,
+  and `record`'s transaction writes only a row still held by the claim
+  it served, not done and with its `claimed_at` unchanged (the
+  sketch's answer's mend, unbuilt, about 10 / 25; which lock is the
+  build's, since no connection is held while an `act` is out). It is
+  met when the first queue is served from Go beside the Kotlin's
+  daemon.
+- **A handle's own timeout is shorter than the queue's lease**, which
+  `main` sets, and the spec says so (Greg, 1 Dec 2026), so a row is not
+  taken for abandoned while its call is still out ("One deadline at
+  the outer edge").
+- **`soonest` stays**, and orders the rows of one queue for each value
+  of `over`; a queue is served one row a value in turn.
 - **A deadlock between two queues can now happen**, and the runner
   runs the transaction again (`doc/gates.md`, "Two kinds of
   transaction").
 - **Each busy queue holds a connection**: up to 16 for cusoon2, where
   the daemon holds one.
-- **Idle queues ask no more than the pass did.** The Kotlin waits at
-  most 0.2 seconds when there is no work; 16 queues asking at that
-  rate is fewer statements than its pass makes. *23 Nov 2026*: each
-  queue now enters and asks once for each value, so this grows as
-  queues times values (the same entry).
-- **A test steps one queue at a time**, through an entry of the
-  runner that serves one row of a named queue, so that a run can be
-  repeated and compared with the Kotlin's.
+- **Idle queues ask more than the pass did.** The Kotlin waits at
+  most 0.2 seconds when there is no work, and reads its tenants once a
+  pass. Each queue asks `over` for itself and enters and asks once for
+  each value: measured on the sketch, 5 statements and 6 transactions
+  for one idle queue over two values, so about 13 more a round for
+  cusoon2 than the Kotlin's one read of tenants. Told to Greg and
+  accepted, 1 Dec 2026.
+- **A queue's test serves it through the runner's own code**:
+  `serve(db, env, queue)` is one pass of one row on the transactions
+  the loop opens, in a test that commits (`doc/tests.md`, ruled by Greg
+  on 1 Dec 2026; gap 3). The same entry serves one row of a queue for
+  the side-by-side run below.
 
 **It is made in Go alone, and the Kotlin's daemon stays as it is.**
 What goes into the Kotlin first is what the side-by-side run would
@@ -892,8 +1021,9 @@ The forms take the same two:
 
 ```kotlin
 effect chargeCard on stripe_charge_job {
+    over      activeTenants
+    enter     enterTenant
     attempts  1
-    enter     bindTenantOf
     prepare   prepareCharge
     act       charge
     record    recordCharge
@@ -916,7 +1046,27 @@ in any step is a bug the runner survives, never a way to report an
 outcome (agreed with Greg on 18 Nov 2026; `doc/charge.md`, Q6). Both
 functions run in the transaction that fails the row,
 after the runner has marked it, and their statements count in the
-queue's printed lines. A refusal alerts nobody. Where a queue gives
+queue's printed lines. A refusal alerts nobody.
+
+**A `Left` or a panic undoes its step's writes** (gap 4). The
+Kotlin's steps threw, which rolled their transaction back; a Kogo
+`either` that raises after an `execute` has still executed, and the
+sketch found a refused `record` that left its column written on the
+failed row. So `prepare` and `record` each run in a savepoint of
+their transaction, which a `Left` or a panic rolls back before the
+runner marks the row (as the sketch built it). `failed` and
+`recovery` run in a savepoint too: where they panic the row is
+failed all the same, and the alert says so, a refusal's included
+(not taken: rolling the failure back, which offers the row again).
+The spec states the rule, since `record` is the designed case of
+`Failure.Unrecorded`.
+
+**A step with no row to fail**, a `next`, `enter` or `over` that
+panics, is logged, alerts nobody, and its queue waits 10 seconds
+(as the sketch built it; not taken: an alert with no row). A
+deadlock or a serialization failure runs its transaction again
+without limit (not taken: a count, after which a job's row would be
+failed for a conflict); `act` is never run again for one. Where a queue gives
 no words the alert carries none, and the statement that resets the
 row beside it ("An alert is the application's to send"). Weighed and
 not taken: one function that writes
@@ -947,7 +1097,12 @@ fun bookerNoticeFailed(tx: Tx, env: Env, job: BookingIdent, why: String) {
 
 The checker holds that every job states it, taking the job's row
 type and the reason; that it stops `next` finding the row is a
-test's. An effect's `failed` stays optional, since the runner marks
+test's, a plain `test` that calls `next` and `failed` by hand
+(`doc/tests.md`). A `failed` that does not stop it is a bug the
+runner outlives (gap 7): on the sketch it sent 2,941 alerts in one
+second, as fast as the loop turned. So a queue's loop waits, as it
+does when idle, after a job's row fails (the sketch's answer's mend,
+unbuilt, about 3 / 10). An effect's `failed` stays optional, since the runner marks
 its rows in its own columns; `recovery` stays optional for both.
 Perhaps 10 lines of checker. Agreed with Greg on 17 Nov 2026.
 
@@ -976,8 +1131,8 @@ work daemon alertedBy opsAlert {
     ...                           // as in "The list of work"
 }
 
-// The runner's package. A sketch: the fields are to be settled.
-data class Alert(val queue: String, val table: String?, val id: Uuid?,
+// The runner's package, kogo.work. table, id and reset are an effect's.
+data class Alert(val queue: String, val table: String?, val id: String?, val row: String,
                  val cause: String, val recovery: String?, val reset: String?)
 
 // The application's.
@@ -988,18 +1143,36 @@ action fun opsAlert(env: Env, alert: Alert): Either<SmtpFailure, Unit> =
 - **The runner decides when**, as the Kotlin does: after the commit
   that failed the row, for a failure that is not a refusal, and after
   a job's `failed` has committed.
-- **The function takes the environment and the alert, and no
-  transaction**, so it may send at once, and it is an `action fun`.
+- **A row's serving gives its alert back, and the loop sends it.**
+  Serving one row answers its outcome and the `Alert`, null where
+  nobody is told, and the queue's loop hands that to the list's
+  function. A test reads the alert through the same code, and there
+  is no alert function for it to replace (`doc/tests.md`; DEV-1141's
+  run 1, kept by Greg on 1 Dec 2026).
+- **The function is a `fun` or an `action fun`**, and takes the
+  environment and the alert and no transaction, so it may send at
+  once (Greg, 1 Dec 2026; gap 9). It answers `Either<E, Unit>`.
 - **It is best effort.** Where it answers a failure or panics the
   runner logs that and carries on: the record of the failure never
   rests on it.
 - **Every `work` list names one, with no default.** A worker with
   none would fail rows in silence; an application that wants silence
-  writes a function that does nothing, where it is seen.
+  writes a plain `fun` that does nothing, where it is seen. Not taken:
+  an `action fun` alone with spec 7.1's `idle-action` excepting it,
+  since an `action fun` that acts on nothing is refused.
+- **`id` is a `String?`**, as Postgres writes the row's id, since a
+  table's id need not be a `Uuid`, **and `row` is the row's text**, so
+  ops can read what failed without a query (as the sketch built it;
+  DEV-1127's C).
 - **The runner hands over what it knows, not words.** `recovery` is
   the queue's own words where it gave any; `reset` is the statement
   that resets an effect's row, which the runner knows; the sentence
-  round them is the application's.
+  round them is the application's. It names no time, so a reset row
+  is due at once: `update <table> set failed = false, attempts = 0,
+  claimed_at = null, last_error = null where id = '<id>'` (as the
+  sketch built it; not taken: `next_attempt_at = now()`, the
+  database's clock). The statement has `act` called again, so a
+  queue's recovery words say when it is safe to run.
 - **The words and the statement meet in the alert function.** A
   queue's recovery words refer to "the reset statement below", and
   the alert function prints `alert.recovery` and then `alert.reset`,
@@ -1013,166 +1186,88 @@ needs no form and outlasts an SMTP server that is down, but makes
 the Kotlin does not; and the runner sending the mail, which puts the
 operators and the wording in Go. Agreed with Greg on 17 Nov 2026.
 
-### Discover, then enter
-
-*Superseded on 23 Nov 2026* ("A worker keeps the loop over tenants",
-`decisions.md`). A worker's queue names a function that gives the
-values to serve in turn, and the runner enters each value, then asks
-for that value's next row, one row a value in a pass, as cusoon2's
-Kotlin does for each active tenant; no view passes row-level
-security, and `find` goes. The word and its form are not settled:
-they are designed with `job`, `effect` and `work`, and are Greg's.
-`enter` stays as written below, for a job as for an effect, though
-the runner now enters before it looks, not after a claim. Superseded
-below: "Kogo has no 'for each'", a queue finding its row unbound, the
-`find` view and its run, and a job's `next` reading such a view. The
-text below is kept as agreed on 17 and 18 Nov until the forms' issue
-rewrites it.
+### Over, then enter
 
 cusoon2's daemon binds each active tenant in turn and asks each queue
 for work, because under row-level security an unbound transaction
 sees no rows (`doc/plans/tenant-job-tables.md` there, agreed 3 Sep
-2026). It costs about 30 queries for an idle pass at two tenants, and
-grows as queues times tenants. It protects nothing: the daemon may
-bind any tenant already.
-
-Kogo has no "for each". A queue finds its row unbound and may name a
-function, `enter`, that the runner calls at the start of each of the
-row's transactions, with the claim it read in the first: before
-`prepare`, before `record`, and before `failed` and `recovery` where
-they run in a transaction of their own. What `enter` sets ends with
-its transaction, and the runner reads the row before it calls a
-step, so a step cannot do it for itself; the Kotlin's `withRow` binds
-the tenant each time (`JobQueue.kt:385`). That cusoon2 binds a tenant
-there is cusoon2's. Its one
-queue that already works this way, the tenant's daily job, finds its
-tenant in a table with no row-level security and binds it.
-
-The runner claims by its own rule ("Owed is the runner's rule"), and
-unbound it sees no row to claim, nor whose a row is until it sees
-one. So an effect may name where the runner looks: a view that holds
-the runner's columns, what `enter` needs and the column `soonest`
-names, and no more.
+2026). Kogo has no "for each", and the runner cannot know what a
+tenant is. So a queue that needs it names two functions, `over` and
+`enter`, as the first two lines of its block, a job's and an
+effect's alike (Greg, 1 Dec 2026; gap 1):
 
 ```kotlin
-effect chargeCard on stripe_charge_job {
-    find      stripe_charge_queue     // optional: the table itself when absent
-    enter     bindTenantOf
-    ...
+effect sendMail on outbound_message {
+    over      activeTenants     // fun activeTenants(tx: Tx, env: Env): List<Uuid>
+    enter     enterTenant       // fun enterTenant(tx: Tx, env: Env, tenant: Uuid)
+    attempts  unlimited
+    prepare   prepareMail
+    act       send
+    record    recordSent
 }
-
-data class Claim(val id: ID, val tenantId: ID)      // read from the view, by the rule SQL's columns have
-fun bindTenantOf(tx: Tx, env: Env, claim: Claim) { ... }
 ```
+
+- **`over` names a fun `(tx, env): List<V>`, `enter` a fun `(tx, env,
+  value: V)`.** A queue states both or neither, and `enter` takes what
+  `over` lists. An application with no row-level security writes
+  neither, and its queue is served from the whole table.
+- **The runner asks `over` in a transaction with nothing entered**,
+  then for each value enters it and looks for that value's next owed
+  row, one row a value in a pass. It enters again at the start of
+  each later transaction of the row: before `prepare` and `record`, a
+  job's `next` and `run`, and `failed` and `recovery`, a job's
+  `failed` included. What `enter` sets ends with its transaction, and
+  the runner reads the row after it, so a step cannot enter for
+  itself; the Kotlin's `withRow` binds the tenant each time
+  (`JobQueue.kt:385`).
+- **A flood in one value's queue delays another value by at most one
+  row a pass**, as the Kotlin's `DaemonPassTest` pins. There is no
+  order across values, so `soonest` orders the rows within one.
+- **Nothing holds `over` to a table with no row-level security.** An
+  `over` that reads a table under a policy gets an empty list, the
+  queue is never served, and nothing says so. The spec says it; Greg
+  was told it is not held. cusoon2's daemon reads its tenants from a
+  table with no policy.
+- **cusoon2's own binding of a tenant is marked** (`@BindsTenant`)
+  and takes no environment, so its `enter` is a two-line fun of the
+  queue's file. Whether a list that names a marked fun counts as a
+  use of it is the build's to say.
 
 The row the steps take is a data class the application declares,
 and the runner fills it from the effect's table by id, locked, in
 each of the row's transactions after `enter`: the compiler builds the
 `select` from the class's properties by the same rule, the SQL pass
 checks it against Postgres, and the emitter writes its text and scan
-into the queue's entry. It is plain columns of the effect's own
-table, with no join and no expression; anything more is a query in
-the step. So the runner's hand-written Go names only its own columns
-and the names an effect's declaration states. Agreed with Greg on 18
-Nov 2026 (`doc/charge.md`, Q13; the seam is in `decisions.md`).
+into the queue's entry; the runner adds `where id = $1 for update`,
+naming only its own column (as the sketch built it; not taken: a
+parameter in the statement the compiler builds). It is plain columns
+of the effect's own table, with no join and no expression; anything
+more is a query in the step. So the runner's hand-written Go names
+only its own columns and the names an effect's declaration states.
+Agreed with Greg on 18 Nov 2026 (`doc/charge.md`, Q13; the seam is in
+`decisions.md`).
 
-The runner claims from `find`, calls `enter` with what it read there,
-and from then on works the table. The checker holds, by Postgres's
-answer, that the view has the runner's columns and those `enter`'s
-data class names. An application with no row-level security writes
-neither. A job claims in its own `next`, and reads such a view there.
+A job claims in its own `next`, entered, and takes its value's oldest
+owed row as its SQL says.
 
-Run on Postgres 18.7 on 17 Nov 2026, as a role with no tenant bound,
-over a table under row-level security by tenant and a view of its id,
-its tenant and the runner's columns: the table shows no rows and the
-view all of them; a row is claimed through the view with
-`for update skip locked`; its other columns cannot be read until its
-tenant is bound, and then they can, and it is marked claimed; another
-tenant's rows stay unseen; and the view refuses a column it does not
-hold. The view's owner there was the superuser.
+Weighed and not taken:
 
-For cusoon2 each such view runs with its owner's rights, against its
-standing rule that every view is `security_invoker`, made so that no
-view passes row-level security by accident. These would pass it on
-purpose, for three columns. Its migrations force row-level security
-on no owner, so the same is expected of its schema, and was not run
-there. Greg agreed to `find` on 17 Nov subject to the review of the
-whole design (`doc/remains.md`): he has never liked the loop over
-tenants. The change alters how the daemon behaves, so it is made in
-the Kotlin first, under its tests, and ported after.
-
-*Superseded on 23 Nov 2026* ("A worker keeps the loop over tenants",
-`decisions.md`). The loop is kept, so every queue is served one row a
-value in a pass, as the Kotlin's `DaemonPassTest` pins; `fair` goes,
-and with it the statement below and the job's "oldest across
-tenants". The form that names the values is Greg's, designed with
-`job`, `effect` and `work`.
-
-**Fair by a column.** The loop gave a bound that its plan states and
-a test pins (`DaemonPassTest`): a flood in one tenant's queue delays
-every other tenant by at most one job in a pass. Claiming the oldest
-row across tenants loses it, and 300 of one tenant's mails would
-stand before another's confirmation. So an effect may name a column
-of its view to be fair by:
-
-```kotlin
-effect sendMail on outbound_message {
-    find      outbound_message_queue
-    fair      tenant_id               // optional: a row for each value of this column in turn
-    enter     bindTenantOf
-    ...
-}
-```
-
-The runner keeps, for each queue, the value it served last, and
-takes the next owed row past it, starting again from the lowest when
-there is none:
-
-```sql
-select id, tenant_id from outbound_message_queue
-where <owed>
-order by tenant_id <= $last,                      -- values past the last one first, then the rest
-         tenant_id,
-         next_attempt_at                          -- within one value, the queue's own order
-limit 1 for update skip locked
-```
-
-With `a1 a2 a3` owed to one tenant, `b1` to a second and `c1 c2` to
-a third, it serves a1, b1, c1, a2, c2, a3. Kogo knows nothing of
-tenants: the column is a name that Postgres checks against the view.
-Run on 17 Nov as two statements, the second for the start again; the
-one above was not run. Greg, 17 Nov: "Pretty magical. But I accept,
-subject to overall review."
-
-A job claims in its own `next` and takes the oldest across tenants. A
-job is work in the database, and its lookups are mostly answered from
-cusoon2's cache: the notice jobs build their payload through Google's
-place client (`daemon.kt`), a cached read for 28 days and a call of up
-to its limit on a miss. So a flood in one tenant, an import of 300
-bookings say, delays another's jobs by the flood's length,
-milliseconds a row when the cache answers, where the loop delayed them
-by one row. Kept on purpose, 17 Nov 2026: such a flood is rare and
-slow only on misses, and if it ever bites, the lookup leaves the job
-before fairness comes in.
-
-The charge queue names no `fair`: in charges the only one who feels
-a wait is a payer, and with `fair` a payer would wait behind one
-unwatched charge for each other busy tenant. It says `soonest` of the
-column a waiting payer's row is stamped with, so waiting payers go
-first across all tenants (Q12, `decisions.md`). *23 Nov 2026*: within
-a tenant, since the loop is kept ("A worker keeps the loop over
-tenants", `decisions.md`); a waiting payer may wait behind one charge
-of each other busy tenant.
-
-Weighed and not taken: no fairness, the oldest first for every
-queue, which drops what the Kotlin has a test for where a flood is
-felt, in mail; fairness for jobs, by handing each `next`
-the value served last, which all 13 statements would have to use
-rightly; nothing in Kogo, with cusoon2 letting its
-daemon see the job tables across tenants, which needs a second role
-or a switch and shows every column; and a function of the
-application's that claims the row, which puts the rule for what is
-owed back into each application's SQL.
+- **`over` and `enter` stated once in the work list's head**, for the
+  thirteen of cusoon2's sixteen queues that would state the same two
+  lines: Greg kept them on each queue (1 Dec 2026), so a queue reads
+  whole where it is declared.
+- **A view across tenants that the runner claims from, `find`, and
+  fairness by a column of it, `fair`**: agreed on 17 Nov 2026 and
+  dropped on 23 Nov, when the loop over tenants was kept ("A worker
+  keeps the loop over tenants", `decisions.md`). Held against all
+  sixteen queues, `find` needed nine views that pass row-level
+  security, where the design had counted three.
+- No fairness, the oldest first for every queue, which drops what the
+  Kotlin has a test for where a flood is felt, in mail; the daemon
+  seeing the job tables across tenants, which needs a second role or a
+  switch and shows every column; and a function of the application's
+  that claims the row, which puts the rule for what is owed back into
+  each application's SQL.
 
 ## Time limits
 
@@ -1202,12 +1297,20 @@ when it passes.
   and the database's limit, with a margin, so it cannot outlast its
   session.
 - An action in an outside step has the request's time left.
-- An action in `act` has the lease, with a margin, so a row is never
-  taken for abandoned while its call is still out: the Kotlin only
-  warns of this.
+- An action in `act` has its handle's own timeout, which `main` sets
+  and which is shorter than the queue's lease, so a row is never taken
+  for abandoned while its call is still out: the Kotlin only warns of
+  this. The spec states that rule (Greg, 1 Dec 2026). A handle is made
+  once in `main` and knows nothing of the call it serves, so no path
+  leads from the lease, or from a request's limit, to one call; a
+  deadline for each call is the same gap as an application's log line
+  with no request id, and both wait for the review after the port is
+  code complete (DEV-1424). Not taken now: the lease handed down to
+  `act`'s handle, which has no design.
 
 Nothing is set for Stripe, Google or mail. What is left as a number
-is how long a request may take and each queue's lease.
+is how long a request may take, each queue's lease and each handle's
+timeout.
 
 ### The rare case takes the common path
 
@@ -1276,10 +1379,23 @@ reading the system clock itself (`prelude/kogo/rpc/rpc.go`), so a
 test reaches its 503 only by waiting.
 
 - **This Go keeps spec 7 itself.** It reads the time, and waits, only
-  through a clock it is handed, and reaches the database and the
-  network only through what it is handed. The runner's own SQL takes
-  the time as a parameter from that clock and never says `now()`, as
-  the Kotlin's runner does. `newId()` is the one exception it uses.
+  through what it is handed, and reaches the database and the network
+  only through what it is handed. The runner's own SQL takes the time
+  as a parameter and never says `now()`, as the Kotlin's runner does.
+  `newId()` is the one exception it uses.
+- **To open its transactions the runner takes a `Db` and nothing more;
+  beside it, the environment, how to wait, and the logger `main`
+  makes** (`doc/design.md`, the logger). A test and the program run
+  one code path, so what differs between them is handed (DEV-1141's
+  run 1, kept by Greg on 1 Dec 2026): its transactions are opened
+  through the `Db`, which in a test commits on the test's own
+  database; the time is the environment's one `Clock`, so a test that
+  moves it moves the runner's (the sketch's runner had a clock of its
+  own, and its own driver moved one and left the other); and a row's
+  serving gives its alert back, so nothing of the application's is
+  replaced in a test. The queue is a value, `Queue<E>`, typed by its
+  environment. The wait between idle passes is handed to the loop
+  alone, which a test does not run.
 - **Every boundary can be made to fail in a test.** The clock is
   moved; the service is a local server that misbehaves on purpose
   ("What Go would decide, Kogo states"); and the runner's steps are
@@ -1307,11 +1423,13 @@ each row, two copies of one thing and a rule to keep them in step,
 proposed while the Go was to go unread; and Go's own fake time for
 tests (`testing/synctest`, in the pinned Go), whose documentation
 says to keep off the network and outside processes, where the
-runner's tests need Postgres. How an application tests its own Kogo
-code is settled in shape (`doc/roadmap.md`, "The test form";
-DEV-940), with its timeouts left open (`doc/remains.md`, "The test
-form"); it will need the same clock, server and steps, which are
-built once. Agreed with Greg on 17 Nov 2026.
+runner's tests need Postgres. Agreed with Greg on 17 Nov 2026.
+
+How an application tests its own queues is `doc/tests.md`: a test
+that commits, `serve` through the runner's own code, a stand-in for
+the service, and a fixed clock in the environment (Greg, 1 Dec 2026).
+A call that times out is a stand-in's `silence()`, ended at the
+handle's limit.
 
 ## What it would change in the spec
 
@@ -1327,7 +1445,43 @@ built once. Agreed with Greg on 17 Nov 2026.
   operations and no `==`; the one array.
 - **12, the prelude:** `kogo.mail`.
 - **A new section:** `job`, `effect` and `work`, stated with the
-  other lists by one rule and one table of roles (`doc/lists.md`).
+  other lists by one rule and one table of roles (`doc/lists.md`),
+  owed by the runner's build:
+  - the three forms' grammar, with `over` and `enter` first, both or
+    neither, and `attempts` a whole number of 1 or more or
+    `unlimited`; a queue's name a value, `Queue<E>`, unique in the
+    program, in one work list, a table under one effect;
+  - in the table of roles, `over` a new role; `failed` and `recovery`
+    two rows each, a job's taking a `String` and an effect's a
+    `Failure`; the alert a `fun` or an `action fun` answering
+    `Either<E, Unit>`;
+  - the runner's rules in prose: owed, with `not_after`; the order,
+    `soonest` and the tie by `id`; what an attempt is, and that it does
+    not bound the calls of `act`; the back-off; the lease and the one
+    worker a queue; that a `Left` or a panic undoes its step's
+    writes; what a panic means in each step; when `failed`,
+    `recovery` and the alert are called; the same key after a crash;
+    the rerun on a conflict; the transaction each step is given; that
+    `act` reaches no database; that a parked row is the
+    application's to find; that nothing holds `over` to a table with
+    no row-level security; that a handle's timeout is shorter than the
+    lease;
+  - one `Clock` in a work list's environment, which the runner reads,
+    with a code for none or two;
+  - the effect's row, read by a statement the compiler builds; the
+    runner's columns, their types, which may be null, and the index
+    the claim needs;
+  - how a work list names a queue of another package;
+  - the error codes the sketch's checker gives: `part`,
+    `part-order`, `unserved`, `no-alert`, `alert`, `act`, `prepare`,
+    `record`, `failed`, `recovery`, `next`, `effect-table`,
+    `effect-row`, `soonest`.
+- **12, the prelude:** `kogo.work`: `Act`, `Failure`, `EffectKey`,
+  `Alert`, `Outcome`, `Served` and `Queue<E>`; and the keyed call in
+  `kogo.http` when it lands.
+- **16:** the test of a queue, `serve` and `serveEach`, with the
+  runner's build (`doc/tests.md`); in 12, both in `kogo.test`; in
+  16.1, an action runs inside `serve`, though a test calls none.
 - `doc/design.md`: "Not designed, on purpose" loses workers, and the
   timeouts of outbound calls.
 
@@ -1336,18 +1490,22 @@ built once. Agreed with Greg on 17 Nov 2026.
 - The name of the column a waiting payer's charge is stamped with:
   cusoon2's to choose. `payer_waiting_since` is the sketches' name.
 - Reading Postgres's idle limit at start, as the role is set there.
-- How an application's own test makes a call time out, so that the
-  rare path runs every day: it waits on the test form. Kogo's own Go
-  does it by the clock it is handed ("How it is tested").
 - What sits behind cusoon2's PDF extension: a small writer of its
   own, or a wrapped library.
 - A hash in the prelude. The run sheet's job keeps a SHA-1 of what it
   last sent, to see a change (`daemon.kt`, `sha1Hex`); Kogo has none.
 - For the runner's build, found on 20 Nov 2026:
-  - What a panic in `act` means after a send. In `prepare` it fails
-    the row as not made, which would be wrong there.
   - `Act.Unknown` means "offer the row again", so mail's `act` gives
     it for a send that never left: the name wants another look.
   - Whether "an `act` makes one outside call" is held by a check.
   - Three things are called `Refused`: a 4xx (`HttpFailure`), the
-    customer's no (`Act`) and the row's (`Failure`).
+    customer's no (`Act`) and the row's (`Failure`). The sketch's own
+    test of the prelude took two of them for one.
+- Found by the sketch, not in the design: a row deleted while its
+  `act` is out (the write made, nothing recorded, nobody alerted),
+  and a step that panics while a row is being failed.
+- The runner's columns are written twice, in the checker and in the
+  runner's Go, where `doc/remains.md` wants one list.
+- The printed table of queues, the reset and release statements as
+  bindings, and the side-by-side run of every queue were not built by
+  the sketch, and have no more design than this file's.

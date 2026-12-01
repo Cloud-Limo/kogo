@@ -101,7 +101,7 @@ import kogo.time.Instant
 | `Unit` | the single value `Unit` |
 | `Nothing` | no value; the type of `raise`, `error` and `return` |
 | `Uuid`, `Instant`, `LocalDate`, `LocalTime`, `ZoneId`, `ZonedDateTime`, `Duration`, `Decimal` | prelude types, section 12 |
-| `List<T>`, `Set<T>`, `Map<K, V>`, `Pair<A, B>`, `Triple<A, B, C>` | immutable collections, section 12 |
+| `List<T>`, `Set<T>`, `Map<K, V>`, `Pair<A, B>`, `Triple<A, B, C>` | immutable collections, `prelude/kogo.kg` |
 | `ByteArray` | bytes that are carried and never read: below |
 | `T?` | `T` or `null` |
 | `(A, B) -> R` | function type |
@@ -1216,11 +1216,11 @@ No other annotation exists.
 
 The prelude is a library, not part of the core. Names match Kotlin's
 standard library and `java.time` where the meaning is the same. Its
-signatures are bindings (section 13) kept in `prelude/`, a file to a
-package, and those files are its reference: the declarations say what
-each name takes and gives, and the comments beside them what Kogo's
-rules add. A name no file declares is not built, and is `unknown-name`
-from `kogo check`; each is added when a program first needs it.
+signatures are bindings (section 13) kept in `prelude/`, and those
+files are its reference: the declarations say what each name takes
+and gives, and the comments beside them what Kogo's rules add. A
+name no file declares is not built, and is `unknown-name` from `kogo
+check`; each is added when a program first needs it.
 
 The prelude adds no function or property to a type that Kotlin has: on
 a `Double`, a `String` or a `List`, every member is Kotlin's and means
@@ -1241,19 +1241,8 @@ an engine is Go's or Postgres's under a name of Kogo's own
 import either: `Uuid.parseOrNull` is Kotlin's own (principle 3, point
 3), with the corner its declaration in `prelude/kogo.kg` states.
 
-| Package | File | What it holds |
-| --- | --- | --- |
-| `kogo` | `prelude/kogo.kg`, `prelude/either.kg` | Kotlin's collections, strings, `Regex`, numbers, `Uuid`, `Decimal`, `newId`, `randomString`; Arrow's functions on an `Either` |
-| `kogo.time` | `prelude/time.kg` | `java.time`'s names, and `layout` for a date's or a time's words |
-| `kogo.math` | `prelude/math.kg` | `kotlin.math`'s `PI`, `sqrt`, `sin`, `cos` and `asin` |
-| `kogo.io` | `prelude/io.kg` | a `Console`: standard input and output |
-| `kogo.log` | `prelude/log.kg` | a `Log`: the application's own log lines |
-| `kogo.text` | `prelude/text.kg` | `plain`, a number's shortest digits; `split(regex)` |
-| `kogo.rpc` | `prelude/rpc.kg` | a `Request`, a `Reply` and its `Cookie`s (section 15); `Row` and `ApiList` for a test |
-| `kogo.http` | `prelude/http.kg` | an outside service: the one outbound call |
-| `kogo.mail` | `prelude/mail.kg` | a `Mail`, its bytes from `eml`, and an `Smtp` that sends them |
-| `kogo.work` | `prelude/work.kg` | what a worker's runner hands a queue's functions and what they answer |
-| `kogo.test` | `prelude/test.kg` | test files only (section 16): `test`, the assertions, a stand-in, a call through a row |
+Package `kogo.<name>` is `prelude/<name>.kg`, and `kogo` is
+`prelude/kogo.kg` and `prelude/either.kg`.
 
 **Reading a package's file.** An `external` declaration is one Go
 provides (section 13). An `external fun` or `val` with a receiver is a

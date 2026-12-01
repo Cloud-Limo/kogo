@@ -30,6 +30,7 @@ external class Map<K, out V>
 // of Kotlin's is promised for it: spec.md 12, "Where the prelude
 // differs from Kotlin", has what is known to differ.
 external class Regex
+
 external class MatchResult
 // Ids. Uuid is Kotlin's name and needs no import. Uuid.parseOrNull
 // reads 36 characters, hyphens at 8, 13, 18 and 23 and hex digits of
@@ -92,6 +93,7 @@ external fun <T> List<T>.sumOf(selector: (T) -> Double): Double
 // in order, each element the second does not hold.
 external fun <T> List<T>.plus(elements: List<T>): List<T>
 external fun <T> List<T>.minus(elements: List<T>): List<T>
+
 external fun <T, R> List<T>.mapNotNull(transform: (T) -> R?): List<R>
 external fun <T> List<T?>.filterNotNull(): List<T>
 external fun <T, R> List<T>.flatMap(transform: (T) -> List<R>): List<R>
@@ -152,16 +154,16 @@ external fun String.ifEmpty(defaultValue: () -> String): String
 external fun String.ifBlank(defaultValue: () -> String): String
 external fun String.startsWith(prefix: String): Boolean
 external fun String.endsWith(suffix: String): Boolean
-// Kotlin's split at each match of regex is kogo.text's, in text.kg,
-// and needs no import either.
 external fun String.replace(regex: Regex, replacement: String): String
 external fun String.filter(predicate: (Char) -> Boolean): String
 external fun String.filterNot(predicate: (Char) -> Boolean): String
 // Case conversion never reads a locale.
 external fun String.lowercase(): String
+
 external fun String.contains(other: String): Boolean
 // With ignoreCase = true, folds as equals does.
 external fun String.contains(other: String, ignoreCase: Boolean): Boolean
+
 external fun String.contains(char: Char): Boolean
 external fun String.isEmpty(): Boolean
 external fun String.isNotEmpty(): Boolean
@@ -170,9 +172,13 @@ external fun String.substring(startIndex: Int): String
 external fun String.substring(startIndex: Int, endIndex: Int): String
 external fun String.substringAfter(delimiter: String): String
 external fun String.take(n: Int): String
+
+// Kotlin's split at each match of regex is kogo.text's, in text.kg,
+// and needs no import either.
 external fun String.split(delimiter: String): List<String>
 // Cut at \r\n, \n and \r, so a line break at the end leaves a last "".
 external fun String.lines(): List<String>
+
 external fun String.padStart(length: Int, padChar: Char = ' '): String
 external fun String.toIntOrNull(): Int?
 external fun String.toLongOrNull(): Long?
@@ -197,6 +203,7 @@ external fun Long.coerceAtMost(maximumValue: Long): Long
 // maximum 2 is less than minimum 3.
 external fun Int.coerceIn(minimumValue: Int, maximumValue: Int): Int
 external fun Long.coerceIn(minimumValue: Long, maximumValue: Long): Long
+
 external fun abs(n: Long): Long
 external fun max(a: Int, b: Int): Int
 external fun max(a: Long, b: Long): Long
@@ -206,12 +213,14 @@ external fun min(a: Long, b: Long): Long
 external fun min(a: Double, b: Double): Double
 // Java's Math.min: NaN if either is, and -0.0 below 0.0.
 external fun minOf(a: Double, b: Double): Double
+
 external fun Double.toLong(): Long
 // Kotlin's: the nearest Long, a tie toward positive infinity (2.5 is 3,
 // -2.5 is -2, 0.49999999999999994 is 0), and a value past either end
 // of Long that end. NaN is a bug, and it panics with Kotlin's message,
 // Cannot round NaN value.
 external fun Double.roundToLong(): Long
+
 external fun Double.toInt(): Int
 external fun Decimal.toDouble(): Double
 external fun Int.toString(): String

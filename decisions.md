@@ -6880,12 +6880,16 @@ lifted without the savepoint way, onto the committing kind.
   spec 12, which would leave package prose there.
 - **A paragraph about several declarations sits over the first of them
   in the file**, as the brief has it, and the files keep their order:
-  `java.time`'s panics over `ZoneId.of`, how a time writes itself over
-  `Instant`, `kogo.http`'s logging over `ask`, its table of Go's
-  client over `Http`, the address rule over `Address`. A comment speaks
-  of the declarations after it up to a blank line or the next comment,
-  as spec 12 says. Not taken: reordering a file to fit its prose, which
-  would make a move a reordering too.
+  how a time writes itself over `Instant`, the table of Go's client
+  over `Http`, the address rule over `Address`. A comment speaks of
+  the declarations after it up to a blank line or the next comment, as
+  spec 12 says, so a blank line ends each comment's run, and a
+  paragraph about names across the whole file (`java.time`'s panics,
+  `kogo.http`'s logging) is in the package's comment (DEV-1452's
+  Review, item 1). Not taken: reordering a file to fit its prose,
+  which would make a move a reordering too; rewording spec 12's rule
+  to "a comment speaks of what it names", which `test.kg`'s
+  assertions comment, with its "Each", needs the run for.
 - **The spec's tables are plain text in a comment**, in aligned
   columns or a list, since a `.kg` file is read as text. Not taken:
   Markdown's pipes, which read badly unrendered.
@@ -6895,9 +6899,11 @@ lifted without the savepoint way, onto the committing kind.
   `set-operand` keep `spec 12`, since "Where the prelude differs" holds
   their rule. Not taken: `spec 12` for all, which now holds none of
   the first two's rules.
-- **Spec 12 gains a table of the packages and their files**, 14 lines,
-  so the reader who opens the section finds where each package's
-  reference is. Not taken: none, leaving the files to a search.
+- **Spec 12 says in one sentence which file is which package**, so
+  the reader who opens the section finds where each package's
+  reference is. Not taken: a table of packages with what each holds,
+  which was a condensed reference the Scope rules out and repeated
+  each file's package comment (DEV-1452's Review, item 2).
 - **This log's mentions of section 12 stand**: each says what was
   decided then, and a later reader takes "spec 12" in an entry before
   this one as the section it was.

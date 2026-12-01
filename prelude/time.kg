@@ -2,6 +2,12 @@
 // imported by name (import kogo.time.Instant), and layout, Kogo's own.
 // A name here means java.time's; a comment says what Kogo's rules add.
 // There is no default zone: every conversion names its zone.
+//
+// ofEpochSecond, ofSeconds, ofDays, ofHours, ofMinutes, plus, minus,
+// atZone, plusDays, minusDays, plusSeconds and ZoneId.of panic where
+// java.time's throw, with its message: "Instant exceeds minimum or
+// maximum instant", "long overflow", "Invalid value for EpochDay" past
+// a LocalDate's years ±999,999,999, or "Unknown time-zone ID: X".
 package kogo.time
 
 // The environment holds a Clock; a test hands one that says a fixed
@@ -26,12 +32,6 @@ external class ZonedDateTime
 // region name, such as Australia/Melbourne; offsets are not supported
 // (prelude/time.kg)"; on a string literal, kogo check refuses it with
 // that message and code zone-offset.
-//
-// ofEpochSecond, ofSeconds, ofDays, ofHours, ofMinutes, plus, minus,
-// atZone, plusDays, minusDays, plusSeconds and ZoneId.of panic where
-// java.time's throw, with its message: "Instant exceeds minimum or
-// maximum instant", "long overflow", "Invalid value for EpochDay" past
-// a LocalDate's years ±999,999,999, or "Unknown time-zone ID: X".
 external object ZoneId {
     fun of(name: String): ZoneId
 }
@@ -45,6 +45,7 @@ external fun LocalDate.toEpochDay(): Long                        // the days sin
 // The day's earliest time in the zone: where midnight is skipped, the
 // end of the gap.
 external fun LocalDate.atStartOfDay(zone: ZoneId): ZonedDateTime
+
 external fun ZonedDateTime.toInstant(): Instant
 external fun ZonedDateTime.plusSeconds(seconds: Long): ZonedDateTime
 

@@ -90,7 +90,6 @@ sealed interface Called<out A> {
     data class Refused(val message: String) : Called<Nothing>     // the gate's or the work's no, a 200
     data class Forbidden(val message: String) : Called<Nothing>   // the list's check's no, a 403
 }
-
 external fun <E, I, A> call(db: Db, env: E, request: Request, row: Row<E, I, A>, input: I): Called<A>
 
 external fun <A> Called<A>.ok(): A                  // the value, or a failed test that says what was answered

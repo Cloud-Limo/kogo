@@ -1,5 +1,19 @@
 // Package kogo.http: an outside service, the prelude's one outbound
 // call. examples/29_http.kg has each form.
+//
+// Every call that ask or perform ends in an HttpFailure is logged in
+// Go, with its method, its path, its status where an answer came, why,
+// and the length of the body read; never the body, which may echo what
+// was sent. So is every logRefusal, with its method, its path and its
+// why, its first 4 KiB with a mark where it is cut: no status and no
+// body. So is every read of an answer, of a 4xx's body, or of what at
+// and list read out of either, that finds its key holding another
+// type, or a number that long or double cannot hold, as "kogo.http:
+// read another type", with the call's method and path, the key, the
+// type wanted and the type found: never the value. The read still
+// gives null. An absent key, JSON's null and every read of a
+// Json.parse value log nothing. A handle's own headers and query
+// fields are never logged.
 package kogo.http
 
 // A handle for one service, made in main with its address, the headers
@@ -82,19 +96,6 @@ external fun field(name: String, values: List<String>): Field
 external fun field(name: String, json: Json): Field
 external fun group(name: String, fields: List<Field>): Field
 
-// Every call that ask or perform ends in an HttpFailure is logged in
-// Go, with its method, its path, its status where an answer came, why,
-// and the length of the body read; never the body, which may echo what
-// was sent. So is every logRefusal, with its method, its path and its
-// why, its first 4 KiB with a mark where it is cut: no status and no
-// body. So is every read of an answer, of a 4xx's body, or of what at
-// and list read out of either, that finds its key holding another
-// type, or a number that long or double cannot hold, as "kogo.http:
-// read another type", with the call's method and path, the key, the
-// type wanted and the type found: never the value. The read still
-// gives null. An absent key, JSON's null and every read of a
-// Json.parse value log nothing. A handle's own headers and query
-// fields are never logged.
 external fun Http.ask(endpoint: Lookup, fields: List<Field>): Either<HttpFailure, Json>
 action external fun Http.perform(endpoint: Action, fields: List<Field>): Either<HttpFailure, Json>
 // A new handle with one more header, for a value that is no secret. A

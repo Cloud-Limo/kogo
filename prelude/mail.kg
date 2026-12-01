@@ -43,7 +43,7 @@ data class Mail(val messageId: String, val date: Instant, val from: Address, val
 //   Subject, MIME-Version: 1.0, then the content's. One with nothing to
 //   say (no replyTo, an empty list) is not written. No other header
 //   is: no User-Agent, no X-Mailer.
-// - Message-ID: < messageId >, as given: the application writes the @
+// - Message-ID: <messageId>, as given: the application writes the @
 //   and what follows it, by the address rule above.
 // - Date: in UTC, to the second: Mon, 16 Nov 2026 14:30:00 +0000.
 // - An address: "name" <address>, or <address> with no name; a list
@@ -135,7 +135,7 @@ action external fun Smtp.send(eml: ByteArray): Either<SmtpFailure, Unit>
 // is Unknown(why): the server may have read the message's end and
 // taken it.
 sealed interface SmtpFailure {
-    data class NotSent(val why: String) : SmtpFailure                // the server did not take DATA: no message left
-    data class Unknown(val why: String) : SmtpFailure                // it took DATA and no reply to its end came
+    data class NotSent(val why: String) : SmtpFailure                // the message's end was not written: no server took it
+    data class Unknown(val why: String) : SmtpFailure                // its end was written and no reply came: it may have been taken
     data class Refused(val code: Int, val reply: String) : SmtpFailure   // a 4xx or 5xx reply, at any command
 }

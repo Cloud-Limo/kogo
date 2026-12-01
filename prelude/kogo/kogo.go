@@ -875,17 +875,7 @@ func String_Split(this, delimiter string) List[string] {
 // String_Lines splits at \r\n, \n and \r, as Kotlin's lines(): a
 // line break at the end leaves a last "".
 func String_Lines(this string) List[string] {
-	out, start := List[string]{}, 0
-	for i := 0; i < len(this); i++ {
-		if c := this[i]; c == '\n' || c == '\r' {
-			out = append(out, this[start:i])
-			if c == '\r' && i+1 < len(this) && this[i+1] == '\n' {
-				i++
-			}
-			start = i + 1
-		}
-	}
-	return append(out, this[start:])
+	return strings.Split(strings.ReplaceAll(strings.ReplaceAll(this, "\r\n", "\n"), "\r", "\n"), "\n")
 }
 
 // String_PadStart counts in UTF-16 units and panics with Kotlin's

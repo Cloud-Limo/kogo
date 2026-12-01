@@ -903,6 +903,9 @@ func TestDaemonPdfStripeNames(t *testing.T) {
 		{rt.ToString(MinOf(0.0, math.Copysign(0, -1))) + " " + rt.ToString(MinOf(math.Copysign(0, -1), 0.0)) + " " + rt.ToString(MinOf(1, math.NaN())), "-0.0 -0.0 NaN"},
 		{rt.ToString(String_Lines("a\r\nb\rc\n")) + rt.ToString(String_Lines("")) + rt.ToString(String_Lines("\r\r\n\n")), "[a, b, c, ][][, , , ]"},
 		{rt.ToString(Regex_String(`\s+`).Split(" a  b ")) + rt.ToString(Regex_String("a").Split("")) + rt.ToString(Regex_String(",").Split("x")), "[, a, b, ][][x]"},
+		{fmt.Sprint(len(String_Lines("")), len(Regex_String("a").Split(""))), "1 1"},
+		{rt.ToString(Regex_String("b*").Split("abc")), "[, a, c, ]"},
+		{rt.ToString(Regex_String("").Split("😀")), "[, 😀, ]"},
 		{Uuid_ToString(*id), "01934f2a-bcde-7f01-89ab-cdef01234567"},
 	} {
 		if c[0] != c[1] {

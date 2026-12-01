@@ -1322,7 +1322,10 @@ and not a promise that it is all:
 - `replace(regex, text)` and `split(regex)` skip an empty match that
   starts where a match ends: `"abc".replace(Regex("b*"), "-")` is
   `"-a-c-"` where Kotlin's is `"-a--c-"`, and `"abc".split(Regex("b*"))`
-  is `[, a, c, ]` where Kotlin's is `[, a, , c, ]`. The text is read as Kotlin reads it: `$1` and `${name}`
+  is `[, a, c, ]` where Kotlin's is `[, a, , c, ]`. Neither finds an
+  empty match between the halves of a surrogate pair:
+  `"😀".split(Regex(""))` is `[, 😀, ]` where Kotlin's holds each half
+  apart. The text is read as Kotlin reads it: `$1` and `${name}`
   are groups, and a backslash takes the next character as it is.
 - `sortedBy` and `sortedByDescending` order by an `Int`, a `Long`, a
   `Double`, a `String`, a `Char` or a `Boolean`, or one of these that

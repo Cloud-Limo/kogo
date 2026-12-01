@@ -6309,6 +6309,6 @@ What the issue left to the run:
   `limit`. Not taken: a match loop of Java's own over RE2, which Go's
   `regexp` offers no start offset for.
 - **`minusDays(Long.MIN_VALUE)` is `plusDays(Long.MAX_VALUE).plusDays(1)`**,
-  as `java.time` writes it, so it says `long overflow` as Kotlin does
-  and not the epoch day's range that `plusDays` of the negation, itself,
-  would name.
+  as `java.time` writes it, so for a date after 1970 it says `long
+  overflow` as Kotlin does, and not the epoch day's range that
+  `plusDays` of the negation, itself, would name.

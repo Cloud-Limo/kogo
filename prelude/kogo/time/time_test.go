@@ -251,8 +251,9 @@ func TestPostgresRange(t *testing.T) {
 }
 
 // minusDays is plusDays of the negation, but for Long.MIN_VALUE, whose
-// negation is itself: java.time's says long overflow there, as here,
-// where plusDays of it would name the epoch day. toEpochDay counts
+// negation is itself: for a date after 1970 java.time's says long
+// overflow there, as here, where plusDays of it would name the epoch
+// day. toEpochDay counts
 // from 1970-01-01, negative before it.
 func TestMinusDaysToEpochDay(t *testing.T) {
 	if got := LocalDate_MinusDays(LocalDate{2026, 3, 1}, 1); got != (LocalDate{2026, 2, 28}) {

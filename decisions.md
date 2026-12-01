@@ -4574,6 +4574,10 @@ showed.
 - **An action runs during a call**: the work of a row that is an `action fun`, and what a
   `Db` operation does between its transactions, against the environment's handles, as
   `act` does in `serve`. DEV-1395's entry is bent the same way and no further.
+- **`nested(tx)` gives a test the `Db` that `call` hands the server**, for a fun that takes
+  one, a command's among them.
+  - Not taken: no `Db` for a test at all, which leaves a command's fun untested; the pool's
+    own, which commits (the answer's choice b has what that breaks).
 - **The input is a value**: a test sends no bytes, so what the strict reader refuses stays
   `rpc.TestStrict`'s.
 - **For measuring alone, to take out with the sketch**: `KOGO_TEST_DB=commits`, which makes

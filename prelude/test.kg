@@ -17,6 +17,13 @@ external class Refusal
 
 external fun <E> test(sentence: String, body: (SerializableTx, E) -> Unit): Test<E>
 
+// A test that commits (DEV-1141, run 4 of 1 Dec 2026; research, not in
+// spec.md): for code that opens its own transactions, the runner, the
+// server and a fun that takes a Db. The test runner gives it a database
+// of its own, copied from the template the test main names, and drops
+// it when the test ends; each db.tx of the test commits.
+external fun <E> committing(sentence: String, body: (Db, E) -> Unit): Test<E>
+
 external val Refusal.sqlState: String
 external val Refusal.constraint: String?
 external val Refusal.message: String
@@ -68,6 +75,11 @@ external fun fixedClock(at: Instant): Clock
 external fun <E> serve(tx: SerializableTx, env: E, queue: Queue<E>): Served
 external fun <E> serveEach(tx: SerializableTx, env: E, queue: Queue<E>): List<Served>
 
+// The same in a committing test (run 4): the runner's own transactions
+// on db, each of them committing.
+external fun <E> serve(db: Db, env: E, queue: Queue<E>): Served
+external fun <E> serveEach(db: Db, env: E, queue: Queue<E>): List<Served>
+
 // A call through a list's row (run 3 of 1 Dec 2026; research): the
 // server's own code for one request, the list's check, then the row's
 // gate and its work, with each transaction the server opens a
@@ -82,6 +94,11 @@ sealed interface Called<out A> {
 }
 
 external fun <E, I, A> call(tx: SerializableTx, env: E, request: Request, row: Row<E, I, A>, input: I): Called<A>
+
+// The same in a committing test (run 4): the server's own transactions
+// on db, committed or rolled back as the server does, a conflict run
+// again as the server runs it.
+external fun <E, I, A> call(db: Db, env: E, request: Request, row: Row<E, I, A>, input: I): Called<A>
 
 // What was answered, or a failed test that says what was said instead.
 external fun <A> Called<A>.ok(): A

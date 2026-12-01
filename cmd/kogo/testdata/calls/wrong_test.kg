@@ -4,28 +4,28 @@ package example.parcels
 
 import kogo.test.assertEquals
 import kogo.test.call
+import kogo.test.committing
 import kogo.test.request
-import kogo.test.test
 
 tests wrongCalls<DepotEnv> { takesARefusalForAnAnswer, callsAnOperationThatPanics, expectsAWriteOfAForbiddenCall }
 
 val takesARefusalForAnAnswer =
-    test("reads the answer of a call that was refused") { tx, env ->
-        assertEquals("withdrawn", call(tx, env, page(), desk.withdraw, ParcelRef(newId())).ok())
+    committing("reads the answer of a call that was refused") { db, env ->
+        assertEquals("withdrawn", call(db, env, page(), desk.withdraw, ParcelRef(newId())).ok())
     }
 
 val callsAnOperationThatPanics =
-    test("prices a parcel that weighs nothing") { tx, env ->
-        val id = parcelAt(tx, "north", "new")
-        tx.execute(sql"update parcel set grams = 0 where id = $id")
-        assertEquals(1L, call(tx, env, clerk(tx, "ann", "north", false), desk.price, ParcelRef(id)).ok())
+    committing("prices a parcel that weighs nothing") { db, env ->
+        val id = parcelAt(db, "north", "new")
+        db.tx { tx -> tx.execute(sql"update parcel set grams = 0 where id = $id") }
+        assertEquals(1L, call(db, env, clerk(db, "ann", "north", false), desk.price, ParcelRef(id)).ok())
     }
 
 // A call the check forbade ran no work: the parcel is as the test
 // made it.
 val expectsAWriteOfAForbiddenCall =
-    test("expects a write of a call the check forbade") { tx, env ->
-        val id = parcelAt(tx, "north", "new")
-        call(tx, env, request(), desk.withdraw, ParcelRef(id))
-        assertEquals("withdrawn", statusOf(tx, id))
+    committing("expects a write of a call the check forbade") { db, env ->
+        val id = parcelAt(db, "north", "new")
+        call(db, env, request(), desk.withdraw, ParcelRef(id))
+        assertEquals("withdrawn", statusOf(db, id))
     }

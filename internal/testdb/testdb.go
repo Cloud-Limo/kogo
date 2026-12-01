@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -38,4 +39,15 @@ func Open(ctx context.Context, schemaFile string) (pool *pgxpool.Pool, drop func
 		pool.Exec(ctx, "drop schema "+schema+" cascade")
 		pool.Close()
 	}
+}
+
+// Template names the database a committing test's copy is made from:
+// the one $DATABASE_URL names, with _template, which mise run testdb
+// makes with the same schema and shuts to connections (DEV-1141, run
+// 4; research).
+func Template() string {
+	url := os.Getenv("DATABASE_URL")
+	name := url[strings.LastIndex(url, "/")+1:]
+	name, _, _ = strings.Cut(name, "?")
+	return name + "_template"
 }

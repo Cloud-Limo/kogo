@@ -23,5 +23,5 @@ func TestRunChecksPool(t *testing.T) {
 			t.Errorf("Run takes a pool not in UTC, or refuses it with %s", p)
 		}
 	}()
-	Run(context.Background(), pool, io.Discard)
+	Run(context.Background(), pool, "", io.Discard)
 }

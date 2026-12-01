@@ -170,11 +170,21 @@ func FixedClock(at ktime.Instant) ktime.Clock { return ktime.FixedClock(at) }
 
 // Serve and ServeEach are serve(tx, env, queue) and serveEach: the
 // runner's own entry for a test (prelude/kogo/work).
-func Serve[E any](tx kogo.Tx, env E, queue work.Queue[E]) work.Served {
+func Serve_SerializableTx_E_QueueE[E any](tx kogo.Tx, env E, queue work.Queue[E]) work.Served {
 	return work.Serve(tx, env, queue)
 }
-func ServeEach[E any](tx kogo.Tx, env E, queue work.Queue[E]) kogo.List[work.Served] {
+func ServeEach_SerializableTx_E_QueueE[E any](tx kogo.Tx, env E, queue work.Queue[E]) kogo.List[work.Served] {
 	return work.ServeEach(tx, env, queue)
+}
+
+// Serve_Db_E_QueueE and ServeEach_Db_E_QueueE are serve(db, env, queue)
+// and serveEach in a committing test (run 4 of 1 Dec 2026): the
+// runner's own transactions on the test's database, each committed.
+func Serve_Db_E_QueueE[E any](db kogo.Db, env E, queue work.Queue[E]) work.Served {
+	return work.ServeOn(db, env, queue)
+}
+func ServeEach_Db_E_QueueE[E any](db kogo.Db, env E, queue work.Queue[E]) kogo.List[work.Served] {
+	return work.ServeEachOn(db, env, queue)
 }
 
 // A test's call through a list's row (DEV-1141, run 3 of 1 Dec 2026):
@@ -203,14 +213,27 @@ type Called_Forbidden struct {
 // Call is call(tx, env, request, row, input): the server's own code
 // for one request (rpc.Within), over a Db whose every transaction is
 // a savepoint of the test's.
-func Call[E, I, A any](tx kogo.Tx, env E, request rpc.Request, row rpc.Row[E, I, A], input I) Called[A] {
+func Call_SerializableTx_E_Request_RowEIA_I[E, I, A any](tx kogo.Tx, env E, request rpc.Request, row rpc.Row[E, I, A], input I) Called[A] {
 	db := kogo.Within(tx)
 	if os.Getenv("KOGO_TEST_DB") == "commits" {
 		// Spec 16.2 as it stands, for the run that shows the choice: the
 		// server's transactions are the pool's own, and commit.
 		db = pool
 	}
-	switch c := rpc.Within(db, env, request, row, input); {
+	return called(rpc.Within(db, env, request, row, input))
+}
+
+// Call_Db_E_Request_RowEIA_I is call(db, env, request, row, input) in a
+// committing test (run 4 of 1 Dec 2026): the server's own code on the
+// test's database, its transactions committed or rolled back as the
+// server's are, and a conflict run again as the server runs it.
+func Call_Db_E_Request_RowEIA_I[E, I, A any](db kogo.Db, env E, request rpc.Request, row rpc.Row[E, I, A], input I) Called[A] {
+	return called(rpc.Within(db, env, request, row, input))
+}
+
+// called gives the server's answer as the test reads it.
+func called[A any](c rpc.Called[A]) Called[A] {
+	switch {
 	case c.Status == 403:
 		return Called_Forbidden{Message: c.Words}
 	case c.Refused:

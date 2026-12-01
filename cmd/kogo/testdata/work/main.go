@@ -32,7 +32,7 @@ func main() {
 	}
 	nine := ktime.Instant{Seconds: 1795424400} // 2026-11-23T09:00:00Z
 	start := time.Now()
-	failed := test.Run(ctx, pool, os.Stdout, parcels.DepotEnv{Courier: courier, Clock: ktime.FixedClock(nine), Console: io.NewConsole(os.Stdin, os.Stdout)})
+	failed := test.Run(ctx, pool, testdb.Template(), os.Stdout, parcels.DepotEnv{Courier: courier, Clock: ktime.FixedClock(nine), Console: io.NewConsole(os.Stdin, os.Stdout)})
 	if os.Getenv("KOGO_TEST_TIMES") != "" {
 		os.Stderr.WriteString("tests ran in " + time.Since(start).String() + "\n")
 	}

@@ -19,7 +19,7 @@ import (
 func main() {
 	ctx := context.Background()
 	pool, drop := testdb.Open(ctx, "../../../testdata/schema.sql")
-	failed := test.Run(ctx, pool, os.Stdout, ops.OpsEnv{MaxLooks: 2, Log: log.New(slog.New(slog.NewJSONHandler(os.Stderr, nil)))})
+	failed := test.Run(ctx, pool, "", os.Stdout, ops.OpsEnv{MaxLooks: 2, Log: log.New(slog.New(slog.NewJSONHandler(os.Stderr, nil)))})
 	drop()
 	if failed > 0 {
 		os.Exit(1)

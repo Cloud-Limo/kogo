@@ -1,0 +1,329 @@
+// The tests of a worker's queues (DEV-1141, run 1 of 1 Dec 2026):
+// research. Each serves a queue through the runner's own code, inside
+// the test's one transaction, against a stand-in the test scripts and
+// reads, at the time its clock says. The environment's own courier is
+// a closed port (main.go), so a test that hands over no stand-in
+// reaches nobody.
+package example.parcels
+
+import kogo.http.Lookup
+import kogo.http.field
+import kogo.http.lookup
+import kogo.test.Answer
+import kogo.test.answer
+import kogo.test.assertContains
+import kogo.test.assertEquals
+import kogo.test.assertNull
+import kogo.test.fixedClock
+import kogo.test.hangUp
+import kogo.test.serve
+import kogo.test.serveEach
+import kogo.test.silence
+import kogo.test.standIn
+import kogo.test.test
+import kogo.time.Duration
+import kogo.time.Instant
+import kogo.work.Outcome
+import kogo.work.Served
+
+tests parcelTests<DepotEnv> {
+    booksACourier, sendsTheParcelAsItIsNow, takesAnExpressParcelFirst, tellsNobodyOfARefusal,
+    neverCallsForNoAddress, backsOffThenGivesUp, booksAtTheRetry, alertsWhenTheCourierSaysNo,
+    alertsWhenTheCourierIsDown, failsARowItCouldNotPrepare, recordsNothingForAParcelWithdrawnMeanwhile,
+    endsASilentCallAtItsLimit, replaysAfterTheLease, neverBooksPastNotAfter, queuesADispatch,
+    failsAParcelItsRunPanicsOn, failedStopsNext, servesEachDepot, carriesOnPastADepotThatFails,
+    asksThroughAStandIn
+}
+
+// The test's own rows: a parcel, and one whose dispatch is due at the
+// environment's time.
+fun parcel(tx: Tx, address: String): Uuid {
+    val id = newId()
+    tx.execute(sql"insert into parcel (id, depot, address, grams) values ($id, 'north', $address, 500)")
+    return id
+}
+
+fun queued(tx: Tx, env: DepotEnv, address: String): Uuid {
+    val id = parcel(tx, address)
+    tx.execute(sql"update parcel set status = 'queued' where id = $id")
+    tx.execute(sql"insert into parcel_dispatch (id, next_attempt_at, parcel_id) values ($id, ${env.clock.now()}, $id)")
+    return id
+}
+
+data class Row(val attempts: Int, val failed: Boolean, val done: Boolean, val claimed: Boolean,
+               val nextAttemptAt: Instant, val tracking: String?, val failedMessage: String?, val lastError: String?)
+
+fun dispatch(tx: Tx, id: Uuid): Row =
+    tx.querySingle<Row>(sql"""
+        select attempts, failed, done_at is not null as "done!", claimed_at is not null as "claimed!",
+               next_attempt_at, tracking, failed_message, last_error
+        from parcel_dispatch where id = $id
+    """)
+
+fun status(tx: Tx, id: Uuid): String = tx.querySingle<String>(sql"select status from parcel where id = $id")
+
+// The environment some minutes on.
+fun later(env: DepotEnv, minutes: Long): DepotEnv =
+    env.copy(clock = fixedClock(env.clock.now().plus(Duration.ofMinutes(minutes))))
+
+val TRACKED: String = """{"tracking": "T-1"}"""
+
+val booksACourier =
+    test("books the courier once under the row's key, and records the tracking") { tx, env ->
+        val id = queued(tx, env, "1 High St")
+        val courier = standIn(env.courier, listOf(answer(200, TRACKED)))
+        val there = env.copy(courier = courier.http)
+        assertEquals(Served(Outcome.Done, null), serve(tx, there, bookCourier))
+        assertEquals(Outcome.Idle, serve(tx, there, bookCourier).outcome)
+        val sent = courier.seen().single()
+        assertEquals("POST /v1/bookings", sent.line)
+        assertEquals("parcel_dispatch-$id", sent.header("Idempotency-Key"))
+        assertEquals("""{"address":"1 High St","grams":500}""", sent.body)
+        assertEquals(Row(0, false, true, false, env.clock.now(), "T-1", null, null), dispatch(tx, id))
+        assertEquals("booked", status(tx, id))
+    }
+
+val sendsTheParcelAsItIsNow =
+    test("sends the parcel as it is when the row is served, not as it was queued") { tx, env ->
+        val id = queued(tx, env, "1 High St")
+        tx.execute(sql"update parcel set grams = 900 where id = $id")
+        val courier = standIn(env.courier, listOf(answer(200, TRACKED)))
+        serve(tx, env.copy(courier = courier.http), bookCourier)
+        assertEquals("""{"address":"1 High St","grams":900}""", courier.seen().single().body)
+    }
+
+val takesAnExpressParcelFirst =
+    test("takes an express parcel before one queued beside it") { tx, env ->
+        val plain = queued(tx, env, "1 High St")
+        val express = queued(tx, env, "2 Low Rd")
+        tx.execute(sql"update parcel_dispatch set express_since = ${env.clock.now()} where id = $express")
+        val courier = standIn(env.courier, listOf(answer(200, TRACKED)))
+        serve(tx, env.copy(courier = courier.http), bookCourier)
+        assertEquals("parcel_dispatch-$express", courier.seen().single().header("Idempotency-Key"))
+        assertNull(dispatch(tx, plain).tracking)
+    }
+
+val tellsNobodyOfARefusal =
+    test("fails a parcel the courier refuses with the customer's words, and tells nobody") { tx, env ->
+        val id = queued(tx, env, "the moon")
+        val courier = standIn(env.courier, listOf(answer(422, """{"reason": "too far"}""")))
+        assertEquals(Served(Outcome.Refused, null), serve(tx, env.copy(courier = courier.http), bookCourier))
+        val row = dispatch(tx, id)
+        assertEquals(true, row.failed)
+        assertEquals("The courier does not deliver there.", row.failedMessage)
+        assertEquals("queued", status(tx, id))
+        assertEquals(Outcome.Idle, serve(tx, env, bookCourier).outcome)
+    }
+
+val neverCallsForNoAddress =
+    test("never reaches the courier for a parcel with no address") { tx, env ->
+        val id = queued(tx, env, "")
+        val courier = standIn(env.courier, emptyList<Answer>())
+        assertEquals(Served(Outcome.Refused, null), serve(tx, env.copy(courier = courier.http), bookCourier))
+        assertEquals("The parcel has no address.", dispatch(tx, id).failedMessage)
+        assertEquals(0, courier.seen().size)
+    }
+
+val backsOffThenGivesUp =
+    test("backs off a minute, then two, and at its third unanswered call fails and says how to offer it again") { tx, env ->
+        val id = queued(tx, env, "1 High St")
+        val courier = standIn(env.courier, listOf(hangUp(), hangUp(), hangUp()))
+        val there = env.copy(courier = courier.http)
+        assertEquals(Served(Outcome.Retry, null), serve(tx, there, bookCourier))
+        assertEquals(later(env, 1).clock.now(), dispatch(tx, id).nextAttemptAt)
+        assertEquals(Outcome.Idle, serve(tx, there, bookCourier).outcome)
+        assertEquals(Outcome.Retry, serve(tx, later(there, 1), bookCourier).outcome)
+        assertEquals(later(env, 3).clock.now(), dispatch(tx, id).nextAttemptAt)
+        val last = serve(tx, later(there, 3), bookCourier)
+        assertEquals(Outcome.Exhausted, last.outcome)
+        val alert = checkNotNull(last.alert) { "nobody was told" }
+        assertEquals("bookCourier", alert.queue)
+        assertEquals("$id", alert.id)
+        assertNull(alert.recovery)
+        assertEquals("update parcel_dispatch set failed = false, attempts = 0, claimed_at = null, last_error = null where id = '$id'", alert.reset)
+        assertEquals("We could not book a courier.", dispatch(tx, id).failedMessage)
+        assertEquals(listOf("parcel_dispatch-$id", "parcel_dispatch-$id", "parcel_dispatch-$id"), courier.seen().map { it.header("Idempotency-Key") })
+    }
+
+val booksAtTheRetry =
+    test("books at the retry a parcel the courier was too busy for") { tx, env ->
+        val id = queued(tx, env, "2 Low Rd")
+        val courier = standIn(env.courier, listOf(answer(503, ""), answer(200, TRACKED)))
+        val there = env.copy(courier = courier.http)
+        assertEquals(Outcome.Retry, serve(tx, there, bookCourier).outcome)
+        assertEquals(1, dispatch(tx, id).attempts)
+        assertEquals(Served(Outcome.Done, null), serve(tx, later(there, 1), bookCourier))
+        assertEquals(Row(0, false, true, false, later(env, 1).clock.now(), "T-1", null, null), dispatch(tx, id))
+    }
+
+val alertsWhenTheCourierSaysNo =
+    test("fails a booking the courier would not take as not made, and alerts with the reset") { tx, env ->
+        val id = queued(tx, env, "1 High St")
+        val courier = standIn(env.courier, listOf(answer(400, """{"error": "grams is not a number"}""")))
+        val served = serve(tx, env.copy(courier = courier.http), bookCourier)
+        assertEquals(Outcome.NotMade, served.outcome)
+        assertEquals("the courier answered 400", served.alert?.cause)
+        assertContains(served.alert?.reset ?: "", "where id = '$id'")
+        assertEquals("We could not book a courier.", dispatch(tx, id).failedMessage)
+    }
+
+val alertsWhenTheCourierIsDown =
+    test("fails a booking that never left, with no stand-in at all") { tx, env ->
+        queued(tx, env, "1 High St")
+        val served = serve(tx, env, bookCourier)
+        assertEquals(Outcome.NotMade, served.outcome)
+        assertContains(served.alert?.cause ?: "", "connection refused")
+    }
+
+val failsARowItCouldNotPrepare =
+    test("fails a row whose prepare panics, with nothing sent") { tx, env ->
+        val id = queued(tx, env, "1 High St")
+        tx.execute(sql"update parcel set grams = 0 where id = $id")
+        val courier = standIn(env.courier, emptyList<Answer>())
+        val served = serve(tx, env.copy(courier = courier.http), bookCourier)
+        assertEquals(Outcome.NotMade, served.outcome)
+        assertEquals("prepare panicked: parcel $id weighs nothing", served.alert?.cause)
+        assertEquals(Row(1, true, false, false, env.clock.now(), null, "We could not book a courier.", "prepare panicked: parcel $id weighs nothing"), dispatch(tx, id))
+    }
+
+// What another session commits while the call is out: the block runs
+// when the stand-in is asked, between prepare and record.
+val recordsNothingForAParcelWithdrawnMeanwhile =
+    test("says the booking was made and not recorded when the parcel was withdrawn while the call was out") { tx, env ->
+        val id = queued(tx, env, "1 High St")
+        val courier = standIn(env.courier, listOf(
+            answer(200, TRACKED).first { tx.execute(sql"update parcel set status = 'withdrawn' where id = $id") }))
+        val served = serve(tx, env.copy(courier = courier.http), bookCourier)
+        assertEquals(Outcome.Unrecorded, served.outcome)
+        assertEquals("Parcel $id was withdrawn while the courier was booked.", served.alert?.cause)
+        assertContains(served.alert?.recovery ?: "", "cancel it with them")
+        assertNull(dispatch(tx, id).tracking)
+        assertEquals("withdrawn", status(tx, id))
+    }
+
+val endsASilentCallAtItsLimit =
+    test("ends a call the courier never answers at the handle's limit, after one request") { tx, env ->
+        val id = queued(tx, env, "1 High St")
+        val courier = standIn(env.courier, listOf(silence()))
+        assertEquals(Outcome.Retry, serve(tx, env.copy(courier = courier.http), bookCourier).outcome)
+        assertEquals(listOf("parcel_dispatch-$id"), courier.seen().map { it.header("Idempotency-Key") })
+        assertEquals(1, dispatch(tx, id).attempts)
+    }
+
+// The courier booked it, and the worker died before its record: the
+// row stays claimed, as the test's own update leaves it.
+val replaysAfterTheLease =
+    test("replays a claimed row under its key after the lease, and neither before it nor after 20 hours") { tx, env ->
+        val id = queued(tx, env, "1 High St")
+        val courier = standIn(env.courier, listOf(answer(200, TRACKED)))
+        val there = env.copy(courier = courier.http)
+        fun claimed(minutesAgo: Long) {
+            tx.execute(sql"update parcel_dispatch set attempts = 1, claimed_at = ${later(env, -minutesAgo).clock.now()} where id = $id")
+        }
+        claimed(1L)
+        assertEquals(Outcome.Idle, serve(tx, there, bookCourier).outcome)
+        claimed(21L * 60L)
+        assertEquals(Outcome.Idle, serve(tx, there, bookCourier).outcome)
+        claimed(3L)
+        assertEquals(Served(Outcome.Done, null), serve(tx, there, bookCourier))
+        assertEquals("parcel_dispatch-$id", courier.seen().single().header("Idempotency-Key"))
+        assertEquals("T-1", dispatch(tx, id).tracking)
+    }
+
+val neverBooksPastNotAfter =
+    test("never books a parcel past its not_after") { tx, env ->
+        val id = queued(tx, env, "1 High St")
+        tx.execute(sql"update parcel_dispatch set not_after = ${later(env, -1L).clock.now()} where id = $id")
+        val courier = standIn(env.courier, emptyList<Answer>())
+        assertEquals(Outcome.Idle, serve(tx, env.copy(courier = courier.http), bookCourier).outcome)
+        assertEquals(0, courier.seen().size)
+    }
+
+val queuesADispatch =
+    test("queues a new parcel's dispatch, due at the clock's time") { tx, env ->
+        val id = parcel(tx, "1 High St")
+        assertEquals(Served(Outcome.Done, null), serve(tx, env, queueParcel))
+        assertEquals(Row(0, false, false, false, env.clock.now(), null, null, null), dispatch(tx, id))
+        assertEquals(Outcome.Idle, serve(tx, env, queueParcel).outcome)
+    }
+
+val failsAParcelItsRunPanicsOn =
+    test("keeps nothing a run wrote before it panicked, marks the parcel failed and tells the desk once") { tx, env ->
+        val id = parcel(tx, "nowhere")
+        val served = serve(tx, env, queueParcel)
+        assertEquals(Outcome.Failed, served.outcome)
+        val alert = checkNotNull(served.alert) { "nobody was told" }
+        assertEquals("queueParcel", alert.queue)
+        assertEquals("NewParcel(id=$id, address=nowhere)", alert.row)
+        assertEquals("no depot serves nowhere", alert.cause)
+        assertNull(alert.reset)
+        assertEquals("failed", status(tx, id))
+        assertNull(tx.queryOne<Uuid>(sql"select id from parcel_dispatch where id = $id"))
+        assertEquals(Served(Outcome.Idle, null), serve(tx, env, queueParcel))
+    }
+
+// The steps by hand, with no new form: what a test of next, run or
+// failed alone already is.
+val failedStopsNext =
+    test("a parcel marked failed is no longer found by next") { tx, env ->
+        parcel(tx, "nowhere")
+        val found = checkNotNull(nextNewParcel(tx, env)) { "next found no parcel" }
+        parcelFailed(tx, env, found, "no depot serves nowhere")
+        assertNull(nextNewParcel(tx, env))
+    }
+
+// A pallet is seen only from its own depot, so the test enters the
+// depot to write one and to read it, as the runner does to serve it.
+fun pallet(tx: Tx, env: DepotEnv, depot: String): Uuid {
+    val id = newId()
+    tx.execute(sql"insert into depot (name) values ($depot) on conflict do nothing")
+    enterDepot(tx, env, depot)
+    tx.execute(sql"insert into pallet (id, depot) values ($id, $depot)")
+    return id
+}
+
+fun palletSeenFrom(tx: Tx, env: DepotEnv, depot: String, id: Uuid): String? {
+    enterDepot(tx, env, depot)
+    return tx.queryOne<String>(sql"select status from pallet where id = $id")
+}
+
+val servesEachDepot =
+    test("serves one pallet of each depot in a pass, each seen only from its own depot") { tx, env ->
+        val first = pallet(tx, env, "north")
+        val second = pallet(tx, env, "north")
+        val south = pallet(tx, env, "south")
+        assertEquals(listOf(Outcome.Done, Outcome.Done), serveEach(tx, env, loadPallet).map { it.outcome })
+        // Serving left no depot entered, the test's own included.
+        assertEquals(0L, tx.querySingle<Long>(sql"""select count(*) as "count!" from pallet"""))
+        assertEquals("loaded", palletSeenFrom(tx, env, "south", south))
+        assertNull(palletSeenFrom(tx, env, "north", south))
+        assertEquals(listOf("loaded", "waiting"), listOf(first, second).map { palletSeenFrom(tx, env, "north", it) ?: "" }.sortedBy { it })
+        assertEquals(listOf(Outcome.Done, Outcome.Idle), serveEach(tx, env, loadPallet).map { it.outcome })
+        assertEquals(listOf(Outcome.Idle, Outcome.Idle), serveEach(tx, env, loadPallet).map { it.outcome })
+    }
+
+val carriesOnPastADepotThatFails =
+    test("fails one depot's pallet from inside that depot, and serves the next depot's all the same") { tx, env ->
+        val shut = pallet(tx, env, "closed")
+        val open = pallet(tx, env, "north")
+        val served = serveEach(tx, env, loadPallet)
+        assertEquals(listOf(Outcome.Failed, Outcome.Done), served.map { it.outcome })
+        assertEquals("depot closed takes no pallet", served.first().alert?.cause)
+        assertEquals("failed", palletSeenFrom(tx, env, "closed", shut))
+        assertEquals("loaded", palletSeenFrom(tx, env, "north", open))
+        assertEquals(listOf(Outcome.Idle, Outcome.Idle), serveEach(tx, env, loadPallet).map { it.outcome })
+    }
+
+// A fun that only asks is no action, so a test calls it by hand, and
+// the same stand-in answers it.
+val QUOTE: Lookup = lookup("GET", "/v1/quote")
+
+fun quote(env: DepotEnv, grams: Int): Long? =
+    env.courier.ask(QUOTE, listOf(field("grams", grams.toLong()))).fold({ failure -> null }, { answer -> answer.long("cents") })
+
+val asksThroughAStandIn =
+    test("asks the courier for a price, by hand") { tx, env ->
+        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1250}""")))
+        assertEquals(1250L, quote(env.copy(courier = courier.http), 500))
+        assertEquals("GET /v1/quote?grams=500", courier.seen().single().line)
+    }

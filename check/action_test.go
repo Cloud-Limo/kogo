@@ -49,6 +49,8 @@ func TestActions(t *testing.T) {
 		{"package kogo.test\nexternal class Bell\naction external fun Bell.ring()\nexternal class Answer\nexternal fun answer(status: Int, body: String): Answer\nexternal fun Answer.first(block: () -> Unit): Answer\n---\n/*test*/import kogo.test.Bell\nimport kogo.test.answer\naction fun g(b: Bell) {\n    val a = answer(200, \"\").first ‸{ b.ring() }\n    b.ring()\n}", "action-kept", "this lambda calls ring, an action"},
 		{head + "interface I {\n    action ‸fun act()\n}", "action-kept", "act is a member of I, and a member is not an action fun"},
 		{"package kogo.io\nexternal class Bell\naction external fun Bell.ring()\n---\n" + strings.Replace(kt, "data class", "import kogo.io.Bell\ndata class", 1) + "tests ts<Bell> { a }\nval a = test(\"a\") { tx, b -> b.‸ring() }", "unmarked-action", "ring is an action, and a test calls none: an action is not rolled back with the test, so test the ordinary funs it calls, and move what it decides into one"},
+		// A committing test (DEV-1141, run 4; research) calls none either.
+		{"package kogo.io\nexternal class Bell\naction external fun Bell.ring()\n---\n" + strings.Replace(strings.Replace(kt, "external fun <E> test", "external fun <E> committing(sentence: String, body: (Db, E) -> Unit): Test<E>\nexternal fun <E> test", 1), "data class", "import kogo.io.Bell\nimport kogo.test.committing\ndata class", 1) + "tests ts<Bell> { a }\nval a = committing(\"a\") { db, b -> b.‸ring() }", "unmarked-action", "ring is an action, and a test calls none"},
 	})
 }
 
@@ -110,6 +112,7 @@ func TestBindingsRunTheirLambdas(t *testing.T) {
 		"more than once for each element":      {"List.sortedBy", "List.sortedByDescending"},
 		"with a Tx":                            {"Db.tx", "Db.tx", "test"}, // one entry for each form
 		"kept, and a lambda that acts refused": {"Answer.first"},
+		"by the test runner, with a Db":        {"committing"}, // an action in it is a test's, unmarked-action
 	}
 	pre, err := prelude.Files()
 	if err != nil {

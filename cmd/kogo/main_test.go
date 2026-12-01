@@ -633,7 +633,7 @@ func TestServe(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out = kogo(t, files, dir, dir)
-	want = `{"file":"parcels_test.kg","line":29,"column":1,"code":"outside","test":"example.parcels.parcelTests","message":"the environment of tests list example.parcels.parcelTests holds a handle to https://courier.example: a test's handles reach this machine alone, since a test that serves a queue really calls its act; give the test main's environment an address on localhost, and a test a stand-in","at":""}
+	want = `{"file":"parcels_test.kg","line":33,"column":1,"code":"outside","test":"example.parcels.parcelTests","message":"the environment of tests list example.parcels.parcelTests holds a handle to https://courier.example: a test's handles reach this machine alone, since a test that serves a queue really calls its act; give the test main's environment an address on localhost, and a test a stand-in","at":""}
 `
 	if code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
@@ -666,20 +666,11 @@ func TestCall(t *testing.T) {
 	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
 	}
-	// The same tests with a Db that commits, as spec.md 16.2 has it
-	// today: the server's transactions are another connection's, which
-	// sees none of the test's rows.
-	t.Setenv("KOGO_TEST_DB", "commits")
-	code, out := kogo(t, files, dir, dir)
-	if failed := strings.Count(out, `"code":"test-failed"`); code != 1 || failed != 14 || !strings.Contains(out, "the call was refused: Sign in at the desk.") {
-		t.Errorf("with a Db that commits: exit %d and %d tests failed, want 1 and 14, each for a row of the test's that the server's transaction does not see\n%s", code, failed, out)
-	}
-	t.Setenv("KOGO_TEST_DB", "")
 	// A row of a list is a value in a test file alone, and of the
 	// list's own operations.
 	files["desk.kg"] += "\nfun stray(): Int { val row = desk.pallets\n    return 1 }\n"
-	files["rows_test.kg"] = "package example.parcels\n\nimport kogo.test.call\nimport kogo.test.test\n\ntests rows<DepotEnv> { noSuchRow }\n\nval noSuchRow =\n    test(\"calls a row the list has not\") { tx, env ->\n        call(tx, env, page(), desk.unload, Unit)\n    }\n"
-	code, out = kogo(t, files, dir, dir)
+	files["rows_test.kg"] = "package example.parcels\n\nimport kogo.test.call\nimport kogo.test.committing\n\ntests rows<DepotEnv> { noSuchRow }\n\nval noSuchRow =\n    committing(\"calls a row the list has not\") { db, env ->\n        call(db, env, page(), desk.unload, Unit)\n    }\n"
+	code, out := kogo(t, files, dir, dir)
 	if want := `{"file":"desk.kg","line":163,"column":35,"code":"test-only","message":"desk.pallets names a row of api desk as a value, which is a test file's, one named _test.kg: a test hands it to call (spec.md 16)"}
 {"file":"rows_test.kg","line":10,"column":36,"code":"unknown-name","message":"api desk has no operation unload: its operations are pallets, withdraw, price, recall, signIn, rebook"}
 `; code != 1 || out != want {
@@ -687,15 +678,6 @@ func TestCall(t *testing.T) {
 	}
 	files["desk.kg"] = read("calls/desk.kg")
 	delete(files, "rows_test.kg")
-	// By hand, the gate and the work called by the test: a refused
-	// call's write stays.
-	files["byhand_test.kg"] = read("calls/byhand_test.kg")
-	code, out = kogo(t, files, dir, dir)
-	if want := `{"file":"byhand_test.kg","line":35,"column":1,"code":"test-failed","test":"keeps nothing of a withdrawal it refused, by hand","message":"Expected <booked>, actual <withdrawn>.","at":"byhand_test.kg:40"}
-`; code != 1 || out != want {
-		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
-	}
-	delete(files, "byhand_test.kg")
 	files["wrong_test.kg"] = read("calls/wrong_test.kg")
 	code, out = kogo(t, files, dir, dir)
 	want := `{"file":"wrong_test.kg","line":12,"column":1,"code":"test-failed","test":"reads the answer of a call that was refused","message":"the call was refused: Sign in at the desk.","at":"wrong_test.kg:14"}
@@ -705,6 +687,31 @@ func TestCall(t *testing.T) {
 	if code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
 	}
+	// On savepoints, run 3's way, kept until both ways are timed (run 4):
+	// the same tests pass, and with a Db that commits, as spec.md 16.2
+	// has it, the server's transactions are another connection's, which
+	// sees none of the test's rows.
+	delete(files, "wrong_test.kg")
+	delete(files, "desk_test.kg")
+	files["desk_savepoints_test.kg"] = read("calls/desk_savepoints_test.kg")
+	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
+		t.Errorf("on savepoints: exit %d, want 0 and no output\n%s", code, out)
+	}
+	t.Setenv("KOGO_TEST_DB", "commits")
+	code, out = kogo(t, files, dir, dir)
+	if failed := strings.Count(out, `"code":"test-failed"`); code != 1 || failed != 14 || !strings.Contains(out, "the call was refused: Sign in at the desk.") {
+		t.Errorf("with a Db that commits: exit %d and %d tests failed, want 1 and 14, each for a row of the test's that the server's transaction does not see\n%s", code, failed, out)
+	}
+	t.Setenv("KOGO_TEST_DB", "")
+	// By hand, the gate and the work called by the test: a refused
+	// call's write stays.
+	files["byhand_test.kg"] = read("calls/byhand_test.kg")
+	code, out = kogo(t, files, dir, dir)
+	if want := `{"file":"byhand_test.kg","line":35,"column":1,"code":"test-failed","test":"keeps nothing of a withdrawal it refused, by hand","message":"Expected <booked>, actual <withdrawn>.","at":"byhand_test.kg:40"}
+`; code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
+	delete(files, "byhand_test.kg")
 }
 
 // emitModule makes a directory to emit into, inside a Go module of its

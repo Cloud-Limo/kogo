@@ -26,6 +26,16 @@ func ServeEach[Env any](t kogo.Tx, env Env, q Queue[Env]) kogo.List[Served] {
 	return serveWith(kogo.Within(t), env, q)
 }
 
+// ServeEachOn is serveEach(db, env, queue), a committing test's: the
+// runner's own transactions on db, each committed as in the program
+// (run 4 of 1 Dec 2026).
+func ServeEachOn[Env any](db kogo.Db, env Env, q Queue[Env]) kogo.List[Served] {
+	return serveWith(db, env, q)
+}
+
+// ServeOn is serve(db, env, queue).
+func ServeOn[Env any](db kogo.Db, env Env, q Queue[Env]) Served { return one(q, serveWith(db, env, q)) }
+
 func serveWith[Env any](db kogo.Db, env Env, q Queue[Env]) kogo.List[Served] {
 	var log bytes.Buffer
 	r := &Runner[Env]{Db: db, Env: env, Log: slog.New(slog.NewTextHandler(&log, nil)), mute: true}
@@ -40,8 +50,10 @@ func serveWith[Env any](db kogo.Db, env Env, q Queue[Env]) kogo.List[Served] {
 
 // Serve is Kogo's serve(tx, env, queue): ServeEach for a queue whose
 // pass serves one row.
-func Serve[Env any](t kogo.Tx, env Env, q Queue[Env]) Served {
-	served := ServeEach(t, env, q)
+func Serve[Env any](t kogo.Tx, env Env, q Queue[Env]) Served { return one(q, ServeEach(t, env, q)) }
+
+// one gives the outcome of a pass that served one row.
+func one[Env any](q Queue[Env], served kogo.List[Served]) Served {
 	if len(served) != 1 {
 		panic(fmt.Sprintf("queue %s is served over %d values in a pass, and serve gives one row's outcome: call serveEach", q.Name, len(served)))
 	}

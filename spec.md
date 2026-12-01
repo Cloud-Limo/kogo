@@ -619,10 +619,18 @@ A broken invariant is not an error value.
 
 ```kotlin
 require(amountCents > 0) { "payment amount must be positive" }
-check(updated == rows.size) { "the eligible fees changed" }
-val share = checkNotNull(invite.driverSharePercent) { "an outside invite has a share" }
+check(updated == rows.size) { "invoice ${invoice.number}: $updated of ${rows.size} fees recorded" }
+val share = checkNotNull(invite.driverSharePercent) { "outside invite ${invite.id} has no share" }
+val time = requireNotNull(pickupOf(tx, order.id)) { "order ${order.number} has no pickup" }
 error("unreachable")
 ```
+
+A message a program writes for a panic names the row it broke on,
+where there is one. The server logs the message with the request's
+id, the operation and a trace that holds the `.kg` line (15.5), and
+not the input, so `"an order has a pickup"` says which promise broke
+and not for which order. The block runs only when the panic does, so
+the row costs nothing until then.
 
 `require`, `check`, `requireNotNull`, `checkNotNull` and `error` panic, as
 do integer division by zero, an index out of range and the list and
@@ -738,8 +746,15 @@ interface `Either`, each with a `value`. An `Either` is built only with
 as Arrow does, `Either.Left(value)`, not as a data class. The functions of
 this table are the prelude's, in `prelude/either.kg`.
 
-The error type `E` is any type. cusoon2 uses `String` (words for the
-user) at the RPC boundary and sealed interfaces elsewhere.
+The error type `E` is any type. As a rule of thumb, a `String` failure
+is words for a person, and any other failure keeps its type: a call
+to a service fails with that service's failure, not with it as text.
+An operation turns a typed failure into words with `mapLeft` (15.2),
+and binding it there unconverted is refused (`raise-type`); a helper
+that answers the service's failure as a `String` passes, and its
+`bind` carries the service's text onto the page.
+cusoon2 uses `String` at the RPC boundary and sealed interfaces
+elsewhere.
 
 Nothing else from Arrow exists: no `Raise<E>` receivers (section 14),
 `withError`, `Option`, `NonEmptyList`, `zipOrAccumulate`, `recover`,

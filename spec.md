@@ -690,8 +690,11 @@ Outside a raise scope these forms are errors: wrap the code in
 
 - Every place a body can fail is marked in it: one of these forms, or
   a call with `.bind()`, so it reads without opening its callees. A
-  forgotten `bind` leaves an `Either` that is dropped or of the wrong
-  type, an error either way.
+  forgotten `bind` leaves an `Either` of the wrong type, or one that
+  is dropped or unread, and that is an error where the check looks:
+  the `Either` is a statement's value, a type argument of that value,
+  or what a local holds and nothing reads, where a `var` given another
+  value counts as read. A data class's property is not looked at.
 - Each form fails with a type that fits the scope's `E`: `raise(e)`
   needs an `e` that is an `E`, and `bind` an `Either<E2, A>` whose `E2`
   fits `E`. Convert any other failure with `mapLeft`, of one call,
@@ -741,6 +744,10 @@ Working with an `Either` value:
 
 An `Either` value that is computed and then dropped is a compile error:
 bind it, fold it, return it or assign it.
+So are a statement whose value holds one in a type argument, as the
+`List` that `ns.map { save(it) }` gives where a `forEach` was meant,
+and a local `val` or `var` that holds one and that nothing reads
+(`either-unread`), as Kotlin warns of an unused variable.
 
 `Either.Left` and `Either.Right` are the variants of the sealed
 interface `Either`, each with a `value`. An `Either` is built only with

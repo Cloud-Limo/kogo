@@ -32,7 +32,7 @@ func Check(prelude, program []*syntax.File, sigs Signatures) (*Info, []*syntax.E
 			Classes: map[*syntax.ClassDecl]*TypeDecl{}, Fails: map[syntax.Node]Type{}, SQL: map[*syntax.SQL]*Query{}, APIs: map[*syntax.API]*API{}, Tests: map[*syntax.Tests]*TestList{}, Commands: map[*syntax.Commands]*CommandList{}, Core: core,
 		},
 		pkgs: map[string]*pkg{}, members: map[string][]*Func{}, imports: map[*syntax.File]map[string]*pkg{},
-		core: core, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{},
+		core: core, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{},
 	}
 	order := map[string]int{}
 	for i, f := range files {
@@ -94,6 +94,7 @@ type checker struct {
 	stmts   map[Object][]reached                // the sql literals in each val's value and each fun's body, for gate.go
 	tested  map[*syntax.ValDecl]Type            // the Test<E> of each val a tests list names
 	inputs  map[*Func]*Var                      // the input parameter of each operation's work, ungated fun or gate that reads it
+	unread  map[*Var]bool                       // the local vals that hold an Either and that nothing has read yet
 
 	// Where the checker is.
 	owner      Object // the val whose value, or the fun whose body, is being read

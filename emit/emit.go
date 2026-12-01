@@ -38,19 +38,30 @@ const (
 // relative to the directory of the file. It gives errors and no files
 // when the program holds what is not emitted yet, or two declarations
 // that Go cannot tell apart.
-func Emit(info *check.Info, prelude, program []*syntax.File, root, out string) (map[string][]byte, []*syntax.Error) {
-	_, files, errs := emitAll(info, prelude, program, root, out)
+func Emit(info *check.Info, prelude, program []*syntax.File, root, out string, ext ...Extension) (map[string][]byte, []*syntax.Error) {
+	_, files, errs := emitAll(info, prelude, program, root, out, ext...)
 	return files, errs
 }
 
-func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir string) (*emitter, map[string][]byte, []*syntax.Error) {
+// An Extension is an application's binding file, and the import path
+// of the Go package that implements it (spec.md 13).
+type Extension struct {
+	File *syntax.File
+	Path string
+}
+
+func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir string, ext ...Extension) (*emitter, map[string][]byte, []*syntax.Error) {
 	e := &emitter{
-		info: info, root: root, names: map[any]string{}, bound: map[string]bool{}, chained: map[*check.TypeDecl]bool{},
+		info: info, root: root, names: map[any]string{}, bound: map[string]string{}, chained: map[*check.TypeDecl]bool{},
 		nullable: map[*check.TypeParam]bool{}, scanned: map[*check.Func]bool{},
 	}
 	bindings := append([]*syntax.File{info.Core}, prelude...)
 	for _, f := range bindings {
-		e.bound[f.Package.Name] = true
+		e.bound[f.Package.Name] = preludePath + strings.ReplaceAll(f.Package.Name, ".", "/")
+	}
+	for _, x := range ext {
+		bindings = append(bindings, x.File)
+		e.bound[x.File.Package.Name] = x.Path
 	}
 	for _, d := range info.Core.Decls {
 		if c, ok := d.(*syntax.ClassDecl); ok && c.Name == "Either" {
@@ -64,8 +75,8 @@ func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir str
 	files := map[string][]*syntax.File{}
 	for _, f := range program {
 		pkg := f.Package.Name
-		if e.file = f; e.bound[pkg] {
-			e.refuse(f.Package, "go-name", "package %s is the prelude's: name this file's package something else", pkg)
+		if e.file = f; e.bound[pkg] != "" {
+			e.refuse(f.Package, "go-name", "package %s is the prelude's or an extension's: name this file's package something else", pkg)
 		}
 		if files[pkg] == nil {
 			pkgs = append(pkgs, pkg)
@@ -147,7 +158,7 @@ type emitter struct {
 	root     string // the import path of the directory written to
 	errs     []*syntax.Error
 	names    map[any]string            // the Go name of each top-level type, fun, val, enum constant, enum's entries and api table
-	bound    map[string]bool           // the Kogo packages that Go implements: the prelude's
+	bound    map[string]string         // the Kogo packages that Go implements, the prelude's and the extensions', and its import path
 	chained  map[*check.TypeDecl]bool  // the data classes that get a chain: see chains
 	nullable map[*check.TypeParam]bool // the type parameters used as T?
 	flows    [][2]*check.TypeParam     // a type parameter, and one it is given as a type argument for
@@ -305,8 +316,8 @@ func (e *emitter) qualify(pkg, name string) string {
 	switch {
 	case pkg == e.pkg:
 		return name
-	case e.bound[pkg]:
-		return e.use(preludePath+dir) + "." + name
+	case e.bound[pkg] != "":
+		return e.use(e.bound[pkg]) + "." + name
 	}
 	return e.use(e.root+"/"+dir) + "." + name
 }

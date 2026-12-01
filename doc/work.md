@@ -96,9 +96,11 @@ functions (`decisions.md`, "An application has no bindings with an
 effect").
 
 Perhaps 50 lines to read binding files from a second directory, and
-tests. Not designed: how a data class that a binding file declares
-reaches its Go. The prelude declares none today, and `Mail` below
-meets the same question. Agreed with Greg on 17 Nov 2026.
+tests. Agreed with Greg on 17 Nov 2026. Built in DEV-1413 (spec
+13.1): `kogo -ext <dir>` names the directory, the Go behind a binding
+file is the package beside it, and the types it declares are written
+in that Go by hand, by the rule the prelude's follow (decided by the
+lead, 1 Dec 2026).
 
 ### Mail is a message Kogo builds and Go sends
 
@@ -1339,10 +1341,6 @@ built once. Agreed with Greg on 17 Nov 2026.
   does it by the clock it is handed ("How it is tested").
 - What sits behind cusoon2's PDF extension: a small writer of its
   own, or a wrapped library.
-- How a data class that a binding file declares reaches its Go. The
-  prelude's are written in Go by hand, as the emitter would write
-  them (`kogo.mail`'s `Mail`; `decisions.md`, DEV-988); an
-  application's extension is not settled.
 - A hash in the prelude. The run sheet's job keeps a SHA-1 of what it
   last sent, to see a change (`daemon.kt`, `sha1Hex`); Kogo has none.
 - For the runner's build, found on 20 Nov 2026:

@@ -1069,18 +1069,16 @@ func (c *checker) funcEquality(at syntax.Node, op string, x, y Type) {
 			// Kotlin compares by identity; a handle's name is under kogo,
 			// after its package.
 			handle := "what it holds: compare the other properties, or what the handle answers"
-			for _, id := range [][3]string{
+			ids := [][3]string{
 				{"ByteArray", "bytes", "its bytes: compare the other properties, or what the bytes were made from"},
 				{"Regex", "regex", "its pattern: compare the patterns, as strings"},
 				{"MatchResult", "regex", "its groupValues: compare those"},
-				{"Db", "handle", handle}, {"Tx", "handle", handle}, {"SerializableTx", "handle", handle},
-				{"Raise", "handle", handle}, {"http.Http", "handle", handle}, {"io.Console", "handle", handle},
-				{"time.Clock", "handle", handle}, {"rpc.Request", "handle", handle}, {"test.Test", "handle", handle},
-			} {
-				pkg, name := "kogo", id[0]
-				if i := strings.LastIndexByte(id[0], '.'); i >= 0 {
-					pkg, name = "kogo."+id[0][:i], id[0][i+1:]
-				}
+			}
+			for _, h := range handles {
+				ids = append(ids, [3]string{h, "handle", handle})
+			}
+			for _, id := range ids {
+				pkg, name := handlePkg(id[0])
 				d := (*TypeDecl)(nil)
 				if p := c.pkgs[pkg]; p != nil {
 					d = p.types[name]

@@ -8,6 +8,11 @@
 //	                        check them and, when they pass, write their Go under out with
 //	                        their tests and run the Go main package in the directory main
 //
+// Each command takes -ext <ext> after its name: the .kg files under
+// ext are the application's own binding files (spec.md 13), and the Go
+// behind each is the Go package in its own directory, so that
+// directory lies in a Go module. A program's walk passes over ext.
+//
 // A file named _test.kg is a test file (spec.md 16): check and test
 // read it, and emit and ts leave it out of the program, as Go leaves
 // out a _test.go. test builds and runs <main>, the application's own
@@ -65,8 +70,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	out, fatal := json.NewEncoder(stdout), json.NewEncoder(stderr)
 	out.SetEscapeHTML(false)
 	fatal.SetEscapeHTML(false)
+	extDir := ""
+	if len(args) > 2 && args[1] == "-ext" {
+		extDir, args = args[2], append([]string{args[0]}, args[3:]...)
+	}
 	if !(len(args) == 2 && args[0] == "check" || len(args) == 3 && (args[0] == "emit" || args[0] == "ts") || len(args) == 4 && args[0] == "test") {
-		fatal.Encode(syntax.Error{Code: "usage", Message: "usage: kogo check <dir>, kogo emit <dir> <out>, kogo ts <dir> <out>, or kogo test <dir> <out> <main>"})
+		fatal.Encode(syntax.Error{Code: "usage", Message: "usage: kogo check <dir>, kogo emit <dir> <out>, kogo ts <dir> <out>, or kogo test <dir> <out> <main>, each with -ext <ext> after its name for an application's binding files"})
 		return 2
 	}
 	pre, err := prelude.Files()
@@ -74,29 +83,24 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fatal.Encode(syntax.Error{Code: "prelude", Message: err.Error()})
 		return 2
 	}
-	var files []*syntax.File
-	failed := false
-	// The separator makes the walk follow a <dir> that is a link.
-	err = filepath.WalkDir(args[1]+string(filepath.Separator), func(file string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(file, ".kg") {
-			return err
-		}
-		if strings.HasSuffix(file, "_test.kg") && (args[0] == "emit" || args[0] == "ts") {
-			return nil // a test file is no part of the program
-		}
-		src, err := os.ReadFile(file)
+	var exts []emit.Extension
+	extFiles, failed, err := parse(extDir, "", out, func(string) bool { return true })
+	if err != nil {
+		fatal.Encode(syntax.Error{Code: "read", Message: err.Error()})
+		return 2
+	}
+	for _, f := range extFiles {
+		path, err := importPath(filepath.Dir(f.Name))
 		if err != nil {
-			return err
+			fatal.Encode(syntax.Error{File: f.Name, Code: "no-module", Message: err.Error()})
+			return 2
 		}
-		tree, err := syntax.Parse(file, src)
-		var bad *syntax.Error
-		if errors.As(err, &bad) { // the other files are still parsed
-			failed = true
-			return out.Encode(bad)
-		}
-		files = append(files, tree)
-		return err
+		exts = append(exts, emit.Extension{File: f, Path: path})
+	}
+	files, failedProgram, err := parse(args[1], extDir, out, func(file string) bool {
+		return !strings.HasSuffix(file, "_test.kg") || args[0] != "emit" && args[0] != "ts" // a test file is no part of the program
 	})
+	failed = failed || failedProgram
 	if err != nil {
 		fatal.Encode(syntax.Error{Code: "read", Message: err.Error()})
 		return 2
@@ -130,7 +134,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return st, err
 		}
 	}
-	info, faults := check.Check(pre, files, sigs)
+	info, faults := check.CheckWith(pre, extFiles, files, sigs)
 	if lost != nil {
 		fatal.Encode(syntax.Error{Code: "sql-check", Message: lost.Error()})
 		return 2
@@ -142,7 +146,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fatal.Encode(syntax.Error{Code: "no-module", Message: err.Error()})
 			return 2
 		}
-		written, faults = emit.Emit(info, pre, files, root, args[2])
+		written, faults = emit.Emit(info, pre, files, root, args[2], exts...)
 		if len(faults) == 0 {
 			stale, err := staleFile(args[2], written)
 			if err != nil {
@@ -279,4 +283,41 @@ func importPath(out string) (string, error) {
 			return "", fmt.Errorf("no go.mod lies above %s: write the Go inside a Go module that requires github.com/Cloud-Limo/kogo, whose rt and prelude it imports", out)
 		}
 	}
+}
+
+// sameDir reports whether a and b name one directory.
+func sameDir(a, b string) bool {
+	x, err1 := os.Stat(a)
+	y, err2 := os.Stat(b)
+	return err1 == nil && err2 == nil && os.SameFile(x, y)
+}
+
+// parse parses the .kg files under dir that keep passes, and passes
+// over the directory skip. It writes to out each that does not parse.
+func parse(dir, skip string, out *json.Encoder, keep func(string) bool) (files []*syntax.File, failed bool, err error) {
+	if dir == "" {
+		return nil, false, nil
+	}
+	// The separator makes the walk follow a dir that is a link.
+	err = filepath.WalkDir(dir+string(filepath.Separator), func(file string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && skip != "" && sameDir(file, skip) {
+			return filepath.SkipDir
+		}
+		if err != nil || d.IsDir() || !strings.HasSuffix(file, ".kg") || !keep(file) {
+			return err
+		}
+		src, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		tree, err := syntax.Parse(file, src)
+		var bad *syntax.Error
+		if errors.As(err, &bad) { // the other files are still parsed
+			failed = true
+			return out.Encode(bad)
+		}
+		files = append(files, tree)
+		return err
+	})
+	return files, failed, err
 }

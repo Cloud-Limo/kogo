@@ -27,6 +27,8 @@ import (
 	"ROOT/example/ops"
 	"ROOT/example/origin"
 	"ROOT/example/reply"
+	"ROOT/example/shapes"
+	"github.com/Cloud-Limo/kogo/examples/geometry"
 	"github.com/Cloud-Limo/kogo/internal/testdb"
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/command"
@@ -427,4 +429,8 @@ func main() {
 		}
 	}
 	show("no letter", in(db, func(tx kogo.Tx) *kogo.ByteArray { return letters.Queued(tx, kogo.NewId()) }))
+
+	// 33: an application's own extension, its Go in examples/geometry.
+	show("area of a square", shapes.SquareArea(3))
+	show("bends", shapes.Bends(geometry.Point{}, geometry.Point{X: 1}, geometry.Point{X: 1, Y: 1}))
 }

@@ -1,0 +1,17 @@
+// An application's own extension (spec.md 13): a binding file, read
+// with kogo -ext, and its Go, geometry.go, in the same directory. Its
+// functions take values and give a value, and each carries the
+// application's marker, so a file that calls one opts in.
+package example.geometry
+
+@RequiresOptIn
+annotation class Extension
+
+enum class Turn { Left, Right, Straight }
+sealed interface Corner
+data class Point(val x: Double, val y: Double) : Corner
+data object Origin : Corner
+data class Polygon(val name: String, val corners: List<Corner>)
+
+@Extension external fun area(polygon: Polygon): Double
+@Extension external fun bend(a: Point, b: Point, c: Point): Turn

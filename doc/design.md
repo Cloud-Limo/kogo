@@ -20,35 +20,113 @@ constraints) is worth typing.
    signatures it calls. No macros, reflection, annotation magic or
    ambient state.
 3. **Kotlin where it overlaps; Kogo's own forms where it doesn't.**
-   - Text valid in both means the same in both.
-   - A name an author knows from Kotlin's standard library, `java.time`
-     or Arrow means what it means there, whether or not the file would
-     compile as Kotlin. Where Kogo wants another behaviour it takes
-     another name: Kotlin's own, where Kotlin has one
-     (`Uuid.parseOrNull`). The rare corners listed in spec 12, which
-     `mise run kotlin` holds, stay allowed. `Regex` is the stated
-     exception, to this and to the subset below: the name and its
-     functions are Kotlin's, the pattern language is Go's (spec 12).
-   - Kogo is a subset of Kotlin and `java.time`, never a difference.
-     Where Kogo stops short of a name's inputs, it refuses: at `kogo
-     check` where it can, else a panic naming the limit. It never gives
-     a different answer. The spec states each limit in general terms.
-   - Kogo's own forms are its deliberate deviations: the `sql` literal,
-     bindings, the lists and `action fun`. Spec 1 lists them, and
-     kotlinc refuses each, so no Kotlin habit applies to one unnoticed.
-     (A binding file of bare `external fun`s passes kotlinc, as JNI
-     functions; that matters to no author, since spec 13 keeps
-     `external` out of application code.) Within that rule each is
-     spelt to read as well as we can make it.
+   1. Kogo is Kotlin in syntax and in names: text valid in both means
+      the same in both. Its own forms (spec 1: the `sql` literal,
+      bindings, the lists, `action fun`) are its deliberate
+      deviations, and kotlinc refuses each, so no Kotlin habit applies
+      to one unnoticed; within that, each is spelt to read as well as
+      we can make it. (A binding file of bare `external fun`s passes
+      kotlinc, as JNI functions; that matters to no author, since spec
+      13 keeps `external` out of application code.)
+   2. The promise is about names, not about Java's library. The known
+      names come from three places: Kotlin's standard library, and the
+      two libraries a Kotlin backend uses where Kotlin has nothing of
+      its own, `java.time` for dates and times (Kogo's `Duration` and
+      `Instant` are `java.time`'s, not `kotlin.time`'s) and Arrow for
+      typed errors. A known name means what it means there, or Kogo
+      refuses it; it never gives a different answer, whether or not
+      the file would compile as Kotlin. So Kogo is a subset of those
+      three, never a difference: where it stops short of a name's
+      inputs it refuses, at `kogo check` where it can, else by a panic
+      naming the limit, and the spec states each limit in general
+      terms. Its exceptions are the rare corners spec 12 lists, which
+      `mise run kotlin` holds.
+   3. So the name is the lever: taking a known name means owing its
+      behaviour for good, with no JVM beside it to check against once
+      the Kotlin is gone. Where Kogo wants another behaviour it takes
+      another name: Kotlin's own where Kotlin has one
+      (`Uuid.parseOrNull`), else one of Kogo's (point 5).
+   4. Kogo takes a known name for a rule: small, the same on every JDK,
+      and a wrong value if it differs (`roundToLong`'s tie, `plusDays`,
+      `atStartOfDay`).
+   5. It does not for data or an engine (a locale's words, a pattern
+      language, a float's last digits, randomness): there Postgres
+      does it, or Go does under a name of Kogo's own in a `kogo.*`
+      package, so that a file's imports show what is not Kotlin's
+      (`kogo.math`, `layout(t, "02 Jan 2006")`, a column's default for
+      random digits).
+   6. A member of a type with Kotlin's name is always Kotlin's. What is
+      Kogo's own is a plain function (`layout(t, ...)`, `sin(x)`) or
+      sits on a type of Kogo's own (`request.cookie("SID")` on
+      `kogo.rpc`'s `Request`), and a file imports it. Six names need
+      no import. `Db`, `Tx` and `SerializableTx` are the handles a
+      `sql` statement runs on, part of the language as the literal is
+      (spec 10.7). `newId`, `randomString` and `Decimal` are the
+      exception (spec 12).
+   7. `Regex` is the one place this is broken, which DEV-1354 mends
+      after the port: the name and its functions are Kotlin's, the
+      pattern language is Go's (spec 12), so it breaks point 2, its
+      subset included.
+   8. Text is the worked case of a limit. A `String` counts as
+      Kotlin's does and cannot hold half of a surrogate pair, so
+      application code never makes a `String` from a `Char`; the
+      prelude's own functions that rebuild text give Kotlin's; and a
+      cut through a pair writes U+FFFD, the one deviation, kept by
+      name (spec 3).
+   9. Kogo is built for web backends on Postgres; to the world it
+      promises point 2 and nothing about the JVM. Kogo source need not
+      compile under kotlinc, and nothing runs it on the JVM
+      (`decisions.md`, DEV-894).
 
-   Kogo source need not compile under kotlinc, and nothing runs it on
-   the JVM (`decisions.md`, DEV-894).
+   A rule:
+
+   ```kotlin
+   (-2.5).roundToLong()  // -2: a tie goes toward positive
+   ```
+
+   Go's own rounding gives `-3`; Kogo has Kotlin's name, so it owes
+   `-2`.
+
+   Data:
+
+   ```kotlin
+   layout(date, "2 Jan 2006")  // 1 Sep 2026, as Go writes it
+   ```
+
+   Java prints `1 Sept 2026` for `en-AU`, from a table of locale words
+   that changes between JDKs; under a name of its own, Kogo prints
+   Go's.
+
+   An engine:
+
+   ```kotlin
+   "abc".replace(Regex("b*"), "-")  // "-a-c-" on Go's engine
+   sin(1e10)  // -0.48750602508751073 in Go
+   ```
+
+   Kotlin's engine gives `"-a--c-"`, which is how `Regex` breaks point
+   2 (point 7); Java's `sin` gives `-0.4875060250875107`, a different
+   last digit, so `sin` is `kogo.math`'s.
+
+   The test: a rule can be stated in a sentence and never changes; data
+   or an engine would mean copying a file or rewriting a library.
 4. **Postgres is the type checker for SQL.** Never re-implement SQL
-   typing; ask the database.
+   typing; ask the database. Kogo reads a subset of what Postgres can
+   send. Outside it Kogo refuses: at `kogo check` where the catalog or
+   the statement tells, else by a panic that names the limit. It never
+   gives another value. `kogo check` refuses a type Postgres does not
+   promise where a truthful one exists (`String?`), unless the author
+   asserts it with `"name!"`, and Kogo panics naming the limit only
+   where no truthful type exists (an interval with months, `infinity`,
+   `24:00`). An array's elements are the exception: Postgres promises
+   nothing of them either way, so `List<T>` is the author's assertion,
+   held by a panic that names the column. `spec.md` 10.4 lists the
+   limits.
 5. **Go is a backend, not a source language.** Nobody reads the emitted
    Go, but line directives map it back to the source, written at the
    start of each line: `/*line ../../src/a.kg:26*/`, padded so that
-   the code starts at one column, then indented a tab a level.
+   the code starts at one column, then indented a tab a level; except
+   the later lines of a statement's raw string, which hold no code.
 6. **Small enough to hold in a prompt.** One way to do each thing; the
    spec replaces training data.
 7. **Precise errors.** Errors are machine-readable (file, line,
@@ -115,7 +193,10 @@ asking Postgres to prepare it.
    arrays through the catalog.
 5. Decide nullability by section 10.5: non-null only for a plain
    reference to a `NOT NULL` column not on the nullable side of an outer
-   join; `as "name!"` and `as "name?"` override.
+   join, which the pass tells apart from one that may be null where the
+   join finds a row
+   (the class that holds it is absent where it is null); `as "name!"`
+   and `as "name?"` override.
 6. Hand the signature to the checker, whose facts the emitter writes
    the call from ("The emitter" below).
 
@@ -269,11 +350,16 @@ builds `R` from them: Go's compiler checks every row type against its
 columns, and nothing is found by reflection. A column that may be null
 is read as a pointer and any other as it is, so the driver refuses a
 null where the row type has none. The prelude's types take themselves
-to and from the driver's. A composite type is read field by field, once
-the connection's driver has been told of the type. `db.tx` begins,
-commits and rolls back around its block, and `tx.atomically` is a
-savepoint; whatever Postgres refuses is a panic, which rolls back on
-its way out as a failure does.
+to and from the driver's. A column of a composite type is sent as a
+column that says whether it is null and one for each field, by name,
+so no composite value reaches the driver. An array type Postgres does
+not ship is read once the connection's driver has been told of it.
+An array is read by the prelude's `Array`, which refuses what a `List`
+cannot hold (principle 4). A nullable nested data class filled by prefix is null
+where its columns null only through the outer join are.
+`db.tx` begins, commits and rolls back around its block, and
+`tx.atomically` is a savepoint; whatever Postgres refuses is a panic,
+which rolls back on its way out as a failure does.
 
 ## The server
 
@@ -304,9 +390,11 @@ one walk over the emitted types, as `==` is, by the names the structs
 already carry: no reader or writer is emitted for each type. Go's
 reflection does not list an enum's constants, so the table carries each
 that its inputs reach. Reruns are those of `db.tx(serializable = true)`,
-here with a limit, since a person is waiting: 90 seconds unless `main`
-says otherwise, and past it the answer is 503, so that a 500 always
-means a bug.
+here with a limit, since a person is waiting: one deadline on the whole
+request, 90 seconds unless `main` says otherwise, that ends whatever it
+waits on, a connection, a statement or a rerun, and past it the answer
+is 503. A database that is down is a 503 too, and a client that left a
+499 nobody reads, so that a 500 always means a bug.
 
 **The application's `main`** is Go that it writes once: read the
 configuration, open the pool, build the environment's handles, mount
@@ -333,10 +421,12 @@ a new setting needs no Go (`decisions.md`, 18 Nov 2026).
 **Logging.** One id for each HTTP request, given before any rerun and
 written on every line about it: an id for each attempt makes a rerun
 look like a second request. For every request: the operation, the
-outcome (ok, refused, or the status), the time taken, and each rerun
+outcome (ok, refused, or the status), the time taken, and how many
+reruns it took, on the one line: Postgres's own log has each conflict
 with its cause, since a serialization failure and a deadlock call for
-different investigations. For a panic: its message and a trace that
-names the Kogo file and line. Never an input, an answer or a refusal's
+different investigations. For a database that is down, one line with
+the driver's error and no trace. For a panic: its message and a trace
+that names the Kogo file and line. Never an input, an answer or a refusal's
 words: they carry login codes and personal data. The lines go to a
 logger that `main` passes.
 
@@ -398,8 +488,16 @@ commit it matches.
 - Lower `Either`, `bind`, `raise` and `Raise<E>` to one internal notion
   of a fallible function, so the surface can change later.
 - Define Kogo's own semantics for numbers, equality, collection order
-  and absence; never inherit Go's by accident. A binding's behaviour
-  is Kogo's too: the spec states it, and where Go has a default the
-  spec does not state, the binding turns it off and a test shows it.
+  and absence; never inherit Go's by accident.
+- **What Go would decide, Kogo states.** All Go in the prelude, a
+  binding, the handler and the database handle alike, does what the
+  spec states. Where Go, the driver or its pool has a default that
+  reaches a caller, a statement or the network, the spec has a row
+  saying what Kogo does, the default kept or another, and a test
+  holds the row. A setting of what the application makes and hands
+  over, as its pool, is a requirement, checked at start with a
+  message that names it. The tables are in spec 12 (`kogo.http`,
+  `kogo.mail`) and 15.5 (the handler, the database handle); an
+  application's `main` is its own (`doc/main.md`).
 - Bindings wrap Go libraries; they are declarations and compile to
   nothing.

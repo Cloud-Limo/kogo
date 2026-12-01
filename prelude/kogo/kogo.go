@@ -59,6 +59,26 @@ func Pair_widen[A, B, C, D any](p Pair[A, B], f func(A) C, g func(B) D) Pair[C, 
 	return Pair[C, D]{f(p.First), g(p.Second)}
 }
 
+type Triple[A, B, C any] struct {
+	First  A
+	Second B
+	Third  C
+}
+
+func (t Triple[A, B, C]) String() string {
+	return "(" + rt.ToString(t.First) + ", " + rt.ToString(t.Second) + ", " + rt.ToString(t.Third) + ")"
+}
+
+// Triple_A_B_C is the fun Triple(first, second, third), named apart
+// from the type.
+func Triple_A_B_C[A, B, C any](first A, second B, third C) Triple[A, B, C] {
+	return Triple[A, B, C]{first, second, third}
+}
+
+func Triple_widen[A, B, C, D, E, F any](t Triple[A, B, C], f func(A) D, g func(B) E, h func(C) F) Triple[D, E, F] {
+	return Triple[D, E, F]{f(t.First), g(t.Second), h(t.Third)}
+}
+
 func ListOf[T any](elements ...T) List[T] { return elements }
 
 // ListOfNotNull gives the elements that are not null.
@@ -87,6 +107,10 @@ func List_Filter[T any](this List[T], predicate func(T) bool) List[T] {
 	return out
 }
 
+func List_FilterNot[T any](this List[T], predicate func(T) bool) List[T] {
+	return List_Filter(this, func(x T) bool { return !predicate(x) })
+}
+
 // List_Get is list[i]; an index outside the list is a bug, and panics
 // with Kotlin's message, but for a list Kotlin built as its empty list,
 // which Kotlin words by the list's class (spec.md section 12).
@@ -97,7 +121,25 @@ func List_Get[T any](this List[T], index int32) T {
 	return this[index]
 }
 
+// List_GetOrNull is the element at index, or null outside the list.
+func List_GetOrNull[T any](this List[T], index int32) *T {
+	if index < 0 || int(index) >= len(this) {
+		return nil
+	}
+	return rt.Ptr(this[index])
+}
+
 func List_IsNotEmpty[T any](this List[T]) bool { return len(this) > 0 }
+
+func List_Count[T any](this List[T], predicate func(T) bool) int32 {
+	var n int32
+	for _, x := range this {
+		if predicate(x) {
+			n++
+		}
+	}
+	return n
+}
 
 // List_Contains compares as == does, by value.
 func List_Contains[T any](this List[T], element T) bool {
@@ -106,6 +148,16 @@ func List_Contains[T any](this List[T], element T) bool {
 
 func List_None[T any](this List[T], predicate func(T) bool) bool {
 	return !slices.ContainsFunc(this, predicate)
+}
+
+// List_All stops at the first element predicate refuses, as Kotlin's.
+func List_All[T any](this List[T], predicate func(T) bool) bool {
+	return !slices.ContainsFunc(this, func(x T) bool { return !predicate(x) })
+}
+
+// List_Any stops at the first element predicate takes, as Kotlin's.
+func List_Any[T any](this List[T], predicate func(T) bool) bool {
+	return slices.ContainsFunc(this, predicate)
 }
 
 // ListT_FirstOrNull_fun, as every nullable result, is a copy: a
@@ -236,10 +288,25 @@ func ListT_SumOf_TToLong[T any](this List[T], selector func(T) int64) int64 {
 	return sum
 }
 
+func ListT_SumOf_TToDouble[T any](this List[T], selector func(T) float64) float64 {
+	var sum float64
+	for _, x := range this {
+		sum += selector(x)
+	}
+	return sum
+}
+
 // List_Plus is a new list, never nil: neither operand's array is
 // written.
 func List_Plus[T any](this, elements List[T]) List[T] {
 	return append(append(make(List[T], 0, len(this)+len(elements)), this...), elements...)
+}
+
+// List_Minus keeps, in order, each element that elements does not
+// hold, as == has it, as Kotlin's does.
+func List_Minus[T any](this, elements List[T]) List[T] {
+	drop := SetOf(elements...)
+	return List_Filter(this, func(x T) bool { return drop.index(x) < 0 })
 }
 
 // EnumValueOf is an enum's valueOf: its constant of that name, or a
@@ -260,12 +327,83 @@ func List_MapNotNull[T, R any](this List[T], transform func(T) *R) List[R] {
 	return ListOfNotNull(List_widen(this, transform)...)
 }
 
+func List_FilterNotNull[T any](this List[*T]) List[T] { return ListOfNotNull(this...) }
+
+func List_FlatMap[T, R any](this List[T], transform func(T) List[R]) List[R] {
+	out := List[R]{}
+	for _, x := range this {
+		out = append(out, transform(x)...)
+	}
+	return out
+}
+
+// List_MaxOrNull is the first of the largest elements, ordered as
+// compare orders: a NaN above every Double and 0.0 above -0.0, as
+// Kotlin's, whose Math.max gives the same.
+func List_MaxOrNull[T any](this List[T]) *T {
+	if len(this) == 0 {
+		return nil
+	}
+	m := this[0]
+	for _, x := range this[1:] {
+		if compare(reflect.ValueOf(m), reflect.ValueOf(x)) < 0 {
+			m = x
+		}
+	}
+	return rt.Ptr(m)
+}
+
+// List_MinOrNull is the first of the smallest elements, ordered as
+// compare orders, but that a NaN wins, as in Kotlin's Math.min.
+func List_MinOrNull[T any](this List[T]) *T {
+	if len(this) == 0 {
+		return nil
+	}
+	m := this[0]
+	for _, x := range this {
+		if f, ok := any(x).(float64); ok && f != f {
+			return rt.Ptr(x)
+		}
+		if compare(reflect.ValueOf(m), reflect.ValueOf(x)) > 0 {
+			m = x
+		}
+	}
+	return rt.Ptr(m)
+}
+
+// List_MinBy is the first element of the least key, ordered as
+// sortedBy orders them, and panics on an empty list, as Kotlin's
+// throws. As Kotlin's, it calls selector on no lone element.
+func List_MinBy[T, R any](this List[T], selector func(T) R) T {
+	m := orPanic(ListT_FirstOrNull_fun(this), "List is empty.")
+	if len(this) == 1 {
+		return m
+	}
+	k := reflect.ValueOf(selector(m))
+	for _, x := range this[1:] {
+		if y := reflect.ValueOf(selector(x)); compare(k, y) > 0 {
+			m, k = x, y
+		}
+	}
+	return m
+}
+
 // List_SortedBy is stable, and orders keys as Kotlin's compareValues
 // does (compare).
 func List_SortedBy[T, R any](this List[T], selector func(T) R) List[T] {
+	return sortBy(this, selector, 1)
+}
+
+// List_SortedByDescending is SortedBy turned round, null last, and
+// still stable: equal keys keep their order, as in Kotlin.
+func List_SortedByDescending[T, R any](this List[T], selector func(T) R) List[T] {
+	return sortBy(this, selector, -1)
+}
+
+func sortBy[T, R any](this List[T], selector func(T) R, sign int) List[T] {
 	out := List_Plus(this, nil)
 	slices.SortStableFunc(out, func(a, b T) int {
-		return compare(reflect.ValueOf(selector(a)), reflect.ValueOf(selector(b)))
+		return sign * compare(reflect.ValueOf(selector(a)), reflect.ValueOf(selector(b)))
 	})
 	return out
 }
@@ -296,7 +434,7 @@ func compare(a, b reflect.Value) int {
 		}
 		return cmp.Or(cmp.Compare(x, y), cmp.Compare(boolInt(math.Signbit(y)), boolInt(math.Signbit(x))))
 	}
-	panic("sortedBy orders by an Int, a Long, a Double, a String, a Char or a Boolean, or one of these that may be null (spec 12)")
+	panic("sortedBy, sortedByDescending and maxOrNull order by an Int, a Long, a Double, a String, a Char or a Boolean, or one of these that may be null (spec 12)")
 }
 
 func boolInt(b bool) int {
@@ -318,6 +456,10 @@ func List_DistinctBy[T, K any](this List[T], selector func(T) K) List[T] {
 		}
 	}
 	return out
+}
+
+func List_Distinct[T any](this List[T]) List[T] {
+	return List_DistinctBy(this, func(x T) T { return x })
 }
 
 func List_Reversed[T any](this List[T]) List[T] {
@@ -342,17 +484,78 @@ func List_GroupBy[T, K any](this List[T], keySelector func(T) K) Map[K, List[T]]
 	return m
 }
 
-// ordered holds each key once, in the order first given, comparing
-// keys as == does (decisions.md). Set is built on it, and Map is to be
-// built on it, with a value beside each key. A lookup walks the keys.
-type ordered[K any] struct{ keys []K }
-
-func (o ordered[K]) index(k K) int {
-	return slices.IndexFunc(o.keys, func(x K) bool { return rt.Equal(x, k) })
+// List_AssociateBy and List_Associate keep each key where it was first
+// given and the last value given for it, as Kotlin's LinkedHashMap.
+func List_AssociateBy[T, K any](this List[T], keySelector func(T) K) Map[K, T] {
+	return List_Associate(this, func(x T) Pair[K, T] { return Pair[K, T]{keySelector(x), x} })
 }
 
+func List_Associate[T, K, V any](this List[T], transform func(T) Pair[K, V]) Map[K, V] {
+	var m Map[K, V]
+	for _, x := range this {
+		p := transform(x)
+		if i := m.index(p.First); i >= 0 {
+			m.values[i] = p.Second
+		} else {
+			m.add(p.First)
+			m.values = append(m.values, p.Second)
+		}
+	}
+	return m
+}
+
+// ordered holds each key once, in the order first given, comparing
+// keys as == does (decisions.md). Set and Map are built on it. A key
+// of a plain kind is found through at, where Go's == is Kotlin's;
+// any other is found by walking the keys (spec.md 12). Add only to a
+// value being built: a copy shares the keys' array, at and a Map's
+// values, so whatever adds to a copy (a plus, say) builds its own first.
+type ordered[K any] struct {
+	keys []K
+	at   map[any]int // each key's position, or nil to walk
+}
+
+// orderedOf holds keys that are each there once already.
+func orderedOf[K any](keys []K) ordered[K] {
+	o := ordered[K]{keys: keys}
+	if plain(reflect.TypeFor[K]()) {
+		o.at = make(map[any]int, len(keys))
+		for i, k := range keys {
+			o.at[k] = i
+		}
+	}
+	return o
+}
+
+// plain is whether t is a String, an Int, a Long, a Boolean, a Uuid
+// or an enum (a named string), whose == is Go's.
+func plain(t reflect.Type) bool {
+	switch t {
+	case reflect.TypeFor[int32](), reflect.TypeFor[int64](), reflect.TypeFor[bool](), reflect.TypeFor[Uuid]():
+		return true
+	}
+	return t.Kind() == reflect.String && t != reflect.TypeFor[Decimal]()
+}
+
+func (o ordered[K]) index(k K) int {
+	if o.at == nil {
+		return slices.IndexFunc(o.keys, func(x K) bool { return rt.Equal(x, k) })
+	}
+	if i, ok := o.at[k]; ok {
+		return i
+	}
+	return -1
+}
+
+// add decides the kind with the first key.
 func (o *ordered[K]) add(k K) {
+	if len(o.keys) == 0 {
+		*o = orderedOf(o.keys)
+	}
 	if o.index(k) < 0 {
+		if o.at != nil {
+			o.at[k] = len(o.keys)
+		}
 		o.keys = append(o.keys, k)
 	}
 }
@@ -369,7 +572,7 @@ func (s Set[T]) Keys() reflect.Value { return reflect.ValueOf(s.keys) }
 
 // Set_widen keeps every key: values that differ as Ts differ as Bs.
 func Set_widen[A, B any](s Set[A], f func(A) B) Set[B] {
-	return Set[B]{ordered: ordered[B]{List_widen(s.keys, f)}}
+	return Set[B]{ordered: orderedOf(List_widen(s.keys, f))}
 }
 
 func SetOf[T any](elements ...T) Set[T] {
@@ -380,10 +583,57 @@ func SetOf[T any](elements ...T) Set[T] {
 	return s
 }
 
+func Set_Size[T any](this Set[T]) int32      { return int32(len(this.keys)) }
+func Set_IsEmpty[T any](this Set[T]) bool    { return len(this.keys) == 0 }
+func Set_IsNotEmpty[T any](this Set[T]) bool { return len(this.keys) > 0 }
+
 func Set_Contains[T any](this Set[T], element T) bool { return this.index(element) >= 0 }
+
+func Set_None[T any](this Set[T], predicate func(T) bool) bool {
+	return List_None(this.keys, predicate)
+}
+
+func Set_All[T any](this Set[T], predicate func(T) bool) bool {
+	return List_All(this.keys, predicate)
+}
+
+func Set_ForEach[T any](this Set[T], action func(T) rt.Unit) rt.Unit {
+	return List_ForEach(this.keys, action)
+}
 
 func Set_MapNotNull[T, R any](this Set[T], transform func(T) *R) List[R] {
 	return List_MapNotNull(this.keys, transform)
+}
+
+func Set_Filter[T any](this Set[T], predicate func(T) bool) List[T] {
+	return List_Filter(this.keys, predicate)
+}
+
+func Set_ToList[T any](this Set[T]) List[T] { return List_Plus(this.keys, nil) }
+
+// A Set's plus keeps its keys' order and adds each new one after them;
+// its minus keeps the order of those left, as Kotlin's LinkedHashSet.
+// Each builds a new Set: this one's keys may be shared (ordered).
+func SetT_Plus_T[T any](this Set[T], element T) Set[T] {
+	return SetT_Plus_ListT(this, List[T]{element})
+}
+
+func SetT_Plus_ListT[T any](this Set[T], elements List[T]) Set[T] {
+	return SetOf(List_Plus(this.keys, elements)...)
+}
+
+func SetT_Plus_SetT[T any](this Set[T], elements Set[T]) Set[T] {
+	return SetT_Plus_ListT(this, elements.keys)
+}
+
+func SetT_Minus_T[T any](this Set[T], element T) Set[T] { return SetT_Minus_SetT(this, SetOf(element)) }
+
+func SetT_Minus_ListT[T any](this Set[T], elements List[T]) Set[T] {
+	return SetT_Minus_SetT(this, SetOf(elements...))
+}
+
+func SetT_Minus_SetT[T any](this Set[T], elements Set[T]) Set[T] {
+	return Set[T]{ordered: orderedOf(List_Filter(this.keys, func(x T) bool { return elements.index(x) < 0 }))}
 }
 
 // A Map holds a value beside each key. Its Keys for == are its
@@ -401,6 +651,12 @@ func (m Map[K, V]) entries() List[Pair[K, V]] {
 
 func (m Map[K, V]) Keys() reflect.Value { return reflect.ValueOf(m.entries()) }
 
+// Set_Elements and Map_Entries are what a for walks, in insertion
+// order (spec.md sections 6 and 12); the emitter calls them, and no
+// binding names them.
+func Set_Elements[T any](this Set[T]) List[T]               { return this.keys }
+func Map_Entries[K, V any](this Map[K, V]) List[Pair[K, V]] { return this.entries() }
+
 // String is Kotlin's text of a map: {a=1, b=2}.
 func (m Map[K, V]) String() string {
 	return "{" + ListT_JoinToString_String_TToString(m.entries(), nil, func(p Pair[K, V]) string {
@@ -411,6 +667,26 @@ func (m Map[K, V]) String() string {
 func Map_widen[K, A, B any](m Map[K, A], f func(A) B) Map[K, B] {
 	return Map[K, B]{ordered: m.ordered, values: List_widen(m.values, f)}
 }
+
+// MapOf keeps each key where it was first given and the last value
+// given for it, as Kotlin's.
+func MapOf[K, V any](pairs ...Pair[K, V]) Map[K, V] {
+	return List_Associate(pairs, func(p Pair[K, V]) Pair[K, V] { return p })
+}
+
+// Map_Keys shares the map's keys, which nothing adds to (ordered).
+func Map_Keys[K, V any](this Map[K, V]) Set[K] { return Set[K]{ordered: this.ordered} }
+
+func Map_Size[K, V any](this Map[K, V]) int32      { return int32(len(this.keys)) }
+func Map_IsEmpty[K, V any](this Map[K, V]) bool    { return len(this.keys) == 0 }
+func Map_IsNotEmpty[K, V any](this Map[K, V]) bool { return len(this.keys) > 0 }
+
+func Pair_First[A, B any](this Pair[A, B]) A  { return this.First }
+func Pair_Second[A, B any](this Pair[A, B]) B { return this.Second }
+
+func Triple_First[A, B, C any](this Triple[A, B, C]) A  { return this.First }
+func Triple_Second[A, B, C any](this Triple[A, B, C]) B { return this.Second }
+func Triple_Third[A, B, C any](this Triple[A, B, C]) C  { return this.Third }
 
 // Map_Get is map[k]: the key's value, or null where it has none.
 func Map_Get[K, V any](this Map[K, V], key K) *V {
@@ -481,15 +757,19 @@ func String_IfBlank(this string, defaultValue func() string) string {
 func String_StartsWith(this, prefix string) bool { return strings.HasPrefix(this, prefix) }
 func String_EndsWith(this, suffix string) bool   { return strings.HasSuffix(this, suffix) }
 
-// String_FilterNot keeps the UTF-16 units that predicate refuses.
-func String_FilterNot(this string, predicate func(rt.Char) bool) string {
+// String_Filter keeps the UTF-16 units that predicate takes.
+func String_Filter(this string, predicate func(rt.Char) bool) string {
 	var kept []uint16
 	for _, u := range units(this) {
-		if !predicate(rt.Char(u)) {
+		if predicate(rt.Char(u)) {
 			kept = append(kept, u)
 		}
 	}
 	return string(utf16.Decode(kept))
+}
+
+func String_FilterNot(this string, predicate func(rt.Char) bool) string {
+	return String_Filter(this, func(c rt.Char) bool { return !predicate(c) })
 }
 
 // String_Lowercase is Go's strings.ToLower but for U+0130, which it
@@ -502,13 +782,49 @@ func String_Lowercase(this string) string {
 
 func String_Contains_String(this, other string) bool { return strings.Contains(this, other) }
 
+// String_Contains_String_Boolean with ignoreCase looks for other at
+// each character of this, as Kotlin's regionMatches, holding two
+// characters equal as equals with ignoreCase does (sameLetter).
+func String_Contains_String_Boolean(this, other string, ignoreCase bool) bool {
+	if !ignoreCase {
+		return strings.Contains(this, other)
+	}
+	a, b := []rune(this), []rune(other)
+	for i := 0; i+len(b) <= len(a); i++ {
+		if slices.EqualFunc(a[i:i+len(b)], b, sameLetter) {
+			return true
+		}
+	}
+	return false
+}
+
+// sameLetter is Java's equalsIgnoreCase on one character, by code
+// point: equal as it is, upper-cased, or upper- and then lower-cased.
+func sameLetter(c, d rune) bool {
+	u, v := unicode.ToUpper(c), unicode.ToUpper(d)
+	return c == d || u == v || unicode.ToLower(u) == unicode.ToLower(v)
+}
+
 // String_Contains_Char looks by UTF-16 units: a half of a pair is
 // found in a text holding the pair, as in Kotlin.
 func String_Contains_Char(this string, char rt.Char) bool {
 	return slices.Contains(units(this), uint16(char))
 }
 
+func String_IsEmpty(this string) bool    { return this == "" }
 func String_IsNotEmpty(this string) bool { return this != "" }
+
+// String_Equals with ignoreCase is Java's equalsIgnoreCase, which
+// Kotlin's is: the same length, and each character sameLetter. Go's
+// strings.EqualFold differs: it holds İ and ı equal to no i, and ΐ
+// U+0390 and U+1FD3, ΰ U+03B0 and U+1FE3, ﬅ and ﬆ equal, where Java
+// does not (decisions.md).
+func String_Equals(this string, other *string, ignoreCase bool) bool {
+	if other == nil || !ignoreCase {
+		return other != nil && this == *other
+	}
+	return slices.EqualFunc([]rune(this), []rune(*other), sameLetter)
+}
 func String_Substring_Int(this string, startIndex int32) string {
 	return String_Substring_Int_Int(this, startIndex, String_Length(this))
 }
@@ -554,6 +870,12 @@ func String_Split(this, delimiter string) List[string] {
 		out = append(out, string(utf16.Decode([]uint16{u})))
 	}
 	return append(out, "")
+}
+
+// String_Lines splits at \r\n, \n and \r, as Kotlin's lines(): a
+// line break at the end leaves a last "".
+func String_Lines(this string) List[string] {
+	return strings.Split(strings.ReplaceAll(strings.ReplaceAll(this, "\r\n", "\n"), "\r", "\n"), "\n")
 }
 
 // String_PadStart counts in UTF-16 units and panics with Kotlin's
@@ -634,20 +956,50 @@ func Char_DigitToInt(this rt.Char) int32 {
 
 func Char_IsWhitespace(this rt.Char) bool { return isWhitespace(rune(this)) }
 
-// A Regex is RE2, as Go's is; two of one pattern are equal.
+// A Regex is RE2, as Go's is. Kotlin compares two by identity, so its
+// fields are unexported and rt's == panics on one.
 type Regex struct {
-	Pattern   string
+	pattern   string
 	whole, re *regexp.Regexp
 }
 
-func (r Regex) String() string { return r.Pattern }
+func (r Regex) String() string { return r.pattern }
 
 // Regex_String is the fun Regex(pattern), named apart from the type.
 func Regex_String(pattern string) Regex {
 	return Regex{pattern, regexp.MustCompile(`\A(?:` + pattern + `)\z`), regexp.MustCompile(pattern)}
 }
 
+// Split is Kotlin's split(regex) of input: the text before each
+// match, and after the last, an empty string at either end included.
+// As in String_Replace, an empty match that starts where a match ends
+// is skipped. The Go of kogo.text's String.split(regex).
+func (r Regex) Split(input string) List[string] {
+	out, last := List[string]{}, 0
+	for _, m := range r.re.FindAllStringIndex(input, -1) {
+		out, last = append(out, input[last:m[0]]), m[1]
+	}
+	return append(out, input[last:])
+}
+
 func Regex_Matches(this Regex, input string) bool { return this.whole.MatchString(input) }
+
+// A MatchResult is what Regex_Find found. Kotlin compares two by
+// identity, as a Regex.
+type MatchResult struct{ groups List[string] }
+
+// Regex_Find is the first match, as Kotlin's find from the start, or
+// nil.
+func Regex_Find(this Regex, input string) *MatchResult {
+	if m := this.re.FindStringSubmatch(input); m != nil {
+		return &MatchResult{m}
+	}
+	return nil
+}
+
+// MatchResult_GroupValues is the whole match and then each group, ""
+// for one that took no part, as Kotlin's.
+func MatchResult_GroupValues(this MatchResult) List[string] { return this.groups }
 
 // String_Replace reads replacement as Java does: $n is
 // group n, ${name} a named group, and a backslash takes the character
@@ -714,6 +1066,7 @@ func expand(b *strings.Builder, re *regexp.Regexp, replacement, s string, m []in
 
 func Int_ToLong(this int32) int64      { return int64(this) }
 func Long_ToDouble(this int64) float64 { return float64(this) }
+func Int_ToDouble(this int32) float64  { return float64(this) }
 func Long_ToInt(this int64) int32      { return int32(this) } // the low 32 bits, as Kotlin's
 
 // Abs of Long's least value is that value, as Kotlin's is.
@@ -729,6 +1082,7 @@ func Int_ToString(this int32) string       { return rt.ToString(this) }
 func Long_ToString(this int64) string      { return rt.ToString(this) }
 func Double_ToString(this float64) string  { return rt.ToString(this) }
 func Decimal_ToString(this Decimal) string { return rt.ToString(this) }
+func Uuid_ToString(this Uuid) string       { return this.String() }
 
 // Decimal_ToDouble is the closest Double, as Java's is; NaN and
 // Infinity, which Postgres holds, are Double's own.
@@ -740,8 +1094,34 @@ func Decimal_ToDouble(this Decimal) float64 {
 	return f
 }
 
+// max and min are Kotlin's, as Go's are: a NaN wins, and 0.0 is
+// above -0.0.
+func Max_Int_Int(a, b int32) int32           { return max(a, b) }
+func Max_Long_Long(a, b int64) int64         { return max(a, b) }
+func Max_Double_Double(a, b float64) float64 { return max(a, b) }
+func Min_Int_Int(a, b int32) int32           { return min(a, b) }
+func Min_Long_Long(a, b int64) int64         { return min(a, b) }
+func Min_Double_Double(a, b float64) float64 { return min(a, b) }
+
 func Long_CoerceAtLeast(this, minimumValue int64) int64 { return max(this, minimumValue) }
 func Long_CoerceAtMost(this, maximumValue int64) int64  { return min(this, maximumValue) }
+
+// Int_CoerceIn and Long_CoerceIn panic with Kotlin's message where
+// the range is empty.
+func Int_CoerceIn(this, minimumValue, maximumValue int32) int32 {
+	return int32(Long_CoerceIn(int64(this), int64(minimumValue), int64(maximumValue)))
+}
+
+func Long_CoerceIn(this, minimumValue, maximumValue int64) int64 {
+	if minimumValue > maximumValue {
+		panic(fmt.Sprintf("Cannot coerce value to an empty range: maximum %d is less than minimum %d.", maximumValue, minimumValue))
+	}
+	return min(max(this, minimumValue), maximumValue)
+}
+
+// MinOf is Java's Math.min, as Go's min is: NaN if either is NaN, and
+// -0.0 below 0.0.
+func MinOf(a, b float64) float64 { return min(a, b) }
 
 // Double_ToLong rounds toward zero, gives 0 for NaN and stops at the
 // ends of Long, as Kotlin does; Go leaves those to the machine.
@@ -755,6 +1135,21 @@ func Double_ToLong(this float64) int64 {
 		return -1 << 63
 	}
 	return int64(this)
+}
+
+// Double_RoundToLong is Kotlin's roundToLong, Java's Math.round: the
+// nearest Long, a tie toward positive infinity, stopping at the ends
+// of Long, and NaN a panic where Kotlin throws. this - floor(this)
+// loses nothing that decides the answer, where this + 0.5 rounds.
+func Double_RoundToLong(this float64) int64 {
+	if this != this {
+		panic("Cannot round NaN value.")
+	}
+	r := math.Floor(this)
+	if this-r >= 0.5 {
+		r++
+	}
+	return Double_ToLong(r)
 }
 
 // Double_ToInt is Double_ToLong at the ends of Int.

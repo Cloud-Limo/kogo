@@ -22,26 +22,73 @@ fi
 
 # kotlinc reads only .kt: the same bytes, under that name.
 for f in builtins/*.kg; do cp "$f" "_work/$(basename "$f" .kg).kt"; done
-kotlinc -nowarn -cp "$arrow" _work/*.kt main.kt kogo.kt time.kt arrow.kt -d _work/kotlin.jar
+kotlinc -nowarn -cp "$arrow" _work/*.kt main.kt kogo.kt time.kt math.kt round.kt arrow.kt wire.kt -d _work/kotlin.jar
 kotlin -cp "_work/kotlin.jar:$arrow" MainKt _work/cases > _work/kotlin
+
+# The wire's text of a LocalDate and a LocalTime, read and written as
+# java.time's parse and toString read and write it (spec.md 15.4).
+go run ./wire gen > _work/wire
+kotlin -cp _work/kotlin.jar wire.WireKt _work/wire > _work/wire-kotlin
+go run ./wire diff _work/wire _work/wire-kotlin
 
 go run ./cases diff _work/cases _work/kogo _work/kotlin
 
+# refuses f: kotlinc must refuse the file f with an error on the line
+# its first line names, "// kotlinc refuses line N", and with
+# ", kogo check line M" after that, kogo check must refuse it on line M,
+# or without it on line N, when kogo is set. One kotlinc call over a
+# copy of every file, each copy in a package of its own so no file sees
+# another's names, settles most, in _work/all; a file that call does
+# not refuse on its line gets a call of its own over its bytes as they
+# are (the one call never reaches the JVM backend).
+refuses() {
+    local f=$1 dir head line ours out
+    dir=_work/$(basename "$(dirname "$f")")/$(basename "$f" .kg)
+    head=$(head -1 "$f")
+    line=$(sed -n 's|^// kotlinc refuses line \([0-9][0-9]*\)\(, kogo check line [0-9][0-9]*\)\{0,1\}$|\1|p' <<<"$head")
+    ours=$(sed -n 's|^// kotlinc refuses line [0-9]*, kogo check line \([0-9][0-9]*\)$|\1|p' <<<"$head")
+    out=$(grep -E "^_work/one/$dir/[^:]*:${line:-x}:[0-9]+: error:" _work/all || true)
+    if [[ -z $out ]]; then
+        if out=$(kotlinc -nowarn "$dir"/*.kt -d "$dir" 2>&1); then
+            echo "$f: kotlinc accepts it, and it must be refused" >&2
+            return 1
+        fi
+        if [[ -z $line ]] || ! grep -qE "^$dir/[^:]*:$line:[0-9]+: error:" <<<"$out"; then
+            echo "$f: kotlinc did not refuse line ${line:-?} (first line: // kotlinc refuses line N):" >&2
+            echo "$out" >&2
+            return 1
+        fi
+    fi
+    [[ -n ${2:-} ]] || return 0
+    cp "$f" "$dir/"
+    if out=$(_work/kogoc check "$dir" 2>&1); then
+        echo "$f: kogo check accepts it, and kotlinc refuses it" >&2
+        return 1
+    fi
+    if ! grep -q "\"line\":${ours:-$line}," <<<"$out"; then
+        echo "$f: kogo check did not refuse line ${ours:-$line}:" >&2
+        echo "$out" >&2
+        return 1
+    fi
+}
+
+for f in deviations/*.kg refused/*.kg; do
+    dir=_work/$(basename "$(dirname "$f")")/$(basename "$f" .kg)
+    mkdir -p "$dir" "_work/one/$dir" && cp "$f" "$dir/$(basename "$f" .kg).kt"
+    # The copy's package is P.<id>, its own P. names and imports with it,
+    # or <id> on line 1, the comment's, so no line moves.
+    p=$(sed -n 's/^package //p' "$f") id=p_$(tr -c '[:alnum:]\n' _ <<<"$dir")
+    sub="1s/^/package $id /" && [[ -z $p ]] || sub="s/\<$p\./$p.$id./g; s/^package $p$/package $p.$id/"
+    sed "$sub" "$f" > "_work/one/$dir/$(basename "$f" .kg).kt"
+done
+kotlinc -nowarn _work/one/_work/*/*/*.kt -d _work/all.jar > _work/all 2>&1 || true
+
 # Each deliberate deviation is refused by kotlinc on the line its
 # file's first line names, so no Kotlin habit applies to one unnoticed.
-mkdir _work/deviations
-for f in deviations/*.kg; do
-    line=$(head -1 "$f" | sed -n 's|^// kotlinc refuses line \([0-9][0-9]*\)$|\1|p')
-    kt="_work/deviations/$(basename "$f" .kg).kt"
-    cp "$f" "$kt"
-    if out=$(kotlinc -nowarn "$kt" -d _work/deviations 2>&1); then
-        echo "$f: kotlinc accepts it, and a deviation must be refused" >&2
-        exit 1
-    fi
-    if [[ -z $line ]] || ! grep -qE "^$kt:$line:[0-9]+: error:" <<<"$out"; then
-        echo "$f: kotlinc did not refuse line ${line:-?} (first line: // kotlinc refuses line N):" >&2
-        echo "$out" >&2
-        exit 1
-    fi
-done
+for f in deviations/*.kg; do refuses "$f"; done
 echo "deviations: kotlinc refuses all $(ls deviations/*.kg | wc -l)"
+
+# What kotlinc refuses, kogo check refuses (spec.md 1).
+go build -o _work/kogoc ../cmd/kogo
+for f in refused/*.kg; do refuses "$f" kogo; done
+echo "refused: kotlinc and kogo check refuse all $(ls refused/*.kg | wc -l)"

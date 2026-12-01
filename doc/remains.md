@@ -112,11 +112,9 @@ Agreed subject to this review:
   lead's call with it (21 Nov 2026): `performOnce`, when built, sends
   once more on any connection, as the JDK does; that issue corrects
   `doc/work.md`'s "kept connection".
-- **The Go already written against the rule on Go's defaults**: the
-  handler, the prelude, and `kogo.mail` when it is built. And against
-  the rule that it is handed its clock (`doc/work.md`, "How it is
-  tested"): the handler reads the system clock for the limit on
-  reruns.
+- **The Go already written against the rule that it is handed its
+  clock** (`doc/work.md`, "How it is tested"): the handler reads the
+  system clock for the request's limit and the pause before a rerun.
 - **What sits behind cusoon2's PDF extension** (`doc/work.md`, "An
   application's own extensions"): the roadmap plans a small writer
   of cusoon2's own, about 380 lines of Go and font data
@@ -190,7 +188,9 @@ Agreed subject to this review:
 - **The order of the migration.** Settled 19 Nov 2026
   (`doc/roadmap.md`, "How it moves"): two steps per area, GraphQL to
   Kotlin RPC and then to Kogo (DEV-893); piece by piece, Go serving
-  each ported list beside the JVM on one database (DEV-930); an area's
+  each ported list beside the JVM on one database (DEV-930), in dev,
+  CI and agent runs only, staging and production getting the finished
+  system once (Greg, 26 Nov 2026, DEV-1252); an area's
   Kotlin deleted once its Go has proven itself.
 - **What is built first.** Settled 19 Nov 2026 (`doc/roadmap.md`, "The
   work, in order"; DEV-914): Kogo is built by the first port, the ops

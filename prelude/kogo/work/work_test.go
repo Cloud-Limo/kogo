@@ -21,7 +21,7 @@ import (
 )
 
 // The queues of these tests are written in Go as the emitter writes an
-// effect's and a job's entry from examples/32_work.kg: a parcel's
+// effect's and a job's entry from examples/34_work.kg: a parcel's
 // dispatch books a courier, and a job queues a new parcel's dispatch.
 
 type env struct {

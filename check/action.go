@@ -18,6 +18,8 @@ func (c *checker) acts(at syntax.Node, f *Func) {
 	}
 	c.acted = true
 	switch owner, _ := c.owner.(*Func); {
+	case owner == nil && c.file.IsTest():
+		c.errorf(at, "unmarked-action", "%s is an action, and a test calls none: an action is not rolled back with the test, so test the ordinary funs it calls, and move what it decides into one (spec.md 16)", f.Name)
 	case owner == nil || owner.Kind != Fun:
 		c.errorf(at, "unmarked-action", "%s is an action, and only an action fun calls one: move the call into an action fun (spec.md 7.1)", f.Name)
 	case !owner.Action && (owner.Owner != nil || !slices.Contains(c.file.Decls, syntax.Decl(owner.Decl.(*syntax.FunDecl)))):
@@ -49,19 +51,22 @@ func (c *checker) keepsOut(f *Func, d *syntax.FunDecl) {
 	}
 }
 
-// ran reads the lambda a, passed to f. One that acts goes straight to
-// a fun of the prelude, which runs it before it returns.
-func (c *checker) ran(f *Func, a syntax.Expr) {
-	if l, ok := a.(*syntax.Lambda); ok && f.External {
+// ran reads the lambda a, passed to f's parameter p. One that acts
+// goes straight to a parameter of function type of a fun of the
+// prelude, which runs it before it returns.
+func (c *checker) ran(f *Func, p *Var, a syntax.Expr) {
+	if _, fn := nonNull(p.Type).(*FuncType); fn && f.External {
+		l, _ := a.(*syntax.Lambda)
 		delete(c.acting, l)
 	}
 }
 
 // actionKept refuses each lambda of the fun just read that acts and
-// was not passed straight to a fun of the prelude.
+// was not passed straight to a parameter of function type of a fun of
+// the prelude.
 func (c *checker) actionKept() {
 	for l, name := range c.acting {
-		c.errorf(l, "action-kept", "this lambda calls %s, an action, and is not passed straight to a fun of the prelude, which runs it at once: an action is not kept in a value, so call %s where it is wanted or write an action fun and call that (spec.md 7.1)", name, name)
+		c.errorf(l, "action-kept", "this lambda calls %s, an action, and is not passed straight to a parameter of function type of a fun of the prelude, which runs it at once: an action is not kept in a value, so call %s where it is wanted or write an action fun and call that (spec.md 7.1)", name, name)
 	}
 	clear(c.acting)
 }

@@ -1,9 +1,12 @@
-// An interface, a generic function, a loop with a local var, and time with a named zone.
+// An interface, a generic function, loops with a local var, over a Map
+// and a Set too, and time with a named zone, written as words.
 package example
 
 import kogo.time.Clock
+import kogo.time.Instant
 import kogo.time.LocalDate
 import kogo.time.ZoneId
+import kogo.time.layout
 
 interface Card {
     val label: String
@@ -32,5 +35,25 @@ fun freeSlug(base: String, taken: (String) -> Boolean): String {
     return slug
 }
 
+// A for walks a Map's entries and a Set's keys in insertion order.
+fun feeSummary(fees: Map<String, Long>, waived: Set<String>): String {
+    var out = ""
+    var total = 0L
+    for ((label, cents) in fees) {
+        if (label in waived) continue
+        out += "$label $cents, "
+        total += cents
+    }
+    for (label in waived) out += "$label waived, "
+    return "${out}total $total"
+}
+
 fun todayIn(clock: Clock, zoneName: String): LocalDate =
     clock.now().atZone(ZoneId.of(zoneName)).toLocalDate()
+
+// Go's layout, Kogo's own: the example is the moment Monday 2 January
+// 2006, 3:04:05 pm, written the way the answer should look.
+fun pickupWords(at: Instant, zoneName: String): String {
+    val local = at.atZone(ZoneId.of(zoneName))
+    return "${layout(local, "02 January 2006 - 03:04 pm")}, ${layout(local.toLocalDate(), "Monday, Jan 02")}"
+}

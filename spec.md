@@ -23,8 +23,13 @@ only bindings write `external` (section 13), so no author meets it:
 
 - the `sql"""..."""` literal (section 10);
 - the `external` binding declarations (section 13);
-- the lists, `api` (section 15) and `tests` (section 16);
+- the lists, `api` (section 15), `tests` (section 16) and `commands`
+  (section 17);
 - `action fun`, a function that changes something outside (7.1).
+
+Beside them, what kotlinc refuses Kogo refuses, whatever Go would make
+of it: `kotlin/refused/` holds a file of each such form that `kogo
+check` once passed, and `mise run kotlin` checks that both refuse each.
 
 ## 2. Files, packages, visibility
 
@@ -96,7 +101,7 @@ import kogo.time.Instant
 | `Unit` | the single value `Unit` |
 | `Nothing` | no value; the type of `raise`, `error` and `return` |
 | `Uuid`, `Instant`, `LocalDate`, `LocalTime`, `ZoneId`, `ZonedDateTime`, `Duration`, `Decimal` | prelude types, section 12 |
-| `List<T>`, `Set<T>`, `Map<K, V>`, `Pair<A, B>` | immutable collections, section 12 |
+| `List<T>`, `Set<T>`, `Map<K, V>`, `Pair<A, B>`, `Triple<A, B, C>` | immutable collections, section 12 |
 | `ByteArray` | bytes that are carried and never read: below |
 | `T?` | `T` or `null` |
 | `(A, B) -> R` | function type |
@@ -124,6 +129,12 @@ Equality `==` is structural for every type. There is no `===`. One of
 its two sides must fit where the other's type is wanted (section 5.1),
 `?` aside, so `x == null` passes and `Int == Long` and `String == Int`
 are errors.
+A handle of the prelude's (`Db`, `Tx`, `SerializableTx`, `Http`,
+`Console`, `Clock`, `Request`, `Test`, `Raise`), a `Regex` and a
+`MatchResult` are the exception: Kotlin compares each by identity, so `==` on one, or on a
+value whose type holds one, is an error where check sees it
+(`handle-equality`, `regex-equality`), as for a `ByteArray` below, and
+panics where it does not (section 14).
 
 A value that holds a function is not compared, though Kotlin compares
 functions by reference. `==` and `!=` are an error where either side's
@@ -135,7 +146,11 @@ subject with such a value. Comparing with `null` is allowed. Where the
 type does not show the function, behind a type parameter or an
 interface, the comparison panics once it reaches the function, and
 answers `false` where a part before it differs, `contains`, `distinct`
-and a `Set`'s or `Map`'s keys included.
+and a `Set`'s or `Map`'s keys included. In a template or `toString()` a
+value whose type holds one, through the same types, is an error
+(`function-text`):
+Kotlin writes a function as its class and an identity that changes
+every run, so no program can rest on its text.
 
 A `ByteArray` is bytes, as a `bytea` column holds them (10.4) and a
 binding makes or takes them. Kogo code names the type, reads a value
@@ -148,9 +163,10 @@ through the same types, since Kotlin compares a `ByteArray` by identity
 and a data class by its properties': compare the other properties, or
 what the bytes were made from. Comparing with `null` is allowed. Where
 check cannot see one compared, behind a type parameter or in
-`contains`, `in`, `distinct` or a `Set`'s or `Map`'s keys, `==` panics
-on reaching it, as on a function, where Kotlin would answer `false` for
-two arrays of the same bytes. In a template it is an error
+`contains`, `in`, `distinct` or a `Set`'s or `Map`'s keys, `==`
+compares it as Kotlin does, by identity: an array is equal to itself
+and to no other of the same bytes. Two of no bytes are equal, where
+Kotlin's two made apart are not. In a template it is an error
 (`bytes-text`): Kotlin writes its identity, `[B@` and a number that
 changes every run. Inside a data class's text it is written as Kotlin's
 `toString` writes it, its bytes signed: `F(name=x, data=[97, 0, -1])`.
@@ -159,9 +175,35 @@ It is in no operation's input or answer (15.4).
 A `String` counts as Kotlin's does: `length`, `substring`, `take`,
 `padStart` and reading it as `Char`s count UTF-16 units, so
 `"😀".length` is 2. It never holds half of a surrogate pair, though
-Kotlin's can: an operation that would leave one, as
-`"😀".substring(0, 1)` or `"😀".take(1)`, leaves U+FFFD in its place,
-which also counts as one unit.
+Kotlin's can, so half of one lives only in a `Char`, and a `Char` made
+into text has one of four outcomes:
+
+- **Kotlin's text.** The prelude's functions that take text apart and
+  build it again, as `filter`, `replace`, `trim` and `split`, where the
+  halves meet again; and a `Char` literal, in a template or as
+  `padStart`'s `padChar`, as `"${'$'}5"` or `padStart(2, '0')`, since
+  a literal is never half of a pair (section 6).
+- **An error at `kogo check` (`char-text`).** Any other `Char` made
+  into text where the checker sees it: a template, `toString()`, `+`,
+  `joinToString` without a transform, a `padChar` that is no literal,
+  and a type that holds a `Char`, as `List<Char>`, `Pair<Int, Char>`
+  or a data class, in a template or `toString()`. The error says to
+  build the text from the `String` the `Char` came from, with
+  `replace`, `filter`, `take` or `substring`: the walk
+  `value.map { if (it == '&') "&amp;" else "$it" }.joinToString("")`
+  is `value.replace(Regex("&"), "&amp;")`.
+- **A panic that names the limit.** Half of a pair made into text where
+  the type does not show the `Char`, behind a type parameter or an
+  interface: `fun <T> show(x: T) = "$x"` given one. A whole character
+  there is written as Kotlin writes it. The same panic ends
+  `digitToInt` on a half, in place of its message, and the failure of
+  a `kogo.test` assertion that would write one.
+- **U+FFFD, the one deviation.** A cut through a pair, as
+  `"😀".take(1)`, `"😀".substring(0, 1)` or `"😀".split("")`, and
+  half of one as `trim(char)`'s `char`, leaves U+FFFD in its place,
+  which also counts as one unit.
+
+There is no fifth.
 
 ### 3.1 Data classes
 
@@ -303,7 +345,7 @@ fun <T> firstOr(items: List<T>, fallback: T): T = items.firstOrNull() ?: fallbac
   how a call chooses among them.
 - No `operator`, `infix`, `tailrec` or `suspend`.
 - Lambdas: `{ a, b -> ... }` and `it`. A parameter may state its type,
-  `{ e: StoreError -> ... }`, and a pair or a data class may be
+  `{ e: StoreError -> ... }`, and a pair, a triple or a data class may be
   destructured, `{ (d, w) -> d * w }`. A lambda is a value of a function
   type. Trailing-lambda call syntax as in Kotlin. Function references
   `::name` to top-level functions are allowed.
@@ -356,6 +398,22 @@ Kotlin infers more. These are errors in Kogo, each with its fix:
 | a lambda parameter typed by a later argument | `{ e: StoreError -> ... }` |
 | `val xs: List<Long> = listOf(1, 2)`: the arguments settle `T` first, and there a literal is an `Int` | `listOf<Long>(1, 2)`, or `1L` |
 
+A type parameter may be settled as a nullable type, and then a bare
+`T` may be null: `?:`, `?.`, `== null` and `when` test it for null as
+Kotlin does, so `fun <T> orElse(v: T, fallback: T): T = v ?: fallback`
+gives the fallback for a null `v`. Kotlin's `T?` of a nullable `T` holds
+one null where Go would hold two, so a nullable type is refused for a
+type parameter that its function or type makes a `T?` of: in its
+signature, or anywhere in its body: a `T?` it writes (`val r: T? = v`,
+`if (c) v else null`, a type whose field is `T?`), or a call that gives
+one, as `firstOrNull`, `lastOrNull`, `getOrNull` and `takeIf` do, or a
+generic function that does so in turn. `firstOr` above, called on a
+`List<Long?>` `holes`, is refused by `kogo emit` (`not-yet-emitted`):
+pass a type that is not nullable and keep the null outside,
+`firstOr(holes.mapNotNull { it }, 5L)`. A
+function that only carries its `T`, as one that runs a block and returns
+its answer, takes a nullable type.
+
 ### 5.2 Overloads
 
 A call keeps the candidates of its name whose receiver and arguments
@@ -373,13 +431,22 @@ since no call could choose between them. So are two `fun`s of one name
 in an interface, and a `fun` named for a data class with its
 constructor's parameter types, reported at the `fun`. Parameter names,
 results, and the names and order of type parameters do not tell them
-apart; two `private` ones in different files do not meet. Bindings with
+apart; two `private` ones in different files do not meet. Nor does a
+`?` on a type parameter, so `<A> f(a: A?)` beside `<B> f(b: B)` is an
+error. Within one file, nor do type arguments, a `?` but on a number,
+a `Boolean` or a `Char`, or the types inside a function type, unless
+the results differ the same way: the JVM holds two that differ only so
+as one signature, and kotlinc refuses them, so `f(xs: List<Int>): Int`
+beside `f(xs: List<Long>): Int` in one file is an error in a program,
+and in two files is not. Bindings with
 a receiver are one group across packages, whatever their visibility, as
 they are in scope everywhere.
 
 One exception: when the candidates left differ only in what one lambda
 parameter returns, as the prelude's `sumOf` does for `Int`, `Long` and
-`Double`, the lambda is read once and what it returns chooses.
+`Double`, the lambda is read once and what it returns chooses. That is
+the prelude's alone, as kotlinc chooses so only in its library: the
+program's own pair is ambiguous at such a call.
 
 Where the receiver, the count and the names leave one candidate, each
 argument is read as that candidate's parameter wants it, so a whole-number literal
@@ -419,10 +486,13 @@ interface `fun` before an extension of the same name.
   cover every case or have `else`; the compiler rejects a missing case.
   `when { cond -> ... else -> ... }` requires `else`. Over any other type
   `when (x)` needs `else` where it is used as a value. Branch conditions:
-  constants, `is Type`, `in range`, comma-separated alternatives.
+  constants, `is Type`, `in range`, `!in range`, comma-separated
+  alternatives.
 - `is` checks and smart casts work on sealed interfaces.
 - Loops: `for (x in list)`, `for (i in 0 until n)`, `for ((k, v) in map)`,
-  `while`. `break` and `continue` without labels.
+  `while`. `break` and `continue` without labels. A `for` over a `Map`
+  takes each entry apart, as `for ((k, v) in map)`: Kotlin's entry is a
+  `Map.Entry`, which Kogo has not.
 - `return` leaves the enclosing `fun`. Labelled returns (`return@name`) do
   not exist; restructure with `if`/`else` or a local function. A lambda
   holds no `return`, though Kotlin allows one in a lambda it inlines:
@@ -437,7 +507,8 @@ interface `fun` before an extension of the same name.
   other type an operator is a binding (section 13), and the prelude says
   which types have it: `a + b` is `plus`, and so `minus`, `times`, `div`
   and `rem`; `a < b` and the other three are `compareTo`; `x in c` is
-  `c.contains(x)`; `c[i]` is `c.get(i)`. Only a binding counts:
+  `c.contains(x)`, and `x !in c` is `!(x in c)`, written with no space
+  inside `!in`; `c[i]` is `c.get(i)`. Only a binding counts:
   application code defines no operator.
 - Scope functions: `let`, `also` and `takeIf` only. `apply`, `run`, `with`
   and `takeUnless` do not exist.
@@ -469,10 +540,10 @@ the parser.
   lambda starts on the line of what it applies to.
 - Precedence, tightest first, as in Kotlin: postfix (`.`, `?.`, a call,
   `[i]`); prefix `-` and `!`; `* / %`; `+ -`; `..`; `until` and `to`;
-  `?:`; `in` and `is`; `< <= > >=`; `== !=`; `&&`; `||`. Binary
+  `?:`; `in`, `!in` and `is`; `< <= > >=`; `== !=`; `&&`; `||`. Binary
   operators group to the left; comparisons do not chain (`a < b < c` is
   an error). Unary minus is an operator, so `-1` is `-` applied to `1`.
-  There is no unary `+`, `++`, `--`, `!in`, `!is`, `as` or `===`.
+  There is no unary `+`, `++`, `--`, `!is`, `as` or `===`.
 - After a name, `<` opens type arguments when what follows reads as
   types closed by `>` and then `(` or `{`, as in `tx.query<Row>(...)`
   and `either<E, A> { }`; otherwise it is less than. As in Kotlin,
@@ -538,8 +609,11 @@ action fun announce(console: Console, message: String) {
   15.7).
 - An action is not kept in a value (`action-kept`): there is no `::`
   reference to an `action fun`, no member of an interface or a data
-  class is one, and a lambda that acts is passed straight to a fun of
-  the prelude, which runs it before it returns.
+  class is one, and a lambda that acts is passed straight to a
+  parameter of function type of a fun of the prelude, which runs it
+  before it returns: not to one that takes a value, as `listOf`'s or
+  `to`'s. A fun that sorts by a selector, as `sortedBy`, runs it more
+  than once for each element.
 - `action` goes before a top-level `fun` only.
 
 ## 8. Bugs are panics
@@ -548,11 +622,21 @@ A broken invariant is not an error value.
 
 ```kotlin
 require(amountCents > 0) { "payment amount must be positive" }
-check(updated == rows.size) { "the eligible fees changed" }
-val share = checkNotNull(invite.driverSharePercent) { "an outside invite has a share" }
+check(updated == rows.size) { "invoice ${invoice.number}: $updated of ${rows.size} fees recorded" }
+val share = checkNotNull(invite.driverSharePercent) { "outside invite ${invite.id} has no share" }
+val time = requireNotNull(pickupOf(tx, order.id)) { "order ${order.number} has no pickup" }
 error("unreachable")
 ```
 
+A message a program writes for a panic names the row it broke on,
+where there is one. The server logs the message with the request's
+id, the operation and a trace that holds the `.kg` line (15.5), and
+not the input, so `"an order has a pickup"` says which promise broke
+and not for which order. The block runs only when the panic does, so
+the row costs nothing until then.
+
+A helper requires its own arguments, as here; an operation refuses
+what its caller sent (15.5).
 `require`, `check`, `requireNotNull`, `checkNotNull` and `error` panic, as
 do integer division by zero, an index out of range and the list and
 string calls below. Code cannot catch a panic.
@@ -609,8 +693,11 @@ Outside a raise scope these forms are errors: wrap the code in
 
 - Every place a body can fail is marked in it: one of these forms, or
   a call with `.bind()`, so it reads without opening its callees. A
-  forgotten `bind` leaves an `Either` that is dropped or of the wrong
-  type, an error either way.
+  forgotten `bind` leaves an `Either` of the wrong type, or one that
+  is dropped or unread, and that is an error where the check looks:
+  the `Either` is a statement's value, a type argument of that value,
+  or what a local holds and nothing reads, where a `var` given another
+  value counts as read. A data class's property is not looked at.
 - Each form fails with a type that fits the scope's `E`: `raise(e)`
   needs an `e` that is an `E`, and `bind` an `Either<E2, A>` whose `E2`
   fits `E`. Convert any other failure with `mapLeft`, of one call,
@@ -628,6 +715,20 @@ Outside a raise scope these forms are errors: wrap the code in
   an error that says to rename the member. `this.raise(...)` on such a
   member is the same error, since in Kotlin `this` inside `either { }`
   is the raise scope.
+- So, in an extension or a data class's fun, inside a raise scope's
+  block or a local fun there, a `this` whose text Kotlin reads as the
+  raise scope is a compile error (`raise-this`): it would mean the
+  receiver here and the raise scope in Kotlin. That is a `this` that
+  stands as a value, `"I am $this"`, and a call the raise scope takes
+  as well, on `this` or on no receiver: `toString()` and an extension
+  on a type parameter, `this.let { "$it" }`, `also`, `takeIf`,
+  `right`, `left`. Name the receiver in a `val` before the block,
+  `val acct = this`, and use the `val`. A member read through it,
+  `this.name`, stays: kotlinc refuses it, so nothing differs.
+
+  ```
+  acct.kg:5:60 raise-this: in Kotlin this inside either { } or db.tx { } is the raise scope, not this Acct: name it in a val before the block, as val acct = this, and use that (spec.md 9)
+  ```
 - `either`'s `E` is settled as section 5.1 says, before its block is
   read: by the type wanted, or written, `either<String, Int> { ... }`.
 - A program does not write `Raise<E>`. The forms' signatures are the
@@ -646,6 +747,10 @@ Working with an `Either` value:
 
 An `Either` value that is computed and then dropped is a compile error:
 bind it, fold it, return it or assign it.
+So are a statement whose value holds one in a type argument, as the
+`List` that `ns.map { save(it) }` gives where a `forEach` was meant,
+and a local `val` or `var` that holds one and that nothing reads
+(`either-unread`), as Kotlin warns of an unused variable.
 
 `Either.Left` and `Either.Right` are the variants of the sealed
 interface `Either`, each with a `value`. An `Either` is built only with
@@ -653,8 +758,15 @@ interface `Either`, each with a `value`. An `Either` is built only with
 as Arrow does, `Either.Left(value)`, not as a data class. The functions of
 this table are the prelude's, in `prelude/either.kg`.
 
-The error type `E` is any type. cusoon2 uses `String` (words for the
-user) at the RPC boundary and sealed interfaces elsewhere.
+The error type `E` is any type. As a rule of thumb, a `String` failure
+is words for a person, and any other failure keeps its type: a call
+to a service fails with that service's failure, not with it as text.
+An operation turns a typed failure into words with `mapLeft` (15.2),
+and binding it there unconverted is refused (`raise-type`); a helper
+that answers the service's failure as a `String` passes, and its
+`bind` carries the service's text onto the page.
+cusoon2 uses `String` at the RPC boundary and sealed interfaces
+elsewhere.
 
 Nothing else from Arrow exists: no `Raise<E>` receivers (section 14),
 `withError`, `Option`, `NonEmptyList`, `zipOrAccumulate`, `recover`,
@@ -664,6 +776,10 @@ Nothing else from Arrow exists: no `Raise<E>` receivers (section 14),
 
 SQL is written as Postgres SQL in a `sql"""..."""` literal and is checked
 against the real schema when the program is compiled.
+A program is checked against one schema, and Kogo promises what it
+reads only against that schema. After a change to a table, a column or
+a type that its SQL names, check, build and start the program again:
+what a running program does across such a change is not promised.
 
 ```kotlin
 data class SupplierRow(val id: ID, val legalName: String, val driverSharePercent: Int)
@@ -684,6 +800,11 @@ fun suppliersOf(tx: Tx, operatorId: ID): List<SupplierRow> =
   The value is sent to Postgres separately from the statement. A name
   written twice is one parameter; an expression is evaluated and bound
   each time it is written. `$1` is an error; any other `$` is SQL text.
+  Each `$name` and `${expr}` must be where Postgres reads a parameter:
+  one inside a quoted string, a comment or a dollar quote's tag is an
+  error, even where the same name is a parameter elsewhere. A `$` as
+  text before a name or a digit is written `chr(36)`, as in
+  `'in ' || chr(36) || 'AUD'`, or bound as a parameter holding it.
 - A statement that fits on one line may be written `sql"..."`. Neither
   form has escapes.
 - A `sql"""` literal may only appear as the argument of one of the five
@@ -716,15 +837,52 @@ column.
   `legal_name` fills property `legalName` (snake_case to camelCase). Every
   property must be filled and every column used; give a column a name with
   `as`.
+- A query call sends its statement, a select, insert, update, delete
+  or merge (10.7), as written, wrapped under a select of its columns by
+  the names `kogo check` saw, less a trailing `;`: a select as
+  `select "a", "b" from (...) _`, any other statement as
+  `with _ as (...) select "a", "b" from _`. So a row is read by name
+  even when the database served orders a table's columns otherwise than
+  the one checked (a column dropped and added again) or has one more,
+  and `select *` and `returning *` are safe. An `order by` in the
+  statement is kept. Two columns of one name are an error. A statement
+  whose own `with` writes is an error under a query call, since Postgres
+  takes such a `with` only at the top level: run the write as a
+  statement of its own. A column of a composite type
+  (`select b as business`) is sent as its fields, each by the name
+  `kogo check` saw, so a read does not depend on the order of a table's
+  columns or a type's fields.
 - A property may itself be a data class, written with a nullable or
   non-null type. It is filled from the columns whose names start with the
   property's name and an underscore:
   `select sa.driver_share_percent, b.id as business_id, b.legal_name as business_legal_name`
   fills `data class Supplier(val driverSharePercent: Int, val business: BusinessName)`.
-  A nullable nested data class is `null` when all of its columns are null
-  (the absent side of an outer join), so a column that may be null fills
-  a property of it that may not. A null there in a row where another of
-  its columns is not null panics (section 8).
+  A nullable nested data class, on the absent side of an outer join, is
+  told by its columns that are null only through the join: a `NOT NULL`
+  column of the joined table, or its whole row. Such a column fills a
+  property of it that may not be null; any other column that may be
+  null fills only a `T?` there, as a field of a whole row does (10.5).
+  Those columns share their outer joins, a full join's two sides
+  counting as two: the class is told by the one with the fewest, then
+  the one whose join the statement writes first, and any other that
+  other outer joins can null, or whose joins `kogo check` cannot follow,
+  as through `coalesce`, fills only a `T?` there, `"name!"` or not. Over `business b left join tenant t on
+  t.business_id = b.id left join tenant_driver d on d.tenant_id = t.id`,
+  `t.id as shop_id` tells a `Shop?` and `d.driver_id as shop_driver_id`
+  fills only a `Uuid?` of it, as through a subquery on the nullable
+  side with an outer join of its own. The class must have at least one
+  property that is not nullable filled by such a column, in itself or
+  in a data class it holds that is not nullable, and `kogo check`
+  refuses one that has none: select one, as `t.id as storefront_id`, or
+  the table's whole row. So a class whose columns no outer join can
+  null, as `returning *` gives a table's own nullable columns, is
+  refused too: read each column as a `T?` property and build the class
+  from them in Kogo. The class is `null` when the columns that tell it,
+  those filling a property that may not be null, are null, whatever its
+  others hold, so `coalesce(n.text, '') as note_text` beside
+  `n.id as note_id` reads as no note where there is none. A column
+  asserted with `"name!"` that is null where the class is there panics
+  (section 8).
 - A property that is a data class may instead be filled by the one column
   of its name, of a composite type (10.4). A table's name or alias on its
   own is its whole row, so whole rows are read from a join as
@@ -735,10 +893,17 @@ column.
   only where each one's constructor may be called (sections 2 and 11).
 - A data class `R` is not written nullable, since a row is never null;
   `queryOne<R>` gives the `R?`. A scalar `R` is a `T?` where its column
-  may be null: `queryOne<String?>`.
+  may be null, under `query` and `querySingle`: `querySingle<String?>`.
+  Under `queryOne` it is an error, since its one `null` would stand both
+  for no row and for a null column: read the column into a data class
+  of one property, `queryOne<Abn>` of `data class Abn(val abn: String?)`,
+  whose `null` is no row alone, or with `querySingle` where the row must
+  be there, since it panics where no row is found. Over a column that is
+  never null, `queryOne<String>` is the form.
 - `select t.*` is allowed when the data class has exactly the table's
-  columns. `kogo schema` writes `schema.kg` with one such data class per
-  table and one enum per Postgres enum; it is ordinary source, checked in.
+  columns. `kogo schema`, which is not built yet, is to write `schema.kg`
+  with one such data class per table and one enum per Postgres enum; it
+  is ordinary source, checked in, and written by hand until then.
 
 ### 10.4 Type mapping
 
@@ -747,9 +912,9 @@ column.
 | `boolean` | `Boolean` |
 | `integer` | `Int` |
 | `bigint` | `Long` |
-| `double precision` | `Double` |
+| `double precision`, `real` | `Double` |
 | `numeric` | `Decimal` |
-| `text`, `citext`, `varchar` | `String` |
+| `text`, `citext`, `varchar`, `character(n)` | `String` |
 | `uuid` | `Uuid` |
 | `timestamptz` | `Instant` |
 | `date` | `LocalDate` |
@@ -799,23 +964,74 @@ Postgres's range: -4713-11-24 to +294276-12-31 for a `timestamptz`,
 to +5874897-12-31 for a `date`. A `Decimal` holds `NaN` and `Infinity` as well
 as numbers, and a zero keeps its scale: `0.00`. An empty `List` is sent as an
 empty array, never as `NULL`, and a `ByteArray` of no bytes as an empty
-`bytea`.
+`bytea`. A `real` is read as a `Double`, widened exactly: 0.1 is read as
+0.10000000149011612. A `Double` sent to a `real` is rounded to one, as
+Kotlin's `toFloat()` rounds it: a value beyond a `real`'s range, about
+±3.4e38, is stored as an infinity of its sign, and one nearer 0 than
+about 7e-46 as 0, where Postgres's cast from a `double precision`
+refuses with an overflow or an underflow. A
+`character(n)` is read as Postgres sends it, padded with spaces to n:
+`'A'::character(2)` is read as `"A "`. A `String` sent to one is
+Postgres's to take: compared with a `character(n)` column, a parameter is
+one too and its trailing spaces are ignored, but compared as `$v::text`
+they count, and `$v::character(2)` cuts a longer value where an insert
+refuses it.
+
+Kogo reads a subset of what Postgres can send, and outside it refuses:
+at `kogo check` where the catalog or the statement tells, else by a
+panic that names the limit (section 8). It never gives another value.
+`kogo check` refuses a type Postgres does not promise where a truthful
+one exists (`String?`), unless the author asserts it with `"name!"`
+(10.5), and Kogo panics naming the limit only where no truthful type
+exists. An array's elements are the exception: there Postgres promises
+nothing either way, so the author's `List<T>` is the assertion. The
+limits, with those above:
+
+- A type that is not in the table, an array of a composite type or of a
+  domain over an array, a `record`, an enum with a label no constant
+  can have: `kogo check`.
+- A list of an enum, as a column or a parameter: refused when the
+  program is emitted, with the cast to write.
+- An array of more than one dimension: a panic when it is read.
+  Postgres's `integer[]` does not say how many dimensions a value has,
+  and a `List` has one. A lower bound other than 1 is not kept, which
+  loses nothing a `List` has.
+- A `NULL` element read into a `List<T>`: a panic when it is read, which
+  names the column. Postgres says nothing of an array's elements, so the
+  author does: `List<T>` asserts that none is null and is held by this
+  panic, as `"name!"` is for a column (10.5); `List<T?>` takes them.
+  Write `List<T?>` where an element may be null, as in an `array_agg`
+  over an outer join, which gives `{NULL}` for a row with none.
+- `infinity` in a `timestamptz` or a `date`, `24:00` in a `time`, an
+  `interval` with months: a panic when it is read.
+- A `String` that holds U+0000, alone or in a `List`: a panic when it is
+  sent, since Postgres's `text` holds none.
+- A `Duration`, an `Instant` or a `LocalDate` past Postgres's range: a
+  panic when it is sent.
+- A count of more than 2,147,483,647 rows from `tx.execute`, whose
+  result is an `Int`: a panic once the statement has run, which rolls
+  the transaction back.
+
+An array of a domain, and a domain over an array, are read as the array
+of the base type is.
 
 ### 10.5 Nullability
 
 - A result column is non-null only when Postgres can never make it
-  null: a reference to a `NOT NULL` column of a table or to a table's
-  whole row, `count(...)`, `exists (...)`, a `coalesce(...)` with an
-  argument non-null by this rule or a constant other than `null`, or a
-  cast of any of these other than from `jsonb` or by a function of the
-  schema's; and none of it on the nullable side of an outer
-  join. Every other column (other functions and aggregates, as `sum`,
+  null: a reference to a `NOT NULL` column of a table (not of a
+  foreign table, nor of a table that reads a foreign child's rows,
+  since Postgres does not enforce a foreign table's `NOT NULL`) or to
+  a table's whole row, `count(...)`, `exists (...)`, a `coalesce(...)`
+  with an argument non-null by this rule or a constant other than
+  `null`, or a cast of any of these other than from `jsonb` or by a
+  function of the schema's; and none of it on the nullable side of an
+  outer join. Every other column (other functions and aggregates, as `sum`,
   operators, scalar subqueries, outer-joined columns) is nullable.
 - A composite value is null as a whole, never field by field: the whole
   row of an outer-joined table is null where the table is absent. Where
   it is there, a field that may be null fills only a `T?` property. A
   field of a table's whole row is non-null where the table's column is
-  `NOT NULL`; every field of any other composite value (a column of a
+  `NOT NULL` and neither it nor a child is foreign; every field of any other composite value (a column of a
   composite type, a cast, a function's result) may be null, since
   Postgres cannot declare a field of a type `NOT NULL`, and a table's
   constraints do not cover its row type stored elsewhere.
@@ -827,7 +1043,10 @@ empty array, never as `NULL`, and a `ByteArray` of no bytes as an empty
   run time panics) or `as "name?"` (force nullable). A field has no
   override: select it as a column of its own.
 - A non-null column may fill a `T?` property. A nullable column filling a
-  `T` property is a compile error.
+  `T` property is a compile error, but for one null only through an
+  outer join inside a nullable nested data class, which the class's
+  absence covers (10.3). An array's elements are the author's to
+  type (10.4).
 - A parameter may always be `T?`; it is sent as SQL `NULL`.
 
 ### 10.6 Idioms that replace a query builder
@@ -841,7 +1060,9 @@ empty array, never as `NULL`, and a `ByteArray` of no bytes as an empty
   `insert ... on conflict do nothing returning *` under `queryOne`
   gives `null` when a unique constraint stood in the way, and where
   there are two, one `tx.exists` says which. An `update` has no
-  `on conflict`: test with `tx.exists` first.
+  `on conflict`: test each key with `tx.exists` first, then write
+  plainly. A writer that takes the key between the test and the write
+  is met by the rerun (10.7).
 
 ### 10.7 Transactions
 
@@ -861,14 +1082,31 @@ fun checkout(db: Db, cart: Cart): Either<OrderError, Order> =
   that `E`, and `db.tx` then gives an `Either<E, A>` of the block's value
   `A`, wherever it is written; elsewhere it gives the block's value. It
   commits when the block finishes, and rolls back on a failure or a
-  panic. It is not rerun: a deadlock in it is a panic.
+  panic. It reruns the block from the start on a deadlock and, once,
+  on a unique violation, as a server's `Tx` (15.3) is, and on nothing
+  else.
 - `db.tx(serializable = true) { ... }` runs at SERIALIZABLE and reruns the
-  block from the start on a serialization failure or deadlock, so the
-  block must have no effect outside the transaction.
-- The transaction ends with the block, so the block answers nothing
-  that holds one (`tx-escapes`, 15.7): not the `Tx`, and not a value
-  with one in a property. It answers the facts the lines after it
-  need.
+  block from the start on a serialization failure or deadlock, and
+  once on a unique violation.
+- A unique violation may be a writer that took the key after the
+  block tested it, which the second run's test sees. A second one, in
+  the run after the first, is a bug and a panic (section 8).
+- A rerun comes after a short random pause, and either form may rerun,
+  so the block must have no effect outside the transaction
+  (`action-in-tx`, section 7).
+- For the same reason a block handed a `Tx` assigns no `var` declared
+  outside it (`var-in-tx`), in a lambda of the block too, since a
+  rerun starts from what the last run left and a rollback leaves the
+  `var` as assigned: the block answers the value and the line after
+  it assigns it. A `var` of the block's own is assigned freely. A
+  local `fun` or a lambda made outside the block that assigns the
+  `var`, called in the block, is not refused, nor is a `var` of the
+  block assigned in `tx.atomically { }`, whose block is not handed a
+  `Tx`: it keeps its value when the savepoint rolls back.
+- The transaction ends with the block, so the block answers or raises
+  nothing that holds one (`tx-escapes`, 15.7): not the `Tx`, and not a
+  value with one in a property. It answers the facts the lines after
+  it need.
 - A transaction's kind is its handle's type. `Tx` is any transaction: a
   function that takes one assumes nothing, and locks what it needs.
   `SerializableTx` is one at SERIALIZABLE, where a conflict is a
@@ -885,6 +1123,23 @@ fun checkout(db: Db, cart: Cart): Either<OrderError, Order> =
 - `tx.atomically { ... }` runs a nested block in a savepoint and rolls
   back to it on a failure. The block is in the raise scope around it,
   as any lambda is.
+- A `Tx` runs select, insert, update, delete and merge alone, by any
+  of the five calls and `tx.refusal`, in a test file too. Any other
+  statement is what Postgres calls a utility statement, as `commit`,
+  `rollback`, `set`, `set local`, `copy`, `lock table` or `discard`,
+  and is a compile error, `sql-utility`, named by Postgres's own tag
+  for it. `commit` or `rollback` would end the transaction `db.tx`
+  holds, so the rest of the block runs outside one and a panic rolls
+  nothing back; a `set` would reach later requests on the pooled
+  connection. `db.tx` begins and ends the transaction, and a setting
+  that lasts the transaction is bound with `select set_config('name',
+  $value, true)`. The pass does not look into a function: one that
+  sets a session's state, `set_config(..., false)` among them, is not
+  seen.
+
+  ```
+  orders.kg:12:16 sql-utility: this is a utility statement (Postgres's TRANSACTIONSTMT), and a Tx runs select, insert, update, delete and merge alone: db.tx begins and ends the transaction, and a setting is bound with select set_config('name', $value, true) (spec.md 10.7)
+  ```
 
 ### 10.8 A refused statement, in a test
 
@@ -972,24 +1227,47 @@ what Kotlin's means. Where a Kotlin program would reach into Java's
 library, for times or for printing a number, Kogo has a function or a
 type of its own in a package `kogo.<name>`, imported by name as
 `kogo.time` is, and so for input and output, where Kotlin's are
-global functions and Kogo's an effect (section 7). So a file's imports
-show what in it is not Kotlin's.
-`Uuid`, `newId`, `randomString` and `Decimal` are Kogo's own and need
-no import;
-`ByteArray` (section 3) is Kotlin's name and needs none either.
+global functions and Kogo's an effect (section 7), and for `kogo.math`,
+whose functions are Go's. So a file's imports show what in it is not
+Kotlin's or Arrow's, but for six names that need no import. `Db`,
+`Tx` and `SerializableTx` are the handles a `sql` statement runs on,
+part of the language as the literal is (section 10.7). `newId`,
+`randomString` and `Decimal` are the exception: they are Kogo's own.
+The test for what is Kogo's own: a rule keeps the known name; data or
+an engine is Go's or Postgres's under a name of Kogo's own
+(`doc/design.md`, principle 3).
+`ByteArray` (section 3) and `Uuid` are Kotlin's names and need no
+import either: `Uuid.parseOrNull` is Kotlin's own (principle 3, point
+3), with the corner that **Ids** states.
 
 **Collections** (immutable; "changing" one returns a new one).
 `listOf`, `emptyList`, `setOf`, `mapOf`, `size`, `isEmpty`, `isNotEmpty`,
-`contains`/`in`, `list[i]`, `map[k]` (gives `V?`), `first`, `firstOrNull`,
-`last`, `lastOrNull`, `single`, `singleOrNull`, `map`, `mapIndexed`,
-`mapNotNull`, `flatMap`, `filter`, `filterNot`, `filterNotNull`, `any`,
-`all`, `none`, `count`, `sum`, `sumOf`, `maxOrNull`, `minOrNull`,
-`sortedBy`, `sortedByDescending`, `sorted`, `reversed`, `distinct`,
-`distinctBy`, `take`, `drop`, `zip`, `plus` (`+`), `groupBy`,
-`associateBy`, `associate`, `toSet`, `toList`, `joinToString`,
-`forEach`, `keys`, `values`, `listOfNotNull`. A `Map` and a `Set`
-iterate in insertion order and compare keys as `==` does, by value, so
-any type may be a key.
+`contains`/`in`, `list[i]`, `getOrNull(i)`, `map[k]` (gives `V?`),
+`first`, `firstOrNull`, `last`, `lastOrNull`, `single`, `singleOrNull`,
+`map`, `mapIndexed`, `mapNotNull`, `flatMap`, `filter`, `filterNot`,
+`filterNotNull`, `any`, `all`, `none`, `count`, `sum`, `sumOf`,
+`maxOrNull`, `minOrNull`, `minBy` (an empty list panics), `sortedBy`,
+`sortedByDescending`, `sorted`,
+`reversed`, `distinct`, `distinctBy`, `take`, `drop`, `zip`, a
+`List`'s `plus` (`+`) of a `List`, giving a new `List` (an element
+after a `List`'s `+` is not taken yet: write `xs + listOf(x)`), a
+`List`'s `minus` (`-`) of a `List`, giving in order each element the
+second does not hold, a `Set`'s `plus` (`+`) and `minus` (`-`) of an
+element, a `List` or a `Set`, `groupBy`, `associateBy`, `associate`,
+`toSet`, `toList`,
+`joinToString`, `forEach`, `keys`, `values`, `listOfNotNull`, a
+`Pair`'s `first` and `second`, `Triple(a, b, c)` and a `Triple`'s
+`first`, `second` and `third`. A `Map` and a `Set` iterate in
+insertion order and compare keys as `==` does, by value, so any type
+may be a key. A key that is a `String`, an `Int`, a `Long`, a
+`Boolean`, a `Uuid` or an enum is found at once. A key of any other
+type, a `T?` among them, is found by walking the keys: a
+lookup costs the size of the collection and building one its square,
+so think hard before keying a large `Set` or `Map` (or a `distinct`,
+`distinctBy`, `groupBy`, `associate` or `associateBy`) by anything
+else. `==` of two `Set`s or two `Map`s walks
+whatever the kind of key, so comparing two large ones costs the product
+of their sizes. This may be mended; nothing promises it.
 
 There are no mutable collections, sequences or arrays. Build a list with
 `map`/`filter`/`+`, or accumulate into a local `var` of an immutable list.
@@ -1000,11 +1278,17 @@ There are no mutable collections, sequences or arrays. Build a list with
 `ifBlank`, `trim`, `trim(char)`, `trimEnd`,
 `lowercase`, `uppercase`, `startsWith`, `endsWith`, `contains`,
 `substring`, `substringAfter`, `take`, `replace`, `split(delimiter)`,
-`padStart`, `toIntOrNull`, `toLongOrNull`,
-`equals(other, ignoreCase = true)`, `filter`, `filterNot`, `map` (over
+`lines()` (cut at `\r\n`, `\n` and `\r`, so a line break at the end
+leaves a last `""`), `padStart`, `toIntOrNull`, `toLongOrNull`,
+`equals(other, ignoreCase = true)`, `contains(other, ignoreCase =
+true)`, which folds as `equals` does, `filter`, `filterNot`, `map` (over
 `Char`), and on `Char`: `isWhitespace`, `isDigit`, `digitToInt`.
-`Regex(pattern)` with `matches`, `containsMatchIn`, `find` and
-`String.replace(regex, text)`; the pattern is read as Go's `regexp`
+`Regex(pattern)` with `matches`, `containsMatchIn`, `find` (the first
+match, or null), `String.replace(regex, text)` and
+`String.split(regex)` (the text between matches, with an empty
+string at either end where a match touches it), and a
+`MatchResult`'s `groupValues`: the whole match and then each group,
+`""` for a group that took no part; the pattern is read as Go's `regexp`
 reads it (RE2), and nothing of Kotlin's is promised for it. Case
 conversion never reads a locale.
 
@@ -1028,49 +1312,94 @@ and not a promise that it is all:
   | `[a-c&&[b]]` matches | `a]` | false | true: Kotlin's `&&` intersects; Go reads the characters |
   | `(?U)\w` matches | `é` | true | false: Kotlin's Unicode classes; Go's ungreedy flag |
   | replace `$` with `!` | `ab\n` | `ab!\n!` | `ab\n!`: Kotlin's `$` also stands before a final line break |
-- A `String` never holds half of a surrogate pair (section 3).
+- A `String` never holds half of a surrogate pair: section 3 gives
+  the four outcomes of a `Char` made into text, and a cut through a
+  pair, as `"😀".take(1)`, leaves U+FFFD where Kotlin's leaves the half.
+- Two `ByteArray`s of no bytes are equal where `==` reaches them
+  (section 3), where Kotlin's two made apart are not.
 - `lowercase()` does not read the letters either side: a final `Σ`
   becomes `σ` where Kotlin's is `ς`.
-- `replace(regex, text)` skips an empty match that starts where a match
-  ends: `"abc".replace(Regex("b*"), "-")` is `"-a-c-"` where Kotlin's is
-  `"-a--c-"`. The text is read as Kotlin reads it: `$1` and `${name}`
+- `replace(regex, text)` and `split(regex)` skip an empty match that
+  starts where a match ends: `"abc".replace(Regex("b*"), "-")` is
+  `"-a-c-"` where Kotlin's is `"-a--c-"`, and `"abc".split(Regex("b*"))`
+  is `[, a, c, ]` where Kotlin's is `[, a, , c, ]`. Neither finds an
+  empty match between the halves of a surrogate pair:
+  `"😀".split(Regex(""))` is `[, 😀, ]` where Kotlin's holds each half
+  apart. The text is read as Kotlin reads it: `$1` and `${name}`
   are groups, and a backslash takes the next character as it is.
-- `sortedBy` orders by an `Int`, a `Long`, a `Double`, a `String`, a
-  `Char` or a `Boolean`, or one of these that may be null, as Kotlin
-  does. A key of any other type, an enum or a time among them, is
-  refused at `kogo check` with `sort-key`.
+- `sortedBy` and `sortedByDescending` order by an `Int`, a `Long`, a
+  `Double`, a `String`, a `Char` or a `Boolean`, or one of these that
+  may be null, as Kotlin does. A key of any other type, an enum or a
+  time among them, is refused at `kogo check` with `sort-key`, and so
+  are `minBy` by a key, and `maxOrNull` and `minOrNull` of a list, of
+  any other type (and of one that may be null, which kotlinc refuses
+  too). The list each sort
+  gives is Kotlin's, equal keys in the order they came; how often and
+  in what order it calls the selector is not, and Kotlin promises
+  neither.
+- A `Set`'s `+` or `-` of one element that is itself a `List` or a
+  `Set` is refused at `kogo check` with `set-operand`: Kotlin takes a
+  `List` or a `Set` there as the elements to add or remove, and gives
+  a `Set<Any>`. Write `setOf(x)` to add or remove `x` whole.
 - `trim(char)` takes one `Char`, where Kotlin's takes any number.
 - `split(delimiter)` takes one `String`, where Kotlin's also takes
-  several, a `Char`, `ignoreCase` and `limit`.
-- A bug's message is Kotlin's but for these two. Kotlin words an index
+  several, a `Char`, `ignoreCase` and `limit`; `split(regex)` takes no
+  `limit`.
+- A bug's message is Kotlin's but for these three. Kotlin words an index
   outside a list by the list's class, so `emptyList<Int>()[0]` is
   `Empty list doesn't contain element at index 0.` there and `Index 0
-  out of bounds for length 0` here, as for every list; and a `replace`
-  whose text names no group says so in Kogo's words.
+  out of bounds for length 0` here, as for every list; a `replace`
+  whose text names no group says so in Kogo's words; and `minBy` of an
+  empty list says `List is empty.`, where Kotlin's exception has no
+  message.
+- `sin`, `cos` and `asin` (`kogo.math`, below) are Go's.
 - A `Decimal` writes the digits Postgres sent, where Java's `BigDecimal`
   writes an exponent for a small number: `0.0000001` is `1E-7` in
   Kotlin.
 
 **Numbers.** `coerceAtLeast`, `coerceAtMost`, `coerceIn`, `abs`, `max`,
-`min`, `toInt`, `toLong`, `toDouble`, `toString`. A `Decimal` holds what
+`min`, `minOf` (of two `Double`s), `toInt`, `toLong`, `roundToLong`,
+`toDouble`, `toString`. `minOf` is Java's `Math.min`: `NaN` if either
+is, and `-0.0` below `0.0`. `coerceIn(min, max)` of an `Int` or a
+`Long` panics with Kotlin's message where `max` is below `min`:
+`Cannot coerce value to an empty range: maximum 2 is less than
+minimum 3.`
+`roundToLong` is Kotlin's: the nearest `Long`, a tie toward positive
+infinity (`2.5` is 3, `-2.5` is -2, `0.49999999999999994` is 0), and
+a value past either end of `Long` that end; `NaN` is a bug, and it
+panics with Kotlin's message, `Cannot round NaN value.` A `Decimal` holds what
 Postgres sent, exactly: it has `toDouble` (the closest `Double`),
 `toString` (Postgres's text, as `1.50`), `==` and `< <= > >=`, and no
 arithmetic in v0. Its `==` is Java's `equals`, which counts the scale:
 `1.50 == 1.5` is false.
 
 **Time** (`kogo.time`). `Instant` (`Instant.ofEpochSecond(seconds,
-nanos)`, `isBefore`, `isAfter`, `plus(duration)`, `minus(duration)`),
-`LocalDate` (`plusDays`, `year`, `monthValue`, `dayOfMonth`,
-`atStartOfDay(zone): ZonedDateTime`), `LocalTime`, `ZoneId.of(name)`,
+nanos)`, `isBefore`, `isAfter`, `< <= > >=` (`compareTo`),
+`plus(duration)`, `minus(duration)`, `epochSecond`, the floor of a
+moment with a fraction: `-1` a nanosecond before 1970),
+`LocalDate` (`plusDays`, `minusDays`, `toEpochDay`, the days since
+1970-01-01, `year`, `monthValue`, `dayOfMonth`,
+`dayOfWeek`, `atStartOfDay(zone): ZonedDateTime`), `DayOfWeek`, an
+enum (section 3.3) of `java.time`'s constants as it spells them,
+`MONDAY` to `SUNDAY`, with `value`, 1 for Monday to 7 for Sunday, and
+no arithmetic (`valueOf`'s message names `kogo.time.DayOfWeek`),
+`LocalTime`, `ZoneId.of(name)`,
 `ZonedDateTime` (`instant.atZone(zone)`, `hour`, `minute`,
-`toLocalDate`, `plusSeconds`, `toInstant`), `Duration` (`ofDays`,
+`toLocalDate`, `plusSeconds`, `toInstant`, `withHour`, `withMinute`,
+`withSecond`, `withNano`), `Duration` (`ofDays`, `ofHours`,
 `ofMinutes`, `Duration.ofSeconds(seconds, nanos)`,
-`Duration.between(start, end)`, `seconds`), `Clock.now()`.
-`ofEpochSecond`, `ofSeconds`, `ofDays`, `plus`, `minus`, `atZone`,
-`plusDays` and `ZoneId.of` panic where `java.time`'s throw, with its message:
-`Instant exceeds minimum or maximum instant`, `long overflow`, `Invalid
-value for EpochDay` past a `LocalDate`'s years ±999,999,999, or
-`Unknown time-zone ID: X`. `ZoneId.of` takes a region name of the tz
+`Duration.between(start, end)`, `seconds`, `toMinutes`, the whole
+seconds over 60 toward zero, as `java.time`'s), `Clock.now()`.
+`ofEpochSecond`, `ofSeconds`, `ofDays`, `ofHours`, `ofMinutes`, `plus`, `minus`, `atZone`,
+`plusDays`, `minusDays`, `plusSeconds` and `ZoneId.of` panic where `java.time`'s
+throw, with its message: `Instant exceeds minimum or maximum
+instant`, `long overflow`, `Invalid value for EpochDay` past a
+`LocalDate`'s years ±999,999,999, or `Unknown time-zone ID: X`.
+`withHour`, `withMinute`, `withSecond` and `withNano` panic on a value
+out of range, as `java.time`'s do: `Invalid value for HourOfDay (valid
+values 0 - 23): 24`, and so for `MinuteOfHour` and `SecondOfMinute` (0
+to 59) and `NanoOfSecond` (0 to 999999999).
+`ZoneId.of` takes a region name of the tz
 database (`Australia/Melbourne`, `UTC`), and an unknown or malformed one
 panics with `java.time`'s message. An offset ID (`Z`, `+05:30`,
 `GMT+1`, `UTC+10`) is outside Kogo's subset of `java.time` and panics
@@ -1079,12 +1408,75 @@ are not supported (spec 12)`; on a string literal, `kogo check` refuses
 it with that message and code `zone-offset`. There is no default zone: every
 conversion names its zone. `atStartOfDay(zone)` is the day's earliest
 time in the zone: where midnight is skipped, the end of the gap.
+`withHour`, `withMinute`, `withSecond` and `withNano` each set one
+field of the local date and time, in the same zone, and keep the old
+offset where it is still one of that time's: so in an hour that comes
+twice, 02:30 at +11:00 in Sydney set to hour 2 stays at +11:00 and at
++10:00 stays at +10:00, and a time earlier or later that day keeps
+its own offset, +11:00 before the change and +10:00 after it.
+A time a change skips moves on by the gap: in New York, 01:30 on 8
+March 2026 set to hour 2 is 03:30-04:00.
 Each writes itself as `java.time` does, in a template too: an
 `Instant` as `2026-11-15T14:30:00.120Z`, with the fraction in groups
 of three digits and none when it is zero; a `LocalDate` as
 `2026-11-15`; a `ZonedDateTime` as
 `2026-11-16T01:30:00.120+11:00[Australia/Sydney]`, without the seconds
 when they and the fraction are zero.
+
+**Writing a date or a time as words.** `layout(at: ZonedDateTime,
+example: String): String`, and the same of a `LocalDate` and of a
+`LocalTime`, from `kogo.time` (`import kogo.time.layout`). It is Kogo's
+own and Go's underneath, so a plain function and no member: `example`
+is Go's reference layout, the moment Monday 2 January 2006, 3:04:05
+pm, MST, -0700 written the way the answer should look. A
+`ZonedDateTime` is written in its zone: noon and five on 21 November
+2026 in `Australia/Melbourne`, with `layout(at, "02 January 2006 -
+03:04 pm")`, is `21 November 2026 - 12:05 pm`. The pieces:
+
+| Piece | Writes |
+| --- | --- |
+| `2006`, `06` | the year, in four digits or two |
+| `January`, `Jan`, `01`, `1` | the month: its name, its first three letters, two digits, one or two |
+| `02`, `2` | the day of the month: two digits, one or two |
+| `Monday`, `Mon` | the day of the week: its name, its first three letters |
+| `15`, `03`, `3` | the hour: 0 to 23 in two digits, 1 to 12 in two, 1 to 12 in one or two |
+| `04` | the minute, in two digits |
+| `05` | the second, in two digits |
+| `PM`, `pm` | `AM` or `PM`, `am` or `pm` |
+| `MST` | the zone's abbreviation (`AEDT`), or its offset (`+11`) where the zone has none |
+| `-07:00`, `-0700`, `-07` | the offset: `+11:00`, `+1100`, and its hours alone, `+11` |
+
+The words are English, whatever the tenant: there is no `Locale`
+(September is `Sep`, where `java.time` in an Australian locale writes
+`Sept`). The example is read as Go reads it, a piece at a time and the
+longest first: `January` before `Jan`, `02` before `2`, `15` before
+`1`, and `Jan` or `Mon` before a lower-case letter is no piece. `kogo
+check` refuses, each with a message that says what to write:
+
+- an `example` that is not a string literal, or holds a template
+  (`layout-literal`);
+- a letter or digit in it that is no piece above (`layout-word`): its
+  only other characters are spaces and punctuation, and prose goes in a
+  template around the call, `"Top 5 for ${layout(day, "2 Jan")}"`,
+  since Go would read the `5` of `"Top 5"` as the second. Go's pieces
+  that the table leaves out (`_2`, `__2`, `002`, `.000`, a lone `4` or
+  `5`) are refused so;
+- an `example` that holds no piece (`layout-empty`), such as Java's
+  `"dd MMM yyyy"`: the message names Go's layout and shows `"02 Jan
+  2006"`;
+- a `LocalDate`'s that holds a piece of a time or a zone, and a
+  `LocalTime`'s that holds one of a date or a zone (`layout-kind`).
+
+**Mathematics** (`kogo.math`). Kotlin's `kotlin.math` names, each
+imported from `kogo.math` (`import kogo.math.sin`): `PI`, and `sqrt`,
+`sin`, `cos` and `asin`, each of a `Double`, in radians for the last
+three, and giving one. Degrees are `degrees * (PI / 180.0)`. `PI` and
+`sqrt` are Kotlin's to the bit, as `+`, `-`, `*` and `/` are. `NaN`
+is what Kotlin gives too: outside `asin`'s domain, of a negative to
+`sqrt`, and of an infinity to `sin` or `cos`. `sin`, `cos` and `asin`
+give Go's result, which may differ from Kotlin's in its last digits.
+Round such a result before comparing it for equality or showing it, as
+`(metres * 100.0).roundToLong()` does, or compare what it chose.
 
 **Input and output** (`kogo.io`). A `Console` is a program's standard
 input and output, passed to the function that uses it as `Db` is:
@@ -1106,7 +1498,8 @@ smallest `Double` ends in `5` here and `49` in Java. The difference is
 (an id no other call gives: section 7). `Uuid.parseOrNull` reads 36
 characters, hyphens at 8, 13, 18 and 23 and hex digits of either case
 elsewhere, and gives `null` for any other text;
-`Uuid.parseOrNull("$id") == id`. Kotlin's also reads 32 hex digits
+`Uuid.parseOrNull("$id") == id`. `id.toString()` is `"$id"`: the 36
+characters, hex in lower case. Kotlin's also reads 32 hex digits
 without hyphens; Kogo's gives `null` for them.
 
 **Secrets.** `randomString(length: Int): String` gives `length`
@@ -1154,8 +1547,11 @@ each form.
   `lookup(method, before, id, after)`, and so for `action`. The parts
   are joined as written and the id alone is escaped, so one that holds
   a `/` or a `?` stays one piece of the path. It panics (section 8)
-  where `before` does not end in `/`, where `after` does not begin
-  with one, and for an id that is empty, `.` or `..`. A written part
+  where `before` does not end in `/` or `after` does not begin with
+  one. An id that is empty, `.` or `..`, which would name the path it
+  sits in or the one above and may come from a caller or a row, is no
+  panic: `ask` and `perform` of that endpoint send nothing and give
+  `NotSent`, `an id in a path is not ".."`. A written part
   of a path is written as it is sent: one that holds what a path
   escapes (a `?`, a space, a `%`) panics, with or without an id.
 - A field is a name and a value: `field(name, value)` of a `String`, a
@@ -1192,8 +1588,8 @@ each form.
   was; `Refused(status: Int, body: Json?)` for a 4xx, the body `null`
   when it is not a JSON object; and `Unreadable(why)` for a 2xx that is
   not one JSON object. What a refusal means is the client's to say, and
-  a client raises `Unreadable` itself for an answer that lacks what the
-  service always sends.
+  a client raises `Unreadable` itself for an answer that lacks, or holds
+  in another type, what the service always sends.
 - An `HttpFailure` says how far a call got and nothing else. It is
   one call's: a function that makes more than one call gives what the
   whole came to, in a type of its own. When a service says no inside
@@ -1211,8 +1607,8 @@ private fun asked(google: Http, endpoint: Lookup, fields: List<Field>): Either<G
         "OK" -> json
         "NOT_FOUND" -> raise(GoogleFailure.NotFound)
         else -> {
-            google.logRefusal(endpoint, status ?: "no status")
-            raise(GoogleFailure.Refused(status ?: "no status"))
+            google.logRefusal(endpoint, status ?: "no readable status")
+            raise(GoogleFailure.Refused(status ?: "no readable status"))
         }
     }
 }
@@ -1232,11 +1628,11 @@ Where Go's HTTP client would decide, Kogo states it:
 | A time limit | The handle's own, which `main` must state, from the call's start to the end of its answer; past it a call that left is `Unknown`. |
 
 Every call that `ask` or `perform` ends in an `HttpFailure` is logged
-in Go, with its method, its path, its status where an answer came and
-why; a 3xx or a 4xx with its body too, the body's first 4 KiB with a
-mark where it is cut. So is every `logRefusal`, with its method, its
-path and its `why`, cut as a body is: no status and no body. A
-handle's own headers and query fields are never logged.
+in Go, with its method, its path, its status where an answer came,
+why, and the length of the body read; never the body, which may echo
+what was sent. So is every `logRefusal`, with its method, its path
+and its `why`, its first 4 KiB with a mark where it is cut: no status
+and no body. A handle's own headers and query fields are never logged.
 
 **Mail** (`kogo.mail`). A message is data that Kogo builds, and
 `eml(mail: Mail): ByteArray` writes it as the bytes of an EML file, for
@@ -1345,10 +1741,12 @@ external fun List<Long>.sum(): Long
   anywhere, and section 7 has effects arrive as parameters.
 - A binding with an effect, an outbound call, takes a handle: an
   external class such as `Http`, passed to the function that calls out
-  as `Tx` and `Db` are, so the signature shows it. A handle will carry
-  the request's context once the one deadline of `doc/work.md`, "Time
-  limits", is built; `Http` today has its own `Timeout` alone. Nothing checks that a binding keeps to this;
+  as `Tx` and `Db` are, so the signature shows it. The request's
+  deadline (15.5) is on its `Db`; `Http` does not carry it yet, and has
+  its own `Timeout` alone. Nothing checks that a binding keeps to this;
   it is the rule for whoever writes one.
+- A binding runs a lambda it is handed before it returns, or hands it
+  a `Tx`, as `db.tx` does (7.1).
 - `external class Name<T>` names a type that Go implements. It has no
   body, and Kogo code cannot construct or implement it. An external
   object may share its name, which gives `Uuid.parseOrNull(text)`.
@@ -1366,9 +1764,76 @@ external fun List<Long>.sum(): Long
   `Http.ask` among them, and nothing checks that it is right to.
 - `@go("package")` names the Go package of the declaration it precedes.
 
-Bindings are written by whoever maintains the prelude. Application code
-never contains `external` and never names a Go symbol. (`@go` is the
+Bindings are written by whoever maintains the prelude, and by an
+application for its own extensions (13.1). A program's code never
+contains `external` and never names a Go symbol. (`@go` is the
 binding's own syntax, not an annotation in the sense of section 11.)
+
+### 13.1 An application's own extensions
+
+An application may wrap Go of its own, with no effect, in binding
+files of its own: its extensions. Each command of `kogo` takes
+`-ext <dir>` after its name; every `.kg` file under that directory is
+such a file, and a program's own walk passes over it. The Go behind a
+binding file is the Go package in that file's directory, which lies in
+a Go module, the application's: Kogo's `go.mod` does not change.
+
+```kotlin
+// geometry/geometry.kg, beside geometry/geometry.go
+package example.geometry
+
+@RequiresOptIn
+annotation class Extension
+
+enum class Turn { Left, Right, Straight }
+sealed interface Corner
+data class Point(val x: Double, val y: Double) : Corner
+data object Origin : Corner
+data class Polygon(val name: String, val corners: List<Corner>)
+
+@Extension external fun area(polygon: Polygon): Double
+@Extension external fun bend(a: Point, b: Point, c: Point): Turn
+```
+
+- A binding file declares `external fun`s, data classes, data objects,
+  enums, sealed interfaces and markers, and nothing else, and its types
+  declare no funs (`extension-decl`).
+- **Pure only.** An extension takes values and gives a value. It takes
+  and gives no handle (`Db`, `Tx`, `SerializableTx`, `Raise`, `Http`,
+  `Console`, `Clock`, `Request`, `Test`), nor a value that holds one,
+  and has no type parameter, which could be handed one
+  (`extension-handle`); it is not an `action fun` (`extension-action`).
+  What reaches a database, a network or a clock is the prelude's. That
+  its Go keeps to this is its author's word.
+- **Marked.** Each `external fun` carries a marker (section 11) that
+  the application declares, by any name (`extension-marker`), so a file
+  that calls one begins with `@file:OptIn(Extension::class)`.
+- **Its types are written in Go by hand**, as `kogo emit` writes the
+  same declaration made in a program, and a mismatch fails `go build`:
+  - A Go name is the Kogo name with its first letter in upper case
+    (`area` is `Area`, `polygon.corners` is `Corners`); a type nested
+    in another joins it with `_` (`HttpFailure_NotSent`). A binding
+    file whose names would meet in Go, or that overloads a function,
+    has its names spelled in full by the emitter: name them apart.
+  - A data class is a struct whose first field is `_ struct{}` tagged
+    `kogo:"Name"`, then one field a property, in order, tagged
+    `kogo:"property"`, of the Go type `kogo emit` gives that property's
+    type (`Int` is `int32`, `Double` is `float64`, `T?` is `*T`,
+    `List<T>` is `kogo.List[T]` of `prelude/kogo`). A data object is a struct of
+    the one field `_ struct{}` tagged `kogo:"Name,object"`.
+  - An enum is `type Turn string`, a constant `Turn_Left Turn = "Left"`
+    an entry, and `var Turn_entries = []Turn{...}` in order.
+  - A sealed interface is `type Corner interface{}`; its variants are
+    the data classes and objects that name it.
+  - A function takes the Go types of its parameters, in order, and
+    gives its result's.
+  - A function with a receiver is `Type_name`, its receiver first:
+    `external fun Point.norm()` is `func Point_Norm(this Point)`.
+  - A parameter with a default is a pointer, `nil` when a call leaves
+    it out: `by: Int = 2` is `by *int32`, and the Go gives the default.
+
+  The surest way to write them is to emit the same declarations from
+  a program's package and copy them.
 
 ## 14. Not in Kogo
 
@@ -1389,14 +1854,18 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `suspend`, coroutines, `Flow`, threads | plain blocking code |
 | `Sequence`, `generateSequence`, `MutableList`, arrays | a `while` loop with a local `var`, or the list functions |
 | `bytes[i]`, `bytes.size`, `byteArrayOf(...)`, `a == b` on a `ByteArray` | none: a `ByteArray` is carried, and a binding reads it (section 3) |
+| `"$c"`, `c.toString()`, and a walk by `Char` that builds text, as `s.map { if (it == '&') "&amp;" else "$it" }.joinToString("")` (`char-text`) | `replace`, `filter`, `take` or `substring` on the `String` the `Char` came from (section 3) |
+| `a == b` on a `Regex` or a `MatchResult`, or on a value that holds one (`regex-equality`), which Kotlin compares by identity | compare the patterns, as strings, or the `groupValues`; where check cannot see one, `==` panics (section 3) |
+| `a == b` on a handle (`Db`, `Clock`, ...), or on a value that holds one (`handle-equality`), which Kotlin compares by identity | compare the other properties; where check cannot see one, `==` panics (section 3) |
 | `java.time.*`, `java.util.UUID`, `BigDecimal` | `kogo.time.*`, `Uuid`, `Decimal` |
 | `kotlin.test.*` | `kogo.test.*` |
+| `kotlin.math.*`, `Math.toRadians(d)` | `kogo.math.*`, `d * (PI / 180.0)` |
 | `BigDecimal.valueOf(x).stripTrailingZeros().toPlainString()` | `plain(x)`, from `kogo.text`, not `Decimal` |
 | `OffsetDateTime`, `LocalDateTime` | `Instant`, or `ZonedDateTime` with a named zone |
 | jOOQ (`ctx.select...`, records, `.store()`, `into(X::class.java)`) | `sql"""` and a data class |
 | `X::class`, reflection | nothing; the only `::class` is inside `@file:OptIn(...)` |
 | annotations other than markers | nothing |
-| `String.format`, `Locale` | string templates, `padStart`, or `plain`, or a prelude function |
+| `String.format`, `Locale`, `DateTimeFormatter` | string templates, `padStart`, or `plain`, or a prelude function; a date's or a time's words with `layout(at, "2 Jan 2006")` (section 12) |
 | `by lazy`, delegation | compute it once and pass it |
 | `vararg`, `*spread` | a `List` |
 | `fun T?.f()`, `x.orEmpty()`, `x.isNullOrBlank()` | a parameter; `x ?: emptyList()`; `x == null \|\| x.isBlank()` |
@@ -1539,9 +2008,10 @@ one returns an `Either` whose `Left` is a refusal in words:
   and that inserts into, updates or deletes from a table or a view is
   a compile error, `gate-writes`, and so is one that locks rows (`for
   update`, `for share`) where the gate takes a `SerializableTx`; a
-  gate on a `Tx` may lock. So is a utility statement, as `truncate`
-  or `lock table`; a gate binds the tenant, a setting, with
-  `set_config`. Postgres
+  gate on a `Tx` may lock. A utility statement, as `truncate` or
+  `lock table`, is `sql-utility` wherever it is (10.7), a gate's
+  included; a gate binds the tenant, a setting, with `set_config`.
+  Postgres
   says what each statement needs of each table, as it types the
   statement (section 10). It does not say what a function the
   statement calls writes, nor `nextval`: 15.3. A call through a value
@@ -1610,17 +2080,21 @@ fun signOut(tx: Tx, env: SessionEnv, request: Request, input: Unit): Either<Stri
   transaction (15.7).
 - A gate on a `SerializableTx` runs held to reading, each time it
   runs: in a savepoint that Postgres holds read-only and the server
-  releases before the work. There a write, one inside a function of
-  the database's too, `nextval` and a row lock are each a bug, and a
-  panic (section 8). A setting the gate makes with `set_config` is
-  allowed, and is still set in the work, which writes as before: a
-  gate binds the tenant so. An advisory lock and a write to a
-  temporary table pass, since Postgres's read-only mode allows them,
-  and neither this nor `gate-writes` refuses them. A gate on a `Tx` is not run so,
-  since Postgres's read-only mode refuses the lock such a gate may
-  take: the compile error of 15.2 alone holds it, and a write inside
-  a function of the database or `nextval` in such a gate is not
-  refused.
+  releases before the work. The server runs a statement before the
+  savepoint, so that the transaction's first snapshot is not taken
+  read-only: Postgres may then leave the whole transaction out of its
+  serialization checks, also after it writes: it does when no other
+  writing transaction at SERIALIZABLE is open as the first snapshot is
+  taken. There a write, one inside a function of the database's too,
+  `nextval` and a row lock are each a bug, and a panic (section 8). A
+  setting the gate makes with `set_config` is allowed, and is still
+  set in the work, which writes as before: a gate binds the tenant so.
+  An advisory lock and a write to a temporary table pass, since
+  Postgres's read-only mode allows them, and neither this nor
+  `gate-writes` refuses them. A gate on a `Tx` is not run so, since
+  Postgres's read-only mode refuses the lock such a gate may take: the
+  compile error of 15.2 alone holds it, and a write inside a function
+  of the database or `nextval` in such a gate is not refused.
 - The first parameter of the gate, or of an ungated operation that
   takes a transaction, names the kind the server opens (10.7): at
   SERIALIZABLE for a `SerializableTx`, at READ COMMITTED for a `Tx`.
@@ -1630,10 +2104,10 @@ fun signOut(tx: Tx, env: SessionEnv, request: Request, input: Unit): Either<Stri
   transaction, which the server opens as above. An answer commits it.
   A refusal rolls it back, so a refused request has changed nothing. A
   panic rolls it back (section 8). On a serialization failure or a
-  deadlock, which at READ COMMITTED is a deadlock alone, the server
-  rolls back and calls the operation again from the start, so it must
-  have no effect outside the transaction, as the block of
-  `db.tx(serializable = true)` must not (10.7).
+  deadlock, which at READ COMMITTED is a deadlock alone, and once on
+  a unique violation at either, the server rolls back and calls the
+  operation again from the start, so it must have no effect outside
+  the transaction, as the block of `db.tx` must not (10.7).
 - An operation that takes a `Db` runs in no transaction and opens its
   own with `db.tx` (10.7). Each ends with its block, which answers
   facts and nothing that holds a transaction (15.7). Write one where
@@ -1663,6 +2137,8 @@ Inputs and answers are JSON.
 | `Int`, `Long`, `Double` | a number | `number` |
 | `String` | a string | `string` |
 | `Uuid` | a string, as `toString()` writes it | `string` |
+| `LocalDate` | a string, `YYYY-MM-DD`, as `toString()` writes it | `string` |
+| `LocalTime` | a string, `10:30`, `10:30:45` or with a fraction, as `toString()` writes it | `string` |
 | an enum | its constant's name | `"Offered" \| "Confirmed"` |
 | a data class | an object with a key for each property, under its name | an object type |
 | `List<T>` | an array | `T[]` |
@@ -1670,8 +2146,9 @@ Inputs and answers are JSON.
 | `Unit` | `{}` | `{[k: string]: never}` |
 
 - Any other type in an input or an answer is a compile error: a `Map`,
-  a `Set`, a `Pair`, a `Decimal`, a type of `kogo.time`, a function, an
-  external class. Send text that the server has formatted. A
+  a `Set`, a `Pair`, a `Triple`, a `Decimal`, any other type of `kogo.time` (an
+  `Instant`, a `Duration`, a zone), a function, an external class.
+  Send text that the server has formatted. A
   `ByteArray` is one too: bytes stay in a row, and an operation answers
   what the page shows of them.
 - A sealed interface, or a variant of one, is a compile error too: send
@@ -1679,18 +2156,48 @@ Inputs and answers are JSON.
 - `Unit` stands only as the whole input or the whole answer.
 - A data class on the wire has no type parameters.
 - An input that is or holds a data class whose constructor is marked
-  (11) is a compile error: take the id in the input and make the value
-  with the function that checks it. An answer may hold one.
+  (11), private or internal (2) is a compile error, since a caller
+  would make what the program lets only its own code make: take the id
+  in the input and make the value with the function that checks it. An
+  answer may hold one.
 - Two wire types of one name in one list are a compile error, and so
   is one named `Outcome`, the answer's own type in TypeScript, or one
   named as its list's interface (15.6), `Ops` in `api ops`.
 - A wire type's name begins with an upper-case letter, so it is none
   of the names TypeScript keeps for its own, as `string` and `never`.
 - Nothing is optional: a property that may be `null` is still a key.
+- A `LocalDate` is read in one form, `YYYY-MM-DD` with a year of four
+  digits, and only as a day of the calendar: `2026-02-30`, `2027-02-29`
+  and `2026-2-3` do not read. Kotlin's `LocalDate.parse` reads a
+  signed or longer year too, `+10000-01-01` or `-0001-01-01`; the
+  reader refuses it, a limit of the subset, so every date that reads
+  is one Postgres holds and sending it cannot panic (10.4). An answer
+  writes any `LocalDate` as `toString()` does, a sign and all.
+- A `LocalTime` is read as Kotlin's `LocalTime.parse` reads one: two
+  digits each of hour and minute, then seconds, then a fraction of up
+  to nine digits, each optional after the one before, as `10:30`,
+  `10:30:45`, `10:30:45.5`. `24:00`, `10:60`, `23:59:60` and `9:30` do
+  not read. `toString()` writes it back, so `10:30:00` comes back
+  `10:30` and `10:30:45.5` comes back `10:30:45.500`.
+- A string is written as Kotlin's `kotlinx.serialization` writes one:
+  `"` and `\` escaped, a character below U+0020 as `\b`, `\t`, `\n`,
+  `\f`, `\r` or `\u00xx` in lower-case hex, and every other character
+  as itself in UTF-8, `&`, `<`, `>` and U+2028 among them.
+- A body is UTF-8, and a `String` never holds half of a surrogate pair
+  (section 3): a body that is not UTF-8, or an input's `"a\ud800b"`,
+  is a 400, `the input is not UTF-8` or `the input holds half of a
+  surrogate pair`, and the operation does not run. Read on, either
+  would hold U+FFFD in its place, and store another text than was
+  sent.
+- A `String` on the wire holds no U+0000, which Postgres's `text`
+  cannot hold (10.4): an input's `"a\u0000b"` is a 400, `input.name
+  holds U+0000`, whether or not the operation would send it to
+  Postgres. It is a limit of the subset, where Kotlin reads the string.
 - Reading is strict. A key that is missing, a key the type does not
   have, a value of another type, a number that is not whole or does
   not fit where an `Int` or a `Long` is wanted, a string that is not a
-  `Uuid` or not one of an enum's names: each is a 400, and the
+  `Uuid`, a `LocalDate` or a `LocalTime`, or not one of an enum's
+  names: each is a 400, and the
   operation does not run. A whole number is written as digits, as
   JavaScript writes one: `1.0` and `1e3` are not whole. Where the
   input is `Unit` the body is not read.
@@ -1707,12 +2214,13 @@ Inputs and answers are JSON.
   class the application declares, which its environment holds as one
   property, and one object of its configuration file, a key for each
   property. Nothing defaults: a key that is missing or of another
-  type stops the start with an error that names the key and never
-  its value, `settings.opsOrigin is missing`. It differs from an input
+  type, or a `String` that holds U+0000, stops the start with an
+  error that names the key and never its value,
+  `settings.opsOrigin is missing`. It differs from an input
   twice: a key the class does not have is reported and ignored, so
   that one file serves the program before and after a deploy; and an
-  enum or a data class of the prelude is no setting yet, and an error
-  at the start.
+  enum, a data class of the prelude, a `LocalDate` or a `LocalTime`
+  is no setting yet, and an error at the start.
 
 The answer is one of two objects:
 
@@ -1737,7 +2245,94 @@ application chooses.
 | no operation of that name | 404 | |
 | a method other than `POST` | 405 | |
 | a panic (section 8) | 500 | the request's id |
-| the reruns of a `Tx` operation did not end in time | 503 | the request's id |
+| the request did not end within its limit | 503 | the request's id |
+| the database cannot be reached, or ended the connection | 503 | the request's id |
+| a panic that names a call out that got no answer (12) | 503 | the request's id |
+| the client left before the answer | 499, which nobody reads | |
+
+- A request has one limit, from its start to its answer: 90 seconds
+  unless `main` sets another. Whatever the request waits on when it
+  passes ends there: a connection of the pool, a statement, a lock,
+  the pause before a rerun. Its connection goes back to the pool, or
+  is closed where the limit cut a statement.
+- A rerun (15.3, 10.7) comes after a short random pause, so that two
+  requests that conflicted do not meet again in step.
+- A client that leaves ends its request as the limit would, and is
+  no bug: neither it, nor a database that is down, nor a service that
+  does not answer is answered or logged as a panic. A service has not
+  answered where a call of the request got no status, refused or past
+  its time limit, and the panic's message holds that failure as text,
+  as `error("idp: $failure")` does: a later panic of the program's own
+  stays a panic, even one whose message holds the bare `why`.
+
+**Nothing a caller can cause by what it sends is a panic.** A panic
+is a bug of Kogo's or of the program's: it is answered 500 and logged
+with its trace, so one a caller could cause at will would fill the
+log and bury the real faults. What a caller can send wrongly is
+answered so:
+
+- a body that does not read as the input, one not UTF-8, a `String`
+  that holds U+0000 or half of a surrogate pair among it (15.4): the
+  reader's 400; one past the limit, 413;
+- a header the program reads that is not UTF-8: 400;
+- a name no operation has: 404; another method than `POST`: 405;
+- no session, a forged or stale cookie, an Origin or a token missing
+  or wrong, a header the list needs missing or naming nothing (a
+  storefront there is none of): the check's 403 with its words, or
+  a gate's refusal;
+- anything else wrong in an input that reads, as an id no row has:
+  the operation's refusal in words.
+
+An operation, a gate or a check that panics on what a caller sent,
+as `querySingle` does on an id the caller chose, has a bug: it
+refuses instead, with `ensure` or `?: raise`.
+
+`kogo check` refuses the plainest such bug, `panics-on-input`: in
+the work, an ungated fun or a gate that reads the input, a `require`,
+`requireNotNull`, `check` or `checkNotNull` whose argument reads the
+input parameter. `ensure` and `ensureNotNull` take the same arguments
+and refuse with the message. The rule reads that one call: a value
+found from the input, a helper's own argument, and `valueOf`,
+`first()` or `querySingle` on what the caller sent are the author's
+to refuse.
+
+Where Go's `net/http` would decide, the handler (`prelude/kogo/rpc`)
+states it, and the test named holds it, by its package:
+
+| What | Go would | Kogo states | Test |
+| --- | --- | --- | --- |
+| A request's time | set no limit | The request's limit, on all it waits on; past it 503 | `rpc.TestDeadline` |
+| A body's length | read any | The list's limit; past it 413 (15.4) | `rpc.TestLimits` |
+| A client that leaves | end the context once the body is read, which a Unit operation never reads; the driver gives an error | The body is read whole first: 499 at once, also during the check or a Unit operation, the served line alone | `rpc.TestDeadline` |
+| A database that is down, or ended the connection | give the driver's error | 503 with the request's id, one `database` line, no trace | `rpc.TestDeadline` |
+| A service that does not answer | panic as the program's `error` does: 500, with a trace | 503 with the request's id, one `service` line with its host and why, no trace | `rpc.TestDeadline` |
+| A panic | log it in the server's own words and close the connection unanswered | 500 with the request's id, one `panic` line with its trace; the process lives | `rpc.TestHandler` |
+| A method | serve any | `POST` alone; another is 405, with `Allow: POST` | `rpc.TestHandler` |
+| An answer's type | guess it from the first bytes | `application/json` for `ok` and `refused`, `text/plain; charset=utf-8` for any other status | `rpc.TestHandler` |
+| Reading the input | match a key in any case, take a duplicate, skip an unknown key, read a number as a `float64` | The strict reader of 15.4: 400 | `rpc.TestStrict`, `rpc.TestHandler` |
+| Writing a string | escape `<`, `>`, `&`, U+2028 and U+2029 | As Kotlin writes it (15.4) | `rpc.TestQuote` |
+| A header's value | give its bytes | One the program reads that is not UTF-8 is 400, naming the header | `rpc.TestLimits` |
+| `Host` | keep it out of the headers | `request.header("Host")` gives it | `rpc.TestHandler` |
+| A cookie | drop one HTTP cannot carry, with a line in its own log; write no `Max-Age` for 0 | A panic, as for one a browser drops; `maxAgeSeconds` of 0 or less ends the cookie, `Max-Age=0` | `rpc.TestHandler`, `cmd/kogo.TestEmittedGoRuns` |
+
+Where the driver, pgx, or its pool would decide, the database handle
+(`prelude/kogo/db.go`) states it, or requires it of the pool, which
+the application makes and hands over. `NewHandler`, `NewCalls` and
+`test.Run` check the pool, and one that fails a requirement stops
+the start with a panic that names the setting. The test named holds
+each row.
+
+| What | pgx would | Kogo states | Test |
+| --- | --- | --- | --- |
+| The isolation | take the database's default | SERIALIZABLE or READ COMMITTED as 15.3 says; SERIALIZABLE for a test (16.2) | `rpc.TestHandler`, `kogo.TestRolledBackIsSerializable` |
+| A conflict | give the error | A rerun as 15.3 says; `db.tx` at READ COMMITTED reruns on a deadlock alone | `rpc.TestHandler`, `kogo.TestPlainTxRerunsDeadlock` |
+| The pause before a rerun | have none | Random, to 5 ms after the first conflict and 5 ms more after each, to 50; the request's limit ends it | `rpc.TestHandler` |
+| A wait for a connection | set no limit | The request's limit | `rpc.TestDeadline` |
+| An empty `List` sent | send Go's nil slice as `NULL` | An empty array | `emit.TestValues` |
+| A value Postgres sends | read what it can | The subset of 10.4; outside it a refusal or a panic that names the limit | `emit.TestShapes`, `emit.TestLimits` |
+| The session's time zone | leave the role's or the database's, which `now()::date`, `date_trunc` or a cast to text reads | UTC, required: the pool sets the run-time parameter `timezone`, in any case, to `UTC` | `kogo.TestCheckPool`, `rpc.TestPool`, `test.TestRunChecksPool` |
+| A connection's longest life | close it after an hour, or never for 0 | Required above 0: a connection keeps the types it was told of (10.4) until it closes | `kogo.TestCheckPool` |
+| A connection's idle time, the health check | close one idle 30 minutes, check each minute, and ping one idle over a second before handing it out | Kept, nothing required: a connection the pool closes costs a new one; one the database ended is a 503 | `rpc.TestDeadline` |
 
 ### 15.6 TypeScript
 
@@ -1827,8 +2422,9 @@ a `SerializableTx`, or has one in a property or a type argument, at
 any depth. A nullable, a `List<DeskCall>`, a `Box<Tx>`, a variant of
 a sealed interface and a function's result each count. The type of
 the answer alone is read. A lambda that closes over a transaction,
-answered as a `() -> Int`, is not refused, nor is a transaction that
-a block assigns to a `var` declared outside it.
+answered as a `() -> Int`, is not refused. A block handed a `Tx`
+assigns no `var` declared outside it (`var-in-tx`, 10.7), a
+transaction or any other.
 
 ## 16. Tests
 
@@ -1874,6 +2470,11 @@ val cardDiscount =
   block takes the `SerializableTx` of the test's transaction (16.2)
   and the environment, and gives nothing. So a test calls a fun that
   takes a `SerializableTx` as readily as one that takes a `Tx`.
+- A test calls no action (7.1): an action is not rolled back with
+  the test (16.2), so it would act for real, on whatever the
+  environment's handles reach. What an action fun decides lives in
+  an ordinary fun it calls, which a test calls with a value it
+  makes. A test that calls one is refused, `unmarked-action`.
 
 ### 16.2 The run
 
@@ -1905,8 +2506,8 @@ val cardDiscount =
   serialization failure in a test is a panic that fails the test, as
   any statement Postgres stopped is (10.8).
 - The transaction never commits, so a deferred constraint never fires
-  in a test: a test that wants it to runs
-  `tx.execute(sql"set constraints all immediate")` first. A value
+  in a test, and a test cannot make it fire: `set constraints` is a
+  utility statement, which a `Tx` does not run (10.7). A value
   taken from a sequence is not rolled back, so a test does not assert
   one.
 - A test passes when its block returns. A panic fails it: a failed
@@ -1929,3 +2530,134 @@ Every test is laid out one way: a break after `=`, `test("…") { tx,
 env ->` on the next line, one level in, and the body one level
 further. It is what ktfmt makes of the same Kotlin. Kogo has no
 formatter, so `examples/23_test.kg` is the rule.
+
+## 17. Commands
+
+A command is work that a person or a deploy script runs from the
+command line: the binary runs a fun by name, and reads its flags into
+the properties of the fun's input. Whoever runs the binary on the
+server is trusted, so a command has no `Request` and no gate.
+
+```kotlin
+commands admin {
+    recordAbn
+    setPayid
+}
+
+data class AbnInput(val business: String, val abn: String, val gstRegistered: Boolean)
+
+fun recordAbn(db: Db, env: Env, input: AbnInput): Either<String, String> = either {
+    db.tx(serializable = true) { tx -> recordAbnCheck(tx, input.business, input.abn, input.gstRegistered) }.bind()
+    "ABN checked: ${input.business}"
+}
+```
+
+```
+$ shop recordAbn --business acme --abn "51 824 753 556" --gstRegistered true
+ABN checked: acme
+```
+
+### 17.1 The list
+
+- `commands name { f, g }` is a top-level declaration, a list as `api`
+  is (15.1), whose entries are separated as `api`'s are. `commands` is
+  a name like any other elsewhere. Each entry is a fun's name and
+  nothing more.
+- Every fun a list names is one top-level fun in scope, as in an `api`
+  list, named by its own name: a fun imported under another name is a
+  compile error.
+- A list names at least one fun, and no fun twice. A fun may stand in
+  more than one list. No two lists of a package have one name.
+- The list's name is what the application's Go `main` runs it by: the
+  emitter writes `commands admin` as the Go value `Admin`, a
+  `command.List` (package `github.com/Cloud-Limo/kogo/prelude/kogo/command`),
+  and `main` runs it with
+  `command.Run(db, env, admin.Admin, name, args, os.Stdout, os.Stderr)`,
+  which gives the exit code.
+- Each fun is an ordinary fun: any code may call it, and nothing but
+  the list marks it.
+
+### 17.2 The shape
+
+Every fun a list names has one shape:
+
+```kotlin
+fun name(db: Db, env: Env, input: I): Either<String, String>
+```
+
+- It takes a `Db`, and opens its own transactions with `db.tx`, so it
+  may act between them (7.1).
+- `Env` is the application's environment, a data class, as an
+  operation's is (15.2); the funs of one list take one `Env`.
+- `I` is a data class, a flag for each property, or `Unit` for a
+  command that takes no flag. It has no type parameters, and its
+  constructor is not marked, private or internal (15.4).
+- It returns `Either<String, String>`: a refusal, or what it did, in
+  words.
+- It has no type parameters and no default values.
+
+Any other shape is a compile error, `command`, that says what to
+change; an input that is not one of these, `command-input`.
+
+### 17.3 The flags
+
+- A command's name is its fun's name as written, and a flag is a
+  property's name as written, after `--`: `recordAbn
+  --gstRegistered true`, camelCase, so that a search for a property
+  finds its flag.
+- A flag's value is read as an operation's JSON value is (15.4), by
+  the same reader. The value of a `Boolean`, an `Int`, a `Long` or a
+  `Double` flag is `true`, `false` or a number written as JSON writes
+  one, and is held to what that type holds there: `1.0` is no `Int`,
+  `NaN` no `Double`. The value of any other flag is its text: a
+  `String` as it is, a `Uuid`, a `LocalDate` (`2026-11-30`), a
+  `LocalTime` (`10:30`) or an enum's constant's name read as 15.4
+  reads that string.
+- A property is a `Boolean`, an `Int`, a `Long`, a `Double`, a
+  `String`, a `Uuid`, a `LocalDate`, a `LocalTime`, an enum of the
+  application's, or one of them nullable. Any other, a `List` or a
+  data class among them, is a compile error: a flag holds one value.
+- A flag of a nullable property may be left out, and the property is
+  then `null`; given, it is read as its type's. Every other flag is
+  given. A property with a default value is a compile error, since a
+  flag left out does not take it: make it nullable.
+- Reading is strict. A flag that the input has not, any word that is
+  not `--name value`, a flag given twice or with no value, a flag that
+  is missing, and a value that does not read are each refused on
+  stderr, before the command runs, with the command's flags listed,
+  and the exit code is 1:
+
+  ```
+  setTotal: --colour is not a flag of the command
+  setTotal's flags:
+    --number
+    --totalCents
+    --status, or left out
+    --checkedOn, or left out
+    --notify
+  ```
+
+  A flag is listed by name, a nullable one with `, or left out`; what
+  a value of a flag must be is said by the reader's refusal of it:
+  `setTotal: --checkedOn is not a LocalDate, a day written
+  YYYY-MM-DD`.
+
+- A name that no command of the list has, the empty name among them,
+  is refused with the list's commands named, and the exit code is 1:
+  `"refund" is no command: name one of setTotal, showTotal`.
+
+### 17.4 The outcome
+
+The outcome is the exit code:
+
+| The command | Printed | Exit code |
+| -- | -- | -- |
+| gives a `Right` | its text, on stdout | 0 |
+| gives a `Left` | its text, on stderr | 1 |
+| panics (section 8) | `panic:`, the panic and its trace, on stderr | 2 |
+
+A panic is not recovered: what is printed for it and the exit code 2
+are Go's runtime's own, and `main`'s deferred calls still run.
+
+A flag or a name that is refused (17.3) is exit code 1, and the
+command does not run.

@@ -67,11 +67,13 @@ func (e *emitter) declare(v *check.Var) string {
 }
 
 // parts declares the names of a destructuring, from the Go value
-// code of type t: a data class's properties in order, or a Pair's two.
+// code of type t: a data class's properties in order, or else First,
+// Second and Third, a Triple's three, a Pair's two or, where t is a
+// Map, its entry's.
 func (e *emitter) parts(vars []*check.Var, code string, t check.Type) {
 	n := t.(*check.Named)
 	for i, v := range vars {
-		field := []string{"First", "Second"}[min(i, 1)]
+		field := []string{"First", "Second", "Third"}[min(i, 2)]
 		if n.Decl.Kind == "data class" {
 			field = export(n.Decl.Props[i].Name)
 		}
@@ -123,8 +125,10 @@ func (e *emitter) stmt(s syntax.Stmt) {
 		} else if t := e.info.Types[s.Iter].(*check.Named); t.Decl.Name == "List" {
 			iter = fmt.Sprintf("_, %s := range %s", item, e.expr(s.Iter))
 			elem = t.Args[0]
-		} else {
-			e.notYet(s.Iter, "a for over a "+t.Decl.Name, "Map and Set come with a later slice")
+		} else { // a Set's keys, or a Map's entries as Pairs, in insertion order (spec 12)
+			walk := map[string]string{"Set": "Set_Elements", "Map": "Map_Entries"}[t.Decl.Name]
+			iter = fmt.Sprintf("_, %s := range %s(%s)", item, e.qualify("kogo", walk), e.expr(s.Iter))
+			elem = map[string]check.Type{"Set": t.Args[0], "Map": t}[t.Decl.Name] // parts reads an entry as a Pair
 		}
 		e.loop("for "+iter+" {", func() {
 			if s.Destructure != nil {
@@ -215,17 +219,19 @@ func (e *emitter) into(x syntax.Expr, d dest) {
 	}
 }
 
-// elvis writes x ?: y toward d: y is read only when x is null.
+// elvis writes x ?: y toward d: y is read only when x is null. A
+// bare T may stand for a nullable type, and is tested as == null does.
 func (e *emitter) elvis(x *syntax.Binary, d dest) {
-	n, ok := e.info.Types[x.X].(*check.Nullable)
-	if !ok {
+	xt := e.info.Types[x.X]
+	n, ok := xt.(*check.Nullable)
+	if _, bare := xt.(*check.TypeParam); !ok && !bare {
 		e.into(x.X, d)
 		return
 	}
 	t := e.temp()
-	e.open("if %s := %s; %s != nil {", t, e.expr(x.X), t)
-	if _, null := d.typ.(*check.Nullable); null {
-		e.put(d, t, n)
+	e.open("if %s := %s; !%s {", t, e.expr(x.X), e.isNull(t, xt))
+	if _, null := d.typ.(*check.Nullable); null || !ok {
+		e.put(d, t, xt)
 	} else if d.kind != drop {
 		e.put(d, "(*"+t+")", n.Elem)
 	}
@@ -237,15 +243,20 @@ func (e *emitter) elvis(x *syntax.Binary, d dest) {
 // safe writes recv?.member toward d. rest gives the Go for the member
 // of a receiver that is not null, and its type.
 func (e *emitter) safe(recv syntax.Expr, d dest, rest func(*operand, check.Type) (string, check.Type)) {
-	n, ok := e.info.Types[recv].(*check.Nullable)
-	if !ok {
-		code, t := rest(&operand{x: recv, code: e.expr(recv)}, e.info.Types[recv])
+	rt := e.info.Types[recv]
+	n, ok := rt.(*check.Nullable)
+	if _, bare := rt.(*check.TypeParam); !ok && !bare {
+		code, t := rest(&operand{x: recv, code: e.expr(recv)}, rt)
 		e.put(d, code, t)
 		return
 	}
 	t := e.temp()
-	e.open("if %s := %s; %s != nil {", t, e.expr(recv), t)
-	code, typ := rest(&operand{code: "(*" + t + ")"}, n.Elem)
+	e.open("if %s := %s; !%s {", t, e.expr(recv), e.isNull(t, rt))
+	inner, it := t, rt
+	if ok {
+		inner, it = "(*"+t+")", n.Elem
+	}
+	code, typ := rest(&operand{code: inner}, it)
 	e.put(d, code, typ)
 	if d.kind != drop {
 		e.turn("} else {")
@@ -279,6 +290,8 @@ func (e *emitter) when(x *syntax.When, d dest) {
 				conds = append(conds, e.is(subject, st, e.info.Types[c.Type]))
 			case c.Op == "in":
 				conds = append(conds, e.inRange(subject, c.X.(*syntax.Binary)))
+			case c.Op == "!in":
+				conds = append(conds, "!"+e.inRange(subject, c.X.(*syntax.Binary)))
 			default:
 				conds = append(conds, e.equals(subject, st, c.X))
 			}

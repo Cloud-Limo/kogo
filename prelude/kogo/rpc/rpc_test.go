@@ -2,10 +2,12 @@ package rpc
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,10 +17,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Cloud-Limo/kogo/internal/testdb"
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
@@ -170,9 +175,11 @@ func bound(_ env, h Held, _ Person) kogo.Either[string, string] {
 	return kogo.Either_Right[string]{Value: kogo.Tx_QuerySingle(h.tx, "select coalesce(current_setting('kogo.who', true), 'unset')", func(s kogo.Scan) (v string) { s(&v); return })}
 }
 
-// raceGate counts its runs and gives its Tx, on which the work races.
+// raceGate counts its runs, reads a row of the table the work races
+// on, as a real gate reads the session, and gives its Tx.
 func raceGate(tx kogo.Tx, e env, _ Request, _ rt.Unit) kogo.Either[string, kogo.Tx] {
 	e.gates.Add(1)
+	kogo.Tx_Exists(tx, "select 1 from person limit 1")
 	return kogo.Either_Right[kogo.Tx]{Value: tx}
 }
 
@@ -199,7 +206,41 @@ var table = Table[env]{Check: ours, Operations: []Operation[env]{
 	Outside("serializableOutside", true, level, levelWork),
 	Gated("strays", true, strays, bound), Outside("straysOutside", true, strays, act),
 	Gated("straysPlain", false, strays, bound),
+	Tx("waits", false, waits), Tx("cut", false, cut), Tx("crashed", false, crashed),
+	Db("unanswered", unanswered(true)), Db("unansweredThenBug", unanswered(false)),
 }}
+
+// unanswered calls a service that is not there and panics with the
+// failure, as a program that asked for no Either does; or, not named,
+// with a bug of its own whose text holds the failure's bare why.
+func unanswered(named bool) func(kogo.Db, env, Request, rt.Unit) kogo.Either[string, bool] {
+	return func(kogo.Db, env, Request, rt.Unit) kogo.Either[string, bool] {
+		idp, _ := khttp.New(khttp.Service{Address: "http://127.0.0.1:1", Encoding: khttp.JSON, MaxAnswer: 1 << 10,
+			Timeout: time.Second, Log: slog.New(slog.DiscardHandler)})
+		l := khttp.Http_Ask(idp, khttp.Lookup_String_String("GET", "/me"), nil).(kogo.Either_Left[khttp.HttpFailure])
+		if named {
+			kogo.Error("idp: " + rt.ToString(l.Value))
+		}
+		panic("a bug after " + l.Value.(khttp.HttpFailure_NotSent).Why)
+	}
+}
+
+// waits locks the row "locked", which a test holds from a connection
+// of its own, and so waits until that ends or the request does.
+func waits(tx kogo.Tx, _ env, _ Request, _ rt.Unit) kogo.Either[string, bool] {
+	return kogo.Either_Right[bool]{Value: kogo.Tx_Exists(tx, "select 1 from person where name = 'locked' for update")}
+}
+
+// crashed fails as every session does while Postgres restarts after
+// a backend of its own crashed.
+func crashed(kogo.Tx, env, Request, rt.Unit) kogo.Either[string, bool] {
+	panic(&pgconn.PgError{Code: "57P02"})
+}
+
+// cut ends its own connection, as Postgres ends one when it stops.
+func cut(tx kogo.Tx, _ env, _ Request, _ rt.Unit) kogo.Either[string, bool] {
+	return kogo.Either_Right[bool]{Value: kogo.Tx_Exists(tx, "select pg_terminate_backend(pg_backend_pid())")}
+}
 
 func TestHandler(t *testing.T) {
 	url := os.Getenv("KOGO_TEST_DATABASE_URL")
@@ -246,6 +287,11 @@ func TestHandler(t *testing.T) {
 		{"POST", "add", `{"name":"refused"}`, `200 {"type":"refused","message":"secret refusal"}`},
 		{"POST", "add", `{"name":"panics"}`, `500 request `},
 		{"POST", "add", `{"name":"secret","more":1}`, `400 add: input.more is not a key of Person`},
+		// Postgres's text holds no U+0000, so the reader refuses it.
+		{"POST", "add", `{"name":"a\u0000secret"}`, `400 add: input.name holds U+0000, which no input or setting may: leave it out`},
+		// Nor bytes that are not UTF-8, which Go's decoder reads as U+FFFD.
+		{"POST", "add", "{\"name\":\"caf\xe9 secret\"}", `400 add: the input is not UTF-8: send its text as UTF-8`},
+		{"POST", "add", `{"name":"asecret"}`, `200 {"type":"ok","value":"secret answer"}`},
 		{"POST", "login", `{"name":"kept"}`, `200 {"type":"refused","message":"secret refusal"}`},
 		{"POST", "who", `not read`, `200 {"type":"ok","value":{"header":"me","cookie":"crumb","missing":null,"host":"example.com","address":"192.0.2.1"}}`},
 		{"POST", "nothing", `{}`, `404 `},
@@ -290,6 +336,7 @@ func TestHandler(t *testing.T) {
 	for _, c := range []struct{ method, name, body, key, want string }{
 		{"GET", "add", ``, "Allow", "POST"},
 		{"POST", "add", `{"name":"refused"}`, "Content-Type", "application/json"},
+		{"POST", "who", ``, "Content-Type", "application/json"},
 		{"POST", "add", `check forged`, "Content-Type", "text/plain; charset=utf-8"},
 	} {
 		if post(c.method, c.name, c.body); header.Get(c.key) != c.want {
@@ -360,18 +407,22 @@ func TestHandler(t *testing.T) {
 		t.Errorf("two gated requests in conflict answer %v after %d attempts and %d runs of the gate", answers, n, h.env.gates.Load())
 	}
 
-	// The log: a line for each request, with its id; reruns and a
-	// panic under the request's id; no input, answer or refusal.
-	ids, reruns, readOnly := map[any]string{}, map[any]string{}, map[string]bool{}
+	// The log: a line for each request, with its id and its count of
+	// reruns, and no line for a rerun; a panic under the request's id;
+	// no input, answer or refusal.
+	ids, reruns, readOnly := map[any]string{}, map[string]float64{}, map[string]bool{}
 	for _, l := range lines() {
 		switch l["msg"] {
 		case "served":
-			if _, ok := l["duration"]; !ok {
-				t.Errorf("a served line has no duration: %v", l)
+			_, timed := l["duration"]
+			n, counted := l["reruns"].(float64)
+			if !timed || !counted {
+				t.Errorf("a served line has no duration or reruns: %v", l)
 			}
 			ids[l["request"]] = l["operation"].(string) + " " + l["outcome"].(string)
+			reruns[ids[l["request"]]] += n
 		case "rerun":
-			reruns[l["request"]] = l["cause"].(string)
+			t.Errorf("a rerun has a line of its own: %v", l)
 		case "panic":
 			// The check that writes panics with Postgres's refusal,
 			// and so does a gate that strays.
@@ -386,16 +437,15 @@ func TestHandler(t *testing.T) {
 	if len(readOnly) != 4 || !readOnly["INSERT"] || !readOnly["UPDATE"] || !readOnly["SELECT"] || !readOnly["nextval()"] {
 		t.Errorf("a check that writes, or a gate that writes, locks or counts, is not refused by Postgres: %v", readOnly)
 	}
-	if len(ids) != 45 || strings.Contains(log.String(), "secret") {
+	if len(ids) != 49 || strings.Contains(log.String(), "secret") {
 		t.Errorf("the log has %d requests, or holds an input, an answer or a refusal:\n%s", len(ids), log.String())
 	}
-	causes := map[string]bool{}
-	for id, cause := range reruns {
-		causes[ids[id]+" "+cause] = true
-	}
-	if !causes["race ok serialization failure"] || !causes["deadlocked 503 deadlock"] ||
-		!causes["deadlockedPlain 503 deadlock"] {
-		t.Errorf("reruns are logged as %v", reruns)
+	// Each rerun pauses first, so a request that conflicts every time
+	// reruns a few times in 50 ms, where with no pause it reruns
+	// hundreds.
+	if reruns["race ok"] < 1 || reruns["heldRace ok"] < 1 || reruns["deadlocked 503"] < 1 || reruns["deadlockedPlain 503"] < 1 || reruns["add ok"] != 0 ||
+		reruns["deadlocked 503"] > 20 || reruns["deadlockedPlain 503"] > 20 {
+		t.Errorf("reruns are counted as %v", reruns)
 	}
 }
 
@@ -417,7 +467,7 @@ func feel(_ kogo.Db, _ env, _ Request, f Felt) kogo.Either[string, int32] {
 // rollback of a refusal. It gives the answer as its Go type, a
 // refusal as a Refused, and refuses an enum that is not an entry.
 func TestCall(t *testing.T) {
-	t.Setenv("DATABASE_URL", "postgres://kogo:kogo@127.0.0.1/kogo_test")
+	t.Setenv("DATABASE_URL", cmp.Or(os.Getenv("KOGO_TEST_DATABASE_URL"), "postgres://kogo:kogo@127.0.0.1/kogo_test"))
 	ctx := context.Background()
 	pool, drop := testdb.Open(ctx, "../../../testdata/schema.sql")
 	defer drop()
@@ -440,11 +490,12 @@ func TestCall(t *testing.T) {
 	cross, wild := Mood("Cross"), Mood("Wild")
 	who, err := Call(calls, r, NewOp[env, rt.Unit, Who]("who"), rt.Unit{})
 	reply, replyErr := Call(calls, r, NewOp[env, Person, Reply[string]]("signIn"), Person{Name: "called-in"})
-	calls.Limit = 0
+	calls.Limit = 100 * time.Millisecond
 	for i, c := range [][2]string{
 		{show(Call(calls, r, addOp, Person{Name: "called"})), "secret answer"},
 		{show(Call(calls, r, addOp, Person{Name: "refused call"})), "refused: secret refusal"},
 		{show(Call(calls, r, addOp, Person{Name: "panics call"}))[:12], " 500 request"},
+		{show(Call(calls, r, addOp, Person{Name: "a\x00called"})), " 400 add: input.name holds U+0000, which no input or setting may: leave it out"},
 		{show(Call(calls, r, NewOp[env, rt.Unit, int32]("nothing"), rt.Unit{})), "0 404 "},
 		{show(Call(calls, r, NewOp[env, Felt, int32]("feel"), Felt{Moods: []*Mood{&cross, nil}})), "2"},
 		{show(Call(calls, r, NewOp[env, Felt, int32]("feel"), Felt{Moods: []*Mood{&cross, &wild}})), "0 400 feel: input.moods[1] is not one of Calm, Cross"},
@@ -470,7 +521,12 @@ func TestCall(t *testing.T) {
 			served = append(served, fmt.Sprint(m["operation"], " ", m["outcome"]))
 		}
 	}
-	if got, want := strings.Join(served, ","), "who ok,signIn ok,add ok,add refused,add 500,nothing 404,feel ok,feel 400,deadlocked 503"; got != want {
+	// A failure is a Failed, whose Status a route answers.
+	_, err = Call(calls, r, NewOp[env, rt.Unit, int32]("deadlocked"), rt.Unit{})
+	if f, _ := err.(Failed); f.Status != 503 {
+		t.Errorf("deadlocked fails with %#v, want a Failed of 503", err)
+	}
+	if got, want := strings.Join(served, ","), "who ok,signIn ok,add ok,add refused,add 500,add 400,nothing 404,feel ok,feel 400,deadlocked 503"; got != want {
 		t.Errorf("served %s, want %s", got, want)
 	}
 	// SetCookies writes what a browser's call would have set.
@@ -486,7 +542,7 @@ func TestCall(t *testing.T) {
 // names it, from the check as from an operation, and logs nothing
 // but the served line; one no program reads is left alone.
 func TestLimits(t *testing.T) {
-	t.Setenv("DATABASE_URL", "postgres://kogo:kogo@127.0.0.1/kogo_test")
+	t.Setenv("DATABASE_URL", cmp.Or(os.Getenv("KOGO_TEST_DATABASE_URL"), "postgres://kogo:kogo@127.0.0.1/kogo_test"))
 	pool, drop := testdb.Open(context.Background(), "../../../testdata/schema.sql")
 	defer drop()
 	var log bytes.Buffer
@@ -542,5 +598,251 @@ func TestLimits(t *testing.T) {
 	}
 	if got, want := strings.Join(served, ","), "served add ok,served add 413,served add ok,served add 413,served add 413,served add 400,served add ok,served who 400,served who ok"; got != want || strings.Contains(log.String(), "secret") {
 		t.Errorf("the log is %s, want %s, with no value:\n%s", got, want, log.String())
+	}
+}
+
+// A request ends at its Limit, whatever it waits on: a row lock, or a
+// connection of a pool that every one of them holds. Each answers 503
+// and gives its connection back. A request whose client leaves is
+// served as 499, a database that ends the connection or cannot be
+// reached is a 503 and one line, and neither is logged as a panic.
+func TestDeadline(t *testing.T) {
+	t.Setenv("DATABASE_URL", cmp.Or(os.Getenv("KOGO_TEST_DATABASE_URL"), "postgres://kogo:kogo@127.0.0.1/kogo_test"))
+	ctx := context.Background()
+	pool, drop := testdb.Open(ctx, "../../../testdata/schema.sql")
+	defer drop()
+	var log bytes.Buffer
+	h := NewHandler(table, pool, env{&sync.WaitGroup{}, &atomic.Int32{}, &atomic.Int32{}, &sync.Map{}}, slog.New(slog.NewJSONHandler(&log, nil)))
+	h.Limit = 500 * time.Millisecond
+	post := func(rctx context.Context, name string) (int, time.Duration) {
+		start, w := time.Now(), httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequestWithContext(rctx, "POST", "/"+name, nil))
+		return w.Code, time.Since(start)
+	}
+	// The row is locked by a connection outside the pool, until the
+	// test ends or for 3 seconds, after which a request that has not
+	// ended answers. A request waits on it; then the test holds every
+	// connection of the pool itself, for 2.
+	pool.Exec(ctx, "insert into person (id, name, email) values ($1, 'locked', 'locked')", kogo.NewId())
+	holder, err := pgx.ConnectConfig(ctx, pool.Config().ConnConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close(ctx)
+	lock, _ := holder.Begin(ctx)
+	lock.Exec(ctx, "select 1 from person where name = 'locked' for update")
+	unlock := sync.OnceFunc(func() { lock.Rollback(ctx) })
+	time.AfterFunc(3*time.Second, unlock)
+	defer unlock()
+	// The client leaves while its request waits on the row.
+	left, leave := context.WithCancel(ctx)
+	time.AfterFunc(100*time.Millisecond, leave)
+	if status, _ := post(left, "waits"); status != 499 {
+		t.Errorf("a request whose client left answers %d, want 499", status)
+	}
+	// A client that sent its body and left, over a socket, while a
+	// Unit operation waits on the row: Go sees it go only once the
+	// body is read.
+	served := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer close(served)
+		h.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	fmt.Fprint(conn, "POST /waits HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{}")
+	time.AfterFunc(100*time.Millisecond, func() { conn.Close() })
+	<-served
+	if took := time.Since(start); took > 400*time.Millisecond {
+		t.Errorf("a client that left during a Unit operation is seen after %v, want at once", took)
+	}
+	// A connection a request ended is closed, and the pool counts it
+	// given back once it is.
+	held := func() (busy int32) {
+		for end := time.Now().Add(time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			if busy = pool.Stat().AcquiredConns(); busy == 0 {
+				break
+			}
+		}
+		return
+	}
+	if status, _ := post(ctx, "waits"); status != 503 {
+		t.Errorf("a request waiting on a row lock answers %d, want 503", status)
+	}
+	if busy := held(); busy != 0 {
+		t.Errorf("%d connections are still held a second after every request ended", busy)
+	}
+	var taken []*pgxpool.Conn
+	for range pool.Config().MaxConns {
+		c, _ := pool.Acquire(ctx)
+		taken = append(taken, c)
+	}
+	give := sync.OnceFunc(func() {
+		for _, c := range taken {
+			c.Release()
+		}
+	})
+	time.AfterFunc(2*time.Second, give)
+	if status, took := post(ctx, "who"); status != 503 || took > time.Second {
+		t.Errorf("a request waiting on a full pool answers %d after %v, want 503 at %v", status, took, h.Limit)
+	}
+	give()
+	// A service that does not answer is a 503 too, with one line.
+	if status, _ := post(ctx, "unanswered"); status != 503 {
+		t.Errorf("a service that does not answer answers %d, want 503", status)
+	}
+	if status, _ := post(ctx, "unansweredThenBug"); status != 500 {
+		t.Errorf("a bug after a service did not answer answers %d, want 500", status)
+	}
+	// The database ends the connection, or there is none to reach.
+	if status, _ := post(ctx, "cut"); status != 503 {
+		t.Errorf("a connection the database ended answers %d, want 503", status)
+	}
+	if status, _ := post(ctx, "crashed"); status != 503 {
+		t.Errorf("a database restarting after a crash answers %d, want 503", status)
+	}
+	down, _ := pgxpool.New(ctx, "postgres://kogo:kogo@127.0.0.1:1/kogo_test")
+	defer down.Close()
+	h.pool = down
+	if status, _ := post(ctx, "who"); status != 503 {
+		t.Errorf("a database that cannot be reached answers %d, want 503", status)
+	}
+	if busy := held(); busy != 0 {
+		t.Errorf("%d connections are still held a second after every request ended", busy)
+	}
+	var got []string
+	for _, l := range strings.Split(strings.TrimSpace(log.String()), "\n") {
+		var m map[string]any
+		json.Unmarshal([]byte(l), &m)
+		if m["level"] != "INFO" {
+			_, traced := m["trace"]
+			got = append(got, fmt.Sprint(m["level"], " ", m["msg"], " ", m["operation"], " ", traced))
+		} else if m["outcome"] != "503" {
+			got = append(got, fmt.Sprint(m["msg"], " ", m["operation"], " ", m["outcome"]))
+		}
+	}
+	if got, want := strings.Join(got, ","), "served waits 499,served waits 499,ERROR service unanswered false,ERROR panic unansweredThenBug true,served unansweredThenBug 500,ERROR database cut false,ERROR database crashed false,ERROR database who false"; got != want {
+		t.Errorf("the log is %s, want %s:\n%s", got, want, log.String())
+	}
+}
+
+// The handler refuses at start a pool that is not as Kogo requires,
+// naming the setting (kogo.CheckPool), before anything connects.
+func TestPool(t *testing.T) {
+	cfg, err := pgxpool.ParseConfig("postgres://kogo:kogo@127.0.0.1/kogo_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg) // it connects when first asked
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	defer func() {
+		if p := fmt.Sprint(recover()); !strings.Contains(p, "timezone") {
+			t.Errorf("a pool not in UTC is mounted, or refused with %s", p)
+		}
+	}()
+	NewHandler(table, pool, env{}, slog.New(slog.DiscardHandler))
+}
+
+// labels is the env of the unique-key operations: a person's email is
+// the label. between runs once, in rename's first attempt, after its
+// test and before its update.
+type labels struct {
+	ready    *sync.WaitGroup
+	attempts *atomic.Int32
+	between  func()
+}
+
+// take tests a label and inserts it, its first two attempts each
+// waiting until both have tested, as race does.
+func take(tx kogo.Tx, e labels, _ Request, p Person) kogo.Either[string, string] {
+	if kogo.Tx_Exists(tx, "select 1 from person where email = $1", p.Name) {
+		return kogo.Either_Left[string]{Value: "taken"}
+	}
+	if e.attempts.Add(1) <= 2 {
+		e.ready.Done()
+		e.ready.Wait()
+	}
+	kogo.Tx_Execute(tx, "insert into person (id, name, email) values ($1, 'take', $2)", kogo.NewId(), p.Name)
+	return kogo.Either_Right[string]{Value: "took"}
+}
+
+// rename tests a label and then gives it to the person named "renamed".
+func rename(tx kogo.Tx, e labels, _ Request, p Person) kogo.Either[string, string] {
+	if kogo.Tx_Exists(tx, "select 1 from person where email = $1", p.Name) {
+		return kogo.Either_Left[string]{Value: "taken"}
+	}
+	if e.attempts.Add(1) == 1 {
+		e.between()
+	}
+	kogo.Tx_Execute(tx, "update person set email = $1 where name = 'renamed'", p.Name)
+	return kogo.Either_Right[string]{Value: "renamed"}
+}
+
+// clash inserts a label that is always there.
+func clash(tx kogo.Tx, e labels, _ Request, _ rt.Unit) kogo.Either[string, string] {
+	e.attempts.Add(1)
+	kogo.Tx_Execute(tx, "insert into person (id, name, email) values ($1, 'clash', 'kept')", kogo.NewId())
+	return kogo.Either_Right[string]{Value: "clashed"}
+}
+
+// A unique violation reruns the operation once (spec.md 15.3): a
+// writer that took the key after the test is seen by the second run's
+// test, at READ COMMITTED and at SERIALIZABLE, and a second one is a
+// bug.
+func TestUniqueRerun(t *testing.T) {
+	t.Setenv("DATABASE_URL", cmp.Or(os.Getenv("KOGO_TEST_DATABASE_URL"), "postgres://kogo:kogo@127.0.0.1/kogo_test"))
+	ctx := context.Background()
+	pool, drop := testdb.Open(ctx, "../../../testdata/schema.sql")
+	defer drop()
+	// The insert that rename meets reads nothing, so at SERIALIZABLE
+	// Postgres has no read to fail it on and answers 23505, not 40001.
+	if _, err := pool.Exec(ctx, `insert into person (id, name, email) values (gen_random_uuid(), 'renamed', 'old'), (gen_random_uuid(), 'kept', 'kept')`); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	e := labels{&sync.WaitGroup{}, &atomic.Int32{}, func() {
+		kogo.Db_Tx_Boolean_TxToA(kogo.NewDb(ctx, pool), new(true), func(tx kogo.Tx) int32 {
+			return kogo.Tx_Execute(tx, "insert into person (id, name, email) values ($1, 'inserted', 'sought') on conflict do nothing", kogo.NewId())
+		})
+	}}
+	h := NewHandler(Table[labels]{Check: func(kogo.Tx, labels, Request) kogo.Either[string, rt.Unit] { return kogo.Either_Right[rt.Unit]{} }, Operations: []Operation[labels]{Tx("take", false, take), Tx("rename", true, rename), Tx("clash", true, clash)}},
+		pool, e, slog.New(slog.NewJSONHandler(&log, nil)))
+	post := func(name, body string) string {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("POST", "/"+name, strings.NewReader(body)))
+		return fmt.Sprint(w.Code, " ", w.Body.String())
+	}
+	e.ready.Add(2)
+	var wg sync.WaitGroup
+	answers := make([]string, 2)
+	for i := range answers {
+		wg.Go(func() { answers[i] = post("take", `{"name":"race"}`) })
+	}
+	wg.Wait()
+	reruns := 0.0
+	for _, l := range strings.Split(strings.TrimSpace(log.String()), "\n") {
+		var m map[string]any
+		json.Unmarshal([]byte(l), &m)
+		n, _ := m["reruns"].(float64)
+		reruns += n
+	}
+	if got := strings.Join(answers, " | "); !strings.Contains(got, `200 {"type":"ok","value":"took"}`) ||
+		!strings.Contains(got, `200 {"type":"refused","message":"taken"}`) || reruns != 1 {
+		t.Errorf("two takes of one label at READ COMMITTED answer %s, with %v reruns", got, reruns)
+	}
+	e.attempts.Store(0)
+	if got := post("rename", `{"name":"sought"}`); got != `200 {"type":"refused","message":"taken"}` {
+		t.Errorf("a rename at SERIALIZABLE that lost its label to an insert answers %s", got)
+	}
+	e.attempts.Store(0)
+	if got := post("clash", "{}"); !strings.HasPrefix(got, "500 ") || e.attempts.Load() != 2 {
+		t.Errorf("an operation that meets a unique violation every run answers %s after %d runs, want 500 after 2", got, e.attempts.Load())
 	}
 }

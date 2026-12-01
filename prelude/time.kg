@@ -17,8 +17,11 @@ external fun Clock.now(): Instant
 external fun Instant.atZone(zone: ZoneId): ZonedDateTime
 external fun ZonedDateTime.toLocalDate(): LocalDate
 external fun LocalDate.plusDays(daysToAdd: Long): LocalDate
+external fun LocalDate.minusDays(daysToSubtract: Long): LocalDate
+external fun LocalDate.toEpochDay(): Long
 external fun LocalDate.atStartOfDay(zone: ZoneId): ZonedDateTime
 external fun ZonedDateTime.toInstant(): Instant
+external fun ZonedDateTime.plusSeconds(seconds: Long): ZonedDateTime
 
 external object Instant {
     fun ofEpochSecond(epochSecond: Long, nanoAdjustment: Long): Instant
@@ -27,18 +30,41 @@ external object Instant {
 external object Duration {
     fun ofSeconds(seconds: Long, nanoAdjustment: Long): Duration
     fun ofDays(days: Long): Duration
+    fun ofHours(hours: Long): Duration
+    fun ofMinutes(minutes: Long): Duration
     fun between(startInclusive: Instant, endExclusive: Instant): Duration
 }
 
 external val Duration.seconds: Long
+external fun Duration.toMinutes(): Long
 
 external fun Instant.isBefore(otherInstant: Instant): Boolean
 external fun Instant.isAfter(otherInstant: Instant): Boolean
+external fun Instant.compareTo(other: Instant): Int
 external fun Instant.plus(amountToAdd: Duration): Instant
 external fun Instant.minus(amountToSubtract: Duration): Instant
 
 external val LocalDate.year: Int
 external val LocalDate.monthValue: Int
 external val LocalDate.dayOfMonth: Int
+external val LocalDate.dayOfWeek: DayOfWeek
 external val ZonedDateTime.hour: Int
 external val ZonedDateTime.minute: Int
+external fun ZonedDateTime.withHour(hour: Int): ZonedDateTime
+external fun ZonedDateTime.withMinute(minute: Int): ZonedDateTime
+external fun ZonedDateTime.withSecond(second: Int): ZonedDateTime
+external fun ZonedDateTime.withNano(nanoOfSecond: Int): ZonedDateTime
+external val Instant.epochSecond: Long
+
+// Kogo's own, and Go's underneath: example is Go's reference layout,
+// Monday 2 January 2006, 3:04:05 pm, MST, -0700, written the way the
+// answer should look (spec.md 12). Plain functions, imported by name
+// as kogo.math's are: no member of a Java type is Kogo's own.
+external fun layout(at: ZonedDateTime, example: String): String
+external fun layout(at: LocalDate, example: String): String
+external fun layout(at: LocalTime, example: String): String
+
+// java.time's DayOfWeek, spelt as it spells its constants.
+enum class DayOfWeek { MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY }
+
+external val DayOfWeek.value: Int

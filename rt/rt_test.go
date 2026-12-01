@@ -68,11 +68,27 @@ func TestEqual(t *testing.T) {
 		{pile{keys: []int32{1, 2}}, pile{keys: []int32{2, 1}}, true},
 		{pile{keys: []int32{1, 2}}, pile{keys: []int32{1, 3}}, false},
 		{pile{keys: []int32{1}}, pile{keys: []int32{1, 2}}, false},
+		{[]Unit{{}}, []Unit{{}}, true}, // a type with no fields has one value
 	} {
 		if got := Equal(c.a, c.b); got != c.want {
 			t.Errorf("Equal(%v, %v) is %v, want %v", c.a, c.b, got, c.want)
 		}
 	}
+}
+
+// handle is a type Go implements with no exported field, as a Db or a
+// Regex is: Kotlin compares one by identity, so == panics on it rather
+// than answer true for any two.
+type handle struct{ name string }
+
+func TestEqualHandle(t *testing.T) {
+	defer func() {
+		if p := recover(); p != "a handle cannot be compared: Kotlin compares it by identity, not by what it holds" {
+			t.Errorf("== on two handles panics with %v", p)
+		}
+	}()
+	Equal([]handle{{"a"}}, []handle{{"b"}})
+	t.Error("== on two handles answers")
 }
 
 // toString() writes what Kotlin writes.
@@ -89,7 +105,7 @@ func TestToString(t *testing.T) {
 		{true, "true"},
 		{int64(-7), "-7"},
 		{Char('x'), "x"},
-		{Char(0xD83D), "�"}, // half of a surrogate pair
+		{Char(0xE9), "é"},
 		{Unit{}, "kotlin.Unit"},
 		{1.0, "1.0"},
 		{tenth + 0.2, "0.30000000000000004"},
@@ -127,7 +143,7 @@ func TestRanges(t *testing.T) {
 			t.Errorf("got %v, want %v", c.got, c.want)
 		}
 	}
-	if !In(3, 1, 3) || InUntil(3, 1, 3) || In(0, 1, 3) {
+	if !In(1, 3, 3) || InUntil(1, 3, 3) || In(1, 3, 0) {
 		t.Error("In holds both ends, and InUntil not its last")
 	}
 }

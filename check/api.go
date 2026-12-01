@@ -152,6 +152,7 @@ func (c *checker) operation(row *syntax.Row, env func(*syntax.Ident, *Func, *rol
 			return nil
 		}
 		env(id, f, ungatedRole)
+		c.inputs[f] = f.Params[3]
 		op := &Op{Func: f, Tx: named(f.Params[0].Type) != c.prelude("Db"), Serializable: c.serializable(f.Params[0].Type), Input: f.Params[3].Type, Answer: answer}
 		if a := reply(answer); a != nil {
 			op.Answer = a
@@ -165,17 +166,19 @@ func (c *checker) operation(row *syntax.Row, env func(*syntax.Ident, *Func, *rol
 	}
 	env(row.Gate, g, gateRole)
 	env(id, f, workRole)
+	c.inputs[f] = f.Params[2]
 	op := &Op{Func: f, Gate: g, Serializable: c.serializable(g.Params[0].Type), Given: given, Input: f.Params[2].Type, Answer: answer}
 	if d := named(given); d != nil && (c.isTx(given) || d == c.prelude("Db") || d.Pkg == "kogo.rpc" && d.Name == "Request") {
 		c.errorf(row.Gate, "gate", "%s answers a %s: gated work is handed no bare transaction, Db or Request, so answer a call, a data class that holds the transaction and what the gate found, or the facts alone (spec.md 15.2)", g.Name, given)
 	} else if f.Action {
-		c.outlives(row.Gate, "action-gate", fmt.Sprintf("%s is an action fun, and its gate %s", id.Name, g.Name), given,
+		c.outlives(row.Gate, "action-gate", fmt.Sprintf("%s is an action fun, and its gate %s answers", id.Name, g.Name), given,
 			fmt.Sprintf("the server ends the gate's transaction before work that is an action fun runs, so name a gate that answers the facts %s needs, or make %s a fun, which runs in the transaction (spec.md 15.7)", id.Name, id.Name))
 	}
 	if t := f.Params[1].Type; !same(t, given) {
 		c.errorf(id, "operation", "%s takes a %s second, and its gate %s answers a %s: gated work takes what its gate answers, so take a %s or name the gate that answers a %s (spec.md 15.2)", id.Name, t, g.Name, given, given, t)
 	}
 	if len(g.Params) == 4 {
+		c.inputs[g] = g.Params[3]
 		if t := g.Params[3].Type; !same(t, op.Input) {
 			c.errorf(row.Gate, "gate", "%s reads a %s, and %s's input is a %s: a gate that reads an input takes its operation's (spec.md 15.2)", g.Name, t, id.Name, op.Input)
 		}
@@ -213,20 +216,27 @@ func (c *checker) shaped(id *syntax.Ident, r *role) (*Func, Type) {
 		}
 	}
 	if len(fs) != 1 {
-		c.noOperation(id, len(fs))
+		c.noOperation(id, len(fs), r)
 		return nil, nil
 	}
 	f, errs := fs[0], len(c.errs)
 	c.info.Uses[id] = f
-	if f.Name != id.Name && r.code == "operation" {
+	if f.Name != id.Name && r == commandRole {
+		c.errorf(id, "command", "%s is imported as %s: a list names a command by its fun's own name, the name it is run by, so write %s in a file that imports it by that name (spec.md 17)", f.Name, id.Name, f.Name)
+		return nil, nil
+	} else if f.Name != id.Name && r.code == "operation" {
 		c.errorf(id, "operation", "%s is imported as %s: a list names an operation by its fun's own name, its name on the wire, so write %s in a file that imports it by that name (spec.md 2)", f.Name, id.Name, f.Name)
 		return nil, nil
 	}
 	if r == gateRole && len(f.Params) == 4 {
 		r = inputGateRole
 	}
+	section := "15.2"
+	if r == commandRole {
+		section = "17"
+	}
 	bad := func(format string, args ...any) {
-		c.errorf(id, r.code, "%s "+format+" (spec.md 15.2)", append([]any{id.Name}, args...)...)
+		c.errorf(id, r.code, "%s "+format+" (spec.md "+section+")", append([]any{id.Name}, args...)...)
 	}
 	if len(f.TypeParams) > 0 {
 		bad("has type parameters: %s has none, so write its types out", r.what)
@@ -245,6 +255,8 @@ func (c *checker) shaped(id *syntax.Ident, r *role) (*Func, Type) {
 		d := named(t)
 		switch {
 		case t == unknown || kind == "":
+		case kind == "db" && d != c.prelude("Db"):
+			bad("takes a %s %s: %s takes a Db, with which it opens its own transactions", t, nth, r.what)
 		case kind == "handle" && !c.isTx(t) && d != c.prelude("Db"):
 			bad("takes a %s %s: %s takes a SerializableTx or a Tx, or a Db to open its own transactions", t, nth, r.what)
 		case kind == "tx" && r == checkRole && named(t) != c.prelude("Tx"):
@@ -272,15 +284,19 @@ func (c *checker) shaped(id *syntax.Ident, r *role) (*Func, Type) {
 	return f, gives
 }
 
-// noOperation reports a name in an api list that is not one fun in
-// scope: n funs of the name are.
-func (c *checker) noOperation(id *syntax.Ident, n int) {
+// noOperation reports a name in an api or a commands list, as r says,
+// that is not one fun in scope: n funs of the name are.
+func (c *checker) noOperation(id *syntax.Ident, n int, r *role) {
+	code, list, section := "operation", "an api list", "15.1"
+	if r == commandRole {
+		code, list, section = "command", "a commands list", "17"
+	}
 	if n > 1 {
-		c.errorf(id, "operation", "%d funs called %s are in scope, and an api list names a fun by its name alone: rename all but one", n, id.Name)
+		c.errorf(id, code, "%d funs called %s are in scope, and %s names a fun by its name alone: rename all but one", n, id.Name, list)
 		return
 	}
 	notFun := func() {
-		c.errorf(id, "operation", "%s is not a top-level fun: an api list names funs declared in a file, with no receiver (spec.md 15.1)", id.Name)
+		c.errorf(id, code, "%s is not a top-level fun: %s names funs declared in a file, with no receiver (spec.md %s)", id.Name, list, section)
 	}
 	for _, p := range c.homes(id.Name) {
 		for _, f := range p.funcs[id.Name] {
@@ -337,12 +353,18 @@ func (c *checker) add(id *syntax.Ident, what string, w *reach, d *TypeDecl) {
 	w.Types = append(w.Types, d)
 }
 
+// wireTime says whether d is one of the two types of kogo.time that
+// cross the wire as their text, LocalDate and LocalTime (spec.md 15.4).
+func wireTime(d *TypeDecl) bool {
+	return d.Pkg == "kogo.time" && d.Kind == "external class" && (d.Name == "LocalDate" || d.Name == "LocalTime")
+}
+
 // wire checks that whole, the input or the answer of the operation at
 // id, crosses the wire (spec.md 15.4), and adds the types it reaches
 // to w. An answer does not read a type the list already reached; an
-// input reads every type it reaches, so a marked constructor behind one
-// reached earlier is found. Each walk reads a type once, so a type that
-// holds itself ends.
+// input reads every type it reaches, so a marked, private or internal
+// constructor behind one reached earlier is found. Each walk reads a
+// type once, so a type that holds itself ends.
 func (c *checker) wire(id *syntax.Ident, what string, whole Type, w *reach) {
 	bad := func(t Type, path, why string) {
 		where := "is a " + t.String()
@@ -365,7 +387,7 @@ func (c *checker) wire(id *syntax.Ident, what string, whole Type, w *reach) {
 			return
 		}
 		switch d := n.Decl; {
-		case is(n, tBoolean), number(n), is(n, tString), d == c.prelude("Uuid"):
+		case is(n, tBoolean), number(n), is(n, tString), d == c.prelude("Uuid"), wireTime(d):
 		case d == c.prelude("List"):
 			walk(n.Args[0], path)
 		case d == c.prelude("ByteArray"):
@@ -374,14 +396,18 @@ func (c *checker) wire(id *syntax.Ident, what string, whole Type, w *reach) {
 			bad(t, path, "and no sealed interface or variant of one crosses the wire: send a data class, with an enum that says which case it is")
 		case d.Kind == "data object":
 			bad(t, path, "which does not cross the wire: send an enum, or Unit as the whole input or answer")
-		case d.Kind != "enum class" && d.Kind != "data class":
+		case d.Kind != "enum class" && d.Kind != "data class", d.Pkg == "kogo.time": // DayOfWeek is an enum
 			bad(t, path, "which does not cross the wire: send text the server has formatted")
 		case reply(n) != nil:
 			bad(t, path, "and only an ungated operation answers with a Reply, its whole answer: answer the value, and set cookies from an ungated operation")
 		case len(d.Params) > 0:
 			bad(t, path, "and a type on the wire has no type parameters: declare one type for each use")
-		case what == "input" && d.Kind == "data class" && len(d.Ctor.markers) > 0:
-			bad(t, path, fmt.Sprintf("whose constructor is marked @%s, and no request makes one: take the id or the slug in the input and make the value with the function that checks it", d.Ctor.markers[0].Name))
+		case what == "input" && d.Kind == "data class" && (len(d.Ctor.markers) > 0 || d.Ctor.visibility != ""):
+			wall := d.Ctor.visibility
+			if len(d.Ctor.markers) > 0 {
+				wall = "marked @" + d.Ctor.markers[0].Name
+			}
+			bad(t, path, fmt.Sprintf("whose constructor is %s, and no request makes one: take the id or the slug in the input and make the value with the function that checks it", wall))
 		case been[d], w.seen[d] && what != "input":
 		default:
 			been[d] = true

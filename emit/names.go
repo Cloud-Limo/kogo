@@ -203,6 +203,9 @@ func (e *emitter) name(files []*syntax.File) {
 		for _, d := range f.Works {
 			add(d, d, "", export(d.Name), export(d.Name)+"_work")
 		}
+		for _, d := range f.Cmds {
+			add(d, d, "", export(d.Name), export(d.Name)+"_commands")
+		}
 	}
 	for _, pkg := range pkgs {
 		shared := map[string]int{}

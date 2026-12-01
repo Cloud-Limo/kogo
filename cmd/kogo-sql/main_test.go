@@ -29,9 +29,11 @@ func kogoSQL(t *testing.T, args ...string) (lines []string, code int) {
 func TestCheckExamples(t *testing.T) {
 	want := []string{
 		"10_sql_list.kg:7:27 (operatorId: Uuid) -> id: Uuid, legal_name: String, driver_share_percent: Int",
-		"11_sql_one_scalar.kg:6:26 (businessId: Uuid) -> abn: String?",
-		"11_sql_one_scalar.kg:9:28 (businessId: Uuid) -> legal_name: String",
-		"11_sql_one_scalar.kg:12:15 (personId: Uuid, businessId: Uuid) -> ",
+		"11_sql_one_scalar.kg:12:23 (slug: String) -> id: Uuid",
+		"11_sql_one_scalar.kg:15:22 (businessId: Uuid) -> abn: String?",
+		"11_sql_one_scalar.kg:18:29 (businessId: Uuid) -> abn: String?",
+		"11_sql_one_scalar.kg:21:28 (businessId: Uuid) -> legal_name: String",
+		"11_sql_one_scalar.kg:24:15 (personId: Uuid, businessId: Uuid) -> ",
 		"12_sql_table_row.kg:19:27 (slug: String) -> id: Uuid, slug: String, legal_name: String, created_at: Instant, " +
 			"abn: String?, abn_checked_at: Instant?, payid: String?, payid_name: String?",
 		"13_sql_upsert_returning.kg:19:35 (id: Uuid, businessId: Uuid, kind: InviteKind, personId: Uuid, invitedBy: Uuid, share: Int) -> " +
@@ -47,11 +49,12 @@ func TestCheckExamples(t *testing.T) {
 		"18_tx.kg:22:20 (inviteId: Uuid) -> ",
 		"19_markers.kg:15:27 (id: Uuid) -> id: Uuid, legal_name: String",
 		"21_sql_void.kg:6:16 (key: Long) -> ",
-		"22_api.kg:25:27 () -> number: String, status: InvoiceStatus, total_cents: Long?",
-		"22_api.kg:30:44 (input.status: InvoiceStatus, input.number: String) -> number: String, status: InvoiceStatus, total_cents: Long?",
-		"22_api.kg:45:26 (request.clientAddress: String) -> count: Int",
-		"22_api.kg:49:46 (input.number: String) -> number: String, status: InvoiceStatus, total_cents: Long?",
-		"22_api.kg:53:24 (request.clientAddress: String) -> ",
+		"22_api.kg:28:27 () -> number: String, status: InvoiceStatus, total_cents: Long?",
+		"22_api.kg:33:44 (input.status: InvoiceStatus, input.number: String) -> number: String, status: InvoiceStatus, total_cents: Long?",
+		"22_api.kg:48:26 (request.clientAddress: String) -> count: Int",
+		"22_api.kg:52:46 (input.number: String) -> number: String, status: InvoiceStatus, total_cents: Long?",
+		"22_api.kg:56:24 (request.clientAddress: String) -> ",
+		"22_api.kg:73:28 (input.day: LocalDate, input.at: LocalTime) -> day: LocalDate, at: LocalTime",
 		"23_test.kg:16:16 (newId(): Uuid, number: String, totalCents: Long) -> ",
 		"23_test.kg:25:43 () -> number: String, status: InvoiceStatus, total_cents: Long?",
 		"23_test.kg:36:40 () -> number: String",
@@ -74,22 +77,24 @@ func TestCheckExamples(t *testing.T) {
 		"28_session.kg:33:42 (it: Uuid) -> ",
 		"30_mail.kg:22:16 (id: Uuid, eml(mail): ByteArray) -> ",
 		"30_mail.kg:25:28 (id: Uuid) -> eml: ByteArray",
-		"32_work.kg:43:28 () -> id: Uuid, address: String",
-		"32_work.kg:51:16 (parcel.id: Uuid) -> ",
-		"32_work.kg:53:16 (parcel.id: Uuid, env.clock.now(): Instant, parcel.id: Uuid) -> ",
-		"32_work.kg:60:16 (parcel.id: Uuid) -> ",
-		"32_work.kg:81:39 (row.parcelId: Uuid) -> address: String, grams: Int",
-		"32_work.kg:109:41 (row.parcelId: Uuid) -> status: String",
-		"32_work.kg:111:16 (tracking: String, row.id: Uuid) -> ",
-		"32_work.kg:112:16 (row.parcelId: Uuid) -> ",
-		"32_work.kg:120:16 (message: String, row.id: Uuid) -> ",
+		"32_commands.kg:37:34 (input.totalCents: Long, input.status: InvoiceStatus, input.number: String) -> ",
+		"32_commands.kg:54:31 (input.number: String) -> total_cents: Long?",
+		"34_work.kg:43:28 () -> id: Uuid, address: String",
+		"34_work.kg:51:16 (parcel.id: Uuid) -> ",
+		"34_work.kg:53:16 (parcel.id: Uuid, env.clock.now(): Instant, parcel.id: Uuid) -> ",
+		"34_work.kg:60:16 (parcel.id: Uuid) -> ",
+		"34_work.kg:81:39 (row.parcelId: Uuid) -> address: String, grams: Int",
+		"34_work.kg:109:41 (row.parcelId: Uuid) -> status: String",
+		"34_work.kg:111:16 (tracking: String, row.id: Uuid) -> ",
+		"34_work.kg:112:16 (row.parcelId: Uuid) -> ",
+		"34_work.kg:120:16 (message: String, row.id: Uuid) -> ",
 	}
 	lines, code := kogoSQL(t, "check", "../../examples")
 	if code != 0 || len(lines) != len(want) {
 		t.Fatalf("exit %d with %d lines, want 0 with %d:\n%s", code, len(lines), len(want), strings.Join(lines, "\n"))
 	}
-	if !strings.Contains(lines[8], `"List<Uuid>"`) {
-		t.Errorf("a type is not written as Kogo writes it: %s", lines[8])
+	if !strings.Contains(lines[10], `"List<Uuid>"`) {
+		t.Errorf("a type is not written as Kogo writes it: %s", lines[10])
 	}
 	for i, line := range lines {
 		var sig signature

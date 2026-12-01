@@ -2,6 +2,7 @@ package kogo
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"os"
 	"regexp"
@@ -30,7 +31,7 @@ func TestStringUnits(t *testing.T) {
 		{String_Substring_Int_Int("a😀b", 1, 3), "😀"},
 		{String_Substring_Int("a😀b", 2), "�b"},
 		{String_Substring_Int("a😀b", 4), ""},
-		{rt.ToString(String_Map("😀", func(c rt.Char) rt.Char { return c })), "[�, �]"},
+		{rt.ToString(String_Map("😀", func(c rt.Char) string { return String_Filter("😀", func(d rt.Char) bool { return d == c }) })), "[�, �]"},
 	} {
 		if c[0] != c[1] {
 			t.Errorf("got %q, want %q", c[0], c[1])
@@ -66,6 +67,30 @@ func TestAsKotlin(t *testing.T) {
 			t.Errorf("%v.toInt() is %d, want %d", c.d, got, c.want)
 		}
 	}
+	// roundToLong is Java's Math.round, whose edges are where
+	// floor(d + 0.5) and Go's math.Round go wrong.
+	for _, c := range []struct {
+		d    float64
+		want int64
+	}{
+		{2.5, 3}, {-2.5, -2}, {0.5, 1}, {-0.5, 0}, {1.5, 2}, {-1.5, -1}, {2.4, 2}, {-2.6, -3},
+		{0.49999999999999994, 0}, {-0.49999999999999994, 0}, {math.Copysign(0, -1), 0},
+		{1 << 52, 1 << 52}, {1<<52 + 1, 1<<52 + 1}, {1<<52 - 0.5, 1 << 52}, {-(1<<52 - 0.5), -(1<<52 - 1)},
+		{1<<63 - 1024, 1<<63 - 1024}, {1 << 63, math.MaxInt64}, {-(1 << 63), math.MinInt64}, {1e300, math.MaxInt64},
+		{math.Inf(1), math.MaxInt64}, {math.Inf(-1), math.MinInt64},
+	} {
+		if got := Double_RoundToLong(c.d); got != c.want {
+			t.Errorf("%v.roundToLong() is %d, want %d", c.d, got, c.want)
+		}
+	}
+	func() {
+		defer func() {
+			if p := recover(); p != "Cannot round NaN value." {
+				t.Errorf("NaN.roundToLong() panics with %v", p)
+			}
+		}()
+		Double_RoundToLong(math.NaN())
+	}()
 	// Decimal digits come in runs of ten from a zero, which is what
 	// digitToInt counts on.
 	for _, r := range unicode.Nd.R16 {
@@ -83,8 +108,14 @@ func TestAsKotlin(t *testing.T) {
 		}
 	}
 	re := Regex_String("[0-9]{2}|a")
-	if !Regex_Matches(re, "12") || Regex_Matches(re, "123") || Regex_Matches(re, "ab") || !rt.Equal(re, Regex_String("[0-9]{2}|a")) {
-		t.Error("matches is of the whole input, and two of one pattern are equal")
+	if !Regex_Matches(re, "12") || Regex_Matches(re, "123") || Regex_Matches(re, "ab") {
+		t.Error("matches is of the whole input")
+	}
+	if m := Regex_Find(Regex_String("(b)|(c)"), "acb"); m == nil || !slices.Equal(MatchResult_GroupValues(*m), []string{"c", "", "c"}) {
+		t.Errorf("find is %v, want the first match, and \"\" for b's group", m)
+	}
+	if m := Regex_Find(re, "b"); m != nil {
+		t.Errorf("find with no match is %v, want nil", m)
 	}
 }
 
@@ -193,6 +224,77 @@ func TestSets(t *testing.T) {
 	}
 	if got := rt.ToString(SetOf[int32]()); got != "[]" {
 		t.Errorf("an empty set's text is %s", got)
+	}
+}
+
+// A set's none and all ask the predicate of each key, as a list's do.
+func TestSetNoneAll(t *testing.T) {
+	big := func(x int32) bool { return x > 2 }
+	for _, c := range []struct {
+		s         Set[int32]
+		none, all bool
+	}{
+		{SetOf[int32](), true, true},
+		{SetOf[int32](1, 2), true, false},
+		{SetOf[int32](1, 3), false, false},
+		{SetOf[int32](3, 4), false, true},
+	} {
+		if Set_None(c.s, big) != c.none || Set_All(c.s, big) != c.all {
+			t.Errorf("%s.none and .all of > 2 are %v and %v", rt.ToString(c.s), Set_None(c.s, big), Set_All(c.s, big))
+		}
+	}
+}
+
+type shade string
+
+type point struct{ X, Y int32 }
+
+// A key of a plain kind is found through a Go map and any other by
+// the walk, and each answers as the walk alone does: contains, get,
+// distinctBy and == of two sets.
+func TestSetKinds(t *testing.T) {
+	nan := math.NaN()
+	agrees(t, true, []string{"a", "b", "a", ""}, "c")
+	agrees(t, true, []int32{1, 2, 1, 0}, 3)
+	agrees(t, true, []int64{1, 2, 1, 0}, 3)
+	agrees(t, true, []bool{true, true}, false)
+	agrees(t, true, []Uuid{{1}, {2}, {1}}, Uuid{3})
+	agrees(t, true, []shade{"red", "blue", "red"}, "green")
+	agrees(t, false, []float64{nan, 0.0, math.Copysign(0, -1), nan, 1}, 2)
+	agrees(t, false, []point{{1, 2}, {2, 1}, {1, 2}}, point{2, 2})
+	agrees(t, false, []Decimal{"1.0", "1.00", "1.0"}, "2")
+}
+
+func agrees[K any](t *testing.T, mapped bool, keys []K, absent K) {
+	t.Helper()
+	var walk []K // the keys as the walk alone keeps them
+	for _, k := range keys {
+		if !slices.ContainsFunc(walk, func(x K) bool { return rt.Equal(x, k) }) {
+			walk = append(walk, k)
+		}
+	}
+	s := SetOf(keys...)
+	if (s.at != nil) != mapped {
+		t.Errorf("a set of %T is found through a map: %v", absent, s.at != nil)
+	}
+	m := List_GroupBy(keys, func(k K) K { return k })
+	if !rt.Equal(s.keys, walk) || !rt.Equal(m.keys, walk) || !rt.Equal(List_DistinctBy(keys, func(k K) K { return k }), walk) {
+		t.Errorf("%s holds %s, not the walk's %s", rt.ToString(keys), rt.ToString(s.keys), rt.ToString(walk))
+	}
+	for i, k := range walk {
+		if !Set_Contains(s, k) || len(*Map_Get(m, k)) != len(slices.DeleteFunc(slices.Clone(keys), func(x K) bool { return !rt.Equal(x, k) })) {
+			t.Errorf("%s: key %d, %s, is not found as the walk finds it", rt.ToString(keys), i, rt.ToString(k))
+		}
+	}
+	if !rt.Equal(List_Distinct(keys), walk) || !rt.Equal(Map_Keys(List_AssociateBy(keys, func(k K) K { return k })).keys, walk) ||
+		!rt.Equal(SetT_Plus_ListT(SetOf(walk[0]), keys).keys, walk) || !rt.Equal(SetT_Minus_T(s, walk[0]).keys, walk[1:]) {
+		t.Errorf("%s: distinct, associateBy, a set's plus or minus keeps other than the walk's %s", rt.ToString(keys), rt.ToString(walk))
+	}
+	if Set_Contains(s, absent) || Map_Get(m, absent) != nil {
+		t.Errorf("%s holds %s", rt.ToString(keys), rt.ToString(absent))
+	}
+	if !rt.Equal(s, SetOf(List_Reversed(walk)...)) || rt.Equal(s, SetOf(walk[1:]...)) {
+		t.Errorf("%s == of two sets does not answer as the walk does", rt.ToString(keys))
 	}
 }
 
@@ -411,6 +513,13 @@ func TestPortCalls(t *testing.T) {
 		{String_Trim_Char("--a-b--", '-'), "a-b"},
 		{String_Trim_Char("😀", 0xD83D) + String_Trim_Char("😀", 0xDE00), "\uFFFD\uFFFD"},
 		{String_IfEmpty("", func() string { return "e" }) + String_IfEmpty("x", func() string { return "e" }), "ex"},
+		{rt.ToString(List_FilterNot(ListOf[int32](1, 2, 3, 4), func(x int32) bool { return x%2 == 0 })), "[1, 3]"},
+		{rt.ToString(Set_Filter(SetOf[int32](3, 1, 2), func(x int32) bool { return x > 1 })) + rt.ToString(Set_ToList(SetOf[int32](2, 1, 2))), "[3, 2][2, 1]"},
+		{rt.ToString(MapOf(Pair[string, int32]{"b", 1}, Pair[string, int32]{"a", 2}, Pair[string, int32]{"b", 3})), "{b=3, a=2}"},
+		{rt.ToString(List_MinBy(ListOf("bb", "a", "c", "dd"), String_Length)) + List_MinBy(ListOf("x"), func(string) int32 { panic("called") }), "ax"},
+		{rt.ToString([]bool{String_Contains_String_Boolean("Rue DE l'Ile", "L'İLE", true), String_Contains_String_Boolean("ΟΔΟΣ", "δος", true), String_Contains_String_Boolean("ab", "", true), String_Contains_String_Boolean("Straße", "SS", true), String_Contains_String_Boolean("Ab", "a", false)}), "[true, true, true, false, false]"},
+		{rt.ToString([]bool{String_IsEmpty(""), String_IsEmpty(" ")}), "[true, false]"},
+		{rt.ToString(List_Minus(ListOf[int32](3, 1, 3, 2, 1), ListOf[int32](1, 4))) + rt.ToString(List_Minus(ListOf[int32](1), nil)), "[3, 3, 2][1]"},
 		{String_FilterNot("1 2\t3", ws) + String_FilterNot("a😀b", func(c rt.Char) bool { return c == 'b' }), "123a😀"},
 		{rt.ToString(List_SingleOrNull(EmptyList[int32]())) + rt.ToString(List_SingleOrNull(ListOf[int32](1, 2))), "nullnull"},
 		{rt.ToString(List_SingleOrNull(ListOf[int32](3))) + rt.ToString(ListT_FirstOrNull_fun(ListOf[int32](4, 5))), "34"},
@@ -428,6 +537,12 @@ func TestPortCalls(t *testing.T) {
 	}
 	if !String_IsBlank("  \t") || !String_IsBlank("") || String_IsBlank("\u0085") || !String_IsNotBlank("a ") {
 		t.Error("isBlank is not Kotlin's: whitespace is Unicode's separators and Java's controls")
+	}
+	// equals(ignoreCase) is Java's equalsIgnoreCase, one character at a
+	// time: İ and ı are an i, a final sigma a sigma, ß no ss.
+	if !String_Equals("İı", rt.Ptr("iI"), true) || !String_Equals("ΟΔΟΣ", rt.Ptr("οδος"), true) || String_Equals("ß", rt.Ptr("ss"), true) ||
+		String_Equals("a", nil, true) || String_Equals("a", rt.Ptr("A"), false) || !String_Equals("a", rt.Ptr("a"), false) {
+		t.Error("equals(ignoreCase) is not Java's equalsIgnoreCase")
 	}
 	if !String_StartsWith("+61 4", "+") || String_StartsWith("61", "+") || !List_IsNotEmpty(ListOf(1)) || List_IsNotEmpty(EmptyList[int]()) {
 		t.Error("startsWith or isNotEmpty")
@@ -455,6 +570,11 @@ func TestPortCalls(t *testing.T) {
 	List_ForEach(ListOf[int32](1, 2), func(x int32) rt.Unit { seen = append(seen, x); return rt.Unit{} })
 	if !slices.Equal(seen, []int32{1, 2}) {
 		t.Errorf("forEach saw %v", seen)
+	}
+	seen = nil
+	Set_ForEach(SetT_Plus_T(SetOf[int32](3, 1, 3), 2), func(x int32) rt.Unit { seen = append(seen, x); return rt.Unit{} })
+	if !slices.Equal(seen, []int32{3, 1, 2}) {
+		t.Errorf("a set's forEach saw %v", seen)
 	}
 	if got := CheckNotNull(rt.Ptr("x"), func() string { return "" }); got != "x" {
 		t.Errorf("checkNotNull gives %q", got)
@@ -559,6 +679,7 @@ func TestListEnds(t *testing.T) {
 		want string
 	}{
 		{func() { List_First(none) }, empty},
+		{func() { List_MinBy(none, func(x int32) int32 { return x }) }, empty},
 		{func() { List_Last(none) }, empty},
 		{func() { List_Single(none) }, empty},
 		{func() { List_Single(xs) }, more},
@@ -597,21 +718,31 @@ func TestOverloads(t *testing.T) {
 	}
 }
 
-// A plain db.tx is run once: a deadlock in it is a panic, not a rerun
-// (spec.md 10.7).
-func TestPlainTxRunsOnce(t *testing.T) {
+// A plain db.tx is rerun on a deadlock, as the server's Tx is, and on
+// no other conflict: a serialization failure in it is a panic (spec.md
+// 10.7).
+func TestPlainTxRerunsDeadlock(t *testing.T) {
 	ctx, pool := testPool(t)
+	db := NewDb(ctx, pool)
 	runs := 0
-	defer func() {
-		if p, _ := recover().(*pgconn.PgError); p == nil || p.Code != "40P01" || runs != 1 {
-			t.Errorf("a deadlock in a plain db.tx ran it %d times and panicked with %v", runs, p)
-		}
-	}()
-	Db_Tx_Boolean_TxToA(NewDb(ctx, pool), nil, func(Tx) rt.Unit {
-		if runs++; runs == 1 {
+	got := Db_Tx_Boolean_TxToA(db, nil, func(Tx) int {
+		if runs++; runs < 3 {
 			panic(&pgconn.PgError{Code: "40P01"})
 		}
-		return rt.Unit{}
+		return runs
+	})
+	if got != 3 {
+		t.Errorf("a plain db.tx deadlocked twice gave %d, want its third run's 3", got)
+	}
+	runs = 0
+	defer func() {
+		if p, _ := recover().(*pgconn.PgError); p == nil || p.Code != "40001" || runs != 1 {
+			t.Errorf("a serialization failure in a plain db.tx ran it %d times and panicked with %v", runs, p)
+		}
+	}()
+	Db_Tx_Boolean_TxToA(db, nil, func(Tx) rt.Unit {
+		runs++
+		panic(&pgconn.PgError{Code: "40001"})
 	})
 }
 
@@ -676,9 +807,119 @@ func TestListCorners(t *testing.T) {
 		t.Error("two maps compare by their keys alone, or by their order")
 	}
 	defer func() {
-		if p := recover(); p == nil || !strings.HasPrefix(p.(string), "sortedBy orders by an Int") {
+		if p := recover(); p == nil || !strings.HasPrefix(p.(string), "sortedBy, sortedByDescending and maxOrNull order by an Int") {
 			t.Errorf("sortedBy by a list panics with %v", p)
 		}
 	}()
 	List_SortedBy(ListOf[int32](1, 2), func(x int32) List[int32] { return ListOf(x) })
+}
+
+// execute gives an Int, and Postgres counts rows in 64 bits: a count
+// past an Int is a panic that says so, never the Int its low bits
+// make, which for 2,200,000,000 rows was -2094967296 (spec.md 10.4).
+func TestAffectedPastInt(t *testing.T) {
+	if got := affected(math.MaxInt32); got != math.MaxInt32 {
+		t.Errorf("got %d", got)
+	}
+	defer func() {
+		if p, want := recover(), "execute changed 2200000000 rows, more than the Int it gives can hold (spec.md 10.4)"; p != want {
+			t.Errorf(" got %v\nwant %s", p, want)
+		}
+	}()
+	affected(2_200_000_000)
+}
+
+// A pool is refused, naming the setting, unless every connection is
+// in UTC and has a longest life (spec.md 15.5, the database handle).
+func TestCheckPool(t *testing.T) {
+	for _, c := range []struct {
+		edit func(*pgxpool.Config)
+		want string
+	}{
+		{func(*pgxpool.Config) {}, "<nil>"},
+		{func(c *pgxpool.Config) { delete(c.ConnConfig.RuntimeParams, "timezone") }, `the pool does not set timezone to UTC`},
+		{func(c *pgxpool.Config) { c.ConnConfig.RuntimeParams["timezone"] = "Pacific/Chatham" }, `the pool does not set timezone to UTC`},
+		{func(c *pgxpool.Config) {
+			delete(c.ConnConfig.RuntimeParams, "timezone")
+			c.ConnConfig.RuntimeParams["TimeZone"] = "UTC"
+		}, "<nil>"},
+		{func(c *pgxpool.Config) { c.ConnConfig.RuntimeParams["TimeZone"] = "Pacific/Chatham" }, `the pool does not set timezone to UTC`},
+		{func(c *pgxpool.Config) { c.MaxConnLifetime = 0 }, "the pool's MaxConnLifetime is not above 0"},
+	} {
+		cfg := must(pgxpool.ParseConfig("postgres://kogo:kogo@127.0.0.1/kogo_test?timezone=UTC"))
+		c.edit(cfg)
+		pool := must(pgxpool.NewWithConfig(context.Background(), cfg)) // it connects when first asked
+		func() {
+			defer func() {
+				if p := fmt.Sprint(recover()); !strings.HasPrefix(p, c.want) {
+					t.Errorf("CheckPool says %s, want %s", p, c.want)
+				}
+			}()
+			CheckPool(pool)
+		}()
+		pool.Close()
+	}
+}
+
+// == on a Regex panics where the checker cannot see one compared, as
+// in a list's contains: Kotlin compares two by identity, not pattern.
+func TestRegexEqual(t *testing.T) {
+	defer func() {
+		if p := recover(); p != "a Regex cannot be compared: Kotlin compares it by identity, not by what it holds" {
+			t.Errorf("== on two Regexes panics with %v", p)
+		}
+	}()
+	List_Contains(ListOf(Regex_String("a+")), Regex_String("a+"))
+	t.Error("== on two Regexes answers")
+}
+
+// db.tx, both forms, reruns once on a unique violation (spec.md 10.7).
+func TestTxRerunsUniqueOnce(t *testing.T) {
+	ctx, pool := testPool(t)
+	for _, serializable := range []*bool{nil, new(true)} {
+		runs := 0
+		got := Db_Tx_Boolean_TxToA(NewDb(ctx, pool), serializable, func(Tx) int {
+			if runs++; runs == 1 {
+				panic(&pgconn.PgError{Code: "23505"})
+			}
+			return runs
+		})
+		if got != 2 {
+			t.Errorf("db.tx(serializable = %v) that met a unique violation once gave %d, want its second run's 2", serializable != nil, got)
+		}
+	}
+}
+
+// The names DEV-1418 added, each at the corner Kotlin gives it: sumOf
+// of Doubles, coerceIn's empty range, minOf's NaN and -0.0, lines'
+// three line breaks and last "", split's empty ends, and a Uuid's
+// lower case.
+func TestDaemonPdfStripeNames(t *testing.T) {
+	half := func(x int32) float64 { return float64(x) / 2 }
+	id := Uuid_ParseOrNull("01934F2A-BCDE-7F01-89AB-CDEF01234567")
+	for _, c := range [][2]string{
+		{rt.ToString(ListT_SumOf_TToDouble(ListOf[int32](1, 2), half)) + " " + rt.ToString(ListT_SumOf_TToDouble(EmptyList[int32](), half)), "1.5 0.0"},
+		{rt.ToString(Long_CoerceIn(5, 0, 3)) + rt.ToString(Long_CoerceIn(-5, 0, 3)) + rt.ToString(Int_CoerceIn(2, 2, 2)), "302"},
+		{rt.ToString(MinOf(0.0, math.Copysign(0, -1))) + " " + rt.ToString(MinOf(math.Copysign(0, -1), 0.0)) + " " + rt.ToString(MinOf(1, math.NaN())), "-0.0 -0.0 NaN"},
+		{rt.ToString(String_Lines("a\r\nb\rc\n")) + rt.ToString(String_Lines("")) + rt.ToString(String_Lines("\r\r\n\n")), "[a, b, c, ][][, , , ]"},
+		{rt.ToString(Regex_String(`\s+`).Split(" a  b ")) + rt.ToString(Regex_String("a").Split("")) + rt.ToString(Regex_String(",").Split("x")), "[, a, b, ][][x]"},
+		{fmt.Sprint(len(String_Lines("")), len(Regex_String("a").Split(""))), "1 1"},
+		{rt.ToString(Regex_String("b*").Split("abc")), "[, a, c, ]"},
+		{rt.ToString(Regex_String("").Split("😀")), "[, 😀, ]"},
+		{Uuid_ToString(*id), "01934f2a-bcde-7f01-89ab-cdef01234567"},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("got %q, want %q", c[0], c[1])
+		}
+	}
+	for _, empty := range []func(){func() { Long_CoerceIn(1, 3, 2) }, func() { Int_CoerceIn(1, 3, 2) }} {
+		func() {
+			defer func() {
+				if got := recover(); got != "Cannot coerce value to an empty range: maximum 2 is less than minimum 3." {
+					t.Errorf("coerceIn(3, 2) panics %v", got)
+				}
+			}()
+			empty()
+		}()
+	}
 }

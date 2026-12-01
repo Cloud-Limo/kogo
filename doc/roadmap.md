@@ -2,13 +2,15 @@
 
 Agreed with Greg on 19 Nov 2026, from three research runs: DEV-928 (what
 Kogo lacks, ops site first), DEV-929 and DEV-938 (the test form) and
-DEV-930 (moving piece by piece). Every size is an estimate in code /
+DEV-930 (moving piece by piece, restated on 26 Nov 2026 for dev and
+CI only, DEV-1252). Every size is an estimate in code /
 test lines, from counting the Kotlin a piece replaces or from the
 designs' own guesses; nothing was built to measure it. The ops
 site's table marks each piece built, with its PR, or not; Linear holds
 the state of what is not. This file holds the order and the reasons,
-and is rewritten when either moves. Last rewritten 21 Nov 2026
-(DEV-1041).
+and is rewritten when either moves. Last rewritten 27 Nov 2026
+(DEV-1299), with `kogo.math` and `!in` built, the booker's slices 1
+to 6 merged, and Greg's rule of that day on changing emitted Go.
 
 ## The goal
 
@@ -30,7 +32,8 @@ milestones' dates are hygiene, not deadlines (Greg, 19 Nov 2026).
   need, then the next area. Not taken: every designed piece first;
   the runner first.
 - **Behaviour changes are made in the Kotlin first**, under its tests,
-  and the port then matches them exactly.
+  and the port then matches them exactly, including one a port finds
+  it needs (`doc/porting.md`, "Mend the Kotlin first").
 - **Where a port leaves the Kotlin** (Greg, 21 Nov 2026): the test is
   whether `kogo/run.sh` can see the change. Where it can (an answer, a
   row, what Postgres is asked or holds), the Kotlin goes first, as
@@ -50,26 +53,52 @@ milestones' dates are hygiene, not deadlines (Greg, 19 Nov 2026).
   transaction's kind: a read with no lock, and whatever calls one,
   takes a `SerializableTx`, as the Kotlin runs it; a one-statement
   write and the list's check stay on a `Tx`.
-- **Piece by piece, never one switch** (DEV-930): Go serves each ported
-  list beside the JVM, on one database, one session table and one
-  config file. A list moves in one release; nginx's routes travel with
-  the release, a whole list at a time. The session and config formats
-  are frozen while both serve. Effect queues get a per-queue lock
-  before the first one moves.
+- **A change to Go cusoon2 has emitted waits unless a slice needs
+  it** (Greg, 27 Nov 2026): such a change waits for one batch after
+  the port is code complete; one that only adds output for a new
+  form, or mends an emit that is wrong, does not wait.
+- **Piece by piece in dev and CI, one switch at launch** (DEV-930;
+  Greg, 26 Nov 2026): Go serves each ported list beside the JVM, on
+  one database, one session table and one config file, in dev, CI and
+  agent runs only; Vite sends a moved list to `GO_URL` (DEV-1248).
+  `renew` serves nobody until the whole port is done, staging is not
+  stood up before then, and the Kotlin changes only as the port needs
+  (Greg, 26 Nov 2026: "take the path of least resistance" on what
+  guards both serving); then staging and production get the finished
+  system once, with no JVM beside it. The session row, cookies and
+  config file stay alike by what is there, with no freeze ("this
+  looks fine", Greg): `kogo/pins` with `kogo/drift.sh` in CI refuses
+  a Kotlin change the port has not followed, `kogo/run.sh` compares
+  each cookie's fields and session row, and CI's browser job starts
+  both servers on one config file. No per-queue lock is built: it
+  needs a JVM daemon and a Go runner on one queue, which nothing
+  outside a dev stack on mixed branches gives before launch.
+  - *Fallen away*: a list moving in its own release, with nginx's
+    route travelling with it and a rollback by deploy (cusoon2 PR
+    1646, closed unmerged; DEV-1219 cancelled); a queue moved by a
+    two-line commit on a box; the Go unit dark beside the JVM as a
+    state of staging; both `check-config`s run on a box.
+  - *Kept*: the comparison of every answer and row with the Kotlin;
+    the Kotlin first for a change `kogo/run.sh` can see; the recorded
+    answers before an area's Kotlin is deleted (DEV-894). With no
+    weeks in production beside the JVM, these are the only guard
+    against a wrong Go answer found at launch.
 - **An area's Kotlin goes once its Go has proven itself** (19 Nov
   2026, a): measured where it can be, but mostly time in use, in dev,
-  CI, agent runs and staging before launch, two weeks as a guideline
-  that may be one or four; about four weeks in prod after launch.
-  Its answers are recorded first (DEV-894), and its Kotlin, pins and
-  JVM route go in one PR.
+  CI and agent runs, two weeks as a guideline that may be one or
+  four. No area's Go serves production before its Kotlin goes:
+  production gets the finished system. Its answers are recorded first
+  (DEV-894), and its Kotlin, pins and dev's route to the JVM go in
+  one PR.
 - **cusoon2 commits its emitted Go** (19 Nov 2026, a), checked by CI
   re-emitting it as jOOQ's code is. Kogo is to be public under
   Apache-2.0, its history kept: it has its `LICENSE` (DEV-941, PR 78)
   and its module is `github.com/Cloud-Limo/kogo` (DEV-942, PR 86),
   which cusoon2 requires (cusoon2 PR 1527). Its runtime is an
-  ordinary Go module pinned by commit and the `kogo` tool a mise
-  install. Emitting in every build is the medium-term option
-  once the builder has a Postgres.
+  ordinary Go module pinned by commit, and the `kogo` tool is built
+  from that same commit by the `tool` line of cusoon2's
+  `kogo/go/go.mod`. Emitting in every build is the medium-term
+  option once the builder has a Postgres.
 
 ## Settled for the ops site (19 Nov 2026)
 
@@ -95,7 +124,8 @@ milestones' dates are hygiene, not deadlines (Greg, 19 Nov 2026).
   2026, and the loop over tenants kept ("A worker keeps the loop over
   tenants", `decisions.md`).
 - **The lead's calls, Greg not objecting:** `updateJob`'s hours rounded
-  in SQL; the 21 operations switch together once all 21 compare clean;
+  in SQL; the 21 operations move to Go together, in dev and CI, once
+  all 21 compare clean;
   a PDF compared by its marks (text, positions to 0.01 pt); only Go
   writes log lines for now; Go's port has a key of its own; the
   printed table's command is named when it is built.
@@ -143,42 +173,181 @@ issue where there is one.
 | 13j | cusoon2 | A Google stand-in for the comparison and the port's tests | ~160 / 40 | cusoon2 PR 1572 |
 | 13k | cusoon2 | The port of Place Details, the time zone and `compositePlace` | ~230 / 120 | cusoon2 PR 1576, 1580 |
 | 13l | cusoon2 | The six job operations: `driverOperators`, `operatorJobs`, `driverJob`, `updateJob` with `settle`, `jobOffer`, `giveJob` | (13a's and 13l's: ~1,600 / 850) | cusoon2 PR 1597, 1600, 1603, 1604, 1605, 1608 |
-| 18 | cusoon2 | Kotlin first: ten keys move into `settings`; `deployment.goPort` | ~60 / 50 | no, DEV-1124 |
-| 19 | cusoon2 | The ops site's Go `main` | 150 / 80 | no, DEV-1125 |
-| 20 | cusoon2 | Serve the ops site from Go | | no |
+| 18 | cusoon2 | Kotlin first: ten keys move into `settings`; `deployment.goPort` | ~60 / 50 | cusoon2 PR 1609 |
+| 19 | cusoon2 | The ops site's Go `main` | 150 / 80 | cusoon2 PR 1611 |
+| 20 | cusoon2 | The ops site on Go in dev, the browser tests and CI | | cusoon2 PR 1649, 1658; the Lima stacks' origin and `GO_URL`, a chore with no PR (DEV-1257) |
 
-`sendInvite` compares with its `outbound_message` rows forgiven as
-owed until the port queues the invite's email (DEV-885), so "the 21
-operations switch together once all 21 compare clean" waits on it: it
-stands before row 20, not row 19.
+Row 20's earlier waits are over: the second stress of the Go `main`
+(DEV-1139), the trial of generated worlds (DEV-1162), and the invite's
+email queued by the port (DEV-885, cusoon2 PR 1612), so `sendInvite`
+compares its `outbound_message` rows like any other. So are its later
+ones, by 26 Nov 2026: DEV-1055's lines in the Go unit (DEV-1218,
+cusoon2 PR 1638), the mends DEV-1208, DEV-1211 and DEV-1225, and the
+lead's reading of the entries DEV-1198 marked wrong value or outage.
+Its route on a box (DEV-1219) went with the ruling of that day, and
+Greg answered that the row is now the ops site on Go in dev and CI
+("yes", 26 Nov 2026): it is built.
 
 Beside 13b to 13l, as tests in the Kotlin: the probes of each second id
 and admin-only field, the storefront's (DEV-1031, cusoon2 PR 1563)
 and then the ops site's (DEV-1038, 0 / 40).
 
-Beside it, before the first list goes live (DEV-930, about 290 / 220):
-the release carries Go; units, health and CI; routing and the port
-key; migrations from Go's `migrate`; the batch lock and the
-concurrency test.
+Beside it, DEV-930's pieces (about 290 / 220 as it sized them): in
+dev and CI, Go started beside the JVM and Vite's second target,
+built with row 20, and the port key, with row 18; for the finished
+system, the release carrying Go (DEV-1217, cusoon2 PR 1636), its
+unit, health probe and migrations from Go's `migrate` (DEV-1218),
+built; before the first queue moves, the concurrency test.
 
 ### 2. The rest of cusoon2
 
 Mail's, the PDF's, Stripe's and Google's sizes were measured by four
-explorations of cusoon2's Kotlin (DEV-1046 to DEV-1049, 21 Nov 2026);
-the rest are estimates.
+explorations of cusoon2's Kotlin (DEV-1046 to DEV-1049, 21 Nov 2026),
+and the booker's by slicing it (DEV-1146, 23 Nov 2026); the rest are
+estimates.
 
 | Area | Size |
 | --- | --- |
-| The `commands` list, then the ten `--op` commands | 350 / 180 |
-| The work list and the runner | 750 / 600 |
-| Mail: templates, outbox, bounces | 1,345 / 415 in the port, 295 / 260 in the prelude |
+| The `commands` list (DEV-1372), then nine `--op` commands, then `mail-test` (15 / 0) once the SMTP binding is built | 350 / 180 |
+| The work list and the runner | about 1,050 / 960 (DEV-1141's sketch) |
+| Mail: templates, outbox, bounces | 1,345 / 415 in the port by DEV-1046's count; DEV-1355 recounts the emails and the bounces, DEV-1046's 980 + 50 Go / 230, at 805 + 20 Go / 340 (mail's slices 1 to 5); 295 / 260 in the prelude, DEV-1046's count: its names are built but for `uppercase`, which the rest of mail does not call, and `String.replace(oldValue, newValue)`, which goes with DEV-1354 and slice 1 writes around; `layout` (DEV-1356, DEV-1358) took the place of a formatter by locale; the SMTP binding (200 / 150) and `subjectOf` (30 / 40) are not built |
 | PDF: our own small writer (about 380 Go and font data) and the layouts | 1,610 / 640, the tests holding a comparison harness of about 200 |
 | The daemon's 16 queues, Stripe's two among them (245 / 200) | 1,400 / 600 |
 | Stripe's client through `kogo.http`, with the keyed call (`keyedAction`, `performOnce`, `EffectKey`) 45 / 90 in Kogo | 127 / 150 |
-| Google's client (legacy endpoints) through `kogo.http`, of which 13k's 230 / 120 is in table 1, with 70 / 80 in the prelude | 600 / 300 |
-| A paged list (not designed) | |
-| The booker's 70 operations: all in Kotlin RPC since GraphQL left cusoon2 (DEV-893's first step, cusoon2 PR 1557); its second step, the port, is sliced when this row is reached | 4,500 / 2,000 |
+| Google's client (legacy endpoints) through `kogo.http`, with 70 / 80 in the prelude; 13k's 230 / 120 is built, in table 1 | about 370 / 180 left |
+| The booker's 72 operations, all in Kotlin RPC since GraphQL left cusoon2 (DEV-893's first step, cusoon2 PR 1557), in 17 slices; its one paged list, `bookings`, seeks with a row comparison that passes `kogo check` as written (DEV-1146, "The paged list: facts") | about 3,930 / 2,860, with 225 / 295 in the prelude as DEV-1146 counted it, of which G2's 110 / 150 fell to Postgres's `pickup()` (DEV-1178) |
 | Translating cusoon2's tests into the test form, area by area | |
+
+#### The order (Greg, 24 Nov 2026)
+
+Three rules, each against a kind of rework:
+
+1. **One booker slice is open in cusoon2 at a time**, with at most one
+   piece beside it that touches other files (the pricing, Google's
+   client, Stripe's client). Every port PR shares `schema.kg`,
+   `kogo/pins` and the comparison's Go, and one that falls behind
+   `renew` costs a Fix round.
+2. **A Kotlin-first change that alters the wire lands before the first
+   slice that meets it.** A small one goes into its slice's own PR.
+3. **Kogo's own work lands ahead of the slice that needs it.** The
+   clerk merges it, so it runs beside cusoon2's.
+
+In cusoon2, in this order:
+
+1. DEV-1213: the port reads a booking's price as its two columns,
+   which releases Kogo's DEV-1208.
+2. Slice 1 (DEV-1214), with the unknown storefront's 403 Kotlin first
+   in the same PR.
+3. Slices 2, 3 and 4.
+4. Slices 5 to 8, with the pricing (slice 10) beside them.
+5. Kotlin first, one PR with the frontend: a time on the wire as a
+   `LocalDate` and a `LocalTime` (Kogo's DEV-1302), so the reader's
+   own 400 covers one that does not read; `bookingStatus`'s 500; and
+   the Kotlin's `bookingTime` onto `pickup()`, which ends the port's
+   deviation from DEV-1178. It lands before slice 9, the first to
+   read a time from a caller.
+6. Slice 9, with Google's Directions and Autocomplete beside it.
+7. Slices 11 to 14.
+8. Slices 15 and 16, then slice 17 with Stripe's one plain call.
+9. Mail's slices in order, as below, with the commands beside them
+   as the one piece that touches other files: the `commands` list
+   built in Kogo first (DEV-1372), then the nine commands ported in
+   cusoon2. Then the PDFs, then the daemon's queues, which wait on
+   the runner, with Stripe's client and its keyed call beside them,
+   since the queues are what need it.
+
+The slices are DEV-1146's, with its later answers applied. Sizes are
+Kogo code / tests; slice 1's code is measured, the rest are the
+Kotlin's lines at 0.85. The slices' 3,820 / 2,860 and about 110 lines
+of row types in `schema.kg` make the area's total.
+
+| # | Slice | Operations | Size | Waits on |
+| --- | --- | --- | --- | --- |
+| 1 | Mount the storefront's list, with its `admin` gate and the drivers page | `drivers`, `upsertDriver` | 115 / 150 | Kotlin first in its PR: the unknown storefront and a missing header become the list's check's 403 |
+| 2 | What a page asks first: the `anyone`, `maybe` and `customer` gates, and `booker` | `booker`, `logout`, `showTestModeBand`, `googleMapsBrowserKey`, `branding`, `stripeConfig`, `areas`, `defaultArea`, `airportAirlines`, `commonPlaces`, `placeNicknames`, `bookerByNewBookerSecret`, `dismissNamePrompt` | 260 / 150 | 1 |
+| 3 | The places an admin and a customer keep | `place`, `journey`, `updateJourney`, `upsertPlaceNickname`, `deletePlaceNickname`, `upsertCommonPlace`, `deleteCommonPlace` | 200 / 130 | 2 |
+| 4 | The `viewer` gate and the steps to a booking | `resendBookingEmail`, `pastPassengers` | 150 / 120 | 2 |
+| 5 | The booking page's read | `booking` | 430 / 180 | 4 |
+| 6 | The booking's one-field writes | `cancelBooking`, `uncancelBooking`, `setBookingsHidden`, `setBookingPromotion`, `setBookingNotes`, `setBookingDriver`, `setBookingBooker`, `bookingDriverUpdate` | 135 / 200 | 5 |
+| 7 | The invoices | `invoice`, `invoiceByNumber`, `recordInvoicePayment`, `voidInvoice`, `resendInvoice`, `resendInvoiceStatus`, `createStripeCharge`, `stripeCharge`, `invoiceBookings` | 260 / 220 | 5 |
+| 8 | The cards and the payment link | `stripeCards`, `stripeCard`, `createStripeCard`, `bookingPaymentLink`, `useBookingPaymentLink` | 110 / 90 | 4 |
+| 9 | The lists | `bookings`, `bookingsSummary`, `bookers` | 200 / 160 | 5; the time on the wire as a `LocalDate` and a `LocalTime` |
+| 10 | The pricing, as functions compared by generated cases | none | 330 / 150 | `kogo.math` |
+| 11 | The wizard's quotes | `charges`, `discountedTotal`, `loyaltyProgramDiscount` | 295 / 200 | 5, 10; the time on the wire as a `LocalDate` and a `LocalTime` |
+| 12 | The price and the payment details | `setBookingPrice`, under `admin` (cusoon2's DEV-1298), `setPaymentDetails` | 185 / 170 | 6, 10 |
+| 13 | The journeys and the place search | `ensureJourney`, `bookingStatus`, `placeSuggest` | 280 / 220 | 3; the time on the wire as a `LocalDate` and a `LocalTime`; Google's Directions and Autocomplete |
+| 14 | Submitting and editing a booking | `submitBooking`, `setBookingDetails` | 335 / 260 | 11, 13; `submitBooking` builds its own caller's `ViewerCall` in `call.kg` for `bookingAnswer`, which keeps its signature (DEV-1286's Ruling) |
+| 15 | The customer's logins | `startEmailLogin`, `completeEmailLogin`, `startPasskeyLogin`, `completePasskeyLogin` | 225 / 200 | 2 |
+| 16 | The customer's passkeys | `hasPasskey`, `passkeys`, `startPasskeyRegistration`, `completePasskeyRegistration`, `deletePasskey` | 70 / 80 | 15 |
+| 17 | The profile | `bookerProfile`, `createBooker`, `updateBooker` | 240 / 180 | 15; Stripe's one plain call, `POST /v1/customers/{id}` for a customer's email address, written with `kogo.http`'s `perform` as `doc/work.md`'s `updateCustomerEmail` sketches it, and a Stripe stand-in to compare against, as Google has; Kotlin first in its PR: `bookerProfile` refuses a visitor, so its row is `gatedBy viewer` |
+
+All 17 slices are merged, the last by cusoon2 PR 1703 on
+30 Nov 2026. The logins' design is cusoon2's
+`doc/plans/session-rpc.md` (DEV-1008), built in the Kotlin by DEV-1014,
+DEV-1015 and DEV-1016, its questions settled as built.
+
+Mail's order (Greg, 30 Nov 2026), after the booker's slices; sizes
+are Kogo code / tests, slices 1 to 5 by DEV-1355's count from its
+transcription of the Kotlin:
+
+| # | Step | Size | State |
+| --- | --- | --- | --- |
+| 0a | The checker's list of what mail's Kotlin needs (DEV-1355) | research | done |
+| 0b | The prelude made right in one pass: the names (DEV-1357) and `layout(t, ...)` (DEV-1356, DEV-1358) | | merged, Kogo PR 228, 229, 230 |
+| 1 | The HTML helpers and the booking payload, with its read | 175 / 60 | DEV-1369 |
+| 2 | The confirmation end to end, with every rule the booking emails share; a pickup's time prints its zone's short name, Kotlin first | 330 / 120 | DEV-1370, after 1 |
+| 3 | The other five booking kinds, wording | 75 / 50 | from slice 2's Handoff |
+| 4 | The four invoice emails and the run sheet's | 110 / 50 | the attachment waits on the PDFs |
+| 5 | The bounce webhook, before the runner | 115 + 20 Go / 60 | a `subject` column on `outbound_message` is settled with it |
+| 6 | The SMTP binding, `Smtp` and `send`, in Kogo; its first caller is `--op mail-test` (15 / 0), a command | 200 / 150 | after "Guide DEV-1141": `SmtpFailure` is what the runner reads |
+| 7 | The sender, the outbox's housekeeping and the ops alert, a slice each | 50 / 80, 55 / 40, 25 / 20 | the runner, after "Guide DEV-1141" |
+
+Slice 2's form was put on paper first, by DEV-1355, and counted
+against all twelve kinds, since slices 3 and 4 copy it. The cases
+render every kind for every booking of the worlds on both sides and
+compare the whole message, and each handoff lists by name its
+functions that hold a rule: Greg reads those and skims the wording.
+The webhook's operation answers what happened as a value and its Go
+route logs it; whether Kogo gets a logger is for the runner's design
+sitting.
+
+What the answers to DEV-1146 changed in the booker's slices:
+
+- **A pickup's wall time** (G2) is Postgres's `pickup()` (DEV-1178):
+  `kogo.time` gains none of the fourteen names, and `LocalDateTime`
+  stays out. The 14 operations that hold a row read the view; the 5
+  whose time is not yet a row ask the function once each.
+- **The two enums Kogo cannot name** (G4) are a cast and a literal in
+  the port, a deviation by name in each slice's Decided; renaming them
+  is the cleanup's, after the Kotlin is deleted.
+- **`kogo.math` is Go's functions** (Q2): `sin`, `cos`, `asin` and
+  their kind give Go's result, arithmetic gives Kotlin's bits, and
+  the pricing's comparison compares the area chosen, never a distance
+  at full width.
+- **Five gates** (Q3), with six rows under `maybe`: `placeNicknames`,
+  `hasPasskey`, `passkeys`, `pastPassengers`, `charges` and
+  `loyaltyProgramDiscount`.
+
+In Kogo, beside it:
+
+- The prelude's names are built (DEV-1216, PR 189): spec 12's that it
+  lacked (G6) and three of Kotlin's four approved (a `Set`'s `+` and
+  `-`, `getOrNull`), the rest written the longer way inside the spec.
+- `!in` is built (DEV-1283, PR 205).
+- `kogo.math` is built, with `roundToLong` (DEV-1299, PR 210).
+- The keyed call before the queues' Stripe calls, 45 / 90.
+- The runner after "Guide DEV-1141": four of its sketch's twelve gaps
+  are Greg's, so its design is a sitting, not a run.
+- Mail's prelude is built (DEV-1357, DEV-1356, DEV-1358) but for
+  the SMTP binding, mail's step 6; `subjectOf`, which step 5's
+  `subject` column may replace; and `String.replace(oldValue,
+  newValue)`, with DEV-1354. The PDF writer is not, and comes before
+  the PDFs.
+
+No slice puts Go in front of a user or deletes Kotlin, so none waits
+on a research run. There is one switch-over, at launch, when staging
+and then production get the finished system; it waits on research
+runs, and names them when it is next.
 
 ### 3. Operator money
 
@@ -195,5 +364,3 @@ longest lead time and can go out early.
   application code and two expected panics become.
 - `doc/remains.md`'s review of `find` and `fair`, with the runner.
   Settled on 23 Nov 2026 ("A worker keeps the loop over tenants").
-- A paged list's design, before DEV-893's lists slice.
-- The login design's details, when the session slice is scoped.

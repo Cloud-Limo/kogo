@@ -44,6 +44,9 @@ func (c *checker) define(at syntax.Node, o Object) {
 	case *Func:
 		name = o.Name
 	}
+	if name == "_" { // as in Kotlin: it declares nothing, so any number stand
+		return
+	}
 	if c.scope.names == nil {
 		c.scope.names = map[string]Object{}
 	}
@@ -150,6 +153,9 @@ func (c *checker) readOverride(call *Call) {
 func (c *checker) read(o Object) {
 	v, isVar := o.(*Var)
 	_, isFunc := o.(*Func)
+	if isVar && v.Kind == Local {
+		delete(c.unread, v)
+	}
 	if c.owner != nil && (isVar && v.Kind == Global || isFunc) && !slices.Contains(c.reads[c.owner], o) {
 		c.reads[c.owner] = append(c.reads[c.owner], o)
 	}
@@ -213,6 +219,9 @@ func (c *checker) mismatch(at syntax.Node, got, want Type) {
 	case number(got) && number(want):
 		fix = ": write .to" + want.String() + "()"
 	}
+	if is(nonNull(want), tString) && is(nonNull(got), tChar) && c.charText(at, got, "where a String is wanted") {
+		return
+	}
 	g, w := got.String(), want.String()
 	if gd, wd := named(nonNull(got)), named(nonNull(want)); g == w && gd != wd && gd != nil && wd != nil {
 		g, w = gd.Pkg+"."+g, wd.Pkg+"."+w // two types of one name
@@ -240,6 +249,9 @@ func (c *checker) expr1(e syntax.Expr, want Type) Type {
 		for _, p := range e.Parts {
 			if t := c.expr(p, nil); t != nil && named(nonNull(t)) == c.prelude("ByteArray") {
 				c.errorf(p, "bytes-text", "a %s in a template is written as Kotlin writes its identity, [B@ and a number that changes every run: write a name or a size kept beside it, or what the bytes were made from", t)
+			} else if charLit(p) { // never half of a surrogate pair (spec.md 6)
+			} else if !c.charText(p, t, "in a template") {
+				c.functionText(p, t, "in a template")
 			}
 		}
 		return tString
@@ -339,11 +351,25 @@ func (c *checker) expr1(e syntax.Expr, want Type) Type {
 	panic("unreachable")
 }
 
+// raiseThisAt refuses a this that Kotlin reads as the raise scope
+// (spec.md 9).
+func (c *checker) raiseThisAt(e *syntax.Ident, t Type) {
+	name := t.String()
+	if n, ok := t.(*Named); ok {
+		name = n.Decl.Simple()
+	}
+	name = strings.ToLower(name[:1]) + name[1:]
+	c.errorf(e, "raise-this", "in Kotlin this inside either { } or db.tx { } is the raise scope, not this %s: name it in a val before the block, as val %s = this, and use that (spec.md 9)", t, name)
+}
+
 // ident reads a name: a local, a member of this, a top-level val, a
 // data object or Unit.
 func (c *checker) ident(e *syntax.Ident) Type {
 	switch o := c.scope.lookup(e.Name).(type) {
 	case *Var:
+		if e.Name == "this" && c.recv != e && c.raiseThis {
+			c.raiseThisAt(e, o.Type)
+		}
 		c.info.Uses[e] = o
 		t := c.typeOf(o)
 		if t != o.Type {
@@ -355,6 +381,9 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	}
 	if e.Name == "this" {
 		return c.errorf(e, "unknown-name", "there is no this here: an extension and a data class's fun have one")
+	}
+	if e.Name == "_" {
+		return c.errorf(e, "underscore", "_ stands for a value that is not read: give it a name to read it")
 	}
 	if this := c.this(); this != nil {
 		if t, ok := c.member(e, nil, this, e.Name); ok {
@@ -474,7 +503,7 @@ func (c *checker) findObject(name string) *TypeDecl {
 }
 
 // prelude gives a type of package kogo that the core knows by name:
-// List, Set, Map and Pair, and the core's own Either and Raise.
+// List, Set, Map, Pair and Triple, and the core's own Either and Raise.
 func (c *checker) prelude(name string) *TypeDecl {
 	if kogo := c.pkgs["kogo"]; kogo != nil {
 		return kogo.types[name]
@@ -522,6 +551,7 @@ func (c *checker) sel(e *syntax.Select) Type {
 	if c.packaged(e) {
 		return unknown
 	}
+	c.recv = e.X
 	rt := c.expr(e.X, nil)
 	if rt == unknown {
 		return unknown
@@ -666,10 +696,16 @@ func (c *checker) operator(at syntax.Node, name string, x syntax.Expr, xt Type, 
 		c.expr(y, nil)
 		return c.errorf(x, "nullable", "this %s may be null: test it for null first, or give the value to use instead with ?:", xt)
 	case cands == nil:
-		c.expr(y, nil)
+		if yt := c.expr(y, nil); name == "plus" && is(yt, tString) && c.charText(at, xt, "before +") {
+			return unknown
+		}
 		return c.errorf(at, "no-overload", "this operator is not defined for a %s: no binding declares %s for it", xt, name)
 	}
-	return c.resolve(at, at, name, cands, x, xt, nil, []*syntax.Arg{{Pos: y.At(), Value: y}}, want)
+	t := c.resolve(at, at, name, cands, x, xt, nil, []*syntax.Arg{{Pos: y.At(), Value: y}}, want)
+	if call := c.info.Calls[at]; call != nil {
+		c.setOperand(at, call, y)
+	}
+	return t
 }
 
 // rangeOf gives the type a range holds, Int or Long, or nil when e is
@@ -918,6 +954,8 @@ func (c *checker) when(e *syntax.When, want Type, used bool) Type {
 // and gives what it shows of the subject when it is a name.
 func (c *checker) cond(cond *syntax.Cond, st Type, subject *Var, covered map[string]bool) (holds, not facts) {
 	switch {
+	case st == nil && cond.Op == "is":
+		c.errorf(cond, "when-branch", "is tests a when's subject, and this when has none: write when (x) { is ... }, or the test whole, x is ...")
 	case st == nil:
 		c.value(cond.X, tBoolean)
 		return c.test(cond.X)
@@ -927,7 +965,7 @@ func (c *checker) cond(cond *syntax.Cond, st Type, subject *Var, covered map[str
 				holds = facts{subject: n}
 			}
 		}
-	case cond.Op == "in":
+	case cond.Op == "in" || cond.Op == "!in":
 		if r := c.rangeOf(cond.X); r == nil {
 			c.expr(cond.X, nil)
 			c.errorf(cond, "range-not-value", "a when's in takes a range: in a..b")
@@ -1011,7 +1049,8 @@ func (c *checker) lambda(l *syntax.Lambda, params []Type, want Type) *FuncType {
 	c.loops, c.buried, c.buriedLoop, c.inLambda = 0, false, false, true
 	if slices.ContainsFunc(ft.Params, func(t Type) bool { return t != nil && c.isTx(nonNull(t)) }) {
 		c.inTx++
-		defer func() { c.inTx-- }()
+		defer func(s *scope) { c.inTx, c.txScope = c.inTx-1, s }(c.txScope)
+		c.txScope = c.scope
 	}
 	if ft.Result = c.block(l.Body, want, true, nil); want != nil {
 		ft.Result = want
@@ -1026,17 +1065,34 @@ func (c *checker) funcEquality(at syntax.Node, op string, x, y Type) {
 	for _, t := range []Type{x, y} {
 		where := holdsFunc(t, nil, map[*TypeDecl]bool{})
 		if where == "" {
-			// Nor is a ByteArray, which Kotlin compares by identity.
-			bytes := c.prelude("ByteArray")
-			if where = holdsFunc(t, bytes, map[*TypeDecl]bool{}); where != "" {
-				held := ", and " + where + " holds a ByteArray"
-				if where == "it" && named(nonNull(t)) == bytes {
-					held = ""
-				} else if where == "it" {
-					held = ", which holds a ByteArray"
+			// Nor is a ByteArray, a Regex, a MatchResult or a handle, which
+			// Kotlin compares by identity; a handle's name is under kogo,
+			// after its package.
+			handle := "what it holds: compare the other properties, or what the handle answers"
+			ids := [][3]string{
+				{"ByteArray", "bytes", "its bytes: compare the other properties, or what the bytes were made from"},
+				{"Regex", "regex", "its pattern: compare the patterns, as strings"},
+				{"MatchResult", "regex", "its groupValues: compare those"},
+			}
+			for _, h := range handles {
+				ids = append(ids, [3]string{h, "handle", handle})
+			}
+			for _, id := range ids {
+				pkg, name := handlePkg(id[0])
+				d := (*TypeDecl)(nil)
+				if p := c.pkgs[pkg]; p != nil {
+					d = p.types[name]
 				}
-				c.errorf(at, "bytes-equality", "%s compares a %s%s, which Kotlin compares by identity, not by its bytes: compare the other properties, or what the bytes were made from", op, t, held)
-				return
+				if where = holdsFunc(t, d, map[*TypeDecl]bool{}); where != "" {
+					held := ", and " + where + " holds a " + name
+					if where == "it" && named(nonNull(t)) == d {
+						held = ""
+					} else if where == "it" {
+						held = ", which holds a " + name
+					}
+					c.errorf(at, id[1]+"-equality", "%s compares a %s%s, which Kotlin compares by identity, not by "+id[2], op, t, held)
+					return
+				}
 			}
 			continue
 		}
@@ -1051,11 +1107,47 @@ func (c *checker) funcEquality(at syntax.Node, op string, x, y Type) {
 	}
 }
 
+// functionText refuses the text of a value whose type holds a
+// function (spec.md 3), written in a template or by toString().
+func (c *checker) functionText(at syntax.Node, t Type, how string) {
+	where := holdsFunc(t, nil, map[*TypeDecl]bool{})
+	if where == "" {
+		return
+	}
+	held := ", and " + where + " holds one"
+	if where == "it" {
+		held = ""
+	}
+	c.errorf(at, "function-text", "a %s %s writes a function as Kotlin writes its class and an identity that changes every run%s: write a name kept beside it, or the other properties", t, how, held)
+}
+
+// charText refuses what makes a String of a Char, which may be half
+// of a surrogate pair, where t is or holds one (spec.md 3); what
+// names how, as "in a template".
+func (c *checker) charText(at syntax.Node, t Type, how string) bool {
+	where := holdsFunc(t, tChar.Decl, map[*TypeDecl]bool{})
+	if where == "" {
+		return false
+	} else if where != "it" {
+		how += " (" + where + ")"
+	}
+	c.errorf(at, "char-text", "a %s %s makes a String of a Char, and a Char may be half of a surrogate pair, which no String holds: build the text from the String the Char came from, with replace, filter, take or substring (spec 3)", t, how)
+	return true
+}
+
+// charLit reports whether e is a Char literal, which is never half of
+// a surrogate pair (spec.md 6), so may become text.
+func charLit(e syntax.Expr) bool {
+	l, ok := e.(*syntax.Literal)
+	return ok && l.Kind == "Char"
+}
+
 // holdsFunc names where a value of t holds a function (spec.md 3): a
 // declaration's property, "it" for t or a type argument itself, or ""
-// for nowhere; or, given the ByteArray's declaration, where it holds
-// one of those instead. A declaration is read unsubstituted, once, and its type
-// arguments apart, so a type that refers to itself ends.
+// for nowhere; or, given the ByteArray's, the Regex's or the Char's
+// declaration, where it holds one of those instead. A declaration is
+// read unsubstituted, once, and its type arguments apart, so a type
+// that refers to itself ends.
 func holdsFunc(t Type, bytes *TypeDecl, seen map[*TypeDecl]bool) string {
 	switch t := t.(type) {
 	case *FuncType:

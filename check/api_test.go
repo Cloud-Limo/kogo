@@ -29,8 +29,11 @@ func TestOperations(t *testing.T) {
 			"data class Tree(val label: String, val kids: List<Tree>, val up: Tree?)",
 		// An operation of another package, imported.
 		"package kogo.rpc\nexternal class Request\n---\npackage a\nimport b.me\napi ops unchecked { me ungated }\n---\npackage b\nimport kogo.rpc.Request\ndata class E(val n: Int)\nfun me(db: Db, env: E, request: Request, input: Unit): Either<String, Unit> = either { }",
+		// A LocalDate and a LocalTime cross as their text, in an input and an answer.
+		rpc("import kogo.time.LocalDate\nimport kogo.time.LocalTime\n")+"api ops unchecked { f ungated }\ndata class At(val day: LocalDate, val clock: LocalTime?, val days: List<LocalDate>)\n"+op("At", "LocalTime")+
+			"\n---\npackage kogo.time\nexternal class LocalDate\nexternal class LocalTime",
 	)
-	time := "\n---\npackage kogo.time\nexternal class Instant"
+	time := "\n---\npackage kogo.time\nexternal class Instant\nexternal class Duration"
 	refused(t, [][3]string{
 		{rpc() + "api ops unchecked { ‸nope ungated }", "unknown-name", "nothing named nope"},
 		// The name on the wire is the fun's own, so the list writes it.
@@ -57,6 +60,13 @@ func TestOperations(t *testing.T) {
 		{rpc() + "‸api outcome unchecked { me ungated }", "wire-name", "api outcome's interface in TypeScript would be Outcome, the answer's own type: rename the list"},
 		{rpc("import kogo.time.Instant\n") + "api ops unchecked { ‸f ungated }\ndata class In(val n: Int, val at: Instant)\n" + op("In", "Unit") + time,
 			"wire", "f's input holds In.at: Instant, which does not cross the wire: send text the server has formatted"},
+		{rpc("import kogo.time.Duration\n") + "api ops unchecked { ‸f ungated }\n" + op("Unit", "List<Duration>") + time,
+			"wire", "f's answer holds a Duration, which does not cross the wire"},
+		{rpc("import kogo.time.DayOfWeek\n") + "api ops unchecked { ‸f ungated }\n" + op("Unit", "DayOfWeek") + "\n---\npackage kogo.time\nenum class DayOfWeek { MONDAY }",
+			"wire", "f's answer is a DayOfWeek, which does not cross the wire: send text the server has formatted"},
+		// Only kogo.time's: another package's LocalDate is an external class like any other.
+		{rpc("import kogo.other.LocalDate\n") + "api ops unchecked { ‸f ungated }\n" + op("LocalDate", "Unit") + "\n---\npackage kogo.other\nexternal class LocalDate",
+			"wire", "f's input is a LocalDate, which does not cross the wire"},
 		{rpc() + "api ops unchecked { ‸f ungated }\n" + op("Unit", "List<Map<String, Int>>"), "wire", "f's answer holds a Map<String, Int>, which does not cross"},
 		{rpc() + "api ops unchecked { ‸f ungated }\n" + op("Unit", "Char"), "wire", "f's answer is a Char, which does not cross"},
 		{rpc() + "api ops unchecked { ‸f ungated }\ndata class In(val logo: ByteArray)\n" + op("In", "Unit"),
@@ -194,5 +204,40 @@ fun v(env: Env, p: P, input: Unit): Either<String, Unit> = either { }
 		{fun("x(env: Env, q: Q, input: Unit): Either<String, Unit>") + "api ops unchecked { ‸x gatedBy g }", "operation", "x takes a Q second, and its gate g answers a P: gated work takes what its gate answers, so take a P or name the gate that answers a Q"},
 		// Ungated work takes no gate's answer.
 		{head + "api ops unchecked { ‸v ungated }", "operation", "v takes 3 parameters: an ungated operation takes four, as fun v(tx: Tx, env: Env, request: Request, input: Input), with a Db for the Tx to open its own transactions and Unit for no input; work that takes what a gate answers names the gate in its row, with gatedBy"},
+	})
+}
+
+// Section 15.5: an operation refuses what its caller sent; require
+// and requireNotNull on its input panic, a 500, so they are refused
+// there, in the work, an ungated fun and a gate that reads the input.
+func TestPanicsOnInput(t *testing.T) {
+	head := rpc() + "data class In(val n: Int, val note: String?)\ndata class P(val n: Int)\nfun h(n: Int): Int {\n    require(n > 0) { \"a helper's own argument\" }\n    return n\n}\n"
+	checks := "\n---\npackage kogo\nexternal fun <T> checkNotNull(value: T?, lazyMessage: () -> String): T\nexternal fun check(value: Boolean, lazyMessage: () -> String)"
+	share := func(body string) string {
+		return head + "api ops unchecked { f ungated }\nfun f(tx: Tx, env: Env, request: Request, input: In): Either<String, String> = either {\n" + body + "\n}"
+	}
+	passes(t,
+		share("    ensure(input.n in 0..100) { \"Enter a percentage from 0 to 100.\" }\n    val note = ensureNotNull(input.note) { \"Enter a note.\" }\n    note"),
+		// A helper's argument, a value found from the input, and the
+		// input in the message only, are not the rule's.
+		share("    val n = h(input.n)\n    val note = requireNotNull(listOf(\"a\").first()) { \"found: ${input.note}\" }\n    require(n > 0) { \"n\" }\n    note"),
+		// A program's own require is not the prelude's.
+		head+"api ops unchecked { f ungated }\nfun require(s: String?): Either<String, String> = either { s ?: raise(\"none\") }\nfun f(tx: Tx, env: Env, request: Request, input: In): Either<String, String> = either { require(input.note).bind() }",
+		// A fun no list names may require what it is handed.
+		head+"api ops unchecked { me ungated }\nfun f(tx: Tx, env: Env, request: Request, input: In): Either<String, Int> = either {\n    require(input.n > 0) { \"n\" }\n    input.n\n}",
+	)
+	refused(t, [][3]string{
+		{share("    ‸require(input.n in 0..100) { \"Enter a percentage from 0 to 100.\" }\n    \"\""), "panics-on-input",
+			"require panics on what f's caller sent, and the server answers a 500: refuse instead, with ensure, which takes the same arguments"},
+		{share("    val note = ‸requireNotNull(input.note) { \"Enter a note.\" }\n    note"), "panics-on-input",
+			"requireNotNull panics on what f's caller sent, and the server answers a 500: refuse instead, with ensureNotNull"},
+		// Gated work, and a gate that reads the input.
+		{head + "fun g(tx: Tx, env: Env, request: Request): Either<String, P> = either { P(1) }\nfun w(env: Env, p: P, input: In): Either<String, Int> = either {\n    ‸require(input.n > p.n) { \"n\" }\n    p.n\n}\napi ops unchecked { w gatedBy g }",
+			"panics-on-input", "require panics on what w's caller sent"},
+		{head + "fun g(tx: Tx, env: Env, request: Request, input: In): Either<String, P> = either { P(‸requireNotNull(input.note) { \"no\" }.length) }\nfun w(env: Env, p: P, input: In): Either<String, Int> = either { p.n }\napi ops unchecked { w gatedBy g }",
+			"panics-on-input", "requireNotNull panics on what g's caller sent"},
+		// check and checkNotNull panic as require does.
+		{share("    ‸check(input.n > 0) { \"n\" }\n    \"\"") + checks, "panics-on-input", "check panics on what f's caller sent, and the server answers a 500: refuse instead, with ensure,"},
+		{share("    ‸checkNotNull(input.note) { \"n\" }") + checks, "panics-on-input", "checkNotNull panics on what f's caller sent, and the server answers a 500: refuse instead, with ensureNotNull,"},
 	})
 }

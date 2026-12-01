@@ -67,8 +67,8 @@ func write(b *strings.Builder, v reflect.Value) {
 // line a declaration, then one an api or a tests list.
 func TestExamples(t *testing.T) {
 	files, _ := filepath.Glob("../examples/*.kg")
-	if len(files) != 33 {
-		t.Fatalf("%d examples, want 33", len(files))
+	if len(files) != 35 {
+		t.Fatalf("%d examples, want 35", len(files))
 	}
 	var got strings.Builder
 	for _, file := range files {
@@ -88,6 +88,9 @@ func TestExamples(t *testing.T) {
 			got.WriteString(show(a) + "\n")
 		}
 		for _, l := range f.Tests {
+			got.WriteString(show(l) + "\n")
+		}
+		for _, l := range f.Cmds {
 			got.WriteString(show(l) + "\n")
 		}
 		for _, q := range f.Queues {
@@ -188,13 +191,13 @@ func TestDeclarations(t *testing.T) {
 		t.Errorf("an api list with no check: %s", got)
 	}
 
-	// An api or a tests list separates its entries by a comma, a new
+	// An api, a tests or a commands list separates its entries by a comma, a new
 	// line or both, as Kotlin does a collection (spec.md 15.1).
 	for _, sep := range []string{", ", "\n", ",\n", "\n,"} {
-		for _, list := range [][3]string{{"api l unchecked", " ungated", "[(Row (Ident a)) (Row (Ident b)) (Row (Ident c))]"}, {"tests l<Unit>", "", "[(Ident a) (Ident b) (Ident c)]"}} {
+		for _, list := range [][3]string{{"api l unchecked", " ungated", "[(Row (Ident a)) (Row (Ident b)) (Row (Ident c))]"}, {"tests l<Unit>", "", "[(Ident a) (Ident b) (Ident c)]"}, {"commands l", "", "[(Ident a) (Ident b) (Ident c)]"}} {
 			src := list[0] + " {\n    a" + list[1] + sep + "b" + list[1] + sep + "c" + list[1] + "\n}"
 			f := parse(t, src)
-			got := show(f.APIs) + show(f.Tests)
+			got := show(f.APIs) + show(f.Tests) + show(f.Cmds)
 			if !strings.Contains(got, list[2]) {
 				t.Errorf("%q: got %s, want the entries a, b and c", src, got)
 			}
@@ -221,6 +224,9 @@ func TestExpressions(t *testing.T) {
 		{"a ?: b == c", `[(Binary == (Binary ?: (Ident a) (Ident b)) (Ident c))]`},
 		{"a to b ?: c", `[(Binary ?: (Binary to (Ident a) (Ident b)) (Ident c))]`},
 		{"0 until n - 1", `[(Binary until (Literal Int 0) (Binary - (Ident n) (Literal Int 1)))]`},
+		// a !in c is the tree !(a in c) gives, at in's precedence.
+		{"x + 1 !in a..b == c", `[(Binary == (Unary ! (Binary in (Binary + (Ident x) (Literal Int 1)) (Binary .. (Ident a) (Ident b)))) (Ident c))]`},
+		{"x !in xs ?: ys && !inside", `[(Binary && (Unary ! (Binary in (Ident x) (Binary ?: (Ident xs) (Ident ys)))) (Unary ! (Ident inside)))]`},
 		{"x is T && !y", `[(Binary && (Is (Ident x) (NamedType T)) (Unary ! (Ident y)))]`},
 		{"-a * - -b", `[(Binary * (Unary - (Ident a)) (Unary - (Unary - (Ident b))))]`},
 		{"a?.b.c(d)[e]", `[(Index (Call (Select (Select (Ident a) Safe b) c) [(Arg (Ident d))]) (Ident e))]`},
@@ -269,6 +275,7 @@ func TestStatements(t *testing.T) {
 			`[(If (Ident a) (Block [(Literal Int 1)]) (Block [(If (Ident b) (Block [(Literal Int 2)]) (Block [(Literal Int 3)]))]))]`},
 		{"when (x) {\n    is A.B, in 0..9 -> 1\n    c -> if (d) 2\n    else -> { 3 }\n}",
 			`[(When (Ident x) [(Branch [(Cond is (NamedType A.B)) (Cond in (Binary .. (Literal Int 0) (Literal Int 9)))] (Block [(Literal Int 1)])) (Branch [(Cond (Ident c))] (Block [(If (Ident d) (Block [(Literal Int 2)]))])) (Branch (Block [(Literal Int 3)]))])]`},
+		{"when (x) { !in 0..9 -> 1; else -> 2 }", `[(When (Ident x) [(Branch [(Cond !in (Binary .. (Literal Int 0) (Literal Int 9)))] (Block [(Literal Int 1)])) (Branch (Block [(Literal Int 2)]))])]`},
 		{"when { a -> 1; else -> 2 }", `[(When [(Branch [(Cond (Ident a))] (Block [(Literal Int 1)])) (Branch (Block [(Literal Int 2)]))])]`},
 		// data, enum, sealed and the refused modifiers are names where
 		// no declaration follows.

@@ -23,6 +23,9 @@ fun lists(f: String, xs: List<Long>, ys: List<Long>, n: Int, m: Int): String? = 
     "toSet" -> "${xs.toSet()} ${xs.toSet() == ys.toSet()}"
     "setOf" -> "${setOf(n, m, n)} ${setOf(n, m).contains(xs.size)} ${n in setOf(m)}"
     "filter" -> "${xs.filter { it > n }}"
+    "filterNot" -> "${xs.filterNot { it > n }} ${(xs + ys).toSet().filter { it % 2L == 0L }} ${(ys + xs).toSet().toList()}"
+    "mapOf" -> "${mapOf(n to xs, m to ys, n to ys)} ${mapOf<Long, Int>().size} ${mapOf(1 to n)[m]}"
+    "minBy" -> if (xs.isEmpty()) "" else "${xs.minBy { it % 3L }} ${xs.minBy { -it }} ${xs.mapIndexed { i, x -> x / 2L to i }.minBy { it.first }.second}"
     "map" -> "${xs.map { it * m }}"
     "mapIndexed" -> "${xs.mapIndexed { i, x -> x - i }}"
     "zip" -> "${xs.zip(ys)}"
@@ -31,16 +34,42 @@ fun lists(f: String, xs: List<Long>, ys: List<Long>, n: Int, m: Int): String? = 
     "sum" -> "${xs.sum()}"
     "sumOfInt" -> "${xs.sumOf { if (it > 0L) n else m }}"
     "sumOfLong" -> "${xs.sumOf { it * it }}"
+    "sumOfDouble" -> "${xs.sumOf { it.toDouble() / 3.0 }} ${listOf<Long>().sumOf { it.toDouble() }} ${xs.sumOf { if (it > n) 0.1 else -0.0 }}"
     "plus" -> "${xs + ys} ${ys.plus(xs)}"
+    "minus" -> "${xs - ys} ${ys.minus(xs)} ${(xs + ys).minus(listOf(xs.firstOrNull() ?: 0L))}"
+    "count" -> "${xs.count { it > n }} ${ys.count { it % 2L == 0L }} ${listOf<Long>().count { true }} ${(xs + ys).count { it in xs }}"
+    "setSize" -> "${xs.toSet().size} ${setOf(n, n).size} ${(xs + xs).toSet().size} ${setOf<Long>().size} ${xs.toSet().isEmpty()} ${setOf<Long>().isEmpty()} ${setOf(n, n).isEmpty()} ${ys.toSet().isNotEmpty()} ${setOf<Long>().isNotEmpty()}"
+    "mapSize" -> "${xs.associateBy { it % 3L }.size} ${(xs + xs).associate { it to n }.size} ${listOf<Long>().associate { it to it }.size} ${xs.groupBy { it }.isEmpty()} ${listOf<Long>().groupBy { it }.isEmpty()} ${listOf(n, n).associateBy { it }.isNotEmpty()} ${listOf<Long>().associateBy { it }.isNotEmpty()}"
     "to" -> "${n to xs}"
     "isEmpty" -> "${xs.isEmpty()} ${ys.isEmpty()} ${listOf<Long>().isEmpty()}"
     "mapNotNull" -> "${xs.mapNotNull { if (it > n) it * m else null }} ${(xs + ys).toSet().mapNotNull { x -> x.takeIf { it % 2L == 0L } }}"
     "sortedBy" -> "${xs.sortedBy { it % 3L }} ${ys.sortedBy { "$it" }} ${(xs + ys).sortedBy { if (it > n) null else -it }} ${xs.sortedBy { it > m }}"
+    "hSortCalls" -> sortCalls(xs + ys) // kept: spec 12, the selector's calls
     "sortedByDouble" -> "${(xs + ys).sortedBy { it.toDouble() / n.toLong().toDouble() }} ${(xs + ys).map { it.toDouble() / m.toLong().toDouble() }.sortedBy { -it }}"
     "distinctBy" -> "${xs.distinctBy { it % 3L }} ${(xs + ys).distinctBy { it > n }} ${ys.distinctBy { if (it > m) null else it / 2L }}"
     "reversed" -> "${xs.reversed()} ${xs.take(1).reversed()} ${xs.reversed() + ys} $xs"
     "groupBy" -> "${xs.groupBy { it % 3L }} ${(xs + ys).groupBy { it > n }[true]} ${xs.groupBy { it % 3L }[ys.firstOrNull() ?: 0L]}"
     "groupByEquals" -> "${listOf(n, m).groupBy { it } == listOf(m, n).groupBy { it }} ${xs.groupBy { it > n } == ys.groupBy { it > n }} ${xs.groupBy { it }}"
+    "any" -> "${xs.any { it > n }} ${ys.any { it % 2L == 0L }} ${listOf<Long>().any { true }}"
+    "filterNotNull" -> "${xs.map { if (it > n) it else null }.filterNotNull()} ${listOf(xs.firstOrNull(), null, ys.lastOrNull()).filterNotNull()} ${listOf<Long?>().filterNotNull()} ${xs.filterNotNull()}"
+    "all" -> "${xs.all { it > n }} ${ys.all { it % 2L == 0L }} ${listOf<Long>().all { false }}"
+    "getOrNull" -> "${xs.getOrNull(n)} ${xs.getOrNull(-1)} ${xs.getOrNull(xs.size)} ${xs.getOrNull(xs.size - 1)} ${ys.getOrNull(m)}"
+    "distinct" -> "${xs.distinct()} ${(xs + ys).distinct()} ${(xs + ys).map { it % 3L }.distinct()} ${listOf<Long>().distinct()}"
+    "flatMap" -> "${xs.flatMap { listOf(it, it * m) }} ${xs.flatMap { x -> ys.filter { it > x } }} ${ys.flatMap { listOf<Long>() }}"
+    "maxOrNull" -> "${xs.maxOrNull()} ${(xs + ys).maxOrNull()} ${listOf<Long>().maxOrNull()} ${xs.map { it.toInt() + n }.maxOrNull()} ${xs.map { it > n }.maxOrNull()} ${ys.map { "$it" }.maxOrNull()}"
+    "minOrNull" -> "${xs.minOrNull()} ${(xs + ys).minOrNull()} ${listOf<Long>().minOrNull()} ${xs.map { it.toInt() + n }.minOrNull()} ${xs.map { it > n }.minOrNull()} ${ys.map { "$it" }.minOrNull()}"
+    "sortedByDescending" -> "${xs.sortedByDescending { it % 3L }} ${ys.sortedByDescending { "$it" }} ${(xs + ys).sortedByDescending { if (it > n) null else -it }} ${xs.sortedByDescending { it > m }}"
+    "sortedByDescendingDouble" -> "${(xs + ys).sortedByDescending { it.toDouble() / n.toLong().toDouble() }} ${(xs + ys).map { it.toDouble() / m.toLong().toDouble() }.sortedByDescending { -it }}"
+    "associateBy" -> "${xs.associateBy { it % 3L }} ${(xs + ys).associateBy { it > n }} ${ys.associateBy { if (it > m) null else it / 2L }} ${xs.associateBy { it % 3L }[ys.firstOrNull() ?: 0L]}"
+    "associate" -> "${xs.associate { it % 3L to it * m }} ${(xs + ys).associate { "$it" to (it > n) }} ${listOf<Long>().associate { it to it }} ${xs.associate { it to it } == xs.reversed().associate { it to it }}"
+    "keys" -> keys(xs, ys, n)
+    "pair" -> "${(n to xs).first} ${(n to xs).second} ${xs.zip(ys).map { it.first - it.second }} ${(xs to ys.zip(xs)).second.map { it.second }}"
+    "triple" -> "${Triple(n, xs, "s")} ${Triple(n, xs, m).first} ${Triple(n, xs, m).second} ${Triple(n, xs, m).third} ${Triple(n, xs, m) == Triple(n, xs.reversed().reversed(), m)} ${Triple(n, xs, m) == Triple(m, xs, n)} ${setOf(Triple(n, xs, m), Triple(n, xs, m)).size}"
+    "setPlus" -> "${xs.toSet() + n.toLong()} ${xs.toSet() + ys} ${xs.toSet() + ys.toSet()} ${setOf<Long>() + xs} ${xs.toSet() + xs} ${xs.toSet() + ys == ys.toSet() + xs}"
+    "setMinus" -> "${xs.toSet() - n.toLong()} ${xs.toSet() - ys} ${xs.toSet() - ys.toSet()} ${xs.toSet() - listOf<Long>()} ${setOf<Long>() - xs} ${(xs + ys).toSet() - xs - ys}"
+    "setNoneAll" -> "${setOf(1, 2).none { it > 2 }} ${setOf<Long>().none { it > 0L }} ${xs.toSet().none { it > n }} ${setOf<Long>().all { it > 0L }} ${ys.toSet().all { it % 2L == 0L }}"
+    "notIn" -> "${3 !in setOf(1, 2)} ${n.toLong() !in xs.toSet()} ${m.toLong() !in ys} ${n !in 0..m} ${n !in 0 until m} ${xs.size !in 1..2 == n.toLong() !in xs}"
+    "setInPlusMinus" -> "${n.toLong() in xs.toSet() + ys} ${m.toLong() in (xs + ys).toSet() - ys} ${xs.toSet() - n.toLong() + n.toLong()}"
     "takePlus" -> takePlus(xs, ys, n, m)
     "dropMap" -> "${xs.drop(n).map { it + 1L }} ${xs.drop(n).take(m)} $xs"
     "takeDropPlus" -> "${xs.take(n).drop(m) + ys.drop(m).take(n)} $xs $ys"
@@ -55,6 +84,7 @@ fun lists(f: String, xs: List<Long>, ys: List<Long>, n: Int, m: Int): String? = 
 fun forEach(xs: List<Long>): String {
     var seen = ""
     xs.forEach { seen = "$seen<$it>" }
+    (xs + xs).toSet().forEach { seen = "$seen{$it}" }
     return seen
 }
 
@@ -65,6 +95,14 @@ fun takePlus(xs: List<Long>, ys: List<Long>, n: Int, m: Int): String {
     val a = head + ys
     val b = head + xs.drop(m)
     return "$head $a $b $xs"
+}
+
+// A map's keys, and a set made from them, leave the map as it was.
+fun keys(xs: List<Long>, ys: List<Long>, n: Int): String {
+    val m = xs.groupBy { it % 3L }
+    val more = m.keys + ys
+    val less = m.keys - xs.take(n)
+    return "${m.keys} $more $less $m ${m.keys == ys.groupBy { it % 3L }.keys} ${xs.associateBy { it > n }.keys}"
 }
 
 // Two lists built from one must not share what each added.
@@ -84,4 +122,13 @@ fun grow(xs: List<Long>, ys: List<Long>, n: Int): String {
         stages = stages + listOf(all)
     }
     return "$stages"
+}
+
+fun sortCalls(xs: List<Long>): String {
+    var log = ""
+    val sorted = xs.sortedBy {
+        log += "$it "
+        it % 3L
+    }
+    return "$sorted $log"
 }

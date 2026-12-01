@@ -1,6 +1,10 @@
 package check
 
-import "github.com/Cloud-Limo/kogo/syntax"
+import (
+	"slices"
+
+	"github.com/Cloud-Limo/kogo/syntax"
+)
 
 // block checks a block's statements in a scope of their own, where
 // known holds. When used, its last statement is its value, checked
@@ -26,6 +30,16 @@ func (c *checker) block(b *syntax.Block, want Type, used bool, known facts) Type
 		}
 		dead = dead || is(last, tNothing)
 	}
+	for _, s := range b.Stmts {
+		for _, v := range c.info.Vars[s] {
+			switch {
+			case c.unread[v] && v.Name == "_":
+				c.errorf(s, "either-unread", "this _ holds an %s that is dropped, and a failure with it: bind it where it is made, with .bind(), or name it and read it", v.Type)
+			case c.unread[v]:
+				c.errorf(s, "either-unread", "%s is never read, and a failure in its %s is lost with it: bind it where it is made, with .bind(), or read it", v.Name, v.Type)
+			}
+		}
+	}
 	switch {
 	case dead:
 		return tNothing
@@ -44,6 +58,7 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 	switch s := s.(type) {
 	case *syntax.ValDecl:
 		var t Type = unknown
+		errs := len(c.errs)
 		switch {
 		case s.Receiver != nil:
 			c.errorf(s, "val-type", "an extension val is declared at the top level of a file")
@@ -61,6 +76,11 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 			c.destructure(s, s.Destructure, t)
 		} else {
 			c.local(s, s.Name, t, s.Var)
+		}
+		for _, v := range c.info.Vars[s] {
+			if c.holdsEither(v.Type) && len(c.errs) == errs { // a val already refused says no more
+				c.unread[v] = true
+			}
 		}
 	case *syntax.FunDecl:
 		f := &Func{Kind: Fun, Name: s.Name, Decl: s, vis: vis{Pkg: c.pkg.name, file: c.file}}
@@ -89,6 +109,9 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 				elem = n.Args[0]
 			case n != nil && n.Decl == c.prelude("Map") && c.prelude("Pair") != nil:
 				elem = &Named{c.prelude("Pair"), n.Args}
+				if s.Destructure == nil { // Kotlin's would be a Map.Entry
+					c.errorf(s, "destructure", "a for over a Map takes each entry apart, as for ((k, v) in map): Kotlin gives a Map.Entry, which Kogo has not")
+				}
 			default:
 				c.errorf(s.Iter, "type-mismatch", "for goes over a List, a Set, a Map or a range, and this is a %s", t)
 			}
@@ -123,10 +146,19 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 			c.errorf(first(s), "value-unused", "this statement is only a value, which nothing uses: assign it, return it or remove it")
 		case c.either(nonNull(t)) != nil:
 			c.errorf(first(s), "either-dropped", "this %s is dropped, and a failure with it: bind it, fold it, return it or assign it", t)
+		case c.holdsEither(t):
+			c.errorf(first(s), "either-dropped", "this %s holds an Either that is dropped, and a failure with it: bind each where it is made, with .bind(), or return it or assign it", t)
 		}
 		return t
 	}
 	return tUnit
+}
+
+// holdsEither reports whether t is an Either or holds one in a type
+// argument, as a List, a Map's values or a Pair do.
+func (c *checker) holdsEither(t Type) bool {
+	n, ok := nonNull(t).(*Named)
+	return ok && (c.either(n) != nil || slices.ContainsFunc(n.Args, c.holdsEither))
 }
 
 // loop checks the body of a for or a while, where break and continue
@@ -159,6 +191,8 @@ func (c *checker) assign(s *syntax.Assign) {
 		return
 	case v == nil || v.Kind != Local || !v.Mutable:
 		c.errorf(id, "val-assigned", "%s is not a local var: declare it with var to give it another value", id.Name)
+	case c.inTx > 0 && !c.declaredInTx(id.Name, v):
+		c.errorf(id, "var-in-tx", "%s is a var declared outside this block, which holds a Tx: a transaction may roll back or run again and the assignment is not undone, so answer the value from the block and assign it after (spec.md 10.7)", id.Name)
 	}
 	if s.Op == "=" {
 		c.straight = s.Value
@@ -168,8 +202,19 @@ func (c *checker) assign(s *syntax.Assign) {
 	}
 }
 
+// declaredInTx reports whether v, named name, is declared in the
+// innermost lambda handed a Tx around this place.
+func (c *checker) declaredInTx(name string, v *Var) bool {
+	for s := c.scope; s != c.txScope.parent; s = s.parent {
+		if s.names[name] == v {
+			return true
+		}
+	}
+	return false
+}
+
 // destructure declares names for the parts of a value of type t: a
-// data class's properties in order, or a Pair's two.
+// data class's properties in order, a Pair's two or a Triple's three.
 func (c *checker) destructure(at syntax.Node, names []string, t Type) {
 	var parts []Type
 	if n, ok := t.(*Named); ok && n.Decl.Kind == "data class" {
@@ -179,11 +224,11 @@ func (c *checker) destructure(at syntax.Node, names []string, t Type) {
 			}
 			parts = append(parts, subst(p.Type, bind(n.Decl.Params, n.Args)))
 		}
-	} else if ok && n.Decl == c.prelude("Pair") {
+	} else if ok && (n.Decl == c.prelude("Pair") || n.Decl == c.prelude("Triple")) {
 		parts = n.Args
 	}
 	if t != unknown && len(parts) < len(names) {
-		c.errorf(at, "destructure", "%d names are written for a %s, which has %d parts: only a data class and a Pair come apart", len(names), t, len(parts))
+		c.errorf(at, "destructure", "%d names are written for a %s, which has %d parts: only a data class, a Pair and a Triple come apart", len(names), t, len(parts))
 	}
 	for i, name := range names {
 		var part Type = unknown

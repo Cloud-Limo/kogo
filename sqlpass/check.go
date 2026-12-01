@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -20,6 +21,7 @@ type Type struct {
 	Labels []string // an enum's, in Postgres's order
 	Fields []Column // a composite type's, in Postgres's order; nil for any other type
 	List   bool
+	Array  string // for a list whose array type Postgres does not ship, as one of a domain: Postgres's name for it
 }
 
 func (t Type) String() string {
@@ -40,11 +42,19 @@ func (t Type) String() string {
 	return t.Name
 }
 
-// A Column is one result column.
+// A Column is one result column. Joined is whether it is null only
+// through an outer join: it would be non-null by spec.md 10.5 were the
+// join inner, as a NOT NULL column of the joined table is, and one
+// that may be null even where the join finds a row is not; nor is one
+// the author names "name?". Joins keys the outer joins that can null
+// it as a reference, through casts, Joined or not: two columns that
+// outer joins null alike have the same Joins.
 type Column struct {
 	Name     string
 	Type     Type
 	Nullable bool
+	Joined   bool
+	Joins    []string
 }
 
 // A Table is a table or a view that Postgres's tree lists for a
@@ -70,7 +80,12 @@ type Checker struct {
 	conn    *pgx.Conn
 	tree    string // the parse tree of the statement last prepared
 	types   map[uint32]Type
-	columns map[[2]int]bool // whether (table, column) is NOT NULL
+	columns map[columnKey]bool // whether a column is NOT NULL
+}
+
+type columnKey struct {
+	table, column int
+	inherited     bool
 }
 
 // Connect opens the development database named by a connection string;
@@ -80,7 +95,7 @@ func Connect(ctx context.Context, connString string) (*Checker, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Checker{types: map[uint32]Type{}, columns: map[[2]int]bool{}}
+	c := &Checker{types: map[uint32]Type{}, columns: map[columnKey]bool{}}
 	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) {
 		if n.Message == "parse tree:" {
 			c.tree = n.Detail
@@ -130,21 +145,47 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 	sd, untyped, err := c.prepare(ctx, sql, len(params))
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
-		return nil, rejected(pgErr, sql, params, edits)
+		fault := rejected(pgErr, sql, params, edits)
+		// a syntax error at a parameter: a dollar quote's tag reads as one
+		if pgErr.Code == "42601" && slices.ContainsFunc(spans, func(s Span) bool { return s.Start == fault.Offset }) {
+			fault.Message += "; " + dollarText
+		}
+		return nil, fault
 	} else if err != nil {
 		return nil, err
 	}
 	query := parseTree(c.tree) // before a catalog query replaces it
 	if query.tag != "QUERY" {
+		// A literal of no statement has no tree either: told from a
+		// lost tree by one statement that has one.
+		c.tree = ""
+		if _, err := c.conn.PgConn().Prepare(ctx, "", "select", nil); err == nil && c.tree != "" {
+			return nil, &Error{0, "sql-empty", "this literal holds no statement: write the one to run, or remove the call"}
+		}
 		return nil, errors.New("Postgres sent no parse tree for the statement, so what can be null is unknown: " +
 			"connect to it directly, since a pooler can drop the session's debug_print_parse and client_min_messages")
 	}
-	seen := map[int]bool{}
-	query.params(seen)
-	for i, p := range params {
-		if !seen[i+1] {
-			return nil, &Error{p.Offset, "sql-parameter-syntax", fmt.Sprintf(
-				"Postgres does not see %s as a parameter: it is inside a quoted string or a comment", spelling(p))}
+	// Each $name or ${expr} must be a parameter where it is written: a
+	// name written twice is one parameter, so one inside a quoted string
+	// would otherwise be hidden by the other. A cast moves a parameter's
+	// location to its own start, so each location claims the first
+	// unclaimed edit of its number at or after it.
+	at := map[int]int{}
+	query.params(at)
+	claimed := make([]bool, len(edits))
+	for _, loc := range slices.Sorted(maps.Keys(at)) {
+		for i, e := range edits {
+			if !claimed[i] && e.n == at[loc] && e.at >= loc {
+				claimed[i] = true
+				break
+			}
+		}
+	}
+	for i := range edits {
+		if !claimed[i] {
+			return nil, &Error{spans[i].Start, "sql-parameter-syntax", fmt.Sprintf(
+				"Postgres does not see %s as a parameter: it is inside a quoted string or a comment; %s",
+				literal[spans[i].Start:spans[i].End], dollarText)}
 		}
 	}
 	if untyped != nil {
@@ -178,6 +219,11 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 		return st, nil
 	}
 	exprs := outputs(query)
+	if ruled, err := c.ruled(ctx, query); err != nil {
+		return nil, err
+	} else if ruled {
+		exprs = nil // the rule's own returning replaces the statement's
+	}
 	for i, f := range sd.Fields {
 		col := Column{Name: f.Name, Nullable: true}
 		if col.Type, err = c.typeOf(ctx, f.DataTypeOID); err != nil {
@@ -185,11 +231,15 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 		}
 		whole := false // a table's whole row, whose fields are NOT NULL as its columns are
 		if len(exprs) == len(sd.Fields) {
-			var notNull bool
-			if notNull, whole, err = c.notNull(ctx, query, exprs[i], false); err != nil {
+			var notNull, inner bool
+			if notNull, whole, err = c.notNull(ctx, query, exprs[i], false, false); err == nil && !notNull {
+				inner, _, err = c.notNull(ctx, query, exprs[i], false, true)
+			}
+			if err != nil {
 				return nil, err
 			}
-			col.Nullable = !notNull
+			col.Nullable, col.Joined = !notNull, inner
+			_, _, _, col.Joins, _ = source(query, exprs[i])
 		}
 		if !whole {
 			col.Type = loose(col.Type)
@@ -197,10 +247,106 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 		// "?column?" is Postgres's name for an unnamed column, not an override.
 		if n := len(col.Name) - 1; n > 0 && (col.Name[n] == '!' || col.Name[n] == '?') && col.Name != "?column?" {
 			col.Name, col.Nullable = col.Name[:n], col.Name[n] == '?'
+			col.Joined = col.Joined && !col.Nullable // "name?": the author's "may be null", not the join's
 		}
 		st.Columns = append(st.Columns, col)
 	}
-	return st, nil
+	return st, c.wrap(ctx, st, query, sd)
+}
+
+// wrap makes the SQL that a read sends: the author's statement, never
+// edited, under a select of its columns by the names Postgres gave
+// them, so that a row is read by name even where the database served
+// orders its columns otherwise than the one checked (a column dropped
+// and added again) or has one more. A select is wrapped as a subquery,
+// which Postgres plans as the statement alone; any other statement, as
+// a with, the one place Postgres takes insert, update, delete and
+// merge. The wrap is prepared too, so that what is checked is what is
+// sent. Postgres takes a with that writes only at the top level, so a
+// read whose own with writes is refused. A column of a composite type
+// is sent as its fields (add).
+func (c *Checker) wrap(ctx context.Context, st *Statement, query *node, sd *pgconn.StatementDescription) error {
+	if query.field("hasModifyingCTE").text() == "true" {
+		return &Error{0, "sql-writing-with", "a statement that reads rows into R cannot have a with that writes, " +
+			"since Kogo wraps it to read its columns by name and Postgres takes such a with only at the top level: " +
+			"move the writing with into a statement of its own, run before this one"}
+	}
+	if st.Utility != "" || len(sd.Fields) == 0 {
+		return nil
+	}
+	var w wrapped
+	seen := map[string]bool{}
+	for i, f := range sd.Fields {
+		if seen[f.Name] {
+			return &Error{0, "sql-duplicate-column", fmt.Sprintf(
+				"two columns are named %s, and Kogo reads a column by its name: name each once with as, as in b.id as business_id", f.Name)}
+		}
+		seen[f.Name] = true
+		w.add(pgx.Identifier{f.Name}.Sanitize(), f.Name, f.DataTypeOID, st.Columns[i].Type)
+	}
+	cols, body := strings.Join(w.names, ", "), st.SQL
+	// Postgres's own end of the statement drops a trailing ; (0 is the
+	// end), and the newline ends a -- comment the statement ends with.
+	if n := query.num("stmt_len"); n > 0 {
+		body = body[:query.num("stmt_location")+n]
+	}
+	sql := "select " + cols + " from (" + body + "\n) _"
+	if query.num("commandType") != cmdSelect {
+		sql = "with _ as (" + body + "\n) select " + cols + " from _"
+	}
+	wd, err := c.conn.PgConn().Prepare(ctx, "", sql, sd.ParamOIDs)
+	if err != nil {
+		return &Error{0, "sql-wrap", fmt.Sprintf("Postgres refused the statement as Kogo sends it, %s: %v", sql, err)}
+	}
+	if len(wd.Fields) != len(w.want) {
+		return &Error{0, "sql-wrap", fmt.Sprintf("the statement as Kogo sends it, %s, describes %d columns, and Kogo reads %d", sql, len(wd.Fields), len(w.want))}
+	}
+	for i, f := range wd.Fields {
+		if f.Name != w.want[i] || w.oids[i] != 0 && f.DataTypeOID != w.oids[i] {
+			return &Error{0, "sql-wrap", fmt.Sprintf("the statement as Kogo sends it, %s, does not describe column %d as the statement does, %s", sql, i+1, w.want[i])}
+		}
+	}
+	st.SQL = sql
+	return nil
+}
+
+// A wrapped is what the wrap selects, names, the name Postgres gives
+// each, want, and its type where the statement says it, oids.
+type wrapped struct {
+	names, want []string
+	oids        []uint32
+}
+
+// add adds ref, a column or a field of the type t, of Postgres's type
+// oid where it is a column: itself, or for a composite type whether it
+// is null, as a whole and never field by field, and then each of its
+// fields by name. So no value of a composite type is sent, whose
+// fields come in the type's order as the database served has it, and
+// the driver need not know the type.
+func (w *wrapped) add(ref, name string, oid uint32, t Type) {
+	if t.Fields == nil {
+		w.names, w.want, w.oids = append(w.names, ref), append(w.want, name), append(w.oids, oid)
+		return
+	}
+	w.names, w.want, w.oids = append(w.names, "("+ref+") is not distinct from null"), append(w.want, "?column?"), append(w.oids, 0)
+	for _, f := range t.Fields {
+		w.add("("+ref+")."+pgx.Identifier{f.Name}.Sanitize(), f.Name, 0, f.Type)
+	}
+}
+
+// ruled reports whether an insert, update or delete is done instead by
+// a rule of its table, whose returning, if any, replaces the
+// statement's: the tree Postgres logs is the statement before its
+// rules are applied. Postgres numbers commands and rules alike.
+func (c *Checker) ruled(ctx context.Context, query *node) (bool, error) {
+	cmd, rtable, no := query.num("commandType"), query.field("rtable").items(), query.num("resultRelation")
+	if cmd <= cmdSelect || cmd > cmdDelete || no < 1 || no > len(rtable) {
+		return false, nil
+	}
+	var ruled bool
+	err := c.conn.QueryRow(ctx, `select exists (select from pg_rewrite
+		where ev_class = $1 and ev_type = $2::"char" and is_instead)`, uint32(rtable[no-1].num("relid")), strconv.Itoa(cmd)).Scan(&ruled)
+	return ruled, err
 }
 
 // tables gives the tables and views the tree lists, with what the
@@ -280,7 +426,9 @@ func rejected(e *pgconn.PgError, sql string, params []Param, edits []edit) *Erro
 		}
 	}
 	code := "sql-rejected"
-	if e.Code == "42P18" { // indeterminate datatype
+	// indeterminate or inconsistent datatype: Postgres says the second
+	// of `$x is null or id = $x`, where it types $x before it is cast
+	if e.Code == "42P18" || e.Code == "42P08" {
 		code, msg = "sql-untyped-parameter", msg+": write a cast after it, as in $name::boolean"
 	}
 	at, chars := 0, 0 // Position counts characters from 1; 0 means Postgres gave none
@@ -306,8 +454,8 @@ func rejected(e *pgconn.PgError, sql string, params []Param, edits []edit) *Erro
 }
 
 var scalars = map[string]string{
-	"bool": "Boolean", "int4": "Int", "int8": "Long", "float8": "Double", "numeric": "Decimal",
-	"text": "String", "citext": "String", "varchar": "String", "uuid": "Uuid",
+	"bool": "Boolean", "int4": "Int", "int8": "Long", "float8": "Double", "float4": "Double", "numeric": "Decimal",
+	"text": "String", "citext": "String", "varchar": "String", "bpchar": "String", "uuid": "Uuid",
 	"timestamptz": "Instant", "date": "LocalDate", "time": "LocalTime", "interval": "Duration",
 	"bytea": "ByteArray",
 }
@@ -354,8 +502,10 @@ func (c *Checker) typeOf(ctx context.Context, oid uint32) (Type, error) {
 	}
 	var name, kind, category, display string
 	var base, elem, relid uint32
+	var shipped bool
 	err := c.conn.QueryRow(ctx, `select typname, typtype::text, typcategory::text, typbasetype, typelem, typrelid,
-		format_type(oid, null) from pg_type where oid = $1`, oid).Scan(&name, &kind, &category, &base, &elem, &relid, &display)
+		format_type(oid, null), oid < 16384 and typnamespace = 'pg_catalog'::regnamespace
+		from pg_type where oid = $1`, oid).Scan(&name, &kind, &category, &base, &elem, &relid, &display, &shipped)
 	if err != nil {
 		return Type{}, err
 	}
@@ -365,6 +515,9 @@ func (c *Checker) typeOf(ctx context.Context, oid uint32) (Type, error) {
 		t, err = c.typeOf(ctx, base)
 	case category == "A":
 		t, err = c.typeOf(ctx, elem)
+		if t.List { // an array of a domain over an array: a list of lists
+			err = noKogoType(display)
+		}
 		t.List = true
 		// An array of rows, a list of data classes, is not yet mapped,
 		// and is named as itself, not as its element.
@@ -386,6 +539,13 @@ func (c *Checker) typeOf(ctx context.Context, oid uint32) (Type, error) {
 	if err != nil {
 		return Type{}, err
 	}
+	// The driver knows the arrays of pg_catalog that initdb makes,
+	// whose oids are below 16384, its FirstNormalObjectId; it reads any
+	// other, an array of a domain, a domain over an array, or one of
+	// information_schema's domains, once told of it by name.
+	if t.Array = ""; t.List && !shipped {
+		t.Array = display
+	}
 	c.types[oid] = t
 	return t, nil
 }
@@ -393,10 +553,11 @@ func (c *Checker) typeOf(ctx context.Context, oid uint32) (Type, error) {
 // composite reads the fields of a composite type, whose relation is
 // relid: a table's row type, whose fields are NOT NULL where its
 // columns are, or one made with create type, which Postgres cannot
-// declare NOT NULL. A field's own fields may all be null, since no
+// declare NOT NULL. A whole row may be a child table's, so a NOT NULL
+// that is NO INHERIT does not hold for its field. A field's own fields may all be null, since no
 // table's constraint covers a value stored in a field.
 func (c *Checker) composite(ctx context.Context, relid uint32, display string) (Type, error) {
-	rows, _ := c.conn.Query(ctx, `select a.attname::text, a.atttypid, `+validNotNull+` from pg_attribute a
+	rows, _ := c.conn.Query(ctx, `select a.attname::text, a.atttypid, `+validNotNull("true")+` from pg_attribute a
 		where a.attrelid = $1 and a.attnum > 0 and not a.attisdropped order by a.attnum`, relid)
 	type attribute struct {
 		Name    string
@@ -451,21 +612,33 @@ func pascal(s string) string {
 }
 
 // validNotNull is whether the column of pg_attribute a has a validated
-// NOT NULL constraint. Postgres 18 also sets attnotnull for one NOT VALID.
-const validNotNull = `a.attnotnull and not exists (
+// NOT NULL constraint that holds where inherited says, a SQL boolean
+// that is whether the reference reads child tables too. Postgres 18
+// also sets attnotnull for one NOT VALID, and for one NO INHERIT,
+// which a child's rows need not keep, and for a foreign table's
+// column, which it does not enforce: none holds where the table, or a
+// child it reads, is foreign.
+func validNotNull(inherited string) string {
+	return `a.attnotnull and not exists (
 	select from pg_constraint k
-	where k.conrelid = a.attrelid and k.contype = 'n' and k.conkey = array[a.attnum] and not k.convalidated)`
+	where k.conrelid = a.attrelid and k.contype = 'n' and k.conkey = array[a.attnum]
+		and (not k.convalidated or k.connoinherit and ` + inherited + `)) and not exists (
+	with recursive t(oid) as (select a.attrelid
+		union select i.inhrelid from pg_inherits i join t on i.inhparent = t.oid and ` + inherited + `)
+	select from t join pg_class r using (oid) where r.relkind = 'f')`
+}
 
 // columnNotNull reports whether a table's column has a validated NOT
-// NULL constraint.
-func (c *Checker) columnNotNull(ctx context.Context, table, column int) (bool, error) {
-	key := [2]int{table, column}
+// NULL constraint, for a reference that reads its child tables too
+// where inherited says, as all but `only` do.
+func (c *Checker) columnNotNull(ctx context.Context, table, column int, inherited bool) (bool, error) {
+	key := columnKey{table, column, inherited}
 	if v, ok := c.columns[key]; ok {
 		return v, nil
 	}
 	var v bool
-	err := c.conn.QueryRow(ctx, `select `+validNotNull+` from pg_attribute a
-		where a.attrelid = $1 and a.attnum = $2`, uint32(table), int16(column)).Scan(&v)
+	err := c.conn.QueryRow(ctx, `select `+validNotNull("$3")+` from pg_attribute a
+		where a.attrelid = $1 and a.attnum = $2`, uint32(table), int16(column), inherited).Scan(&v)
 	if err != nil {
 		return false, err
 	}

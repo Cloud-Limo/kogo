@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -16,6 +17,14 @@ import (
 	"github.com/Cloud-Limo/kogo/sqlpass"
 	"github.com/Cloud-Limo/kogo/syntax"
 )
+
+// $DATABASE_URL names the test database to emit and to the programs
+// build runs. It is set once here, since t.Setenv panics in a test
+// that runs in parallel.
+func TestMain(m *testing.M) {
+	os.Setenv("DATABASE_URL", cmp.Or(os.Getenv("KOGO_TEST_DATABASE_URL"), "postgres://kogo:kogo@127.0.0.1/kogo_test"))
+	os.Exit(m.Run())
+}
 
 func must[T any](v T, err error) T {
 	if err != nil {
@@ -46,13 +55,8 @@ func emit(t *testing.T, root string, sources ...string) (*emitter, map[string][]
 	// driver then runs it against: $DATABASE_URL names it to both.
 	var sigs check.Signatures
 	if slices.ContainsFunc(program, func(f *syntax.File) bool { return f.SQL != nil }) {
-		url := os.Getenv("KOGO_TEST_DATABASE_URL")
-		if url == "" {
-			url = "postgres://kogo:kogo@127.0.0.1/kogo_test"
-		}
-		t.Setenv("DATABASE_URL", url)
 		ctx := context.Background()
-		db, err := sqlpass.Connect(ctx, url)
+		db, err := sqlpass.Connect(ctx, os.Getenv("DATABASE_URL"))
 		if err != nil {
 			t.Fatalf("no test database, create it with `mise run testdb`: %v", err)
 		}
@@ -105,8 +109,8 @@ func build(t *testing.T, files func(root string) map[string][]byte) string {
 
 // run emits a program and runs a driver that prints the value of each
 // Go expression of calls, in package t, a line each as toString()
-// writes it, or the panic it ends in. more is Go that the driver
-// declares, and setup Go that it runs first.
+// writes it, or the panic it ends in, its newlines written \n. more
+// is Go that the driver declares, and setup Go that it runs first.
 func run(t *testing.T, more, setup string, calls []string, sources ...string) []string {
 	t.Helper()
 	out := build(t, func(root string) map[string][]byte {
@@ -114,11 +118,11 @@ func run(t *testing.T, more, setup string, calls []string, sources ...string) []
 		if errs != nil {
 			t.Fatalf("%v", errs)
 		}
-		driver := "package main\nimport (\n\"fmt\"\n\"github.com/Cloud-Limo/kogo/rt\"\n\"ROOT/t\"\n)\n" + more + `
+		driver := "package main\nimport (\n\"fmt\"\n\"strings\"\n\"github.com/Cloud-Limo/kogo/rt\"\n\"ROOT/t\"\n)\n" + more + `
 func show(value func() any) {
 defer func() {
 if p := recover(); p != nil {
-fmt.Println("panics:", p)
+fmt.Println("panics:", strings.ReplaceAll(fmt.Sprint(p), "\n", "\\n"))
 }
 }()
 fmt.Println(rt.ToString(value()))
@@ -161,11 +165,13 @@ func expectWith(t *testing.T, more, setup string, cases [][2]string, sources ...
 // Evaluation is left to right where Go does not promise it: Go reads
 // a variable when it likes beside a call that changes it, and reads
 // arguments in the order of the parameters, not as they are written.
+// x in c is c.contains(x), and Kotlin reads c first.
 func TestOrder(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{"t.ReadThenCall()", "11"},
 		{"t.Named()", "12 21"},
-		{"t.Within()", "babc true"},
+		{"t.Within()", "abcb true"},
 		{"t.Defaults()", "12 Span(from=2, to=1, step=9)"},
 		{"t.Copied()", "12 Span(from=2, to=1, step=0)"},
 	}, `package t
@@ -213,6 +219,7 @@ fun copied(): String {
 // == is structural for every type: Go would compare a T? by its
 // address and refuses to compare a list.
 func TestEquality(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{`t.Same(t.Leg{From: "A", Via: rt.Ptr("B"), Stops: []int32{1, 2}}, t.Leg{From: "A", Via: rt.Ptr("B"), Stops: []int32{1, 2}})`, "true"},
 		{`t.Same(t.Leg{From: "A", Via: rt.Ptr("B")}, t.Leg{From: "A"})`, "false"},
@@ -263,6 +270,7 @@ fun mixed(): String {
 // driver reads x through a function that is not inlined, so the
 // compiler cannot work the sum out exactly instead.
 func TestFused(t *testing.T) {
+	t.Parallel()
 	out := build(t, func(root string) map[string][]byte {
 		_, files, errs := emit(t, root, `package t
 
@@ -295,6 +303,7 @@ fmt.Println(t.Inline(x(), x(), -1) == 1.0/(1<<29), t.Across(x(), x(), -1) == 1.0
 }
 
 func TestWidening(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{"t.Oks()", "3"},
 		{"t.NoNulls()", "0"},
@@ -345,6 +354,7 @@ fun maybe(c: Boolean): Int? {
 // A String counts UTF-16 units, and half of a surrogate pair is
 // U+FFFD (spec.md section 3).
 func TestStrings(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{"t.FaceLength()", "2"},
 		{"t.HalfFace()", "a\uFFFD"},
@@ -367,9 +377,45 @@ fun units(): String {
 `)
 }
 
+// A for, and a Set's forEach, walk a Map's entries and a Set's keys in
+// insertion order (spec.md sections 6 and 12).
+func TestForMapSet(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{{`t.Walk([]string{"pear", "fig", "apple", "fig"})`, "pear4 fig3 apple5 3 1 2 0 pear fig apple"}}, `package t
+
+fun walk(words: List<String>): String {
+    val m = words.associate { it to it.length }
+    var out = ""
+    for ((w, n) in m) out += "$w$n "
+    for (x in setOf(3, 1, 2) + 1 + 0) out += "$x "
+    words.toSet().forEach { out += "$it " }
+    return out.trim()
+}
+`)
+}
+
+// x !in c is !(x in c), on a Set, a List, a range and a when's branch.
+func TestNotIn(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{
+		{"t.NotIn(3)", "true true true true out"},
+		{"t.NotIn(1)", "false false false false low"},
+	}, `package t
+
+fun notIn(n: Int): String {
+    val w = when (n) {
+        !in 0..2 -> "out"
+        else -> "low"
+    }
+    return "${n !in setOf(1, 2)} ${n !in listOf(1)} ${n !in 0 until 3} ${n.toLong() !in 0L..2L} $w"
+}
+`)
+}
+
 // A function of a kogo. package is imported by name and called as
 // any other (spec.md section 12).
 func TestPreludeImport(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{{"t.Percent(12.5)", "12.5%"}, {"t.Percent(5.0)", "5%"}}, `package t
 
 import kogo.text.plain
@@ -380,6 +426,7 @@ fun percent(rate: Double): String = "${plain(rate)}%"
 
 // The rest of sections 3 to 6, each through the Go it becomes.
 func TestLanguage(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{"t.Fares()", "Fare(base=100, tip=0, note=none) Fare(base=100, tip=5, note=none) 105 true"},
 		{"t.Greetings()", "Hello, AnnH Hello, Bob! Yo, CyY"},
@@ -552,6 +599,7 @@ fun other(): Int = helper()
 // A jump may stand where a value goes straight into a val (spec 6),
 // and a destructuring val is one.
 func TestDestructuringJump(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{"t.Swap(nil)", "P(a=7, b=8)"},
 		{"t.Swap(&t.P{A: 1, B: 2})", "P(a=2, b=1)"},
@@ -586,6 +634,7 @@ fun sums(): String {
 // A constructor's default is written at the call, with the call's
 // type arguments for the class's type parameters.
 func TestGenericDefault(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{"t.Page1()", "Page(items=[], n=2)"},
 		{"t.Page2()", "Page(items=[a], n=0)"},
@@ -598,9 +647,34 @@ fun page2(): Page<String> = Page(listOf("a"))
 `)
 }
 
+// A bare T may stand for a nullable type: ?: and ?. test it for null
+// as == null does (spec 5.1), and a fun that only carries its T takes
+// a nullable one.
+func TestGenericNull(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{
+		{"t.Nulls()", "7 0 9 null null"},
+		{"t.Values()", "3 1 4 2 2"},
+	}, `package t
+
+data class Wrap<T>(val value: T)
+
+fun <T> orElse(v: T, fallback: T): T = v ?: fallback
+fun <T> has(v: T): Int = v?.let { 1 } ?: 0
+fun <T> Wrap<T>.valueOr(d: T): T = value ?: d
+fun <T> carry(block: () -> T): T = block()
+fun <T> run2(v: T): T = carry { v }
+
+fun none(): Long? = null
+fun nulls(): String = "${orElse(none(), 7L)} ${has(none())} ${Wrap(none()).valueOr(9L)} ${carry { none() }} ${run2(none())}"
+fun values(): String = "${orElse(3L, 7L)} ${has(3L)} ${Wrap(4L).valueOr(9L)} ${carry { 2L }} ${run2(2L)}"
+`)
+}
+
 // A type parameter without a Go name in scope is the emitter's own
 // mistake: it stops, rather than write a type with no name.
 func TestForeignTypeParam(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if recover() == nil {
 			t.Error("a type parameter with no Go name gave a type")
@@ -615,6 +689,7 @@ func TestForeignTypeParam(t *testing.T) {
 // the overflow. A minus on a literal is one literal, so Int.MIN_VALUE
 // is written as Kotlin writes it, and -0.0 keeps its sign.
 func TestConstants(t *testing.T) {
+	t.Parallel()
 	e200 := "1" + strings.Repeat("0", 200) + ".0" // Kogo writes no exponent
 	expect(t, [][2]string{
 		{"t.Big()", "-2147483648"},
@@ -640,6 +715,7 @@ fun negZero(): Double = -0.0
 // as in Kotlin: NaN is not equal to itself and 0.0 is equal to -0.0.
 // Inside a data class it is Kotlin's equals, which says the opposite.
 func TestDoubleEquality(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{"t.Nz(rt.Ptr(0.0))", "true"},
 		{"t.Nz(nil)", "false"},
@@ -676,6 +752,7 @@ fun boxed(): String = "${D(0.0 / 0.0) == D(0.0 / 0.0)} ${D(0.0) == D(-0.0)}"
 // compared (spec.md 3): == panics once it reaches the function, and
 // answers false where an earlier part differs.
 func TestFunctionEquality(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{"t.Same()", "panics: a function cannot be compared"},
 		{"t.Holds()", "panics: a function cannot be compared"},
@@ -706,12 +783,43 @@ fun plain(): Boolean = eq(listOf("a"), listOf("a"))
 `)
 }
 
+// Half of a surrogate pair, which no String holds, panics where it
+// becomes text behind a type parameter or an interface, which check
+// cannot see (spec.md 3); a whole character there is Kotlin's text.
+func TestCharTextHidden(t *testing.T) {
+	t.Parallel()
+	const half = "panics: half of a surrogate pair, U+D83D, cannot become text, since a String never holds one: build the text from the String the Char came from (spec.md section 3)"
+	expect(t, [][2]string{
+		{`t.Show("😀")`, half},
+		{`t.Shown("😀")`, half},
+		{`t.Show("é")`, "é"},
+		{`t.Shown("é")`, "<E(c=é)>"},
+	}, `package t
+
+interface I
+
+data class E(val c: Char) : I
+
+fun <T> text(x: T): String = "$x"
+
+fun said(i: I): String = "<$i>"
+
+fun show(s: String): String = text(s.map { it }.first())
+
+fun shown(s: String): String = said(E(s.map { it }.first()))
+`)
+}
+
 // A panic's trace names the Kogo file and line (principle 5): the
-// line of a statement, and the line of a call that is further down
-// than the statement begins.
+// line of a statement, the line of a call that is further down than
+// the statement begins, and that of a parameter of SQL that runs on
+// to further lines, whose Go comes after the newlines of the
+// statement's raw string.
 func TestLine(t *testing.T) {
+	t.Parallel()
 	out := build(t, func(root string) map[string][]byte {
-		_, files, errs := emit(t, root, "package t\n\nfun explode(p: String?): String =\n    \"x\" +\n        requireNotNull(p) { \"no p\" }\n\nfun divide(a: Int, b: Int): Int {\n    val q = a / b\n    return q\n}\n")
+		_, files, errs := emit(t, root, "package t\n\nfun explode(p: String?): String =\n    \"x\" +\n        requireNotNull(p) { \"no p\" }\n\nfun divide(a: Int, b: Int): Int {\n    val q = a / b\n    return q\n}\n"+
+			"\nfun remove(tx: Tx, a: Int, b: Int): Int =\n    tx.execute(sql\"\"\"delete from person where ${a / b} > 0\n        and false\"\"\")\n")
 		if errs != nil {
 			t.Fatalf("%v", errs)
 		}
@@ -719,6 +827,7 @@ func TestLine(t *testing.T) {
 import (
 "os"
 "runtime/debug"
+"github.com/Cloud-Limo/kogo/prelude/kogo"
 "ROOT/t"
 )
 func trace(f func()) {
@@ -728,6 +837,7 @@ f()
 func main() {
 trace(func() { t.Explode(nil) })
 trace(func() { t.Divide(1, 0) })
+trace(func() { t.Remove(kogo.Tx{}, 1, 0) })
 }
 `)
 		return files
@@ -735,7 +845,7 @@ trace(func() { t.Divide(1, 0) })
 	// The Go is in <out>/t/, two directories below t1.kg, which it
 	// names by a relative path that Go resolves from there.
 	src := regexp.QuoteMeta(must(filepath.Abs("t1.kg")))
-	for _, line := range []string{"5", "8"} {
+	for _, line := range []string{"5", "8", "13"} {
 		if !regexp.MustCompile(src + `:` + line + `\D`).MatchString(out) {
 			t.Errorf("no trace names t1.kg:%s:\n%s", line, out)
 		}
@@ -746,6 +856,7 @@ trace(func() { t.Divide(1, 0) })
 // starts each line's code at one column, after the line's directive,
 // indented a tab for each block or closure it is in.
 func TestLayout(t *testing.T) {
+	t.Parallel()
 	_, files, errs := emit(t, "x", "package t\n\n\n\n\n\n\nfun f(n: Int): Int {\n    val g = { x: Int ->\n        x + n\n    }\n    return g(2)\n}\n")
 	if errs != nil {
 		t.Fatalf("%v", errs)
@@ -780,9 +891,10 @@ func TestLayout(t *testing.T) {
 // a scope inside it. That a failure passes a scope it is raised inside
 // but not on, which no program can write, is prelude/kogo's test.
 func TestFailures(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{`t.Total("12")`, "Either.Right(3)"},
-		{`t.Total("1x2")`, "Either.Left(no digit x)"},
+		{`t.Total("1x2")`, "Either.Left(no digit)"},
 		{"t.Nested(1)", "Either.Left(outer)"},
 		{"t.Nested(2)", "Either.Right(2 Either.Left(inner))"},
 		{"t.Nested(3)", "Either.Right(3 Either.Right(3))"},
@@ -794,7 +906,7 @@ func TestFailures(t *testing.T) {
 	}, `package t
 
 fun digit(c: Char): Either<String, Int> = either {
-    ensure(c != 'x') { "no digit $c" }
+    ensure(c != 'x') { "no digit" }
     c.digitToInt()
 }
 
@@ -827,6 +939,7 @@ fun lifted(n: Int): Either<String, Int> = either { n.right().bind() }
 // A panic that is not a failure is a bug (spec.md 8): it passes every
 // raise scope untouched, and its trace names the line it began at.
 func TestBugInScope(t *testing.T) {
+	t.Parallel()
 	out := build(t, func(root string) map[string][]byte {
 		_, files, errs := emit(t, root, "package t\n\nfun inner(n: Int): Either<String, Int> = either {\n    check(n > 0) { \"broken\" }\n    n\n}\n\nfun outer(): Either<String, Int> = either { inner(0).bind() }\n")
 		if errs != nil {
@@ -853,6 +966,7 @@ t.Outer()
 // A set compares its keys as == does, and two sets regardless of
 // order; xs + ys and x in set are their bindings' calls.
 func TestCollections(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{"t.Counted(rt.Ptr[int64](9), []t.Line{{Kind: t.Kind_item, Cents: 5}, {Kind: t.Kind_voucher, Cents: 7}})", "[9, 5]"},
 		{"t.Counted(nil, nil)", "[]"},
@@ -892,6 +1006,7 @@ fun taken(stock: Long, amount: Long): Long {
 
 // What the stage-1 ports call, through the Go each becomes.
 func TestPortCalls(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{`t.Handle(" Blue Heron Draft ")`, "blue-heron"},
 		{`t.Handle("!!")`, "untitled"},
@@ -913,9 +1028,49 @@ fun tally(words: List<String>): Pair<Int, String> {
 `)
 }
 
+// A Triple is built, read, printed, compared, widened and taken apart
+// as Kotlin's is.
+func TestTriple(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{
+		{`t.Show(4)`, "(4, x, null) null 4xnull 4y3 (4, y, 3) true false"},
+	}, `package t
+
+fun three(n: Int, s: String): Triple<Int, String, Long?> = Triple(n, s, null)
+
+fun show(n: Int): String {
+    val t = three(n, "x")
+    val (a, b, c) = t
+    val wide: Triple<Int, String?, Long?> = Triple(n, "y", 3L)
+    val parts = listOf(Triple(n, "y", 3L)).map { (p, q, r) -> "$p$q$r" }
+    return "$t ${t.third} $a$b$c ${parts.first()} $wide ${wide == Triple(n, "y", 3L)} ${t == Triple(n, "x", 1L)}"
+}
+`)
+}
+
+// Any number of _ stand in one block, each a Go name of its own.
+func TestUnderscores(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{
+		{`t.Show(4)`, "3 y5 ab"},
+	}, `package t
+
+data class P(val n: Int, val s: String)
+
+fun show(n: Int): String {
+    val (_, _, c) = Triple(n, "x", 3L)
+    val parts = listOf(Triple(n, "y", 5L)).map { (_, _, r) -> "y$r" }
+    val (_, a) = P(n, "a")
+    val (_, b) = n to "b"
+    return "$c ${parts.first()} $a$b"
+}
+`)
+}
+
 // Uuid.parseOrNull is the prelude's object fun: a good text gives its id,
 // and a bad one null.
 func TestUuidParseOrNull(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{`t.Id("01934f2a-bcde-7f01-89ab-CDEF01234567")`, "01934f2a-bcde-7f01-89ab-cdef01234567"},
 		{`t.Id("01934f2a-bcde-7f01-89ab")`, "null"},
@@ -928,6 +1083,7 @@ fun id(text: String): Uuid? = Uuid.parseOrNull(text)
 // atStartOfDay gives a zoned time, as java.time's does, and toInstant
 // its instant: here the end of a skipped midnight.
 func TestAtStartOfDay(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{`t.Start(1541340000)`, "2018-11-04T01:00-02:00[America/Sao_Paulo] 2018-11-04T03:00:00Z"},
 	}, `package t
@@ -946,6 +1102,7 @@ fun start(second: Long): String {
 // An enum's valueOf gives its constant, and panics for another name
 // with Kotlin's message, which names the enum with its package.
 func TestValueOf(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{`t.Pick("green")`, "green true"},
 		{`t.Pick("Green")`, "panics: No enum constant t.Light.Green"},
@@ -961,6 +1118,7 @@ fun pick(name: String): String = "${Light.valueOf(name)} ${Light.valueOf(name) =
 // is read by map[k], writes itself as Kotlin's does, compares its
 // entries in any order and widens as a List does.
 func TestGroupBy(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{`t.Groups([]int64{3, 1, 4, 1, 5})`, "{1=[3, 1, 1, 5], 0=[4]} [4] null true"},
 		{`t.Groups(nil)`, "{} null null true"},
@@ -982,6 +1140,7 @@ fun wide(xs: List<Long>): String {
 
 // The second firstOrNull and contains sit beside the first.
 func TestOverloads(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{`t.Named(rt.Ptr(" "), "a@b")`, "false true"},
 		{`t.Named(nil, "ab")`, "false false"},
@@ -999,6 +1158,7 @@ fun over(xs: List<Long>): String = "${xs.firstOrNull { it > 2L }} ${xs.firstOrNu
 // each panic's message, and a call whose T is settled as Nothing,
 // orThrow(what, left), which never returns.
 func TestLoginsNames(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{`t.Texts(" ", "https://a.b/c")`, "[x, a.b/c, https://a.b/c, https:, \tab, , 😀]"},
 		{`t.Take(-1)`, "panics: Requested character count -1 is less than zero."},
@@ -1045,6 +1205,7 @@ fun fail(left: Boolean): Int {
 
 // split, padStart, toIntOrNull and toLongOrNull, checked, emitted and run.
 func TestSplitPadParse(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{`t.Names(",a,,b,")`, "[[, a, , b, ], 00,a,,b,, <  7>, null, null]"},
 		{`t.Names("-2147483648")`, "[[-2147483648], -2147483648, <  7>, -2147483648, -2147483648]"},
@@ -1058,6 +1219,7 @@ fun names(s: String): List<String> =
 
 // toString on a number writes what a template of it writes (spec 12).
 func TestNumberToString(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{`t.Texts(-2147483648, 9223372036854775807, 1.0, "1.50")`, "[-2147483648, 9223372036854775807, 1.0, 1.50]"},
 	}, `package t
@@ -1070,6 +1232,7 @@ fun texts(n: Int, x: Long, d: Double, m: Decimal): List<String> =
 // joinToString writes its separator between the elements, ", " when
 // the call gives none (spec 12).
 func TestJoinToString(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{`t.Joined([]int64{1, -2})`, "[a,b, 1, -2, <1>|<-2>, , ]"},
 	}, `package t
@@ -1084,13 +1247,17 @@ fun joined(ns: List<Long>): List<String> =
 // wrongly, and so are two declarations that Go cannot tell apart,
 // an enum's entries among them.
 func TestRefused(t *testing.T) {
+	t.Parallel()
 	for _, c := range [][3]string{
 		{"enum class Kind { in_house, outside }\nfun f(tx: Tx, kinds: List<Kind>): Int = tx.execute(sql\"delete from invite where kind = any($kinds)\")", "2:93: not-yet-emitted", "a parameter that is a list of an enum"},
 		{"enum class Kind { in_house, outside }\nfun f(tx: Tx): List<Kind>? = tx.querySingle<List<Kind>?>(sql\"select array_agg(kind) as kinds from invite\")", "2:30: not-yet-emitted", "column kinds, which holds a list of an enum,"},
 		{"fun f(x: Int?): Int? = x.takeIf { true }", "1:24: not-yet-emitted", "a nullable type argument for T, which is used as T?"},
+		{"fun <T> firstOr(items: List<T>, fallback: T): T = items.firstOrNull() ?: fallback\nfun g(): Long? = firstOr(listOf<Long?>(null), 5L)", "2:18: not-yet-emitted", "used as T? in firstOr or a fun it calls, is not emitted yet: pass firstOr a type that is not nullable"},
+		{"fun <U> via(items: List<U>): Boolean = first(items)\nfun <T> first(items: List<T>): Boolean = items.firstOrNull() == null\nfun g(): Boolean = via(listOf<Long?>(null))", "3:20: not-yet-emitted", "used as U? in via or a fun it calls"},
+		{"fun <T> keep(v: T, fallback: T): T = v.takeIf { it != null } ?: fallback\nfun g(x: Long?): Long? = keep(x, 7L)", "2:26: not-yet-emitted", "used as T? in keep"},
 		{"fun <T> none(x: T?): T? = x\nfun g(): Int? = none(null)", "2:17: not-yet-emitted", "write the type arguments, none<...>(...)"},
 		{"sealed interface S<out T> {\n    data class A<T>(val v: T) : S<T>\n}\nfun f(s: S<S.A<Int>>): S<S<Int>> = s", "4:36: not-yet-emitted", "build the value with the wider type argument"},
-		{"enum class Kind { entries, b }", "1:19: go-name", "are both Kind_entries in Go"},
+		{"enum class Kind { a }\ndata class Kind_a(val n: Int)", "2:1: go-name", "are both Kind_a in Go"},
 		{"data class D(val a: Int, val A: Int)", "1:26: go-name", "two members of D are both A in Go"},
 		{"interface I {\n    val name: String\n}\ndata class D(override val name: String, val getName: String) : I", "4:14: go-name", "two members of D are both GetName in Go"},
 	} {
@@ -1115,6 +1282,7 @@ func TestRefused(t *testing.T) {
 // the naming rule gives it and the type that its declaration states:
 // a Go file that uses each one compiles.
 func TestPrelude(t *testing.T) {
+	t.Parallel()
 	out := build(t, func(string) map[string][]byte {
 		pre, err := prelude.Files()
 		if err != nil {
@@ -1166,6 +1334,11 @@ func TestPrelude(t *testing.T) {
 						n++
 					}
 				default:
+					if vs := e.info.Vars[d]; vs != nil { // a top-level val, as PI
+						uses += fmt.Sprintf("var _ %s = %s\n", e.typ(vs[0].Type), e.qualify(vs[0].Pkg, e.names[vs[0]]))
+						n++
+						continue
+					}
 					fun(e.info.Funcs[d])
 				}
 			}
@@ -1197,6 +1370,7 @@ func TestPrelude(t *testing.T) {
 // handler takes. A table whose name a type or a fun has takes _api,
 // and a val named as an enum's entries takes _val.
 func TestTables(t *testing.T) {
+	t.Parallel()
 	expect(t, [][2]string{
 		{"fmt.Sprint([]string{t.Ops.Operations[0].Name, t.Ops.Operations[1].Name, t.Ops.Operations[2].Name, t.Ops.Operations[3].Name, t.Ops.Operations[4].Name}, t.Ops.Enums, t.Ops.Check != nil)", "[me f held sent rung] [[Alone Shared] [Open Done]] true"},
 		{"fmt.Sprint([]string{t.Other_api.Operations[0].Name}, t.Other_api.Enums)", "[g] [[S M]]"},
@@ -1259,7 +1433,8 @@ fun g(tx: Tx, env: Env, request: Request, input: List<Size?>): Either<String, Un
 // mistake that must not compile is main with one edit, or the Kogo
 // with a property renamed, and go build's own error.
 func TestHandWrittenMain(t *testing.T) {
-	try := func(source string, edits ...string) string {
+	t.Parallel()
+	try := func(t *testing.T, source string, edits ...string) string {
 		return build(t, func(root string) map[string][]byte {
 			_, files, errs := emit(t, root, source)
 			if errs != nil {
@@ -1285,14 +1460,18 @@ func TestHandWrittenMain(t *testing.T) {
 		{"calls served to a browser", "cannot convert calls", []string{"in))", "in))\n\tfmt.Println((*rpc.Handler[t.Env])(calls))"}, routes},
 		{"a checked list's operation", "undefined: t.Note_op", []string{"(t.Routes,", "(rpc.NewUnserved(t.Routes.Operations, t.Routes.Enums),"}, strings.Replace(routes, "unchecked", "checkedBy allow", 1) + "fun allow(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { }\n"},
 	} {
-		if got := try(c.source, c.edits...); !strings.Contains(got, c.want) || c.edits == nil && c.source == routes && got != c.want {
-			t.Errorf("%s gives\n%s\nwant %s", c.what, got, c.want)
-		}
+		t.Run(c.what, func(t *testing.T) {
+			t.Parallel()
+			if got := try(t, c.source, c.edits...); !strings.Contains(got, c.want) || c.edits == nil && c.source == routes && got != c.want {
+				t.Errorf("%s gives\n%s\nwant %s", c.what, got, c.want)
+			}
+		})
 	}
 }
 
 // newId() gives the ids of the maker a hand-written main hands over.
 func TestIdsHandedOver(t *testing.T) {
+	t.Parallel()
 	got := build(t, func(root string) map[string][]byte {
 		_, files, errs := emit(t, root, "package t\nfun id(): Uuid = newId()\n")
 		if errs != nil {
@@ -1360,6 +1539,7 @@ func main() {
 // program lacks, in each form it is written in; a statement when over
 // an Int, which need not cover every case, runs on.
 func TestWhenNoBranch(t *testing.T) {
+	t.Parallel()
 	const want = "panics: when: no branch for InviteType Partner"
 	p := `t.InviteType("Partner")`
 	expect(t, [][2]string{

@@ -4,10 +4,17 @@ package builtins
 
 fun probes(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
     "setDouble" -> "${setOf(d, 0.0, -0.0, d)} ${setOf(d).contains(d)} ${listOf(d, 0.0).toSet() == listOf(0.0, d).toSet()} ${setOf(0.0).contains(d)}"
-    "setString" -> "${setOf(s, t, s)} ${s.map { it }.toSet()} ${setOf(s, t) == setOf(t, s)} ${setOf(s).contains(t)}"
+    "setString" -> "${setOf(s, t, s)} ${charSet(s)} ${setOf(s, t) == setOf(t, s)} ${setOf(s).contains(t)}"
     "setList" -> "${setOf(xs, ys, xs.take(n))} ${setOf(xs to ys, xs to ys)} ${setOf(xs).contains(ys)}"
     "setEq" -> "${(xs + ys).toSet() == (ys + xs).toSet()} ${xs.toSet() == xs.take(n).toSet()}"
-    "listString" -> "${listOf(s, t).first()} ${listOf(s, t).map { it.length }} ${listOf(s, t).filter { it.isNotEmpty() }} ${s.map { it }.take(n)} ${s.map { it }.drop(n) + t.map { it }}"
+    "maxOrNullDouble" -> "${listOf(d, 0.0, -0.0).maxOrNull()} ${listOf(-0.0, d).maxOrNull()} ${listOf(-0.0, 0.0).maxOrNull()} ${(xs.map { it.toDouble() } + listOf(d)).maxOrNull()} ${listOf<Double>().maxOrNull()}"
+    "minOrNullDouble" -> "${listOf(d, 0.0, -0.0).minOrNull()} ${listOf(0.0, d).minOrNull()} ${listOf(0.0, -0.0).minOrNull()} ${listOf(-0.0, 0.0).minOrNull()} ${(xs.map { it.toDouble() } + listOf(d)).minOrNull()} ${(listOf(d) + ys.map { it.toDouble() }).minOrNull()} ${listOf<Double>().minOrNull()}"
+    "minOrNullString" -> "${listOf(s, t).minOrNull()} ${s.map { it }.minOrNull()?.let { c -> s.filter { it == c } }} ${(s.map { c -> s.filter { it == c } } + t.map { c -> t.filter { it == c } }).minOrNull()}"
+    "maxOrNullString" -> "${listOf(s, t).maxOrNull()} ${s.map { it }.maxOrNull()?.let { c -> s.filter { it == c } }} ${(s.map { c -> s.filter { it == c } } + t.map { c -> t.filter { it == c } }).maxOrNull()}"
+    "orderString" -> listOf("\uFF21", "😀", s, t).let { u -> "${u.sortedBy { it }} ${u.sortedByDescending { it }} ${u.maxOrNull()} ${u.minOrNull()} ${u.minBy { it }} ${u.sortedBy { it.takeIf { x -> x != s } }}" }
+    "setPlusDouble" -> "${setOf(d, 0.0) + listOf(-0.0, d)} ${setOf(d, 0.0, -0.0) - d} ${setOf(d, -0.0) - setOf(0.0)} ${setOf(xs, ys) + setOf(ys)} ${setOf(xs, ys) - setOf(xs)} ${setOf(xs.toSet()) + setOf(ys.toSet())}"
+    "associateString" -> "${listOf(s, t, s).associateBy { it.length }} ${listOf(s, t).associate { it to it.length }.keys} ${listOf(d, -0.0, 0.0, d).associateBy { it }}"
+    "listString" -> "${listOf(s, t).first()} ${listOf(s, t).map { it.length }} ${listOf(s, t).filter { it.isNotEmpty() }} ${s.map { it }.take(n).map { c -> s.filter { it == c } }} ${(s.map { it }.drop(n) + t.map { it }).map { c -> (s + t).filter { it == c } }}"
     "listDouble" -> "${listOf(d, 1.5).sumOf { it.toLong() }} ${xs.map { it.toDouble() / 2.0 }} ${listOf(d, d).zip(xs)}"
     "listList" -> "${listOf(xs, ys).map { it.size }} ${listOf(xs, ys).filter { it.isNotEmpty() }.first()} ${listOf(xs, ys) + listOf(ys)}"
     "let" -> "${x.let { it + y }} ${s.let { it + t }} ${xs.let { it.size }}"
@@ -17,6 +24,14 @@ fun probes(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: I
     "requireNotNull" -> "${requireNotNull(xs.firstOrNull()) { "none in $xs" }}"
     "checkNotNull" -> "${checkNotNull(xs.singleOrNull()) { "not one in $xs" }}"
     else -> null
+}
+
+// The Set of s's Chars, in its order, each written as the units of s
+// that equal it: half of a surrogate pair is never text of its own.
+fun charSet(s: String): String {
+    var seen = ""
+    s.map { it }.toSet().forEach { c -> seen = "$seen<${s.filter { it == c }}>" }
+    return seen
 }
 
 fun requires(n: Int, m: Int): String {

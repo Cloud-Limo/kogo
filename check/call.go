@@ -1,11 +1,15 @@
 package check
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Cloud-Limo/kogo/syntax"
 )
@@ -80,6 +84,9 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 			c.loose(e.Args, nil)
 			return unknown
 		}
+		if name != "toString" { // Raise's own in Kotlin: this stands as a value
+			c.recv = recv
+		}
 		if rt = c.expr(recv, nil); rt == unknown {
 			c.loose(e.Args, nil)
 			return unknown
@@ -126,15 +133,81 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		c.fails(e, call)
 		c.zoneOffset(e, call.Func)
 		c.regexPattern(e, call.Func)
+		c.layoutExample(e, call.Func)
 		c.sortKey(e, call)
+		c.panicsOnInput(e, call.Func)
+		if len(e.Args) == 1 {
+			c.setOperand(e.Fun, call, e.Args[0].Value)
+		}
 		if id, ok := e.Fun.(*syntax.Ident); ok && call.Func.Receiver != nil && c.raised(call.Func.Receiver) == nil {
 			c.narrowedThis(id)
+		}
+		// In Kotlin an extension on a type parameter, called on this
+		// or on none, takes the Raise, as toString() does (spec.md 9).
+		_, anyRecv := call.Func.Receiver.(*TypeParam)
+		if x, ok := recv.(*syntax.Ident); ok && x.Name == "this" && c.raiseThis && anyRecv {
+			c.raiseThisAt(x, rt)
+		} else if id, ok := e.Fun.(*syntax.Ident); ok && c.raiseThis && (anyRecv || call.Func.Kind == ToString) {
+			if v, ok := c.scope.lookup("this").(*Var); ok {
+				c.raiseThisAt(id, v.Type)
+			}
 		}
 	}
 	if safe {
 		t = nullable(t)
 	}
 	return t
+}
+
+// panicsOnInput refuses, in a fun an api list names, the prelude's
+// require, requireNotNull, check or checkNotNull whose argument reads
+// the operation's input: it panics on what the caller sent, which an
+// operation refuses instead (spec.md 15.5). It is one call, read where
+// it is written: a value found from the input, or a helper's
+// argument, is not followed.
+func (c *checker) panicsOnInput(e *syntax.Call, f *Func) {
+	word := map[string]string{"require": "ensure", "requireNotNull": "ensureNotNull", "check": "ensure", "checkNotNull": "ensureNotNull"}[f.Name]
+	fn, _ := c.owner.(*Func)
+	in := c.inputs[fn]
+	if word == "" || in == nil || f.Pkg != "kogo" || f.Receiver != nil || f.Owner != nil {
+		return
+	}
+	for _, a := range e.Args {
+		reads := false
+		if _, message := a.Value.(*syntax.Lambda); !message {
+			walk(reflect.ValueOf(a.Value), func(n syntax.Node) {
+				if id, ok := n.(*syntax.Ident); ok && c.info.Uses[id] == Object(in) {
+					reads = true
+				}
+			})
+		}
+		if reads {
+			c.errorf(e.Fun, "panics-on-input", "%s panics on what %s's caller sent, and the server answers a 500: refuse instead, with %s, which takes the same arguments and answers the message to the caller", f.Name, fn.Name, word)
+			return
+		}
+	}
+}
+
+// walk visits every node of a tree.
+func walk(v reflect.Value, visit func(syntax.Node)) {
+	switch v.Kind() {
+	case reflect.Interface, reflect.Pointer:
+		if v.IsNil() {
+			return
+		}
+		if n, ok := v.Interface().(syntax.Node); ok && v.Kind() == reflect.Pointer {
+			visit(n)
+		}
+		walk(v.Elem(), visit)
+	case reflect.Struct:
+		for i := range v.NumField() {
+			walk(v.Field(i), visit)
+		}
+	case reflect.Slice:
+		for i := range v.Len() {
+			walk(v.Index(i), visit)
+		}
+	}
 }
 
 // zoneOffset refuses kogo.time's ZoneId.of on a string literal that
@@ -167,19 +240,148 @@ func (c *checker) regexPattern(e *syntax.Call, f *Func) {
 	}
 }
 
-// sortKey refuses the prelude's sortedBy on a key whose type Kogo
-// does not order (spec.md 12), where Kotlin orders any Comparable and
-// refuses the rest at compile time.
-func (c *checker) sortKey(e *syntax.Call, call *Call) {
-	f := call.Func
-	if f.Pkg != "kogo" || f.Receiver == nil || f.Name != "sortedBy" || len(call.TypeArgs) != 2 || len(e.Args) != 1 {
+// layoutExample holds kogo.time's layout to its limits (spec.md 12):
+// its example is a literal, read here as Go's Format reads it, a piece
+// at a time and the longest first, and holds only the pieces Kogo
+// lists, at least one, and none its first argument's type lacks.
+func (c *checker) layoutExample(e *syntax.Call, f *Func) {
+	if f.Pkg != "kogo.time" || f.Name != "layout" || f.Receiver != nil || len(f.Params) != 2 || len(e.Args) != 2 {
 		return
 	}
-	k := nonNull(call.TypeArgs[1])
+	at, _ := f.Params[0].Type.(*Named)
+	if at == nil {
+		return
+	}
+	arg := e.Args[1]
+	if e.Args[0].Name == "example" {
+		arg = e.Args[0]
+	}
+	s, ok := arg.Value.(*syntax.StringLit)
+	text := ""
+	for i := 0; ok && i < len(s.Parts); i++ {
+		var l *syntax.Literal
+		if l, ok = s.Parts[i].(*syntax.Literal); ok {
+			text += l.Value
+		}
+	}
+	if !ok {
+		c.errorf(arg.Value, "layout-literal", "layout takes its example as a string literal with no template in it, as layout(day, \"02 Jan 2006\"): put any words in a template around the call (spec 12)")
+		return
+	}
+	var pieces []string
+	stray := ""
+	for i := 0; i < len(text); {
+		p := layoutPiece(text[i:])
+		r, n := utf8.DecodeRuneInString(text[i:])
+		switch {
+		case p != "":
+			pieces, n = append(pieces, p), len(p)
+		case r == '_' && strings.HasPrefix(text[i+1:], "_2"):
+			stray = cmp.Or(stray, "__2")
+		case r == '_' && strings.HasPrefix(text[i+1:], "2") && !strings.HasPrefix(text[i+1:], "2006"):
+			stray = cmp.Or(stray, "_2")
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			stray = cmp.Or(stray, string(r))
+		}
+		i += n
+	}
+	switch {
+	case pieces == nil:
+		c.errorf(s, "layout-empty", "layout's example holds no piece of Go's reference layout, the moment Monday 2 January 2006, 3:04:05 pm, MST, -0700 written the way the answer should look, as \"02 Jan 2006\" (spec 12)")
+		return
+	case stray != "":
+		c.errorf(s, "layout-word", "%q is no piece of layout's example, which holds only the pieces spec 12 lists, spaces and punctuation (Go would read the 5 of \"Top 5\" as the second): put the words in a template around the call, as \"Top 5 for ${layout(day, \"2 Jan\")}\"", stray)
+		return
+	}
+	for _, p := range pieces {
+		kind := layoutKinds[p]
+		if (at.Decl.Name == "LocalDate" && kind != "date") || (at.Decl.Name == "LocalTime" && kind != "time") {
+			c.errorf(s, "layout-kind", "a %s has no %s, and %s in layout's example writes one: take it out, or write a ZonedDateTime (spec 12)", at.Decl.Name, kind, p)
+			return
+		}
+	}
+}
+
+// layoutKinds are the pieces of Go's reference layout that Kogo takes,
+// each with what it writes.
+var layoutKinds = map[string]string{
+	"2006": "date", "06": "date", "January": "date", "Jan": "date", "01": "date", "1": "date",
+	"02": "date", "2": "date", "Monday": "date", "Mon": "date",
+	"15": "time", "03": "time", "3": "time", "04": "time", "05": "time", "PM": "time", "pm": "time",
+	"MST": "zone", "-07:00": "zone", "-0700": "zone", "-07": "zone",
+}
+
+// layoutPiece gives the piece of Kogo's list that text begins with, by
+// Go's rules (time.nextStdChunk): the longest first, and Jan or Mon only
+// when no lower-case letter follows. Any other of Go's pieces begins
+// with a letter or digit that is none of Kogo's, but _2 and __2.
+func layoutPiece(text string) string {
+	for _, p := range []string{"January", "Monday", "MST", "2006", "-07:00", "-0700", "-07", "15", "PM", "pm"} {
+		if strings.HasPrefix(text, p) {
+			return p
+		}
+	}
+	for _, p := range []string{"Jan", "Mon"} {
+		if rest, ok := strings.CutPrefix(text, p); ok && (rest == "" || rest[0] < 'a' || rest[0] > 'z') {
+			return p
+		}
+	}
+	switch {
+	case len(text) >= 2 && text[0] == '0' && text[1] >= '1' && text[1] <= '6':
+		return text[:2]
+	case text[0] == '1' || text[0] == '2' || text[0] == '3':
+		return text[:1]
+	}
+	return ""
+}
+
+// sortKey refuses the prelude's sortedBy, sortedByDescending and
+// minBy on a key, and maxOrNull and minOrNull on an element, whose type
+// Kogo does not order (spec.md 12), where Kotlin orders any Comparable
+// and refuses the rest at compile time. minBy's key and the element
+// may not be null, as in Kotlin, where a T? is not Comparable.
+func (c *checker) sortKey(e *syntax.Call, call *Call) {
+	f := call.Func
+	if f.Pkg != "kogo" || f.Receiver == nil {
+		return
+	}
+	var k Type
+	var at syntax.Node
+	what, orders, may, fix := "key", "orders only by", ", or one of these that may be null", "give it one of these, such as a field of the %[2]s"
+	switch {
+	case (f.Name == "sortedBy" || f.Name == "sortedByDescending") && len(call.TypeArgs) == 2 && len(e.Args) == 1:
+		k, at = nonNull(call.TypeArgs[1]), e.Args[0].Value
+	case f.Name == "minBy" && len(call.TypeArgs) == 2 && len(e.Args) == 1:
+		k, at, may = call.TypeArgs[1], e.Args[0].Value, ""
+		if _, ok := k.(*Nullable); ok {
+			fix = "give it a default with ?:"
+		}
+	case (f.Name == "maxOrNull" || f.Name == "minOrNull") && len(call.TypeArgs) == 1 && len(e.Args) == 0:
+		k, at, what, orders, may, fix = call.TypeArgs[0], e.Fun, "list's element", "finds the "+map[string]string{"maxOrNull": "largest", "minOrNull": "smallest"}[f.Name]+" only of", "", "map the list to one of these first, as mapNotNull does to drop a null"
+	default:
+		return
+	}
 	if k == unknown || is(k, tInt) || is(k, tLong) || is(k, tDouble) || is(k, tString) || is(k, tChar) || is(k, tBoolean) {
 		return
 	}
-	c.errorf(e.Args[0].Value, "sort-key", "this key is a %s, and sortedBy orders only by an Int, a Long, a Double, a String, a Char or a Boolean, or one of these that may be null: give it one of these, such as a field of the %s (spec 12)", k, k)
+	c.errorf(at, "sort-key", "this %[1]s is a %[2]s, and %[3]s %[4]s an Int, a Long, a Double, a String, a Char or a Boolean%[5]s: "+fix+" (spec 12)", what, k, f.Name, orders, may)
+}
+
+// setOperand refuses a Set's + or - of one element, arg, where that
+// is a List or a Set (spec.md 12): Kotlin reads such an operand as the
+// elements to add or remove, through its Iterable<Any> overload.
+func (c *checker) setOperand(at syntax.Node, call *Call, arg syntax.Expr) {
+	f := call.Func
+	set, ok := f.Receiver.(*Named)
+	if f.Pkg != "kogo" || !ok || set.Decl != c.prelude("Set") || f.Name != "plus" && f.Name != "minus" || len(f.Params) != 1 {
+		return
+	}
+	if _, one := f.Params[0].Type.(*TypeParam); !one {
+		return
+	}
+	if n, ok := c.info.Types[arg].(*Named); ok && (n.Decl == c.prelude("List") || n.Decl == c.prelude("Set")) {
+		c.errorf(at, "set-operand", "this is a %s, and Kotlin takes a List or a Set after a Set's + or - as the elements to add or remove: write setOf(...) around it to add or remove it whole (spec 12)", n)
+	}
 }
 
 // offsetID is java.time's rule for an ID that ZoneId.of reads as an
@@ -366,8 +568,9 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 			}
 		}
 		left = slices.DeleteFunc(left, func(k candidate) bool { return !c.accepts(k, typed) })
-		if len(left) > 1 {
-			left = c.byLambda(left, typed)
+		prelude := func(k candidate) bool { return k.f.Pkg == "kogo" || strings.HasPrefix(k.f.Pkg, "kogo.") }
+		if len(left) > 1 && !slices.ContainsFunc(left, func(k candidate) bool { return !prelude(k) }) {
+			left = c.byLambda(left, typed) // only the prelude's, as only Kotlin's library (spec.md 5.2)
 		}
 	}
 	sigs := func(fs []*Func) string { // for the errors only
@@ -405,6 +608,9 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 		return c.errorf(where, "arguments", "%s %s: it is %s", name, why, sigs(cands))
 	}
 	c.loose(args, typed)
+	if (name == "toString" || name == "joinToString") && rt != nil && c.charText(where, rt, "by "+name+"()") {
+		return unknown
+	}
 	var types []string
 	for _, a := range args {
 		if _, lambda := a.Value.(*syntax.Lambda); !lambda {
@@ -456,14 +662,17 @@ func vararg(p *Var) bool {
 // or the names of the arguments do not fit it.
 func place(f *Func, args []*syntax.Arg) ([][]syntax.Expr, string) {
 	placed := make([][]syntax.Expr, len(f.Params))
-	next := 0
-	for _, a := range args {
+	next, moved := 0, false // moved: a named argument stood out of its place
+	for n, a := range args {
 		i := next
 		switch {
 		case a.Name != "":
 			if i = slices.IndexFunc(f.Params, func(p *Var) bool { return p.Name == a.Name }); i < 0 {
 				return nil, "has no parameter named " + a.Name
 			}
+			moved = moved || i != n
+		case moved && !a.Trailing:
+			return nil, "is given an argument by place after one named out of its place, which kotlinc refuses: name this one too"
 		case a.Trailing:
 			i = len(f.Params) - 1
 		case i < len(f.Params) && !vararg(f.Params[i]):
@@ -690,8 +899,9 @@ func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, ty
 		pt := subst(p.Type, b)
 		for _, a := range k.placed[i] {
 			c.kept(f, a)
-			c.ran(f, a)
+			c.ran(f, p, a)
 			switch t := typed[a]; {
+			case f.vis.Pkg == "kogo" && f.Name == "padStart" && p.Name == "padChar" && !charLit(a) && c.charText(a, t, "as padStart's padChar"):
 			case fits(t, pt):
 			case wholeLiteral(a) && fits(tLong, pt):
 				c.expr(a, tLong)
@@ -709,12 +919,21 @@ func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, ty
 	if f.Kind == Copy {
 		c.builds(where, f.Owner)
 	} else {
+		if f.Kind == ToString && !c.charText(where, subst(f.Receiver, b), "by toString()") {
+			c.functionText(where, subst(f.Receiver, b), "in toString()")
+		}
 		c.demand(where, f.Name, f.vis)
 	}
 	c.acts(where, f)
 	if f.file == c.core && f.Name == "tx" {
-		c.outlives(where, "tx-escapes", "this db.tx block", b[f.TypeParams[len(f.TypeParams)-1]],
-			"the transaction ends with the block, so answer the facts the lines after it need (spec.md 10.7)")
+		for _, p := range f.TypeParams { // the second form's E, raised, as well as its A
+			who := "this db.tx block answers"
+			if p.Name == "E" {
+				who = "this db.tx block raises"
+			}
+			c.outlives(where, "tx-escapes", who, b[p],
+				"the transaction ends with the block, so answer the facts the lines after it need (spec.md 10.7)")
+		}
 	}
 	return subst(f.Result, b)
 }

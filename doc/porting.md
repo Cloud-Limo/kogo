@@ -58,11 +58,69 @@ the port follows the design and the Kotlin is not reshaped first
 (`doc/roadmap.md`, "How it moves"). The file that departs says so in
 one line naming the design. The side-by-side run is unchanged.
 
+**Mend the Kotlin first, never the port.** Not assuming the Kotlin
+perfect bites before the port; porting it accurately, in it. Of an
+oddity the port asks what a person meets, against how the code encodes
+it: an encoding may change, what a person meets is ported. Where what
+the Kotlin answers would force something weaker or uglier into the
+port (a gate that never refuses, an `ungated` row, a hack, a new name
+in Kogo), the handoff's Next step proposes a change to the Kotlin, or
+the port stops and says so where it cannot go on without it, each with
+the change's size and who would see it. The change is made in the
+Kotlin first, as its own small piece with its test, and then ported as
+it stands; never in the port alone, since the side-by-side run is the
+check and a port that differs on purpose has nothing beside it. Any
+other oddity the port keeps. Every oddity, mended or kept, the port
+enters in the same PR in the application's list of findings (for
+cusoon2, `doc/plans/port-findings/`): what a person meets, where,
+whether a test pins it, and what the port did. None is dropped. One
+on a path that moves money does not wait: it is mended Kotlin first,
+in the slice's PR when that is a line or two with its test, or else in
+a follow-up parked on the slice's merge, which the lead files from the
+clerk's `Went ahead:` note: it does not hold the PR that found it
+(`doc/clerk.md`, On a Review). The rest are decided one by
+one, in a sitting after the port is code complete.
+
+For one, the storefront's `bookerProfile` answers a visitor null, and
+the page's only use of the null is "No booker. Please log in.": ported
+as it is, its row sits under a gate that never refuses, so the change
+is proposed in the Kotlin. `pastPassengers` answers a visitor an empty
+list, which is what the wizard really does, and is ported as it is.
+
+**A rule of the data written twice goes to the schema.** When the port
+would repeat an expression the Kotlin already has over a row's own
+columns, or hold in code what a constraint could, it does not copy it a
+third time: the handoff's Next step names the schema change (a
+generated column, a constraint) with its size, made Kotlin first as
+above. Postgres holds what is true of the data; Kogo holds what is
+decided. cusoon2's `AGENTS.md`, "Backend", has the rule in full.
+
 **Read each pattern as Go's.** A `Regex`'s pattern is Go's (`spec.md`
 section 12), so the port reads each one against that section's list and
 writes it in a form Go reads as the Kotlin meant: where a vertical tab
 can come, Kotlin's `\s` is `[\s\v]`. The Code review reads each pattern
 so.
+
+**Name the row in a panic, and keep a failure's type.** A panic's
+message names the row it broke on (`spec.md` section 8), as
+`requireNotNull(pickupOf(tx, order.id)) { "order ${order.number} has
+no pickup" }`: the log holds no input, so a fixed sentence leaves
+nothing to look up. Where the Kotlin writes its own fixed sentence,
+the row is named in the Kotlin first, as "Mend the Kotlin first"
+says, and then ported as it stands; where the Kotlin has no sentence
+of its own (`!!`), the port's message names the row. A Kotlin
+function that throws for an expected failure, as a service that fails
+or refuses, becomes one that answers a typed `Left`, never the failure
+as text in a `String`; the operation turns it into words with
+`mapLeft` (section 9).
+
+**Leave Java's data and engines to the lead.** Where the Kotlin leans
+on Java's data or an engine (a `DateTimeFormatter` with a `Locale`, a
+float's last digits, randomness; `doc/design.md`, principle 3, point
+5), the port neither copies the Java function by hand nor asks for
+the known name: it says so in the handoff, for the lead, who takes it to
+Greg. Kogo's own name over Go or Postgres, as `layout(date, "2 Jan
+2006")` for a date's words, is his to give.
 
 **Mark each departure outside SQL.** Where Kogo lacks the construct
 (`spec.md` section 14, or a name section 12 does not list), the port
@@ -104,11 +162,24 @@ comparison sees, by the port's Decided under "Weigh a write-around";
 a module does not replace its Kotlin without such a run, nor with a
 difference owed.
 
-For each newly ported area, plant one bug in the port (a cent off, a
-dropped `where`, a swapped share), see the comparison exit 1 and name
-the right case, and say so in the handoff: rule 6 applied to the
-comparison itself, since nobody has measured what its pairing of ids
-and times forgives.
+A newly ported area's cases come from a generated world, beside those
+written by hand, since each set sees bugs the other misses (DEV-1162):
+cusoon2's `go/gen` writes them from a fixed seed on every run, each
+flag the area reads drawn both ways, each list of none, one and two,
+each limit on it and a step either side, and a limit drawn with the
+state that reaches it. `0 differ` does not say the cases reached
+anything, so the handoff gives the reach `go/compare` prints under its
+count: of each operation's generated calls, how many got past its
+door, and of those drawn for a state, how many reached it. Then plant
+one bug or more in the port (a cent off, a dropped `where`, a swapped
+share), all in one run, which may take `KOGO_OPS` for the operations
+planted in, see the comparison exit 1 and name the right case for each,
+and say so in the handoff: rule 6 applied to the comparison itself. The
+handoff's `0 differ` is a whole run's.
+An area with no booking under it, as cusoon2's places, logins,
+suppliers and invites, and email, has nothing for a generated world to
+draw, so its cases are written by hand, each planted bug with a case
+that sees it: a deviation by name, Greg's of 24 Nov 2026 (DEV-1171).
 
 **Add what the spec lists.** A name the port needs that the spec lists
 and the prelude lacks is added to the prelude (DEV-875), not written
@@ -118,9 +189,18 @@ wanted with Kotlin's meaning, the port reports in its handoff and the
 lead approves; it is then added to section 12's list and the prelude
 together, with a case in `kotlin/builtins` where that check takes one.
 One that would be Kogo's own, or would differ from Kotlin's in ordinary
-use, is Greg's. Until either is built the port writes round it as a
-marked departure. An operator on a prelude type is such a name: `a < b`
-is `compareTo` and `a + b` is `plus` (spec section 6).
+use, is Greg's. Until `kogo check` against the pinned prelude accepts a
+name of either kind, the port writes round it as a marked departure
+naming it, listed under Decided in the handoff. An operator on a
+prelude type is such a name: `a < b` is `compareTo` and `a + b` is
+`plus` (spec section 6).
+
+**Ask Postgres for a moment.** A port builds no moment from a date, a
+time and a zone. Where the Kotlin does (`ZonedDateTime.of`,
+`withLaterOffsetAtOverlap`), the port asks Postgres, which holds the
+one copy of the zone rules the stored rows are read by: `kogo.time`
+gains none of those names, and spec 14's row on `LocalDateTime` stands
+(DEV-1163).
 
 **Weigh a write-around before writing it.** Before writing round a name
 in more lines than the Kotlin took, most often a hand-built copy of a

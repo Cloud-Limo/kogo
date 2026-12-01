@@ -5,7 +5,10 @@ package builtins
 fun numbers(f: String, x: Long, y: Long, d: Double, n: Int): String? = when (f) {
     "toLong" -> "${n.toLong()} ${n.toLong() + x}"
     "toDouble" -> "${x.toDouble()} ${x.toDouble() == y.toDouble()}"
+    "intToDouble" -> "${n.toDouble()} ${(n * n).toDouble()} ${2147483647.toDouble()} ${(-2147483647 - 1).toDouble()} ${n.toDouble() / 3.0}"
     "coerce" -> "${x.coerceAtLeast(y)} ${x.coerceAtMost(y)}"
+    "coerceIn" -> "${x.coerceIn(min(y, 0L), max(y, 0L))} ${n.coerceIn(-3, 3)} ${x.coerceIn(y, y)}"
+    "coerceInEmpty" -> "${x.coerceIn(y, x)} ${n.coerceIn(n, 2)}"
     "doubleToLong" -> "${d.toLong()} ${(d * 2.0).toLong()}"
     "doubleToInt" -> "${d.toInt()} ${(d / 3.0).toInt()}"
     "double" -> "$d"
@@ -13,6 +16,9 @@ fun numbers(f: String, x: Long, y: Long, d: Double, n: Int): String? = when (f) 
     "roundTrip" -> "${x.toDouble().toLong()} ${d.toLong().toDouble()} ${d.toInt().toLong()}"
     "longToInt" -> "${x.toInt()} ${(x * 4096L).toInt()} ${y.toInt() + n}"
     "clamp" -> "${n.toLong().coerceAtLeast(x).coerceAtMost(y)} ${d.toLong().coerceAtMost(x)}"
+    "maxMin" -> "${max(n, y.toInt())} ${min(y.toInt(), n)} ${max(x, y)} ${min(x, y)} ${max(n, 0)} ${min(x, 0L)}"
+    "maxMinDouble" -> "${max(d, -d)} ${min(d, -d)} ${max(-d, d)} ${min(-d, d)} ${max(d, 0.0)} ${min(0.0, d)} ${max(x.toDouble(), d)} ${min(d, y.toDouble())}"
+    "minOf" -> "${minOf(d, -d)} ${minOf(-d, d)} ${minOf(0.0, -0.0)} ${minOf(-0.0, 0.0)} ${minOf(d, x.toDouble())} ${minOf(y.toDouble(), d)}"
     else -> null
 }
 
@@ -22,5 +28,5 @@ fun call(
 ): String =
     lists(f, xs, ys, n, m) ?: strings(f, s, t, n, m) ?: numbers(f, x, y, d, n)
         ?: probes(f, xs, ys, s, t, n, m, x, y, d) ?: time(f, s, t, x, y, n, m)
-        ?: eithers(f, s, n, m, x, y) ?: constructs(f, xs, ys, s, t, n, m, x, y, d)
+        ?: eithers(f, s, n, m, x, y) ?: constructs(f, xs, ys, s, t, n, m, x, y, d) ?: maths(f, x, d)
         ?: "no case $f"

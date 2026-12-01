@@ -4,3 +4,9 @@ package kogo.text
 // The shortest digits that read back as value, with no exponent and
 // no trailing ".0": 5.0 is "5", 12.5 is "12.5".
 external fun plain(value: Double): String
+
+// Kotlin's split at each match of regex, which needs no import: a
+// binding with a receiver is in scope everywhere. It is declared here
+// and not beside split(delimiter) so that kogo's String_Split keeps
+// its Go name (decisions.md, DEV-1418).
+external fun String.split(regex: Regex): List<String>

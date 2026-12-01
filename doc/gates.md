@@ -431,7 +431,11 @@ checks were run on Postgres 18.7 on 17 Nov 2026:
   included, and `nextval`, and a row lock (`for update`, `for share`,
   `for key share`); it allows `set_config`. After the release the
   transaction writes again, and a setting made in the gate is still
-  set, until the transaction ends.
+  set, until the transaction ends. A statement runs before the
+  savepoint: Postgres may leave a transaction whose first snapshot is
+  taken read-only out of its serialization checks, also after it
+  writes. It does when no other writing transaction at SERIALIZABLE is
+  open as that snapshot is taken (DEV-1145, F-0; DEV-1151).
 - **When it compiles.** A statement a gate reaches is refused unless
   every table that Postgres's tree lists for it needs select alone:
   the tree the printed table is read from ("The table is printed"
@@ -555,6 +559,16 @@ out of sight; input as JSON on the command line, one reader but
 painful by hand; commands in Go, which for ten commands would grow
 Go with each and lose the reading by property name. Agreed with Greg
 on 17 Nov 2026, and kept when routes went to Go the same day.
+
+Built on 30 Nov 2026 (DEV-1372), as spec section 17 has it: the
+list, the shape, the strict reader, which is the reader of an
+operation's input, and the exit codes, run by `command.Run` from the
+application's `main`. What the design left unsaid is in
+`decisions.md`, "The `commands` list": a nullable property is a flag
+that may be left out, a default value is refused, a flag holds one
+value of a scalar type of the wire, and a refused flag or name exits
+1. The printed table, "lists each command" above, is not built (the
+next section).
 
 ## The table is printed
 
@@ -780,4 +794,5 @@ A sentence each, with its reason; `decisions.md` has the rest.
 
 - The printed table's command is deferred: named when it is built
   (`doc/roadmap.md`).
-- Commands are designed and not built.
+- Commands are built (DEV-1372, spec section 17); the printed table
+  that would list them is not.

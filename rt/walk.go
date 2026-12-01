@@ -1,6 +1,7 @@
 package rt
 
 import (
+	"fmt"
 	"math"
 	"reflect"
 	"strconv"
@@ -12,7 +13,9 @@ import (
 // kogo:"Name", or kogo:"Name,object" for a data object, and whose
 // other fields are tagged with their property's name. A type that Go
 // implements is compared by its exported fields, unless it embeds
-// Unordered, and has a String method for its text.
+// Unordered, and has a String method for its text. One with fields
+// and none exported, a handle or a Regex, is compared by identity in
+// Kotlin and panics here: no two of them are quietly equal.
 
 // Unordered, embedded in a collection that Go implements, has == compare
 // the collection's Keys, each held once, regardless of order. Only a
@@ -31,10 +34,13 @@ type unordered interface {
 // is nil, a T? holding a value is equal to that T, lists and data
 // classes are compared part by part, sets regardless of order, and a
 // Double as Kotlin's equals compares it, so NaN is equal to NaN and
-// 0.0 is not equal to -0.0. A function or a ByteArray panics, as
-// Kotlin compares neither by what it holds: the checker refuses ==
-// where it sees one, and cannot see one behind a type parameter or in
-// a contains, an in, or a Set's or a Map's keys.
+// 0.0 is not equal to -0.0. A ByteArray is equal only to itself, as
+// Kotlin compares one by identity: the same bytes in memory, and any
+// two of no bytes, which Go cannot tell apart. A function, a Regex, a
+// MatchResult or a handle panics, as Kotlin compares none by what it
+// holds. The checker refuses == where it sees any of these, and cannot
+// see one behind a type parameter or in a contains, an in, or a Set's
+// or a Map's keys.
 func Equal(a, b any) bool { return equal(reflect.ValueOf(a), reflect.ValueOf(b)) }
 
 // EqualDouble is a == b for two Double? values as Kotlin compares
@@ -93,7 +99,7 @@ func equal(a, b reflect.Value) bool {
 		panic("a function cannot be compared")
 	}
 	if isBytes(a) || isBytes(b) {
-		panic("a ByteArray cannot be compared: Kotlin compares it by identity")
+		return isBytes(a) && isBytes(b) && a.Len() == b.Len() && (a.Len() == 0 || a.Pointer() == b.Pointer())
 	}
 	if a.Kind() != b.Kind() {
 		return false
@@ -127,10 +133,17 @@ func equal(a, b reflect.Value) bool {
 		if x, ok := a.Interface().(unordered); ok {
 			return sameKeys(x.Keys(), b.Interface().(unordered).Keys())
 		}
+		held := a.NumField() == 0 || a.Type().Field(0).Tag.Get("kogo") != ""
 		for i := range a.NumField() {
-			if a.Type().Field(i).IsExported() && !equal(a.Field(i), b.Field(i)) {
-				return false
+			if a.Type().Field(i).IsExported() {
+				held = true
+				if !equal(a.Field(i), b.Field(i)) {
+					return false
+				}
 			}
+		}
+		if !held {
+			panic("a " + strings.TrimPrefix(origin(a.Type()), a.Type().PkgPath()+".") + " cannot be compared: Kotlin compares it by identity, not by what it holds")
 		}
 		return true
 	}
@@ -190,8 +203,16 @@ func text(v reflect.Value) string {
 	return "function"
 }
 
-// String is a Char's text: half a surrogate pair is U+FFFD.
-func (c Char) String() string { return string(utf16.Decode([]uint16{uint16(c)})) }
+// String is a Char's text. check refuses each Char made into text
+// that it sees, a literal aside (spec.md 3), so half of a surrogate
+// pair reaches here only behind a type parameter or an interface: no
+// String holds it, and it panics where Kotlin would answer the half.
+func (c Char) String() string {
+	if utf16.IsSurrogate(rune(c)) {
+		panic(fmt.Sprintf("half of a surrogate pair, U+%04X, cannot become text, since a String never holds one: build the text from the String the Char came from (spec.md section 3)", uint16(c)))
+	}
+	return string(rune(c))
+}
 
 // double writes a Double as Kotlin does: the shortest digits that
 // give the number back, with a point always, and with an exponent

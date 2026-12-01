@@ -14,6 +14,13 @@ import (
 // name and text, or with an out directory kogo emit.
 func kogo(t *testing.T, files map[string]string, out ...string) (code int, stdout string) {
 	t.Helper()
+	return kogoExt(t, "", files, out...)
+}
+
+// kogoExt runs kogo as kogo does, with ext the directory of an
+// application's binding files when it is not "".
+func kogoExt(t *testing.T, ext string, files map[string]string, out ...string) (code int, stdout string) {
+	t.Helper()
 	dir := t.TempDir()
 	for name, text := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
@@ -25,6 +32,9 @@ func kogo(t *testing.T, files map[string]string, out ...string) (code int, stdou
 		args = []string{"emit", dir, out[0]}
 	} else if len(out) == 2 { // out and the test main
 		args = []string{"test", dir, out[0], out[1]}
+	}
+	if ext != "" {
+		args = append([]string{args[0], "-ext", ext}, args[1:]...)
 	}
 	var stdoutText, fatal bytes.Buffer
 	code = run(args, &stdoutText, &fatal)
@@ -65,10 +75,10 @@ func examples(t *testing.T, patterns ...string) map[string]string {
 func TestExamples(t *testing.T) {
 	testDB(t)
 	files := examples(t, "*.kg")
-	if len(files) != 33 {
-		t.Fatalf("%d examples, want 33", len(files))
+	if len(files) != 35 {
+		t.Fatalf("%d examples, want 35", len(files))
 	}
-	if code, out := kogo(t, files); code != 0 || out != "" {
+	if code, out := kogoExt(t, "../../examples/geometry", files); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0\n%s", code, out)
 	}
 }
@@ -76,9 +86,9 @@ func TestExamples(t *testing.T) {
 // The Go that kogo emit writes for the examples is built with
 // testdata/driver.go and run, 10 to 19, 21 and 22 against the test
 // database, 22, 24, 25, 27 and 28 served over HTTP, 29 calling a local
-// server, 30 keeping a message's bytes, 32 served by the runner a pass at
-// a time: each result was worked out by hand from the Kogo and the rows
-// the driver begins with.
+// server, 30 keeping a message's bytes, 33 calling an application's Go,
+// 34 served by the runner a pass at a time: each result was worked out by
+// hand from the Kogo and the rows the driver begins with.
 func TestEmittedGoRuns(t *testing.T) {
 	testDB(t)
 	// Inside the module, which holds the rt and the prelude it imports.
@@ -88,7 +98,7 @@ func TestEmittedGoRuns(t *testing.T) {
 	}
 	defer os.RemoveAll(dir)
 	files := examples(t, "*.kg")
-	if code, out := kogo(t, files, dir); code != 0 || out != "" {
+	if code, out := kogoExt(t, "../../examples/geometry", files, dir); code != 0 || out != "" {
 		t.Fatalf("exit %d, want 0\n%s", code, out)
 	}
 	driver, err := os.ReadFile("testdata/driver.go")
@@ -149,12 +159,17 @@ label: flat
 first free: 3
 none free: null
 slug: acme-3
+fees: wait 900, tolls waived, airport waived, total 900
 today in Sydney: 2026-11-16
 today in New York: 2026-11-15
+pickup: 21 November 2026 - 12:05 pm, Saturday, Nov 21
 suppliers: [SupplierRow(id=00000000-0000-0000-0000-000000000002, legalName=Bolt Couriers, driverSharePercent=40)]
-abn of acme: 51824753556
-abn of bolt: null
+abn of acme: Abn(abn=51824753556)
+abn of bolt: Abn(abn=null)
 abn of nobody: null
+known abn of bolt: null
+id of acme: 00000000-0000-0000-0000-000000000001
+id of no slug: null
 legal name: Bolt Couriers
 ann administers acme: true
 nobody administers acme: false
@@ -171,7 +186,8 @@ business by id: Business(id=00000000-0000-0000-0000-000000000001, legalName=Acme
 held: Acme Pty Ltd
 hold of nobody: null
 locked: 1
-legal name of nobody panics: querySingle read no row, and reads exactly one: select legal_name from business where id = $1
+legal name of nobody panics: querySingle read no row, and reads exactly one: select "legal_name" from (select legal_name from business where id = $1
+) _
 fees of a missing invoice panics: The eligible fees changed before they were recorded
 fees, the first rolled back: kotlin.Unit
 invite's kind: outside
@@ -194,6 +210,15 @@ look up again: 200 {"type":"ok","value":{"number":"INV-1","status":"paid","total
 look up a missing invoice: 200 {"type":"refused","message":"There is no invoice INV-9."}
 look up another missing invoice: 200 {"type":"refused","message":"There is no invoice INV-8."}
 look up after two misses: 200 {"type":"refused","message":"Too many looks. Try again later."}
+a pickup on a leap day: 200 {"type":"ok","value":{"day":"2028-03-01","at":"00:30"}}
+a pickup with seconds: 200 {"type":"ok","value":{"day":"2026-11-28","at":"12:00:45.500"}}
+29 February of a year with none: 400 pickup: input.day is not a LocalDate, a day written YYYY-MM-DD
+30 February: 400 pickup: input.day is not a LocalDate, a day written YYYY-MM-DD
+a month of one digit: 400 pickup: input.day is not a LocalDate, a day written YYYY-MM-DD
+24:00: 400 pickup: input.at is not a LocalTime, written HH:mm, HH:mm:ss or HH:mm:ss.SSS
+minute 60: 400 pickup: input.at is not a LocalTime, written HH:mm, HH:mm:ss or HH:mm:ss.SSS
+a date as a number: 400 pickup: input.day is not a string
+no time: 400 pickup: input.at is null
 refused by the check: 403 Open the desk's page first.
 the check before the name: 403 Open the desk's page first.
 refused by a shared gate: 200 {"type":"refused","message":"This address may not use the desk."}
@@ -208,7 +233,8 @@ mark paid again: 200 {"type":"refused","message":"Invoice INV-1 cannot be change
 status: 200 {"type":"ok","value":"paid"}
 with 0 transactions open, front: a test page for 192.0.2.1
 work that is an action: 200 {"type":"ok","value":"front"}
-sign in: 200 ["session=Ann; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax"] {"type":"ok","value":{"text":"Hello, Ann."}}
+sign in: 200 ["session=<token>; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax"] {"type":"ok","value":{"text":"Hello, Ann."}}
+sign in as Zoë: 200 ["session=<token>; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax"] {"type":"ok","value":{"text":"Hello, Zoë."}}
 sign in refused: 200 [] {"type":"refused","message":"Say who you are."}
 sign out: 200 ["session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"] {"type":"ok","value":{}}
 sign out refused: 200 [] {"type":"refused","message":"You are not signed in."}
@@ -243,7 +269,7 @@ reserved: Either.Right(r-1)
 the depot is sent: POST /v1/items/anvil/reservations? [Bearer of main acme] {"count":1,"for":{"name":"Ann","gift":true},"notes":["fragile","this way up"]}
 sold out: Either.Left(refused 409: sold out)
 the depot is sent: POST /v1/items/ghost/reservations? [Bearer of main acme] {"count":1,"for":{"name":"Ann","gift":true},"notes":["fragile","this way up"]}
-no id: Either.Left(unreadable: the answer has no reservation)
+no id: Either.Left(unreadable: the answer has no readable reservation)
 the depot is sent: GET /v1/prices?item=bolt [Bearer of main ] 
 price: Either.Right(250)
 the depot is sent: GET /v1/prices?item=anvil [Bearer of main ] 
@@ -265,6 +291,8 @@ read back as eml wrote it: true
   Content-Type: text/plain
   Content-Disposition: attachment; filename="receipt-7.txt"
 no letter: null
+area of a square: 9.0
+bends: left
 queueParcel: [done]
 queueParcel: [done]
 queueParcel: [done]
@@ -299,6 +327,39 @@ at 09:01:
 `
 	if err != nil || string(out) != want {
 		t.Errorf("%v\n got:\n%s\nwant:\n%s", err, out, want)
+	}
+
+	// 32: the binary runs a command by name, and its outcome is the
+	// exit code; a panic's trace is left out here.
+	for _, c := range []struct {
+		args           []string
+		code           int
+		stdout, stderr string
+	}{
+		{[]string{"setTotal", "--number", "INV-2", "--totalCents", "1200", "--status", "sent", "--checkedOn", "2026-11-30", "--notify", "true"}, 0,
+			"ops set INV-2 to 1200 cents, sent, checked on 2026-11-30, with a notice\n", ""},
+		{[]string{"setTotal", "--notify", "false", "--totalCents", "1200", "--number", "INV-2"}, 0, "ops set INV-2 to 1200 cents, with no notice\n", ""},
+		{[]string{"showTotal", "--number", "INV-1"}, 0, "INV-1: 1000 cents\n", ""},
+		{[]string{"setTotal", "--number", "INV-9", "--totalCents", "5", "--notify", "false"}, 1, "", "There is no invoice INV-9.\n"},
+		{[]string{"setTotal", "--number", "INV-2", "--totalCents", "-5", "--notify", "false"}, 1, "", "A total is 0 or more, and -5 is not.\n"},
+		{[]string{"showTotal", "--number", "INV-9"}, 2, "", "panic: querySingle read no row"},
+		{[]string{"setTotal", "--number", "INV-2", "--totalCents", "5", "--notify", "false", "--colour", "red"}, 1, "", `setTotal: --colour is not a flag of the command
+setTotal's flags:
+  --number
+  --totalCents
+  --status, or left out
+  --checkedOn, or left out
+  --notify
+`},
+		{[]string{"refund", "--number", "INV-2"}, 1, "", `"refund" is no command: name one of setTotal, showTotal` + "\n"},
+	} {
+		var stdout, stderr bytes.Buffer
+		run := exec.Command(prog, c.args...)
+		run.Stdout, run.Stderr = &stdout, &stderr
+		run.Run()
+		if run.ProcessState.ExitCode() != c.code || stdout.String() != c.stdout || !strings.HasPrefix(stderr.String(), c.stderr) || c.code != 2 && stderr.String() != c.stderr {
+			t.Errorf("%s: exit %d, want %d\nstdout: %s\nwant: %s\nstderr: %s\nwant: %s", strings.Join(c.args, " "), run.ProcessState.ExitCode(), c.code, &stdout, c.stdout, &stderr, c.stderr)
+		}
 	}
 }
 
@@ -352,7 +413,7 @@ func TestEmitRefuses(t *testing.T) {
 	}
 	defer os.RemoveAll(dir)
 	code, out := kogo(t, map[string]string{"a.kg": "package a\n\nfun f(x: Int?): Int? = x.takeIf { true }\n"}, dir)
-	want := `{"file":"a.kg","line":3,"column":24,"code":"not-yet-emitted","message":"a nullable type argument for T, which is used as T? where it is declared, is not emitted yet: pass a type that is not nullable, and keep the null outside"}
+	want := `{"file":"a.kg","line":3,"column":24,"code":"not-yet-emitted","message":"a nullable type argument for T, which is used as T? in takeIf or a fun it calls, is not emitted yet: pass takeIf a type that is not nullable, and keep the null outside, as mapNotNull { it } or ?: does"}
 `
 	if written, _ := os.ReadDir(dir); code != 1 || out != want || len(written) != 0 {
 		t.Errorf("exit %d, want 1, with %d files written\n got %s\nwant %s", code, len(written), out, want)
@@ -463,7 +524,7 @@ val bug =
 
 val timedOut =
     test("is stopped, not refused") { tx, env ->
-        tx.execute(sql"set local statement_timeout = 50")
+        tx.execute(sql"select set_config('statement_timeout', '50', true)")
         assertEquals("57014", tx.refusal(sql"select pg_sleep(1)")?.sqlState)
     }
 
@@ -620,6 +681,81 @@ func TestErrors(t *testing.T) {
 	}
 }
 
+// In a nullable nested data class, a column that another outer join
+// can null than the class's own fills only a T?: through a join of
+// the statement, through one in a subquery on the nullable side,
+// asserted with "name!", through a cast, and a full join's other side.
+// The class is told by the column with the fewest joins, then the
+// earliest, across subquery levels too; a cast over the class's one join passes; and a column
+// whose joins kogo check cannot follow is refused naming none.
+func TestSecondJoin(t *testing.T) {
+	testDB(t)
+	code, out := kogo(t, map[string]string{"a.kg": `package a
+
+data class Shop(val id: Uuid, val driverId: Uuid)
+data class Row(val legalName: String, val shop: Shop?)
+
+fun f(tx: Tx): List<Row> = tx.query<Row>(sql"""select b.legal_name, t.id as shop_id, d.driver_id as shop_driver_id
+    from business b left join tenant t on t.business_id = b.id left join tenant_driver d on d.tenant_id = t.id""")
+
+fun g(tx: Tx): List<Row> = tx.query<Row>(sql"""select b.legal_name, s.tid as shop_id, s.did as shop_driver_id
+    from business b left join (select t.business_id, t.id as tid, d.driver_id as did
+        from tenant t left join tenant_driver d on d.tenant_id = t.id) s on s.business_id = b.id""")
+
+fun h(tx: Tx): List<Row> = tx.query<Row>(sql"""select b.legal_name, t.id as shop_id, d.driver_id as "shop_driver_id!"
+    from business b left join tenant t on t.business_id = b.id left join tenant_driver d on d.tenant_id = t.id""")
+
+data class Cast(val id: Uuid, val driverId: String)
+data class Casts(val legalName: String, val shop: Cast?)
+
+fun i(tx: Tx): List<Casts> = tx.query<Casts>(sql"""select b.legal_name, t.id as shop_id, d.driver_id::text as shop_driver_id
+    from business b left join tenant t on t.business_id = b.id left join tenant_driver d on d.tenant_id = t.id""")
+
+data class Back(val driverId: String, val id: Uuid)
+data class Backs(val legalName: String, val shop: Back?)
+
+fun j(tx: Tx): List<Backs> = tx.query<Backs>(sql"""select b.legal_name, t.id as shop_id, d.driver_id::text as shop_driver_id
+    from business b left join tenant t on t.business_id = b.id left join tenant_driver d on d.tenant_id = t.id""")
+
+data class Tag(val id: String)
+data class Tagged(val legalName: String, val tag: Tag?)
+
+fun k(tx: Tx): List<Tagged> = tx.query<Tagged>(sql"""select b.legal_name, t.id::text as tag_id
+    from business b left join tenant t on t.business_id = b.id""")
+
+data class Deep(val driverId: Uuid, val id: Uuid)
+data class Deeps(val legalName: String, val shop: Deep?)
+
+fun l(tx: Tx): List<Deeps> = tx.query<Deeps>(sql"""select b.legal_name, s.tid as shop_id, s.did as shop_driver_id
+    from business b left join (select t.business_id, t.id as tid, d.driver_id as did
+        from tenant t left join tenant_driver d on d.tenant_id = t.id) s on s.business_id = b.id""")
+
+data class Pair(val aId: Uuid, val bId: Uuid)
+data class Paired(val p: Pair?)
+
+fun m(tx: Tx): List<Paired> = tx.query<Paired>(sql"""select b.id as p_a_id, t.id as p_b_id from business b full join tenant t on false""")
+
+fun n(tx: Tx): List<Row> = tx.query<Row>(sql"""select b.legal_name, t.id as shop_id, coalesce(d.driver_id, d.tenant_id) as shop_driver_id
+    from business b left join tenant t on t.business_id = b.id left join tenant_driver d on d.tenant_id = t.id""")
+
+fun o(tx: Tx): List<Row> = tx.query<Row>(sql"""select s.bid::text as legal_name, s.tid as shop_id, d.driver_id as shop_driver_id
+    from (select b.id as bid, t.id as tid from business b left join tenant t on t.business_id = b.id) s left join tenant_driver d on d.tenant_id = s.tid""")
+`})
+	want := `{"file":"a.kg","line":6,"column":42,"code":"sql-nullable","message":"column shop_driver_id may be null through another outer join than shop_id's, where the class is there: make Shop.driverId a Uuid?"}
+{"file":"a.kg","line":9,"column":42,"code":"sql-nullable","message":"column shop_driver_id may be null through another outer join than shop_id's, where the class is there: make Shop.driverId a Uuid?"}
+{"file":"a.kg","line":13,"column":42,"code":"sql-nullable","message":"column shop_driver_id may be null through another outer join than shop_id's, where the class is there: make Shop.driverId a Uuid?"}
+{"file":"a.kg","line":19,"column":46,"code":"sql-nullable","message":"column shop_driver_id may be null through another outer join than shop_id's, where the class is there: make Cast.driverId a String?"}
+{"file":"a.kg","line":25,"column":46,"code":"sql-nullable","message":"column shop_driver_id may be null through another outer join than shop_id's, where the class is there: make Back.driverId a String?"}
+{"file":"a.kg","line":37,"column":46,"code":"sql-nullable","message":"column shop_driver_id may be null through another outer join than shop_id's, where the class is there: make Deep.driverId a Uuid?"}
+{"file":"a.kg","line":44,"column":48,"code":"sql-nullable","message":"column p_b_id may be null through another outer join than p_a_id's, where the class is there: make Pair.bId a Uuid?"}
+{"file":"a.kg","line":46,"column":42,"code":"sql-nullable","message":"column shop_driver_id may be null through an outer join kogo check cannot follow, where the class is there by shop_id: make Shop.driverId a Uuid?"}
+{"file":"a.kg","line":49,"column":42,"code":"sql-nullable","message":"column shop_driver_id may be null through another outer join than shop_id's, where the class is there: make Shop.driverId a Uuid?"}
+`
+	if code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
+}
+
 // A <dir> that is a link to a program's directory is that directory:
 // its errors are found and name each file under the link as given.
 func TestLinkedDir(t *testing.T) {
@@ -668,5 +804,60 @@ func TestNoDatabase(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"check", dir}, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), `"code":"sql-connect"`) {
 		t.Errorf("a literal and no database: exit %d, stderr %s", code, &stderr)
+	}
+}
+
+// An application's binding file declares marked, pure functions alone,
+// and a file calls one only when it opts in (spec.md 13).
+func TestExtensionRefused(t *testing.T) {
+	ext, err := os.MkdirTemp(".", "ext") // inside the module, which names its Go
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(ext)
+	binding := `package app.ext
+
+import kogo.time.Clock
+
+@RequiresOptIn
+annotation class Extension
+
+data class Size(val width: Double)
+
+@Extension external fun width(size: Size): Double
+@Extension external fun now(clock: Clock): Long
+@Extension external fun widths(txs: List<Tx>): Long
+@Extension action external fun shout(text: String): Unit
+external fun unmarked(text: String): Int
+external class Pen
+fun local(): Int = 1
+@Extension external fun clock(n: Int): Clock
+@Extension external fun <T> id(x: T): T
+sealed interface Shape { fun twice(): Double }
+`
+	if err := os.WriteFile(filepath.Join(ext, "ext.kg"), []byte(binding), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	program := map[string]string{"app.kg": "package app\n\nimport app.ext.Size\nimport app.ext.width\n\nfun w(): Double = width(Size(1.0))\n"}
+	_, out := kogoExt(t, ext, program)
+	for _, code := range []string{`"line":11,"column":21,"code":"extension-handle"`, `"line":12,"column":21,"code":"extension-handle"`,
+		`"line":13,"column":28,"code":"extension-action"`, `"line":14,"column":10,"code":"extension-marker"`,
+		`"line":15,"column":1,"code":"extension-decl"`, `"line":16,"column":1,"code":"extension-decl"`,
+		`"line":17,"column":21,"code":"extension-handle"`, `"line":18,"column":21,"code":"extension-handle"`, `"line":19,"column":26,"code":"extension-decl"`, `"file":"app.kg","line":6,"column":19,"code":"opt-in"`} {
+		if !strings.Contains(out, code) {
+			t.Errorf("no %s in\n%s", code, out)
+		}
+	}
+	if n := strings.Count(out, "\n"); n != 10 {
+		t.Errorf("%d errors, want 10\n%s", n, out)
+	}
+	os.WriteFile(filepath.Join(ext, "ext.kg"), []byte(strings.Replace(binding[:strings.Index(binding, "@Extension external fun now")], "package app.ext", "package kogo.time", 1)), 0o644)
+	if _, out := kogoExt(t, ext, map[string]string{"app.kg": "package app\n"}); !strings.Contains(out, `"line":1,"column":9,"code":"kogo-package"`) {
+		t.Errorf("an extension in the prelude's package passes\n%s", out)
+	}
+	program["app.kg"] = "@file:OptIn(Extension::class)\n\npackage app\n\nimport app.ext.Extension\nimport app.ext.Size\nimport app.ext.width\n\nfun w(): Double = width(Size(1.0))\n"
+	os.WriteFile(filepath.Join(ext, "ext.kg"), []byte(binding[:strings.Index(binding, "@Extension external fun now")]), 0o644)
+	if code, out := kogoExt(t, ext, program); code != 0 || out != "" {
+		t.Errorf("exit %d, want 0\n%s", code, out)
 	}
 }

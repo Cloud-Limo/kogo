@@ -7,7 +7,8 @@
 // Nobody reads the Go. Each line of it begins with a /*line*/
 // directive, so that a Go panic's trace names the Kogo file and line,
 // padded so that the code starts at one column, and is indented a tab
-// for each block or closure it is in.
+// for each block or closure it is in; except the later lines of a
+// statement's raw string, which hold no code.
 package emit
 
 import (
@@ -37,19 +38,30 @@ const (
 // relative to the directory of the file. It gives errors and no files
 // when the program holds what is not emitted yet, or two declarations
 // that Go cannot tell apart.
-func Emit(info *check.Info, prelude, program []*syntax.File, root, out string) (map[string][]byte, []*syntax.Error) {
-	_, files, errs := emitAll(info, prelude, program, root, out)
+func Emit(info *check.Info, prelude, program []*syntax.File, root, out string, ext ...Extension) (map[string][]byte, []*syntax.Error) {
+	_, files, errs := emitAll(info, prelude, program, root, out, ext...)
 	return files, errs
 }
 
-func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir string) (*emitter, map[string][]byte, []*syntax.Error) {
+// An Extension is an application's binding file, and the import path
+// of the Go package that implements it (spec.md 13).
+type Extension struct {
+	File *syntax.File
+	Path string
+}
+
+func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir string, ext ...Extension) (*emitter, map[string][]byte, []*syntax.Error) {
 	e := &emitter{
-		info: info, root: root, names: map[any]string{}, bound: map[string]bool{}, chained: map[*check.TypeDecl]bool{},
+		info: info, root: root, names: map[any]string{}, bound: map[string]string{}, chained: map[*check.TypeDecl]bool{},
 		nullable: map[*check.TypeParam]bool{}, scanned: map[*check.Func]bool{},
 	}
 	bindings := append([]*syntax.File{info.Core}, prelude...)
 	for _, f := range bindings {
-		e.bound[f.Package.Name] = true
+		e.bound[f.Package.Name] = preludePath + strings.ReplaceAll(f.Package.Name, ".", "/")
+	}
+	for _, x := range ext {
+		bindings = append(bindings, x.File)
+		e.bound[x.File.Package.Name] = x.Path
 	}
 	for _, d := range info.Core.Decls {
 		if c, ok := d.(*syntax.ClassDecl); ok && c.Name == "Either" {
@@ -63,8 +75,8 @@ func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir str
 	files := map[string][]*syntax.File{}
 	for _, f := range program {
 		pkg := f.Package.Name
-		if e.file = f; e.bound[pkg] {
-			e.refuse(f.Package, "go-name", "package %s is the prelude's: name this file's package something else", pkg)
+		if e.file = f; e.bound[pkg] != "" {
+			e.refuse(f.Package, "go-name", "package %s is the prelude's or an extension's: name this file's package something else", pkg)
 		}
 		if files[pkg] == nil {
 			pkgs = append(pkgs, pkg)
@@ -101,6 +113,9 @@ func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir str
 				for _, d := range f.Works {
 					e.workList(d)
 				}
+				for _, d := range f.Cmds {
+					e.commands(d)
+				}
 			}
 		})
 		name := pkg[strings.LastIndexByte(pkg, '.')+1:]
@@ -114,11 +129,20 @@ func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir str
 		}
 		out[dir+"/kogo.go"] = []byte(head.String() + "\n" + body)
 	}
-	// A T? whose T is itself nullable would be two pointers in Go.
+	// A T? whose T is itself nullable would be two pointers in Go. A
+	// T given to a fun that uses its own as T? is used so.
+	for changed := true; changed; {
+		changed = false
+		for _, f := range e.flows {
+			if e.nullable[f[1]] && !e.nullable[f[0]] {
+				e.nullable[f[0]], changed = true, true
+			}
+		}
+	}
 	for _, i := range e.insts {
 		if e.nullable[i.param] {
 			e.file = i.file
-			e.refuse(i.at, "not-yet-emitted", "a nullable type argument for %s, which is used as %s? where it is declared, is not emitted yet: pass a type that is not nullable, and keep the null outside", i.param.Name, i.param.Name)
+			e.refuse(i.at, "not-yet-emitted", "a nullable type argument for %s, which is used as %s? in %s or a fun it calls, is not emitted yet: pass %s a type that is not nullable, and keep the null outside, as mapNotNull { it } or ?: does", i.param.Name, i.param.Name, i.name, i.name)
 		}
 	}
 	if len(e.errs) > 0 {
@@ -140,9 +164,10 @@ type emitter struct {
 	root     string // the import path of the directory written to
 	errs     []*syntax.Error
 	names    map[any]string            // the Go name of each top-level type, fun, val, enum constant, enum's entries and api table
-	bound    map[string]bool           // the Kogo packages that Go implements: the prelude's
+	bound    map[string]string         // the Kogo packages that Go implements, the prelude's and the extensions', and its import path
 	chained  map[*check.TypeDecl]bool  // the data classes that get a chain: see chains
 	nullable map[*check.TypeParam]bool // the type parameters used as T?
+	flows    [][2]*check.TypeParam     // a type parameter, and one it is given as a type argument for
 	scanned  map[*check.Func]bool      // the funs whose signatures are read for that
 	either   *check.TypeDecl           // the core's Either
 	insts    []inst
@@ -177,6 +202,7 @@ type raise struct {
 // stands for.
 type inst struct {
 	param *check.TypeParam
+	name  string // the fun or type that declares it
 	file  *syntax.File
 	at    syntax.Node
 }
@@ -296,8 +322,8 @@ func (e *emitter) qualify(pkg, name string) string {
 	switch {
 	case pkg == e.pkg:
 		return name
-	case e.bound[pkg]:
-		return e.use(preludePath+dir) + "." + name
+	case e.bound[pkg] != "":
+		return e.use(e.bound[pkg]) + "." + name
 	}
 	return e.use(e.root+"/"+dir) + "." + name
 }

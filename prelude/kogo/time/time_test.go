@@ -67,6 +67,23 @@ func TestTime(t *testing.T) {
 	}
 }
 
+// Each type writes itself by Go's layout, in the zone for a
+// ZonedDateTime, where a date and a time fill only their own pieces.
+func TestLayout(t *testing.T) {
+	noon := Instant_AtZone(Instant{Seconds: 1795223100}, ZoneId_Of("Australia/Melbourne")) // 2026-11-21T01:05:00Z
+	for _, c := range [][2]string{
+		{Layout_ZonedDateTime_String(noon, "02 January 2006 - 03:04 pm"), "21 November 2026 - 12:05 pm"},
+		{Layout_ZonedDateTime_String(noon, "Mon 2 Jan 06 15:04:05 PM MST -07:00 -0700 -07"), "Sat 21 Nov 26 12:05:00 PM AEDT +11:00 +1100 +11"},
+		{Layout_LocalDate_String(ZonedDateTime_ToLocalDate(noon), "Monday, Jan 02"), "Saturday, Nov 21"},
+		{Layout_LocalDate_String(LocalDate{Year: 2027, Month: 1, Day: 4}, "1/2/2006"), "1/4/2027"},
+		{Layout_LocalTime_String(LocalTime{NanoOfDay: (21*3600 + 7*60 + 9) * 1e9}, "3:04:05 pm, 15:04"), "9:07:09 pm, 21:07"},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("got %q, want %q", c[0], c[1])
+		}
+	}
+}
+
 // plusDays reaches java.time's last and first dates and panics past
 // them, never wrapping round to a wrong date.
 func TestPlusDaysRange(t *testing.T) {
@@ -110,6 +127,33 @@ func TestAtStartOfDay(t *testing.T) {
 	} {
 		if got := rt.ToString(LocalDate_AtStartOfDay(c.day, ZoneId_Of(c.zone))); got != c.want {
 			t.Errorf("%v.atStartOfDay(%s) is %s, want %s", c.day, c.zone, got, c.want)
+		}
+	}
+}
+
+// The wire's texts (spec.md 15.4): what reads is written back as
+// java.time writes it, and a date outside YYYY-MM-DD, or a field past
+// its range, does not read. mise run kotlin holds both to java.time.
+func TestReadText(t *testing.T) {
+	for _, c := range [][2]string{
+		{"2026-11-27", "2026-11-27"}, {"2028-02-29", "2028-02-29"}, {"2000-02-29", "2000-02-29"}, {"0000-01-01", "0000-01-01"}, {"9999-12-31", "9999-12-31"},
+		{"2027-02-29", ""}, {"1900-02-29", ""}, {"2026-02-30", ""}, {"2026-04-31", ""}, {"2026-13-01", ""}, {"2026-00-10", ""}, {"2026-01-00", ""},
+		{"2026-2-3", ""}, {"+2026-02-03", ""}, {"-0001-01-01", ""}, {"+10000-01-01", ""}, {"10000-01-01", ""}, {"２026-01-01", ""}, {"2026-01-01 ", ""}, {"", ""},
+	} {
+		d, ok := ReadLocalDate(c[0])
+		if got := rt.ToString(d); ok != (c[1] != "") || ok && got != c[1] {
+			t.Errorf("the date %q reads as %s, %v; want %q", c[0], got, ok, c[1])
+		}
+	}
+	for _, c := range [][2]string{
+		{"10:30", "10:30"}, {"00:00", "00:00"}, {"10:30:00", "10:30"}, {"10:30:45", "10:30:45"}, {"10:30:45.", "10:30:45"}, {"10:30:45.1", "10:30:45.100"},
+		{"10:30:45.0001", "10:30:45.000100"}, {"00:00:00.000000001", "00:00:00.000000001"}, {"23:59:59.999999999", "23:59:59.999999999"},
+		{"24:00", ""}, {"10:60", ""}, {"23:59:60", ""}, {"9:30", ""}, {"10:3", ""}, {"10:30:", ""}, {"10:30.5", ""}, {"10:30:45,5", ""},
+		{"10:30:45.1234567890", ""}, {" 10:30", ""}, {"10:30Z", ""}, {"１0:30", ""}, {"", ""},
+	} {
+		c2, ok := ReadLocalTime(c[0])
+		if got := rt.ToString(c2); ok != (c[1] != "") || ok && got != c[1] {
+			t.Errorf("the time %q reads as %s, %v; want %q", c[0], got, ok, c[1])
 		}
 	}
 }
@@ -204,4 +248,24 @@ func TestPostgresRange(t *testing.T) {
 	if conn.QueryRow(ctx, "select count(*) from at").Scan(&n); n != 4 {
 		t.Errorf("%d values are stored, want the 4 Postgres holds", n)
 	}
+}
+
+// minusDays is plusDays of the negation, but for Long.MIN_VALUE, whose
+// negation is itself: for a date after 1970 java.time's says long
+// overflow there, as here, where plusDays of it would name the epoch
+// day. toEpochDay counts
+// from 1970-01-01, negative before it.
+func TestMinusDaysToEpochDay(t *testing.T) {
+	if got := LocalDate_MinusDays(LocalDate{2026, 3, 1}, 1); got != (LocalDate{2026, 2, 28}) {
+		t.Errorf("1 March 2026 minus 1 day is %v", got)
+	}
+	if a, b := LocalDate_ToEpochDay(LocalDate{1970, 1, 1}), LocalDate_ToEpochDay(LocalDate{1969, 12, 31}); a != 0 || b != -1 {
+		t.Errorf("toEpochDay of 1970-01-01 and 1969-12-31 are %d and %d", a, b)
+	}
+	defer func() {
+		if got := recover(); got != "long overflow" {
+			t.Errorf("minusDays(Long.MIN_VALUE) panics %v", got)
+		}
+	}()
+	LocalDate_MinusDays(LocalDate{2026, 1, 1}, math.MinInt64)
 }

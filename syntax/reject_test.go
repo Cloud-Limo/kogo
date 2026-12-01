@@ -72,6 +72,7 @@ func TestSection14(t *testing.T) {
 func TestFaults(t *testing.T) {
 	for _, c := range []struct{ src, code, message string }{
 		{"val s = ‸sql\"select 1\"", "sql-placement", "only the argument of tx.query<R>"},
+		{"enum class Kind { ‸entries, b }", "duplicate", "every enum has entries already"},
 		{"‸action val x = 1", "syntax", "action goes before fun, and before nothing else"},
 		{"‸lookup fun g(): Boolean = true", "syntax", "lookup is no word of Kogo's before fun: leave it out"},
 		{"external ‸lookup fun g(): Boolean", "syntax", "lookup is no word of Kogo's before fun: leave it out"},
@@ -97,7 +98,9 @@ func TestFaults(t *testing.T) {
 		{"val c = ‸'ab'", "char-syntax", "one character"},
 		{"val s = \"‸${a(", "syntax", "no closing }"},
 		{"fun f() = a < b ‸< c", "syntax", "comparisons do not chain"},
-		{"fun f() = a ‸!in b", "syntax", "!(x in y)"},
+		{"fun f() = a ‸! in b", "syntax", "write !in, with no space"},
+		{"fun f() = a ‸!is B", "syntax", "there is no !is"},
+		{"fun f() = when (a) {\n    ‸! in 1..2 -> 0\n    else -> 1\n}", "syntax", "write !in, with no space"},
 		{"fun f() = a ‸=== b", "syntax", "compare by value"},
 		{"fun f() = a ‸as B", "syntax", "smart cast"},
 		{"fun f() = a ‸shl b", "syntax", "only until and to"},
@@ -153,6 +156,9 @@ func TestFaults(t *testing.T) {
 		{"api ops checkedBy ‸{ a ungated }", "syntax", "expected a name"},
 		{"api ops ‸checked { a ungated }", "syntax", "expected {"},
 		{"tests ts<Unit> { a ‸b }", "syntax", "expected , or a new line between a list's entries"},
+		// A commands list names funs, one to an entry (spec.md 17).
+		{"commands admin { a ‸ungated }", "syntax", "an entry of a commands list is a fun's name and nothing more: remove \"ungated\""},
+		{"commands admin ‸unchecked { a }", "syntax", "expected {"},
 	} {
 		e, line, column := fault(t, c.src)
 		if e.Line != line || e.Column != column || e.Code != c.code || !strings.Contains(e.Message, c.message) {
@@ -161,6 +167,15 @@ func TestFaults(t *testing.T) {
 	}
 	if _, err := Parse("t.kg", []byte("fun f() = 1")); err == nil || !strings.Contains(err.Error(), "t.kg:1:1: syntax: a file begins with its package line") {
 		t.Errorf("no package line: %v", err)
+	}
+}
+
+// A commands list is a name and its funs, and commands stays a name
+// elsewhere (spec.md 17).
+func TestCommandsList(t *testing.T) {
+	if f, err := Parse("t.kg", []byte("package t\ncommands admin { a, b, }\nval commands: Int = 1")); err != nil ||
+		len(f.Cmds) != 1 || f.Cmds[0].Name != "admin" || len(f.Cmds[0].Funcs) != 2 || len(f.Decls) != 1 {
+		t.Errorf("got %+v, %v: want one commands list of two names, and a val named commands", f, err)
 	}
 }
 

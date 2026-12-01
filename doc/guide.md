@@ -35,6 +35,11 @@ for him from nothing, and let him settle each piece as it lands.
   meets them, long enough to show where each value in it first comes
   from. Each piece is one proposal: yours, and where it differs from
   the document's lean, say so in a clause.
+- **Explicit first.** Write the piece out whole, every name declared
+  and every call written, and add shorthand a step at a time, stopping
+  where he is uncomfortable. Where a form matches anything by name, or
+  does what is not written at the call, say so in those words beside
+  the explicit form, and note it for the lead if he takes it.
 - With each piece: what can no longer go wrong, what holds that, how
   far it reaches, and what it does not hold, as plainly. Say which
   part is new and which the code already has, and its size as code /
@@ -44,7 +49,9 @@ for him from nothing, and let him settle each piece as it lands.
   a leak. Show one row before and after each statement, not labelled
   bullets. If you cannot build one, say so, since that is the answer.
 - Where the piece is about the language, say what Kotlin does there,
-  from a run, and whether the piece is Kotlin's rule or stricter.
+  from a run, and whether the piece is Kotlin's rule or stricter:
+  Kogo's `.mise.toml` pins `kotlinc`, and `mise-tasks/kotlin` shows a
+  classpath with Arrow.
 - What was not taken gets a clause, and no more until he asks. A
   design is hard to judge beside three others, and easy alone.
 - End with "Agreed, or a question?". His "next" is agreement to the
@@ -78,6 +85,8 @@ So that a ruling made early is not made blind:
 
 For what is left at the end, and for the lead's own choices:
 
+- a piece opens with the problem and the how in plain words, as a
+  project manager would put it, before any code or counts;
 - a short piece of code that shows the thing;
 - the mistake most likely to be made there, as code;
 - what catches it, with the choice and without;

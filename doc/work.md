@@ -96,9 +96,11 @@ functions (`decisions.md`, "An application has no bindings with an
 effect").
 
 Perhaps 50 lines to read binding files from a second directory, and
-tests. Not designed: how a data class that a binding file declares
-reaches its Go. The prelude declares none today, and `Mail` below
-meets the same question. Agreed with Greg on 17 Nov 2026.
+tests. Agreed with Greg on 17 Nov 2026. Built in DEV-1413 (spec
+13.1): `kogo -ext <dir>` names the directory, the Go behind a binding
+file is the package beside it, and the types it declares are written
+in that Go by hand, by the rule the prelude's follow (decided by the
+lead, 1 Dec 2026).
 
 ### Mail is a message Kogo builds and Go sends
 
@@ -284,7 +286,7 @@ fun timeZone(google: Http, at: LatLng, now: Instant): Either<HttpFailure, ZoneId
         field("location", "${at.lat},${at.lng}"),
         field("timestamp", now.epochSeconds))).bind()
     ensure(answer.string("status") == "OK") { HttpFailure.Unreadable("the answer's status is not OK") }
-    zoneOf(answer.string("timeZoneId") ?: raise(HttpFailure.Unreadable("the answer has no timeZoneId")))
+    zoneOf(answer.string("timeZoneId") ?: raise(HttpFailure.Unreadable("the answer has no readable timeZoneId")))
 }
 ```
 
@@ -310,8 +312,8 @@ fun chargeFields(charge: ChargeFields): List<Field> =
 action fun charge(stripe: Http, key: EffectKey, fields: ChargeFields): Either<HttpFailure, PaymentIntent> = either {
     val intent = stripe.performOnce(key, CHARGE, chargeFields(fields)).bind()
     PaymentIntent(
-        intent.string("id") ?: raise(HttpFailure.Unreadable("the answer has no id")),
-        intent.string("status") ?: raise(HttpFailure.Unreadable("the answer has no status")))
+        intent.string("id") ?: raise(HttpFailure.Unreadable("the answer has no readable id")),
+        intent.string("status") ?: raise(HttpFailure.Unreadable("the answer has no readable status")))
 }
 
 action fun updateCustomerEmail(stripe: Http, id: String, email: String): Either<HttpFailure, Unit> = either {
@@ -403,11 +405,9 @@ Weighed and not taken:
 
 ### What Go would decide, Kogo states
 
-A binding's behaviour is Kogo's: the spec states it, and where Go has
-a default the spec does not state, the binding turns it off and a
-test shows it. `doc/design.md` has the rule for values ("never
-inherit Go's by accident"); this is the same rule for what reaches
-the network.
+The rule was first written here, for the bindings, and is now
+`doc/design.md`'s, for all Go in the prelude ("Keeping the general
+language open"). What follows is how it was met for `kogo.http`.
 
 The case that raised it, read in Go 1.27.4 (`net/http`,
 `request.go` and `transport.go`): a request that carries an
@@ -464,12 +464,13 @@ handler and the prelude) and `kogo.mail`. Agreed with Greg on 17 Nov
 
 **Every failed call is logged.** The binding logs each call that
 ends in an `HttpFailure` in Go, with its method, path, status where an
-answer came and why, so a month's failed calls can be counted. A 3xx
-or a 4xx is logged with its body too (the body's first 4 KiB, with a
-mark that says it was cut and how long it was: it may echo what was
-sent), so a decline's code and request id reach support and what a
-queue stores for a payer stays fixed words (Q9, `decisions.md`). A
-5xx's body is not logged (DEV-1050, `decisions.md`).
+answer came, why and the length of the body read, so a month's failed
+calls can be counted. No body is logged, a 4xx's included: it may echo
+what was sent (DEV-1225, `decisions.md`). A decline's code and
+request id are stored instead on the effect's row: `Act.Refused(words,
+detail)` puts `detail` in `last_error` (`doc/charge.md` Q9, b, Greg,
+25 Nov 2026), built with the charge's port; what a payer is shown
+stays fixed words.
 
 ## Workers
 
@@ -521,7 +522,11 @@ fun prepareCharge(tx: Tx, env: Env, row: StripeChargeJob): Either<String, Charge
 fun recordCharge(tx: Tx, env: Env, row: StripeChargeJob, result: PaymentIntent): Either<String, Unit> = ...
 
 action fun charge(env: Env, key: EffectKey, fields: ChargeFields): Act<PaymentIntent> =
-    charge(stripeFor(env.stripe, fields.accountId), key, fields).fold(
+    chargeOf(charge(stripeFor(env.stripe, fields.accountId), key, fields))
+
+// What Stripe's answer means: an ordinary fun, which a test calls with an answer it makes (spec 16.1).
+fun chargeOf(answer: Either<HttpFailure, PaymentIntent>): Act<PaymentIntent> =
+    answer.fold(
         { failure ->
             when (failure) {
                 is HttpFailure.NotSent -> Act.NotMade(failure.why)       // it never left
@@ -542,9 +547,9 @@ The binding sorts a call that gave no answer by how far it got and by
 status alone, for every service and whichever call it was: never left
 is `NotSent`; a 4xx is `Refused(status, body)`; a 2xx that is not a
 JSON object is `Unreadable`, which a client also raises for an answer
-that lacks what the service always sends; a 3xx, a 5xx or no answer
-is `Unknown`, since an action may have been done. What a refusal
-means is the client's: for Stripe a 409 or an `idempotency_error` may
+that lacks, or holds in another type, what the service always sends;
+a 3xx, a 5xx or no answer is `Unknown`, since an action may have
+been done. What a refusal means is the client's: for Stripe a 409 or an `idempotency_error` may
 have charged (`StripeQueues.kt`, DEV-714 there), a `card_error` is a
 decline, and any other 4xx was not processed. An `HttpFailure` is one
 call's, so a function that makes more than one call gives what the
@@ -1328,9 +1333,6 @@ built once. Agreed with Greg on 17 Nov 2026.
 
 ## Open
 
-- What of a refused body is safe to log at all, for every service:
-  `kogo.http` logs the first 4 KiB of a 3xx's or a 4xx's, and none of
-  a 5xx's ("What Go would decide, Kogo states").
 - The name of the column a waiting payer's charge is stamped with:
   cusoon2's to choose. `payer_waiting_since` is the sketches' name.
 - Reading Postgres's idle limit at start, as the role is set there.
@@ -1339,10 +1341,6 @@ built once. Agreed with Greg on 17 Nov 2026.
   does it by the clock it is handed ("How it is tested").
 - What sits behind cusoon2's PDF extension: a small writer of its
   own, or a wrapped library.
-- How a data class that a binding file declares reaches its Go. The
-  prelude's are written in Go by hand, as the emitter would write
-  them (`kogo.mail`'s `Mail`; `decisions.md`, DEV-988); an
-  application's extension is not settled.
 - A hash in the prelude. The run sheet's job keeps a SHA-1 of what it
   last sent, to see a change (`daemon.kt`, `sha1Hex`); Kogo has none.
 - For the runner's build, found on 20 Nov 2026:

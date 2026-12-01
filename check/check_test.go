@@ -20,6 +20,8 @@ const bindings = `package kogo
 external class List<out T>
 external class Map<K, out V>
 external class Pair<out A, out B>
+external class Triple<out A, out B, out C>
+external fun <A, B, C> Triple(first: A, second: B, third: C): Triple<A, B, C>
 external fun <T> listOf(vararg elements: T): List<T>
 external fun <T> emptyList(): List<T>
 external fun <K, V> mapOf(vararg pairs: Pair<K, V>): Map<K, V>
@@ -106,7 +108,8 @@ func run(t *testing.T, src string) (*Info, []*syntax.Error) {
 // its own signature, as "$a: Int, ${b.c}: Kind{x y} -> id: Uuid, n:
 // List<Long>?", the parameters in the pass's order, a name once,
 // Kind{x y} an enum of the constants x and y, and t(a: Int, b: Uuid?)
-// the composite type t of fields a and b. A literal holding « is
+// the composite type t of fields a and b; a column of a type T?? is
+// null only through an outer join. A literal holding « is
 // refused there. A word @person:update says the statement needs
 // update of the table person, and @person that it reads it;
 // @utility:LOCKSTMT that it is the utility statement Postgres tags so.
@@ -152,8 +155,13 @@ func signature(lit *syntax.SQL) (*sqlpass.Statement, error) {
 		cols := []sqlpass.Column{}
 		for _, col := range split(s) {
 			if name, t, ok := strings.Cut(strings.TrimSpace(col), ": "); ok {
+				t, joined := strings.CutSuffix(t, "??")
 				base, null := strings.CutSuffix(t, "?")
-				cols = append(cols, sqlpass.Column{Name: name, Type: typ(base), Nullable: null})
+				col := sqlpass.Column{Name: name, Type: typ(base), Nullable: null || joined, Joined: joined}
+				if joined {
+					col.Joins = []string{"t"}
+				}
+				cols = append(cols, col)
 			}
 		}
 		return cols
@@ -219,6 +227,7 @@ func TestNames(t *testing.T) {
 		"private val limit: Int = 50\nfun f(): Int = limit\n---\npackage t\nprivate val limit: String = \"\"\nfun g(): String = limit",
 		"data class Either(val n: Int)\nfun f(): Either = Either(1)\nval limit: Int = 50\n---\npackage kogo\nval limit: String = \"\"\n---\npackage t\nfun h(): Int = limit",
 		"typealias Money = Long\ndata class P(val n: Int?, val s: String, val m: Money)\nfun f(xs: List<P>): List<P> = xs.sortedBy { it.n }.sortedBy { it.s }.sortedBy { it.m }.sortedBy { it.m < 0 }\n---\npackage kogo\nexternal fun <T, R> List<T>.sortedBy(selector: (T) -> R): List<T>",
+		"fun f(s: Set<List<Int>>, xs: List<Int>, ys: Set<Int>): Set<List<Int>> = s - setOf(xs) + listOf(xs)\nfun g(ys: Set<Int>, xs: List<Int>, ns: List<Int?>): Int? = (ys + 1 - xs - ys).toList().maxOrNull() ?: ns.filterNotNull().maxOrNull()\n---\npackage kogo\nexternal class Set<out T>\nexternal fun <T> Set<T>.plus(element: T): Set<T>\nexternal fun <T> Set<T>.plus(elements: List<T>): Set<T>\nexternal fun <T> Set<T>.minus(elements: List<T>): Set<T>\nexternal fun <T> Set<T>.minus(elements: Set<T>): Set<T>\nexternal fun <T> Set<T>.minus(element: T): Set<T>\nexternal fun <T> setOf(vararg elements: T): Set<T>\nexternal fun <T> Set<T>.toList(): List<T>\nexternal fun <T> List<T?>.filterNotNull(): List<T>\nexternal fun <T> List<T>.maxOrNull(): T?",
 		"package a\nimport b.twice\nfun f(): Int = 2.twice()\n---\npackage b\nfun Int.twice(): Int = this * 2",
 		"package a\nimport b.Shape\nfun f(s: Shape): Int = when (s) {\n    is Shape.Dot -> 0\n    is Shape.Line -> s.length\n}\nfun g(): Shape = Shape.Line(2)\n---\npackage b\nsealed interface Shape {\n    data object Dot : Shape\n    data class Line(val length: Int) : Shape\n}",
 	)
@@ -236,6 +245,7 @@ func TestNames(t *testing.T) {
 		{"package a\nimport ‸arrow.core.Either", "unknown-import", "Either needs no import: remove this one"},
 		{"package a\nimport ‸arrow.core.raise.ensure", "unknown-import", "ensure needs no import: remove this one"},
 		{"package a\nimport ‸kotlin.math.abs\n---\npackage kogo\nexternal fun abs(n: Long): Long", "unknown-import", "abs needs no import: remove this one"},
+		{"package a\nimport ‸kotlin.math.sin\n---\npackage kogo.math\nexternal fun sin(x: Double): Double", "unknown-import", "no package kotlin.math in Kogo: import kogo.math.sin instead"},
 		// Section 12: an offset ID written as a literal is outside the subset.
 		{"package a\nimport kogo.time.ZoneId\nfun f(): ZoneId = ZoneId.of(‸\"+05:30\")\n---\npackage kogo.time\nexternal class ZoneId\nexternal object ZoneId {\n    fun of(name: String): ZoneId\n}", "zone-offset", "ZoneId.of takes a region name, such as Australia/Melbourne; offsets are not supported (spec 12)"},
 		{"package a\nimport kogo.time.ZoneId\nfun f(): ZoneId = ZoneId.of(‸\"Z\")\n---\npackage kogo.time\nexternal class ZoneId\nexternal object ZoneId {\n    fun of(name: String): ZoneId\n}", "zone-offset", "offsets are not supported"},
@@ -246,10 +256,22 @@ func TestNames(t *testing.T) {
 		{"data class P(val n: Int)\nfun f(xs: List<P>): List<P> = xs.sortedBy ‸{ it }\n---\npackage kogo\nexternal fun <T, R> List<T>.sortedBy(selector: (T) -> R): List<T>", "sort-key", "this key is a P, and sortedBy orders only by an Int, a Long, a Double, a String, a Char or a Boolean, or one of these that may be null: give it one of these, such as a field of the P (spec 12)"},
 		{"enum class E { a }\nfun f(xs: List<Int>): List<Int> = xs.sortedBy(selector = ‸{ E.a })\n---\npackage kogo\nexternal fun <T, R> List<T>.sortedBy(selector: (T) -> R): List<T>", "sort-key", "this key is a E"},
 		{"fun f(xs: List<List<Int>>): List<List<Int>> = xs.sortedBy ‸{ it }\n---\npackage kogo\nexternal fun <T, R> List<T>.sortedBy(selector: (T) -> R): List<T>", "sort-key", "this key is a List<Int>"},
+		{"data class P(val n: Int)\nfun f(xs: List<P>): List<P> = xs.sortedByDescending ‸{ it }\n---\npackage kogo\nexternal fun <T, R> List<T>.sortedByDescending(selector: (T) -> R): List<T>", "sort-key", "this key is a P, and sortedByDescending orders only by"},
+		// maxOrNull takes the largest of these, and none that may be null, as Kotlin's.
+		{"enum class E { a }\nfun f(xs: List<E>): E = xs.minBy ‸{ it }\n---\npackage kogo\nexternal fun <T, R> List<T>.minBy(selector: (T) -> R): T", "sort-key", "this key is a E, and minBy orders only by an Int, a Long, a Double, a String, a Char or a Boolean: give it one of these, such as a field of the E (spec 12)"},
+		{"fun f(xs: List<Int?>): Int? = xs.minBy ‸{ it }\n---\npackage kogo\nexternal fun <T, R> List<T>.minBy(selector: (T) -> R): T", "sort-key", "this key is a Int?, and minBy orders only by an Int, a Long, a Double, a String, a Char or a Boolean: give it a default with ?: (spec 12)"},
+		{"fun f(xs: List<Long?>): Long? = xs.‸maxOrNull()\n---\npackage kogo\nexternal fun <T> List<T>.maxOrNull(): T?", "sort-key", "this list's element is a Long?, and maxOrNull finds the largest only of an Int, a Long, a Double, a String, a Char or a Boolean: map the list to one of these first, as mapNotNull does to drop a null (spec 12)"},
+		{"enum class E { a }\nfun f(xs: List<E>): E? = xs.‸maxOrNull()\n---\npackage kogo\nexternal fun <T> List<T>.maxOrNull(): T?", "sort-key", "this list's element is a E"},
+		{"fun f(xs: List<Int?>): Int? = xs.‸minOrNull()\n---\npackage kogo\nexternal fun <T> List<T>.minOrNull(): T?", "sort-key", "this list's element is a Int?, and minOrNull finds the smallest only of"},
+		// A Set's + or - of one element that is a collection: Kotlin
+		// reads it as the elements to add or remove.
+		{"fun f(s: Set<List<Int>>, xs: List<Int>): Set<List<Int>> = s ‸- xs\n---\npackage kogo\nexternal class Set<out T>\nexternal fun <T> Set<T>.minus(element: T): Set<T>\nexternal fun <T> Set<T>.minus(elements: List<T>): Set<T>", "set-operand", "this is a List<Int>, and Kotlin takes a List or a Set after a Set's + or - as the elements to add or remove: write setOf(...) around it to add or remove it whole (spec 12)"},
+		{"fun f(s: Set<Set<Int>>, xs: Set<Int>): Set<Set<Int>> = s.‸plus(xs)\n---\npackage kogo\nexternal class Set<out T>\nexternal fun <T> Set<T>.plus(element: T): Set<T>", "set-operand", "this is a Set<Int>"},
+		{"fun f(s: Set<List<Int>?>, xs: List<Int>): Set<List<Int>?> = s ‸+ xs\n---\npackage kogo\nexternal class Set<out T>\nexternal fun <T> Set<T>.plus(element: T): Set<T>", "set-operand", "this is a List<Int>, and"},
 		{"package a\nimport ‸kogo.time.seconds\n---\npackage kogo.time\nexternal class Stamp\nexternal fun Stamp.seconds(): Int", "member-import", "seconds is a member, in scope wherever a value of its receiver's type is: remove this import"},
 		// Section 13: only the prelude declares bindings, and an
 		// external object holds funs.
-		{"external ‸fun String.shout(): String", "external", "only the prelude declares bindings (spec.md 13): give this a body in Kogo"},
+		{"external ‸fun String.shout(): String", "external", "only the prelude and an application's binding files declare bindings (spec.md 13): give this a body in Kogo, or move it to a binding file under kogo -ext <dir>"},
 		{"package kogo\nexternal object Zone {\n    ‸val utc: Long\n}", "external-object", "an external object holds funs only (spec.md 13): declare fun utc(): ... instead"},
 		{"package a\nimport ‸c.g\n---\npackage c\nprivate fun g(): Int = 1", "not-visible", "g is private to f2.kg: remove private"},
 		{"package a\nimport ‸c.g\n---\npackage c\ninternal fun g(): Int = 1", "not-visible", "g is internal to package c: remove internal"},
@@ -409,6 +431,57 @@ func TestRandomString(t *testing.T) {
 	})
 }
 
+// kogo.time's layout is a plain function imported by name, and its
+// example, read as Go reads it, holds only the pieces spec.md 12 lists,
+// at least one, and none its first argument's type lacks. Each limit
+// has a case that fails it and, beside it, one that passes.
+func TestLayout(t *testing.T) {
+	pre, err := prelude.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := "package t\nimport kogo.time.LocalDate\nimport kogo.time.LocalTime\nimport kogo.time.ZonedDateTime\nimport kogo.time.layout\nfun f(z: ZonedDateTime, d: LocalDate, t: LocalTime, s: String): String = "
+	for _, c := range [][3]string{
+		{`layout(z, "02 January 2006 - 03:04 pm") + layout(d, "Monday, Jan 02") + layout(t, "3:04:05 PM")`},
+		{`layout(z, "Mon 2 Jan 06 15:04:05 pm MST -07:00 -0700 -07") + layout(d, "1/2/2006, _2006 Jan.") + "Top 5 for ${layout(d, "2 Jan")}"`},
+		{`layout(z, ‸s)`, "layout-literal", "a string literal with no template in it"},
+		{`layout(z, ‸"02 Jan $s")`, "layout-literal", "put any words in a template around the call"},
+		{`layout(z, ‸"dd MMM yyyy")`, "layout-empty", `Go's reference layout, the moment Monday 2 January 2006, 3:04:05 pm, MST, -0700 written the way the answer should look, as "02 Jan 2006"`},
+		{`layout(d, ‸"")`, "layout-empty", `as "02 Jan 2006"`},
+		{`layout(d, ‸"Top 5 for 2 Jan")`, "layout-word", `"T" is no piece of layout's example`},
+		{`layout(t, ‸"15:4")`, "layout-word", `"4" is no piece`},
+		{`layout(d, ‸"Janet 2")`, "layout-word", `"J" is no piece`},
+		{`layout(d, ‸"Janpm 2")`, "layout-word", `"J" is no piece`},
+		{`layout(d, ‸"_2 Jan")`, "layout-word", `"_2" is no piece`},
+		{`layout(d, ‸"__2006")`, "layout-word", `"__2" is no piece`},
+		{`layout(d, ‸"002 2006")`, "layout-word", `"0" is no piece`},
+		{`layout(z, ‸"15:04:05.000")`, "layout-word", `"0" is no piece`},
+		{`layout(z, ‸"02 Jan -07:00:00")`, "layout-word", `put the words in a template around the call`},
+		{`layout(d, ‸"02 Jan 15:04")`, "layout-kind", "a LocalDate has no time, and 15 in layout's example writes one"},
+		{`layout(d, ‸"02 Jan MST")`, "layout-kind", "a LocalDate has no zone, and MST"},
+		{`layout(t, ‸"15:04 Jan")`, "layout-kind", "a LocalTime has no date, and Jan"},
+		{`layout(t, ‸"15:04 -0700")`, "layout-kind", "a LocalTime has no zone, and -0700"},
+		{`layout(example = ‸"02 Jan 15:04", at = d)`, "layout-kind", "a LocalDate has no time"},
+		{"package t\nimport kogo.time.ZonedDateTime\nfun f(z: ZonedDateTime): String = ‸layout(z, \"2 Jan\")", "unknown-name", "add import kogo.time.layout"},
+		{`z.‸layout("2 Jan")`, "unknown-name", "a ZonedDateTime has no function layout"},
+	} {
+		src := head + c[0]
+		if strings.HasPrefix(c[0], "package") {
+			src = c[0]
+		}
+		before, _, _ := strings.Cut(src, "‸")
+		want := fmt.Sprintf("t.kg:%d:%d: %s: ", strings.Count(before, "\n")+1, len([]rune(before[strings.LastIndexByte(before, '\n')+1:]))+1, c[1])
+		f, err := syntax.Parse("t.kg", []byte(strings.Replace(src, "‸", "", 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, errs := Check(pre, []*syntax.File{f}, nil)
+		if c[1] == "" && errs != nil || c[1] != "" && (len(errs) != 1 || !strings.HasPrefix(errs[0].Error(), want) || !strings.Contains(errs[0].Message, c[2])) {
+			t.Errorf("%s\n got %v\nwant %s...%s", c[0], errs, want, c[2])
+		}
+	}
+}
+
 // toString is Int's, Long's, Double's and Decimal's, as spec.md 12
 // lists it, and no other built-in type's.
 func TestNumberToString(t *testing.T) {
@@ -454,8 +527,12 @@ func TestTypes(t *testing.T) {
 	passes(t,
 		"typealias Cents = Long\nval zero: Cents = 0\nfun f(a: Cents, n: Int): Cents = a * n / 100 - -1\nfun g(a: Cents): Boolean = a == 0L && a < 1 && 1 <= a\nfun h(a: Cents?): Cents = a ?: 0\nfun k(): Cents { return 0 }",
 		"fun f(a: Double, n: Int): Double = a * n.toDouble() + 1.5",
-		"fun f(c: Char, s: String, b: Boolean, u: Unit): String = \"$c $s $b ${f(c, s, !b, Unit)}\" + \"\"\"raw\"\"\"",
+		"fun f(c: Char, s: String, b: Boolean, u: Unit): String = \"$s $b ${f(c, s, !b, Unit)}\" + \"\"\"raw\"\"\"",
 		"typealias Pairs<T> = List<Pair<T, T>>\nfun f(ps: Pairs<Int>): Pair<Int, Int> = ps.first()",
+		"fun f(t: Triple<Int, String, Long>): Long {\n    val (a, b, c) = t\n    return a + b.length + c\n}\nfun g(): List<Long> = listOf(Triple(1, \"x\", 2L)).map { (_, b, c) -> c + b.length }",
+		// Any number of _ stand in one block, as in Kotlin.
+		"fun f(t: Triple<Int, String, Long>): Long {\n    val (_, _, c) = t\n    return c\n}\nfun g(): List<Long> = listOf(Triple(1, \"x\", 2L)).map { (_, _, c) -> c }",
+		"data class P(val a: Int, val b: String)\nfun f(p: P, q: Pair<Int, String>): Int {\n    val (_, x) = p\n    val (_, y) = q\n    return x.length + y.length\n}",
 		"data class P(val a: Int, val b: String = \"\")\nfun f(p: P): P = p.copy(b = p.toString())\nfun g(p: P): Int {\n    val (a, b) = p\n    return a + b.length\n}\nfun h(): Boolean = P(1) == P(b = \"x\", a = 2)",
 		"enum class E { a, b }\nfun f(e: E): String = e.name + E.a.name\nfun g(): List<E> = E.entries\nfun h(s: String): E = E.valueOf(value = s)",
 		"interface I<K> {\n    val label: String\n    fun card(key: K): Int\n}\ndata class D(override val label: String, val n: Int) : I<Int> {\n    override fun card(key: Int): Int = key + n + label.length\n}\ninterface J {\n    fun size(): Int\n}\ndata object O : J {\n    override fun size(): Int = 0\n}\nfun f(i: I<Int>, d: D, j: J): Int = i.card(1) + d.card(2) + i.label.length + j.size() + O.size()",
@@ -484,6 +561,7 @@ func TestTypes(t *testing.T) {
 		{"fun f(s: String): Int = ‸-s", "type-mismatch", "- takes a number"},
 		{"fun f(s: String): String = s + ‸1", "type-mismatch", "this is a Int where a String is wanted"},
 		{"fun f(a: Boolean, b: Boolean): Boolean = a ‸< b", "no-overload", "not defined for a Boolean: no binding declares compareTo for it"},
+		{"fun f(n: Int): Boolean = n ‸!in 5", "no-overload", "not defined for a Int: no binding declares contains for it"},
 		{"fun f(s: String, n: Int): Boolean = s ‸== n", "type-mismatch", "== compares a String with a Int, which are never equal"},
 		{"fun f(n: Int): Boolean = ‸n && true", "type-mismatch", "this is a Int where a Boolean is wanted"},
 		{"fun f(xs: ‸List): Int = 1", "type-arguments", "List takes 1 type arguments, and 0 are written"},
@@ -492,6 +570,9 @@ func TestTypes(t *testing.T) {
 		{"data class P(val a: Int, val b: Int = 0)\nfun f(): P = ‸P(b = 1)", "arguments", "P needs an argument for a"},
 		{"data class P(val a: Int)\nfun f(p: P): P = p.‸copy(c = 1)", "arguments", "copy has no parameter named c"},
 		{"data class P(val a: Int)\nfun f(p: P): Int {\n    ‸val (a, b) = p\n    return a\n}", "destructure", "2 names are written for a P, which has 1 parts"},
+		{"fun f(): Int {\n    ‸val (a, b, c, d) = Triple(1, \"x\", 2L)\n    return a\n}", "destructure", "4 names are written for a Triple<Int, String, Long>, which has 3 parts: only a data class, a Pair and a Triple come apart"},
+		{"fun f(t: Pair<Int, Long>): Long {\n    val (_, c) = t\n    return ‸_ + c\n}", "underscore", "_ stands for a value that is not read: give it a name to read it"},
+		{"fun f(): List<Int> = listOf(1 to 2).map { (_, b) -> ‸_ + b }", "underscore", "_ stands for a value that is not read"},
 		{"data class P(val a: Int = ‸\"x\")", "type-mismatch", "this is a String where a Int is wanted"},
 		{"data class P(val a: Int)\nfun f(p: P): Int = p.‸b", "unknown-name", "a P has no property b"},
 		{"enum class E { a, b }\nfun f(): E = E.‸c", "unknown-name", "E has no constant c: its constants are a, b"},
@@ -562,6 +643,67 @@ func TestByteArray(t *testing.T) {
 		{"fun f(a: ByteArray): Int = a.‸size", "unknown-name", "a ByteArray has no property size"},
 		{"fun f(a: ByteArray): Int = a‸[0]", "no-overload", "this operator is not defined for a ByteArray"},
 		{"fun f(a: ByteArray?): String = \"x ${‸a}\"", "bytes-text", "a ByteArray? in a template is written as Kotlin writes its identity, [B@ and a number that changes every run: write a name or a size kept beside it"},
+	})
+}
+
+// No String is made of a Char, which may be half of a surrogate pair
+// that no String holds (spec.md 3): each way the checker sees.
+func TestCharText(t *testing.T) {
+	pre, err := prelude.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok, fix := "fun f(s: String): String = s.filter { it != 'a' }.padStart(3, '0') + \"${s.map { it == ' ' }}${'$'}\"", " makes a String of a Char, and a Char may be half of a surrogate pair, which no String holds: build the text from the String the Char came from, with replace, filter, take or substring (spec 3)"
+	for _, c := range [][3]string{
+		{"t.kg", ok, ""},
+		{"t.kg", "fun f(value: String): String = value.map { when (it) { '&' -> \"&amp;\"; else -> \"$it\" } }.joinToString(\"\")", "t.kg:2:82: char-text: a Char in a template" + fix},
+		{"t.kg", "fun f(value: String): String = value.map { c -> \"\".padStart(1, c) }.joinToString(\"\")", "t.kg:2:64: char-text: a Char as padStart's padChar" + fix},
+		{"t.kg", "fun f(s: String, c: Char): String = s.padStart(3, padChar = c)", "t.kg:2:61: char-text: a Char as padStart's padChar"},
+		{"t.kg", "fun f(c: Char?): String = \"${c}\"", "t.kg:2:30: char-text: a Char? in a template"},
+		{"t.kg", "fun f(s: String): String = \"${s.map { it }.toSet()}\"", "t.kg:2:49: char-text: a Set<Char> in a template"},
+		{"t.kg", "fun f(m: Map<Char, Int>): String = \"$m\"", "t.kg:2:38: char-text: a Map<Char, Int> in a template"},
+		{"t.kg", "fun f(c: Char): String = \"${1 to c}\"", "t.kg:2:31: char-text: a Pair<Int, Char> in a template"},
+		{"t.kg", "data class D(val n: Int, val c: Char)\nfun f(d: List<D>): String = \"$d\"", "t.kg:3:31: char-text: a List<D> in a template (D's property c)"},
+		{"t.kg", "data class D(val c: Char)\nfun f(d: D): String = d.toString()", "t.kg:3:25: char-text: a D by toString() (D's property c)"},
+		{"t.kg", "fun f(c: Char): String = c.toString()", "t.kg:2:28: char-text: a Char by toString()"},
+		{"t.kg", "fun f(s: String): String = s.map { it }.joinToString(\"\")", "t.kg:2:41: char-text: a List<Char> by joinToString()"},
+		{"t.kg", "fun f(c: Char): String = \"a\" + c", "t.kg:2:32: char-text: a Char where a String is wanted"},
+		{"t.kg", "fun f(c: Char): String = c + \"a\"", "t.kg:2:28: char-text: a Char before +"},
+		{"t.kg", "fun f(c: Char) = require(c == 'a') { \"$c\" }", "t.kg:2:40: char-text: a Char in a template"},
+		{"t.kg", "fun f(c: Char): Nothing = error(c)", "t.kg:2:33: char-text: a Char where a String is wanted"},
+	} {
+		f, err := syntax.Parse(c[0], []byte("package t\n"+c[1]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, errs := Check(pre, []*syntax.File{f}, nil)
+		if c[2] == "" && errs != nil || c[2] != "" && (len(errs) != 1 || !strings.HasPrefix(errs[0].Error(), c[2])) {
+			t.Errorf("%s\n got %v\nwant %q", c[1], errs, c[2])
+		}
+	}
+}
+
+// Nor is a Regex, which Kotlin compares by identity (spec.md 14).
+func TestRegexEquality(t *testing.T) {
+	re := "\n---\npackage kogo\nexternal class Regex\nexternal fun Regex(pattern: String): Regex"
+	rule := "data class Rule(val name: String, val re: Regex)\n"
+	passes(t, rule+"fun f(a: Rule, b: Regex?): Boolean = a.name == \"x\" && b != null && \"$b\" == \"a+\""+re)
+	refused(t, [][3]string{
+		{"fun f(): Boolean = Regex(\"a+\") ‸== Regex(\"a+\")" + re, "regex-equality", "== compares a Regex, which Kotlin compares by identity, not by its pattern: compare the patterns, as strings"},
+		{rule + "fun f(a: Rule, b: Rule): Boolean = a ‸!= b" + re, "regex-equality", "!= compares a Rule, and Rule's property re holds a Regex"},
+		{rule + "fun f(a: List<Rule>, b: List<Rule>): Boolean = a ‸== b" + re, "regex-equality", "Rule's property re holds a Regex"},
+		{"fun f(a: MatchResult?, b: MatchResult?): Boolean = a ‸== b" + re + "\nexternal class MatchResult", "regex-equality", "== compares a MatchResult?, which Kotlin compares by identity, not by its groupValues: compare those"},
+	})
+}
+
+// Nor is a handle, which Kotlin compares by identity (spec.md 3).
+func TestHandleEquality(t *testing.T) {
+	env := "data class Env(val name: String, val clock: Clock)\n"
+	clock := "\n---\npackage kogo.time\nexternal class Clock"
+	passes(t, "fun f(db: Db?): Boolean = db == null")
+	refused(t, [][3]string{
+		{"fun f(a: Db, b: Db): Boolean = a ‸== b", "handle-equality", "== compares a Db, which Kotlin compares by identity, not by what it holds: compare the other properties"},
+		{"import kogo.time.Clock\n" + env + "fun f(a: Env, b: Env): Boolean = a ‸!= b" + clock, "handle-equality", "!= compares a Env, and Env's property clock holds a Clock"},
 	})
 }
 
@@ -734,6 +876,9 @@ func TestStatements(t *testing.T) {
 		{"fun f(n: Int): Int = ‸when (n) {\n    1 -> 1\n}", "when-needs-else", "a when over a Int that is used as a value needs an else branch"},
 		{"fun f(n: Int): Int = when (n) {\n    ‸\"a\" -> 1\n    else -> 2\n}", "type-mismatch", "this String is never equal to the when's subject, a Int"},
 		{"fun f(n: Int, xs: List<Int>): Int = when (n) {\n    ‸in xs -> 1\n    else -> 2\n}", "range-not-value", "a when's in takes a range: in a..b"},
+		{"fun f(n: Int, xs: List<Int>): Int = when (n) {\n    ‸!in xs -> 1\n    else -> 2\n}", "range-not-value", "a when's in takes a range: in a..b"},
+		{"fun f(s: String): Int = when (s) {\n    ‸!in 1..2 -> 1\n    else -> 2\n}", "type-mismatch", "a range holds Ints or Longs"},
+		{"fun f(): Int = when {\n    !in 0‸..9 -> 1\n    else -> 2\n}", "range-not-value", "a range is not a value"},
 		{"fun f(c: Boolean): Int = ‸if (c) 1", "if-needs-else", "an if that is used as a value needs an else"},
 		{"fun f(c: Int): Int = if (‸c) 1 else 2", "type-mismatch", "this is a Int where a Boolean is wanted"},
 		{"fun f(n: Int) {\n    val x = 1\n    ‸x = n\n}", "val-assigned", "x is not a local var: declare it with var"},
@@ -744,6 +889,7 @@ func TestStatements(t *testing.T) {
 		{"fun f(): Int {\n    ‸break\n}", "outside-loop", "break is written in a for or a while"},
 		{"fun f(xs: List<Int>) {\n    for (x in xs) xs.forEach { ‸continue }\n}", "outside-loop", "and not in a lambda there"},
 		{"fun f(n: Int) {\n    for (x in ‸n) {}\n}", "type-mismatch", "for goes over a List, a Set, a Map or a range, and this is a Int"},
+		{"fun f(m: Map<String, Int>) {\n    ‸for (e in m) {}\n}", "destructure", "a for over a Map takes each entry apart, as for ((k, v) in map)"},
 		{"fun f(d: Double) {\n    for (x in 0 ‸.. d) {}\n}", "type-mismatch", "a range runs between Ints or Longs, and these are a Int and a Double"},
 		{"fun f(): Int {\n    val r = 1 ‸.. 3\n    return 1\n}", "range-not-value", "a range is not a value: write it after in"},
 		{"fun f(s: String): Boolean = ‸s in 1..3", "type-mismatch", "a range holds Ints or Longs, and this is a String"},
@@ -861,6 +1007,13 @@ func TestFailures(t *testing.T) {
 		// A dropped Either.
 		{"fun g(): Either<String, Int> = either { 1 }\nfun f() {\n    ‸g()\n}", "either-dropped", "this Either<String, Int> is dropped, and a failure with it: bind it, fold it, return it or assign it"},
 		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(xs: List<Int>) {\n    xs.forEach { ‸g(it) }\n}", "either-dropped", "is dropped"},
+		// Inside the statement's type, and in a local never read.
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(xs: List<Int>): Either<String, Int> = either {\n    ‸xs.map { g(it) }\n    xs.size\n}", "either-dropped", "this List<Either<String, Int>> holds an Either that is dropped, and a failure with it: bind each where it is made, with .bind(), or return it or assign it"},
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(n: Int) {\n    ‸mapOf(n to g(n))\n}", "either-dropped", "this Map<Int, Either<String, Int>> holds an Either"},
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(n: Int): Either<String, Int> = either {\n    ‸val saved = g(n)\n    n\n}", "either-unread", "saved is never read, and a failure in its Either<String, Int> is lost with it: bind it where it is made, with .bind(), or read it"},
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(n: Int): Int {\n    ‸val (_, m) = g(n) to n\n    return m\n}", "either-unread", "this _ holds an Either<String, Int> that is dropped, and a failure with it: bind it where it is made, with .bind(), or name it and read it"},
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(n: Int): Int {\n    ‸var r = g(n)\n    return n\n}", "either-unread", "r is never read, and a failure in its Either<String, Int> is lost with it"},
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>): Int {\n    ‸val (a, b) = ns.map { g(it) } to 1\n    return b\n}", "either-unread", "a is never read, and a failure in its List<Either<String, Int>> is lost"},
 		// Nothing settles what either's block raises: spec.md 5.1's first row.
 		{"fun f(): Int {\n    val r = ‸either { 1 }\n    return 1\n}", "type-arguments", "nothing settles either's type parameter E before its block is read: write its type arguments, either<...> { ... }"},
 		// A program writes no Raise<E>, and a fun with that receiver
@@ -878,6 +1031,28 @@ func TestFailures(t *testing.T) {
 		{"fun f(g: () -> Int): Either<String, Int> = either(‸g)", "type-mismatch", "this is a () -> Int where a Raise<String>.() -> Int is wanted"},
 		{"fun f(): Either<String, Int> = ‸either(1) { raise(\"no\") }", "arguments", "either is given block twice"},
 	})
+	// A this that stands as a value inside a raise scope is Kotlin's
+	// Raise and Kogo's receiver, so it is refused; a member read through
+	// it, which kotlinc refuses, and one named before the block are not.
+	acct := "data class Acct(val name: String)\nfun g(a: Acct): String = a.name\n"
+	rename := "in Kotlin this inside either { } or db.tx { } is the raise scope, not this Acct: name it in a val before the block, as val acct = this, and use that"
+	refused(t, [][3]string{
+		{acct + "fun Acct.f(): Either<String, String> = either { \"I am $‸this\" }", "raise-this", rename},
+		{acct + "fun Acct.f(): Either<String, String> = either { g(‸this) }", "raise-this", rename},
+		{acct + "fun Acct.f(): Either<String, String> = either { ‸this.toString() }", "raise-this", rename},
+		{acct + "fun Acct.f(): Either<String, String> = either { ‸this.let { \"I am $it\" } }", "raise-this", rename},
+		{acct + "fun Acct.f(): Either<String, String> = either { \"I am ${‸this.right()}\" }", "raise-this", rename},
+		{acct + "fun Acct.f(): Either<String, String> = either { ‸toString() }", "raise-this", rename},
+		{acct + "fun Acct.f(): Either<String, String> = either { ‸let { \"I am $it\" } }", "raise-this", rename},
+		{acct + "fun Acct.f(): Either<String, List<String>> = either { listOf(1).map { g(‸this) } }", "raise-this", rename},
+		{acct + "fun Acct.f(db: Db): Either<String, String> = db.tx { tx -> g(‸this) }", "raise-this", rename},
+		// A local fun is not in the raise scope, and Kotlin's this there is still the Raise.
+		{acct + "fun Acct.f(): Either<String, String> = either {\n    fun h(): String = g(‸this)\n    h()\n}", "raise-this", rename},
+		{"interface Shown {\n    fun show(): Either<String, String>\n}\ndata class Box(val n: Int) : Shown {\n    override fun show(): Either<String, String> = either { \"box $‸this\" }\n}", "raise-this", "not this Box: name it in a val before the block, as val box = this"},
+	})
+	// An Either held and read, or returned, is no forgotten bind.
+	passes(t, "fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>): Pair<String, List<Either<String, Int>>> {\n    val saved = g(1)\n    val all = ns.map { g(it) }\n    return \"$saved\" to all\n}")
+	passes(t, acct+"fun Acct.f(): Either<String, String> = either { this.name + name + this.f2() }\nfun Acct.f2(): String = \"I am $this\"\nfun Acct.f3(): Either<String, String> {\n    val acct = this\n    return either { g(acct) }\n}")
 	// Only a refused Raise<E> receiver keeps quiet about the body: an
 	// unknown type there still lets raise-scope be said.
 	if _, errs := run(t, "fun Foo.f(): Int = raise(\"no\")"); len(errs) != 2 || errs[0].Code != "unknown-name" || errs[1].Code != "raise-scope" {
@@ -893,14 +1068,24 @@ func TestSQL(t *testing.T) {
 		`data class Row(val id: Uuid, val legalName: String, val abn: String?)
 fun f(tx: Tx, id: Uuid): List<Row> = tx.query<Row>(sql"$id: Uuid -> id: Uuid, legal_name: String, abn: String?")
 fun g(tx: Tx): Row? = tx.queryOne<Row>(sql" -> abn: String, legal_name: String, id: Uuid")
-fun h(tx: Tx): String? = tx.queryOne<String?>(sql" -> abn: String?")
+fun h(tx: Tx): String? = tx.querySingle<String?>(sql" -> abn: String?")
+fun j(tx: Tx): List<String?> = tx.query<String?>(sql" -> abn: String?")
 fun k(tx: Tx): Long = tx.querySingle<Long>(sql" -> n: Long")
 fun m(tx: Tx, id: Uuid): Boolean = tx.exists(sql"$id: Uuid -> v: Void")
 fun n(tx: Tx): Int = tx.execute(sql" -> v: Void")`,
 		// Nested data classes, one on the absent side of an outer join.
 		`data class Tenant(val id: Uuid, val slug: String)
 data class Row(val id: Uuid, val tenant: Tenant?, val owner: Tenant)
-fun f(tx: Tx): List<Row> = tx.query<Row>(sql" -> id: Uuid, tenant_id: Uuid?, tenant_slug: String?, owner_id: Uuid, owner_slug: String")`,
+fun f(tx: Tx): List<Row> = tx.query<Row>(sql" -> id: Uuid, tenant_id: Uuid??, tenant_slug: String??, owner_id: Uuid, owner_slug: String")`,
+		// On the absent side, a column never null (a coalesce) or
+		// asserted ("name!") fills a property that may not be null,
+		// and the class is told there by a column null only through
+		// the join, in itself or in a class it holds that is not
+		// nullable.
+		`data class Tenant(val id: Uuid, val slug: String)
+data class Shop(val tenant: Tenant, val note: String?)
+data class Row(val tenant: Tenant?, val shop: Shop?)
+fun f(tx: Tx): List<Row> = tx.query<Row>(sql" -> tenant_id: Uuid??, tenant_slug: String, shop_tenant_id: Uuid??, shop_tenant_slug: String??, shop_note: String?")`,
 		// Whole rows of a join, one on the absent side, a column of a
 		// type made with create type, whose fields may be null, and a
 		// row holding one.
@@ -921,14 +1106,23 @@ fun f(tx: Tx, kind: Kind?, ids: List<Uuid?>, p: P, active: Boolean?, total: Cent
 ---
 package kogo.time
 external class Instant`,
+		// $s.text on a String is a cast Postgres takes, not a property.
+		`fun f(tx: Tx, s: String): Int = tx.execute(sql"$s.text: String")`,
 	)
+	cart := "data class Cart(val id: Uuid, val name: String)\n"
 	refused(t, [][3]string{
 		{"data class Row(val id: Uuid)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> id: Uuid, legal_name: String\")", "sql-column-unused",
 			"column legal_name fills no property of Row: add a property legalName, or leave the column out"},
 		{"data class Row(val id: Uuid, val legalName: String)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> id: Uuid\")", "sql-column-missing",
 			"no column fills Row.legalName: select one named legal_name, with as legal_name if need be"},
-		{"data class T(val id: Uuid, val slug: String)\ndata class Row(val tenant: T?)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> tenant_id: Uuid\")", "sql-column-missing",
+		{"data class T(val id: Uuid, val slug: String)\ndata class Row(val tenant: T?)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> tenant_id: Uuid??\")", "sql-column-missing",
 			"no column fills T.slug: select one named tenant_slug"},
+		// A nested property whose column name passes 63 bytes, which
+		// Postgres cuts: the column given is the name cut.
+		{"data class C(val legalNameAsTheRegistryWritesIt: String)\ndata class Row(val businessThatHoldsTheStorefront: C)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> business_that_holds_the_storefront_legal_name_as_the_registry_w: String\")", "sql-column-missing",
+			"no column fills C.legalNameAsTheRegistryWritesIt: its column would be named business_that_holds_the_storefront_legal_name_as_the_registry_writes_it, which passes the 63 bytes Postgres keeps of a name: shorten the name of a property on its path"},
+		{"data class B(val id: Uuid)\ndata class Row(val businessThatHoldsTheStorefrontAndTheRegistryWritesItAsSuchAndMore: B)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> business_that_holds_the_storefront_and_the_registry_writes_it_a: b(id: Uuid)\")", "sql-column-missing",
+			"its column would be named business_that_holds_the_storefront_and_the_registry_writes_it_as_such_and_more, which passes the 63 bytes"},
 		{"data class Row(val id: Uuid)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> id: Long\")", "sql-column-type",
 			"column id is a Long, and fills Row.id, a Uuid: make that a Long, or cast the column in the statement"},
 		{"enum class Kind { a, b }\nfun f(tx: Tx): Kind = tx.querySingle<Kind>(‸sql\" -> kind: K{a c}\")", "sql-column-type",
@@ -947,10 +1141,40 @@ external class Instant`,
 		{"data class Row(val abn: String)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> abn: String?\")", "sql-nullable",
 			`column abn may be null, and fills Row.abn, a String: make that a String?, or if the column is never null, name it as "abn!"`},
 		{"fun f(tx: Tx): String = tx.querySingle<String>(‸sql\" -> abn: String?\")", "sql-nullable", "fills the result, a String: make that a String?"},
+		// Inside a nullable data class, a column null in its table fills
+		// only a T?, and the class needs a column null only through the
+		// join in a property that is not nullable.
+		{"data class T(val id: Uuid, val slug: String)\ndata class Row(val tenant: T?)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> tenant_id: Uuid??, tenant_slug: String?\")", "sql-nullable",
+			`column tenant_slug may be null even where its outer join finds a row, and fills T.slug, a String, in a nullable data class that is null where that join finds none: make that a String?, or if the column is never null, name it as "tenant_slug!"`},
+		{"data class T(val id: Uuid?, val abn: String?)\ndata class Row(val tenant: T?)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> tenant_id: Uuid??, tenant_abn: String?\")", "sql-absent",
+			"Row.tenant, a T?, has no property that is not nullable filled by a column null only through an outer join, so a row of nulls would read as no T: " +
+				"select a NOT NULL column of the joined table for one, as in t.id as tenant_id, or the table's whole row, as in select t as tenant"},
+		// A nullable data class whose columns no outer join can null, as
+		// returning * gives, is refused whole, in words that name no join.
+		{"data class C(val amount: Long, val currency: String?)\ndata class Row(val price: C?)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> price_amount: Long?, price_currency: String?\")", "sql-absent",
+			"Row.price, a C?, is filled by columns that may each be null on their own: read each as a T? property of Row in its place, and build the C from them in Kogo"},
+		{"data class T(val slug: String)\ndata class S(val t: T?)\ndata class Row(val s: S?)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> s_t_slug: String??\")", "sql-absent",
+			"Row.s, a S?, has no property"},
 		{"fun f(tx: Tx): Long = tx.querySingle<Long>(‸sql\" -> a: Long, b: Long\")", "sql-columns",
 			"this statement gives 2 columns, and a Long is one: read them into a data class with a property for each, or select one column"},
 		{"fun f(tx: Tx): List<Long> = tx.query<Long>(‸sql\"\")", "sql-columns", "this statement gives no columns: call execute, or add returning"},
 		{"data class Row(val n: Long)\nfun f(tx: Tx): Row? = tx.queryOne<Row?>(‸sql\" -> n: Long\")", "sql-columns", "a row is never null: write Row, not Row?"},
+		// queryOne<String?>'s one null would be both no row and a null
+		// column (DEV-1388), a typealias of String? too.
+		{"fun f(tx: Tx): String? = tx.queryOne<‸String?>(sql\" -> abn: String?\")", "sql-columns",
+			"queryOne<String?> gives the same null where no row is found and where column abn is null: read the column into a data class of one property, as data class Row(val abn: String?), whose queryOne<Row> is null only where no row is found, or call querySingle<String?>, which panics where no row is found"},
+		{"typealias Abn = String?\nfun f(tx: Tx): Abn = tx.queryOne<‸Abn>(sql\" -> abn: String?\")", "sql-columns", "queryOne<String?> gives the same null"},
+		// Over a column never null, the null is no row alone.
+		{"fun f(tx: Tx): String? = tx.queryOne<‸String?>(sql\" -> legal_name: String\")", "sql-columns",
+			"column legal_name is never null, so queryOne<String> is null only where no row is found: write queryOne<String>"},
+		// queryOne<String> over a nullable column is not sent to String?.
+		{"fun f(tx: Tx): String? = tx.queryOne<‸String>(sql\" -> abn: String?\")", "sql-nullable",
+			"column abn may be null, and queryOne<String?> would give the same null where no row is found and where it is null: read the column into a data class of one property, as data class Row(val abn: String?), whose queryOne<Row> is null only where no row is found, or call querySingle<String?>, which panics where no row is found, or if the column is never null, name it as \"abn!\""},
+		// No parameter is a data class (10.3): $cart.id meant ${cart.id}.
+		{cart + "fun f(tx: Tx, cart: Cart): Int = tx.execute(sql\"where id = ‸$cart.id\")", "sql-parameter-type",
+			"$cart is a Cart, which no parameter can be: write ${cart.id} for its property id"},
+		{cart + "fun f(tx: Tx, cart: Cart?): Int = tx.execute(sql\"where name = ‸$cart.name\")", "sql-parameter-type", "write ${cart.name} for its property name"},
+		{cart + "fun f(tx: Tx, cart: Cart): Int = tx.execute(sql\"\"\"where id = ‸«$cart.\"id\"\"\"\")", "sql-rejected", "Postgres refused this"},
 		{"fun f(tx: Tx, id: String): Int = tx.execute(sql\"‸$id: Uuid, $id\")", "sql-parameter-type",
 			"$id is a String, and Postgres takes a Uuid there: pass a Uuid, or cast it in the statement, as $id::type"},
 		{"fun f(tx: Tx, ids: List<Int>): Int = tx.execute(sql\"‸${ids}: List<Long>\")", "sql-parameter-type", "${ids} is a List<Int>, and Postgres takes a List<Long> there"},
@@ -982,6 +1206,11 @@ external class Instant`,
 		// The SQL pass's refusal, at its place in the literal.
 		{"fun f(tx: Tx): Int = tx.execute(sql\"\"\"\n    select\n    ‸«\"\"\")", "sql-rejected", "Postgres refused this"},
 		{"fun f(db: Db): Int = ‸db.execute(sql\"\")", "type-mismatch", "this is a Db where a Tx is wanted"},
+		// A Tx runs no utility statement, as commit or set, in a test
+		// file too (Postgres's tags, sqlpass.TestTables).
+		{"fun f(tx: Tx): Int = tx.execute(‸sql\"@utility:TRANSACTIONSTMT\")", "sql-utility", "(Postgres's TRANSACTIONSTMT), and a Tx runs select, insert, update, delete and merge alone: db.tx begins and ends the transaction"},
+		{"fun f(tx: Tx): Boolean = tx.exists(‸sql\"@utility:VARIABLESETSTMT\")", "sql-utility", "a setting is bound with select set_config('name', $value, true)"},
+		{"/*test*/\nfun f(tx: Tx): List<Int> = tx.query<Int>(‸sql\"@utility:VARIABLESETSTMT\")", "sql-utility", "(Postgres's VARIABLESETSTMT)"},
 	})
 	// A data class with no column at all hides only the columns it
 	// would take, not one that no property takes.
@@ -1069,12 +1298,30 @@ func TestMarkedConstructor(t *testing.T) {
 	passes(t, head+body+"api ops unchecked { f ungated }\n"+op("Unit", "H"))
 }
 
+// A constructor that is private or internal is a wall as a marked one
+// is (spec.md 15.4): no input holds its class, alone, nested or in a
+// List, and an answer may.
+func TestWalledConstructorOnTheWire(t *testing.T) {
+	head := "package kogo.rpc\nexternal class Request\n---\nimport kogo.rpc.Request\ndata class Env(val n: Int)\n"
+	why := ", and no request makes one: take the id or the slug in the input and make the value with the function that checks it"
+	for _, wall := range []string{"private", "internal"} {
+		h := "data class H " + wall + " constructor(val n: Int)\n"
+		ctor := "whose constructor is " + wall + why
+		refused(t, [][3]string{
+			{head + h + "api ops unchecked { ‸f ungated }\n" + op("H", "Unit"), "wire", "f's input is a H, " + ctor},
+			{head + h + "data class In(val h: H?)\napi ops unchecked { ‸f ungated }\n" + op("In", "Unit"), "wire", "f's input holds In.h: H?, " + ctor},
+			{head + h + "api ops unchecked { ‸f ungated }\n" + op("List<H>", "Unit"), "wire", "f's input holds a H, " + ctor},
+		})
+		passes(t, head+h+"api ops unchecked { f ungated }\n"+op("Unit", "H"))
+	}
+}
+
 // For each literal, what each parameter binds and the property each
 // column fills.
 func TestSQLFacts(t *testing.T) {
 	info, errs := run(t, `data class Tenant(val id: Uuid, val slug: String)
 data class Row(val id: Uuid, val tenant: Tenant?)
-fun f(tx: Tx, id: Uuid, n: Int): List<Row> = tx.query<Row>(sql"$id: Uuid, ${n + 1}: Int, $id -> tenant_slug: String?, id: Uuid, tenant_id: Uuid?")`)
+fun f(tx: Tx, id: Uuid, n: Int): List<Row> = tx.query<Row>(sql"$id: Uuid, ${n + 1}: Int, $id -> tenant_slug: String??, id: Uuid, tenant_id: Uuid??")`)
 	if errs != nil {
 		t.Fatal(errs)
 	}
@@ -1197,28 +1444,6 @@ func at(lines []string, i int) string {
 	return "(the end)"
 }
 
-// walk visits every node of a tree.
-func walk(v reflect.Value, visit func(syntax.Node)) {
-	switch v.Kind() {
-	case reflect.Interface, reflect.Pointer:
-		if v.IsNil() {
-			return
-		}
-		if n, ok := v.Interface().(syntax.Node); ok && v.Kind() == reflect.Pointer {
-			visit(n)
-		}
-		walk(v.Elem(), visit)
-	case reflect.Struct:
-		for i := range v.NumField() {
-			walk(v.Field(i), visit)
-		}
-	case reflect.Slice:
-		for i := range v.Len() {
-			walk(v.Index(i), visit)
-		}
-	}
-}
-
 // dump prints what info holds for the nodes of one file, a line for
 // each fact, in source order.
 func dump(info *Info, f *syntax.File) string {
@@ -1309,4 +1534,33 @@ func dump(info *Info, f *syntax.File) string {
 	}
 	slices.Sort(lines)
 	return strings.Join(lines, "\n") + "\n"
+}
+
+// What kotlinc refuses, kogo check refuses (spec.md 1): each form has
+// its file in kotlin/refused, which mise run kotlin checks against
+// both. These are the cases beside them: what stays accepted, and
+// what kotlinc takes and Kogo refuses.
+func TestKotlinRefuses(t *testing.T) {
+	passes(t,
+		"fun f(x: Int, y: Int): Boolean = x < (y + 1)",
+		"fun f(x: Int, y: Int): Boolean = x < (if (y >= 115) 1 else 2)",
+		"fun g(x: Int): Int = 1\nfun g(x: Int?): Int = 2",
+		"const val a: Int = 1\nconst val b: Int = -a + 1\nconst val s: String = \"x$b\"",
+		"private data class H(val n: Int)\nprivate fun f(h: H): Int = h.n",
+		"val <T> List<T>.two: Int\n    get() = 2",
+		"fun f(x: List<Int>): Int = 1\n---\npackage t\nfun f(x: List<String>): Int = 2",
+		"fun f(x: List<Int>): Int = 1\nfun f(x: List<String>): String = \"2\"",
+		"fun f(x: Int): Boolean = x < (listOf<Int>(1).size)",
+		"private sealed interface S {\n    data class A(val next: S?) : S\n}",
+	)
+	rule := "data class Rule(val name: String, val test: (Long) -> Boolean)\n"
+	refused(t, [][3]string{
+		{"fun f(): Int = when {\n    ‸is Int -> 33\n    else -> 34\n}", "when-branch", "is tests a when's subject, and this when has none"},
+		{"fun f(g: () -> Int): String = \"${‸g}\"", "function-text", "a () -> Int in a template writes a function as Kotlin writes its class and an identity that changes every run: write a name"},
+		{"val a: Int = 1\n‸fun f() = a + 1", "return-type", "state its return type, fun f(...): Int"},
+		{"fun <A> f(a: A?): Int = 1\n---\npackage t\n‸fun <B> f(b: B): Int = 2", "duplicate", "rename one"},
+		{"fun pick(f: () -> Int): Int = f()\nfun pick(f: () -> String): String = f()\nfun g(): Int = ‸pick { 1 }", "ambiguous-call", "rename one of"},
+		{rule + "fun f(r: Rule): String = r.‸toString()", "function-text", "a Rule in toString() writes a function as Kotlin writes its class and an identity that changes every run, and Rule's property test holds one"},
+		{rule + "fun f(r: Rule?): String = \"rule $‸r\"", "function-text", "a Rule? in a template writes a function as Kotlin writes its class and an identity that changes every run, and Rule's property test holds one"},
+	})
 }

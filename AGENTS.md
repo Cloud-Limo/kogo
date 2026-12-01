@@ -49,7 +49,9 @@ PRs.
 `lin X` below is short for `mise -C ~/Dev/cusoon2-tasks run linear-X`,
 a cusoon2 checkout kept on `renew` for these tasks alone: other
 sessions switch branches in `~/Dev/cusoon2`, and the tasks go missing
-with them. `$LINEAR_API_KEY` is already in the shell.
+with them. Since DEV-1261's switch on 26 Nov 2026 `lin` posts as the
+Linear app "Cloud Limo VM", from `~/.config/linear_vm_app`, and Greg's
+personal key is to be revoked.
 
 <!-- Workflow, shared: begin -->
 Linear holds the state of every piece of work and GitHub holds its
@@ -139,10 +141,10 @@ go into `main`; cusoon2's are in Cloud Limo Relaunch and go into
   `spec.md` too), and run the tests. Change no code. Write one
   comment: the first line `Review: <PR url> at <sha> · N fix, N won't
   fix, N question`, then a numbered list. Each item is a **Fix** (what
-  is wrong, the change, its size as code / tests), a **Won't fix** (the
-  finding and why it stays) or a **Question** (a choice that is Greg's
-  or the lead's: the options and which you lean to). Post it with
-  `lin step DEV-NNN < review.md`, print it, and stop.
+  is wrong, the change, its size as code / tests), a **Won't fix** (one
+  line: the finding and why it stays) or a **Question** (a choice that
+  is Greg's or the lead's: the options and which you lean to). Post it
+  with `lin step DEV-NNN < review.md`, print it, and stop.
 - **Fix.** "Fix DEV-NNN": in the same place, fast-forwarded or made as
   in Code review when missing, make every Fix of the newest Review,
   read on the PR, as further commits. A `Ruling:` comment after it, on
@@ -204,7 +206,10 @@ go into `main`; cusoon2's are in Cloud Limo Relaunch and go into
   starts it with `lin local DEV-NNN <where> "<phrase>"`, which returns
   at once, once it has posted `Start: <step> · local · <where> ·
   <model> <effort> $<cap>` on the issue with the phrase under it: the
-  clerk starts each later step the way the newest `Start:` ran. It
+  clerk starts each later step the way the newest `Start:` ran. Its
+  unit posts `Launched: step-dev-nnn · local · <where>` as the session
+  starts, as the launcher does for an async run, so a `Start:` with
+  nothing under it is a step not yet running. It
   works in `~/Dev/<where>`, made first when that is a missing issue
   worktree, with an async run's model and effort, a $25 cap and no
   time limit, and ends with its step's comment as any
@@ -234,12 +239,20 @@ go into `main`; cusoon2's are in Cloud Limo Relaunch and go into
 <!-- Workflow, shared: end -->
 
 `.claude/settings.json` turns off the harness's own attribution.
+Nothing but you holds a commit to the rules above: Kogo has no git
+hooks and wants none, though cusoon2 has them.
 
 - Go is pinned in `.mise.toml`; run it as `mise exec -- go ...`. Prefer
   a dependency release at least seven days old.
 - Postgres 18 runs in this VM; `sudo -n -u postgres psql` is the
   superuser. Tests use their own database and a schema kept in this repo:
-  `mise run testdb` creates it, then `mise exec -- go test ./...`.
+  `mise run testdb` creates it. Always run `mise exec -- go test
+  -count=1`, since Go's test cache sees neither the Go a test builds
+  against nor the database: while iterating, on the packages touched,
+  with `./emit/... ./cmd/kogo/...` too whenever `rt`, the prelude's Go
+  or the schema changed; before the handoff, `mise run testdb` and then
+  `./...`. Each worktree `kogo-dev-NNN` has its own database,
+  `kogo_test_NNN` (`.mise.toml`).
   `cusoon` and `cusoon_b` belong to cusoon2's two stacks and are
   re-created all the time. Reading them is fine; for anything that
   writes, cleans or migrates, use a database of your own and pass its

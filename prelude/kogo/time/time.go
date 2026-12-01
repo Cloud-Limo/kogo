@@ -5,10 +5,12 @@
 package time
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	gotime "time"
@@ -68,6 +70,10 @@ func fraction(nanos int32) string {
 
 type LocalDate struct{ Year, Month, Day int32 }
 
+func (d LocalDate) epochDay() int64 {
+	return gotime.Date(int(d.Year), gotime.Month(d.Month), int(d.Day), 0, 0, 0, 0, gotime.UTC).Unix() / 86400
+}
+
 func (d LocalDate) String() string {
 	return fmt.Sprintf("%s-%02d-%02d", year(int(d.Year)), d.Month, d.Day)
 }
@@ -83,6 +89,48 @@ func (t LocalTime) String() string {
 		text += fmt.Sprintf(":%02d", s%60) + fraction(nanos)
 	}
 	return text
+}
+
+// The texts the wire reads (spec.md 15.4): a date as YYYY-MM-DD, four
+// digits of year, and a time as java.time's LocalTime.parse reads one,
+// HH:mm, HH:mm:ss or HH:mm:ss and a fraction of up to nine digits.
+// Each field is checked here: a pattern lets 2026-02-30 and 24:00 by.
+var dateText = regexp.MustCompile(`^([0-9]{4})-([0-9]{2})-([0-9]{2})$`)
+var timeText = regexp.MustCompile(`^([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]{0,9}))?)?$`)
+
+// ReadLocalDate gives the day s names, or false where s is no day of
+// that form, as 2026-02-30 and 2026-2-3 are. A signed or longer year,
+// which LocalDate.parse reads, is outside the form: so every date read
+// is one Postgres holds.
+func ReadLocalDate(s string) (LocalDate, bool) {
+	m := dateText.FindStringSubmatch(s)
+	if m == nil {
+		return LocalDate{}, false
+	}
+	y, _ := strconv.Atoi(m[1])
+	mo, _ := strconv.Atoi(m[2])
+	d, _ := strconv.Atoi(m[3])
+	if mo < 1 || mo > 12 || d < 1 || gotime.Date(y, gotime.Month(mo), d, 0, 0, 0, 0, gotime.UTC).Day() != d {
+		return LocalDate{}, false
+	}
+	return LocalDate{int32(y), int32(mo), int32(d)}, true
+}
+
+// ReadLocalTime gives the time of day s names, or false where s is
+// none, as 24:00 and 10:60 are.
+func ReadLocalTime(s string) (LocalTime, bool) {
+	m := timeText.FindStringSubmatch(s)
+	if m == nil {
+		return LocalTime{}, false
+	}
+	h, _ := strconv.Atoi(m[1])
+	mi, _ := strconv.Atoi(m[2])
+	sec, _ := strconv.Atoi(m[3]) // 0 where there is none
+	nanos, _ := strconv.Atoi((m[4] + "000000000")[:9])
+	if h > 23 || mi > 59 || sec > 59 {
+		return LocalTime{}, false
+	}
+	return LocalTime{(int64(h*3600+mi*60+sec))*1e9 + int64(nanos)}, true
 }
 
 // A Duration is a length of time: seconds, and the nanoseconds past
@@ -289,6 +337,17 @@ func checkEpochDay(day int64) {
 	}
 }
 
+// LocalDate_MinusDays is plusDays of the negation, as java.time's,
+// which subtracts Long.MIN_VALUE in two steps.
+func LocalDate_MinusDays(this LocalDate, daysToSubtract int64) LocalDate {
+	if daysToSubtract == math.MinInt64 {
+		return LocalDate_PlusDays(LocalDate_PlusDays(this, math.MaxInt64), 1)
+	}
+	return LocalDate_PlusDays(this, -daysToSubtract)
+}
+
+func LocalDate_ToEpochDay(this LocalDate) int64 { return this.epochDay() }
+
 // Instant_AtZone panics, as java.time's does, where the date in zone
 // is past a LocalDate's range.
 func Instant_AtZone(this Instant, zone ZoneId) ZonedDateTime {
@@ -309,11 +368,27 @@ func LocalDate_PlusDays(this LocalDate, daysToAdd int64) LocalDate {
 	if dom := int64(this.Day) + daysToAdd; this.Year == 999999999 && this.Month == 12 && dom > 31 && dom <= 59 {
 		panic("Invalid value for Year (valid values -999999999 - 999999999): 1000000000")
 	}
-	day := gotime.Date(int(this.Year), gotime.Month(this.Month), int(this.Day), 0, 0, 0, 0, gotime.UTC).Unix() / 86400
-	day = addExact(day, daysToAdd)
+	day := addExact(this.epochDay(), daysToAdd)
 	checkEpochDay(day)
 	y, m, d := gotime.Unix(day*86400, 0).UTC().Date()
 	return LocalDate{int32(y), int32(m), int32(d)}
+}
+
+// ZonedDateTime_PlusSeconds adds to the moment and keeps the zone, so
+// the offset is the zone's at the new moment. It takes java.time's
+// steps, adding to the local date and time at the old offset, so that
+// it panics where java.time's does, with its message.
+func ZonedDateTime_PlusSeconds(this ZonedDateTime, seconds int64) ZonedDateTime {
+	t := this.local()
+	_, offset := t.Zone()
+	days, nod := seconds/86400, seconds%86400*1e9+int64(t.Hour()*3600+t.Minute()*60+t.Second())*1e9+int64(t.Nanosecond())
+	if nod < 0 {
+		days, nod = days-1, nod+86400e9
+	} else if nod >= 86400e9 {
+		days, nod = days+1, nod-86400e9
+	}
+	day := LocalDate_PlusDays(ZonedDateTime_ToLocalDate(this), days).epochDay()
+	return Instant_AtZone(Instant_OfEpochSecond(day*86400+nod/1e9-int64(offset), nod%1e9), this.Zone)
 }
 
 func ZonedDateTime_ToLocalDate(this ZonedDateTime) LocalDate {
@@ -352,6 +427,15 @@ func addExact(a, b int64) int64 {
 	return a + b
 }
 
+// multiplyExact is java.time's Math.multiplyExact.
+func multiplyExact(a, b int64) int64 {
+	p := a * b
+	if a != 0 && (p/a != b || a == -1 && b == math.MinInt64) {
+		panic("long overflow")
+	}
+	return p
+}
+
 // floorDiv splits nanos into whole seconds and the nanoseconds past them.
 func floorDiv(nanos int64) (int64, int64) {
 	s, n := nanos/1e9, nanos%1e9
@@ -374,12 +458,11 @@ func Duration_OfSeconds(seconds, nanoAdjustment int64) Duration {
 	return Duration{addExact(seconds, s), int32(n)}
 }
 
-func Duration_OfDays(days int64) Duration {
-	if days > math.MaxInt64/86400 || days < math.MinInt64/86400 {
-		panic("long overflow")
-	}
-	return Duration{days * 86400, 0}
-}
+func Duration_OfDays(days int64) Duration { return Duration{multiplyExact(days, 86400), 0} }
+
+func Duration_OfHours(hours int64) Duration { return Duration{multiplyExact(hours, 3600), 0} }
+
+func Duration_OfMinutes(minutes int64) Duration { return Duration{multiplyExact(minutes, 60), 0} }
 
 // Duration_Between is end less start, exactly: an Instant's seconds
 // are too few to overflow.
@@ -389,11 +472,24 @@ func Duration_Between(startInclusive, endExclusive Instant) Duration {
 
 func Duration_Seconds(this Duration) int64 { return this.Seconds }
 
+// Duration_ToMinutes is java.time's: the whole seconds over 60, toward
+// zero, so a fraction below zero counts as its second's floor.
+func Duration_ToMinutes(this Duration) int64 { return this.Seconds / 60 }
+
 func Instant_IsBefore(this, other Instant) bool {
 	return this.Seconds < other.Seconds || this.Seconds == other.Seconds && this.Nanos < other.Nanos
 }
 
 func Instant_IsAfter(this, other Instant) bool { return Instant_IsBefore(other, this) }
+
+// Instant_CompareTo is java.time's: the seconds' order, or else the
+// difference of the nanoseconds.
+func Instant_CompareTo(this, other Instant) int32 {
+	if c := cmp.Compare(this.Seconds, other.Seconds); c != 0 {
+		return int32(c)
+	}
+	return this.Nanos - other.Nanos
+}
 
 // plus is java.time's Instant.plus(seconds, nanos).
 func (i Instant) plus(seconds, nanos int64) Instant {
@@ -426,3 +522,88 @@ func LocalDate_DayOfMonth(this LocalDate) int32 { return this.Day }
 // zone, at the offset in force at the instant.
 func ZonedDateTime_Hour(this ZonedDateTime) int32   { return int32(this.local().Hour()) }
 func ZonedDateTime_Minute(this ZonedDateTime) int32 { return int32(this.local().Minute()) }
+
+func Instant_EpochSecond(this Instant) int64 { return this.Seconds }
+
+// Layout_ZonedDateTime_String, Layout_LocalDate_String and
+// Layout_LocalTime_String write a value by Go's reference layout, in
+// English; kogo check has read the example (spec.md 12).
+func Layout_ZonedDateTime_String(at ZonedDateTime, example string) string {
+	return at.local().Format(example)
+}
+
+func Layout_LocalDate_String(at LocalDate, example string) string {
+	return gotime.Date(int(at.Year), gotime.Month(at.Month), int(at.Day), 0, 0, 0, 0, gotime.UTC).Format(example)
+}
+
+func Layout_LocalTime_String(at LocalTime, example string) string {
+	return gotime.Date(2000, 1, 1, 0, 0, 0, 0, gotime.UTC).Add(gotime.Duration(at.NanoOfDay)).Format(example)
+}
+
+// DayOfWeek is prelude/time.kg's, written here as the emitter would
+// write it.
+type DayOfWeek string
+
+const (
+	DayOfWeek_MONDAY    DayOfWeek = "MONDAY"
+	DayOfWeek_TUESDAY   DayOfWeek = "TUESDAY"
+	DayOfWeek_WEDNESDAY DayOfWeek = "WEDNESDAY"
+	DayOfWeek_THURSDAY  DayOfWeek = "THURSDAY"
+	DayOfWeek_FRIDAY    DayOfWeek = "FRIDAY"
+	DayOfWeek_SATURDAY  DayOfWeek = "SATURDAY"
+	DayOfWeek_SUNDAY    DayOfWeek = "SUNDAY"
+)
+
+var DayOfWeek_entries = []DayOfWeek{DayOfWeek_MONDAY, DayOfWeek_TUESDAY, DayOfWeek_WEDNESDAY, DayOfWeek_THURSDAY, DayOfWeek_FRIDAY, DayOfWeek_SATURDAY, DayOfWeek_SUNDAY}
+
+// DayOfWeek_Value is java.time's: 1 for Monday to 7 for Sunday.
+func DayOfWeek_Value(this DayOfWeek) int32 { return int32(slices.Index(DayOfWeek_entries, this)) + 1 }
+
+// LocalDate_DayOfWeek counts from 1970-01-01, a Thursday.
+func LocalDate_DayOfWeek(this LocalDate) DayOfWeek {
+	return DayOfWeek_entries[((this.epochDay()+3)%7+7)%7]
+}
+
+func ZonedDateTime_WithHour(this ZonedDateTime, hour int32) ZonedDateTime {
+	return this.with(0, "HourOfDay", 23, hour)
+}
+
+func ZonedDateTime_WithMinute(this ZonedDateTime, minute int32) ZonedDateTime {
+	return this.with(1, "MinuteOfHour", 59, minute)
+}
+
+func ZonedDateTime_WithSecond(this ZonedDateTime, second int32) ZonedDateTime {
+	return this.with(2, "SecondOfMinute", 59, second)
+}
+
+func ZonedDateTime_WithNano(this ZonedDateTime, nanoOfSecond int32) ZonedDateTime {
+	return this.with(3, "NanoOfSecond", 999999999, nanoOfSecond)
+}
+
+// with sets part i of the time of day, the hour, minute, second or
+// nanosecond, to v, panicking with java.time's message where v is out
+// of range. It finds the moment as java.time does, from the local date
+// and time: at the old offset where that is still one of the zone's
+// there, at the earlier of the two in an hour that comes twice, and
+// moved on by the gap in an hour a change skips.
+func (z ZonedDateTime) with(i int, field string, most, v int32) ZonedDateTime {
+	if v < 0 || v > most {
+		panic(fmt.Sprintf("Invalid value for %s (valid values 0 - %d): %d", field, most, v))
+	}
+	t := z.local()
+	_, old := t.Zone()
+	parts := [4]int64{int64(t.Hour()), int64(t.Minute()), int64(t.Second()), int64(t.Nanosecond())}
+	parts[i] = int64(v)
+	local := ZonedDateTime_ToLocalDate(z).epochDay()*86400 + parts[0]*3600 + parts[1]*60 + parts[2]
+	offsetAt := func(second int64) int64 { _, o := gotime.Unix(second, 0).In(z.Zone.loc).Zone(); return int64(o) }
+	// An offset is within 18 hours, so these are the offsets before
+	// and after any change near the local time.
+	before, after := offsetAt(local-18*3600), offsetAt(local+18*3600)
+	offset := before // in a gap: the local time moved on by it
+	for _, o := range []int64{after, before, int64(old)} {
+		if offsetAt(local-o) == o {
+			offset = o
+		}
+	}
+	return ZonedDateTime{Instant{local - offset, int32(parts[3])}, z.Zone}
+}

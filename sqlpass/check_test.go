@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func connect(t *testing.T) *Checker {
@@ -184,6 +187,73 @@ func TestSignatures(t *testing.T) {
 	}
 }
 
+// A column is null only through an outer join where it would be
+// non-null were the join inner: a NOT NULL column of the joined table,
+// its whole row, a count through a subquery. One nullable in its table,
+// or nulled by a grouping set or returning's old, is not.
+func TestJoined(t *testing.T) {
+	c := connect(t)
+	for literal, want := range map[string]string{
+		`select b.id, t.id as tenant_id, c.abn, coalesce(t.slug::text, '') as slug, t as tenant, o.n
+			from business b left join tenant t on t.business_id = b.id left join business c on c.id = b.id
+			left join (select business_id, count(*) as n from tenant group by business_id) o on o.business_id = b.id`: "tenant_id tenant n",
+		`select t.id as "tenant_id?", t.id as tid from business b left join tenant t on t.business_id = b.id`: "tid",
+		`select legal_name from business group by rollup (legal_name)`:                                        "",
+		`insert into person (id, name, email) values ($id, $name, $email) returning old.id as old_id`:         "",
+		`select g.person_id from business b full join admin_grant g on g.business_id = b.id`:                  "person_id",
+	} {
+		st, err := check(c, literal)
+		if err != nil {
+			t.Fatalf("%s: %v", literal, err)
+		}
+		var joined []string
+		for _, col := range st.Columns {
+			if col.Joined {
+				joined = append(joined, col.Name)
+			}
+		}
+		if got := strings.Join(joined, " "); got != want {
+			t.Errorf("%s\n got %q joined, want %q", literal, got, want)
+		}
+	}
+}
+
+// A column carries the outer joins that can null it on the way,
+// nullable in its table or not, each keyed by the subqueries it lies
+// in and its range table entry, and a full join by its side too; a
+// table's own column, as returning * gives, has none.
+func TestJoins(t *testing.T) {
+	c := connect(t)
+	for literal, want := range map[string]string{
+		`select b.id, t.id as tenant_id, t.slug, c.abn from business b left join tenant t on t.business_id = b.id left join business c on c.id = b.id`: "tenant_id[3] slug[3] abn[5]",
+		`update business set abn = $abn where id = $id returning *`:                                                                                    "",
+		`select t.id as shop_id, d.driver_id as shop_driver_id
+			from business b left join tenant t on t.business_id = b.id left join tenant_driver d on d.tenant_id = t.id`: "shop_id[3] shop_driver_id[5]",
+		`select s.tid as shop_id, s.did as shop_driver_id from business b left join (select t.business_id, t.id as tid, d.driver_id as did
+			from tenant t left join tenant_driver d on d.tenant_id = t.id) s on s.business_id = b.id`: "shop_id[3] shop_driver_id[3 | 2.3]",
+		`select g.person_id, b.id from business b full join (admin_grant g join person p on p.id = g.person_id) on g.business_id = b.id`: "person_id[5r] id[5l]",
+		`select t.id from tenant_driver d right join tenant t on t.id = d.tenant_id`:                                                     "",
+		`select a.id as a_id, t.id as t_id from person x left join (business a full join tenant t on t.business_id = a.id) on true`:      "a_id[4l | 5] t_id[4r | 5]",
+		`select j1.tid as a, j2.tid as b
+			from (business b1 left join (select t.business_id, t.id as tid from tenant t) t on t.business_id = b1.id) j1
+			cross join (business b2 left join (select t.business_id, t.id as tid from tenant t) t on t.business_id = b2.id and false) j2`: "a[3] b[6]",
+	} {
+		st, err := check(c, literal)
+		if err != nil {
+			t.Fatalf("%s: %v", literal, err)
+		}
+		var joins []string
+		for _, col := range st.Columns {
+			if col.Joins != nil {
+				joins = append(joins, col.Name+"["+strings.Join(col.Joins, " | ")+"]")
+			}
+		}
+		if got := strings.Join(joins, " "); got != want {
+			t.Errorf("%s\n got %q, want %q", literal, got, want)
+		}
+	}
+}
+
 // An enum carries its constants, as a parameter, as a column and in a
 // list, for the checker to match them with a Kogo enum's.
 func TestEnumLabels(t *testing.T) {
@@ -267,6 +337,14 @@ func TestErrors(t *testing.T) {
 			`column "n" has the Postgres type pg_namespace, whose field oid has the Postgres type oid, which has no Kogo type: select its fields as columns`},
 		{"an array of a composite type with a field outside the table, named as an array",
 			`«select array[null::pg_namespace] as ns`, "sql-unmapped-type", `column "ns" has the Postgres type pg_namespace[], which has no Kogo type`},
+		{"an array of a domain over an array, a list of lists, which no List<T> holds",
+			`«select array['{a}'::d_tags] as tags`, "sql-unmapped-type", `column "tags" has the Postgres type d_tags[], which has no Kogo type`},
+		{"a read whose own with writes, which Postgres takes only at the top level",
+			`«with gone as (delete from session returning id) select count(*) from gone`, "sql-writing-with", "move the writing with into a statement of its own"},
+		{"two columns of one name, which the wrap cannot name apart",
+			`«select b.id, t.id from business b join tenant t on t.business_id = b.id`, "sql-duplicate-column", "two columns are named id"},
+		{"an empty literal", `«`, "sql-empty", "this literal holds no statement"},
+		{"a literal of a comment alone", "«  -- later\n", "sql-empty", "this literal holds no statement"},
 		{"a parameter of a type outside the table",
 			`select id from business where created_at::timestamp = «$at`, "sql-unmapped-type", "parameter $at has the Postgres type timestamp without time zone"},
 	} {
@@ -286,7 +364,8 @@ func TestErrors(t *testing.T) {
 // the first seven in a gate and passes the rest. The last two write
 // and are not caught: a function's body is not in the tree. Then a
 // lock through a view, merge and upsert, and two utility statements,
-// whose tree lists no table and gives Postgres's tag instead.
+// whose tree lists no table and gives Postgres's tag instead. Each is
+// checked as execute takes it, since a read refuses a with that writes.
 func TestTables(t *testing.T) {
 	c := connect(t)
 	for literal, want := range map[string]string{
@@ -305,10 +384,14 @@ func TestTables(t *testing.T) {
 		`select name from people for update`:                                                        "people lock",
 		`merge into person p using session s on p.id = s.id when matched then delete`:               "person delete, session",
 		`insert into session (id, csrf_token, expires_at) values ($id, $token, now()) on conflict (id) do update set expires_at = now()`: "session insert update",
-		`truncate person`:                 "TRUNCATESTMT",
-		`lock table person in share mode`: "LOCKSTMT",
+		`truncate person`:                    "TRUNCATESTMT",
+		`lock table person in share mode`:    "LOCKSTMT",
+		`commit`:                             "TRANSACTIONSTMT",
+		`set search_path = other`:            "VARIABLESETSTMT",
+		`set local statement_timeout = '5s'`: "VARIABLESETSTMT",
+		`copy person from stdin`:             "COPYSTMT",
 	} {
-		st, err := check(c, literal)
+		st, err := c.CheckDiscarding(context.Background(), literal, spans(literal))
 		if err != nil {
 			t.Errorf("%s: %v", literal, err)
 			continue
@@ -319,6 +402,80 @@ func TestTables(t *testing.T) {
 		}
 		if strings.Join(got, ", ") != want {
 			t.Errorf("%s touches %q, want %q", literal, strings.Join(got, ", "), want)
+		}
+	}
+}
+
+// A read sends its statement as written, under a select of its
+// columns by name: a select inside a subquery, any other in a with. A
+// -- comment at its end stays a comment. exists and execute send it
+// as written.
+func TestWrap(t *testing.T) {
+	c := connect(t)
+	for literal, want := range map[string]string{
+		"select slug from tenant -- by slug":  `select "slug" from (select slug from tenant -- by slug` + "\n) _",
+		`select count(*) as "n!" from tenant`: `select "n!" from (select count(*) as "n!" from tenant` + "\n) _",
+		"select slug from tenant; -- by slug": `select "slug" from (select slug from tenant` + "\n) _",
+		`merge into account a using (values (1)) v(id) on a.id = v.id when matched then delete returning a.id`: `with _ as (merge into account a ` +
+			"using (values (1)) v(id) on a.id = v.id when matched then delete returning a.id\n) select \"id\" from _",
+		// A whole row in a write's returning, with a composite inside it.
+		`update quote q set deposit = null where false returning q`: "with _ as (update quote q set deposit = null where false returning q\n) " +
+			`select ("q") is not distinct from null, ("q")."id", (("q")."total") is not distinct from null, ` +
+			`(("q")."total")."cents", (("q")."total")."currency", (("q")."deposit") is not distinct from null, ` +
+			`(("q")."deposit")."cents", (("q")."deposit")."currency" ` +
+			`from _`,
+	} {
+		if st, err := check(c, literal); err != nil || st.SQL != want {
+			t.Errorf("%s: got %v, %v; want %s", literal, st, err, want)
+		}
+	}
+	lit := `select slug from tenant`
+	if st, err := c.CheckDiscarding(context.Background(), lit, nil); err != nil || st.SQL != lit {
+		t.Errorf("exists and execute: got %v, %v; want %s", st, err, lit)
+	}
+}
+
+// Postgres does not promise that a select keeps the order of the
+// subquery it wraps; Postgres 18's planner keeps it. Under the
+// settings that force a parallel plan, with and without Gather Merge,
+// this fails if a later Postgres loses it.
+func TestWrapKeepsOrder(t *testing.T) {
+	c, ctx := connect(t), context.Background()
+	// The second reads a whole row by its fields.
+	for _, sql := range []string{`select id, k from ranked order by k`, `select r as ranked from ranked r order by r.k`} {
+		st, err := check(c, sql)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, setting := range []string{"on", "off"} {
+			tx, err := c.conn.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(ctx)
+			if _, err := tx.Exec(ctx, "set local parallel_setup_cost = 0; set local parallel_tuple_cost = 0; "+
+				"set local min_parallel_table_scan_size = 0; set local min_parallel_index_scan_size = 0; "+
+				"set local max_parallel_workers_per_gather = 8; set local parallel_leader_participation = off; "+
+				"set local enable_gathermerge = "+setting); err != nil {
+				t.Fatal(err)
+			}
+			rows, _ := tx.Query(ctx, "explain (costs off) "+st.SQL)
+			lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			plan := strings.Join(lines, " / ")
+			t.Logf("enable_gathermerge = %s: %s", setting, plan)
+			if err != nil || !strings.Contains(plan, "Gather") {
+				t.Errorf("enable_gathermerge = %s: no parallel plan, so the order is not tested: %s %v", setting, plan, err)
+			}
+			rows, _ = tx.Query(ctx, st.SQL)
+			ks, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (k int, err error) {
+				dest := make([]any, len(r.FieldDescriptions())) // k is the last column
+				dest[len(dest)-1] = &k
+				return k, r.Scan(dest...)
+			})
+			if err != nil || len(ks) != 5000 || !slices.IsSorted(ks) {
+				t.Errorf("%s, enable_gathermerge = %s: %d rows, sorted %v, %v", sql, setting, len(ks), slices.IsSorted(ks), err)
+			}
+			tx.Rollback(ctx)
 		}
 	}
 }

@@ -128,6 +128,24 @@ func (p *parser) ident() (Pos, string) {
 	return t.pos, t.text
 }
 
+// name reads the name a declaration takes. twice says it is taken
+// already, by the declaration's kind (spec.md 1: kotlinc refuses
+// both). _ and __ are no names in Kotlin.
+func (p *parser) name(twice bool, kind string) string {
+	pos, name := p.ident()
+	if twice {
+		p.fail(pos, "duplicate", "the %s %s is declared twice: rename one", kind, name)
+	}
+	p.unnamed(pos, name, kind)
+	return name
+}
+
+func (p *parser) unnamed(pos Pos, name, kind string) {
+	if strings.Trim(name, "_") == "" {
+		p.fail(pos, "underscore", "%s is no name in Kotlin, which keeps it for what is unused: give the %s a name", name, kind)
+	}
+}
+
 // path reads a dotted name.
 func (p *parser) path() *Ident {
 	pos, name := p.ident()
@@ -161,9 +179,10 @@ func (p *parser) list(close string, item func()) {
 	p.want(close)
 }
 
-// entries reads the entries of an api or a tests list up to close,
-// each separated from the next by a comma, a line end or both, with
-// a comma allowed after the last, and steps past close (spec.md 15.1).
+// entries reads the entries of an api, a tests or a commands list up
+// to close, each separated from the next by a comma, a line end or
+// both, with a comma allowed after the last, and steps past close
+// (spec.md 15.1).
 // entry reads one entry, words and all.
 func (p *parser) entries(close string, entry func()) {
 	for !p.at(close) {
@@ -197,7 +216,7 @@ func (p *parser) file() {
 		f.OptIn = append(f.OptIn, a)
 	}
 	if !p.at("package") {
-		p.fail(p.tok.pos, "syntax", "a file begins with its package line, as package cusoon.model")
+		p.fail(p.tok.pos, "syntax", "a file begins with its package line, as package example.ops")
 	}
 	p.next()
 	f.Package = p.path()
@@ -223,6 +242,8 @@ func (p *parser) file() {
 			f.Queues = append(f.Queues, p.queue())
 		} else if p.at("work") && p.peek(1).kind == tIdent {
 			f.Works = append(f.Works, p.work())
+		} else if p.at("commands") && p.peek(1).kind == tIdent {
+			f.Cmds = append(f.Cmds, p.commands())
 		} else {
 			f.Decls = append(f.Decls, p.decl(false))
 		}
@@ -365,6 +386,24 @@ func (p *parser) tests() *Tests {
 	return t
 }
 
+// commands reads a commands list, commands name { f, g }: a fun's
+// name to an entry (spec.md 17). commands is a name like any other
+// elsewhere.
+func (p *parser) commands() *Commands {
+	c := &Commands{Pos: p.tok.pos}
+	p.next()
+	_, c.Name = p.ident()
+	p.want("{")
+	p.entries("}", func() {
+		pos, name := p.ident()
+		c.Funcs = append(c.Funcs, &Ident{pos, name})
+		if p.tok.kind != tEOF && !p.tok.nl && !p.at(",") && !p.at("}") {
+			p.fail(p.tok.pos, "syntax", "an entry of a commands list is a fun's name and nothing more: remove %s, or end the entry with a comma or a new line (spec.md 17)", describe(p.tok))
+		}
+	})
+	return c
+}
+
 // Modifiers that Kotlin has and Kogo does not, with the section 14 row
 // that answers each.
 var refused = map[string][3]string{
@@ -398,7 +437,18 @@ func (p *parser) modifier() bool {
 
 func (p *parser) modifiers() Modifiers {
 	var m Modifiers
+	seen := map[string]bool{}
 	for {
+		word := p.tok.text
+		switch {
+		case p.modifier() && seen[word]:
+			p.fail(p.tok.pos, "modifier", "%s is written twice, which kotlinc refuses: write it once", word)
+		case p.modifier() && (p.at("private") || p.at("internal")) && m.Visibility != "":
+			p.fail(p.tok.pos, "modifier", "%s and %s are both written, which kotlinc refuses: write the one meant", m.Visibility, word)
+		}
+		if p.modifier() {
+			seen[word] = true
+		}
 		switch {
 		case p.at("@"):
 			m.Annotations = append(m.Annotations, p.annotation())
@@ -558,7 +608,9 @@ func nullable(t Type) bool {
 func (p *parser) funDecl(m Modifiers, abstract bool) *FunDecl {
 	d := &FunDecl{Pos: p.want("fun"), Mods: m}
 	d.TypeParams = p.typeParams(false)
+	at := p.tok.pos
 	d.Receiver, d.Name = p.receiverAndName()
+	p.unnamed(at, d.Name, "fun")
 	d.Params = p.params(false, m.External)
 	if p.got(":") {
 		d.Result = p.typ()
@@ -596,7 +648,7 @@ func (p *parser) typeParams(out bool) []*TypeParam {
 		if p.at("in") {
 			p.fail(p.tok.pos, "syntax", "a type parameter is plain, or out on a sealed interface or an external class")
 		}
-		_, tp.Name = p.ident()
+		tp.Name = p.name(slices.IndexFunc(tps, func(o *TypeParam) bool { return o.Name == p.tok.text }) >= 0, "type parameter")
 		if p.at(":") {
 			p.fail(p.tok.pos, "syntax", "a type parameter has no bound")
 		}
@@ -635,7 +687,7 @@ func (p *parser) params(ctor, external bool) []*Param {
 			if !ctor && (par.Val || par.Override || p.at("var")) {
 				p.fail(pos, "syntax", "a function's parameter is written name: Type")
 			}
-			_, par.Name = p.ident()
+			par.Name = p.name(ctor && slices.ContainsFunc(ps, func(o *Param) bool { return o.Name == p.tok.text }), map[bool]string{true: "property", false: "parameter"}[ctor])
 			p.want(":")
 			par.Type = p.typ()
 			if p.got("=") {
@@ -656,7 +708,12 @@ func (p *parser) valDecl(m Modifiers, abstract bool) *ValDecl {
 	if p.at("(") {
 		d.Destructure = p.names()
 	} else {
+		at := p.tok.pos
 		d.Receiver, d.Name = p.receiverAndName()
+		p.unnamed(at, d.Name, "val")
+	}
+	if d.TypeParams != nil && d.Receiver == nil {
+		p.fail(d.Pos, "type-params", "only an extension val takes type parameters, which kotlinc refuses elsewhere: remove <...>")
 	}
 	if p.got(":") {
 		d.Type = p.typ()
@@ -687,11 +744,14 @@ func (p *parser) names() []string {
 			names = append(names, n)
 		})
 	})
+	if names == nil {
+		p.fail(p.toks[p.i-1].pos, "syntax", "a destructuring names at least one value: (a, b)")
+	}
 	return names
 }
 
 func (p *parser) classDecl(d *ClassDecl) *ClassDecl {
-	_, d.Name = p.ident()
+	d.Name = p.name(false, "type")
 	switch d.Kind {
 	case "data class":
 		d.TypeParams = p.typeParams(false)
@@ -715,7 +775,11 @@ func (p *parser) classDecl(d *ClassDecl) *ClassDecl {
 		p.want("{")
 		p.nested(false, func() {
 			for !p.at("}") && !p.at(";") {
-				pos, name := p.ident()
+				if p.at("name") || p.at("ordinal") || p.at("entries") {
+					p.fail(p.tok.pos, "duplicate", "every enum has %s already, and kotlinc refuses a constant of that name: rename it", p.tok.text)
+				}
+				pos := p.tok.pos
+				name := p.name(slices.ContainsFunc(d.Entries, func(e *Ident) bool { return e.Name == p.tok.text }), "constant")
 				d.Entries = append(d.Entries, &Ident{pos, name})
 				if p.at("(") || p.at("{") {
 					p.fail(p.tok.pos, "syntax", "an enum is constants only: no constructor and no body")
@@ -850,6 +914,9 @@ func (p *parser) body() *Block {
 		return p.block()
 	}
 	pos := p.tok.pos
+	if p.at("fun") {
+		p.fail(pos, "local-fun", "kotlinc reads a fun here as an expression, and refuses one with a name: declare it in braces, { fun %s ... }, or before", p.peek(1).text)
+	}
 	return &Block{pos, []Stmt{p.stmt()}}
 }
 
@@ -947,7 +1014,7 @@ func (p *parser) forStmt() *For {
 		if p.at("(") {
 			f.Destructure = p.names()
 		} else {
-			_, f.Name = p.ident()
+			f.Name = p.name(false, "loop's value")
 		}
 		p.want("in")
 		f.Iter = p.expr()
@@ -960,7 +1027,7 @@ func (p *parser) forStmt() *For {
 // Binary operators by precedence, as Kotlin's: a higher number binds
 // tighter. Comparison (4) does not chain.
 var precedence = map[string]int{
-	"||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, ">": 4, "<=": 4, ">=": 4, "in": 5, "is": 5,
+	"||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, ">": 4, "<=": 4, ">=": 4, "in": 5, "!in": 5, "is": 5,
 	"?:": 6, "until": 7, "to": 7, "..": 8, "+": 9, "-": 9, "*": 10, "/": 10, "%": 10,
 }
 
@@ -976,19 +1043,56 @@ func (p *parser) binary(min int) Expr {
 		if !p.nl() {
 			p.refuseOperator()
 		}
-		level := precedence[t.text]
+		op := t.text
+		if p.notIn() {
+			op = "!in"
+		}
+		level := precedence[op]
 		if t.kind != tOp && t.kind != tIdent || level == 0 || level < min ||
-			p.nl() && t.text != "?:" && t.text != "&&" && t.text != "||" {
+			p.nl() && op != "?:" && op != "&&" && op != "||" {
 			return x
 		}
 		p.next()
+		if t.text == "<" && p.at("(") {
+			p.typeArgsRead(t.pos)
+		}
 		if t.text == "is" {
 			x = &Is{t.pos, x, p.typ()}
+			continue
+		}
+		if op == "!in" { // !(a in c), the tree that form gives
+			p.want("in")
+			x = &Unary{t.pos, "!", &Binary{t.pos, "in", x, p.binary(level + 1)}}
 			continue
 		}
 		x = &Binary{t.pos, t.text, x, p.binary(level + 1)}
 		if level == 4 && precedence[p.tok.text] == 4 && p.tok.kind == tOp && !p.nl() {
 			p.fail(p.tok.pos, "syntax", "comparisons do not chain: join two with &&")
+		}
+	}
+}
+
+// typeArgsRead refuses x < (... > ...), which kotlinc reads as type
+// arguments: a > (not >=) before the ( after the < closes, other
+// than one that closes a < inside, as listOf<Int>( has.
+func (p *parser) typeArgsRead(lt Pos) {
+	depth, angles := 0, 0
+	for n := 0; p.peek(n).kind != tEOF; n++ {
+		switch t := p.peek(n); t.text {
+		case "(":
+			depth++
+		case ")":
+			if depth--; depth == 0 {
+				return
+			}
+		case "<":
+			angles++
+		case ">":
+			if angles > 0 {
+				angles--
+			} else if t.kind == tOp {
+				p.fail(lt, "less-than", "kotlinc reads this < and the > after it as type arguments: name the right side first, val y = (...), and compare with it")
+			}
 		}
 	}
 }
@@ -1008,10 +1112,21 @@ func (p *parser) refuseOperator() {
 	}
 }
 
-// refuseNot rejects !in and !is.
+// notIn reports whether the token is the ! of !in: as in Kotlin, one
+// with no space before the in.
+func (p *parser) notIn() bool {
+	next := p.peek(1)
+	return p.at("!") && next.kind == tIdent && next.text == "in" && next.pos.Offset == p.tok.pos.Offset+1
+}
+
+// refuseNot rejects !is, and a ! apart from the in after it.
 func (p *parser) refuseNot() {
-	if next := p.peek(1); p.at("!") && (next.text == "in" || next.text == "is") && !next.nl {
-		p.fail(p.tok.pos, "syntax", "there is no !%s: write !(x %s y)", next.text, next.text)
+	switch next := p.peek(1); {
+	case !p.at("!") || next.nl || p.notIn():
+	case next.text == "is":
+		p.fail(p.tok.pos, "syntax", "there is no !is: write !(x is y)")
+	case next.text == "in":
+		p.fail(p.tok.pos, "syntax", "kotlinc reads ! and in apart: write !in, with no space")
 	}
 }
 
@@ -1039,6 +1154,11 @@ func (p *parser) postfix(x Expr) Expr {
 			p.next()
 			pos, name := p.ident()
 			x = &Select{pos, x, t.text == "?.", name}
+		case p.nl() && p.at("{"):
+			if _, ok := x.(*Call); ok {
+				p.fail(t.pos, "lambda-line", "kotlinc takes a lambda on the line after a call as the call's last argument: end the call's line with ;, or name the lambda with a val")
+			}
+			return x
 		case p.nl():
 			return x
 		case p.at("("):
@@ -1334,10 +1454,16 @@ func (p *parser) when() *When {
 	p.nested(false, func() {
 		for p.got(";"); !p.at("}"); {
 			b := &Branch{Pos: p.tok.pos}
+			if n := len(w.Branches); n > 0 && w.Branches[n-1].Conds == nil {
+				p.fail(w.Branches[n-1].Pos, "when-branch", "else is a when's last branch, as kotlinc has it: move it to the end")
+			}
 			if p.got("else") {
 				p.want("->")
 			} else {
 				p.nested(true, func() {
+					if p.at("->") {
+						p.fail(p.tok.pos, "when-branch", "a branch has a condition before ->, or is else")
+					}
 					for !p.at("->") {
 						c := &Cond{Pos: p.tok.pos}
 						p.refuseNot()
@@ -1346,8 +1472,15 @@ func (p *parser) when() *When {
 							c.Op, c.Type = "is", p.typ()
 						case p.got("in"):
 							c.Op, c.X = "in", p.expr()
+						case p.notIn():
+							p.next()
+							p.next()
+							c.Op, c.X = "!in", p.expr()
 						default:
 							c.X = p.expr()
+						}
+						if x, ok := c.X.(*Binary); ok && w.Subject != nil && (x.Op == "&&" || x.Op == "||") {
+							p.fail(x.Pos, "when-branch", "kotlinc refuses %s in a branch of a when with a subject, where it compares the subject with a Boolean: drop the subject and write each test whole, when { ... }", x.Op)
 						}
 						b.Conds = append(b.Conds, c)
 						if !p.got(",") {
@@ -1360,6 +1493,9 @@ func (p *parser) when() *When {
 			b.Body = p.body()
 			w.Branches = append(w.Branches, b)
 			p.end()
+		}
+		if w.Branches == nil {
+			p.fail(w.Pos, "when-branch", "a when has at least one branch: write one, or remove the when")
 		}
 		p.next()
 	})

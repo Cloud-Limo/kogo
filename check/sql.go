@@ -1,6 +1,7 @@
 package check
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -89,6 +90,18 @@ func (c *checker) sql(e *syntax.Call, lit *syntax.SQL) Type {
 	for i, p := range lit.Params {
 		types[i] = c.expr(p.Expr, nil)
 	}
+	// $cart.id: no parameter is a data class (10.3), so its property
+	// was meant, whatever Postgres would make of the dot
+	for i, p := range lit.Params {
+		start, end := p.Offset-lit.TextPos.Offset, p.End.Offset-lit.TextPos.Offset
+		rest, dot := strings.CutPrefix(lit.Text[end:], ".")
+		field := rest[:strings.IndexFunc(rest+" ", func(r rune) bool { return r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r) })]
+		if dataClass(types[i]) != nil && dot && strings.IndexFunc(field, unicode.IsDigit) != 0 && field != "" {
+			x := strings.Trim(lit.Text[start+1:end], "{}")
+			c.errorf(p, "sql-parameter-type", "%s is a %s, which no parameter can be: write ${%s.%s} for its property %s", lit.Text[start:end], types[i], x, field, field)
+			return result
+		}
+	}
 	if c.signer == nil {
 		c.errorf(lit, "sql-check", "there is no database to check this literal against")
 		return result
@@ -102,12 +115,41 @@ func (c *checker) sql(e *syntax.Call, lit *syntax.SQL) Type {
 		c.errorf(lit, "sql-check", "this literal could not be checked: %v", err)
 		return result
 	}
+	if st.Utility != "" {
+		c.errorf(lit, "sql-utility", "this is a utility statement (Postgres's %s), and a Tx runs select, insert, update, delete and merge alone: db.tx begins and ends the transaction, and a setting is bound with select set_config('name', $value, true) (spec.md 10.7)", st.Utility)
+		return result
+	}
 	q.Stmt, q.Args = st, make([]syntax.Expr, len(st.Params))
 	c.params(lit, q, types)
-	if q.Row != nil && q.Row != unknown {
+	if q.Row != nil && q.Row != unknown && (sel.Name != "queryOne" || !c.oneScalar(e.TypeArgs[0], q)) {
 		c.row(lit, q)
 	}
 	return result
+}
+
+// oneScalar refuses a scalar under queryOne whose null would mean
+// either no row or a null column (spec.md 10.3), reporting at the
+// type argument arg, and says whether it did. A column whose type
+// does not map is left to row, which says so.
+func (c *checker) oneScalar(arg syntax.Type, q *Query) bool {
+	cols := q.Stmt.Columns
+	if dataClass(q.Row) != nil || len(cols) != 1 || cols[0].Type.Fields != nil || unnamed(cols[0].Type) != nil || !c.maps(nonNull(q.Row), cols[0].Type) {
+		return false
+	}
+	col, t := cols[0], nonNull(q.Row)
+	_, null := q.Row.(*Nullable)
+	fix := fmt.Sprintf("read the column into a data class of one property, as data class Row(val %s: %s?), whose queryOne<Row> is null only where no row is found, or call querySingle<%s?>, which panics where no row is found", camel(col.Name), t, t)
+	switch {
+	case null && col.Nullable:
+		c.errorf(arg, "sql-columns", "queryOne<%s?> gives the same null where no row is found and where column %s is null: %s", t, col.Name, fix)
+	case null:
+		c.errorf(arg, "sql-columns", "column %s is never null, so queryOne<%s> is null only where no row is found: write queryOne<%s>", col.Name, t, t)
+	case col.Nullable:
+		c.errorf(arg, "sql-nullable", "column %s may be null, and queryOne<%s?> would give the same null where no row is found and where it is null: %s, or if the column is never null, name it as \"%s!\"", col.Name, t, fix, col.Name)
+	default:
+		return false
+	}
+	return true
 }
 
 // position gives where a byte offset of a literal's text lies.
@@ -162,7 +204,7 @@ func (c *checker) row(lit *syntax.SQL, q *Query) {
 		// Where a data class had no column at all, a column left over
 		// of the name of one of its properties is likely its own, as b.*
 		// gives a business's: its error says what to select instead.
-		missed := c.fill(lit, d, "", nil, false, cols, q.Paths)
+		missed := c.fill(lit, d, "", nil, present, cols, q.Paths, nil)
 		for i, path := range q.Paths {
 			owned := slices.ContainsFunc(missed, func(m *Named) bool {
 				return slices.ContainsFunc(m.Decl.Props, func(p *Var) bool { return Snake(p.Name) == cols[i].Name })
@@ -176,9 +218,20 @@ func (c *checker) row(lit *syntax.SQL, q *Query) {
 		c.errorf(lit, "sql-columns", "this statement gives %d columns, and a %s is one: read them into a data class with a property for each, or select one column", len(cols), q.Row)
 	default:
 		q.Paths[0] = []int{}
-		c.column(lit, cols[0], q.Row, false, "the result", "")
+		c.column(lit, cols[0], q.Row, present, "the result", "")
 	}
 }
+
+// An absence says whether a data class being filled may be absent:
+// it is, or lies in, a nullable data class, whose columns an outer
+// join can null or none of them.
+type absence int
+
+const (
+	present absence = iota
+	outer
+	alone
+)
 
 // dataClass gives t, or what t? holds, when it is a data class.
 func dataClass(t Type) *Named {
@@ -193,12 +246,19 @@ func dataClass(t Type) *Named {
 // a data class takes the column of its name, of a composite type, or
 // else the columns that begin with its name and an underscore. prefix
 // is what the columns of d begin with and path the properties that
-// lead to d from R. Inside a nullable data class, a column that may be
-// null fills a property that may not, since all of them are null where
-// it is absent. missed holds the data classes that had no column at
-// all. A column that a property of d takes by name, as business_id,
-// does not count as one with the prefix of a sibling, business.
-func (c *checker) fill(lit *syntax.SQL, d *Named, prefix string, path []int, absent bool, cols []sqlpass.Column, paths [][]int) (missed []*Named) {
+// lead to d from R. Inside a nullable data class, absent, a column
+// null only through an outer join fills a property that may not be
+// null, since the class is null where those columns are; one that may
+// be null even where the join finds a row does not. tells gathers
+// those columns for the nullable data class that d is or lies in, as
+// tell sees; a nullable data class needs one, in itself or in a data
+// class it holds that is not nullable.
+// missed holds the data classes that had no column at all.
+// A nullable data class none of whose columns an outer join can null
+// is refused all the same, with messages that name no join.
+// A column that a property of d takes by name, as business_id, does
+// not count as one with the prefix of a sibling, business.
+func (c *checker) fill(lit *syntax.SQL, d *Named, prefix string, path []int, absent absence, cols []sqlpass.Column, paths [][]int, tells *[]teller) (missed []*Named) {
 	c.builds(lit, d.Decl)
 	b := bind(d.Decl.Params, d.Args)
 	prefixed := func(name string) bool {
@@ -211,8 +271,14 @@ func (c *checker) fill(lit *syntax.SQL, d *Named, prefix string, path []int, abs
 		t, name, here := subst(p.Type, b), prefix+Snake(p.Name), append(slices.Clip(path), i)
 		what := d.Decl.Name + "." + p.Name
 		n := dataClass(t)
+		_, null := t.(*Nullable)
 		j := slices.IndexFunc(cols, func(col sqlpass.Column) bool { return col.Name == name })
 		switch {
+		case j < 0 && len(name) > 63:
+			c.errorf(lit, "sql-column-missing", "no column fills %s: its column would be named %s, which passes the 63 bytes Postgres keeps of a name: shorten the name of a property on its path", what, name)
+			if k := slices.IndexFunc(cols, func(col sqlpass.Column) bool { return col.Name == name[:63] }); k >= 0 && paths[k] == nil {
+				paths[k] = here // the name cut, not a column of its own
+			}
 		case j < 0 && n != nil && !prefixed(name+"_"):
 			c.errorf(lit, "sql-column-missing", "no column fills %s, a %s: select a table's whole row as %s, as in select b as %s, or columns with the prefix %s_",
 				what, t, name, name, name)
@@ -221,8 +287,29 @@ func (c *checker) fill(lit *syntax.SQL, d *Named, prefix string, path []int, abs
 			c.errorf(lit, "sql-columns", "%s holds data classes nested too deep to fill from columns", d)
 			return missed
 		case j < 0 && n != nil:
-			_, null := t.(*Nullable)
-			missed = append(missed, c.fill(lit, n, name+"_", here, absent || null, cols, paths)...)
+			inner, own := absent, tells
+			if null {
+				inner, own = alone, new([]teller)
+				if slices.ContainsFunc(cols, func(col sqlpass.Column) bool {
+					return (col.Joined || col.Joins != nil) && strings.HasPrefix(col.Name, name+"_")
+				}) {
+					inner = outer
+				}
+			}
+			more := c.fill(lit, n, name+"_", here, inner, cols, paths, own)
+			missed = append(missed, more...)
+			if null {
+				c.tell(lit, *own)
+			}
+			if null && len(*own) == 0 && more == nil && inner == alone {
+				c.errorf(lit, "sql-absent", "%s, a %s, is filled by columns that may each be null on their own: "+
+					"read each as a T? property of %s in its place, and build the %s from them in Kogo",
+					what, t, d, n)
+			} else if null && len(*own) == 0 && more == nil {
+				c.errorf(lit, "sql-absent", "%s, a %s, has no property that is not nullable filled by a column null only through an outer join, "+
+					"so a row of nulls would read as no %s: select a NOT NULL column of the joined table for one, as in t.id as %s_id, or the table's whole row, as in select t as %s",
+					what, t, n, name, name)
+			}
 		case j < 0:
 			c.errorf(lit, "sql-column-missing", "no column fills %s: select one named %s, with as %s if need be", what, name, name)
 		case paths[j] != nil:
@@ -230,17 +317,62 @@ func (c *checker) fill(lit *syntax.SQL, d *Named, prefix string, path []int, abs
 		default:
 			paths[j] = here
 			c.column(lit, cols[j], t, absent, what, "")
+			if absent == outer && cols[j].Joined && !null {
+				*tells = append(*tells, teller{cols[j], what, t})
+			}
 		}
 	}
 	return missed
 }
 
+// A teller is a column null only through an outer join that fills a
+// property that may not be null, what, of the type t, in a nullable
+// data class: the class is null where it is.
+type teller struct {
+	col  sqlpass.Column
+	what string
+	t    Type
+}
+
+// tell refuses each column of one nullable data class's tellers that
+// other outer joins can null than the class is null by, "name!" too:
+// those of the one with the fewest joins, then the earliest in the
+// statement, whose key is lowest compared element by element as
+// numbers, then property order; or the first where none has joins
+// kogo check can follow.
+func (c *checker) tell(lit *syntax.SQL, tells []teller) {
+	key := func(a, b string) int { // "2.3" before "4", "5l" before "5r"
+		return slices.CompareFunc(strings.Split(a, "."), strings.Split(b, "."), func(x, y string) int {
+			nx, ny := strings.TrimRight(x, "lr"), strings.TrimRight(y, "lr")
+			return cmp.Or(cmp.Compare(len(nx), len(ny)), strings.Compare(x, y))
+		})
+	}
+	by := 0
+	for i, x := range tells {
+		joins := tells[by].col.Joins
+		if x.col.Joins != nil && (joins == nil || cmp.Or(cmp.Compare(len(x.col.Joins), len(joins)), slices.CompareFunc(x.col.Joins, joins, key)) < 0) {
+			by = i
+		}
+	}
+	for i, x := range tells {
+		switch {
+		case i == by:
+		case x.col.Joins == nil:
+			c.errorf(lit, "sql-nullable", "column %s may be null through an outer join kogo check cannot follow, where the class is there by %s: make %s a %s?",
+				x.col.Name, tells[by].col.Name, x.what, x.t)
+		case !slices.Equal(x.col.Joins, tells[by].col.Joins):
+			c.errorf(lit, "sql-nullable", "column %s may be null through another outer join than %s's, where the class is there: make %s a %s?",
+				x.col.Name, tells[by].col.Name, x.what, x.t)
+		}
+	}
+}
+
 // column checks that a column, or a field of column of, can fill a
 // property, or the result, of type t: its type maps to t's, and it
 // is not null unless t is a T? or the column lies in a nullable data
-// class (spec.md 10.4, 10.5). A composite type fills a data class
-// field by field.
-func (c *checker) column(lit *syntax.SQL, col sqlpass.Column, t Type, absent bool, what, of string) {
+// class, absent, and is null only through an outer join (spec.md 10.3
+// to 10.5). A composite type fills a data class field by field.
+func (c *checker) column(lit *syntax.SQL, col sqlpass.Column, t Type, absent absence, what, of string) {
 	_, null := t.(*Nullable)
 	n := dataClass(t)
 	subject, cast, assert := "column "+col.Name, ", or cast the column in the statement", fmt.Sprintf(", or if the column is never null, name it as \"%s!\"", col.Name)
@@ -267,7 +399,12 @@ func (c *checker) column(lit *syntax.SQL, col sqlpass.Column, t Type, absent boo
 	case col.Type.Fields == nil && !c.maps(nonNull(t), col.Type):
 		c.errorf(lit, "sql-column-type", "%s is a %s, and fills %s, a %s: make that a %s%s",
 			subject, kogoName(col.Type), what, t, kogoName(col.Type), cast)
-	case col.Nullable && !null && !absent:
+	case col.Nullable && !null && absent == alone:
+		// the class is refused whole, by sql-absent, which says what to write
+	case col.Nullable && !null && absent == outer && !col.Joined:
+		c.errorf(lit, "sql-nullable", "%s may be null even where its outer join finds a row, and fills %s, a %s, in a nullable data class that is null where that join finds none: make that a %s?%s",
+			subject, what, t, t, assert)
+	case col.Nullable && !null && absent == present:
 		c.errorf(lit, "sql-nullable", "%s may be null, and fills %s, a %s: make that a %s?%s", subject, what, t, t, assert)
 	}
 	if col.Type.Fields != nil && n != nil {
@@ -300,7 +437,7 @@ func (c *checker) fields(lit *syntax.SQL, col sqlpass.Column, d *Named) {
 			continue
 		}
 		used[j] = true
-		c.column(lit, col.Type.Fields[j], subst(p.Type, b), false, d.Decl.Name+"."+p.Name, col.Name)
+		c.column(lit, col.Type.Fields[j], subst(p.Type, b), present, d.Decl.Name+"."+p.Name, col.Name)
 	}
 	for j, f := range col.Type.Fields {
 		if !used[j] {

@@ -273,9 +273,8 @@ func double(t check.Type) check.Type {
 // values is compared by rt's walk: Go compares a pointer by its
 // address, and slices not at all.
 func (e *emitter) equals(a string, at check.Type, y syntax.Expr) string {
-	_, null := at.(*check.Nullable)
-	if l, ok := y.(*syntax.Literal); ok && l.Kind == "Null" && null {
-		return "(" + a + " == nil)"
+	if l, ok := y.(*syntax.Literal); ok && l.Kind == "Null" {
+		return e.isNull(a, at)
 	}
 	b, bt := e.expr(y), e.info.Types[y]
 	switch {
@@ -288,6 +287,16 @@ func (e *emitter) equals(a string, at check.Type, y syntax.Expr) string {
 	return e.rt() + ".Equal(" + a + ", " + b + ")"
 }
 
+// isNull gives the test that code, of the type t, is null: a T? is
+// nil, and a bare T, which may stand for a nullable type, is asked as
+// it is compared with null.
+func (e *emitter) isNull(code string, t check.Type) string {
+	if _, ok := t.(*check.Nullable); ok {
+		return "(" + code + " == nil)"
+	}
+	return e.rt() + ".Equal(" + code + ", (*" + e.rt() + ".Nothing)(nil))"
+}
+
 // is gives the test that code, of the type t, is the variant v.
 func (e *emitter) is(code string, t, v check.Type) string {
 	if n, ok := t.(*check.Nullable); ok {
@@ -297,10 +306,10 @@ func (e *emitter) is(code string, t, v check.Type) string {
 }
 
 // inRange gives code in a..b or code in a until b. It is a call, so
-// that both ends are read, in order, as Kotlin reads them.
+// that the ends are read, in order, before code, as Kotlin reads them.
 func (e *emitter) inRange(code string, r *syntax.Binary) string {
 	fn := map[string]string{"..": "In", "until": "InUntil"}[r.Op]
-	return fmt.Sprintf("%s.%s(int64(%s), int64(%s), int64(%s))", e.rt(), fn, code, e.expr(r.X), e.expr(r.Y))
+	return fmt.Sprintf("%s.%s(int64(%s), int64(%s), int64(%s))", e.rt(), fn, e.expr(r.X), e.expr(r.Y), code)
 }
 
 // num gives a whole number as the type to: an Int beside a Long is
@@ -379,8 +388,8 @@ type operand struct {
 
 // ordered gives the Go that build makes of the operands, read in the
 // order they are written. Go reads a call's operands in the order of
-// their slots, which named arguments and x in c do not follow: then
-// each is read into a temporary first.
+// their slots, which named arguments do not follow: then each is read
+// into a temporary first.
 func (e *emitter) ordered(ops []operand, result check.Type, build func(codes []string) string) string {
 	var codes []string
 	var written []int
@@ -530,6 +539,11 @@ func (e *emitter) call(at syntax.Node, c *check.Call, recv *operand, rt check.Ty
 	case check.Method:
 		build = func(codes []string) string {
 			return codes[0] + "." + export(f.Name) + "(" + strings.Join(codes[1:], ", ") + ")"
+		}
+	}
+	if b, ok := at.(*syntax.Binary); ok && b.Op == "in" { // c.contains(x): Kotlin reads c first, its slot's order
+		for i := range ops {
+			ops[i].x = nil
 		}
 	}
 	return e.ordered(ops, result, build), result

@@ -19,12 +19,15 @@ names no check, the chain with a
 step's type such as `DeliveryFailure_needsRcpt`, and
 `rpc.ReadSettings`. Two lines below are ahead of them: `rpc.NewCalls`
 and `rpc.NewHandler` take no clock yet (Q8). `rpc.Call`'s error is an
-`rpc.Refused` for a refusal, and otherwise the status and text a
-browser would get. Changed on 23 Nov 2026, each marked with the date:
+`rpc.Refused` for a refusal, and otherwise an `rpc.Failed` with the
+status and text a browser would get, whose `Status` a route answers
+(DEV-1136). Changed on 23 Nov 2026, each marked with the date:
 Go listens on `deployment.goPort`, a key of its own, and the settings
 move is its own PR, DEV-1124. Built since (DEV-1125, cusoon2 PR
 1611): the slice the ops list needs, marked where it departs from the
-paper.
+paper. Built since (DEV-1372, 30 Nov 2026): `command.Run` and the
+`command.List` that `commands admin` emits, `admin.Admin`, as line [6]
+calls them.
 
 ## The file
 
@@ -239,6 +242,7 @@ func open(ctx context.Context, c Config) (*pgxpool.Pool, error) {
 	}
 	pc.ConnConfig.User, pc.ConnConfig.Password = c.DbConfig.User, c.DbConfig.Password
 	pc.MaxConns = c.DbConfig.MaximumPoolSize
+	pc.ConnConfig.RuntimeParams["timezone"] = "UTC" // the handler requires it (spec.md 15.5)
 	pool, err := pgxpool.NewWithConfig(ctx, pc)
 	if err == nil {
 		err = pool.Ping(ctx) // a database that is down fails the start, not the first request
@@ -307,7 +311,7 @@ func logout(calls *rpc.Calls[app.Env]) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		reply, err := rpc.Call(calls, r, routes.Logout_op, rt.Unit{})
 		if err != nil {
-			w.WriteHeader(http.StatusInternalServerError)
+			w.WriteHeader(status(err))
 			return
 		}
 		rpc.SetCookies(w, reply.Cookies)
@@ -349,9 +353,18 @@ func webhook(calls *rpc.Calls[app.Env], secret *string, log *slog.Logger) http.H
 		reason, _ := field("message")
 		in := routes.DeliveryFailure_().MessageId(id).Rcpt(rcpt).Event(event).Kind(kind).Reason(reason)
 		if _, err := rpc.Call(calls, r, routes.RecordDeliveryFailure_op, in); err != nil {
-			w.WriteHeader(http.StatusInternalServerError)
+			w.WriteHeader(status(err))
 		}
 	}
+}
+
+// status is the answer to a failed Call: its Status, a 503 where the
+// database is down, and 500 for a refusal, which neither route expects.
+func status(err error) int {
+	if f, ok := err.(rpc.Failed); ok {
+		return f.Status
+	}
+	return http.StatusInternalServerError
 }
 
 func or(s, otherwise string) string {
@@ -384,7 +397,8 @@ days after a deploy). **Never** means no test sees it.
 | | | | no limit on an answer's length, or on a call's time | start: `khttp.New` requires `MaxAnswer` (Q2) and `Timeout` |
 | [2] the environment | 3 | a handle: a step | a step left out, misplaced or misnamed | build (Q13) |
 | | | | `app.Env{}` in place of the chain | never: it compiles. A reviewer holds `main` to the chain; nothing checks it |
-| [3] the pool | 13 | nothing | a URL pgx cannot read; a database that is down | start (`Ping`) |
+| [3] the pool | 14 | nothing | a URL pgx cannot read; a database that is down | start (`Ping`) |
+| | | | no `timezone` of `UTC`, or a `MaxConnLifetime` of 0 | start: `rpc.NewHandler` names the setting (spec 15.5) |
 | [4] the lists at their paths | 10 | a list: ⅓ | a path that does not match nginx's or the TypeScript client's | use: 404 |
 | | | | a list left out | use: 404; nothing else, since a list's TypeScript still compiles |
 | [4] Origin and CSRF | 0 | nothing: the check is the list's, in Kogo | a list that names no check mounted | build (Q4) |
@@ -402,10 +416,10 @@ days after a deploy). **Never** means no test sees it.
 | [5] the runner | 1 | nothing: a queue is Kogo's | `ctx`, the signal's, reaching a row's transaction or `act` | at a deploy: SIGTERM cancels a Stripe call in flight. `work.Run` stops claiming rows when `ctx` is done and finishes each row on a context of its own, as the Kotlin's `Drain` does (`GracefulShutdown.kt:31`) |
 | [6] commands, `check-config` | 10 | nothing: a command is Kogo's | `check-config` opening the pool | start: the deploy's check needs the database |
 
-About 315 lines in the file, 230 of them code, not imports, blanks or
+About 320 lines in the file, 235 of them code, not imports, blanks or
 comments; before the answers of 18 Nov it was 310 and 240. Written
-once: about 135 (`run`, `load`'s frame, the pool, `web`'s frame, the
-address, the drain, `or`). The other 95 grow, and with less than they
+once: about 140 (`run`, `load`'s frame, the pool, `web`'s frame, the
+address, the drain, `status`, `or`). The other 95 grow, and with less than they
 did: a service adds 2 lines, a step and its keys; a key of Go's adds 1
 or 2; a list a third of a line; a route 10 to 35 and a line of `web`.
 A setting, a queue or a command adds nothing: on paper before, a
@@ -467,12 +481,12 @@ typed value beside the table (`routes.Logout_op`, of `rpc.Op[Env, I,
 A]`; a checked list's operations have none, so a route that names one
 does not compile), and `rpc.Call(h, r, op,
 input I) (A, error)` runs it through a handler `main` does not mount,
-checking the input's enums against their entries as the strict reader
-does. A renamed property or a removed operation is a compile error,
-and the chain (Q13) makes one for a property added. Hand-written Go
-then names emitted Go, so the emitter's naming rule reaches `main`; it
-already names `app.Env` and each table. About 10 lines of emitter, 25
-of `rpc` and 50 of tests.
+checking the input's enums against their entries, and its `String`s
+for U+0000, as the strict reader does. A renamed property or a
+removed operation is a compile error, and the chain (Q13) makes one
+for a property added. Hand-written Go then names emitted Go, so the
+emitter's naming rule reaches `main`; it already names `app.Env` and
+each table. About 10 lines of emitter, 25 of `rpc` and 50 of tests.
 
 Not taken was a, by wire name with JSON in and out
 (`calls.Call(r, "recordDeliveryFailure", body)`): a renamed property,

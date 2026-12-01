@@ -12,12 +12,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
 	"ROOT/cusoon/invoice"
 	"ROOT/cusoon/model"
 	"ROOT/example"
+	"ROOT/example/admin"
 	"ROOT/example/depot"
 	"ROOT/example/gates"
 	"ROOT/example/letters"
@@ -26,8 +28,11 @@ import (
 	"ROOT/example/origin"
 	"ROOT/example/parcels"
 	"ROOT/example/reply"
+	"ROOT/example/shapes"
+	"github.com/Cloud-Limo/kogo/examples/geometry"
 	"github.com/Cloud-Limo/kogo/internal/testdb"
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	"github.com/Cloud-Limo/kogo/prelude/kogo/command"
 	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/io"
 	kmail "github.com/Cloud-Limo/kogo/prelude/kogo/mail"
@@ -81,7 +86,23 @@ func (n inUse) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
+// commands runs 32's commands list as a binary's main would, the
+// command and its flags taken from args, over the seeded rows of a
+// schema of its own, and gives the exit code.
+func commands(args []string) int {
+	ctx := context.Background()
+	pool, drop := testdb.Open(ctx, "../../testdata/schema.sql")
+	defer drop()
+	if _, err := pool.Exec(ctx, seed); err != nil {
+		panic(err)
+	}
+	return command.Run(kogo.NewDb(ctx, pool), admin.AdminEnv{Operator: "ops"}, admin.Admin, args[0], args[1:], os.Stdout, os.Stderr)
+}
+
 func main() {
+	if len(os.Args) > 1 { // 32: a command, whose outcome is the exit code
+		os.Exit(commands(os.Args[1:]))
+	}
 	// 01: what a job is worth and what the supplier is paid.
 	extras := []model.BookingExtraCharge{{Amount: 500}}
 	booking := model.Booking{
@@ -142,7 +163,8 @@ func main() {
 	show("title of a missing item", example.Title(2))
 	show("title with missing items after", example.Title(1))
 
-	// 20: an interface, a generic fun, a loop and time.
+	// 20: an interface, a generic fun, loops, over a Map and a Set too,
+	// and time.
 	var card example.Card = example.FlatCard{Label: "flat", Cents: 500}
 	show("card", card)
 	show("fee", card.Fee(12))
@@ -151,9 +173,13 @@ func main() {
 	show("none free", example.FirstFree([]int32{1, 2}, func(int32) bool { return true }))
 	taken := map[string]bool{"acme": true, "acme-2": true}
 	show("slug", example.FreeSlug("acme", func(s string) bool { return taken[s] }))
+	fees := kogo.List_Associate([]kogo.Pair[string, int64]{{"wait", 900}, {"airport", 700}, {"tolls", 450}},
+		func(p kogo.Pair[string, int64]) kogo.Pair[string, int64] { return p })
+	show("fees", example.FeeSummary(fees, kogo.SetOf("tolls", "airport")))
 	clock := ktime.FixedClock(ktime.Instant{Seconds: 1794753000}) // 2026-11-15T14:30:00Z
 	show("today in Sydney", example.TodayIn(clock, "Australia/Sydney"))
 	show("today in New York", example.TodayIn(clock, "America/New_York"))
+	show("pickup", example.PickupWords(ktime.Instant{Seconds: 1795223100}, "Australia/Melbourne")) // 2026-11-21T01:05:00Z
 
 	// 10 to 19, 21 and 22: SQL, against a schema of its own in the test
 	// database, through a Db made as a server would make one.
@@ -171,6 +197,9 @@ func main() {
 		show("abn of acme", example.AbnOf(tx, acme))
 		show("abn of bolt", example.AbnOf(tx, bolt))
 		show("abn of nobody", example.AbnOf(tx, nobody))
+		show("known abn of bolt", example.KnownAbn(tx, bolt))
+		show("id of acme", example.IdOf(tx, "acme"))
+		show("id of no slug", example.IdOf(tx, "none"))
 		show("legal name", example.LegalName(tx, bolt))
 		show("ann administers acme", example.Administers(tx, ann, acme))
 		show("nobody administers acme", example.Administers(tx, nobody, acme))
@@ -242,6 +271,15 @@ func main() {
 	post("look up a missing invoice", "lookUp", `{"number": "INV-9"}`)
 	post("look up another missing invoice", "lookUp", `{"number": "INV-8"}`)
 	post("look up after two misses", "lookUp", `{"number": "INV-1"}`)
+	post("a pickup on a leap day", "pickup", `{"day": "2028-02-29", "at": "23:00"}`)
+	post("a pickup with seconds", "pickup", `{"day": "2026-11-27", "at": "10:30:45.5"}`)
+	post("29 February of a year with none", "pickup", `{"day": "2027-02-29", "at": "10:30"}`)
+	post("30 February", "pickup", `{"day": "2026-02-30", "at": "10:30"}`)
+	post("a month of one digit", "pickup", `{"day": "2026-2-3", "at": "10:30"}`)
+	post("24:00", "pickup", `{"day": "2026-11-27", "at": "24:00"}`)
+	post("minute 60", "pickup", `{"day": "2026-11-27", "at": "10:60"}`)
+	post("a date as a number", "pickup", `{"day": 20261127, "at": "10:30"}`)
+	post("no time", "pickup", `{"day": "2026-11-27", "at": null}`)
 
 	// 24: a checked list of gated rows, each stage refusing in turn.
 	// The address has two looks, which its gate refuses; hooks, an
@@ -271,17 +309,24 @@ func main() {
 	post("status", "statusOf", `{"number": "INV-1"}`)
 	post("work that is an action", "testPrinter", "")
 
-	// 25: an answer that sets cookies, and refusals that set none.
+	// 25: an answer that sets cookies, and refusals that set none. A
+	// token is random, so its 32 letters and digits print as <token>.
 	h2 := rpc.NewHandler(reply.Session, pool, reply.SessionEnv{Secure: true}, slog.New(slog.DiscardHandler))
+	token := regexp.MustCompile(`^session=[0-9A-Za-z]{32};`)
 	cookies := func(what, op, cookie, body string) {
 		w, r := httptest.NewRecorder(), httptest.NewRequest("POST", "/"+op, strings.NewReader(body))
 		if cookie != "" {
 			r.Header.Set("Cookie", cookie)
 		}
 		h2.ServeHTTP(w, r)
-		fmt.Printf("%s: %d %q %s\n", what, w.Code, w.Header().Values("Set-Cookie"), strings.TrimSpace(w.Body.String()))
+		set := w.Header().Values("Set-Cookie")
+		for i := range set {
+			set[i] = token.ReplaceAllString(set[i], "session=<token>;")
+		}
+		fmt.Printf("%s: %d %q %s\n", what, w.Code, set, strings.TrimSpace(w.Body.String()))
 	}
 	cookies("sign in", "signIn", "", `{"name": "Ann"}`)
+	cookies("sign in as Zoë", "signIn", "", `{"name": "Zoë"}`)
 	cookies("sign in refused", "signIn", "", `{"name": " "}`)
 	cookies("sign out", "signOut", "session=Ann", "")
 	cookies("sign out refused", "signOut", "", "")
@@ -388,7 +433,11 @@ func main() {
 	}
 	show("no letter", in(db, func(tx kogo.Tx) *kogo.ByteArray { return letters.Queued(tx, kogo.NewId()) }))
 
-	// 32: a worker's two queues, stepped a pass at a time through the
+	// 33: an application's own extension, its Go in examples/geometry.
+	show("area of a square", shapes.SquareArea(3))
+	show("bends", shapes.Bends(geometry.Point{}, geometry.Point{X: 1}, geometry.Point{X: 1, Y: 1}))
+
+	// 34: a worker's two queues, stepped a pass at a time through the
 	// runner, against a courier that is a local server: it books the
 	// first parcel, answers 503 once for the second, and refuses the
 	// third. The fourth is one the job's run panics on.

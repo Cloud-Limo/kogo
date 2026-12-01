@@ -13,19 +13,27 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	ktime "github.com/Cloud-Limo/kogo/prelude/kogo/time"
 )
 
 // JSON as spec.md 15.4 has it, by one walk over the Go types the
 // emitter writes: a data class is a struct tagged with its Kogo names
 // (rt), T? a pointer, a List a slice, an enum a named string,
-// Unit an empty struct. Go's reflection does not list an enum's
-// constants, so a table carries those.
+// Unit an empty struct; a Uuid, a LocalDate and a LocalTime cross as
+// their text. Go's reflection does not list an enum's constants, so a
+// table carries those.
 
 const maxLong = 1<<53 - 1 // the whole numbers JavaScript holds exactly
 
 var uuidType = reflect.TypeFor[kogo.Uuid]()
+var dateType, timeType = reflect.TypeFor[ktime.LocalDate](), reflect.TypeFor[ktime.LocalTime]()
+
+// textual says whether t crosses as a string that is not a String's.
+func textual(t reflect.Type) bool { return t == uuidType || t == dateType || t == timeType }
 
 // A reader reads input strictly. It knows each enum's constants. With
 // extra, it reports a key that a data class does not have, by where
@@ -60,20 +68,38 @@ func name(t reflect.Type) string {
 	return t.Field(0).Tag.Get("kogo")
 }
 
+// quote writes s as a JSON string, as kotlinx.serialization does:
+// only a quote, a backslash and a character below U+0020 are escaped, so
+// & < > and U+2028 go out as themselves, where encoding/json escapes
+// them.
 func quote(s string) string {
-	text, _ := json.Marshal(s)
-	return string(text)
+	b := []byte{'"'}
+	for _, r := range s { // a byte that is not UTF-8 is U+FFFD
+		if e, ok := escapes[r]; ok {
+			b = append(b, e...)
+		} else if r < 0x20 {
+			b = fmt.Appendf(b, `\u%04x`, r)
+		} else {
+			b = utf8.AppendRune(b, r)
+		}
+	}
+	return string(append(b, '"'))
 }
+
+var escapes = map[rune]string{'"': `\"`, '\\': `\\`, '\b': `\b`, '\t': `\t`, '\n': `\n`, '\f': `\f`, '\r': `\r`}
 
 func bad(at, why string, args ...any) error {
 	return fmt.Errorf("%s %s", at, fmt.Sprintf(why, args...))
 }
 
 // readBody reads one JSON value of type t from body, and nothing after
-// it. Its error names the key, never the value, or is body's
+// it, UTF-8 with each surrogate escape paired: encoding/json reads
+// anything else as U+FFFD, which would store another text than was
+// sent. Its error names the key, never the value, or is body's
 // *http.MaxBytesError, let through for the Handler's 413.
 func (r reader) readBody(t reflect.Type, body io.Reader) (reflect.Value, error) {
-	d := json.NewDecoder(body)
+	var text bytes.Buffer
+	d := json.NewDecoder(io.TeeReader(body, &text))
 	d.UseNumber()
 	var j any
 	var tooLarge *http.MaxBytesError
@@ -88,8 +114,42 @@ func (r reader) readBody(t reflect.Type, body io.Reader) (reflect.Value, error) 
 		return reflect.Value{}, bad("the input", "holds more than one JSON value")
 	} else if err != io.EOF {
 		return reflect.Value{}, bad("the input", "is not JSON")
+	} else if !utf8.Valid(text.Bytes()) {
+		return reflect.Value{}, bad("the input", "is not UTF-8: send its text as UTF-8")
+	} else if !paired(text.Bytes()) {
+		return reflect.Value{}, bad("the input", "holds half of a surrogate pair, which no String may: send both halves or neither")
 	}
 	return r.read(t, j, "input")
+}
+
+// paired says whether each \u escape of a surrogate in text, which is
+// JSON, is a high one followed by a low one.
+func paired(text []byte) bool {
+	unit := func(i int) rune {
+		n, _ := strconv.ParseUint(string(text[i:i+4]), 16, 16)
+		return rune(n)
+	}
+	for i := 0; i < len(text); i++ {
+		if text[i] != '\\' {
+			continue
+		}
+		i++ // the escaped character
+		if text[i] != 'u' || !utf16.IsSurrogate(unit(i+1)) {
+			continue
+		} else if !bytes.HasPrefix(text[i+5:], []byte(`\u`)) || utf16.DecodeRune(unit(i+1), unit(i+7)) == utf8.RuneError {
+			return false
+		}
+		i += 10 // the pair's last digit
+	}
+	return true
+}
+
+// ReadValue gives j, as encoding/json decodes it with UseNumber, as a
+// value of type t, by the strict reader of an operation's input: it is
+// how a command reads its flags (spec.md 17). at names j in an error,
+// and enums holds the entries of each enum t reaches.
+func ReadValue(t reflect.Type, j any, at string, enums []any) (reflect.Value, error) {
+	return newReader(enums).read(t, j, at)
 }
 
 // read gives j, as encoding/json decoded it, as a value of type t. at
@@ -137,8 +197,20 @@ func (r reader) read(t reflect.Type, j any, at string) (reflect.Value, error) {
 			return v, bad(at, "does not fit a Double")
 		}
 		v.SetFloat(f)
-	case (t == uuidType || t.Kind() == reflect.String) && !isString:
+	case (textual(t) || t.Kind() == reflect.String) && !isString:
 		return v, bad(at, "is not a string")
+	case t == dateType:
+		d, ok := ktime.ReadLocalDate(s)
+		if !ok {
+			return v, bad(at, "is not a LocalDate, a day written YYYY-MM-DD")
+		}
+		v.Set(reflect.ValueOf(d))
+	case t == timeType:
+		c, ok := ktime.ReadLocalTime(s)
+		if !ok {
+			return v, bad(at, "is not a LocalTime, written HH:mm, HH:mm:ss or HH:mm:ss.SSS")
+		}
+		v.Set(reflect.ValueOf(c))
 	case t == uuidType:
 		u := kogo.Uuid_ParseOrNull(s)
 		if u == nil {
@@ -150,6 +222,8 @@ func (r reader) read(t reflect.Type, j any, at string) (reflect.Value, error) {
 			return v, bad(at, "is not one of %s", strings.Join(names, ", "))
 		}
 		v.SetString(s)
+	case t.Kind() == reflect.String && strings.ContainsRune(s, 0):
+		return v, bad(at, holdsNul)
 	case t.Kind() == reflect.String:
 		v.SetString(s)
 	case t.Kind() == reflect.Slice:
@@ -209,14 +283,21 @@ func (r reader) object(t reflect.Type, m map[string]any, at string) (reflect.Val
 	return v, nil
 }
 
-// valid says whether each enum that v holds is one of its entries, as
-// read does of JSON: v is Go's, where an enum is any string.
+// holdsNul is how read and valid refuse a String that holds U+0000,
+// which Postgres's text cannot hold.
+const holdsNul = "holds U+0000, which no input or setting may: leave it out"
+
+// valid says whether each enum that v holds is one of its entries, and
+// each String holds no U+0000, as read does of JSON: v is Go's, where
+// an enum is any string.
 func (r reader) valid(v reflect.Value, at string) error {
 	switch t := v.Type(); {
 	case t.Kind() == reflect.String && t != reflect.TypeFor[string]():
 		if names := r.enums[t]; !slices.Contains(names, v.String()) {
 			return bad(at, "is not one of %s", strings.Join(names, ", "))
 		}
+	case t.Kind() == reflect.String && strings.ContainsRune(v.String(), 0):
+		return bad(at, holdsNul)
 	case t.Kind() == reflect.Pointer && !v.IsNil():
 		return r.valid(v.Elem(), at)
 	case t.Kind() == reflect.Slice:
@@ -246,7 +327,7 @@ func (r reader) check(t reflect.Type, seen map[reflect.Type]bool) {
 	}
 	seen[t] = true
 	switch {
-	case t == uuidType, t == reflect.TypeFor[string]():
+	case textual(t), t == reflect.TypeFor[string]():
 	case t.Kind() == reflect.Bool, t.Kind() == reflect.Int32, t.Kind() == reflect.Int64, t.Kind() == reflect.Float64:
 	case t.Kind() == reflect.String:
 		if _, ok := r.enums[t]; !ok {
@@ -271,6 +352,10 @@ func (r reader) check(t reflect.Type, seen map[reflect.Type]bool) {
 // of op it is.
 func write(b *bytes.Buffer, v reflect.Value, op, at string) {
 	bug := func(what string) { panic(fmt.Sprintf("the answer of %s holds %s at %s", op, what, at)) }
+	if textual(v.Type()) { // as Kotlin's Uuid and java.time write it
+		b.WriteString(quote(v.Interface().(fmt.Stringer).String()))
+		return
+	}
 	switch v.Kind() {
 	case reflect.Pointer:
 		if v.IsNil() {
@@ -293,8 +378,6 @@ func write(b *bytes.Buffer, v reflect.Value, op, at string) {
 		b.Write(text)
 	case reflect.String:
 		b.WriteString(quote(v.String()))
-	case reflect.Array: // a Uuid
-		b.WriteString(quote(v.Interface().(kogo.Uuid).String()))
 	case reflect.Slice:
 		b.WriteByte('[')
 		for i := range v.Len() {

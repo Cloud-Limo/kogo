@@ -42,15 +42,16 @@ type Type interface {
 type File struct {
 	Name    string
 	OptIn   []*Annotation // the @file:OptIn(...) lines
-	Package *Ident        // a dotted name, as cusoon.model
+	Package *Ident        // a dotted name, as example.ops
 	Imports []*Import
 	Decls   []Decl
-	APIs    []*API   // the api lists
-	Queues  []*Queue // the job and effect forms (doc/work.md; a sketch, DEV-1141)
-	Works   []*Work  // the work lists
-	Tests   []*Tests // the tests lists
-	SQL     []*SQL   // every sql literal of the file, in source order
-	Lines   int      // the line the source ends on
+	APIs    []*API      // the api lists
+	Tests   []*Tests    // the tests lists
+	Queues  []*Queue    // the job and effect forms (doc/work.md; a sketch, DEV-1141)
+	Works   []*Work     // the work lists
+	Cmds    []*Commands // the commands lists
+	SQL     []*SQL      // every sql literal of the file, in source order
+	Lines   int         // the line the source ends on
 }
 
 // An Import is one import line: the declaration's dotted name, and
@@ -123,6 +124,14 @@ type Tests struct {
 	Name string
 	Env  Type
 	Vals []*Ident
+}
+
+// A Commands is a commands list, commands name { f, g }: the
+// top-level funs that the binary runs by name (spec.md 17).
+type Commands struct {
+	Pos
+	Name  string
+	Funcs []*Ident
 }
 
 // IsTest reports whether a file is a test file, by its name: one that
@@ -417,7 +426,7 @@ type Branch struct {
 }
 
 // A Cond is one condition of a branch: Op "" with X, a value or with
-// no subject a Boolean; "in" with X; "is" with Type.
+// no subject a Boolean; "in" or "!in" with X; "is" with Type.
 type Cond struct {
 	Pos
 	Op   string

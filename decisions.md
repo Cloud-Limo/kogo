@@ -3902,6 +3902,9 @@ The three entries of 18 Nov 2026 are built as they say. What they left open:
   transaction through lambdas and assignments, a walk of where each
   value goes that the ruling just took out.
   *Agreed with Greg 24 Nov 2026 (DEV-1198), kept as written.*
+  *Changed 1 Dec 2026 (DEV-1404): a block assigns no `var` declared
+  outside it, a transaction or any other (`var-in-tx`); the lambda
+  that closes over one stays not held.*
 - **`action-proof` goes, and `action-tx` is not widened.** The rule
   said an `action fun` takes a proof only as a row's gated work;
   there is no proof to name. An `action fun` may declare a parameter
@@ -6093,6 +6096,42 @@ From DEV-1383's answer (B1), ruled by Greg on 1 Dec 2026.
   own error first and the refusal on the next check. Not taken: refusing
   at the type argument before the statement is signed, with a property
   name that does not fill.
+
+## An outer `var` assigned in a transaction block (DEV-1404), 1 Dec 2026
+
+From the Roc stream (DEV-1384), ruled by Greg on 1 Dec 2026.
+
+- **A block handed a `Tx` assigns no `var` declared outside it**
+  (`var-in-tx`, at the name assigned, spec 10.7). A rerun starts from
+  what the last run left, so a sum counted twice, and a rollback
+  leaves the value of a transaction that never was. The message says
+  to answer the value from the block and assign it after. Not taken:
+  leaving it, as `action-in-tx` alone held 10.7's "no effect outside
+  the transaction".
+- **The rule is for every lambda handed a `Tx`, as `action-in-tx` is**,
+  the innermost one around the assignment: it reuses the count
+  `action-in-tx` keeps, and a lambda a fun hands a `Tx` may be run in
+  a transaction that reruns as well. A test's block runs once and has
+  no outer `var` to assign, as a top-level `var` is refused. Not
+  taken: a `db.tx` block alone, which needs the call told apart from
+  the lambda and lets a fun of the program's own that takes a
+  `(Tx) -> A` through.
+- **Not held: a local `fun`, or a lambda made outside the block, that
+  assigns the `var` and is called in the block.** Spec 10.7 says so.
+  Not taken: following a call to what it assigns, a walk of each
+  call's body for an effect, which the rule's 15 lines do not need.
+  Reopen with a port that meets one.
+- **Not held either: a `var` of the block assigned in
+  `tx.atomically { }`**, which runs once and is not handed a `Tx`, so
+  the value outlives a savepoint rolled back. Spec 10.7 says so. Not
+  taken: telling `atomically`'s lambda apart by its callee, outside
+  the Scope and for a case no program has. Reopen with a port that
+  meets one.
+- **No row in spec 14**: its table is Kotlin habits with what Kogo
+  writes instead, and `action-in-tx`, the rule beside this one, has
+  none either. Not taken: a row, which would put one 10.7 rule there
+  and not its sibling.
+
 
 ## A Kogo PR's merge check stops short of the Kotlin (DEV-1408), 1 Dec 2026
 

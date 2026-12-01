@@ -49,6 +49,24 @@ func TestActions(t *testing.T) {
 	})
 }
 
+// Section 10.7: a block that holds a Tx may rerun or roll back, and
+// assigns no var declared outside it.
+func TestVarInTx(t *testing.T) {
+	passes(t,
+		"fun count(db: Db, ids: List<Long>): Either<String, Int> = either {\n    val seen = db.tx(serializable = true) { tx -> ids.size }.bind()\n    seen\n}",
+		// A var of the block's own is assigned freely, in a loop and a lambda of it too.
+		"fun count(db: Db, ids: List<Long>): Int = db.tx { tx ->\n    var n = 0\n    for (id in ids) {\n        n += 1\n    }\n    ids.forEach { n = n + 1 }\n    n\n}",
+		// The outer block's scope comes back after an inner Tx lambda.
+		"fun count(db: Db): Int = db.tx { tx ->\n    var n = 0\n    db.tx { t -> 1 }\n    n += 1\n    n\n}",
+	)
+	refused(t, [][3]string{
+		{"fun count(db: Db, ids: List<Long>): Either<String, Int> = either {\n    var seen = 0\n    db.tx(serializable = true) { tx ->\n        ‸seen = seen + ids.size\n        seen\n    }.bind()\n    seen\n}", "var-in-tx", "seen is a var declared outside this block, which holds a Tx: a transaction may roll back or run again and the assignment is not undone, so answer the value from the block and assign it after"},
+		{"fun count(db: Db, ids: List<Long>): Int {\n    var n = 0\n    db.tx { tx -> ids.forEach { ‸n += 1 } }\n    return n\n}", "var-in-tx", "n is a var declared outside this block"},
+		// The innermost lambda handed a Tx counts, not the outermost.
+		{"fun count(db: Db): Int = db.tx { tx ->\n    var n = 0\n    db.tx { t -> ‸n += 1 }\n    n\n}", "var-in-tx", "n is a var declared outside this block"},
+	})
+}
+
 // A lambda that acts goes to a binding's parameter of function type
 // on the promise that the binding runs it before it returns (spec.md
 // 13). Each binding of the core and the prelude with such a parameter

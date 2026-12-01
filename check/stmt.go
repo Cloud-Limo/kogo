@@ -191,6 +191,8 @@ func (c *checker) assign(s *syntax.Assign) {
 		return
 	case v == nil || v.Kind != Local || !v.Mutable:
 		c.errorf(id, "val-assigned", "%s is not a local var: declare it with var to give it another value", id.Name)
+	case c.inTx > 0 && !c.declaredInTx(id.Name, v):
+		c.errorf(id, "var-in-tx", "%s is a var declared outside this block, which holds a Tx: a transaction may roll back or run again and the assignment is not undone, so answer the value from the block and assign it after (spec.md 10.7)", id.Name)
 	}
 	if s.Op == "=" {
 		c.straight = s.Value
@@ -198,6 +200,17 @@ func (c *checker) assign(s *syntax.Assign) {
 	} else if got := c.operate(s, s.Op[:1], id, t, s.Value, t); !fits(got, t) {
 		c.mismatch(id, got, t)
 	}
+}
+
+// declaredInTx reports whether v, named name, is declared in the
+// innermost lambda handed a Tx around this place.
+func (c *checker) declaredInTx(name string, v *Var) bool {
+	for s := c.scope; s != c.txScope.parent; s = s.parent {
+		if s.names[name] == v {
+			return true
+		}
+	}
+	return false
 }
 
 // destructure declares names for the parts of a value of type t: a

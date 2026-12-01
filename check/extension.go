@@ -6,6 +6,17 @@ import (
 	"github.com/Cloud-Limo/kogo/syntax"
 )
 
+// handles are the prelude's handles, each after its package under kogo.
+var handles = []string{"Db", "Tx", "SerializableTx", "Raise", "http.Http", "io.Console", "time.Clock", "rpc.Request", "test.Test"}
+
+// handlePkg splits a name of handles into its package and its name.
+func handlePkg(h string) (pkg, name string) {
+	if i := strings.LastIndexByte(h, '.'); i >= 0 {
+		return "kogo." + h[:i], h[i+1:]
+	}
+	return "kogo", h
+}
+
 // extensions holds an application's binding files to spec.md 13: each
 // declares marked, pure external funs, and the types they take.
 func (c *checker) extensions(ext []*syntax.File) {
@@ -17,8 +28,15 @@ func (c *checker) extensions(ext []*syntax.File) {
 		for _, d := range f.Decls {
 			fd, ok := d.(*syntax.FunDecl)
 			if !ok || !fd.Mods.External {
-				if cd, ok := d.(*syntax.ClassDecl); !ok || !(cd.Kind == "data class" || cd.Kind == "data object" || cd.Kind == "enum class" || cd.Kind == "sealed interface" || cd.Kind == "annotation class") {
+				cd, ok := d.(*syntax.ClassDecl)
+				if !ok || !(cd.Kind == "data class" || cd.Kind == "data object" || cd.Kind == "enum class" || cd.Kind == "sealed interface" || cd.Kind == "annotation class") {
 					c.errorf(d, "extension-decl", "an application's binding file declares external funs, data classes and objects, enums, sealed interfaces and markers alone (spec.md 13): move this into the program")
+					continue
+				}
+				for _, m := range cd.Body {
+					if _, ok := m.(*syntax.FunDecl); ok {
+						c.errorf(m, "extension-decl", "a type in an application's binding file has no funs, since their Go has no rule (spec.md 13.1): make it a top-level external fun")
+					}
 				}
 				continue
 			}
@@ -32,15 +50,18 @@ func (c *checker) extensions(ext []*syntax.File) {
 			if len(fn.markers) == 0 {
 				c.errorf(fd, "extension-marker", "an extension carries a marker of the application's (spec.md 13): put @Name before it, Name declared @RequiresOptIn annotation class Name")
 			}
-			types := []Type{fn.Receiver}
+			if len(fn.TypeParams) > 0 {
+				c.errorf(fd, "extension-handle", "an extension takes values and no handle, and %s's type parameter could be handed one (spec.md 13): name the type it takes", fd.Name)
+			}
+			types := []Type{fn.Receiver, fn.Result}
 			for _, p := range fn.Params {
 				types = append(types, p.Type)
 			}
 			for _, t := range types {
-				for _, h := range [][2]string{{"kogo", "Db"}, {"kogo", "Tx"}, {"kogo", "SerializableTx"}, {"kogo", "Raise"},
-					{"kogo.http", "Http"}, {"kogo.io", "Console"}, {"kogo.time", "Clock"}, {"kogo.rpc", "Request"}, {"kogo.test", "Test"}} {
-					if p := c.pkgs[h[0]]; t != nil && p != nil && p.types[h[1]] != nil && holdsFunc(t, p.types[h[1]], map[*TypeDecl]bool{}) != "" {
-						c.errorf(fd, "extension-handle", "an extension takes values and no handle, and %s takes a %s (spec.md 13): pass it what the %s answers instead", fd.Name, h[1], h[1])
+				for _, h := range handles {
+					pkg, name := handlePkg(h)
+					if p := c.pkgs[pkg]; t != nil && p != nil && p.types[name] != nil && holdsFunc(t, p.types[name], map[*TypeDecl]bool{}) != "" {
+						c.errorf(fd, "extension-handle", "an extension takes and gives values and no handle, and %s takes or gives a %s (spec.md 13): pass it, or have it give, what the %s answers instead", fd.Name, name, name)
 					}
 				}
 			}

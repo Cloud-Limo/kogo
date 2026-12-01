@@ -759,6 +759,9 @@ data class Size(val width: Double)
 external fun unmarked(text: String): Int
 external class Pen
 fun local(): Int = 1
+@Extension external fun clock(n: Int): Clock
+@Extension external fun <T> id(x: T): T
+sealed interface Shape { fun twice(): Double }
 `
 	if err := os.WriteFile(filepath.Join(ext, "ext.kg"), []byte(binding), 0o644); err != nil {
 		t.Fatal(err)
@@ -767,13 +770,14 @@ fun local(): Int = 1
 	_, out := kogoExt(t, ext, program)
 	for _, code := range []string{`"line":11,"column":21,"code":"extension-handle"`, `"line":12,"column":21,"code":"extension-handle"`,
 		`"line":13,"column":28,"code":"extension-action"`, `"line":14,"column":10,"code":"extension-marker"`,
-		`"line":15,"column":1,"code":"extension-decl"`, `"line":16,"column":1,"code":"extension-decl"`, `"file":"app.kg","line":6,"column":19,"code":"opt-in"`} {
+		`"line":15,"column":1,"code":"extension-decl"`, `"line":16,"column":1,"code":"extension-decl"`,
+		`"line":17,"column":21,"code":"extension-handle"`, `"line":18,"column":21,"code":"extension-handle"`, `"line":19,"column":26,"code":"extension-decl"`, `"file":"app.kg","line":6,"column":19,"code":"opt-in"`} {
 		if !strings.Contains(out, code) {
 			t.Errorf("no %s in\n%s", code, out)
 		}
 	}
-	if n := strings.Count(out, "\n"); n != 7 {
-		t.Errorf("%d errors, want 7\n%s", n, out)
+	if n := strings.Count(out, "\n"); n != 10 {
+		t.Errorf("%d errors, want 10\n%s", n, out)
 	}
 	os.WriteFile(filepath.Join(ext, "ext.kg"), []byte(strings.Replace(binding[:strings.Index(binding, "@Extension external fun now")], "package app.ext", "package kogo.time", 1)), 0o644)
 	if _, out := kogoExt(t, ext, map[string]string{"app.kg": "package app\n"}); !strings.Contains(out, `"line":1,"column":9,"code":"kogo-package"`) {

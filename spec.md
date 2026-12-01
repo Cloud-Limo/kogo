@@ -1772,12 +1772,13 @@ data class Polygon(val name: String, val corners: List<Corner>)
 ```
 
 - A binding file declares `external fun`s, data classes, data objects,
-  enums, sealed interfaces and markers, and nothing else
-  (`extension-decl`).
+  enums, sealed interfaces and markers, and nothing else, and its types
+  declare no funs (`extension-decl`).
 - **Pure only.** An extension takes values and gives a value. It takes
-  no handle (`Db`, `Tx`, `SerializableTx`, `Raise`, `Http`, `Console`,
-  `Clock`, `Request`, `Test`), nor a value that holds one
-  (`extension-handle`), and is not an `action fun` (`extension-action`).
+  and gives no handle (`Db`, `Tx`, `SerializableTx`, `Raise`, `Http`,
+  `Console`, `Clock`, `Request`, `Test`), nor a value that holds one,
+  and has no type parameter, which could be handed one
+  (`extension-handle`); it is not an `action fun` (`extension-action`).
   What reaches a database, a network or a clock is the prelude's. That
   its Go keeps to this is its author's word.
 - **Marked.** Each `external fun` carries a marker (section 11) that
@@ -1793,8 +1794,8 @@ data class Polygon(val name: String, val corners: List<Corner>)
   - A data class is a struct whose first field is `_ struct{}` tagged
     `kogo:"Name"`, then one field a property, in order, tagged
     `kogo:"property"`, of the Go type `kogo emit` gives that property's
-    type (`Double` is `float64`, `T?` is `*T`, `List<T>` is
-    `kogo.List[T]` of `prelude/kogo`). A data object is a struct of
+    type (`Int` is `int32`, `Double` is `float64`, `T?` is `*T`,
+    `List<T>` is `kogo.List[T]` of `prelude/kogo`). A data object is a struct of
     the one field `_ struct{}` tagged `kogo:"Name,object"`.
   - An enum is `type Turn string`, a constant `Turn_Left Turn = "Left"`
     an entry, and `var Turn_entries = []Turn{...}` in order.
@@ -1802,6 +1803,10 @@ data class Polygon(val name: String, val corners: List<Corner>)
     the data classes and objects that name it.
   - A function takes the Go types of its parameters, in order, and
     gives its result's.
+  - A function with a receiver is `Type_name`, its receiver first:
+    `external fun Point.norm()` is `func Point_Norm(this Point)`.
+  - A parameter with a default is a pointer, `nil` when a call leaves
+    it out: `by: Int = 2` is `by *int32`, and the Go gives the default.
 
   The surest way to write them is to emit the same declarations from
   a program's package and copy them.

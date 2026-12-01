@@ -6863,3 +6863,23 @@ lifted without the savepoint way, onto the committing kind.
   the Go table's address, which a copy of the value would not keep.
 - **`refused()` on an answer says what it answered**, "the call was
   not refused: it answered 7". Not taken: the `Called`'s Go form.
+
+## The drop of a test's copy past a worker (DEV-1451), 1 Dec 2026
+
+- **A refused forced drop is followed by a plain one**, `drop database`
+  without `force`, when Postgres says 42501 (a backend the tests' role
+  may not end). First the runner ends the sessions of the tests' own
+  role on the copy, since the refused forced drop ended none. The
+  plain drop cancels an autovacuum worker on the
+  copy itself, with no grant, and waits Postgres's 5 s for any other
+  session; one still there then fails the test with the copy, the
+  pid and what to change. Not taken: the forced drop tried again on a
+  timer, which waits for the worker to finish rather than cancelling
+  it, and needs a bound and a pause of its own. Reopen if Postgres
+  lets `pg_signal_autovacuum_worker` through a forced drop, or stops
+  cancelling workers in a plain one.
+- **The test's backend is a session of `kogo_other`**, a role that
+  `mise run testdb` makes and the tests' role is no member of, closed
+  300 ms into the drop. Not taken: a real autovacuum worker, which
+  takes a table slowed on purpose and up to a nap of a minute to
+  arrive.

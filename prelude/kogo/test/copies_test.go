@@ -6,7 +6,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
@@ -16,10 +18,12 @@ import (
 // A committing test runs on a copy of the template made for it alone
 // (spec.md 16.2): it commits in two transactions and reads back what
 // it committed, which is not there for the next test; the copy
-// carries the template's own settings, and is dropped after. A run
-// drops the copies that a run whose process is gone left, and no
-// other; and with no template, or one the server has not, each
-// committing test fails and says what to change.
+// carries the template's own settings, and is dropped after, ending
+// the test's own sessions and waiting for one that the tests' role
+// may not end, as an autovacuum worker's. A run drops the copies that
+// a run whose process is gone left, and no other; and with no
+// template, or one the server has not, each committing test fails and
+// says what to change.
 func TestCommitting(t *testing.T) {
 	ctx := context.Background()
 	url := os.Getenv("KOGO_TEST_DATABASE_URL")
@@ -74,6 +78,24 @@ func TestCommitting(t *testing.T) {
 			}
 			return rt.Unit{}
 		})},
+		{Test: Committing("leaves a session its role may not end", func(db kogo.Db, _ struct{}) rt.Unit {
+			other := cfg.ConnConfig.Copy()
+			other.User, other.Password = "kogo_other", "kogo_other"
+			other.Database = kogo.Db_Tx_Boolean_TxToA(db, nil, func(tx kogo.Tx) string {
+				return kogo.Tx_Query(tx, "select current_database()", func(scan kogo.Scan) (s string) { scan(&s); return s })[0]
+			})
+			own := cfg.ConnConfig.Copy()
+			own.Database = other.Database
+			conn, err := pgx.ConnectConfig(ctx, other)
+			if err == nil {
+				_, err = pgx.ConnectConfig(ctx, own)
+			}
+			if err != nil {
+				panic(err)
+			}
+			time.AfterFunc(300*time.Millisecond, func() { conn.Close(ctx) })
+			return rt.Unit{}
+		})},
 	}})
 	var out bytes.Buffer
 	Template = template
@@ -100,8 +122,8 @@ func TestCommitting(t *testing.T) {
 	for template, says := range map[string]string{"": "set test.Template", "kogo_test_no_such": "which the database server has not"} {
 		out.Reset()
 		Template = template
-		if failed := Run(ctx, pool, &out, struct{}{}); failed != 2 || strings.Count(out.String(), says) != 2 {
-			t.Errorf("with template %q: %d failed, want 2 that say %q:\n%s", template, failed, says, &out)
+		if failed := Run(ctx, pool, &out, struct{}{}); failed != 3 || strings.Count(out.String(), says) != 3 {
+			t.Errorf("with template %q: %d failed, want 3 that say %q:\n%s", template, failed, says, &out)
 		}
 	}
 }

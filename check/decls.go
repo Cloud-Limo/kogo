@@ -107,6 +107,7 @@ type checker struct {
 	lambdas    []*syntax.Lambda          // the lambdas around this place
 	acted      bool                      // the fun at hand has called an action
 	inTx       int                       // how many of lambdas are handed a Tx
+	txScope    *scope                    // the scope of the innermost lambda handed a Tx
 	acting     map[*syntax.Lambda]string // the lambdas that call an action, and not yet seen passed to the prelude: the action's name
 	raiseDepth int                       // how many of lambdas are outside the raise scope
 

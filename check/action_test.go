@@ -38,3 +38,17 @@ func TestActions(t *testing.T) {
 		{"package kogo.io\nexternal class Bell\naction external fun Bell.ring()\n---\n" + strings.Replace(kt, "data class", "import kogo.io.Bell\ndata class", 1) + "tests ts<Bell> { a }\nval a = test(\"a\") { tx, b -> b.‸ring() }", "unmarked-action", "ring is an action, and a test calls none: an action is not rolled back with the test, so test the ordinary funs it calls, and move what it decides into one"},
 	})
 }
+
+// Section 10.7: a block that holds a Tx may rerun or roll back, and
+// assigns no var declared outside it.
+func TestVarInTx(t *testing.T) {
+	passes(t,
+		"fun count(db: Db, ids: List<Long>): Either<String, Int> = either {\n    val seen = db.tx(serializable = true) { tx -> ids.size }.bind()\n    seen\n}",
+		// A var of the block's own is assigned freely, in a loop and a lambda of it too.
+		"fun count(db: Db, ids: List<Long>): Int = db.tx { tx ->\n    var n = 0\n    for (id in ids) {\n        n += 1\n    }\n    ids.forEach { n = n + 1 }\n    n\n}",
+	)
+	refused(t, [][3]string{
+		{"fun count(db: Db, ids: List<Long>): Either<String, Int> = either {\n    var seen = 0\n    db.tx(serializable = true) { tx ->\n        ‸seen = seen + ids.size\n        seen\n    }.bind()\n    seen\n}", "var-in-tx", "seen is a var declared outside this block, which holds a Tx: a transaction may roll back or run again and the assignment is not undone, so answer the value from the block and assign it after"},
+		{"fun count(db: Db, ids: List<Long>): Int {\n    var n = 0\n    db.tx { tx -> ids.forEach { ‸n += 1 } }\n    return n\n}", "var-in-tx", "n is a var declared outside this block"},
+	})
+}

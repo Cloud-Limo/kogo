@@ -1046,7 +1046,8 @@ func (c *checker) lambda(l *syntax.Lambda, params []Type, want Type) *FuncType {
 	c.loops, c.buried, c.buriedLoop, c.inLambda = 0, false, false, true
 	if slices.ContainsFunc(ft.Params, func(t Type) bool { return t != nil && c.isTx(nonNull(t)) }) {
 		c.inTx++
-		defer func() { c.inTx-- }()
+		defer func(s *scope) { c.inTx, c.txScope = c.inTx-1, s }(c.txScope)
+		c.txScope = c.scope
 	}
 	if ft.Result = c.block(l.Body, want, true, nil); want != nil {
 		ft.Result = want

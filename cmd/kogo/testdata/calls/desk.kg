@@ -82,6 +82,7 @@ val RATES: Lookup = lookup("GET", "/v1/rates")
 fun price(env: DepotEnv, call: DeskCall, input: ParcelRef): Either<String, Long> = either {
     val grams = call.tx.queryOne<Int>(sql"select grams from parcel where id = ${input.id} and depot = ${call.clerk.depot}")
         ?: raise("There is no parcel ${input.id} at ${call.clerk.depot}.")
+    check(grams > 0) { "a parcel weighs nothing" }
     val answer = env.courier.ask(RATES, listOf(field("grams", grams.toLong())))
         .mapLeft { failure -> "The courier gave no price: try again." }.bind()
     val cents = answer.long("cents") ?: raise("The courier gave no price: try again.")

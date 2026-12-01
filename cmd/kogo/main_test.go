@@ -664,6 +664,15 @@ func TestCall(t *testing.T) {
 	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
 	}
+	files["wrong_test.kg"] = read("calls/wrong_test.kg")
+	code, out := kogo(t, files, dir, dir)
+	want := `{"file":"wrong_test.kg","line":12,"column":1,"code":"test-failed","test":"reads the answer of a call that was refused","message":"the call was refused: Sign in at the desk.","at":"wrong_test.kg:14"}
+{"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"prices a parcel that weighs nothing","message":"a parcel weighs nothing","at":"desk.kg:85"}
+{"file":"wrong_test.kg","line":26,"column":1,"code":"test-failed","test":"expects a write of a call the check forbade","message":"Expected <withdrawn>, actual <new>.","at":"wrong_test.kg:30"}
+`
+	if code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
 }
 
 // emitModule makes a directory to emit into, inside a Go module of its

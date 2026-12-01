@@ -650,7 +650,8 @@ func NewRequest(address string, headers, cookies []string) Request {
 }
 
 // Remade gives r as a test changes it: from address where that is
-// not "", and with the headers and cookies given besides its own.
+// not "", with each header given in the place of its own of that name,
+// and with the cookies given besides its own.
 func Remade(r Request, address string, headers, cookies []string) Request {
 	to := r.r.Clone(context.Background())
 	if address != "" {
@@ -660,7 +661,7 @@ func Remade(r Request, address string, headers, cookies []string) Request {
 		if strings.EqualFold(headers[i], "Host") {
 			to.Host = headers[i+1]
 		} else {
-			to.Header.Add(headers[i], headers[i+1])
+			to.Header.Set(headers[i], headers[i+1])
 		}
 	}
 	for i := 0; i+1 < len(cookies); i += 2 {

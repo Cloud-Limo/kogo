@@ -67,7 +67,7 @@ fun time(f: String, s: String, t: String, x: Long, y: Long, n: Int, m: Int): Str
 // Zones with a half hour, 45 minutes, a negative offset, a change at
 // midnight and summer time; an unknown name, and names the tz database
 // has and java.time lacks; and offsets, alone and after a prefix,
-// which Kogo refuses (spec 12).
+// which Kogo refuses (prelude/time.kg).
 fun zone(m: Int): String =
     listOf(
         "UTC", "Australia/Sydney", "America/St_Johns", "Asia/Kolkata", "Pacific/Chatham", "Europe/Dublin", "America/Sao_Paulo",
@@ -104,7 +104,7 @@ fun clockForward(m: Int): Long = listOf(1791043200L, 1772953200L)[(m % 2 + 2) % 
 
 fun repeated(m: Int): Int = listOf(2, 1)[(m % 2 + 2) % 2]
 
-// Offsets, which Kogo refuses (spec 12), in each form ZoneOffset.of
+// Offsets, which Kogo refuses (prelude/time.kg), in each form ZoneOffset.of
 // reads and malformed, with characters of one UTF-16 unit and two.
 fun offset(n: Int): String =
     listOf(

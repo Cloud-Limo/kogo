@@ -15,7 +15,7 @@ a mistake in the port. The handoff lists every declaration not the
 Kotlin's by name, kind and receiver (a helper added, an extension or a
 property made a fun, a named val written in) and every function three or
 more lines longer than its Kotlin, each with one cause: a row of
-`spec.md` section 14, a name section 12 lacks, or a design. The Code
+`spec.md` section 14, a name the prelude lacks, or a design. The Code
 review reads each ported function beside its Kotlin, checks each cause
 against the spec, and tries the Kotlin's form with `kogo check` where
 the port's is longer or shaped otherwise; a cause the spec does not bear
@@ -24,7 +24,7 @@ list does not stand in for the reading: of the eleven such places an
 audit of cusoon2's ports found (22 Nov 2026), it would have named nine,
 and missed a ladder inside a function no longer than its Kotlin. SQL is
 read so against the jOOQ: a value the Kotlin computed stays computed
-where section 12 has the name, so `now.minusDays(28)` is
+where the prelude has the name, so `now.minusDays(28)` is
 `${now.minus(Duration.ofDays(28L))}`, not `($now::timestamptz at time
 zone 'UTC' - interval '28 days') at time zone 'UTC'`. The port keeps the
 Kotlin's comments and adds beside the code only its marks and the
@@ -129,13 +129,13 @@ Greg. Kogo's own name over Go or Postgres, as `layout(date, "2 Jan
 2006")` for a date's words, is his to give.
 
 **Mark each departure outside SQL.** Where Kogo lacks the construct
-(`spec.md` section 14, or a name section 12 does not list), the port
-says why in a one-line comment, as `// generateSequence becomes a while:
-spec 14`; adding a name to the spec is not the port's to do ("Add what
-the spec lists" says whose it is). The handoff lists each and names the
-case of the side-by-side run that reaches it. A service the Kotlin had
-by injection (its database context, a clock) becomes a parameter (`tx`,
-`db`, `clock`; spec section 7) with no mark.
+(`spec.md` section 14, or a name `prelude/*.kg` does not declare), the
+port says why in a one-line comment, as `// generateSequence becomes a
+while: spec 14`; adding a name to the prelude is not the port's to do
+("Add what the prelude declares" says whose it is). The handoff lists
+each and names the case of the side-by-side run that reaches it. A
+service the Kotlin had by injection (its database context, a clock)
+becomes a parameter (`tx`, `db`, `clock`; spec section 7) with no mark.
 
 **Cover SQL rather than mark it.** Every statement departs, since jOOQ's
 builder becomes a literal, so its rule is coverage instead: the
@@ -187,19 +187,22 @@ suppliers and invites, and email, has nothing for a generated world to
 draw, so its cases are written by hand, each planted bug with a case
 that sees it: a deviation by name, Greg's of 24 Nov 2026 (DEV-1171).
 
-**Add what the spec lists.** A name the port needs that the spec lists
-and the prelude lacks is added to the prelude (DEV-875), not written
-around. A name the spec does not list is one of two kinds. One Kotlin
-has (its standard library, or `java.time` for a type of `kogo.time`),
-wanted with Kotlin's meaning, the port reports in its handoff and the
-lead approves; it is then added to section 12's list and the prelude
-together, with a case in `kotlin/builtins` where that check takes one.
-One that would be Kogo's own, or would differ from Kotlin's in ordinary
-use, is Greg's. Until `kogo check` against the pinned prelude accepts a
-name of either kind, the port writes round it as a marked departure
-naming it, listed under Decided in the handoff. An operator on a
-prelude type is such a name: `a < b` is `compareTo` and `a + b` is
-`plus` (spec section 6).
+**Add what the prelude declares.** What the prelude has is what
+`prelude/*.kg` declares, each package's rules in the comments beside its
+names. A name the port needs that `spec.md` section 12 approves for a
+port and does not build yet (its one line, "Approved for a port and not
+built yet") is added to the prelude (DEV-875), not written around, and
+taken off that line. Any other name the prelude does not declare is one
+of two kinds. One Kotlin has (its standard library, or `java.time` for a
+type of `kogo.time`), wanted with Kotlin's meaning, the port reports in
+its handoff and the lead approves; it is then declared in its package's
+file, with a comment where Kogo's rules add to Kotlin's, and a case in
+`kotlin/builtins` where that check takes one. One that would be Kogo's
+own, or would differ from Kotlin's in ordinary use, is Greg's. Until
+`kogo check` against the pinned prelude accepts a name of either kind,
+the port writes round it as a marked departure naming it, listed under
+Decided in the handoff. An operator on a prelude type is such a name:
+`a < b` is `compareTo` and `a + b` is `plus` (spec section 6).
 
 **Ask Postgres for a moment.** A port builds no moment from a date, a
 time and a zone. Where the Kotlin does (`ZonedDateTime.of`,

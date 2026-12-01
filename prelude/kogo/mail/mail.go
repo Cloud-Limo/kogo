@@ -1,7 +1,7 @@
 // Package mail is the Go behind Kogo's package kogo.mail, in
-// prelude/mail.kg: a message written as the bytes of an EML file
-// (spec.md section 12, "Mail"). Every byte is decided here and stated
-// there, so none moves with a Go release: no header, encoding or
+// prelude/mail.kg: a message written as the bytes of an EML file.
+// Every byte is decided here and stated in that file's comments, so
+// none moves with a Go release: no header, encoding or
 // boundary is left to net/mail or mime.
 package mail
 
@@ -56,7 +56,7 @@ const mixed, alternative = "=_kogo-mixed", "=_kogo-alternative"
 
 // addressRule is the rule for Address.address, and for a messageId:
 // an ASCII addr-spec of RFC 5322's atext and dots, with one "@", at
-// most 254 characters (spec.md section 12).
+// most 254 characters (prelude/mail.kg).
 var addressRule = regexp.MustCompile("^" + dotAtom + "@" + dotAtom + "$")
 
 const dotAtom = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*"
@@ -241,7 +241,7 @@ func printable(s string) bool {
 // (spec.md sections 8 and 12).
 func addrSpec(what, s string) string {
 	if len(s) > 254 || !addressRule.MatchString(s) {
-		panic(fmt.Sprintf("a mail's %s is an ASCII addr-spec, as spec.md section 12 states it: %q", what, s))
+		panic(fmt.Sprintf("a mail's %s is an ASCII addr-spec, as prelude/mail.kg states it: %q", what, s))
 	}
 	return s
 }

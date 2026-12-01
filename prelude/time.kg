@@ -1,7 +1,17 @@
-// Time, with no default zone: every conversion names its zone.
+// Package kogo.time: java.time's names under Kogo's rules, each
+// imported by name (import kogo.time.Instant), and layout, Kogo's own.
+// A name here means java.time's; a comment says what Kogo's rules add.
+// There is no default zone: every conversion names its zone.
 package kogo.time
 
+// The environment holds a Clock; a test hands one that says a fixed
+// instant (kogo.test's fixedClock).
 external class Clock
+// Each writes itself as java.time does, in a template too: an Instant
+// as 2026-11-15T14:30:00.120Z, with the fraction in groups of three
+// digits and none when it is zero; a LocalDate as 2026-11-15; a
+// ZonedDateTime as 2026-11-16T01:30:00.120+11:00[Australia/Sydney],
+// without the seconds when they and the fraction are zero.
 external class Instant
 external class LocalDate
 external class LocalTime
@@ -9,6 +19,19 @@ external class Duration
 external class ZoneId
 external class ZonedDateTime
 
+// ZoneId.of takes a region name of the tz database
+// (Australia/Melbourne, UTC), and an unknown or malformed one panics
+// with java.time's message. An offset ID (Z, +05:30, GMT+1, UTC+10) is
+// outside Kogo's subset of java.time and panics "ZoneId.of takes a
+// region name, such as Australia/Melbourne; offsets are not supported
+// (prelude/time.kg)"; on a string literal, kogo check refuses it with
+// that message and code zone-offset.
+//
+// ofEpochSecond, ofSeconds, ofDays, ofHours, ofMinutes, plus, minus,
+// atZone, plusDays, minusDays, plusSeconds and ZoneId.of panic where
+// java.time's throw, with its message: "Instant exceeds minimum or
+// maximum instant", "long overflow", "Invalid value for EpochDay" past
+// a LocalDate's years ±999,999,999, or "Unknown time-zone ID: X".
 external object ZoneId {
     fun of(name: String): ZoneId
 }
@@ -18,7 +41,9 @@ external fun Instant.atZone(zone: ZoneId): ZonedDateTime
 external fun ZonedDateTime.toLocalDate(): LocalDate
 external fun LocalDate.plusDays(daysToAdd: Long): LocalDate
 external fun LocalDate.minusDays(daysToSubtract: Long): LocalDate
-external fun LocalDate.toEpochDay(): Long
+external fun LocalDate.toEpochDay(): Long                        // the days since 1970-01-01
+// The day's earliest time in the zone: where midnight is skipped, the
+// end of the gap.
 external fun LocalDate.atStartOfDay(zone: ZoneId): ZonedDateTime
 external fun ZonedDateTime.toInstant(): Instant
 external fun ZonedDateTime.plusSeconds(seconds: Long): ZonedDateTime
@@ -36,11 +61,11 @@ external object Duration {
 }
 
 external val Duration.seconds: Long
-external fun Duration.toMinutes(): Long
+external fun Duration.toMinutes(): Long         // the whole seconds over 60, toward zero, as java.time's
 
 external fun Instant.isBefore(otherInstant: Instant): Boolean
 external fun Instant.isAfter(otherInstant: Instant): Boolean
-external fun Instant.compareTo(other: Instant): Int
+external fun Instant.compareTo(other: Instant): Int               // < <= > >=
 external fun Instant.plus(amountToAdd: Duration): Instant
 external fun Instant.minus(amountToSubtract: Duration): Instant
 
@@ -50,21 +75,79 @@ external val LocalDate.dayOfMonth: Int
 external val LocalDate.dayOfWeek: DayOfWeek
 external val ZonedDateTime.hour: Int
 external val ZonedDateTime.minute: Int
+// withHour, withMinute, withSecond and withNano each set one field of
+// the local date and time, in the same zone, and keep the old offset
+// where it is still one of that time's: so in an hour that comes twice,
+// 02:30 at +11:00 in Sydney set to hour 2 stays at +11:00 and at +10:00
+// stays at +10:00, and a time earlier or later that day keeps its own
+// offset, +11:00 before the change and +10:00 after it. A time a change
+// skips moves on by the gap: in New York, 01:30 on 8 March 2026 set to
+// hour 2 is 03:30-04:00.
+//
+// Each panics on a value out of range, as java.time's do: "Invalid
+// value for HourOfDay (valid values 0 - 23): 24", and so for
+// MinuteOfHour and SecondOfMinute (0 to 59) and NanoOfSecond (0 to
+// 999999999).
 external fun ZonedDateTime.withHour(hour: Int): ZonedDateTime
 external fun ZonedDateTime.withMinute(minute: Int): ZonedDateTime
 external fun ZonedDateTime.withSecond(second: Int): ZonedDateTime
 external fun ZonedDateTime.withNano(nanoOfSecond: Int): ZonedDateTime
+// The floor of a moment with a fraction: -1 a nanosecond before 1970.
 external val Instant.epochSecond: Long
 
-// Kogo's own, and Go's underneath: example is Go's reference layout,
-// Monday 2 January 2006, 3:04:05 pm, MST, -0700, written the way the
-// answer should look (spec.md 12). Plain functions, imported by name
-// as kogo.math's are: no member of a Java type is Kogo's own.
+// Writing a date or a time as words. Kogo's own and Go's underneath,
+// so a plain function and no member, imported by name as kogo.math's
+// are (import kogo.time.layout): no member of a Java type is Kogo's
+// own. example is Go's reference layout, the moment Monday 2 January
+// 2006, 3:04:05 pm, MST, -0700, written the way the answer should
+// look. A ZonedDateTime is written in its zone: noon and five on 21
+// November 2026 in Australia/Melbourne, with
+// layout(at, "02 January 2006 - 03:04 pm"), is
+// "21 November 2026 - 12:05 pm". The pieces:
+//
+//   2006, 06                 the year, in four digits or two
+//   January, Jan, 01, 1      the month: its name, its first three
+//                            letters, two digits, one or two
+//   02, 2                    the day of the month: two digits, one or two
+//   Monday, Mon              the day of the week: its name, its first
+//                            three letters
+//   15, 03, 3                the hour: 0 to 23 in two digits, 1 to 12
+//                            in two, 1 to 12 in one or two
+//   04                       the minute, in two digits
+//   05                       the second, in two digits
+//   PM, pm                   AM or PM, am or pm
+//   MST                      the zone's abbreviation (AEDT), or its
+//                            offset (+11) where the zone has none
+//   -07:00, -0700, -07       the offset: +11:00, +1100, and its hours
+//                            alone, +11
+//
+// The words are English, whatever the tenant: there is no Locale
+// (September is Sep, where java.time in an Australian locale writes
+// Sept). The example is read as Go reads it, a piece at a time and the
+// longest first: January before Jan, 02 before 2, 15 before 1, and Jan
+// or Mon before a lower-case letter is no piece. kogo check refuses,
+// each with a message that says what to write:
+//
+// - an example that is not a string literal, or holds a template
+//   (layout-literal);
+// - a letter or digit in it that is no piece above (layout-word): its
+//   only other characters are spaces and punctuation, and prose goes in
+//   a template around the call, "Top 5 for ${layout(day, "2 Jan")}",
+//   since Go would read the 5 of "Top 5" as the second. Go's pieces
+//   that the list leaves out (_2, __2, 002, .000, a lone 4 or 5) are
+//   refused so;
+// - an example that holds no piece (layout-empty), such as Java's
+//   "dd MMM yyyy": the message names Go's layout and shows
+//   "02 Jan 2006";
+// - a LocalDate's that holds a piece of a time or a zone, and a
+//   LocalTime's that holds one of a date or a zone (layout-kind).
 external fun layout(at: ZonedDateTime, example: String): String
 external fun layout(at: LocalDate, example: String): String
 external fun layout(at: LocalTime, example: String): String
 
-// java.time's DayOfWeek, spelt as it spells its constants.
+// java.time's DayOfWeek, an enum (spec.md 3.3) of its constants as it
+// spells them, with value, 1 for Monday to 7 for Sunday, and no
+// arithmetic. valueOf's message names kogo.time.DayOfWeek.
 enum class DayOfWeek { MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY }
 
 external val DayOfWeek.value: Int

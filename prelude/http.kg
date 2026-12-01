@@ -1,15 +1,60 @@
-// The one outbound binding (spec.md section 12, "An outside service"):
-// a handle for one service, made in main with its address, credentials
-// and encoding; endpoints, each declared once with its kind; fields;
-// and an answer read by key.
+// Package kogo.http: an outside service, the prelude's one outbound
+// call. examples/29_http.kg has each form.
 package kogo.http
 
+// A handle for one service, made in main with its address, the headers
+// and query fields that go with every call (its credentials: Kogo code
+// holds no secret), its encoding, the most bytes of an answer it reads
+// and the longest one call may take.
+//
+// Where Go's HTTP client would decide, Kogo states it:
+//
+//   A second send     perform is never sent twice. ask may be, at once,
+//                     when a kept connection fails before any answer;
+//                     each second send is logged.
+//   A redirect        None is followed: a 3xx is Unknown, whichever
+//                     call it answers.
+//   A proxy           None: nothing of the environment says where a
+//                     call goes.
+//   An answer's       One past the handle's limit is Unknown, whatever
+//   length            its status. Its headers are held to the same
+//                     limit, apart from its body.
+//   An answer's form  No Accept-Encoding is sent, so an answer is read
+//                     as the service wrote it, never unpacked.
+//   User-Agent        None is sent unless the handle has one among its
+//                     headers.
+//   A JSON number     long is exact, and null for a number written with
+//                     a fraction or an exponent, or past a Long. double
+//                     is the nearest Double.
+//   A time limit      The handle's own, which main must state, from the
+//                     call's start to the end of its answer; past it a
+//                     call that left is Unknown.
 external class Http
 external class Lookup
 external class Action
 external class Field
 external class Json
 
+// An endpoint is declared once, with its kind: lookup(method, path)
+// asks and changes nothing, and action(method, path) changes something
+// outside. http.ask(endpoint: Lookup, fields) is a lookup and
+// http.perform(endpoint: Action, fields) is an action (spec.md 7.1),
+// so ask of an Action is a type error. The kind is not the method,
+// which is one of GET, POST, PUT, PATCH and DELETE: a lookup may be a
+// POST, as a search is. Nothing checks an endpoint's kind: it is its
+// author's word.
+//
+// An id in a path is an argument: lookup(method, before, id) and
+// lookup(method, before, id, after), and so for action. The parts are
+// joined as written and the id alone is escaped, so one that holds a /
+// or a ? stays one piece of the path. It panics (spec.md 8) where
+// before does not end in / or after does not begin with one. An id
+// that is empty, . or .., which would name the path it sits in or the
+// one above and may come from a caller or a row, is no panic: ask and
+// perform of that endpoint send nothing and give NotSent, "an id in a
+// path is not ".."". A written part of a path is written as it is
+// sent: one that holds what a path escapes (a ?, a space, a %) panics,
+// with or without an id.
 external fun lookup(method: String, path: String): Lookup
 external fun lookup(method: String, before: String, id: String): Lookup
 external fun lookup(method: String, before: String, id: String, after: String): Lookup
@@ -17,6 +62,18 @@ external fun action(method: String, path: String): Action
 external fun action(method: String, before: String, id: String): Action
 external fun action(method: String, before: String, id: String, after: String): Action
 
+// A field is a name and a value: field(name, value) of a String, a
+// Long, a Double (written as toString() writes it; NaN and an infinity
+// panic) or a Boolean; field(name, values: List<String>);
+// group(name, fields); and field(name, json: Json), a JSON object sent
+// as it is. Every name is a literal string of the service's. Kogo code
+// never says how fields travel: a GET's are in the query, and any other
+// call's are the body, in the handle's encoding and the order written;
+// a DELETE with no fields sends no body and no Content-Type, and a
+// POST, PUT or PATCH with none sends {} or the empty form. A form
+// writes a group's field as group[name], a list's values each as
+// name[] and a Json as its text; JSON writes a group as an object and
+// a list as an array.
 external fun field(name: String, value: String): Field
 external fun field(name: String, value: Long): Field
 external fun field(name: String, value: Double): Field
@@ -25,12 +82,38 @@ external fun field(name: String, values: List<String>): Field
 external fun field(name: String, json: Json): Field
 external fun group(name: String, fields: List<Field>): Field
 
+// Every call that ask or perform ends in an HttpFailure is logged in
+// Go, with its method, its path, its status where an answer came, why,
+// and the length of the body read; never the body, which may echo what
+// was sent. So is every logRefusal, with its method, its path and its
+// why, its first 4 KiB with a mark where it is cut: no status and no
+// body. So is every read of an answer, of a 4xx's body, or of what at
+// and list read out of either, that finds its key holding another
+// type, or a number that long or double cannot hold, as "kogo.http:
+// read another type", with the call's method and path, the key, the
+// type wanted and the type found: never the value. The read still
+// gives null. An absent key, JSON's null and every read of a
+// Json.parse value log nothing. A handle's own headers and query
+// fields are never logged.
 external fun Http.ask(endpoint: Lookup, fields: List<Field>): Either<HttpFailure, Json>
 action external fun Http.perform(endpoint: Action, fields: List<Field>): Either<HttpFailure, Json>
+// A new handle with one more header, for a value that is no secret. A
+// header the handle already has, from main or an earlier withHeader,
+// panics.
 external fun Http.withHeader(name: String, value: String): Http
+// For an endpoint of either kind: see HttpFailure, below.
 external fun Http.logRefusal(endpoint: Lookup, why: String)
 external fun Http.logRefusal(endpoint: Action, why: String)
 
+// An answer is one JSON object, read by key: string, long, double,
+// boolean, at (a nested object), list (an array of objects) and strings
+// (an array of strings). A read gives null where the key is absent, is
+// JSON's null or holds another type, an array with one element of
+// another type among them: a string that holds digits is not a number.
+// raw() is the object's text untouched, and Json.parse(text) is null
+// for text that is not one JSON object. A 2xx answer with no body reads
+// as an object with no keys, and a 2xx answer that is anything else
+// than one JSON object is Unreadable.
 external fun Json.string(key: String): String?
 external fun Json.long(key: String): Long?
 external fun Json.double(key: String): Double?
@@ -44,7 +127,38 @@ external object Json {
     fun parse(text: String): Json?
 }
 
-// Why a call gave no answer, by how far it got.
+// Why a call gave no answer, by how far it got and its status alone,
+// whichever call it was: NotSent(why) when no connection was made;
+// Unknown(why) when it left and no answer came that can be used, any
+// status that is not a 2xx or a 4xx, no answer, or one that broke off
+// or is past the limit, so an action may have been done: a 303 says it
+// was; Refused(status, body) for a 4xx, the body null when it is not a
+// JSON object; and Unreadable(why) for a 2xx that is not one JSON
+// object. What a refusal means is the client's to say, and a client
+// raises Unreadable itself for an answer that lacks, or holds in
+// another type, what the service always sends.
+//
+// An HttpFailure says how far a call got and nothing else. It is one
+// call's: a function that makes more than one call gives what the
+// whole came to, in a type of its own. When a service says no inside a
+// 2xx and its client raises that, the client raises it in a failure
+// type of its own, and logs it with http.logRefusal(endpoint, why), for
+// an endpoint of either kind, why its own word for the no. logRefusal
+// is no action, as ask's own logging is not, so a lookup that reads its
+// answer stays one:
+//
+//   private fun asked(google: Http, endpoint: Lookup, fields: List<Field>): Either<GoogleFailure, Json> = either {
+//       val json = google.ask(endpoint, fields).mapLeft { GoogleFailure.Wire(it) }.bind()
+//       val status = json.string("status")
+//       when (status) {
+//           "OK" -> json
+//           "NOT_FOUND" -> raise(GoogleFailure.NotFound)
+//           else -> {
+//               google.logRefusal(endpoint, status ?: "no readable status")
+//               raise(GoogleFailure.Refused(status ?: "no readable status"))
+//           }
+//       }
+//   }
 sealed interface HttpFailure {
     data class NotSent(val why: String) : HttpFailure                    // it never left
     data class Unknown(val why: String) : HttpFailure                    // it left and no answer came: an action may have been done

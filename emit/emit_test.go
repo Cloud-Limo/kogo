@@ -378,7 +378,7 @@ fun units(): String {
 }
 
 // A for, and a Set's forEach, walk a Map's entries and a Set's keys in
-// insertion order (spec.md sections 6 and 12).
+// insertion order (spec.md section 6, prelude/kogo.kg).
 func TestForMapSet(t *testing.T) {
 	t.Parallel()
 	expect(t, [][2]string{{`t.Walk([]string{"pear", "fig", "apple", "fig"})`, "pear4 fig3 apple5 3 1 2 0 pear fig apple"}}, `package t
@@ -1217,7 +1217,7 @@ fun names(s: String): List<String> =
 `)
 }
 
-// toString on a number writes what a template of it writes (spec 12).
+// toString on a number writes what a template of it writes (prelude/kogo.kg).
 func TestNumberToString(t *testing.T) {
 	t.Parallel()
 	expect(t, [][2]string{
@@ -1230,7 +1230,7 @@ fun texts(n: Int, x: Long, d: Double, m: Decimal): List<String> =
 }
 
 // joinToString writes its separator between the elements, ", " when
-// the call gives none (spec 12).
+// the call gives none (prelude/kogo.kg).
 func TestJoinToString(t *testing.T) {
 	t.Parallel()
 	expect(t, [][2]string{

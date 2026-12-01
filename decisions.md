@@ -6863,3 +6863,41 @@ lifted without the savepoint way, onto the committing kind.
   the Go table's address, which a copy of the value would not keep.
 - **`refused()` on an answer says what it answered**, "the call was
   not refused: it answered 7". Not taken: the `Called`'s Go form.
+
+## The prelude's reference in its declarations (DEV-1452), 1 Dec 2026
+
+- **Six names are approved and not built, not four.** Besides
+  `containsMatchIn`, `isDigit`, `sorted` and `uppercase`, which
+  DEV-1450 counted, the old lists named a `Map`'s `values` and a
+  `String`'s `replace` with no `Regex`, and `kogo check` refuses both
+  (`unknown-name` and a `type-mismatch` for a `String` where a `Regex`
+  is wanted). Spec 12's one line names all six. Not taken: the four,
+  which would leave two names promised nowhere and refused.
+- **A rule a deleted list carried is a comment beside its name** in
+  `prelude/kogo.kg`: that collections are immutable, how a key is
+  found, `lines()`, `minOf`, `coerceIn`'s and `roundToLong`'s panics,
+  `Decimal`, `Uuid`. The names alone went. Not taken: keeping them in
+  spec 12, which would leave package prose there.
+- **A paragraph about several declarations sits over the first of them
+  in the file**, as the brief has it, and the files keep their order:
+  `java.time`'s panics over `ZoneId.of`, how a time writes itself over
+  `Instant`, `kogo.http`'s logging over `ask`, its table of Go's
+  client over `Http`, the address rule over `Address`. A comment speaks
+  of the declarations after it up to a blank line or the next comment,
+  as spec 12 says. Not taken: reordering a file to fit its prose, which
+  would make a move a reordering too.
+- **The spec's tables are plain text in a comment**, in aligned
+  columns or a list, since a `.kg` file is read as text. Not taken:
+  Markdown's pipes, which read badly unrendered.
+- **A message points at the file of the package whose rule it is**:
+  `zone-offset` and the four `layout-` codes at `prelude/time.kg`, and
+  `eml`'s panic at `prelude/mail.kg`. `regex-pattern`, `sort-key` and
+  `set-operand` keep `spec 12`, since "Where the prelude differs" holds
+  their rule. Not taken: `spec 12` for all, which now holds none of
+  the first two's rules.
+- **Spec 12 gains a table of the packages and their files**, 14 lines,
+  so the reader who opens the section finds where each package's
+  reference is. Not taken: none, leaving the files to a search.
+- **This log's mentions of section 12 stand**: each says what was
+  decided then, and a later reader takes "spec 12" in an entry before
+  this one as the section it was.

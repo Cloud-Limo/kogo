@@ -37,7 +37,7 @@ func TestTestLists(t *testing.T) {
 	})
 }
 
-// assertEquals and assertNotEquals compare as == does (spec.md 12), so
+// assertEquals and assertNotEquals compare as == does (prelude/test.kg), so
 // two ByteArrays, which Kotlin compares by identity, are refused there
 // as they are by ==, and assertContentEquals compares their bytes.
 func TestAssertBytes(t *testing.T) {

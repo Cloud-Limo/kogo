@@ -125,7 +125,7 @@ func (e *emitter) stmt(s syntax.Stmt) {
 		} else if t := e.info.Types[s.Iter].(*check.Named); t.Decl.Name == "List" {
 			iter = fmt.Sprintf("_, %s := range %s", item, e.expr(s.Iter))
 			elem = t.Args[0]
-		} else { // a Set's keys, or a Map's entries as Pairs, in insertion order (spec 12)
+		} else { // a Set's keys, or a Map's entries as Pairs, in insertion order (prelude/kogo.kg)
 			walk := map[string]string{"Set": "Set_Elements", "Map": "Map_Entries"}[t.Decl.Name]
 			iter = fmt.Sprintf("_, %s := range %s(%s)", item, e.qualify("kogo", walk), e.expr(s.Iter))
 			elem = map[string]check.Type{"Set": t.Args[0], "Map": t}[t.Decl.Name] // parts reads an entry as a Pair

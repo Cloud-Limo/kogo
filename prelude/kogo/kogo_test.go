@@ -380,7 +380,7 @@ func TestMakeIdsWith(t *testing.T) {
 
 // randomString gives its length in letters and digits, each of the 62
 // within 6 deviations of n/62 over 200,000 draws, a new string each
-// call, and panics on a negative length (spec.md 12). A byte taken
+// call, and panics on a negative length (prelude/kogo.kg). A byte taken
 // modulo 62 makes a to h 5/256 likely, about 4,000 draws against
 // 3,226, and a rejection bound of 247 or 249 for 248 moves 9 or a
 // about as far; a fair draw fails about once in 10 million runs.
@@ -416,7 +416,7 @@ func TestRandomString(t *testing.T) {
 }
 
 // Uuid.parseOrNull reads what a template writes, hex of either case, and
-// nothing else: anything else is null, never a panic (spec.md 12).
+// nothing else: anything else is null, never a panic (prelude/kogo.kg).
 func TestUuidParseOrNull(t *testing.T) {
 	want := Uuid{0x01, 0x93, 0x4f, 0x2a, 0xbc, 0xde, 0x7f, 0x01, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x67}
 	for _, s := range []string{"01934f2a-bcde-7f01-89ab-cdef01234567", "01934F2A-BCDE-7F01-89AB-CDEF01234567"} {

@@ -1,7 +1,7 @@
 // Package http is the Go behind Kogo's package kogo.http, in
-// prelude/http.kg: the prelude's one outbound call (spec.md section
-// 12, "An outside service"). Where Go's net/http has a default the
-// spec does not state, it is turned off here, and a test shows it.
+// prelude/http.kg: the prelude's one outbound call. Where Go's
+// net/http has a default that file does not state, it is turned off
+// here, and a test shows it.
 package http
 
 import (

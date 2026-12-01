@@ -1,6 +1,13 @@
-// Kotlin's kotlin.math, for the names a program has asked for.
-// sin, cos and asin are Go's, which may differ from Kotlin's
-// (spec.md section 12); sqrt and PI are Kotlin's exactly.
+// Package kogo.math: Kotlin's kotlin.math names, each imported from
+// kogo.math (import kogo.math.sin). sqrt, sin, cos and asin each take
+// a Double, in radians for the last three, and give one. Degrees are
+// degrees * (PI / 180.0). PI and sqrt are Kotlin's to the bit, as +,
+// -, * and / are. NaN is what Kotlin gives too: outside asin's domain,
+// of a negative to sqrt, and of an infinity to sin or cos. sin, cos
+// and asin give Go's result, which may differ from Kotlin's in its
+// last digits. Round such a result before comparing it for equality or
+// showing it, as (metres * 100.0).roundToLong() does, or compare what
+// it chose.
 package kogo.math
 
 external val PI: Double

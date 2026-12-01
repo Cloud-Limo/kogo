@@ -1,5 +1,7 @@
-// What the runner hands a worker's funs and what they answer
-// (spec.md section 12, kogo.work; doc/work.md, "Workers").
+// Package kogo.work: what a worker's runner hands a queue's functions
+// and what they answer. A queue is a job or an effect, served by the
+// runner, whose forms and rules are not built yet (doc/work.md,
+// "Workers").
 package kogo.work
 
 // The key of one effect's row, <table>-<id>. Only the runner makes
@@ -24,16 +26,21 @@ sealed interface Failure {
     data class Unrecorded(val why: String) : Failure    // the write was made, and record gave a Left or panicked
 }
 
-// What the runner knows of a row that failed for good, for the
-// application's alert. table, id and reset are an effect's.
+// What the runner knows of a row that failed for good, for the work
+// list's alert function: table, id and reset, the statement that
+// offers the row again, are an effect's, and null for a job's; row is
+// the row as text; recovery is the queue's own words, or null.
 data class Alert(val queue: String, val table: String?, val id: String?, val row: String,
                  val cause: String, val recovery: String?, val reset: String?)
 
-// What serving one row came to.
+// What serving one row came to. Broken is a pass with no row to fail,
+// or a row whose result could not be recorded: it is logged, and
+// alerts nobody.
 enum class Outcome { Idle, Done, Retry, Refused, NotMade, Exhausted, Unrecorded, Failed, Broken }
 
-// One row served: its outcome, and the alert the work list's alert is
-// handed for it, null where nobody is told.
+// What serving one row came to, with the alert its serving gives: the
+// one the work list's alert is handed for it, null where nobody is
+// told.
 data class Served(val outcome: Outcome, val alert: Alert?)
 
 // A job or an effect, as the value its name is.

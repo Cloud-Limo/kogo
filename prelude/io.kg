@@ -1,9 +1,13 @@
-// Standard input and output, handed to a program as an effect (spec.md
-// 7): what Kotlin's println, print and readln do, as members.
+// Package kogo.io: standard input and output. Where Kotlin's println,
+// print and readln are global functions, Kogo's are an effect (spec.md
+// 7): a Console is a program's standard input and output, passed to
+// the function that uses it as Db is.
 package kogo.io
 
 external class Console
 
 action external fun Console.println(message: String)
 action external fun Console.print(message: String)
+// The next line without its line break; it panics past the end of the
+// input.
 external fun Console.readln(): String

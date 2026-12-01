@@ -1,17 +1,51 @@
-// The prelude: what Go provides to every Kogo file (spec.md sections 12
-// and 13). It holds what the examples and the ports call; the rest of
-// section 12 is added as programs come to need it.
+// Package kogo: what Go provides to every Kogo file, with no import
+// (spec.md sections 12 and 13). Each name here is Kotlin's and means
+// what Kotlin's means; the corners where it does not are listed
+// together in spec.md 12, "Where the prelude differs from Kotlin". A
+// comment says what Kogo's rules add to a name. A name not declared
+// here is not built: kogo check says unknown-name, and spec.md 12 names
+// the few approved for a port and not built yet.
 package kogo
 
+// Collections are immutable: "changing" one returns a new one. There
+// are no mutable collections, sequences or arrays. Build a list with
+// map, filter and +, or accumulate into a local var of an immutable
+// list.
 external class List<out T>
 external class Pair<out A, out B>
 external class Triple<out A, out B, out C>
+// A Map and a Set iterate in insertion order and compare keys as ==
+// does, by value, so any type may be a key. A key that is a String, an
+// Int, a Long, a Boolean, a Uuid or an enum is found at once. A key of
+// any other type, a T? among them, is found by walking the keys: a
+// lookup costs the size of the collection and building one its square,
+// so think hard before keying a large Set or Map (or a distinct,
+// distinctBy, groupBy, associate or associateBy) by anything else. ==
+// of two Sets or two Maps walks whatever the kind of key, so comparing
+// two large ones costs the product of their sizes. This may be mended;
+// nothing promises it.
 external class Set<out T>
 external class Map<K, out V>
+// A Regex's pattern is read as Go's regexp reads it (RE2), and nothing
+// of Kotlin's is promised for it: spec.md 12, "Where the prelude
+// differs from Kotlin", has what is known to differ.
 external class Regex
 external class MatchResult
+// Ids. Uuid is Kotlin's name and needs no import. Uuid.parseOrNull
+// reads 36 characters, hyphens at 8, 13, 18 and 23 and hex digits of
+// either case elsewhere, and gives null for any other text:
+// Uuid.parseOrNull("$id") == id. Kotlin's also reads 32 hex digits
+// without hyphens; Kogo's gives null for them. id.toString() is "$id":
+// the 36 characters, hex in lower case. newId, at the end of this
+// file, makes one.
 external class Uuid
+// A Decimal holds what Postgres sent, exactly: it has toDouble (the
+// closest Double), toString (Postgres's text, as 1.50), == and
+// < <= > >=, and no arithmetic in v0. Its == is Java's equals, which
+// counts the scale: 1.50 == 1.5 is false. It is Kogo's own, and needs
+// no import.
 external class Decimal
+// Kotlin's name, and needs no import (spec.md section 3).
 external class ByteArray
 
 external object Uuid {
@@ -22,11 +56,11 @@ external fun <T> listOf(vararg elements: T): List<T>
 external fun <T> listOfNotNull(vararg elements: T?): List<T>
 external fun <T> emptyList(): List<T>
 external val <T> List<T>.size: Int
-external fun <T> List<T>.get(index: Int): T
+external fun <T> List<T>.get(index: Int): T                 // list[i]
 external fun <T> List<T>.getOrNull(index: Int): T?
 external fun <T> List<T>.isEmpty(): Boolean
 external fun <T> List<T>.isNotEmpty(): Boolean
-external fun <T> List<T>.contains(element: T): Boolean
+external fun <T> List<T>.contains(element: T): Boolean      // element in list
 external fun <T> List<T>.count(predicate: (T) -> Boolean): Int
 external fun <T> List<T>.none(predicate: (T) -> Boolean): Boolean
 external fun <T> List<T>.all(predicate: (T) -> Boolean): Boolean
@@ -53,6 +87,9 @@ external fun List<Long>.sum(): Long
 external fun <T> List<T>.sumOf(selector: (T) -> Int): Int
 external fun <T> List<T>.sumOf(selector: (T) -> Long): Long
 external fun <T> List<T>.sumOf(selector: (T) -> Double): Double
+// A List's + of a List gives a new List. An element after a List's +
+// is not taken yet: write xs + listOf(x). A List's - of a List gives,
+// in order, each element the second does not hold.
 external fun <T> List<T>.plus(elements: List<T>): List<T>
 external fun <T> List<T>.minus(elements: List<T>): List<T>
 external fun <T, R> List<T>.mapNotNull(transform: (T) -> R?): List<R>
@@ -60,7 +97,7 @@ external fun <T> List<T?>.filterNotNull(): List<T>
 external fun <T, R> List<T>.flatMap(transform: (T) -> List<R>): List<R>
 external fun <T> List<T>.maxOrNull(): T?
 external fun <T> List<T>.minOrNull(): T?
-external fun <T, R> List<T>.minBy(selector: (T) -> R): T
+external fun <T, R> List<T>.minBy(selector: (T) -> R): T             // an empty list panics
 external fun <T, R> List<T>.sortedBy(selector: (T) -> R): List<T>
 external fun <T, R> List<T>.sortedByDescending(selector: (T) -> R): List<T>
 external fun <T> List<T>.distinct(): List<T>
@@ -81,6 +118,7 @@ external fun <T> Set<T>.forEach(action: (T) -> Unit)
 external fun <T, R> Set<T>.mapNotNull(transform: (T) -> R?): List<R>
 external fun <T> Set<T>.filter(predicate: (T) -> Boolean): List<T>
 external fun <T> Set<T>.toList(): List<T>
+// A Set's + and - take an element, a List or a Set.
 external fun <T> Set<T>.plus(element: T): Set<T>
 external fun <T> Set<T>.plus(elements: List<T>): Set<T>
 external fun <T> Set<T>.plus(elements: Set<T>): Set<T>
@@ -89,7 +127,7 @@ external fun <T> Set<T>.minus(elements: List<T>): Set<T>
 external fun <T> Set<T>.minus(elements: Set<T>): Set<T>
 
 external fun <K, V> mapOf(vararg pairs: Pair<K, V>): Map<K, V>
-external fun <K, V> Map<K, V>.get(key: K): V?
+external fun <K, V> Map<K, V>.get(key: K): V?               // map[k]
 external val <K, V> Map<K, V>.keys: Set<K>
 external val <K, V> Map<K, V>.size: Int
 external fun <K, V> Map<K, V>.isEmpty(): Boolean
@@ -114,11 +152,15 @@ external fun String.ifEmpty(defaultValue: () -> String): String
 external fun String.ifBlank(defaultValue: () -> String): String
 external fun String.startsWith(prefix: String): Boolean
 external fun String.endsWith(suffix: String): Boolean
+// Kotlin's split at each match of regex is kogo.text's, in text.kg,
+// and needs no import either.
 external fun String.replace(regex: Regex, replacement: String): String
 external fun String.filter(predicate: (Char) -> Boolean): String
 external fun String.filterNot(predicate: (Char) -> Boolean): String
+// Case conversion never reads a locale.
 external fun String.lowercase(): String
 external fun String.contains(other: String): Boolean
+// With ignoreCase = true, folds as equals does.
 external fun String.contains(other: String, ignoreCase: Boolean): Boolean
 external fun String.contains(char: Char): Boolean
 external fun String.isEmpty(): Boolean
@@ -129,6 +171,7 @@ external fun String.substring(startIndex: Int, endIndex: Int): String
 external fun String.substringAfter(delimiter: String): String
 external fun String.take(n: Int): String
 external fun String.split(delimiter: String): List<String>
+// Cut at \r\n, \n and \r, so a line break at the end leaves a last "".
 external fun String.lines(): List<String>
 external fun String.padStart(length: Int, padChar: Char = ' '): String
 external fun String.toIntOrNull(): Int?
@@ -139,7 +182,8 @@ external fun Char.isWhitespace(): Boolean
 
 external fun Regex(pattern: String): Regex
 external fun Regex.matches(input: String): Boolean
-external fun Regex.find(input: String): MatchResult?
+external fun Regex.find(input: String): MatchResult?          // the first match, or null
+// The whole match and then each group, "" for a group that took no part.
 external val MatchResult.groupValues: List<String>
 
 external fun Int.toLong(): Long
@@ -148,6 +192,9 @@ external fun Long.toDouble(): Double
 external fun Long.toInt(): Int
 external fun Long.coerceAtLeast(minimumValue: Long): Long
 external fun Long.coerceAtMost(maximumValue: Long): Long
+// Of an Int or a Long, coerceIn(min, max) panics with Kotlin's message
+// where max is below min: Cannot coerce value to an empty range:
+// maximum 2 is less than minimum 3.
 external fun Int.coerceIn(minimumValue: Int, maximumValue: Int): Int
 external fun Long.coerceIn(minimumValue: Long, maximumValue: Long): Long
 external fun abs(n: Long): Long
@@ -157,8 +204,13 @@ external fun max(a: Double, b: Double): Double
 external fun min(a: Int, b: Int): Int
 external fun min(a: Long, b: Long): Long
 external fun min(a: Double, b: Double): Double
+// Java's Math.min: NaN if either is, and -0.0 below 0.0.
 external fun minOf(a: Double, b: Double): Double
 external fun Double.toLong(): Long
+// Kotlin's: the nearest Long, a tie toward positive infinity (2.5 is 3,
+// -2.5 is -2, 0.49999999999999994 is 0), and a value past either end
+// of Long that end. NaN is a bug, and it panics with Kotlin's message,
+// Cannot round NaN value.
 external fun Double.roundToLong(): Long
 external fun Double.toInt(): Int
 external fun Decimal.toDouble(): Double
@@ -178,5 +230,16 @@ external fun require(value: Boolean, lazyMessage: () -> String)
 external fun check(value: Boolean, lazyMessage: () -> String)
 external fun error(message: String): Nothing
 
+// Kogo's own, and needs no import: an id no other call gives (spec.md
+// section 7).
 external fun newId(): Uuid
+// Secrets. Kogo's own, and needs no import. Gives length characters,
+// each drawn evenly from the 62 letters and digits (a to z, A to Z, 0
+// to 9) by the operating system's cryptographic source, so it cannot
+// be guessed: a session's token. Zero gives ""; a negative length is a
+// bug, and it panics with "randomString's length <n> is negative". A
+// token goes in no message a require, check or error gives, in no
+// operation's refusal and in no endpoint's path, since each may be
+// logged, and is looked up by SQL's =, never read back to compare
+// with ==.
 external fun randomString(length: Int): String

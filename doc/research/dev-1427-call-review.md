@@ -159,3 +159,157 @@ and the webhook; a PDF is made by the daemon and mailed, and a logo
 is a row read into a payload (test 9 is the nearest). So the sample
 cannot say how the shape takes either: section 5 says what a second
 application would meet.
+
+## 2. Each test in the shape
+
+What runs, runs on the sketch: `test("…") { tx, env -> }` with
+`call(tx, …)` on savepoints. The ruled form is `committing("…") { db,
+env -> }` with `call(db, …)`, and each of the test's own reads and
+writes a `db.tx { tx -> … }`: the calls below read the same in it but
+for their first argument. Paper code is in the ruled form and was not
+compiled.
+
+The code that runs is `cmd/kogo/testdata/review/`: `counter.kg` (two
+lists, four operations of the invented desk's), `counter_test.kg`
+(twelve tests) and `wrong_test.kg` (seven that must fail, with what
+each prints in `wrong.txt`). `TestReview` in `cmd/kogo/review_test.go`
+runs them with `desk.kg` and `desk_test.kg`:
+
+```
+mise exec -- go test -count=1 ./cmd/kogo/ -run 'TestReview$'
+```
+
+### 2.1 Written and run (12)
+
+| # | The desk's test (`counter_test.kg`) | What it took |
+| ---: | --- | --- |
+| 1 | `tellsTheDeskOnce` | A row of an `unchecked` list is called as any other: `call(tx, env, request(), hooks.courierSays, CourierEvent("T-1", "lost"))`. No check runs, and the request is the courier's server's, with no Origin. |
+| 3 | `badgesInOnAFreshSession`, `scriptsASignInInItsHelper` | A `Db` operation that asks outside who the caller is, ends the session the request came with and sets another's cookie. The test reads the cookie from `Called.Ok` and calls again with it. It wrote `cookieOf`, six lines (lack 3). |
+| 4, 8 | `countsEachWrongBadge` | Three refused tries from `page().from("203.0.113.9")` are counted in a transaction the refusal keeps; the fourth is refused before the courier is asked, which the stand-in's script holds: three answers for that address, and one more for the next. |
+| 7, 23 | `bindsTheClerksDepotForTheCall` | An `api probes` list **in the test file**, under the application's own check and gate, with two operations written for the test: one answers the setting the gate bound, one writes and then refuses. After the call the test's own transaction reads the setting, and it is empty. |
+| 10 | `walksThePages` | A `while` over `call(…).ok()`, each input made from the last answer's `next`. |
+| 13 | `callsNobodyForAnUnknownParcel` | `standIn(env.courier, listOf())`: any request fails the test. |
+| 14 | `seesAWithdrawalMadeWhileTheCourierWasOut` | `answer(200, …).first { call(tx, env, mia, desk.withdraw, ParcelRef(id)).ok() }`: a second caller's whole call, made while the first is between its two transactions. |
+| 21 | `refusesAPalletWrittenForAnotherDepot` | No operation and no `call`: spec 16's `test` with `tx.refusal` (10.8), as it stands. |
+| 24 | `booksWhatTheDeskLodged` | `call` and `serve` in one test: the operation writes the row, `serve(tx, env, queueParcel)` and `serve(tx, there, bookCourier)` take it on. |
+| 25 | `asksTheCourierOnceARequest` | `listOf(hangUp(), hangUp())` for two calls: each is refused in words, and a third request or a missing second fails the test. |
+
+Three things the runs showed that reading had not:
+
+- **Every one of the twelve passed the first time it compiled**, and
+  each of the seven wrong ones failed for what its sentence says. The
+  two compile errors on the way were the language's, not the
+  shape's (a `limit` wants its type written; `list + element` is not
+  bound).
+- **Test 14 found a fault in the desk.** `rebook`'s second
+  transaction sets the parcel `booked` whatever happened meanwhile, so
+  a manager's withdrawal made while the courier was out is lost. The
+  test asserts what the desk does, and says so. No test of the
+  fifteen could have shown it.
+- **A helper can script its own stand-in.** `badged(tx, env, name,
+  depot)` makes a stand-in for its one sign-in, and the test that
+  calls it scripts only the courier's answers of its own call. Each
+  stand-in ends with the test. This is what keeps a script short where
+  a service is asked many times (section 4).
+
+### 2.2 Written on paper (5)
+
+**5. A sign-in by a link.** An ungated operation whose input is the
+secret: nothing new. The desk's `signIn` is the kind.
+
+```kotlin
+val opensALabelForWhoeverHoldsItsLink =
+    committing("opens a parcel's label for whoever holds its link, and nothing for a made-up one") { db, env ->
+        val id = db.tx { tx -> parcelAt(tx, "north", "new") }
+        assertEquals(Label("1 High St", 500), call(db, env, page(), desk.label, ParcelRef(id)).ok())
+        assertEquals(Called.Refused("There is no such parcel."), call(db, env, page(), desk.label, ParcelRef(newId())))
+    }
+```
+
+**6. A session the call itself makes.** The desk's
+`signsInAndCallsWithItsCookie` runs the kind. The count of sessions
+is the test's own read, and "sets no cookie" is `Called.Ok` with an
+empty list.
+
+```kotlin
+val makesASessionOnThePagesFirstCall =
+    committing("makes a session on the page's first call and on no other") { db, env ->
+        assertEquals(Called.Refused("Sign in at the desk."), call(db, env, page(), desk.pallets, Unit))
+        assertEquals(0, db.tx { tx -> sessions(tx) })
+        val cookie = call(db, env, page(), desk.hello, Unit).cookies().single()   // lack 3
+        val again = call(db, env, page().withCookie("desk", cookie.value), desk.hello, Unit)
+        assertEquals(Called.Ok(Hello(null), emptyList<Cookie>()), again)
+        assertEquals(1, db.tx { tx -> sessions(tx) })
+    }
+```
+
+**11. The check's 403, by a header that names a tenant.** The desk's
+`forbidsACallFromAnotherPage` runs the kind: `Called.Forbidden` with
+the check's words. A check that reads `Host` is handed one by
+`page().with("Host", "nowhere.example")`: the sketch's `Request`
+takes `Host` as the server gives it.
+
+**15. A second caller inside the first's transaction.** The Kotlin
+calls no operation here: it holds one transaction of its own open and
+commits another inside it. In the ruled form that is a `db.tx` in a
+`db.tx`, each on a connection of its own:
+
+```kotlin
+val leavesOneFirstTryWhenTwoRecordItAtOnce =
+    committing("leaves one first try when two requests record it at once") { db, env ->
+        db.tx(serializable = true) { first ->
+            recordFirstTry(first, "ann")
+            // The other request records it and commits while this one is open.
+            db.tx(serializable = true) { other -> recordFirstTry(other, "ann") }
+        }
+        assertEquals(1, db.tx { tx -> tries(tx, "ann") })
+    }
+```
+
+The sketch has one connection and cannot run it. I ran the same two
+transactions on the prelude's `Db` in Go (`TestReviewHeldOpen`,
+`prelude/kogo/review_test.go`): Postgres fails the first at its
+commit, `db.tx` runs it again, and one row is left, three runs of
+three. Two limits. The Kotlin also asserts that a rerun happened, and
+a Kogo test cannot count one: a block handed a `Tx` assigns no `var`
+outside it (`var-in-tx`). And it works only where the two writes do
+not wait on each other's locks: two transactions that insert under
+one unique key would wait for ever, the inner on the outer's row and
+the outer on the inner's block.
+
+Through `call`, a second caller gets in only where the operation
+calls outside (`first`, test 14). An operation with two transactions
+and no call between them has no place for one. cusoon2 has none such:
+its three `Db` operations each call a service between.
+
+**17. Two lists side by side.** `call` takes a row of any list whose
+environment the test holds, so a session of one list is handed to the
+other in one line. cusoon2's two lists share an environment. Where
+they do not, the tests list takes an environment of the tests' own,
+which the test main makes:
+
+```kotlin
+data class Both(val desk: DepotEnv, val yard: YardEnv)
+
+tests acrossTheTwo<Both> { carriesNoSessionToTheYard }
+
+val carriesNoSessionToTheYard =
+    committing("is nobody at the yard with a session of the desk's") { db, env ->
+        val ann = db.tx { tx -> clerk(tx, "ann", "north", false) }
+        assertEquals(1, call(db, env.desk, ann, desk.pallets, Unit).ok().size)
+        assertEquals(Called.Refused("Sign in at the yard."), call(db, env.yard, ann, yard.loads, Unit))
+    }
+```
+
+### 2.3 The shape lacked something (8)
+
+| # | What it lacked | Section |
+| ---: | --- | --- |
+| 2 | Nothing it promised: the 401 is Go in `main`, and no Kogo test reaches it | 3.8 |
+| 9 | A way to compare bytes | 3.5 |
+| 12 | Nothing: a test sends a value, by the form's own rule, and `rpc.TestStrict` holds the reader for every input | – |
+| 16 | Threads, which Kogo has not. What it shows, that a conflict is run again, is `rpc.TestHandler`'s, and test 15's form shows it for one function without a race | – |
+| 18 | A sentence on which role a test acts as, and a fixture written as the owner | 3.1 |
+| 19 | A second `Db`, the owner's, for a command's fun | 3.1 |
+| 20 | Cells undone over one subject, and the names of a list's rows | 3.2 |
+| 22 | The same sentence as 18; then it is spec 16's `test` with `tx.refusal` | 3.1 |

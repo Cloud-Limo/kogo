@@ -1084,6 +1084,9 @@ func (c *checker) funcEquality(at syntax.Node, op string, x, y Type) {
 					d = p.types[name]
 				}
 				if where = holdsFunc(t, d, map[*TypeDecl]bool{}); where != "" {
+					if strings.HasPrefix(op, "assert") && id[0] == "ByteArray" && where == "it" && named(nonNull(t)) == d {
+						id[2] = "its bytes: compare them with assertContentEquals"
+					}
 					held := ", and " + where + " holds a " + name
 					if where == "it" && named(nonNull(t)) == d {
 						held = ""

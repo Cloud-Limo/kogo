@@ -107,6 +107,11 @@ func TestBindingsRunTheirLambdas(t *testing.T) {
 			"List.sumOf", "List.sumOf", "List.sumOf"}, // one entry for each form
 		"more than once for each element": {"List.sortedBy", "List.sortedByDescending"},
 		"with a Tx":                       {"Db.tx", "Db.tx", "test"}, // one entry for each form
+		// Kept, and run once, later, by a stand-in before its answer
+		// (spec.md 16.4). A block there that acts would be in an
+		// action fun, and a test, which alone makes a stand-in answer,
+		// calls none (16.1).
+		"kept until a stand-in answers": {"Answer.first"},
 		// once, with a Db, when the test runs: an action in it is a
 		// test's, refused as unmarked-action
 		"by the test runner": {"committing"},

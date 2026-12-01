@@ -3,6 +3,7 @@ package test
 import (
 	"testing"
 
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
@@ -24,6 +25,12 @@ func TestMessages(t *testing.T) {
 		"Expected the char sequence to contain the substring.\nCharSequence <abc>, substring <d>, ignoreCase <false>.": func() {
 			AssertContains_String_String_StringOrNull("abc", "d", nil)
 		},
+		"Array elements differ at index 1. Expected element <-1>, actual element <98>.\nExpected <[97, -1]>, actual <[97, 98]>.": func() {
+			AssertContentEquals(kogo.ByteArray{97, 255}, kogo.ByteArray("ab"), nil)
+		},
+		"the total. Array sizes differ. Expected size is 1, actual size is 0.\nExpected <[97]>, actual <[]>.": func() {
+			AssertContentEquals(kogo.ByteArray("a"), kogo.ByteArray{}, said)
+		},
 		"no such case": func() { Fail(rt.Ptr(rt.Ptr("no such case"))) },
 		"null":         func() { Fail(nil) },
 		"": func() { // each holds
@@ -34,6 +41,7 @@ func TestMessages(t *testing.T) {
 			AssertNull[int32](nil, nil)
 			AssertContains_ListT_T_StringOrNull([]string{"a"}, "a", nil)
 			AssertContains_String_String_StringOrNull("abc", "bc", nil)
+			AssertContentEquals(kogo.ByteArray("ab"), kogo.ByteArray("ab"), nil)
 		},
 	} {
 		func() {

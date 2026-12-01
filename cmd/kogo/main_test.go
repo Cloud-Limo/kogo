@@ -857,3 +857,147 @@ sealed interface Shape { fun twice(): Double }
 		t.Errorf("exit %d, want 0\n%s", code, out)
 	}
 }
+
+// A program with one courier, which a fun asks, and its environment.
+const courier = `package example.courier
+
+import kogo.http.Http
+import kogo.http.HttpFailure
+import kogo.http.Lookup
+import kogo.http.field
+import kogo.http.lookup
+import kogo.time.Clock
+
+data class CourierEnv(val courier: Http, val clock: Clock)
+
+data class Far(val http: Http)
+data class FarEnv(val courier: Far?)
+
+val QUOTE: Lookup = lookup("GET", "/v1/quotes")
+
+// What the courier asks for a parcel, and when it was asked.
+fun quote(env: CourierEnv, parcel: String): Either<HttpFailure, String> = either {
+    val answer = env.courier.ask(QUOTE, listOf(field("parcel", parcel))).bind()
+    val cents = answer.long("cents") ?: raise(HttpFailure.Unreadable("the answer has no cents"))
+    "$cents cents at ${env.clock.now().epochSecond}"
+}
+`
+
+// Its tests, which pass: an answer scripted and what was sent read,
+// a silent courier ended at the handle's limit, and a fixed clock.
+const courierTests = `package example.courier
+
+import kogo.http.HttpFailure
+import kogo.test.answer
+import kogo.test.assertEquals
+import kogo.test.assertTrue
+import kogo.test.fixedClock
+import kogo.test.hangUp
+import kogo.test.silence
+import kogo.test.standIn
+import kogo.test.test
+import kogo.time.Instant
+
+tests courierTests<CourierEnv> { quoted, silent, hungUp }
+
+val quoted =
+    test("quotes what the courier answers, at the time the clock says") { tx, env ->
+        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1250}""")))
+        val at = env.copy(courier = courier.http, clock = fixedClock(Instant.ofEpochSecond(1795000000L, 0L)))
+        assertEquals("1250 cents at 1795000000".right(), quote(at, "p-1"))
+        assertEquals(listOf("GET /v1/quotes?parcel=p-1"), courier.seen().map { it.line })
+        assertEquals("Bearer of main", courier.seen()[0].header("Authorization"))
+    }
+
+val silent =
+    test("gives up on a courier that never answers") { tx, env ->
+        val courier = standIn(env.courier, listOf(silence()))
+        val failed = quote(env.copy(courier = courier.http), "p-1").fold({ it is HttpFailure.Unknown }, { false })
+        assertTrue(failed, "an Unknown")
+    }
+
+val hungUp =
+    test("gives up on a courier that hangs up after an answer") { tx, env ->
+        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1}"""), hangUp()))
+        val at = env.copy(courier = courier.http)
+        assertTrue(quote(at, "p-1").fold({ false }, { it.startsWith("1 cents") }), "quoted")
+        assertTrue(quote(at, "p-2").fold({ it is HttpFailure.Unknown }, { false }), "an Unknown")
+        assertEquals(2, courier.seen().size)
+    }
+`
+
+// Tests a stand-in fails, and a list whose environment reaches past
+// this machine.
+const courierWrong = `package example.courier
+
+import kogo.test.answer
+import kogo.test.assertEquals
+import kogo.test.standIn
+import kogo.test.test
+
+fun quoted(env: CourierEnv, parcel: String): String = quote(env, parcel).fold({ "failed" }, { "quoted" })
+
+tests wrong<CourierEnv> { pastTheScript, neverAsked, firstFails }
+
+val pastTheScript =
+    test("asks once more than the script") { tx, env ->
+        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1}""")))
+        assertEquals("quoted", quoted(env.copy(courier = courier.http), "p-1"))
+        assertEquals("quoted", quoted(env.copy(courier = courier.http), "p-2"))
+    }
+
+val neverAsked =
+    test("asks once less than the script") { tx, env ->
+        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1}"""), answer(200, """{"cents": 2}""")))
+        assertEquals("quoted", quoted(env.copy(courier = courier.http), "p-1"))
+    }
+
+val firstFails =
+    test("fails in the block before an answer") { tx, env ->
+        val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1}""").first {
+            assertEquals(1, 2)
+        }))
+        assertEquals("quoted", quoted(env.copy(courier = courier.http), "p-1"))
+    }
+
+tests far<FarEnv> { reaches }
+
+val reaches =
+    test("never runs") { tx, env -> }
+`
+
+// kogo test runs a test that scripts a stand-in and reads what it was
+// sent, and fails by name a test whose code asks past the script, one
+// that leaves an answer unasked and one whose block before an answer
+// fails, each at its Kogo line; and refuses a list whose environment
+// holds a handle past this machine.
+func TestStandIn(t *testing.T) {
+	testDB(t)
+	dir, err := os.MkdirTemp(".", "emitted") // inside the module, as in TestEmittedGoRuns
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	main, err := os.ReadFile("testdata/standinmain.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.ReplaceAll(string(main), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir))
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{"courier.kg": courier, "courier_test.kg": courierTests}
+	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
+		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+	}
+	files["wrong_test.kg"] = courierWrong
+	code, out := kogo(t, files, dir, dir)
+	want := `{"file":"wrong_test.kg","line":12,"column":1,"code":"test-failed","test":"asks once more than the script","message":"Expected <quoted>, actual <failed>.; a stand-in was sent GET /v1/quotes?parcel=p-2 after its last scripted answer: script an answer for it, or find why the code asked","at":"wrong_test.kg:16"}
+{"file":"wrong_test.kg","line":19,"column":1,"code":"test-failed","test":"asks once less than the script","message":"a stand-in was asked for 1 of the 2 answers scripted for it: script fewer, or find why the code did not ask","at":"wrong_test.kg:21"}
+{"file":"wrong_test.kg","line":25,"column":1,"code":"test-failed","test":"fails in the block before an answer","message":"the block run before a stand-in answered GET /v1/quotes?parcel=p-1 failed: Expected <1>, actual <2>.","at":"wrong_test.kg:28"}
+{"file":"wrong_test.kg","line":33,"column":1,"code":"outside","test":"example.courier.far","message":"the environment of tests list example.courier.far holds a handle to https://courier.example: a test's handles reach this machine alone, so give the test main's environment an address on localhost, and a test a stand-in","at":""}
+`
+	if code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
+}

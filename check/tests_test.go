@@ -36,3 +36,17 @@ func TestTestLists(t *testing.T) {
 		{"fun f(): Int = ‸g()\n---\n/*test*/fun g(): Int = 1", "not-visible", "g is declared in the test file f2_test.kg, which kogo emit leaves out"},
 	})
 }
+
+// assertEquals and assertNotEquals compare as == does (spec.md 12), so
+// two ByteArrays, which Kotlin compares by identity, are refused there
+// as they are by ==, and assertContentEquals compares their bytes.
+func TestAssertBytes(t *testing.T) {
+	asserts := "package kogo.test\nexternal fun <T> assertEquals(expected: T, actual: T)\nexternal fun <T> assertNotEquals(illegal: T, actual: T)\n" +
+		"external fun assertContentEquals(expected: ByteArray, actual: ByteArray)\n---\n/*test*/import kogo.test.assertEquals\nimport kogo.test.assertNotEquals\nimport kogo.test.assertContentEquals\n" +
+		"data class File(val name: String, val data: ByteArray)\n"
+	passes(t, asserts+"fun f(a: ByteArray, b: ByteArray, x: File) {\n    assertContentEquals(a, b)\n    assertEquals(x.name, \"a\")\n}")
+	refused(t, [][3]string{
+		{asserts + "fun f(a: ByteArray, b: ByteArray) {\n    ‸assertEquals(a, b)\n}", "bytes-equality", "assertEquals compares a ByteArray, which Kotlin compares by identity, not by its bytes: compare them with assertContentEquals"},
+		{asserts + "fun f(a: File, b: File) {\n    ‸assertNotEquals(a, b)\n}", "bytes-equality", "assertNotEquals compares a File, and File's property data holds a ByteArray"},
+	})
+}

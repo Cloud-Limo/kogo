@@ -3,6 +3,10 @@
 // checker's own code, as the five calls of section 10.2 are.
 package kogo.test
 
+import kogo.http.Http
+import kogo.time.Clock
+import kogo.time.Instant
+
 external class Test<E>
 external class Refusal
 
@@ -27,3 +31,32 @@ external fun <T> assertNull(actual: T?, message: String? = null)
 external fun <T> assertContains(iterable: List<T>, element: T, message: String? = null)
 external fun assertContains(charSequence: String, other: String, message: String? = null)
 external fun fail(message: String? = null): Nothing
+external fun assertContentEquals(expected: ByteArray, actual: ByteArray, message: String? = null)
+
+// A stand-in (spec.md 16.4): a server on this machine that a test
+// makes in the place of an outside service, like the handle it stands
+// in for in everything but its address. The test scripts its answers,
+// one a request and in order, hands its handle over in the
+// environment with copy, and reads what it was sent. A request past
+// the script fails the test, as does an answer scripted and never
+// asked for.
+external class StandIn
+external class Answer
+external class Sent
+
+external fun standIn(like: Http, answers: List<Answer>): StandIn
+external val StandIn.http: Http
+external fun StandIn.seen(): List<Sent>
+
+external fun answer(status: Int, body: String): Answer
+external fun silence(): Answer                          // takes the request and never answers
+external fun hangUp(): Answer                           // closes the connection unanswered
+external fun Answer.first(block: () -> Unit): Answer    // run before it answers: what changed while the call was out
+
+external val Sent.line: String                          // as "POST /v1/bookings?ref=7"
+external val Sent.body: String
+external fun Sent.header(name: String): String?
+
+// A clock that says one instant, handed over in the environment with
+// copy.
+external fun fixedClock(at: Instant): Clock

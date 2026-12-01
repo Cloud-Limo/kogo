@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"maps"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
@@ -93,6 +94,31 @@ func New(s Service) (Http, error) {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return Http{&s, base, client, headers}, nil
+}
+
+// Local says whether the handle's service is on this machine: its
+// address localhost or a loopback one. The test runner asks it of each
+// handle a test's environment holds (prelude/kogo/test, Reaching).
+func (h Http) Local() (address string, local bool) {
+	if h.base == nil {
+		return "", true // Go's zero Http, which reaches nothing
+	}
+	host := h.base.Hostname()
+	ip := net.ParseIP(host)
+	return h.base.String(), host == "localhost" || ip != nil && ip.IsLoopback()
+}
+
+// At gives the handle as it would be for the same service at another
+// address: its encoding, limits and headers kept. It is how a test's
+// stand-in is reached (prelude/kogo/test).
+func (h Http) At(address string) (Http, error) {
+	s := *h.s
+	s.Address = address
+	at, err := New(s)
+	if err == nil {
+		at.headers = h.headers.Clone()
+	}
+	return at, err
 }
 
 // Http_WithHeader is a new handle with one more header. One that the

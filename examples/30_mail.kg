@@ -7,6 +7,8 @@ package example.letters
 import kogo.mail.Address
 import kogo.mail.Attachment
 import kogo.mail.Mail
+import kogo.mail.Smtp
+import kogo.mail.SmtpFailure
 import kogo.mail.eml
 import kogo.time.Instant
 
@@ -23,3 +25,14 @@ fun queue(tx: Tx, id: Uuid, mail: Mail): Int =
 
 fun queued(tx: Tx, id: Uuid): ByteArray? =
     tx.queryOne<ByteArray>(sql"select eml from letter where id = $id")
+
+// An action fun, since it calls send, which sends the stored bytes as
+// they are, but their Bcc. A failure says how far the send got.
+action fun delivered(smtp: Smtp, eml: ByteArray): Either<String, Unit> =
+    smtp.send(eml).mapLeft { failure ->
+        when (failure) {
+            is SmtpFailure.NotSent -> "not sent: ${failure.why}"
+            is SmtpFailure.Unknown -> "perhaps sent: ${failure.why}"
+            is SmtpFailure.Refused -> "refused with ${failure.code}: ${failure.reply}"
+        }
+    }

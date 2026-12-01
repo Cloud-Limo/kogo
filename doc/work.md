@@ -130,8 +130,8 @@ external fun subjectOf(eml: ByteArray): String?      // for the bounce handler
 external class Smtp                                  // a handle, made in main with server, port and login
 action external fun Smtp.send(eml: ByteArray): Either<SmtpFailure, Unit>
 
-// Mail's own failure, by how far the send got. Its name and cases are
-// settled when kogo.mail is built.
+// Mail's own failure, by how far the send got: settled in spec.md
+// section 12 (DEV-1439).
 sealed interface SmtpFailure {
     data class NotSent(val why: String) : SmtpFailure
     data class Unknown(val why: String) : SmtpFailure

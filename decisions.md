@@ -6706,6 +6706,54 @@ and the switches made for measuring.
   a lambda as run "by the test runner"**, beside `test`'s "with a
   Tx": it keeps its lambda for the runner, which runs it once.
 
+## The SMTP binding, `Smtp` and `send` (DEV-1439), 1 Dec 2026
+
+- **`NotSent` lasts until the message's end is written**, and any
+  failure after it that is no 4xx or 5xx reply is `Unknown`. SMTP has a
+  line HTTP lacks: no server delivers a message whose end it has not
+  read, so a hang-up at `RCPT` sent nothing. A failure writing the body
+  is `NotSent`, since dot-stuffing keeps the body from forming the end
+  and only `Close` writes it; a failure in `Close` is `Unknown`, since
+  Go's `net/smtp` swallows the error of writing the end and a failure
+  there cannot say whether the end left (Review of PR 261, which moved
+  the line from the 354). Not taken: HTTP's rule, which the lead
+  leaned to, a send having left once it has a connection, which calls
+  every refusal-free failure `Unknown` and tells a caller nothing it
+  can use to send again at once.
+- **One `Refused(code, reply)` for a 4xx and a 5xx, at any command**,
+  the greeting and the message's end included; `reply` is the text
+  without the code. Not taken: a case of its own for a 4xx, which the
+  application sorts by the code as a client sorts a service's 4xx (the
+  lead's lean).
+- **Security is `SMTP`, `SMTP_TLS` or `SMTPS`**, a string `main` passes
+  through from its file: STARTTLS where offered, STARTTLS or nothing,
+  and TLS from the first byte, the names Java's Simple Java Mail gives
+  them. Not taken: Go constants of Kogo's own, which `main` would map
+  to. `SMTP` takes STARTTLS when offered, and Go's `PlainAuth` refuses
+  to send a login in plain to any but this machine. Reopens when a
+  server wants a login other than `AUTH PLAIN`.
+- **The handle carries its `Timeout`, and `main` must state it**, as
+  `kogo.http`'s: a deadline on the dial and then on the connection,
+  from the dial to the reply to the message's end. `doc/main.md`'s
+  sketch of `mail.Server` lacks it and gains it when `main` is built.
+- **`send` reads the bytes with `net/mail`**, so rows written before
+  Kogo, by the Kotlin's library, send too; the envelope's sender is
+  `From`'s first address, and the recipients are `To`, `Cc` and `Bcc`
+  in order, as written. Not taken: reading the `<...>` of Kogo's own
+  lines, which a quoted name holding `<` would fool.
+- **`send` logs nothing**: its failure goes to its caller, the outbox's
+  `act` or the alert, which say what is logged. Not taken: a log line
+  for each failure as `kogo.http` writes, a guess of 10 / 10, added
+  when a caller needs it.
+- **`Smtp` has `Local`**, so the test runner's `outside` refuses an
+  environment of tests that holds a real SMTP server, as
+  `prelude/kogo/test`'s `Reaching` says the mail sender's handle will.
+- **`prelude/prelude_test.go` keys a nested data class by its Go name**,
+  `SmtpFailure_NotSent` beside `HttpFailure_NotSent`, and checks the
+  name tag apart: both are `NotSent`, which the map by tag held once.
+- **`examples/30_mail.kg` sends**, an action fun that sorts each
+  `SmtpFailure`, so the emitted Go is built against `Smtp_Send`; its
+  two imports move the lines `cmd/kogo-sql`'s test names by two.
 ## `call`, the test of an operation through its row (DEV-1433), 1 Dec 2026
 
 The form is Greg's ruling of 1 Dec 2026 on DEV-1141 and `doc/tests.md`

@@ -14,6 +14,13 @@ import (
 // name and text, or with an out directory kogo emit.
 func kogo(t *testing.T, files map[string]string, out ...string) (code int, stdout string) {
 	t.Helper()
+	return kogoExt(t, "", files, out...)
+}
+
+// kogoExt runs kogo as kogo does, with ext the directory of an
+// application's binding files when it is not "".
+func kogoExt(t *testing.T, ext string, files map[string]string, out ...string) (code int, stdout string) {
+	t.Helper()
 	dir := t.TempDir()
 	for name, text := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
@@ -25,6 +32,9 @@ func kogo(t *testing.T, files map[string]string, out ...string) (code int, stdou
 		args = []string{"emit", dir, out[0]}
 	} else if len(out) == 2 { // out and the test main
 		args = []string{"test", dir, out[0], out[1]}
+	}
+	if ext != "" {
+		args = append([]string{args[0], "-ext", ext}, args[1:]...)
 	}
 	var stdoutText, fatal bytes.Buffer
 	code = run(args, &stdoutText, &fatal)
@@ -65,10 +75,10 @@ func examples(t *testing.T, patterns ...string) map[string]string {
 func TestExamples(t *testing.T) {
 	testDB(t)
 	files := examples(t, "*.kg")
-	if len(files) != 33 {
-		t.Fatalf("%d examples, want 33", len(files))
+	if len(files) != 34 {
+		t.Fatalf("%d examples, want 34", len(files))
 	}
-	if code, out := kogo(t, files); code != 0 || out != "" {
+	if code, out := kogoExt(t, "../../examples/geometry", files); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0\n%s", code, out)
 	}
 }
@@ -76,7 +86,7 @@ func TestExamples(t *testing.T) {
 // The Go that kogo emit writes for the examples is built with
 // testdata/driver.go and run, 10 to 19, 21 and 22 against the test
 // database, 22, 24, 25, 27 and 28 served over HTTP, 29 calling a local
-// server, 30 keeping a message's bytes: each result was worked out by hand
+// server, 30 keeping a message's bytes, 33 calling an application's Go: each result was worked out by hand
 // from the Kogo and the rows the driver begins with.
 func TestEmittedGoRuns(t *testing.T) {
 	testDB(t)
@@ -87,7 +97,7 @@ func TestEmittedGoRuns(t *testing.T) {
 	}
 	defer os.RemoveAll(dir)
 	files := examples(t, "*.kg")
-	if code, out := kogo(t, files, dir); code != 0 || out != "" {
+	if code, out := kogoExt(t, "../../examples/geometry", files, dir); code != 0 || out != "" {
 		t.Fatalf("exit %d, want 0\n%s", code, out)
 	}
 	driver, err := os.ReadFile("testdata/driver.go")
@@ -280,6 +290,8 @@ read back as eml wrote it: true
   Content-Type: text/plain
   Content-Disposition: attachment; filename="receipt-7.txt"
 no letter: null
+area of a square: 9.0
+bends: left
 `
 	if err != nil || string(out) != want {
 		t.Errorf("%v\n got:\n%s\nwant:\n%s", err, out, want)
@@ -720,5 +732,56 @@ func TestNoDatabase(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"check", dir}, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), `"code":"sql-connect"`) {
 		t.Errorf("a literal and no database: exit %d, stderr %s", code, &stderr)
+	}
+}
+
+// An application's binding file declares marked, pure functions alone,
+// and a file calls one only when it opts in (spec.md 13).
+func TestExtensionRefused(t *testing.T) {
+	ext, err := os.MkdirTemp(".", "ext") // inside the module, which names its Go
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(ext)
+	binding := `package app.ext
+
+import kogo.time.Clock
+
+@RequiresOptIn
+annotation class Extension
+
+data class Size(val width: Double)
+
+@Extension external fun width(size: Size): Double
+@Extension external fun now(clock: Clock): Long
+@Extension external fun widths(txs: List<Tx>): Long
+@Extension action external fun shout(text: String): Unit
+external fun unmarked(text: String): Int
+external class Pen
+fun local(): Int = 1
+`
+	if err := os.WriteFile(filepath.Join(ext, "ext.kg"), []byte(binding), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	program := map[string]string{"app.kg": "package app\n\nimport app.ext.Size\nimport app.ext.width\n\nfun w(): Double = width(Size(1.0))\n"}
+	_, out := kogoExt(t, ext, program)
+	for _, code := range []string{`"line":11,"column":21,"code":"extension-handle"`, `"line":12,"column":21,"code":"extension-handle"`,
+		`"line":13,"column":28,"code":"extension-action"`, `"line":14,"column":10,"code":"extension-marker"`,
+		`"line":15,"column":1,"code":"extension-decl"`, `"line":16,"column":1,"code":"extension-decl"`, `"file":"app.kg","line":6,"column":19,"code":"opt-in"`} {
+		if !strings.Contains(out, code) {
+			t.Errorf("no %s in\n%s", code, out)
+		}
+	}
+	if n := strings.Count(out, "\n"); n != 7 {
+		t.Errorf("%d errors, want 7\n%s", n, out)
+	}
+	os.WriteFile(filepath.Join(ext, "ext.kg"), []byte(strings.Replace(binding[:strings.Index(binding, "@Extension external fun now")], "package app.ext", "package kogo.time", 1)), 0o644)
+	if _, out := kogoExt(t, ext, map[string]string{"app.kg": "package app\n"}); !strings.Contains(out, `"line":1,"column":9,"code":"kogo-package"`) {
+		t.Errorf("an extension in the prelude's package passes\n%s", out)
+	}
+	program["app.kg"] = "@file:OptIn(Extension::class)\n\npackage app\n\nimport app.ext.Extension\nimport app.ext.Size\nimport app.ext.width\n\nfun w(): Double = width(Size(1.0))\n"
+	os.WriteFile(filepath.Join(ext, "ext.kg"), []byte(binding[:strings.Index(binding, "@Extension external fun now")]), 0o644)
+	if code, out := kogoExt(t, ext, program); code != 0 || out != "" {
+		t.Errorf("exit %d, want 0\n%s", code, out)
 	}
 }

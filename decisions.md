@@ -6186,3 +6186,49 @@ Kotlin's and Arrow's meanings. What the issue left to the run:
   call (the issue's "not taken"). Reopen if a port's refused line is
   right, as cusoon2's `requireNotNull(statusOf(tx, input.id))` after
   the line that found the order is, more than once.
+
+## An application's own extensions (DEV-1413), 1 Dec 2026
+
+Built as `doc/work.md`, "An application's own extensions", has it
+(spec 13.1). The lead decided, 1 Dec 2026, the point that section and
+the DEV-988 entry left open:
+
+- **The types a binding file declares are written in Go by hand**, by
+  the rule the prelude's follow (DEV-988, `kogo.mail`'s `Mail`), which
+  spec 13.1 states: each name, each property's field and tag, an enum
+  and a sealed interface as the emitter writes them. A mismatch fails
+  `go build`. Not taken: the emitter writing a binding file's types
+  into the Go package it names, a generated file inside a hand-written
+  package and about 40 lines more. Reopen when an extension's
+  hand-written types are found to drift.
+
+What the issue left to the run:
+
+- **The directory is a flag, `-ext <dir>`, after the command's name,
+  and the Go behind each binding file is the Go package in its own
+  directory**, its import path read from the `go.mod` above it, as
+  `kogo emit` reads `<out>`'s. A binding file then sits beside its Go,
+  and a `.kg` file says nothing of Go. Not taken: a line in the binding
+  file naming its Go package (`@go("...")`, which spec 13 names and
+  nothing reads), which repeats what the directory already says and
+  can disagree with it; the binding files inside the program's
+  directory, told apart by a name, which makes a convention of what a
+  flag says once. A program's walk passes over the `-ext` directory,
+  so it may lie inside the program's, as `examples/geometry` does.
+- **The marker is any marker the application declares**, by any name:
+  each `external fun` of a binding file carries one, and which is the
+  application's to say. Not taken: the name `Extension` fixed, which
+  checks one more word and protects nothing, since a marker's whole
+  work is the opt-in it demands.
+- **A binding file declares `external fun`s, data classes, data
+  objects, enums, sealed interfaces and markers, and nothing else**
+  (`extension-decl`): a `fun` with a body would never be emitted, since
+  Go implements the package, and an `external class` would be the
+  application's own handle.
+- **A handle is one of the prelude's nine**, `Db`, `Tx`,
+  `SerializableTx`, `Raise`, `Http`, `Console`, `Clock`, `Request`,
+  `Test`, or a type that holds one, in a parameter or the receiver,
+  the list `==` already refuses by. A function type among the
+  parameters is let through, as the issue names handles and actions
+  alone. Reopen when an extension is handed a lambda: one that calls
+  an action would run inside it.

@@ -1,0 +1,25 @@
+// An application's own extension (spec.md 13), declared in
+// geometry/geometry.kg and written in Go beside it. A file that calls
+// one opts in to the application's marker.
+@file:OptIn(Extension::class)
+
+package example.shapes
+
+import example.geometry.Extension
+import example.geometry.Origin
+import example.geometry.Point
+import example.geometry.Polygon
+import example.geometry.Turn
+import example.geometry.area
+import example.geometry.bend
+
+fun square(side: Double): Polygon =
+    Polygon("square", listOf(Origin, Point(side, 0.0), Point(side, side), Point(0.0, side)))
+
+fun squareArea(side: Double): Double = area(square(side))
+
+fun bends(a: Point, b: Point, c: Point): String = when (bend(a, b, c)) {
+    Turn.Left -> "left"
+    Turn.Right -> "right"
+    Turn.Straight -> "straight"
+}

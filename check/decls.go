@@ -19,11 +19,18 @@ var coreSource []byte
 // signature of each sql literal. It gives what it learned and the
 // errors it found, file by file, the prelude's first.
 func Check(prelude, program []*syntax.File, sigs Signatures) (*Info, []*syntax.Error) {
+	return CheckWith(prelude, nil, program, sigs)
+}
+
+// CheckWith checks as Check does, with ext an application's own
+// binding files, read as the prelude's are and held to an
+// extension's rules (spec.md 13).
+func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []*syntax.Error) {
 	core, err := syntax.Parse("check/core.kg", coreSource)
 	if err != nil {
 		panic(err) // every test of the checker parses it
 	}
-	prelude = append([]*syntax.File{core}, prelude...)
+	prelude = append(append([]*syntax.File{core}, prelude...), ext...)
 	files := append(slices.Clip(prelude), program...)
 	c := &checker{
 		info: &Info{
@@ -46,7 +53,7 @@ func Check(prelude, program []*syntax.File, sigs Signatures) (*Info, []*syntax.E
 		}
 		for _, d := range f.Decls {
 			if i >= len(prelude) && external(d) {
-				c.errorf(d, "external", "only the prelude declares bindings (spec.md 13): give this a body in Kogo")
+				c.errorf(d, "external", "only the prelude and an application's binding files declare bindings (spec.md 13): give this a body in Kogo, or move it to a binding file under kogo -ext <dir>")
 			}
 			if i >= len(prelude) {
 				c.topLevel(d)
@@ -64,6 +71,7 @@ func Check(prelude, program []*syntax.File, sigs Signatures) (*Info, []*syntax.E
 	for i := 0; i < len(c.sigs); i++ {
 		c.sigs[i]()
 	}
+	c.extensions(ext)
 	c.overloads()
 	c.apis(program)
 	c.commandLists(program)

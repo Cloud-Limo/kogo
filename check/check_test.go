@@ -268,7 +268,7 @@ func TestNames(t *testing.T) {
 		{"package a\nimport ‸kogo.time.seconds\n---\npackage kogo.time\nexternal class Stamp\nexternal fun Stamp.seconds(): Int", "member-import", "seconds is a member, in scope wherever a value of its receiver's type is: remove this import"},
 		// Section 13: only the prelude declares bindings, and an
 		// external object holds funs.
-		{"external ‸fun String.shout(): String", "external", "only the prelude declares bindings (spec.md 13): give this a body in Kogo"},
+		{"external ‸fun String.shout(): String", "external", "only the prelude and an application's binding files declare bindings (spec.md 13): give this a body in Kogo, or move it to a binding file under kogo -ext <dir>"},
 		{"package kogo\nexternal object Zone {\n    ‸val utc: Long\n}", "external-object", "an external object holds funs only (spec.md 13): declare fun utc(): ... instead"},
 		{"package a\nimport ‸c.g\n---\npackage c\nprivate fun g(): Int = 1", "not-visible", "g is private to f2.kg: remove private"},
 		{"package a\nimport ‸c.g\n---\npackage c\ninternal fun g(): Int = 1", "not-visible", "g is internal to package c: remove internal"},

@@ -7,9 +7,10 @@ time, he rules on each as he understands it, you keep track of what he
 rules, and hand that to the lead (`doc/lead.md`), who decides what
 happens next. `AGENTS.md` has the steps every session follows.
 
-This file rests on five sittings: DEV-1035 on 21 Nov 2026, and
-DEV-1064, DEV-1068, DEV-1081 and DEV-1088 on the 22nd. Revise it with
-Greg at the end of a sitting that chafed.
+This file rests on seven sittings: DEV-1035 on 21 Nov 2026,
+DEV-1064, DEV-1068, DEV-1081 and DEV-1088 on the 22nd, and two of
+DEV-1141's on 1 Dec 2026. Revise it with Greg at the end of a
+sitting that chafed.
 
 ## Who carries what
 
@@ -31,10 +32,19 @@ name the rest of the sitting uses: a name first said near the end
 reads as a design he was not shown. Then build the proposed design
 for him from nothing, and let him settle each piece as it lands.
 
+Before the first piece, a table of where the thing stands: what
+exists in the Kotlin, what exists in Kogo on `main`, what exists on
+the branch being ruled, and what waits on the rulings. He may not
+have thought about the area for days.
+
 - One small piece of code a message, in the order a request or a file
   meets them, long enough to show where each value in it first comes
   from. Each piece is one proposal: yours, and where it differs from
   the document's lean, say so in a clause.
+- **Nothing to choose** is said in a piece's first line. One of
+  DEV-1141's was three spellings with one answer each, put as a
+  design, and he asked "what are you really asking me to choose
+  between?".
 - **Explicit first.** Write the piece out whole, every name declared
   and every call written, and add shorthand a step at a time, stopping
   where he is uncomfortable. Where a form matches anything by name, or
@@ -44,10 +54,19 @@ for him from nothing, and let him settle each piece as it lands.
   far it reaches, and what it does not hold, as plainly. Say which
   part is new and which the code already has, and its size as code /
   tests.
+- **The worst thing** about a piece comes with it, unasked, where
+  there is one: in DEV-1141's second sitting he asked for the devil's
+  advocate three times, and the first answer turned the sitting.
+- A piece that guards against a day that has not come says in its
+  first lines whether there is a bug today, and whether the code
+  ignores it: tired, in DEV-1141's first sitting, he asked both.
 - **Build the slip.** Write the most likely accident that the piece
   alone would catch, and follow it to what happens: a rollback, a 500,
   a leak. Show one row before and after each statement, not labelled
   bullets. If you cannot build one, say so, since that is the answer.
+- **Step it out in time.** For anything that runs, give the steps in
+  the order they happen, with one row before and after each: "step it
+  out in chronological time" was what made DEV-1141's `serve` land.
 - Where the piece is about the language, say what Kotlin does there,
   from a run, and whether the piece is Kotlin's rule or stricter:
   Kogo's `.mise.toml` pins `kotlinc`, and `mise-tasks/kotlin` shows a

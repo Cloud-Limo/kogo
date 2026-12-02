@@ -285,7 +285,13 @@ the test has not called so far; `desk` is an `ApiList` there
   refusal. A conflict is run again as the server runs it.
 - `desk.withdraw` is a row of an api list as a value, a
   `Row<E, I, A>` whose three types the checker reads from the
-  operation. It is a test file's alone (`test-only` elsewhere).
+  operation. It is a test file's alone (`test-only` elsewhere). The
+  list is the file's own package's or an imported one, `import
+  shop.desk.desk`, so a test calls through the list's own check and
+  gate whichever package it sits in; `import-cycle` refuses the
+  import where the list's package imports the test's (DEV-1489).
+  `uncalled` counts the calls for the list, whichever package's test
+  made them.
 - Who calls is a `Request` the test makes. The session its cookie
   names is a row the test writes, in a fun of its own package.
   `with` replaces a header of its name, and `withCookie` a cookie of
@@ -376,8 +382,6 @@ Each is a change for when the time is felt, and none is in the spec.
 - **Tests run at once**, each on its own copy: the test runner's
   state kept per test, failures printed in the list's order, and the
   copies' pools within the server's `max_connections`. About 40 / 20.
-- **A row of another package's list**: cusoon2's lists and their
-  tests share a package.
 - **A template the runner makes** from a schema or from migrations:
   the test main names one that exists.
 - **A sweep safe for two machines on one server.**
@@ -387,8 +391,10 @@ Each is a change for when the time is felt, and none is in the spec.
 - `serve` and `call` on savepoints of a rolled-back test, as the
   form: section 8.
 - An operation's gate and work called by the test itself: no check
-  runs, a refused call's writes stay, and an `action fun`'s row
-  cannot be called at all.
+  runs, a refused call's writes stay, an `action fun`'s row cannot be
+  called at all, and the gate is the test's copy and not the list's,
+  so a stricter gate in the list leaves the test passing. Another
+  package's list is imported instead (DEV-1489).
 - A test file making its package's private call: the gate never runs.
 - `owner(db)`, or a second pool named in the test main: section 1.
 - A stand-in for each service in the test main's Go, which no test

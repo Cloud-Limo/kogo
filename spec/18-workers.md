@@ -160,7 +160,13 @@ of it:
 `attempts` bounds `NotYet` and `Unknown` alike: one count, of the
 times the runner offers the row. `prepare`'s `Left` fails the row as
 `Failure.Declined` and its panic as `Failure.NotMade`; a panic in `act`
-is taken for `Act.Unknown`, since the write may have been made.
+is taken for `Act.Unknown`, since the write may have been made. On a
+replay (18.4, the lease) `prepare`'s `Left` or panic fails the row as
+`Failure.Exhausted` and alerts, with the outcome `Exhausted`: the
+abandoned claim's `act` may have made the write, and what `prepare`
+says now says nothing of it. Its `why` is `an abandoned claim's
+replay: prepare refused: <the Left>`, or `... prepare panicked:
+<the panic>`.
 
 A failed row's `last_error`, and the alert's cause where there is an
 alert, is the failure's `why`, except for `Act.Declined`, whose
@@ -202,9 +208,11 @@ holds its words.
   text: `Http.performOnce` sends it.
 - **The lease.** A claimed row is taken for abandoned 2 minutes after
   its claim and offered again under its key; one claimed more than 20
-  hours ago is left parked. A handle's own timeout is shorter than the
-  lease, which `main` sets, so a row is not taken for abandoned while
-  its call is still out.
+  hours ago is left parked. A replay is a row claimed before and never
+  recorded: `claimed_at` is not null as the claim reads it. A reset
+  clears `claimed_at`, so a row ops have reset is a first attempt. A
+  handle's own timeout is shorter than the lease, which `main` sets,
+  so a row is not taken for abandoned while its call is still out.
 - **One worker a queue.** Each queue is served in a loop of its own,
   which holds a session lock keyed by the queue's name alone, `kogo.work
   <queue>`, that a second runner waits on. So two applications that

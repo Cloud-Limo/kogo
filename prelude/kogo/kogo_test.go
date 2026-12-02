@@ -521,8 +521,8 @@ func TestPortCalls(t *testing.T) {
 		{rt.ToString([]bool{String_IsEmpty(""), String_IsEmpty(" ")}), "[true, false]"},
 		{rt.ToString(List_Minus(ListOf[int32](3, 1, 3, 2, 1), ListOf[int32](1, 4))) + rt.ToString(List_Minus(ListOf[int32](1), nil)), "[3, 3, 2][1]"},
 		{String_FilterNot("1 2\t3", ws) + String_FilterNot("a😀b", func(c rt.Char) bool { return c == 'b' }), "123a😀"},
-		{rt.ToString(List_SingleOrNull(EmptyList[int32]())) + rt.ToString(List_SingleOrNull(ListOf[int32](1, 2))), "nullnull"},
-		{rt.ToString(List_SingleOrNull(ListOf[int32](3))) + rt.ToString(ListT_FirstOrNull_fun(ListOf[int32](4, 5))), "34"},
+		{rt.ToString(ListT_SingleOrNull_fun(EmptyList[int32]())) + rt.ToString(ListT_SingleOrNull_fun(ListOf[int32](1, 2))), "nullnull"},
+		{rt.ToString(ListT_SingleOrNull_fun(ListOf[int32](3))) + rt.ToString(ListT_FirstOrNull_fun(ListOf[int32](4, 5))), "34"},
 		{rt.ToString(ListT_FirstOrNull_fun(EmptyList[int32]())), "null"},
 		{rt.ToString(List_ToSet(ListOf[int32](2, 1, 2, 3))), "[2, 1, 3]"},
 		{rt.ToString(A_To[int32, string](1, "a")), "(1, a)"},
@@ -561,7 +561,7 @@ func TestPortCalls(t *testing.T) {
 		t.Error("a Decimal's == is not Java's, which counts the scale")
 	}
 	list := ListOf[int32](1, 2)
-	*ListT_FirstOrNull_fun(list), *List_SingleOrNull(list[1:]) = 8, 9
+	*ListT_FirstOrNull_fun(list), *ListT_SingleOrNull_fun(list[1:]) = 8, 9
 	*ListT_FirstOrNull_TToBoolean(list, func(x int32) bool { return x == 2 }) = 7
 	if !slices.Equal(list, []int32{1, 2}) {
 		t.Errorf("firstOrNull or singleOrNull gives a pointer into the list, which now holds %v", list)
@@ -660,11 +660,11 @@ func TestPostgres(t *testing.T) {
 	}
 }
 
-// first, last, single, take and drop give Kotlin's values and panic
+// first, last, single, single { }, take and drop give Kotlin's values and panic
 // with Kotlin's messages (spec.md section 8).
 func TestListEnds(t *testing.T) {
 	xs, none := ListOf[int32](1, 2, 3), EmptyList[int32]()
-	if List_First(xs) != 1 || List_Last(xs) != 3 || List_Single(ListOf[int32](7)) != 7 || List_LastOrNull(none) != nil || *List_LastOrNull(xs) != 3 {
+	if List_First(xs) != 1 || List_Last(xs) != 3 || ListT_Single_fun(ListOf[int32](7)) != 7 || List_LastOrNull(none) != nil || *List_LastOrNull(xs) != 3 {
 		t.Error("first, last, single or lastOrNull is wrong")
 	}
 	if !slices.Equal(List_Take(xs, 2), []int32{1, 2}) || !slices.Equal(List_Take(xs, 9), xs) || !slices.Equal(List_Drop(xs, 1), []int32{2, 3}) || len(List_Drop(xs, 9)) != 0 {
@@ -672,6 +672,16 @@ func TestListEnds(t *testing.T) {
 	}
 	if List_Plus(List_Take(xs, 1), ListOf[int32](9)); !slices.Equal(xs, []int32{1, 2, 3}) {
 		t.Errorf("plus on a take wrote into its list: %v", xs)
+	}
+	odd, big := func(x int32) bool { return x%2 == 1 }, func(x int32) bool { return x > 2 }
+	if ListT_Single_TToBoolean(xs, big) != 3 || *ListT_SingleOrNull_TToBoolean(xs, big) != 3 || ListT_SingleOrNull_TToBoolean(xs, odd) != nil || ListT_SingleOrNull_TToBoolean(none, odd) != nil {
+		t.Error("single { } or singleOrNull { } is wrong")
+	}
+	calls := 0
+	yes := func(int32) bool { calls++; return true }
+	func() { defer func() { recover() }(); ListT_Single_TToBoolean(xs, yes) }()
+	if ListT_SingleOrNull_TToBoolean(xs, yes); calls != 4 {
+		t.Errorf("single { } and singleOrNull { } called the predicate %d times, not 2 each, so one goes on past a second match", calls)
 	}
 	empty, more, negative := "List is empty.", "List has more than one element.", "Requested element count -1 is less than zero."
 	for _, c := range []struct {
@@ -681,8 +691,10 @@ func TestListEnds(t *testing.T) {
 		{func() { List_First(none) }, empty},
 		{func() { List_MinBy(none, func(x int32) int32 { return x }) }, empty},
 		{func() { List_Last(none) }, empty},
-		{func() { List_Single(none) }, empty},
-		{func() { List_Single(xs) }, more},
+		{func() { ListT_Single_fun(none) }, empty},
+		{func() { ListT_Single_fun(xs) }, more},
+		{func() { ListT_Single_TToBoolean(xs, func(x int32) bool { return x > 3 }) }, "Collection contains no element matching the predicate."},
+		{func() { ListT_Single_TToBoolean(xs, odd) }, "Collection contains more than one matching element."},
 		{func() { List_Take(xs, -1) }, negative},
 		{func() { List_Drop(xs, -1) }, negative},
 		{func() { String_Substring_Int_Int("abc", 5, 3) }, "Range [5, 3) out of bounds for length 3"},

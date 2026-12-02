@@ -222,6 +222,10 @@ func (e *emitter) into(x syntax.Expr, d dest) {
 // elvis writes x ?: y toward d: y is read only when x is null. A
 // bare T may stand for a nullable type, and is tested as == null does.
 func (e *emitter) elvis(x *syntax.Binary, d dest) {
+	if code, t := e.orError(x); t != nil {
+		e.put(d, code, t)
+		return
+	}
 	xt := e.info.Types[x.X]
 	n, ok := xt.(*check.Nullable)
 	if _, bare := xt.(*check.TypeParam); !ok && !bare {
@@ -238,6 +242,27 @@ func (e *emitter) elvis(x *syntax.Binary, d dest) {
 	e.turn("} else {")
 	e.into(x.Y, d)
 	e.shut("}")
+}
+
+// orError gives x ?: error(message), x being a T?, as one call of the
+// prelude's RequireNotNull, and its type, T; else no type. The call is
+// traced to error's line, and x to its own.
+func (e *emitter) orError(x *syntax.Binary) (string, check.Type) {
+	n, _ := e.info.Types[x.X].(*check.Nullable)
+	y, _ := x.Y.(*syntax.Call)
+	if n == nil || builtin(n.Elem, "Nothing") || y == nil || !check.IsError(e.info.Calls[y]) {
+		return "", nil
+	}
+	call, back := e.qualify("kogo", "RequireNotNull")+"["+e.typ(n.Elem)+"](", ""
+	if line := y.At().Line; line != e.line {
+		call, back = fmt.Sprintf("/*line %s:%d*/%s", e.path, line, call), fmt.Sprintf("/*line %s:%d*/", e.path, e.line)
+	}
+	value := back + e.expr(x.X)
+	message := e.inner(func() {
+		defer e.enter(y)()
+		e.w("return %s", e.expr(y.Args[0].Value))
+	})
+	return call + value + ", func() string {\n" + message + e.dir() + "})", n.Elem
 }
 
 // safe writes recv?.member toward d. rest gives the Go for the member

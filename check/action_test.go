@@ -100,7 +100,7 @@ func TestVarInTx(t *testing.T) {
 func TestBindingsRunTheirLambdas(t *testing.T) {
 	sorted := map[string][]string{
 		"in place": {"Either.flatMap", "Either.fold", "Either.getOrElse", "Either.map", "Either.mapLeft", "either", "Raise.ensure", "Raise.ensureNotNull",
-			"Tx.atomically", "check", "checkNotNull", "require", "requireNotNull", "T.also", "T.let", "T.takeIf", "String.filter", "String.filterNot",
+			"Tx.atomically", "check", "require", "T.also", "T.let", "T.takeIf", "String.filter", "String.filterNot",
 			"String.ifBlank", "String.ifEmpty", "String.map", "Set.all", "Set.filter", "Set.forEach", "Set.mapNotNull", "Set.none", "List.all",
 			"List.any", "List.associate", "List.associateBy", "List.count", "List.distinctBy", "List.filter", "List.filterNot", "List.firstOrNull",
 			"List.flatMap", "List.forEach", "List.groupBy", "List.joinToString", "List.map", "List.mapIndexed", "List.mapNotNull", "List.minBy", "List.none",

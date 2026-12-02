@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -87,6 +88,17 @@ func bookCourier(attempts int) Effect[env, string, dispatch, label, string] {
 			return rt.Ptr("Ring the courier, then run the reset statement below.")
 		},
 	}
+}
+
+// handed wraps e's failed to keep the Failure it was last handed.
+func handed(e Effect[env, string, dispatch, label, string]) (Effect[env, string, dispatch, label, string], *Failure) {
+	var got Failure
+	failed := e.Failed
+	e.Failed = func(t kogo.Tx, v env, row dispatch, why Failure) rt.Unit {
+		got = why
+		return failed(t, v, row, why)
+	}
+	return e, &got
 }
 
 // queueParcel is the job: next claims a new parcel, run queues its
@@ -319,13 +331,17 @@ func TestEffect(t *testing.T) {
 			s.want("row", s.row(1), "attempts 7 next +45 (the courier did not answer)")
 			s.want("alerts", len(s.alerts), 0)
 		}},
-		{"act declined: the row is failed, the queue's failed is called and nobody is alerted", func(t *testing.T) {
-			s := open(t, 3)
+		{"act declined: the row is failed with the detail in last_error, the queue's failed is handed words and detail, and nobody is alerted", func(t *testing.T) {
+			e, got := handed(bookCourier(3))
+			s := open(t, 3, e.Queue())
 			s.parcel(1, "1 High St", true)
-			s.answer = Act_Declined{Why: "The courier does not go there."}
+			s.answer = Act_Declined{Why: "The courier does not go there.", Detail: "422 out_of_area"}
 			s.want("outcome", s.at(0, "bookCourier"), Outcome_Declined)
-			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Declined (The courier does not go there.)")
+			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Declined (422 out_of_area)")
 			s.want("alerts", len(s.alerts), 0)
+			if want := (Failure_Declined{Why: "The courier does not go there.", Detail: rt.Ptr("422 out_of_area")}); !reflect.DeepEqual(*got, Failure(want)) {
+				t.Errorf("failed was handed %#v, want %#v", *got, want)
+			}
 		}},
 		{"act not made: the row is failed, and the pass gives back, unsent, an alert with the queue's words and the runner's reset statement, which has act called again at once under the same key", func(t *testing.T) {
 			s := open(t, 3)
@@ -345,7 +361,7 @@ func TestEffect(t *testing.T) {
 			s.want("keys", s.keys, []string{key, key})
 		}},
 		{"prepare refuses: the row is failed, using an attempt, act is never called, nobody is alerted, and what prepare wrote is rolled back", func(t *testing.T) {
-			e := bookCourier(3)
+			e, got := handed(bookCourier(3))
 			prepare := e.Prepare
 			e.Prepare = func(t kogo.Tx, v env, row dispatch) kogo.Either[string, label] {
 				kogo.Tx_Execute(t, "update parcel_dispatch set tracking = 'prepared' where id = $1", row.Id)
@@ -357,6 +373,9 @@ func TestEffect(t *testing.T) {
 			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Declined (The parcel has no address.)")
 			s.want("keys", len(s.keys), 0)
 			s.want("alerts", len(s.alerts), 0)
+			if want := (Failure_Declined{Why: "The parcel has no address."}); !reflect.DeepEqual(*got, Failure(want)) {
+				t.Errorf("failed was handed %#v, want %#v", *got, want)
+			}
 		}},
 		{"prepare panics: the row is failed as not made, act is never called, and ops are alerted", func(t *testing.T) {
 			s := open(t, 3)
@@ -406,6 +425,11 @@ func TestEffect(t *testing.T) {
 			s.want("row", s.row(1), "attempts 1 failed next +0 (The parcel has no address.)")
 			s.want("alerts", len(s.alerts), 1)
 			s.want("cause", s.alerts[0].Cause, "The parcel has no address.; and the queue's failed or recovery panicked, and wrote nothing: failed has a bug")
+			s.parcel(2, "1 High St", true)
+			s.answer = Act_Declined{Why: "The courier does not go there.", Detail: "422 out_of_area"}
+			s.want("act's decline", s.at(0, "bookCourier"), Outcome_Declined)
+			s.want("its row", s.row(2), "attempts 1 failed next +0 (422 out_of_area)")
+			s.want("its cause", s.alerts[1].Cause, "422 out_of_area; and the queue's failed or recovery panicked, and wrote nothing: failed has a bug")
 		}},
 		{"the process dies after act, before record: the row is not claimed again inside the lease, and when the lease ends it is, under the same key: with attempts 1, act is called twice", func(t *testing.T) {
 			s := open(t, 1)

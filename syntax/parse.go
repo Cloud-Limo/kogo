@@ -1203,7 +1203,7 @@ func (p *parser) postfix(x Expr) Expr {
 			})
 			x = ix
 		case p.at("!") && p.peek(1).text == "!" && p.peek(1).pos.Offset == t.pos.Offset+1:
-			p.notKogo(t.pos, "not-null-assertion", "x!!", `use requireNotNull(x) { "why" }, or handle the null`)
+			p.notKogo(t.pos, "not-null-assertion", "x!!", `write x ?: error("why") where null is a bug, or handle the null; in a test file, assertNotNull(x)`)
 		case p.at("++") || p.at("--"):
 			p.fail(t.pos, "syntax", "there is no %s: write x %c= 1 on a local var", t.text, t.text[0])
 		case p.at("::"):

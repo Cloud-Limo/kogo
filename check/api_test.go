@@ -207,12 +207,12 @@ fun v(env: Env, p: P, input: Unit): Either<String, Unit> = either { }
 	})
 }
 
-// Section 15.5: an operation refuses what its caller sent; require
-// and requireNotNull on its input panic, a 500, so they are refused
+// Section 15.5: an operation refuses what its caller sent; require,
+// check and ?: error on its input panic, a 500, so they are refused
 // there, in the work, an ungated fun and a gate that reads the input.
 func TestPanicsOnInput(t *testing.T) {
 	head := rpc() + "data class In(val n: Int, val note: String?)\ndata class P(val n: Int)\nfun h(n: Int): Int {\n    require(n > 0) { \"a helper's own argument\" }\n    return n\n}\n"
-	checks := "\n---\npackage kogo\nexternal fun <T> checkNotNull(value: T?, lazyMessage: () -> String): T\nexternal fun check(value: Boolean, lazyMessage: () -> String)"
+	checks := "\n---\npackage kogo\nexternal fun check(value: Boolean, lazyMessage: () -> String)"
 	share := func(body string) string {
 		return head + "api ops unchecked { f ungated }\nfun f(tx: Tx, env: Env, request: Request, input: In): Either<String, String> = either {\n" + body + "\n}"
 	}
@@ -220,7 +220,7 @@ func TestPanicsOnInput(t *testing.T) {
 		share("    ensure(input.n in 0..100) { \"Enter a percentage from 0 to 100.\" }\n    val note = ensureNotNull(input.note) { \"Enter a note.\" }\n    note"),
 		// A helper's argument, a value found from the input, and the
 		// input in the message only, are not the rule's.
-		share("    val n = h(input.n)\n    val note = requireNotNull(listOf(\"a\").first()) { \"found: ${input.note}\" }\n    require(n > 0) { \"n\" }\n    note"),
+		share("    val n = h(input.n)\n    val note = listOf(\"a\", null).first() ?: error(\"found: ${input.note}\")\n    require(n > 0) { \"n\" }\n    note"),
 		// A program's own require is not the prelude's.
 		head+"api ops unchecked { f ungated }\nfun require(s: String?): Either<String, String> = either { s ?: raise(\"none\") }\nfun f(tx: Tx, env: Env, request: Request, input: In): Either<String, String> = either { require(input.note).bind() }",
 		// A fun no list names may require what it is handed.
@@ -229,16 +229,16 @@ func TestPanicsOnInput(t *testing.T) {
 	refused(t, [][3]string{
 		{share("    ‸require(input.n in 0..100) { \"Enter a percentage from 0 to 100.\" }\n    \"\""), "panics-on-input",
 			"require panics on what f's caller sent, and the server answers a 500: refuse instead, with ensure, which takes the same arguments"},
-		{share("    val note = ‸requireNotNull(input.note) { \"Enter a note.\" }\n    note"), "panics-on-input",
-			"requireNotNull panics on what f's caller sent, and the server answers a 500: refuse instead, with ensureNotNull"},
+		{share("    val note = input.note?.let { it + \"a\" } ?: ‸error(\"Enter a note.\")\n    note"), "panics-on-input",
+			"?: error panics on what f's caller sent, and the server answers a 500: refuse instead, with ?: raise, which answers the message to the caller"},
+		{share("    input.note ?: ‸error(\"Enter a note.\")\n    \"\""), "panics-on-input", "?: error panics on what f's caller sent"},
 		// Gated work, and a gate that reads the input.
 		{head + "fun g(tx: Tx, env: Env, request: Request): Either<String, P> = either { P(1) }\nfun w(env: Env, p: P, input: In): Either<String, Int> = either {\n    ‸require(input.n > p.n) { \"n\" }\n    p.n\n}\napi ops unchecked { w gatedBy g }",
 			"panics-on-input", "require panics on what w's caller sent"},
-		{head + "fun g(tx: Tx, env: Env, request: Request, input: In): Either<String, P> = either { P(‸requireNotNull(input.note) { \"no\" }.length) }\nfun w(env: Env, p: P, input: In): Either<String, Int> = either { p.n }\napi ops unchecked { w gatedBy g }",
-			"panics-on-input", "requireNotNull panics on what g's caller sent"},
-		// check and checkNotNull panic as require does.
+		{head + "fun g(tx: Tx, env: Env, request: Request, input: In): Either<String, P> = either { P((input.note ?: ‸error(\"no\")).length) }\nfun w(env: Env, p: P, input: In): Either<String, Int> = either { p.n }\napi ops unchecked { w gatedBy g }",
+			"panics-on-input", "?: error panics on what g's caller sent"},
+		// check panics as require does.
 		{share("    ‸check(input.n > 0) { \"n\" }\n    \"\"") + checks, "panics-on-input", "check panics on what f's caller sent, and the server answers a 500: refuse instead, with ensure,"},
-		{share("    ‸checkNotNull(input.note) { \"n\" }") + checks, "panics-on-input", "checkNotNull panics on what f's caller sent, and the server answers a 500: refuse instead, with ensureNotNull,"},
 	})
 }
 

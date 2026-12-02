@@ -605,7 +605,7 @@ func TestServe(t *testing.T) {
 	}
 	files["wrong_test.kg"] = read("wrong_test.kg")
 	code, out := kogo(t, files, dir, dir)
-	want := `{"file":"wrong_test.kg","line":11,"column":1,"code":"test-failed","test":"panics in the block it runs before the stand-in answers","message":"the block run before a stand-in answered POST /v1/bookings failed: querySingle read no row, and reads exactly one: select \"status\" from (select status from parcel where id = $1\n) _","at":"parcels_test.kg:55"}
+	want := `{"file":"wrong_test.kg","line":11,"column":1,"code":"test-failed","test":"panics in the block it runs before the stand-in answers","message":"the block run before a stand-in answered POST /v1/bookings failed: querySingle read no row, and reads exactly one: select \"status\" from (select status from parcel where id = $1\n) _","at":"parcels_test.kg:56"}
 {"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"calls serve, not serveEach, for a queue served over two depots","message":"queue loadPallet is served over 2 values in a pass, and serve gives one row's outcome: call serveEach","at":"wrong_test.kg:20"}
 {"file":"wrong_test.kg","line":23,"column":1,"code":"test-failed","test":"serves a row that was deleted while the call was out","message":"queue bookCourier could not be served: level=ERROR msg=\"work: the row is no longer this claim's, so what act came to is not recorded: another worker claimed it, or it was done, failed or deleted while act was out\" queue=bookCourier id=00000000-0000-0000-0000-0000000000d1 result=work.Act_Success[string]","at":"wrong_test.kg:31"}
 `
@@ -632,6 +632,7 @@ func TestTable(t *testing.T) {
 	}
 	text, _ := os.ReadFile(file)
 	want := `bookCourier   effect   parcel_dispatch   attempts 3
+              soonest  express_since
               runs     plain
               reads    parcel, parcel_dispatch
               writes   parcel, parcel_dispatch
@@ -831,6 +832,7 @@ fun poll(db: Db, env: OpsEnv, input: Unit): Either<String, String> = either {
 	}
 	text, _ := os.ReadFile(file)
 	want := `bookCourier   effect   parcel_dispatch   attempts 3
+              soonest  express_since
               runs     plain
               reads    parcel, parcel_dispatch
               writes   parcel, parcel_dispatch

@@ -7376,6 +7376,41 @@ choices it left open.
   operation's. Not taken: a `runs` per `db.tx` block, since the
   checker follows funs, not blocks.
 
+## `?: error` for a null that is a bug (DEV-1486), 2 Dec 2026
+
+Greg ruled on DEV-1471's and DEV-1472's Answers (2 Dec 2026): `x ?:
+error("why")` is the one form for "null here is a bug", as the twin of
+`?: raise`; `requireNotNull` and `checkNotNull` leave the language, in
+test files too, so the checker and not a brief holds the convention;
+`panics-on-input` refuses `?: error` on the input; the emitter writes
+it as the one call the old form gave; and tests get `assertNotNull`,
+which gives the value and does not narrow. Not taken: the convention
+with both old names kept, which a run copying its neighbour would
+write. This replaces `requireNotNull` and `checkNotNull` in the entries
+above (DEV-1391's four names are now `require`, `check` and
+`?: error`). Reopen narrowing when translated tests want it: about 4 of
+209 `!!` in cusoon2's Kotlin tests would use it. What the issue left to
+the run:
+
+- **The two names are refused as `x!!` is, `kotlin-not-null-assertion`,
+  where nothing declares them**, as `apply` and `withError` are, so a
+  program may still declare a fun of the name. Not taken: reserving
+  them, which no other name of Kotlin's library is.
+- **`panics-on-input` points at the word `error`**, the one to change,
+  and names `?: raise`, since `ensureNotNull` would turn the line
+  round.
+- **The one call is for an `x` of a `T?` alone.** A bare `T` that may
+  stand for a nullable type keeps the branches `?:` gives, as its Go
+  is no pointer to hand over. The Go fun keeps the name
+  `RequireNotNull`, which no `.kg` file declares; `CheckNotNull`, its
+  second name, is gone.
+- **A `requireNotNull`'s sentence that states the promise is turned
+  round in the Kotlin first** (`doc/porting.md`), as any fixed sentence
+  is: after `?: error(` it reads backwards, and the side-by-side run
+  compares a panic's words, as it did in cusoon2's conversion, where 241
+  cases differed until three sentences of the Kotlin's moved too. Not
+  taken: the port's words alone, which needs the comparison loosened.
+
 ## A test calls a row of another package's list (DEV-1489), 2 Dec 2026
 
 Greg's ruling on DEV-1470: a test file imports another package's api
@@ -7423,3 +7458,47 @@ list by name and calls its rows (spec/16-tests.md 16.5).
   forms in a package of their own, which keeps the old names until a
   later rename; or holding the PR for the batch, which leaves new
   code writing `.filter { }.single()` until then.
+
+## `Act.Declined` carries a detail (DEV-1483), 2 Dec 2026
+
+`doc/charge.md` Q9, settled b on 25 Nov 2026: `Act.Declined(words,
+detail)`, with the runner storing `detail` in `last_error`
+(spec/18-workers.md 18.3).
+
+- **The detail goes in `last_error`, the runner's column, and no new
+  one.** It is `text`, null allowed, already on every effect's table,
+  so a table without it is `effect-table`, as before, and a table whose
+  effect never declines needs it all the same, as every runner's column.
+  The customer's words are not stored by the runner: `failed` is handed
+  them and stores them where the application shows them. Not taken: a
+  column of its own, `declined_detail`, which would make every effect's
+  table carry a column most never fill, or be optional and be checked
+  by whether a queue's `act` can decline, which the checker does not
+  know.
+- **The alert's cause is the detail**, as it is `last_error` for every
+  other failure. A decline alerts only where `failed` or `recovery`
+  panics, and then the detail is what ops need. Not taken: the words and
+  the detail together, which tells ops nothing the row does not.
+- **`Act.Declined`'s detail is a `String`; `Failure.Declined`'s is a
+  `String?`**, null where `prepare`'s `Left` declined, whose words are
+  stored in `last_error` as before. Not taken: a `String?` on `Act`,
+  which lets an `act` drop the detail by writing null; and the words
+  repeated as `prepare`'s detail, which says a detail exists where
+  none does.
+
+## The printed table shows an effect's soonest (DEV-1484), 2 Dec 2026
+
+DEV-1463 found that `kogo table` was silent on `soonest`, so a change
+of the order in which a queue serves its rows would be no diff
+(spec/15-operations.md 15.8).
+
+- **`soonest` is a line of its own**, the first under the effect's
+  head, `soonest  express_since`, with the word in the column the
+  queue's other lines use. An effect without it has no such line, so
+  the tables of queues that state none do not move. Not taken: on the
+  first line, after the table and before `attempts`, which keeps the
+  block one line shorter but lengthens a line that already holds the
+  name, kind, table and attempts, and a change of order there reads as
+  a change of the queue's head.
+- **Only an effect has it**: a job has no `soonest` (its `next` picks
+  its rows), so no job's block changes.

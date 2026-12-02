@@ -35,14 +35,20 @@ external val Refusal.message: String
 // so assertEquals and assertNotEquals refuse what == refuses (spec.md
 // 3): on a ByteArray, or a value that holds one, they are a compile
 // error, bytes-equality, and assertContentEquals compares the bytes,
-// with Kotlin's message for the first that differs. Another of
-// Kotlin's assertions is added when a test first needs it. There is no
-// assertFails: nothing catches a panic.
+// with Kotlin's message for the first that differs. assertNotNull gives
+// the value, as a T, and does not narrow, though Kotlin's does too: val
+// card = assertNotNull(cardOf(tx, id)). Give it a message in a helper,
+// where the line it fails on cannot say which call failed, and none in
+// a test's own body. Write one to a line, the inner of two as a val of
+// its own: two on one line fail alike. Another of Kotlin's assertions
+// is added when a test first needs it. There is no assertFails: nothing
+// catches a panic.
 external fun <T> assertEquals(expected: T, actual: T, message: String? = null)
 external fun <T> assertNotEquals(illegal: T, actual: T, message: String? = null)
 external fun assertTrue(actual: Boolean, message: String? = null)
 external fun assertFalse(actual: Boolean, message: String? = null)
 external fun <T> assertNull(actual: T?, message: String? = null)
+external fun <T> assertNotNull(actual: T?, message: String? = null): T
 external fun <T> assertContains(iterable: List<T>, element: T, message: String? = null)
 external fun assertContains(charSequence: String, other: String, message: String? = null)
 external fun fail(message: String? = null): Nothing

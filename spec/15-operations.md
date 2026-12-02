@@ -401,10 +401,11 @@ as `querySingle` does on an id the caller chose, has a bug: it
 refuses instead, with `ensure` or `?: raise`.
 
 `kogo check` refuses the plainest such bug, `panics-on-input`: in
-the work, an ungated fun or a gate that reads the input, a `require`,
-`requireNotNull`, `check` or `checkNotNull` whose argument reads the
-input parameter. `ensure` and `ensureNotNull` take the same arguments
-and refuse with the message. The rule reads that one call: a value
+the work, an ungated fun or a gate that reads the input, a `require`
+or `check` whose argument reads the input parameter, and an
+`x ?: error("why")` whose `x` does. `ensure` takes the same arguments
+as the first two and refuses with the message, and `?: raise` as
+`?: error`. The rule reads that one form: a value
 found from the input, a helper's own argument, and `valueOf`,
 `first()` or `querySingle` on what the caller sent are the author's
 to refuse.
@@ -600,6 +601,7 @@ Then the queues, each with its kind, its table and its attempts:
 
 ```
 bookCourier   effect   parcel_dispatch   attempts 3
+              soonest  express_since
               runs     plain
               reads    parcel, parcel_dispatch
               writes   parcel, parcel_dispatch
@@ -615,6 +617,9 @@ loadPallet    job
 - **Queues in the order of their names**, each with its kind, an
   effect's table and its `attempts`, then one set of lines, a line
   left out where it would be empty.
+- **`soonest`** is the column an effect states for its rows' order
+  (18.4): rows with a time there go first, the soonest first.
+  An effect without it, and a job, have no such line.
 - **`runs`** is how the runner opens the queue's transactions:
   `serializable` for a job whose `next` takes a `SerializableTx`,
   `plain` for any other.

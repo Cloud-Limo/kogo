@@ -28,7 +28,7 @@ func fault(t *testing.T, src string) (e *Error, line, column int) {
 // where it is written, naming the replacement.
 func TestSection14(t *testing.T) {
 	for _, c := range []struct{ src, code, instead string }{
-		{"fun f(x: Int?) = x‸!!", "kotlin-not-null-assertion", "requireNotNull(x)"},
+		{"fun f(x: Int?) = x‸!!", "kotlin-not-null-assertion", `x ?: error("why") where null is a bug, or handle the null; in a test file, assertNotNull(x)`},
 		{"fun f() = ‸try { 1 } catch (e: E) { 2 }", "kotlin-try", "return an Either"},
 		{"fun f() {\n    ‸throw E()\n}", "kotlin-try", "panic with check or error"},
 		{"‸class Foo(val x: Int)", "kotlin-class", "data class, a sealed interface"},

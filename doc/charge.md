@@ -119,11 +119,11 @@ fun enqueueMail(at: InTenant, id: ID, now: Instant, mail: Mail, label: String, n
 fun bindTenantOf(tx: Tx, env: Env, claim: Claim) { bindTenant(tx, claim.tenantId) }
 
 fun prepareCharge(tx: Tx, env: Env, row: ChargeRow): Either<String, ChargeFields> = either {
-    val invoice = checkNotNull(sharedInvoice(tx, row.invoiceId)) { "charge ${row.id} has no invoice" }
+    val invoice = sharedInvoice(tx, row.invoiceId) ?: error("charge ${row.id} has no invoice")
     ensure(invoice.status == InvoiceStatus.Issued) { "Invoice ${invoice.number} is ${invoice.status}" }
     val owing = owingCents(invoice)
     ensure(owing > 0) { "Invoice ${invoice.number} has nothing owing" }
-    val account = checkNotNull(sharedTenant(tx, row.tenantId)?.stripeAccountId) { "tenant has no Stripe account" }   // a setup fault: panics (Q6)
+    val account = sharedTenant(tx, row.tenantId)?.stripeAccountId ?: error("charge ${row.id}'s tenant has no Stripe account")   // a setup fault: panics (Q6)
     ChargeFields(account, row.id, owing, feeWithin(invoice.platformFeeCents, owing),
                  row.receiptEmail, row.stripeCustomerId, row.stripeSource)
 }
@@ -147,7 +147,7 @@ action fun chargeInvoice(env: Env, key: EffectKey, fields: ChargeFields): Act<Ch
         })
 
 fun recordCharge(tx: Tx, env: Env, row: ChargeRow, result: Charged): Either<String, Unit> = either {
-    val invoice = checkNotNull(lockedInvoice(tx, row.invoiceId)) { "charge ${row.id} has no invoice" }
+    val invoice = lockedInvoice(tx, row.invoiceId) ?: error("charge ${row.id} has no invoice")
     ensure(invoice.status == InvoiceStatus.Issued) {                                        // a Left: unrecorded (Q6)
         "Invoice ${invoice.number} was ${invoice.status} when its charge ${result.paymentId} came back" }
     setChargeId(tx, row.id, result.paymentId)
@@ -163,7 +163,7 @@ fun chargeFailed(tx: Tx, env: Env, row: ChargeRow, why: Failure) {
         is Failure.Exhausted, is Failure.Unrecorded -> setChargeFailure(tx, row.id, ChargeFailure.Unknown, UNKNOWN_MESSAGE)
     }
     if (why is Failure.Declined && row.stripeCustomerId != null) {     // an invoice run's decline: nobody watched
-        val invoice = checkNotNull(sharedInvoice(tx, row.invoiceId)) { "charge ${row.id} has no invoice" }
+        val invoice = sharedInvoice(tx, row.invoiceId) ?: error("charge ${row.id} has no invoice")
         if (invoice.status == InvoiceStatus.Issued && owingCents(invoice) > 0)
             enqueueMail(WorkerTenant(tx), newId(), env.clock.now(),
                         paymentFailedEmail(sharedBooker(tx, invoice.bookerId), invoice, why.reason), "declined ${invoice.number}", null)
@@ -298,6 +298,7 @@ stripeCharge        stripeChargeGate
                     gate reads   stripe_charge_job, tenant
 
 chargeCard     effect   stripe_charge_job   attempts 1
+               soonest  payer_waiting_since
                runs     plain
                reads    booker, invoice, stripe_charge_job, tenant
                writes   invoice, outbound_message, stripe_charge_job
@@ -386,7 +387,7 @@ admin voids the invoice while its card is charged: the Kotlin's
 tenant with no Stripe account fails `prepare` as not made, with the
 alert; a `Left` there is a refusal, which alerts nobody. Both are
 expected, and spec 8 keeps a panic for bugs.
-- a. `check(...)` and `checkNotNull(...)` panic, and the runner makes
+- a. `check(...)` and `?: error(...)` panic, and the runner makes
   them `Unrecorded` and `NotMade`, each with a trace.
 - b. `record` gives `Either<String, Unit>`, a `Left` being
   `Unrecorded`; and `prepare`'s `Left` says which it is,

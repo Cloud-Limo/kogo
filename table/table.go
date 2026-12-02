@@ -2,11 +2,11 @@
 // table is printed"; spec/15-operations.md 15.8): each api list with
 // its check, and each operation with its gate, how it runs and what
 // its gate and its work read, write, lock, ask and act on; then each
-// queue, with its kind, table and attempts, how it runs, and what its
-// funs reach (doc/work.md, "The list of work"); then each commands
-// list, each command with what it reads, writes, locks, asks and acts
-// on (doc/gates.md, "Commands"). It reads what the
-// checker records, and asks nothing of its own.
+// queue, with its kind, table, attempts and soonest, how it runs, and
+// what its funs reach (doc/work.md, "The list of work"); then each
+// commands list, each command with what it reads, writes, locks, asks
+// and acts on (doc/gates.md, "Commands"). It reads what the checker
+// records, and asks nothing of its own.
 package table
 
 import (
@@ -90,7 +90,11 @@ func Print(info *check.Info) []byte {
 		} else {
 			fmt.Fprintf(w, "%s\tjob\n", d.Name)
 		}
-		lines(w, 9, line{"runs", []string{kind(q.Serializable)}}, line{"reads", q.Reads}, line{"writes", q.Writes},
+		var soonest []string
+		if q.Soonest != "" {
+			soonest = []string{q.Soonest}
+		}
+		lines(w, 9, line{"soonest", soonest}, line{"runs", []string{kind(q.Serializable)}}, line{"reads", q.Reads}, line{"writes", q.Writes},
 			line{"locks", q.Locks}, line{"asks", asks(q.Asks)}, line{"acts", q.Acts})
 	}
 	w.Flush()

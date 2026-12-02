@@ -687,6 +687,9 @@ func (c *checker) binary(e *syntax.Binary, want Type) Type {
 			c.straight = e.Y
 			yt = c.value(e.Y, want)
 		}
+		if y, ok := e.Y.(*syntax.Call); ok && IsError(c.info.Calls[y]) {
+			c.panicsOnInput(y.Fun, "?: error", e.X, "?: raise, which")
+		}
 		return c.common(e, want, nonNull(xt), yt)
 	case "==", "!=":
 		xt, yt := c.expr(e.X, nil), c.expr(e.Y, nil)

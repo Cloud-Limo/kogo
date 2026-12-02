@@ -40,13 +40,13 @@
  13:14  Param declares parameter person: Person
  13:22  NamedType : Person
  13:31  NamedType : String
- 14:19  Call : String; calls fun <T> requireNotNull(value: T?, lazyMessage: () -> String): T with <String>, no receiver, arguments per parameter [1 1]
- 14:20  Ident : Person; is parameter person
- 14:27  Select : String?; is property Person.mobile
- 14:35  Lambda : () -> String
- 14:37  StringLit : String
- 14:38  Literal : String
- 14:47  Ident : Person; is parameter person
- 14:5   Ident is fun <T> requireNotNull(value: T?, lazyMessage: () -> String): T
- 14:54  Select : String; is property Person.name
- 14:59  Literal : String
+ 14:12  Select : String?; is property Person.mobile
+ 14:19  Binary : String
+ 14:22  Ident is fun error(message: String): Nothing
+ 14:27  Call : Nothing; calls fun error(message: String): Nothing, no receiver, arguments per parameter [1]
+ 14:28  StringLit : String
+ 14:29  Literal : String
+ 14:38  Ident : Person; is parameter person
+ 14:45  Select : String; is property Person.name
+ 14:5   Ident : Person; is parameter person
+ 14:50  Literal : String

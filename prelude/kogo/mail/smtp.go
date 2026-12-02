@@ -104,10 +104,11 @@ func Smtp_Send(this Smtp, eml kogo.ByteArray) kogo.Either[SmtpFailure, rt.Unit] 
 
 // send sorts a failure by how far it got: a 4xx or 5xx reply to MAIL
 // FROM, a RCPT TO, DATA or the message's end is Refused; one before
-// the envelope is NotSent, as converse words it, and so is any other
-// failure before the message's end is written is NotSent,
-// since no server delivers a message whose end it has not read; after
-// it, Unknown, since the server may have read the end and taken it.
+// the envelope refuses the session, and converse words it so that it
+// is NotSent, as is any other failure before the message's end is
+// written, since no server delivers a message whose end it has not
+// read; after it, Unknown, since the server may have read the end and
+// taken it.
 func (h Smtp) send(eml []byte) SmtpFailure {
 	from, to, err := envelope(eml)
 	if err != nil {
@@ -169,7 +170,7 @@ func (h Smtp) converse(from string, to []string) (data io.WriteCloser, c *smtp.C
 	}
 	if offered, _ := c.Extension("STARTTLS"); offered && h.s.Security != SMTPS {
 		if err = c.StartTLS(tlsConfig); err != nil {
-			return nil, nil, session("STARTTLS", err)
+			return nil, nil, session("STARTTLS and the EHLO after it", err)
 		}
 	} else if h.s.Security == SMTPTLS {
 		return nil, nil, errors.New("the server offers no STARTTLS, which SMTP_TLS asks")

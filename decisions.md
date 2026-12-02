@@ -6800,6 +6800,8 @@ unbuilt (gaps 6 and 7).
   without the code. Not taken: a case of its own for a 4xx, which the
   application sorts by the code as a client sorts a service's 4xx (the
   lead's lean).
+  *Superseded 2 Dec 2026 by "A refused session is `NotSent`"
+  (DEV-1462) below.*
 - **Security is `SMTP`, `SMTP_TLS` or `SMTPS`**, a string `main` passes
   through from its file: STARTTLS where offered, STARTTLS or nothing,
   and TLS from the first byte, the names Java's Simple Java Mail gives
@@ -7185,8 +7187,10 @@ printed", are the design; these are the choices they left open.
   compiles and is wrong at a login.
 - **`why` is "the server refused the session at <where>: <code>
   <text>"**, `<where>` one of `the greeting`, `EHLO and HELO`,
-  `STARTTLS` or `AUTH`, and `<text>` the reply without its code, a
-  multi-line reply's lines joined by `\n`, as `Refused`'s `reply` is.
+  `STARTTLS and the EHLO after it` (Go's `StartTLS` sends EHLO again
+  once TLS is up) or `AUTH`, and `<text>` the reply without its code,
+  a multi-line reply's lines joined by `\n`, as `Refused`'s `reply`
+  is.
   Not taken: Go's own error text, `535 5.7.8 ...`, which does not say
   that the session, not the message, was refused.
 - **A 5xx to EHLO and then a 5xx to HELO is `NotSent`, with HELO's

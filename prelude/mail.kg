@@ -103,7 +103,7 @@ external fun eml(mail: Mail): ByteArray
 //                 the host.
 //   A login       AUTH PLAIN, sent only over TLS or to this machine: a
 //                 plain send with a login to another is NotSent.
-//   The greeting  EHLO localhost, and HELO localhost where EHLO is
+//   EHLO          EHLO localhost, and HELO localhost where EHLO is
 //                 refused; a refused HELO is NotSent, with its reply.
 //   A time limit  The handle's own, which main must state, from the
 //                 dial to the reply to the message's end, since

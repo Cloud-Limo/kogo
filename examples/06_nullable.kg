@@ -11,4 +11,4 @@ fun contact(person: Person?): String {
 
 // A null here is a bug, so it panics with a reason.
 fun mobileOf(person: Person): String =
-    requireNotNull(person.mobile) { "person ${person.name} has no mobile" }
+    person.mobile ?: error("person ${person.name} has no mobile")

@@ -7375,3 +7375,37 @@ choices it left open.
   The words below a command are padded to thirteen, as an
   operation's. Not taken: a `runs` per `db.tx` block, since the
   checker follows funs, not blocks.
+
+## `?: error` for a null that is a bug (DEV-1486), 2 Dec 2026
+
+Greg ruled on DEV-1471's and DEV-1472's Answers (2 Dec 2026): `x ?:
+error("why")` is the one form for "null here is a bug", as the twin of
+`?: raise`; `requireNotNull` and `checkNotNull` leave the language, in
+test files too, so the checker and not a brief holds the convention;
+`panics-on-input` refuses `?: error` on the input; the emitter writes
+it as the one call the old form gave; and tests get `assertNotNull`,
+which gives the value and does not narrow. Not taken: the convention
+with both old names kept, which a run copying its neighbour would
+write. This replaces `requireNotNull` and `checkNotNull` in the entries
+above (DEV-1391's four names are now `require`, `check` and
+`?: error`). Reopen narrowing when translated tests want it: about 4 of
+209 `!!` in cusoon2's Kotlin tests would use it. What the issue left to
+the run:
+
+- **The two names are refused as `x!!` is, `kotlin-not-null-assertion`,
+  where nothing declares them**, as `apply` and `withError` are, so a
+  program may still declare a fun of the name. Not taken: reserving
+  them, which no other name of Kotlin's library is.
+- **`panics-on-input` points at the word `error`**, the one to change,
+  and names `?: raise`, since `ensureNotNull` would turn the line
+  round.
+- **The one call is for an `x` of a `T?` alone.** A bare `T` that may
+  stand for a nullable type keeps the branches `?:` gives, as its Go
+  is no pointer to hand over. The Go fun keeps the name
+  `RequireNotNull`, which no `.kg` file declares; `CheckNotNull`, its
+  second name, is gone.
+- **A port writes a `requireNotNull`'s sentence anew**
+  (`doc/porting.md`), and it is no departure: the Kotlin's states the
+  promise, which after `?: error(` reads backwards. Not taken: mending
+  the Kotlin's words first, as for `require` and `check`, about 40
+  edits of code that is going.

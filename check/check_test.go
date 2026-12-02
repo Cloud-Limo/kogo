@@ -44,7 +44,6 @@ external fun String.toIntOrNull(): Int?
 external fun Int.toLong(): Long
 external fun Int.toDouble(): Double
 external fun <T, R> T.let(block: (T) -> R): R
-external fun <T> requireNotNull(value: T?, lazyMessage: () -> String): T
 external fun require(value: Boolean, lazyMessage: () -> String)
 external fun error(message: String): Nothing
 external class Uuid
@@ -300,6 +299,8 @@ func TestNames(t *testing.T) {
 		{"package a\nimport b.g\nimport ‸c.g\n---\npackage b\nfun g(): Int = 1\n---\npackage c\nfun g(): Int = 2", "duplicate", "g is already imported from package b"},
 		// Section 6: the scope functions that do not exist.
 		{"fun f(x: Int): Int = x.‸apply { 1 }", "kotlin-scope-function", "name the value and call it"},
+		{"fun f(x: Int?): Int = ‸requireNotNull(x) { \"none\" }", "kotlin-not-null-assertion", "requireNotNull is not Kogo: write x ?: error(\"why\"), or assertNotNull(x) in a test file"},
+		{"fun f(x: Int?): Int = ‸checkNotNull(x)", "kotlin-not-null-assertion", "checkNotNull is not Kogo: write x ?: error(\"why\")"},
 		{"fun f(x: Int): Int? = x.‸takeUnless { it > 1 }", "kotlin-scope-function", "use takeIf"},
 		// Section 14: the prelude has no nullable receiver.
 		{"fun f(s: String?): Boolean = s.‸isNullOrBlank()", "nullable-receiver", "isNullOrBlank is not Kogo: write x == null || x.isBlank()"},
@@ -726,7 +727,8 @@ func TestNarrowing(t *testing.T) {
 		// A lambda's parameter narrows; a safe call's lambda has the value.
 		"fun f(xs: List<Int?>): List<Int> = xs.map { if (it != null) it else 0 }",
 		"fun f(x: Int?): Int = x?.let { it + 1 } ?: 0",
-		"fun f(x: Int?): Int = requireNotNull(x) { \"none\" } + 1",
+		"fun f(x: Int?): Int = (x ?: error(\"none\")) + 1",
+		"fun f(x: Int?): Int {\n    x ?: error(\"none\")\n    return x + 1\n}",
 		"sealed interface S {\n    data class A(val n: Int) : S\n    data object B : S\n}\nfun f(s: S?): Int = if (s is S.A) s.n else 0\nfun g(s: S): Int {\n    if (s is S.B) return 0\n    return 1\n}",
 	)
 	refused(t, [][3]string{

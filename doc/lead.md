@@ -112,6 +112,8 @@ clerk's, by the table in `doc/clerk.md`: leave it alone.
 
 | On the board | Next |
 | --- | --- |
+| any, labelled `lead`, newest note `Found:` | a reading session's finding (`AGENTS.md`, Reading with Greg): act on it, as a Ruling while a Review is open, else in the Scope or the next brief, or as an issue; answer under it in a `Lead:` note; take the label off. "holds nothing": the clerk's next step waits for no more than that |
+| any, labelled `lead`, newest note `Guide:` | a guide's rulings (`doc/guide.md`, "Ending"): post them as its order of events says, then take the label off |
 | any, labelled `lead` | Answering the clerk, below |
 | Todo, no event, or a `Parked:` that the clerk moved there | choose where it runs, below |
 | any, `Held:` or `Walkthrough:` | Greg's walkthrough, below |
@@ -450,6 +452,9 @@ Greg may still say a step's phrase in a Zed session of his own. It
 posts no `Start:`, so the clerk starts the later steps as `doc/clerk.md`
 says for an issue with none; to keep a later step his, label the issue
 `lead` and tell him.
+
+A brief is written with the issue's notes in view, `lin show` first,
+since a run is sent none of them.
 
 A port's brief names the form rule (`doc/porting.md`, "Keep the
 Kotlin's shape"), since form is caught before Greg sees it. A brief

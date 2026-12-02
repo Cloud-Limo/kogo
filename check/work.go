@@ -157,8 +157,8 @@ type Reached struct {
 }
 
 // reaches sets what each queue's funs reach, each operation, its
-// gate and its list's check, and each command. It reads every body, so it runs after
-// them.
+// gate and its list's check, and each command. It reads every body,
+// so it runs after them.
 func (c *checker) reaches(program []*syntax.File) {
 	mine := map[*syntax.File]bool{}
 	for _, f := range program {

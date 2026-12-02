@@ -3,8 +3,9 @@
 Proofs left the language with DEV-1040; `doc/gates.md` is the design.
 
 Agreed with Greg in discussion on 17 Nov 2026, as the design to work
-from, beside `doc/gates.md`. It is not built and not in `spec.md`:
-until it is, the spec stands as written. No example here has been
+from, beside `doc/gates.md`. Where it is built, the spec states it:
+the workers are `spec/18-workers.md` since DEV-1436, and the rest of
+this file is the design and its reasons. No example here has been
 through `kogo check`, the names in them are invented, and every size
 is a guess. Built since: `kogo.http` but for the keyed action
 (`prelude/http.kg`; `examples/29_http.kg`). The outside step is out
@@ -471,7 +472,7 @@ ends in an `HttpFailure` in Go, with its method, path, status where an
 answer came, why and the length of the body read, so a month's failed
 calls can be counted. No body is logged, a 4xx's included: it may echo
 what was sent (DEV-1225, `decisions.md`). A decline's code and
-request id are stored instead on the effect's row: `Act.Refused(words,
+request id are stored instead on the effect's row: `Act.Declined(words,
 detail)` puts `detail` in `last_error` (`doc/charge.md` Q9, b, Greg,
 25 Nov 2026), built with the charge's port; what a payer is shown
 stays fixed words.
@@ -573,11 +574,11 @@ fun chargeOf(answer: Either<HttpFailure, PaymentIntent>): Act<PaymentIntent> =
                 is HttpFailure.Unreadable -> Act.Unknown("Stripe charged, and ${failure.why}")   // a 2xx that cannot be read
                 is HttpFailure.Refused ->                                // a 4xx: Stripe's own rules sort it
                     if (failure.status == 409 || stripeError(failure.body) == "idempotency_error") Act.Unknown("Stripe may have charged")
-                    else if (stripeError(failure.body) == "card_error") Act.Refused("Your card was declined")   // fixed words: the page is public
+                    else if (stripeError(failure.body) == "card_error") Act.Declined("Your card was declined")   // fixed words: the page is public
                     else Act.NotMade("Stripe did not process it: ${failure.status}")
             }
         },
-        { intent -> if (intent.status == "succeeded") Act.Done(intent) else Act.Refused(NEEDS_VERIFICATION_MESSAGE) })   // a 3DS card
+        { intent -> if (intent.status == "succeeded") Act.Success(intent) else Act.Declined(NEEDS_VERIFICATION_MESSAGE) })   // a 3DS card
 
 fun stripeError(body: Json?): String? = body?.at("error")?.string("type")
 ```
@@ -609,9 +610,13 @@ gate's answer, and a job's row that holds `next`'s (as the sketch
 built it, about 30 / 15).
 
 Kogo has no exceptions. What a throw from the Kotlin's `act` meant,
-"back off and offer the row again", becomes a value beside done,
-refused and not made, so the choice to try again is written where the
-Kotlin leaves it to whatever throws. A binding turns its library's
+"back off and offer the row again", becomes two values beside
+success, declined and not made: `NotYet`, not made this time since
+the service never got to answer, and `Unknown`, it may have been made.
+Each word is a fact about the write, and the runner fixes a move to
+each (`spec/18-workers.md` 18.3; Greg, 2 Dec 2026, DEV-1449). So the
+choice to try again is written where the Kotlin leaves it to whatever
+throws. A binding turns its library's
 error into the `Left` side once, in its Go; a bug there is a panic,
 which the runner catches at the job's edge, as the server does at a
 request's. A panic in `act` is `Act.Unknown`, since the write may
@@ -646,7 +651,8 @@ effect sendMail on outbound_message {
   outbox's daily report of what is unsent, as the Kotlin does; a panic
   in `act` on such a queue is offered for ever, and is seen there too.
 - **An attempt is counted at each claim**, a replay's too, and the
-  limit is read only after `Act.Unknown`, as the Kotlin counts (as the
+  limit is read only after `Act.NotYet` or `Act.Unknown`, one count
+  for both (Greg, 2 Dec 2026), as the Kotlin counts (as the
   sketch built it). So `attempts 1` does not bound the calls of `act`:
   a crash after `act` claims the row again when its lease ends and
   calls `act` a second time under the same key, and a refused
@@ -1039,8 +1045,9 @@ fun chargeRecovery(tx: Tx, env: Env, row: StripeChargeJob, why: Failure): String
 ```
 
 `Failure` is a sealed type beside `Act`, with the Kotlin's four
-cases: refused, not made, attempts exhausted, and done but not
-recorded. A `Left` from `record` is `Failure.Unrecorded`: it is how
+cases: declined, not made, attempts exhausted, and done but not
+recorded (`Failure.Declined`, to match `Act.Declined`: Greg, 2 Dec
+2026). A `Left` from `record` is `Failure.Unrecorded`: it is how
 `record` reports an event that is nobody's bug, as an invoice voided
 while its card was charged, and it alerts. A `Left` from `prepare`
 stays a refusal; a broken invariant there, as a tenant with no
@@ -1049,7 +1056,7 @@ in any step is a bug the runner survives, never a way to report an
 outcome (agreed with Greg on 18 Nov 2026; `doc/charge.md`, Q6). Both
 functions run in the transaction that fails the row,
 after the runner has marked it, and their statements count in the
-queue's printed lines. A refusal alerts nobody.
+queue's printed lines. A decline alerts nobody.
 
 **A `Left` or a panic undoes its step's writes** (gap 4). The
 Kotlin's steps threw, which rolled their transaction back; a Kogo
@@ -1417,8 +1424,8 @@ test reaches its 503 only by waiting.
   reviews against the spec's rules:
 
 ```go
-{"act done, record commits: done_at is set", ...},
-{"act refused: the row is failed and nobody is alerted", ...},
+{"act success, record commits: done_at is set", ...},
+{"act declined: the row is failed and nobody is alerted", ...},
 {"the process dies after act, before record: claimed again when the lease ends, same key", ...},
 ```
 
@@ -1500,18 +1507,16 @@ handle's limit.
   own, or a wrapped library.
 - A hash in the prelude. The run sheet's job keeps a SHA-1 of what it
   last sent, to see a change (`daemon.kt`, `sha1Hex`); Kogo has none.
-- For the runner's build, found on 20 Nov 2026:
-  - `Act.Unknown` means "offer the row again", so mail's `act` gives
-    it for a send that never left: the name wants another look.
-  - Whether "an `act` makes one outside call" is held by a check.
-  - Three things are called `Refused`: a 4xx (`HttpFailure`), the
-    customer's no (`Act`) and the row's (`Failure`). The sketch's own
-    test of the prelude took two of them for one.
+- Whether "an `act` makes one outside call" is held by a check
+  (found on 20 Nov 2026). The name of `Act.Unknown` and the three
+  `Refused` closed on 2 Dec 2026: mail's send that never left is
+  `Act.NotYet`, and the customer's no is `Declined` on both sides
+  (DEV-1449).
 - Found by the sketch, not in the design: a step that panics while a
   row is being failed. A row deleted while its `act` is out is logged
   and alerts nobody, as one another claim holds (DEV-1435).
-- The runner's columns are written twice, in the checker and in the
-  runner's Go, where `doc/remains.md` wants one list.
+- The runner's columns are one list, `work.Columns` in the runner's
+  Go, which the checker reads (DEV-1436).
 - The printed table of queues, the reset and release statements as
   bindings, and the side-by-side run of every queue were not built by
   the sketch, and have no more design than this file's.

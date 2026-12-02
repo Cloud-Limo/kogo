@@ -1,0 +1,8 @@
+// kotlinc refuses line 5
+// A work list (spec/18-workers.md): kotlinc must refuse it.
+fun tell(): String = "told"
+
+work daemon alertedBy tell {
+    tidy
+    send
+}

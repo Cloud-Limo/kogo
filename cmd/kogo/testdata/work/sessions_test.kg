@@ -1,0 +1,26 @@
+// A test that needs two sessions, which a committing test can write: a
+// transaction of the test held open while the queue is served on
+// another.
+package example.parcels
+
+import kogo.test.assertEquals
+import kogo.test.serve
+import kogo.work.Outcome
+
+environment DepotEnv
+
+committing "queueParcel skips a parcel another worker holds, and takes the next" { db, env ->
+    // The held parcel comes first in the queue's order: the database
+    // is the test's alone, so it may name its own ids.
+    val held = db.tx { tx -> tx.querySingle<Uuid>(sql"""
+        insert into parcel (id, depot, address, grams) values ('00000000-0000-0000-0000-000000000001', 'north', '1 High St', 500) returning id
+    """) }
+    val free = db.tx { tx -> tx.querySingle<Uuid>(sql"""
+        insert into parcel (id, depot, address, grams) values ('00000000-0000-0000-0000-000000000002', 'north', '2 High St', 500) returning id
+    """) }
+    db.tx { tx ->
+        tx.execute(sql"select 1 from parcel where id = $held for update")
+        assertEquals(Outcome.Done, serve(db, env, queueParcel).outcome)
+    }
+    assertEquals(listOf("new", "queued"), listOf(status(db, held), status(db, free)))
+}

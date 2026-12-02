@@ -202,6 +202,12 @@ func (e *emitter) name(files []*syntax.File) {
 				add(t, t, "", stem+"_"+strconv.Itoa(i+1), stem+"_"+strconv.Itoa(i+1))
 			}
 		}
+		for _, d := range f.Queues {
+			add(d, d, "", export(d.Name), export(d.Name)+map[bool]string{true: "_effect", false: "_job"}[d.Effect])
+		}
+		for _, d := range f.Works {
+			add(d, d, "", export(d.Name), export(d.Name)+"_work")
+		}
 		for _, d := range f.Cmds {
 			add(d, d, "", export(d.Name), export(d.Name)+"_commands")
 		}

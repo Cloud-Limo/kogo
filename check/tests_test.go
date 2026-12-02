@@ -29,6 +29,10 @@ func TestTests(t *testing.T) {
 		// A test reads a val declared below it: it runs once every
 		// val has its value.
 		kt+"test \"a\" { tx, env -> require(b == 1) { \"b\" } }\nval b: Int = 1",
+		// A committing test serves a queue on its own db (16.6).
+		"package kogo.test\nexternal fun serve(db: Db, n: Int): Int\n---\n/*test*/import kogo.test.serve\nenvironment Unit\ncommitting \"a\" { db, env -> serve(db, 1) }",
+		// An environment that holds a Db, where no test commits.
+		"/*test*/environment Env\ndata class Env(val db: Db)\ntest \"a\" { tx, env -> }",
 	)
 	refused(t, [][3]string{
 		{"data class Env(val n: Int)\n‸test \"a\" { tx, env -> }", "test-file", "f1.kg holds a test or an environment, which stand in a file named _test.kg alone"},
@@ -43,6 +47,12 @@ func TestTests(t *testing.T) {
 		{"package kogo.test\nfun assertTrue(actual: Boolean) {\n}\n---\nfun f() {\n    ‸assertTrue(true)\n}", "test-only", "assertTrue is a test file's, one named _test.kg"},
 		{"fun f(tx: Tx) {\n    tx.‸refusal(sql\"\")\n}", "test-only", "tx.refusal is a test file's, one named _test.kg"},
 		{"fun f(): Int = ‸g()\n---\n/*test*/fun g(): Int = 1", "not-visible", "g is declared in the test file f2_test.kg, which kogo emit leaves out"},
+		// The runner commits, and a plain test's writes roll back (16.6).
+		{"package kogo.test\nexternal fun serveEach(db: Db, n: Int): Int\n---\n/*test*/import kogo.test.serveEach\nenvironment Env\ndata class Env(val db: Db)\ntest \"a\" { tx, env -> ‸serveEach(env.db, 1) }", "plain-serve",
+			"serveEach commits the transactions the runner opens, and a plain test's writes roll back: make this test committing"},
+		// A committing test's own db is a copy, and the environment's Db is not.
+		{"/*test*/‸environment Env\ndata class Handles(val db: Db)\ndata class Env(val handles: Handles)\ntest \"a\" { tx, env -> }\ncommitting \"b\" { db, env -> }", "env-db",
+			"this file's environment holds a Db, at Env.handles, and the file holds a committing test, on line 6: that Db is the test main's database"},
 	})
 }
 

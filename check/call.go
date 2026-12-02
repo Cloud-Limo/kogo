@@ -916,6 +916,11 @@ func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, ty
 		call.TypeArgs = append(call.TypeArgs, b[p])
 	}
 	c.info.Calls[at] = call
+	if f.vis.Pkg == "kogo.test" && (f.Name == "serve" || f.Name == "serveEach") && c.inTest != nil && !c.inTest.Committing {
+		// The runner commits each transaction it opens, and a plain
+		// test's own is one that rolls back.
+		c.errorf(where, "plain-serve", "%s commits the transactions the runner opens, and a plain test's writes roll back: make this test committing, as committing \"...\" { db, env -> ... }, and hand %s its db (spec/16-tests.md 16.6)", f.Name, f.Name)
+	}
 	if f.vis.Pkg == "kogo.test" && (f.Name == "assertEquals" || f.Name == "assertNotEquals") && len(f.TypeParams) == 1 {
 		// They compare as == does, so they refuse what == refuses.
 		c.funcEquality(where, f.Name, b[f.TypeParams[0]], b[f.TypeParams[0]])

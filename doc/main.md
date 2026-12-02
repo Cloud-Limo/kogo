@@ -225,7 +225,7 @@ func environment(c Config, clock ktime.Clock, log *slog.Logger) (app.Env, error)
 		Encoding: khttp.JSON, MaxAnswer: 1 << 20, Timeout: 10 * time.Second,
 		Headers: map[string]string{"Authorization": c.AuthConfig.APIKey}})
 	smtp, e4 := mail.NewSmtp(mail.Server{Host: c.SmtpConfig.Server, Port: c.SmtpConfig.Port,
-		Security: c.SmtpConfig.Transport, Username: c.SmtpConfig.Username, Password: c.SmtpConfig.Password})
+		Security: c.SmtpConfig.Transport, Username: c.SmtpConfig.Username, Password: c.SmtpConfig.Password, Timeout: 30 * time.Second})
 	// The emitter's chain: a step for each property of Env, in its order,
 	// so one left out or misplaced does not compile (Q13). Never app.Env{}.
 	// 23 Nov 2026, built (DEV-1125): a refusal from the settings is returned

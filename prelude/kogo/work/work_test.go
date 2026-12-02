@@ -164,7 +164,7 @@ func open(t *testing.T, attempts int, queues ...Queue[env]) *stage {
 	t.Setenv("DATABASE_URL", url)
 	pool, drop := testdb.Open(ctx, "../../../testdata/schema.sql")
 	t.Cleanup(drop)
-	s := &stage{t: t, pool: pool, answer: Act_Done[string]{Result: "T-1"}, told: kogo.Either_Right[rt.Unit]{}}
+	s := &stage{t: t, pool: pool, answer: Act_Success[string]{Result: "T-1"}, told: kogo.Either_Right[rt.Unit]{}}
 	e := env{mu: &sync.Mutex{}, keys: &s.keys, sent: &s.sent,
 		act:   func(label) Act[string] { return s.answer },
 		alert: func() kogo.Either[string, rt.Unit] { return s.told }}
@@ -265,7 +265,7 @@ func cases(t *testing.T, rules []rule) {
 func TestEffect(t *testing.T) {
 	key := "parcel_dispatch-" + id(1)
 	cases(t, []rule{
-		{"act done, record commits: done_at is set and the queue's own result is written", func(t *testing.T) {
+		{"act success, record commits: done_at is set and the queue's own result is written", func(t *testing.T) {
 			s := open(t, 3)
 			s.parcel(1, "1 High St", true)
 			s.want("outcome", s.at(0, "bookCourier"), Outcome_Done)
@@ -290,6 +290,25 @@ func TestEffect(t *testing.T) {
 			s.want("recovery", s.alerts[0].Recovery, (*string)(nil))
 			s.want("failed is not offered", s.at(60, "bookCourier"), Outcome_Idle)
 		}},
+		{"act not yet, below the limit: the row backs off 1 minute, as for unknown, and is offered again under the same key", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "1 High St", true)
+			s.answer = Act_NotYet{Why: "the courier was not reached"}
+			s.want("first", s.at(0, "bookCourier"), Outcome_Retry)
+			s.want("row", s.row(1), "attempts 1 next +1 (the courier was not reached)")
+			s.answer = Act_Success[string]{Result: "T-1"}
+			s.want("second", s.at(1, "bookCourier"), Outcome_Done)
+			s.want("keys", s.keys, []string{key, key})
+			s.want("alerts", len(s.alerts), 0)
+		}},
+		{"act not yet, at the limit: the row is failed as exhausted, and alerts, as for unknown", func(t *testing.T) {
+			s := open(t, 1)
+			s.parcel(1, "1 High St", true)
+			s.answer = Act_NotYet{Why: "the courier was not reached"}
+			s.want("first", s.at(0, "bookCourier"), Outcome_Exhausted)
+			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Exhausted (the courier was not reached)")
+			s.want("alerts", len(s.alerts), 1)
+		}},
 		{"act unknown with attempts unlimited: the row is offered for ever, 1, 2, 4 and 8 minutes apart and then every 10", func(t *testing.T) {
 			s := open(t, 0)
 			s.parcel(1, "1 High St", true)
@@ -300,12 +319,12 @@ func TestEffect(t *testing.T) {
 			s.want("row", s.row(1), "attempts 7 next +45 (the courier did not answer)")
 			s.want("alerts", len(s.alerts), 0)
 		}},
-		{"act refused: the row is failed, the queue's failed is called and nobody is alerted", func(t *testing.T) {
+		{"act declined: the row is failed, the queue's failed is called and nobody is alerted", func(t *testing.T) {
 			s := open(t, 3)
 			s.parcel(1, "1 High St", true)
-			s.answer = Act_Refused{Why: "The courier does not go there."}
-			s.want("outcome", s.at(0, "bookCourier"), Outcome_Refused)
-			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Refused (The courier does not go there.)")
+			s.answer = Act_Declined{Why: "The courier does not go there."}
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Declined)
+			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Declined (The courier does not go there.)")
 			s.want("alerts", len(s.alerts), 0)
 		}},
 		{"act not made: the row is failed, and the pass gives back, unsent, an alert with the queue's words and the runner's reset statement, which has act called again at once under the same key", func(t *testing.T) {
@@ -321,7 +340,7 @@ func TestEffect(t *testing.T) {
 				"bookCourier parcel_dispatch "+id(1)+" Dispatch(id="+id(1)+", parcelId="+id(1)+") the courier's site is closed Ring the courier, then run the reset statement below.")
 			s.exec(*a.Reset)
 			s.want("after the reset", s.row(1), "attempts 0 next +0 Failure_NotMade")
-			s.answer = Act_Done[string]{Result: "T-1"}
+			s.answer = Act_Success[string]{Result: "T-1"}
 			s.want("served at once", s.at(0, "bookCourier"), Outcome_Done)
 			s.want("keys", s.keys, []string{key, key})
 		}},
@@ -334,8 +353,8 @@ func TestEffect(t *testing.T) {
 			}
 			s := open(t, 3, e.Queue())
 			s.parcel(1, "", true)
-			s.want("outcome", s.at(0, "bookCourier"), Outcome_Refused)
-			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Refused (The parcel has no address.)")
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Declined)
+			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Declined (The parcel has no address.)")
 			s.want("keys", len(s.keys), 0)
 			s.want("alerts", len(s.alerts), 0)
 		}},
@@ -350,7 +369,7 @@ func TestEffect(t *testing.T) {
 		{"record gives a Left: the row is failed as unrecorded with an alert, and what record wrote is rolled back", func(t *testing.T) {
 			s := open(t, 3)
 			s.parcel(1, "1 High St", true)
-			s.answer = Act_Done[string]{Result: "withdrawn"}
+			s.answer = Act_Success[string]{Result: "withdrawn"}
 			s.want("outcome", s.at(0, "bookCourier"), Outcome_Unrecorded)
 			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Unrecorded (The parcel was withdrawn while the courier was booked.)")
 			s.want("alerts", len(s.alerts), 1)
@@ -375,7 +394,7 @@ func TestEffect(t *testing.T) {
 			s.want("outcome", s.at(0, "bookCourier"), Outcome_Retry)
 			s.want("row", s.row(1), "attempts 1 next +1 (act panicked: a nil in the client)")
 		}},
-		{"the queue's failed panics: the row is failed all the same, what failed wrote is rolled back, and the alert says so, a refusal's too", func(t *testing.T) {
+		{"the queue's failed panics: the row is failed all the same, what failed wrote is rolled back, and the alert says so, a decline's too", func(t *testing.T) {
 			e := bookCourier(3)
 			e.Failed = func(t kogo.Tx, v env, row dispatch, why Failure) rt.Unit {
 				kogo.Tx_Execute(t, "update parcel_dispatch set failed_message = 'half' where id = $1", row.Id)
@@ -383,7 +402,7 @@ func TestEffect(t *testing.T) {
 			}
 			s := open(t, 3, e.Queue())
 			s.parcel(1, "", true)
-			s.want("outcome", s.at(0, "bookCourier"), Outcome_Refused)
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Declined)
 			s.want("row", s.row(1), "attempts 1 failed next +0 (The parcel has no address.)")
 			s.want("alerts", len(s.alerts), 1)
 			s.want("cause", s.alerts[0].Cause, "The parcel has no address.; and the queue's failed or recovery panicked, and wrote nothing: failed has a bug")
@@ -499,7 +518,7 @@ func TestEffect(t *testing.T) {
 			s := open(t, 3)
 			s.parcel(1, "1 High St", true)
 			slow, release, first := *s.r, make(chan struct{}), make(chan []Served)
-			slow.Env.act = func(label) Act[string] { <-release; return Act_Done[string]{Result: "T-slow"} }
+			slow.Env.act = func(label) Act[string] { <-release; return Act_Success[string]{Result: "T-slow"} }
 			go func() { first <- slow.Pass("bookCourier") }()
 			for s.row(1) != "attempts 1 claimed next +0" {
 				time.Sleep(5 * time.Millisecond)
@@ -516,7 +535,7 @@ func TestEffect(t *testing.T) {
 			s := open(t, 3)
 			s.parcel(1, "1 High St", true)
 			slow, release, first := *s.r, make(chan struct{}), make(chan []Served)
-			slow.Env.act = func(label) Act[string] { <-release; return Act_Done[string]{Result: "T-slow"} }
+			slow.Env.act = func(label) Act[string] { <-release; return Act_Success[string]{Result: "T-slow"} }
 			go func() { first <- slow.Pass("bookCourier") }()
 			for s.row(1) != "attempts 1 claimed next +0" {
 				time.Sleep(5 * time.Millisecond)
@@ -539,7 +558,7 @@ func TestEffect(t *testing.T) {
 			s.parcel(1, "1 High St", true)
 			s.r.Env.act = func(label) Act[string] {
 				s.exec("delete from parcel_dispatch")
-				return Act_Done[string]{Result: "T-1"}
+				return Act_Success[string]{Result: "T-1"}
 			}
 			s.want("outcome", s.at(0, "bookCourier"), Outcome_Broken)
 			s.want("keys", s.keys, []string{key})
@@ -635,7 +654,7 @@ func TestLoop(t *testing.T) {
 			s.parcel(1, "1 High St", true)
 			out, release := make(chan struct{}), make(chan struct{})
 			first := *s.r
-			first.Env.act = func(label) Act[string] { close(out); <-release; return Act_Done[string]{Result: "T-first"} }
+			first.Env.act = func(label) Act[string] { close(out); <-release; return Act_Success[string]{Result: "T-first"} }
 			stopFirst, waitFirst := run(&first)
 			<-out
 			second := *s.r
@@ -748,7 +767,7 @@ func TestLoop(t *testing.T) {
 			s := open(t, 3, bookCourier(3).Queue())
 			s.parcel(1, "1 High St", true)
 			out, release := make(chan struct{}), make(chan struct{})
-			s.r.Env.act = func(label) Act[string] { close(out); <-release; return Act_Done[string]{Result: "T-1"} }
+			s.r.Env.act = func(label) Act[string] { close(out); <-release; return Act_Success[string]{Result: "T-1"} }
 			stop, wait := run(s.r)
 			<-out
 			stop()
@@ -774,7 +793,7 @@ func TestLoop(t *testing.T) {
 				if n := one.Stat().AcquiredConns(); n != 0 {
 					t.Errorf("%d connections are held while act is out", n)
 				}
-				return Act_Done[string]{Result: "T-1"}
+				return Act_Success[string]{Result: "T-1"}
 			}
 			stop, wait := run(s.r)
 			deadline := time.Now().Add(20 * time.Second)

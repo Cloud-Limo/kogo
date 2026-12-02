@@ -1,0 +1,9 @@
+// kotlinc refuses line 6
+// A job (spec/18-workers.md): kotlinc must refuse it.
+fun nextRow(): Int? = null
+fun runRow(row: Int) { }
+
+job tidy {
+    next    nextRow
+    run     runRow
+}

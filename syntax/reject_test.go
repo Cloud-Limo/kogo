@@ -203,3 +203,27 @@ func TestTests(t *testing.T) {
 		}
 	}
 }
+
+// A job's and an effect's parts stand one a line, attempts is a whole
+// number of 1 or more or unlimited, and job, effect and work stay
+// names elsewhere (spec/18-workers.md 18.1).
+func TestQueues(t *testing.T) {
+	src := "package t\neffect e on s.q {\n    attempts unlimited\n    act a\n}\njob j {\n    next n\n}\nwork w alertedBy tell {\n    e\n    j,\n}\nval job: Int = 1\nfun work(effect: Int) = effect"
+	f, err := Parse("t.kg", []byte(src))
+	if err != nil || len(f.Queues) != 2 || show(f.Queues[0]) != "(Queue Effect e (Ident s.q) [(Part attempts Unlimited) (Part act (Ident a))])" ||
+		len(f.Works) != 1 || len(f.Works[0].Queues) != 2 || len(f.Decls) != 2 {
+		t.Errorf("got %s %s %d declarations, %v: want an effect, a job and a work list", show(f.Queues), show(f.Works), len(f.Decls), err)
+	}
+	for _, c := range []struct{ src, message string }{
+		{"effect e ‸{\n}", "an effect names its table: effect e on <table> { ... }"},
+		{"effect e on q {\n    attempts ‸0\n}", "attempts is how many times the runner offers a row: a whole number of 1 or more, or unlimited, found \"0\""},
+		{"effect e on q {\n    attempts ‸many\n}", "a whole number of 1 or more, or unlimited, found \"many\""},
+		{"job j {\n    next n‸, run r\n}", "a job's and an effect's parts stand one a line, with no commas: move \",\" to a line of its own"},
+		{"job j {\n    ‸next\n    run r\n}", "next names nothing: a part is a word and what it names, on one line, as next <name>"},
+	} {
+		e, line, column := fault(t, c.src)
+		if e.Line != line || e.Column != column || e.Code != "syntax" || !strings.Contains(e.Message, c.message) {
+			t.Errorf("%s\n got %d:%d %s %s\nwant %d:%d syntax ...%s...", c.src, e.Line, e.Column, e.Code, e.Message, line, column, c.message)
+		}
+	}
+}

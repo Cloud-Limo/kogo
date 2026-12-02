@@ -1,0 +1,32 @@
+// Tests that must fail, each for what its sentence says: what a
+// stand-in and serve refuse on a test's behalf (TestServe).
+package example.parcels
+
+import kogo.test.answer
+import kogo.test.serve
+import kogo.test.standIn
+
+environment DepotEnv
+
+committing "panics in the block it runs before the stand-in answers" { db, env ->
+    queued(db, env, "1 High St")
+    val courier = standIn(env.courier, listOf(answer(200, TRACKED).first { check(status(db, newId()) == "") { "unreached" } }))
+    serve(db, env.copy(courier = courier.http), bookCourier)
+}
+
+committing "calls serve, not serveEach, for a queue served over two depots" { db, env ->
+    pallet(db, env, "north")
+    pallet(db, env, "south")
+    serve(db, env, loadPallet)
+}
+
+committing "serves a row that was deleted while the call was out" { db, env ->
+    val id = db.tx { tx -> tx.querySingle<Uuid>(sql"""select '00000000-0000-0000-0000-0000000000d1'::uuid as "id!" """) }
+    db.tx { tx ->
+        tx.execute(sql"insert into parcel (id, depot, address, grams, status) values ($id, 'north', '1 High St', 500, 'queued')")
+        tx.execute(sql"insert into parcel_dispatch (id, next_attempt_at, parcel_id) values ($id, ${env.clock.now()}, $id)")
+    }
+    val courier = standIn(env.courier, listOf(
+        answer(200, TRACKED).first { db.tx { tx -> tx.execute(sql"delete from parcel_dispatch where id = $id") } }))
+    serve(db, env.copy(courier = courier.http), bookCourier)
+}

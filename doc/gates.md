@@ -656,7 +656,8 @@ The file enforces nothing: it is what a reviewer reads.
 - **A lookup made while a transaction is open is marked `(in
   transaction)`**: it holds the transaction open while the service
   answers, and a rerun asks again. An action needs no mark, since
-  none runs there. A call made with a key is to be marked `(keyed)`,
+  none runs there. One inside a `db.tx` block of a fun that takes no
+  `Tx` is not marked (spec 15.8). A call made with a key is to be marked `(keyed)`,
   which waits on the keyed call (`decisions.md`, DEV-1437).
 - **These lines are as sharp as the code.** A function that makes
   two calls is printed once, and a wrapper that takes its endpoint

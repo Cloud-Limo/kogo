@@ -589,8 +589,11 @@ forgetLooks   ungated
   reached from the gate or from the operation's fun. Every ask of a
   gate is in its transaction; one of the work is where the work runs
   in its gate's transaction or takes a `Tx`, or where the fun that
-  asks takes a `Tx`. A gate has no `writes` (15.2), and its locks and
-  a check's are not printed.
+  asks takes a `Tx`. An ask inside a `db.tx` block of a fun that takes
+  no `Tx` is not marked: the checker follows funs, not blocks. A gate
+  has no `writes` (15.2). A gate's locks are not printed, nor a
+  check's writes, locks or asks: a list's head names only what its
+  check reads.
 
 Then the queues, each with its kind, its table and its attempts:
 

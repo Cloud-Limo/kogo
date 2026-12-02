@@ -704,6 +704,82 @@ forgetLooks   ungated
 	}
 }
 
+// TestTableAsks compares the whole of kogo table on a program whose
+// check reads a table and whose gate, gated work and an ungated
+// operation on a Db each ask: the Db operation's own ask, in its db.tx
+// block, is not in a transaction, and its helper's, which takes a Tx,
+// is (spec/15-operations.md 15.8).
+func TestTableAsks(t *testing.T) {
+	testDB(t)
+	src, file := t.TempDir(), filepath.Join(t.TempDir(), "table")
+	os.WriteFile(filepath.Join(src, "asks.kg"), []byte(`package example.asks
+
+import kogo.http.Http
+import kogo.http.Lookup
+import kogo.http.lookup
+import kogo.rpc.Request
+
+data class AskEnv(val svc: Http)
+
+val STOCK: Lookup = lookup("GET", "/v1/stock")
+
+api p checkedBy chk {
+    viaGate  gatedBy g
+    viaBlock ungated
+}
+
+fun chk(tx: Tx, env: AskEnv, request: Request): Either<String, Unit> = either {
+    tx.queryOne<Int>(sql"select count from look where address = ${request.clientAddress}")
+}
+
+data class Facts(val address: String)
+
+fun gateAsks(svc: Http): Either<String, Unit> = either {
+    svc.ask(STOCK, listOf()).mapLeft { "down" }.bind()
+}
+
+fun g(tx: SerializableTx, env: AskEnv, request: Request): Either<String, Facts> = either {
+    gateAsks(env.svc).bind()
+    Facts(request.clientAddress)
+}
+
+fun workAsks(svc: Http): Either<String, Unit> = either {
+    svc.ask(STOCK, listOf()).mapLeft { "down" }.bind()
+}
+
+fun viaGate(env: AskEnv, facts: Facts, input: Unit): Either<String, Unit> = either {
+    workAsks(env.svc).bind()
+}
+
+fun txAsks(tx: Tx, svc: Http): Either<String, Unit> = either {
+    svc.ask(STOCK, listOf()).mapLeft { "down" }.bind()
+}
+
+fun viaBlock(db: Db, env: AskEnv, request: Request, input: Unit): Either<String, Unit> = either {
+    db.tx { tx ->
+        env.svc.ask(STOCK, listOf()).mapLeft { "down" }.bind()
+        txAsks(tx, env.svc).bind()
+    }.bind()
+}
+`), 0o644)
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"table", src, file}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, &stdout, &stderr)
+	}
+	text, _ := os.ReadFile(file)
+	want := `api p   checked by chk   check reads look
+viaGate    g
+           runs         serializable
+           gate asks    asks.gateAsks (in transaction)
+           asks         asks.workAsks (in transaction)
+viaBlock   ungated
+           asks         asks.txAsks (in transaction), asks.viaBlock
+`
+	if string(text) != want {
+		t.Errorf("wrote\n%s\nwant\n%s", text, want)
+	}
+}
+
 // TestCall runs the tests of the desk's operations, each called
 // through its list's row on a committing test's database, and all pass;
 // a row is a value in a test file alone, and of the list's own

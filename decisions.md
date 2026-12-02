@@ -7190,9 +7190,10 @@ choices it left open.
   `Db` that asks inside its own `db.tx` block is not marked: the
   checker walks funs, not blocks. Not taken: following which lambda a
   call is in.
-- **A gate's locks, and a check's asks and locks, are not printed**
-  (DEV-1461): the design names neither line, and the Scope builds no
-  line it did not take. A gate on a `Tx` may lock (15.2). Reopens if
+- **A gate's locks, and a check's writes, locks and asks, are not
+  printed** (DEV-1461): a list's head names only what its check
+  reads. The design names none of these lines, and the Scope builds
+  no line it did not take. A gate on a `Tx` may lock (15.2). Reopens if
   a reviewer wants it: `gate locks` would be one line.
 - **Commands are not printed** (DEV-1461): the Scope is the
   operations'. `doc/gates.md` says they are not listed yet.

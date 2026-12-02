@@ -117,11 +117,12 @@ func CallRow[Env, I, A any](db kogo.Db, env Env, r Request, row Row[Env, I, A], 
 	return called
 }
 
-// NewRequest is a request that a test makes: a POST from address with
-// no header and no cookie. Nothing else makes a Request: an
-// operation's is one that a Handler, Call or a test's call was handed.
+// NewRequest is a request that a test makes: a POST of JSON from
+// address, with no other header and no cookie, as a Handler serves
+// one. Nothing else makes a Request: an operation's is one that a
+// Handler, Call or a test's call was handed.
 func NewRequest(address string) Request {
-	return Request{&http.Request{Method: http.MethodPost, Header: http.Header{}, RemoteAddr: address}}
+	return Request{&http.Request{Method: http.MethodPost, Header: http.Header{"Content-Type": {"application/json"}}, RemoteAddr: address}}
 }
 
 // Remade gives r as a test changes it: from address where that is not

@@ -138,9 +138,10 @@ external fun uncalled(list: ApiList): List<String>
 external fun <E> serve(db: Db, env: E, queue: Queue<E>): Served
 external fun <E> serveEach(db: Db, env: E, queue: Queue<E>): List<Served>
 
-// Who calls: a request from this machine with no header and no
-// cookie, and one with a header, or a cookie, in the place of its own
-// of that name. The session a cookie names is a row the test writes.
+// Who calls: a request from this machine whose one header is
+// Content-Type: application/json, with no cookie, and one with a
+// header, or a cookie, in the place of its own of that name. The
+// session a cookie names is a row the test writes.
 external fun request(): Request
 external fun Request.from(clientAddress: String): Request
 external fun Request.with(header: String, value: String): Request

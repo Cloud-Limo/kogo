@@ -39,3 +39,15 @@ func TestCalledReaders(t *testing.T) {
 		}
 	}
 }
+
+// A test's request() is a POST of JSON, as a browser's call must send
+// (spec 15.5), so an operation that reads the type sees what it would
+// be served.
+func TestRequestSendsJSON(t *testing.T) {
+	got := rpc.Request_Header(Request(), "Content-Type")
+	if got == nil {
+		t.Fatal("request() has no Content-Type, want application/json")
+	} else if *got != "application/json" {
+		t.Errorf("request()'s Content-Type is %q, want application/json", *got)
+	}
+}

@@ -299,8 +299,8 @@ what reopens it.
 ## Open
 
 - **The request's `Content-Type`**, which `decisions.md` left "with
-  the CSRF checks". Not asked, and still not: the Kotlin reads none,
-  and the sketch reads none.
+  the CSRF checks": settled by DEV-1501 (Greg, 3 Dec 2026), the
+  handler's 415 for any type but `application/json` (spec 15.5).
 
 ## What changes
 

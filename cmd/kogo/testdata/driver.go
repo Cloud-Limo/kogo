@@ -256,6 +256,7 @@ func main() {
 	post := func(what, op, body string) {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/"+op, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
 		if cookie != "" {
 			r.AddCookie(&http.Cookie{Name: cookie, Value: "1"})
 		}
@@ -318,6 +319,7 @@ func main() {
 	token := regexp.MustCompile(`^session=[0-9A-Za-z]{32};`)
 	cookies := func(what, op, cookie, body string) {
 		w, r := httptest.NewRecorder(), httptest.NewRequest("POST", "/"+op, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
 		if cookie != "" {
 			r.Header.Set("Cookie", cookie)
 		}
@@ -342,6 +344,7 @@ func main() {
 	op := "whoAmI"
 	from := func(what, site, from, sid, token string) {
 		w, r := httptest.NewRecorder(), httptest.NewRequest("POST", "/"+op, nil)
+		r.Header.Set("Content-Type", "application/json")
 		for name, value := range map[string]string{"Sec-Fetch-Site": site, "Origin": from, "Cookie": sid, "X-CSRF-Token": token} {
 			if value != "" {
 				r.Header.Set(name, value)

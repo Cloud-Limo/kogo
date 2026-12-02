@@ -7503,6 +7503,29 @@ of the order in which a queue serves its rows would be no diff
 - **Only an effect has it**: a job has no `soonest` (its `next` picks
   its rows), so no job's block changes.
 
+## A body that is not JSON is 415 (DEV-1501), 2 Dec 2026
+
+DEV-980's audit found the handler read no `Content-Type`, so a plain
+form on another site could post `text/plain` with no preflight; Greg
+said yes to refusing it (spec/15-operations.md 15.5).
+
+- **After the check, the 404 and the 405, before the body**, for every
+  operation, one with no input too: a forged form meets the check's
+  403 first, and an operation with no input (the logins and logouts
+  that set cookies) is covered. Not taken: inside the branch that
+  reads an input, which leaves those open.
+- **The media type alone is read** (`mime.ParseMediaType`), so a
+  charset or any parameter passes; a media type that does not parse,
+  or none, is refused; a parameter that does not parse is ignored, as
+  a charset is. Not taken: the header compared whole, which
+  refuses `application/json; charset=utf-8`.
+- **A test's `request()` carries `Content-Type: application/json`**,
+  as a browser's call must, so an operation that reads the header
+  sees what it would be served; a test's call still does not refuse
+  another type, as it does not refuse another method. Not taken: the
+  415 in a test's call too, which tests the handler's order again in
+  every program's tests.
+
 ## A refused replay is a write that may have been made (DEV-1499), 2 Dec 2026
 
 Greg, 3 Dec 2026, DEV-1494's question 2 (a): a replay whose `prepare`

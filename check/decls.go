@@ -108,6 +108,7 @@ type checker struct {
 	owner      Object // the val whose value, or the fun whose body, is being read
 	file       *syntax.File
 	pkg        *pkg
+	inTest     *syntax.Test // the test whose block is being read
 	scope      *scope
 	result     Type                      // what the enclosing fun returns
 	loops      int                       // the loops around this place, inside its fun or lambda

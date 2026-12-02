@@ -56,7 +56,11 @@ func (c *checker) tests(program []*syntax.File) {
 			if t.Committing {
 				handle = c.prelude("Db")
 			}
-			c.later(&c.bodies, func() { c.lambda(t.Body, []Type{&Named{Decl: handle}, env}, tUnit) })
+			c.later(&c.bodies, func() {
+				c.inTest = t
+				defer func() { c.inTest = nil }()
+				c.lambda(t.Body, []Type{&Named{Decl: handle}, env}, tUnit)
+			})
 		}
 	}
 }

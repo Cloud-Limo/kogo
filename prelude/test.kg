@@ -104,6 +104,7 @@ external fun uncalled(list: ApiList): List<String>
 // handed back in Served. serve is a pass of one row, a queue with no
 // over, and serveEach a row for each value of its over. A pass the
 // runner would log as broken fails the test, with what it logged.
+// Either called in a plain test's block is refused, plain-serve.
 external fun <E> serve(db: Db, env: E, queue: Queue<E>): Served
 external fun <E> serveEach(db: Db, env: E, queue: Queue<E>): List<Served>
 

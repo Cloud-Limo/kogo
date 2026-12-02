@@ -289,7 +289,12 @@ committing "bookCourier books the courier once under the row's key" { db, env ->
   that panicked, or a row that went while `act` was out, fails the
   test with what the runner logged.
 - Neither takes a `SerializableTx`: the runner opens its own
-  transactions, which a plain `test` cannot hold.
+  transactions, which a plain `test` cannot hold. A call of either in
+  a plain `test`'s block is a compile error, `plain-serve`: the runner
+  commits, where the test's own writes roll back. A fun of a test file
+  that is handed a `Db` may call them, as a committing test's helpers
+  do, so a plain test that hands such a fun its environment's `Db` is
+  not caught.
 - What a step alone decides is tested as any fun is, in a plain
   `test` that calls it with its `tx`: that a job's `failed` stops its
   `next` finding the row, say.

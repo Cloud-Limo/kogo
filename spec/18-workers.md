@@ -258,4 +258,5 @@ queue's own columns, as `tracking`, are the application's, written by
 
 `queue-part`, `part-order`, `step`, `tx-kind`, `holds-tx`, `act-db`,
 `soonest`, `effect-table`, `effect-row`, `duplicate`, `work`,
-`unserved`, `alert`, `clock`, and `opt-in` (section 11).
+`unserved`, `alert`, `clock`, and `opt-in` (section 11); in a test,
+`plain-serve` (16.6).

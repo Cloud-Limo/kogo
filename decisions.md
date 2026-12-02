@@ -7079,4 +7079,15 @@ lifted without the savepoint way, onto the committing kind.
   go: the runner opens its own transactions. A pass the runner would
   log as broken fails the test with its log's errors, without times,
   so a failure reads the same at each run.
-
+- **A call of `serve` or `serveEach` in a plain `test`'s block is
+  refused, `plain-serve`, at the call** (DEV-1436, the lead's Ruling
+  on the Review's item 9). The checker knows the test whose block it
+  reads, and nothing more: a fun of the test file that takes a `Db`
+  and serves a queue may be handed a plain test's environment `Db`,
+  and is not caught, since following a `Db` through funs would be a
+  flow analysis for one rule. Not taken: rewording 16.6 to describe
+  and not rule. Reopens if a plain test is found committing through
+  such a helper.
+- **An effect's table is one effect's by its name without the schema**
+  (DEV-1436, the Review's Fix 2), as the runner keys each row: `q` and
+  `public.q`, or `x.t` and `y.t`, are one table to the key.

@@ -675,6 +675,9 @@ outside the list panics with `Index <i> out of bounds for length <size>`
 `first()`, `last()` and `single()` of an empty list panic with
 `List is empty.`, and `single()` of two or more elements with
 `List has more than one element.` (`listOf(1, 2).single()`).
+`single { }` panics where no element matches with
+`Collection contains no element matching the predicate.`, and where two
+or more do with `Collection contains more than one matching element.`
 `take(n)` and `drop(n)` of a negative `n` panic with
 `Requested element count <n> is less than zero.` (`take(-1)`:
 `Requested element count -1 is less than zero.`); an `n` past the end

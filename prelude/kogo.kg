@@ -74,6 +74,10 @@ external fun <T> List<T>.last(): T
 external fun <T> List<T>.lastOrNull(): T?
 external fun <T> List<T>.single(): T
 external fun <T> List<T>.singleOrNull(): T?
+// single { } panics where no element or two or more match, with
+// Kotlin's messages (spec.md section 8); singleOrNull { } is null there.
+external fun <T> List<T>.single(predicate: (T) -> Boolean): T
+external fun <T> List<T>.singleOrNull(predicate: (T) -> Boolean): T?
 external fun <T> List<T>.take(n: Int): List<T>
 external fun <T> List<T>.drop(n: Int): List<T>
 external fun <T> List<T>.forEach(action: (T) -> Unit)

@@ -178,16 +178,43 @@ func ListT_FirstOrNull_TToBoolean[T any](this List[T], predicate func(T) bool) *
 	return nil
 }
 
-// List_First, List_Last and List_Single panic, with Kotlin's
+// List_First, List_Last and ListT_Single_fun panic, with Kotlin's
 // messages, where their OrNull is null.
 func List_First[T any](this List[T]) T { return orPanic(ListT_FirstOrNull_fun(this), "List is empty.") }
 func List_Last[T any](this List[T]) T  { return orPanic(List_LastOrNull(this), "List is empty.") }
 
-func List_Single[T any](this List[T]) T {
+func ListT_Single_fun[T any](this List[T]) T {
 	if len(this) > 1 {
 		panic("List has more than one element.")
 	}
-	return orPanic(List_SingleOrNull(this), "List is empty.")
+	return orPanic(ListT_SingleOrNull_fun(this), "List is empty.")
+}
+
+// ListT_Single_TToBoolean panics with Kotlin's messages where no
+// element or two or more match; as Kotlin's, it stops at a second.
+func ListT_Single_TToBoolean[T any](this List[T], predicate func(T) bool) T {
+	found, n := singleWhere(this, predicate)
+	switch {
+	case n == 0:
+		panic("Collection contains no element matching the predicate.")
+	case n > 1:
+		panic("Collection contains more than one matching element.")
+	}
+	return found
+}
+
+// singleWhere gives the element predicate takes, if there is one,
+// and how many it takes, stopping at a second.
+func singleWhere[T any](xs List[T], predicate func(T) bool) (found T, n int) {
+	for _, x := range xs {
+		if predicate(x) {
+			if n++; n > 1 {
+				return found, n
+			}
+			found = x
+		}
+	}
+	return found, n
 }
 
 func orPanic[T any](p *T, message string) T {
@@ -216,13 +243,22 @@ func count(n int32) int {
 	return int(n)
 }
 
-// List_SingleOrNull is null for an empty list and for one of two or
-// more elements.
-func List_SingleOrNull[T any](this List[T]) *T {
+// ListT_SingleOrNull_fun is null for an empty list and for one of two
+// or more elements.
+func ListT_SingleOrNull_fun[T any](this List[T]) *T {
 	if len(this) != 1 {
 		return nil
 	}
 	return rt.Ptr(this[0])
+}
+
+// ListT_SingleOrNull_TToBoolean is null where no element or two or
+// more match.
+func ListT_SingleOrNull_TToBoolean[T any](this List[T], predicate func(T) bool) *T {
+	if found, n := singleWhere(this, predicate); n == 1 {
+		return rt.Ptr(found)
+	}
+	return nil
 }
 
 func List_ForEach[T any](this List[T], action func(T) rt.Unit) rt.Unit {

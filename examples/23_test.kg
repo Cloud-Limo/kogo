@@ -25,6 +25,8 @@ test "reads back the invoices it wrote, in the order of their numbers" { tx, env
     """)
     assertEquals(listOf("T-1", "T-2"), found.map { it.number })
     assertEquals(InvoiceView("T-1", InvoiceStatus.draft, 250L), found.first())
+    assertEquals(250L, found.single { it.number == "T-1" }.totalCents)
+    assertNull(found.singleOrNull { it.status == InvoiceStatus.draft })
     assertContains(found, InvoiceView("T-2", InvoiceStatus.draft, null))
 }
 

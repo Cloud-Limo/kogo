@@ -77,7 +77,9 @@ func (c *checker) works(program []*syntax.File) {
 			c.info.Queues[d] = c.queue(d)
 			// A queue's name is a value, a Queue<Env>, which a test
 			// hands to serve. No val of the package has its name.
-			if q, kind := c.info.Queues[d], c.pkgs["kogo.work"].types["Queue"]; q != nil && q.Env != nil && kind != nil && c.pkg.vals[d.Name] == nil {
+			if c.pkg.vals[d.Name] != nil {
+				c.errorf(d, "duplicate", "%s is a val of package %s too, and a queue's name is a value, which a test hands to serve: rename one", d.Name, c.pkg.name)
+			} else if q, kind := c.info.Queues[d], c.pkgs["kogo.work"].types["Queue"]; q != nil && q.Env != nil && kind != nil {
 				v := &Var{Kind: Global, Name: d.Name, Type: &Named{kind, []Type{q.Env}}, Decl: d, vis: vis{Pkg: c.pkg.name, file: c.file}}
 				c.pkg.vals[d.Name] = v
 				c.info.Vars[d] = []*Var{v}
@@ -108,10 +110,11 @@ func (c *checker) works(program []*syntax.File) {
 				default:
 					listed[q] = true
 					l.Queues = append(l.Queues, q)
-					if info == nil {
-					} else if l.Env == nil {
+					switch {
+					case info == nil: // refused already
+					case l.Env == nil:
 						l.Env = info.Env
-					} else if !same(info.Env, l.Env) {
+					case !same(info.Env, l.Env):
 						c.errorf(id, "work", "%s's funs take the environment %s, and work %s's take %s: a list's queues and its alert take one environment type", id.Name, info.Env, d.Name, l.Env)
 					}
 				}

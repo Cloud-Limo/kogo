@@ -42,3 +42,60 @@ sendMail   effect   mail_job   attempts unlimited
 		t.Errorf("printed\n%s\nwant\n%s", got, want)
 	}
 }
+
+// Each list by name, its head saying its check and what that reads,
+// or that it is unchecked; its rows in the list's order, each with its
+// gate or ungated and action where its fun is one; runs where the
+// server opens a transaction, so not for an ungated operation on a
+// Db; the gate's lines apart from the work's; and the queues after,
+// their column their own.
+func TestPrintOperations(t *testing.T) {
+	op := func(name string, gate *check.Func, tx, serializable, action bool, gr, r check.Reached) *check.Op {
+		return &check.Op{Func: &check.Func{Name: name, Action: action}, Gate: gate, Tx: tx, Serializable: serializable, GateReached: gr, Reached: r}
+	}
+	viewer := &check.Func{Name: "viewer"}
+	info := &check.Info{
+		APIs: map[*syntax.API]*check.API{
+			{Name: "hooks"}: {Ops: []*check.Op{op("recordBounce", nil, true, false, false, check.Reached{}, check.Reached{Reads: []string{"mail"}, Writes: []string{"mail"}})}},
+			{Name: "booker"}: {Check: &check.Func{Name: "fromOurPage"}, CheckReads: []string{"session", "tenant"}, Ops: []*check.Op{
+				op("submitBooking", viewer, false, true, false,
+					check.Reached{Reads: []string{"session"}, Locks: []string{"session"}, Asks: map[string]bool{"geo.place": true}},
+					check.Reached{Reads: []string{"area", "booking"}, Writes: []string{"booking"}, Locks: []string{"booking"}, Asks: map[string]bool{"geo.distance": true, "geo.zone": false}}),
+				op("printTicket", viewer, false, false, true, check.Reached{Reads: []string{"session"}}, check.Reached{Acts: []string{"printer.print"}}),
+				op("completeLogin", nil, false, false, true, check.Reached{}, check.Reached{Reads: []string{"session"}, Writes: []string{"session"}, Acts: []string{"idp.redeem"}}),
+			}},
+			{Name: "desk"}: {Check: &check.Func{Name: "atDesk"}},
+		},
+		Queues: map[*syntax.Queue]*check.Queue{{Name: "remind"}: {Reads: []string{"booking"}}},
+	}
+	want := `api booker   checked by fromOurPage   check reads session, tenant
+submitBooking   viewer
+                runs         serializable
+                gate reads   session
+                gate asks    geo.place (in transaction)
+                reads        area, booking
+                writes       booking
+                locks        booking
+                asks         geo.distance (in transaction), geo.zone
+printTicket     viewer   action
+                runs         plain
+                gate reads   session
+                acts         printer.print
+completeLogin   ungated   action
+                reads        session
+                writes       session
+                acts         idp.redeem
+api desk   checked by atDesk
+api hooks   unchecked: not served to a browser
+recordBounce   ungated
+               runs         plain
+               reads        mail
+               writes       mail
+remind   job
+         runs     plain
+         reads    booking
+`
+	if got := string(Print(info)); got != want {
+		t.Errorf("printed\n%s\nwant\n%s", got, want)
+	}
+}

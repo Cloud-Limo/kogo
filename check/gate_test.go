@@ -3,7 +3,8 @@ package check
 import "testing"
 
 // A gate only reads (spec/15-operations.md 15.3): each statement it reaches, in a
-// fun it calls, a local fun, a lambda or a fun it names too, needs
+// fun it calls, a local fun, a lambda, a fun it names or an override
+// of an interface's fun it calls too, needs
 // select alone of each table, and a lock is a SerializableTx's to
 // refuse.
 func TestGateWrites(t *testing.T) {
@@ -39,5 +40,8 @@ fun seen(tx: Tx): Int = tx.execute(sql"@person @session:lock")
 			"gate-writes", "updates person"},
 		{head + "fun up(tx: Tx): Int = tx.execute(‸sql\"@person:update\")\nfun g(tx: SerializableTx, env: Env, request: Request): Either<String, P> = either {\n    val f = ::up\n    P(f(tx))\n}\napi ops unchecked { v gatedBy g }",
 			"gate-writes", "updates person"},
+		// Through an interface's fun, to its override in a data object.
+		{head + "interface Stamp {\n    fun stamp(tx: Tx): Int\n}\ndata object Booked : Stamp {\n    override fun stamp(tx: Tx): Int = tx.execute(‸sql\"@person:insert\")\n}\nval STAMPS: List<Stamp> = listOf(Booked)\nfun g(tx: Tx, env: Env, request: Request): Either<String, P> = either { P(STAMPS.sumOf { s -> s.stamp(tx) }) }\napi ops unchecked { v gatedBy g }",
+			"gate-writes", "this statement inserts into person, and a gate only reads"},
 	})
 }

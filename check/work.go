@@ -146,70 +146,117 @@ func (c *checker) works(program []*syntax.File) {
 	}
 }
 
-// reaches sets what each queue's funs reach. It reads every body, so
-// it runs after them.
+// A Reached is what funs reach, for the printed table (spec/15-operations.md
+// 15.8): the tables, by Postgres's answer, of each statement reached;
+// and each fun of the program that calls Http.ask, true where a Tx is
+// open, or an action binding, named <package's last name>.<name>.
+type Reached struct {
+	Reads, Writes, Locks []string
+	Asks                 map[string]bool
+	Acts                 []string
+}
+
+// reaches sets what each queue's funs reach, and each operation, its
+// gate and its list's check. It reads every body, so it runs after
+// them.
 func (c *checker) reaches(program []*syntax.File) {
 	mine := map[*syntax.File]bool{}
 	for _, f := range program {
 		mine[f] = true
+	}
+	for _, q := range c.info.Queues {
+		if q == nil {
+			continue
+		}
+		var r Reached
+		for word, f := range q.Funcs {
+			c.collect(&r, f, word != "act", word != "act", mine)
+		}
+		q.Reads, q.Writes, q.Locks, q.Asks, q.Acts = r.Reads, r.Writes, r.Locks, r.Asks, r.Acts
+	}
+	for _, l := range c.info.APIs {
+		if l.Check != nil {
+			var r Reached
+			c.collect(&r, l.Check, true, true, mine)
+			l.CheckReads = r.Reads
+		}
+		// Gated work runs in its gate's transaction, but for an action
+		// fun's; an ungated operation in the one its first parameter
+		// names, and on a Db in none of its own.
+		for _, op := range l.Ops {
+			c.collect(&op.Reached, op.Func, op.Gate != nil && !op.Func.Action || op.Tx, true, mine)
+			if op.Gate != nil {
+				c.collect(&op.GateReached, op.Gate, true, true, mine)
+			}
+		}
+	}
+}
+
+// collect adds to r what f reaches: the tables of each statement where
+// tables is set, and each call to ask, in a transaction where inTx is
+// set or the fun that asks takes a Tx.
+func (c *checker) collect(r *Reached, f *Func, inTx, tables bool, mine map[*syntax.File]bool) {
+	if r.Asks == nil {
+		r.Asks = map[string]bool{}
 	}
 	add := func(list *[]string, name string) {
 		if !slices.Contains(*list, name) {
 			*list = append(*list, name)
 		}
 	}
-	for _, q := range c.info.Queues {
-		if q == nil {
-			continue
-		}
-		q.Asks = map[string]bool{}
-		for word, f := range q.Funcs {
-			inTx, seen := word != "act", map[Object]bool{}
-			var walk func(Object)
-			walk = func(o Object) {
-				if seen[o] {
-					return
-				}
-				seen[o] = true
-				for _, s := range c.stmts[o] {
-					if st := c.info.SQL[s.lit]; inTx && st != nil && st.Stmt != nil {
-						for _, t := range st.Stmt.Tables {
-							if t.Reads {
-								add(&q.Reads, t.Name)
-							}
-							for _, need := range t.Needs {
-								if need == "lock" {
-									add(&q.Locks, t.Name)
-								} else {
-									add(&q.Writes, t.Name)
-								}
-							}
-						}
+	c.walk(f, map[Object]bool{}, func(o Object) {
+		for _, s := range c.stmts[o] {
+			if st := c.info.SQL[s.lit]; tables && st != nil && st.Stmt != nil {
+				for _, t := range st.Stmt.Tables {
+					if t.Reads {
+						add(&r.Reads, t.Name)
 					}
-				}
-				for _, r := range c.reads[o] {
-					g, ok := r.(*Func)
-					if f, _ := o.(*Func); ok && f != nil && mine[f.file] && g.External {
-						name := f.Pkg[strings.LastIndexByte(f.Pkg, '.')+1:] + "." + f.Name
-						switch {
-						case g.Action:
-							add(&q.Acts, name)
-						case g.Pkg == "kogo.http" && g.Name == "ask":
-							q.Asks[name] = q.Asks[name] || inTx
+					for _, need := range t.Needs {
+						if need == "lock" {
+							add(&r.Locks, t.Name)
+						} else {
+							add(&r.Writes, t.Name)
 						}
-					}
-					walk(r)
-				}
-				if m, _ := o.(*Func); m != nil && m.Kind == Method {
-					for _, g := range c.overrides(m) {
-						walk(g)
 					}
 				}
 			}
-			walk(f)
 		}
-		for _, list := range [][]string{q.Reads, q.Writes, q.Locks, q.Acts} {
-			slices.Sort(list)
+		f, _ := o.(*Func)
+		if f == nil || !mine[f.file] {
+			return
+		}
+		name := f.Pkg[strings.LastIndexByte(f.Pkg, '.')+1:] + "." + f.Name
+		for _, g := range c.reads[o] {
+			switch g, _ := g.(*Func); {
+			case g == nil || !g.External:
+			case g.Action:
+				add(&r.Acts, name)
+			case g.Pkg == "kogo.http" && g.Name == "ask":
+				r.Asks[name] = r.Asks[name] || inTx || slices.ContainsFunc(f.Params, func(p *Var) bool { return c.isTx(p.Type) })
+			}
+		}
+	})
+	for _, list := range [][]string{r.Reads, r.Writes, r.Locks, r.Acts} {
+		slices.Sort(list)
+	}
+}
+
+// walk calls visit once with each object reached from o, o first:
+// through the funs and vals each refers to, and through every override
+// of an interface's fun it calls (overrides). The gate's refusal and
+// the printed table read it alike.
+func (c *checker) walk(o Object, seen map[Object]bool, visit func(Object)) {
+	if seen[o] {
+		return
+	}
+	seen[o] = true
+	visit(o)
+	for _, r := range c.reads[o] {
+		c.walk(r, seen, visit)
+	}
+	if m, _ := o.(*Func); m != nil && m.Kind == Method {
+		for _, g := range c.overrides(m) {
+			c.walk(g, seen, visit)
 		}
 	}
 }

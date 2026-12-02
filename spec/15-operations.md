@@ -127,9 +127,9 @@ one returns an `Either` whose `Left` is a refusal in words:
   Postgres
   says what each statement needs of each table, as it types the
   statement (section 10). It does not say what a function the
-  statement calls writes, nor `nextval`: 15.3. A call through a value
-  of an interface's type is not followed to the classes that override
-  the fun.
+  statement calls writes, nor `nextval`: 15.3. A call of an
+  interface's fun reaches every override of it, in each type that
+  implements the interface, as the printed table's lines do (15.8).
 - A gate that reads no input may stand in many rows, whose operations
   have no gate of their own. A gate that reads an input stands in one
   row of a list.
@@ -542,13 +542,57 @@ transaction or any other.
 ### 15.8 The printed table
 
 `kogo table <dir> <file>` checks the program as `kogo check` does and,
-when it passes, writes into `<file>` the table a reviewer reads: what
-each queue (section 18) touches, so that a change of what it reads or
-writes is a diff of a file that is checked in. An application's
-checks run it and fail when `git diff` shows a change. A program with
-errors writes nothing, and one with no queue an empty file.
-Operations' lines, each with its gate, are designed and not yet
-printed (`doc/gates.md`, "The table is printed").
+when it passes, writes into `<file>` the table a reviewer reads: who
+may call each operation and what it touches, and what each queue
+(section 18) touches, so that a change of who may do what, or of what
+an operation or a queue reads or writes, is a diff of a file that is
+checked in. An application's checks run it and fail when `git diff`
+shows a change. A program with errors writes nothing, and one with no
+list and no queue an empty file. Commands (section 17) are not
+printed. `examples/24_gates.kg` prints, among its rows:
+
+```
+api desk   checked by fromOurPage
+markPaid      atDesk
+              runs         serializable
+              gate reads   look
+              reads        invoice
+              writes       invoice
+testPrinter   mayPrint   action
+              runs         serializable
+              gate reads   look
+              acts         gates.testPrinter
+looks         ungated
+              runs         plain
+              reads        look
+api hooks   unchecked: not served to a browser
+forgetLooks   ungated
+              runs         plain
+              reads        look
+              writes       look
+```
+
+- **Lists first, in the order of their names**, each its head and
+  then its rows in the list's order. The head names the list's check
+  and the tables it reads, `check reads`, or says `unchecked: not
+  served to a browser`. A list's names make a column apart from
+  another list's and the queues', so a long name moves no other
+  block.
+- **A row's first line** is its operation's name, its gate's or
+  `ungated`, and `action` where its fun is an `action fun`.
+- **`runs`** is how the server opens the row's transaction (15.3),
+  `serializable` or `plain`: a gated row's, which is its gate's, and
+  an ungated operation's on a `Tx`. An ungated operation on a `Db`
+  has none.
+- **`gate reads` and `gate asks` are the gate's; `reads`, `writes`,
+  `locks`, `asks` and `acts` the work's**, each as a queue's below,
+  reached from the gate or from the operation's fun. Every ask of a
+  gate is in its transaction; one of the work is where the work runs
+  in its gate's transaction or takes a `Tx`, or where the fun that
+  asks takes a `Tx`. A gate has no `writes` (15.2), and its locks and
+  a check's are not printed.
+
+Then the queues, each with its kind, its table and its attempts:
 
 ```
 bookCourier   effect   parcel_dispatch   attempts 3

@@ -108,12 +108,13 @@ and holds only what a decision needs.
    then the line of runs.
 
 These rows of the board are yours. Every other is a run's or the
-clerk's, by the table in `doc/clerk.md`: leave it alone.
+clerk's, by the table in `doc/clerk.md`: leave it alone. Take the
+first row that fits:
 
 | On the board | Next |
 | --- | --- |
-| any, labelled `lead`, newest note `Found:` | a reading session's finding (`AGENTS.md`, Reading with Greg): act on it, as a Ruling while a Review is open, else in the Scope or the next brief, or as an issue; answer under it in a `Lead:` note; take the label off. "holds nothing": the clerk's next step waits for no more than that |
-| any, labelled `lead`, newest note `Guide:` | a guide's rulings (`doc/guide.md`, "Ending"): post them as its order of events says, then take the label off |
+| any, labelled `lead`, newest note `Found:` | a reading session's finding (`AGENTS.md`, Reading with Greg): act on it, as a Ruling while a Review is open, else in the Scope or the next brief, or as an issue; answer under it in a `Lead:` note; take the label off, unless a `Clerk:` or a hold under the `Found:` still needs it; then Answering the clerk. "holds nothing": the clerk's next step waits for no more than that |
+| any, labelled `lead`, newest note `Guide:` | a guide's rulings (`doc/guide.md`, "Ending"): post them as its order of events says; take the label off, unless a `Clerk:` or a hold under the `Guide:` still needs it; then Answering the clerk |
 | any, labelled `lead` | Answering the clerk, below |
 | Todo, no event, or a `Parked:` that the clerk moved there | choose where it runs, below |
 | any, `Held:` or `Walkthrough:` | Greg's walkthrough, below |

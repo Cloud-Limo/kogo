@@ -391,8 +391,8 @@ answered so:
 - a header the program reads that is not UTF-8: 400;
 - a name no operation has: 404; another method than `POST`: 405;
   a `Content-Type` other than `application/json`, or none, also for
-  an operation with no input: 415, which a page on another site
-  cannot send without asking first;
+  an operation with no input: 415: a page on another site cannot
+  send `application/json` without asking first;
 - no session, a forged or stale cookie, an Origin or a token missing
   or wrong, a header the list needs missing or naming nothing (a
   storefront there is none of): the check's 403 with its words, or

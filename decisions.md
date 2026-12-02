@@ -7515,8 +7515,9 @@ said yes to refusing it (spec/15-operations.md 15.5).
   that set cookies) is covered. Not taken: inside the branch that
   reads an input, which leaves those open.
 - **The media type alone is read** (`mime.ParseMediaType`), so a
-  charset or any parameter passes and a type that does not parse, or
-  none, is refused. Not taken: the header compared whole, which
+  charset or any parameter passes; a media type that does not parse,
+  or none, is refused; a parameter that does not parse is ignored, as
+  a charset is. Not taken: the header compared whole, which
   refuses `application/json; charset=utf-8`.
 - **A test's `request()` carries `Content-Type: application/json`**,
   as a browser's call must, so an operation that reads the header

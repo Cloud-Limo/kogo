@@ -7251,6 +7251,57 @@ choices it left open.
   `send`'s sorting is unchanged and a later stage cannot be mistaken
   for an earlier. Not taken: a stage counter read in `send`.
 
+## A stand-in for SMTP (DEV-1481), 2 Dec 2026
+
+- **`standIn(like: Smtp, answers)`, an overload of HTTP's, with
+  `Answer`, `answer`, `hangUp`, `silence`, `Sent` and `seen()`
+  shared**, so a reader of one stand-in knows the other. Not taken:
+  `SmtpAnswer`, `smtpAnswer(...)` and the like, a second vocabulary
+  for the same four acts.
+- **It gives an `SmtpStandIn`, whose handle is `smtp`**, where
+  HTTP's `StandIn` has `http`: a test that asks an SMTP stand-in for
+  `http` is a compile error. Not taken: one `StandIn` with both,
+  the wrong one a panic.
+- **One answer a send, not a command; `Answer.at(command)` says
+  where it is given, the message's end by default, and every other
+  step says yes.** An SMTP send is one conversation of many replies,
+  and a test scripts the one that matters: `answer(250, "queued")`
+  takes the message, `answer(550, "...").at("RCPT TO")` refuses a
+  recipient, `hangUp()` and `silence()` at the end are `Unknown`.
+  The steps are named as SMTP names its commands, with `"greeting"`
+  and `"end"` for the two that are none. Not taken: a
+  script of every reply, which says nine yeses to test one no.
+- **The handle is `like`'s in its login and its time limit, and
+  speaks plain SMTP to 127.0.0.1**, where HTTP's is like in all but
+  its address: a stand-in has no certificate to offer STARTTLS or
+  SMTPS with. AUTH PLAIN still goes, since net/smtp sends a login to
+  this machine in the clear. Not taken: a certificate made for the
+  test and trusted by the handle, a second path that a test alone
+  takes.
+- **EHLO offers STARTTLS only when an answer is `at("STARTTLS")`**,
+  so that a refusal there can be scripted.
+- **`first` is refused on an SMTP answer, and `at` on an HTTP one**,
+  `standIn` panicking at its line: the Scope names no block before a
+  reply, and a mail sender's test of a row changed while the send
+  was out reopens it.
+- **`seen()` is each send, as HTTP's is each request: `from` and `to`
+  as far as the envelope came, `body` the message as read or `""`**.
+  `body` is a `String`, as HTTP's, since `eml` writes ASCII. Not
+  taken: the messages taken alone, which hides a send refused at
+  RCPT TO; a `ByteArray`, which only `assertContentEquals` reads.
+- **A send past the script is refused 554 at the greeting**, so it
+  is `NotSent` and reaches nobody, and fails the test as HTTP's
+  does.
+- **The server is `prelude/kogo/mail/smtptest`, moved out of the
+  binding's tests**, which now use it too: one scripted server, as
+  the brief asked. Its stages took the names the Kogo test writes,
+  `"MAIL FROM"` for `"MAIL"`, `"end"` for `"."`.
+- **The example's operation sends a kept letter through `call`**
+  (`examples/30_mail.kg`, `35_mail_test.kg`): a test calls no action,
+  so `send` is reached as the server reaches it. Its test main is
+  `cmd/kogo/testdata/standinmain.go`, whose `Smtp` is a closed port
+  over SMTP_TLS with a login.
+
 ## The commands' lines of the printed table (DEV-1468), 2 Dec 2026
 
 - **The commands come last, after the queues**, each list by name

@@ -73,6 +73,15 @@ func (h Smtp) Local() (address string, local bool) {
 	return net.JoinHostPort(h.s.Host, strconv.Itoa(h.s.Port)), h.s.Host == "localhost" || ip != nil && ip.IsLoopback()
 }
 
+// AtStandIn is the handle like h in its login and its time limit, to
+// a test's stand-in at port on 127.0.0.1, in plain SMTP, since a
+// stand-in has no certificate (prelude/kogo/test).
+func (h Smtp) AtStandIn(port int) Smtp {
+	s := h.s
+	s.Host, s.Port, s.Security = "127.0.0.1", port, SMTP
+	return Smtp{s}
+}
+
 // SmtpFailure is prelude/mail.kg's, written here as the emitter would
 // write it.
 type SmtpFailure interface{}

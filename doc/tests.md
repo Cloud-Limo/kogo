@@ -173,6 +173,10 @@ external fun Sent.header(name: String): String?
   service where it points, through an interface the handle answers,
   so that an application's own binding (spec 13.1) and the mail
   sender are held as `Http` is (DEV-1427's review, DEV-1432).
+- An `Smtp` has a stand-in of the same form, one answer a send,
+  each given at the message's end or `.at(command)` (spec 16.4,
+  DEV-1481). It is `prelude/kogo/mail/smtptest`, the server the
+  binding's own tests talk to, so the two meet one server.
 - `assertContentEquals` compares two `ByteArray`s, as Kotlin's does;
   `assertEquals` and `assertNotEquals` on them are refused as `==`
   is, `bytes-equality`, where today they compile and fail on equal
@@ -372,7 +376,6 @@ Each is a change for when the time is felt, and none is in the spec.
 - **Tests run at once**, each on its own copy: the test runner's
   state kept per test, failures printed in the list's order, and the
   copies' pools within the server's `max_connections`. About 40 / 20.
-- **A stand-in for SMTP**, with the mail sender.
 - **A row of another package's list**: cusoon2's lists and their
   tests share a package.
 - **A template the runner makes** from a schema or from migrations:

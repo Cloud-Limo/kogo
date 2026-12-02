@@ -80,8 +80,8 @@ func examples(t *testing.T, patterns ...string) map[string]string {
 func TestExamples(t *testing.T) {
 	testDB(t)
 	files := examples(t, "*.kg")
-	if len(files) != 35 {
-		t.Fatalf("%d examples, want 35", len(files))
+	if len(files) != 36 {
+		t.Fatalf("%d examples, want 36", len(files))
 	}
 	if code, out := kogoExt(t, "../../examples/geometry", files); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0\n%s", code, out)
@@ -1311,7 +1311,8 @@ func TestStandIn(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	files := map[string]string{"courier.kg": courier, "courier_test.kg": courierTests}
+	files := examples(t, "30_mail.kg", "35_mail_test.kg")
+	files["courier.kg"], files["courier_test.kg"] = courier, courierTests
 	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
 	}

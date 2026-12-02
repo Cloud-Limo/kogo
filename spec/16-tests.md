@@ -199,6 +199,32 @@ test "quote gives what the courier answers" { tx, env ->
   otherwise pass at the line of the block's panic or of the
   `standIn(...)` call, and one that failed itself at its own line,
   with the stand-in's faults after its own message.
+- `standIn(like, answers)` with an `Smtp` makes an SMTP server on
+  this machine and gives an `SmtpStandIn`, whose `smtp` is a handle
+  like `like` in its login and its time limit, speaking plain SMTP,
+  since a stand-in has no certificate. It gives `answers` in order,
+  one a send: each at the message's end, or `.at(command)` at one of
+  `"greeting"`, `"EHLO"`, `"STARTTLS"`, `"AUTH"`, `"MAIL FROM"`,
+  `"RCPT TO"` (the first), `"DATA"` and `"end"`, every other step a
+  yes.
+  `answer(code, text)` is a reply there, and `answer(250, "queued")`
+  takes the message; `hangUp()` closes the connection in its place
+  and `silence()` never gives it, so that the handle's limit ends the
+  send. `send` meets each as from a server (`prelude/mail.kg`): a 4xx
+  or 5xx before `MAIL FROM`, or a hang-up or silence before the end,
+  is `NotSent`, a 4xx or 5xx from `MAIL FROM` on is `Refused`, and a
+  hang-up or silence at the end is `Unknown`.
+
+  ```kotlin
+  val smtp = standIn(env.smtp, listOf(answer(550, "5.1.1 no such user").at("RCPT TO")))
+  ```
+
+  Its `seen()` is each send: its envelope's `from` and `to`, as far
+  as it came, and the message's `body` as it was read, the stored
+  bytes without their Bcc, or `""`. A send past the script is
+  refused at the greeting and fails the test, as does an answer
+  never asked for. `first` is an HTTP stand-in's alone and `at` an
+  SMTP one's: `standIn` panics on the other's.
 - `fixedClock(at)` is a `Clock` whose `now()` is `at`, handed over
   with `env.copy(clock = ...)`.
 - The runner refuses a test file whose environment holds a handle to

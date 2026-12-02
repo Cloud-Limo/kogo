@@ -241,3 +241,29 @@ func TestPanicsOnInput(t *testing.T) {
 		{share("    ‸check(input.n > 0) { \"n\" }\n    \"\"") + checks, "panics-on-input", "check panics on what f's caller sent, and the server answers a 500: refuse instead, with ensure,"},
 	})
 }
+
+// Section 16.5: a test file imports another package's list by name and
+// names its rows; two lists may each hold a row of one name.
+func TestImportedList(t *testing.T) {
+	rpc := "package kogo.rpc\nexternal class Request\nexternal class ApiList\nexternal class Row<E, I, A>\n---\n"
+	b := "package b\nimport kogo.rpc.Request\ndata class Env(val n: Int)\napi desk unchecked { f ungated }\nfun f(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Int> = either { 1 }\n---\n"
+	a := "package a\nimport kogo.rpc.Request\nimport b.Env\napi counter unchecked { f ungated }\nfun f(tx: Tx, env: Env, request: Request, input: Unit): Either<String, String> = either { \"x\" }\n---\n"
+	test := "package a\n/*test*/\nimport kogo.rpc.Row\nimport b.Env\n"
+	passes(t,
+		rpc+b+a+test+"import b.desk\nfun g(): Row<Env, Unit, Int> = desk.f\nfun h(): Row<Env, Unit, String> = counter.f",
+		rpc+b+a+test+"import b.desk as front\nfun g(): Row<Env, Unit, Int> = front.f",
+		rpc+b+"package b\nfun desk(): Int = 2\n---\n"+a+test+"import b.desk\nfun g(): Row<Env, Unit, Int> = desk.f\nfun h(): Int = desk()",
+	)
+	refused(t, [][3]string{
+		{rpc + b + a + test + "fun g(): Row<Env, Unit, Int> = ‸desk.f", "unknown-name", "desk is not in scope: add import b.desk"},
+		{rpc + b + a + "package a\nimport ‸b.desk", "test-only", "api desk is a value in a test file alone"},
+		{rpc + b + a + test + "import ‸a.counter", "own-import", "api counter is package a's own, which needs no import"},
+		{rpc + b + a + test + "import ‸b.desk as counter", "own-import", "package a declares counter, which this import would hide"},
+		{rpc + b + a + test + "import ‸b.Env as counter", "own-import", "package a declares counter, which this import would hide"},
+		{rpc + b + a + test + "fun g(): Int {\n    val d = ‸desk\n    return 1\n}", "unknown-name", "desk is not in scope: add import b.desk"},
+		{rpc + b + a + test + "fun g(): Int = ‸desk()", "unknown-name", "nothing named desk is declared here"},
+		{rpc + b + a + test + "import b.desk\nfun g(): Int = ‸desk()", "unknown-name", "nothing named desk is declared here"},
+		{rpc + b + a + test + "fun g(x: ‸desk): Int = 1", "unknown-name", "nothing named desk is declared here"},
+		{rpc + b + strings.Replace(a, "import b", "import ‸b", 1) + "package b\n/*test*/\nimport a.counter", "import-cycle", ": f3.kg:3 in a imports b.Env; f4_test.kg:3 in b imports a.counter;"},
+	})
+}

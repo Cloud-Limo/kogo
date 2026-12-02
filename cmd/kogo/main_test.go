@@ -632,6 +632,7 @@ func TestTable(t *testing.T) {
 	}
 	text, _ := os.ReadFile(file)
 	want := `bookCourier   effect   parcel_dispatch   attempts 3
+              soonest  express_since
               runs     plain
               reads    parcel, parcel_dispatch
               writes   parcel, parcel_dispatch
@@ -831,6 +832,7 @@ fun poll(db: Db, env: OpsEnv, input: Unit): Either<String, String> = either {
 	}
 	text, _ := os.ReadFile(file)
 	want := `bookCourier   effect   parcel_dispatch   attempts 3
+              soonest  express_since
               runs     plain
               reads    parcel, parcel_dispatch
               writes   parcel, parcel_dispatch
@@ -886,7 +888,7 @@ func TestCall(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	files := map[string]string{"desk.kg": read("calls/desk.kg"), "desk_test.kg": read("calls/desk_test.kg")}
+	files := map[string]string{"desk.kg": read("calls/desk.kg"), "desk_test.kg": read("calls/desk_test.kg"), "front_test.kg": read("calls/front_test.kg")}
 	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
 	}

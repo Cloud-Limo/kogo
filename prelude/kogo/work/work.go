@@ -46,8 +46,9 @@ type Act_Success[R any] struct {
 }
 
 type Act_Declined struct {
-	_   struct{} `kogo:"Declined"`
-	Why string   `kogo:"why"`
+	_      struct{} `kogo:"Declined"`
+	Why    string   `kogo:"why"`
+	Detail string   `kogo:"detail"`
 }
 
 type Act_NotMade struct {
@@ -68,8 +69,9 @@ type Act_Unknown struct {
 type Failure interface{}
 
 type Failure_Declined struct {
-	_   struct{} `kogo:"Declined"`
-	Why string   `kogo:"why"`
+	_      struct{} `kogo:"Declined"`
+	Why    string   `kogo:"why"`
+	Detail *string  `kogo:"detail"` // act's; nil where prepare refused
 }
 
 type Failure_NotMade struct {
@@ -645,7 +647,9 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 				out = Outcome_Done
 			}
 		case Act_Declined:
-			out, alert = e.fail(r, t, h.claimed, row, Failure_Declined{Why: a.Why}, a.Why, Outcome_Declined)
+			// The detail, not the customer's words, is the row's last_error
+			// and the alert's cause: it is what ops read.
+			out, alert = e.fail(r, t, h.claimed, row, Failure_Declined{Why: a.Why, Detail: &a.Detail}, a.Detail, Outcome_Declined)
 		case Act_NotMade:
 			out, alert = e.fail(r, t, h.claimed, row, Failure_NotMade{Why: a.Why}, a.Why, Outcome_NotMade)
 		case Act_NotYet:

@@ -85,13 +85,14 @@ committing "bookCourier takes an express parcel before one queued beside it" { d
     assertNull(dispatch(db, plain).tracking)
 }
 
-committing "bookCourier fails a parcel the courier declines with the customer's words, and tells nobody" { db, env ->
+committing "bookCourier fails a parcel the courier declines with the customer's words, stores the courier's reason, and tells nobody" { db, env ->
     val id = queued(db, env, "the moon")
     val courier = standIn(env.courier, listOf(answer(422, """{"reason": "too far"}""")))
     assertEquals(Served(Outcome.Declined, null), serve(db, env.copy(courier = courier.http), bookCourier))
     val row = dispatch(db, id)
     assertEquals(true, row.failed)
     assertEquals("The courier does not deliver there.", row.failedMessage)
+    assertEquals("the courier answered 422: too far", row.lastError)
     assertEquals("queued", status(db, id))
     assertEquals(Outcome.Idle, serve(db, env, bookCourier).outcome)
 }

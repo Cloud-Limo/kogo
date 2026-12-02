@@ -601,6 +601,7 @@ Then the queues, each with its kind, its table and its attempts:
 
 ```
 bookCourier   effect   parcel_dispatch   attempts 3
+              soonest  express_since
               runs     plain
               reads    parcel, parcel_dispatch
               writes   parcel, parcel_dispatch
@@ -616,6 +617,9 @@ loadPallet    job
 - **Queues in the order of their names**, each with its kind, an
   effect's table and its `attempts`, then one set of lines, a line
   left out where it would be empty.
+- **`soonest`** is the column an effect states for its rows' order
+  (18.4): rows with a time there go first, the soonest first.
+  An effect without it, and a job, have no such line.
 - **`runs`** is how the runner opens the queue's transactions:
   `serializable` for a job whose `next` takes a `SerializableTx`,
   `plain` for any other.

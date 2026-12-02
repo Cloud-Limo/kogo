@@ -7410,3 +7410,78 @@ the run:
   compares a panic's words, as it did in cusoon2's conversion, where 241
   cases differed until three sentences of the Kotlin's moved too. Not
   taken: the port's words alone, which needs the comparison loosened.
+
+## A test calls a row of another package's list (DEV-1489), 2 Dec 2026
+
+Greg's ruling on DEV-1470: a test file imports another package's api
+list by name and calls its rows (spec/16-tests.md 16.5).
+
+- **The list is imported by name**, `import shop.desk.desk`, as any
+  declaration is (spec.md 2). Not taken: the list in scope by its bare
+  name in every test file, with no import, which is possible since no
+  two lists of a program share a name; but then `import-cycle`, which
+  reads imports, would not see an ops test naming the storefront's
+  list, and the cycle would be Go's at the build.
+- **Not taken: the gate and work called by hand** through a helper,
+  kept for good: no check runs, and the gate is the helper's copy, so
+  a stricter gate in the list leaves the test passing
+  (`doc/tests.md` section 9).
+- **Not taken: the tests or the lists placed differently**, as both
+  lists moved into a package that imports both, with every test that
+  calls a row: it parts a port from the Kotlin, whose lists sit
+  beside their operations, and two lists that share an operation's
+  name could not share a package.
+- **An import of a list in a program file is `test-only` at the
+  import**, as the list's name is in code; **one of the file's own
+  package is `own-import`**, and in a test file so is any import, of
+  a list or not, whose name or `as` is a list of the importing
+  package, as for its own `val`. An import of a name that is both a
+  fun and a list brings both to a test file, and the fun alone to a
+  program file, as before. A test file that reads as a value a list
+  it has not imported is told the import to add; a call or a type of
+  that name is not. Not taken: `unknown-import`, which says the
+  package declares nothing of that name.
+
+## `Act.Declined` carries a detail (DEV-1483), 2 Dec 2026
+
+`doc/charge.md` Q9, settled b on 25 Nov 2026: `Act.Declined(words,
+detail)`, with the runner storing `detail` in `last_error`
+(spec/18-workers.md 18.3).
+
+- **The detail goes in `last_error`, the runner's column, and no new
+  one.** It is `text`, null allowed, already on every effect's table,
+  so a table without it is `effect-table`, as before, and a table whose
+  effect never declines needs it all the same, as every runner's column.
+  The customer's words are not stored by the runner: `failed` is handed
+  them and stores them where the application shows them. Not taken: a
+  column of its own, `declined_detail`, which would make every effect's
+  table carry a column most never fill, or be optional and be checked
+  by whether a queue's `act` can decline, which the checker does not
+  know.
+- **The alert's cause is the detail**, as it is `last_error` for every
+  other failure. A decline alerts only where `failed` or `recovery`
+  panics, and then the detail is what ops need. Not taken: the words and
+  the detail together, which tells ops nothing the row does not.
+- **`Act.Declined`'s detail is a `String`; `Failure.Declined`'s is a
+  `String?`**, null where `prepare`'s `Left` declined, whose words are
+  stored in `last_error` as before. Not taken: a `String?` on `Act`,
+  which lets an `act` drop the detail by writing null; and the words
+  repeated as `prepare`'s detail, which says a detail exists where
+  none does.
+
+## The printed table shows an effect's soonest (DEV-1484), 2 Dec 2026
+
+DEV-1463 found that `kogo table` was silent on `soonest`, so a change
+of the order in which a queue serves its rows would be no diff
+(spec/15-operations.md 15.8).
+
+- **`soonest` is a line of its own**, the first under the effect's
+  head, `soonest  express_since`, with the word in the column the
+  queue's other lines use. An effect without it has no such line, so
+  the tables of queues that state none do not move. Not taken: on the
+  first line, after the table and before `attempts`, which keeps the
+  block one line shorter but lengthens a line that already holds the
+  name, kind, table and attempts, and a change of order there reads as
+  a change of the queue's head.
+- **Only an effect has it**: a job has no `soonest` (its `next` picks
+  its rows), so no job's block changes.

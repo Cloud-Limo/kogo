@@ -475,8 +475,7 @@ calls can be counted. No body is logged, a 4xx's included: it may echo
 what was sent (DEV-1225, `decisions.md`). A decline's code and
 request id are stored instead on the effect's row: `Act.Declined(words,
 detail)` puts `detail` in `last_error` (`doc/charge.md` Q9, b, Greg,
-25 Nov 2026), built with the charge's port; what a payer is shown
-stays fixed words.
+25 Nov 2026); what a payer is shown stays fixed words.
 
 ## Workers
 
@@ -575,13 +574,15 @@ fun chargeOf(answer: Either<HttpFailure, PaymentIntent>): Act<PaymentIntent> =
                 is HttpFailure.Unreadable -> Act.Unknown("Stripe charged, and ${failure.why}")   // a 2xx that cannot be read
                 is HttpFailure.Refused ->                                // a 4xx: Stripe's own rules sort it
                     if (failure.status == 409 || stripeError(failure.body) == "idempotency_error") Act.Unknown("Stripe may have charged")
-                    else if (stripeError(failure.body) == "card_error") Act.Declined("Your card was declined")   // fixed words: the page is public
+                    else if (stripeError(failure.body) == "card_error") Act.Declined("Your card was declined", stripeDetail(failure.body))   // fixed words: the page is public
                     else Act.NotMade("Stripe did not process it: ${failure.status}")
             }
         },
-        { intent -> if (intent.status == "succeeded") Act.Success(intent) else Act.Declined(NEEDS_VERIFICATION_MESSAGE) })   // a 3DS card
+        { intent -> if (intent.status == "succeeded") Act.Success(intent) else Act.Declined(NEEDS_VERIFICATION_MESSAGE, "the intent is ${intent.status}") })   // a 3DS card
 
 fun stripeError(body: Json?): String? = body?.at("error")?.string("type")
+fun stripeDetail(body: Json?): String =   // Stripe's code and decline code, for ops
+    "card_error ${body?.at("error")?.string("code") ?: "-"} ${body?.at("error")?.string("decline_code") ?: "-"}"
 ```
 
 The binding sorts a call that gave no answer by how far it got and by
@@ -686,9 +687,9 @@ prefix.
   `Idempotency-Key`, and only it takes a `KeyedAction`. `EffectKey`
   no longer gives its text, which went with this PR (PR 273), so no
   `act` can send the key by hand on a `perform`. cusoon2's draft logged
-  a declined charge by it only because `Act.Declined` holds no detail
-  yet (DEV-1483). Nothing checks that an `act` makes its keyed call
-  once.
+  a declined charge by it only because `Act.Declined` held no detail;
+  it holds one since DEV-1483. Nothing checks that an `act` makes its
+  keyed call once.
 - **The Kotlin takes the text first**, to be confirmed safe before it
   changes (`doc/charge.md`, "What the Kotlin takes first"; Q8,
   `decisions.md`).
@@ -896,13 +897,14 @@ The checker holds that:
   Agreed with Greg on 17 Nov 2026 (`doc/lists-assessment.md`, choice
   D), over allowing it and never running it.
 
-The compiler prints each queue with its kind, table and attempts
-into a file that is checked in, as it prints the gates, and
+The compiler prints each queue with its kind, table, attempts and
+soonest into a file that is checked in, as it prints the gates, and
 under each the tables it reads, writes and locks (`doc/gates.md`,
 "The table is printed"):
 
 ```
 chargeCard     effect   stripe_charge_job   attempts 1
+               soonest  payer_waiting_since
                runs     plain
                reads    booker, invoice, stripe_card
                writes   invoice, mail_job, payment

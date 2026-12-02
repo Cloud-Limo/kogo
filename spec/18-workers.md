@@ -190,7 +190,8 @@ is taken for `Act.Unknown`, since the write may have been made.
 - **The key.** The runner makes each row's `EffectKey`,
   `<table>-<id>`: the table's name without its schema, and the row's
   id as Postgres writes it as text. A row has one key, the same at
-  every call of `act`, a replay's included.
+  every call of `act`, a replay's included. No program reads its
+  text: `Http.performOnce` sends it.
 - **The lease.** A claimed row is taken for abandoned 2 minutes after
   its claim and offered again under its key; one claimed more than 20
   hours ago is left parked. A handle's own timeout is shorter than the

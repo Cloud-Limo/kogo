@@ -302,7 +302,7 @@ chargeCard     effect   stripe_charge_job   attempts 1
                reads    booker, invoice, stripe_charge_job, tenant
                writes   invoice, outbound_message, stripe_charge_job
                locks    booker, invoice, tenant
-               acts     stripe.charge (keyed)
+               acts     stripe.charge
 ```
 
 `stripe_charge_job` is on both lines of each: `insert ... returning`

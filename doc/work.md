@@ -7,8 +7,9 @@ from, beside `doc/gates.md`. Where it is built, the spec states it:
 the workers are `spec/18-workers.md` since DEV-1436, and the rest of
 this file is the design and its reasons. No example here has been
 through `kogo check`, the names in them are invented, and every size
-is a guess. Built since: `kogo.http` but for the keyed action
-(`prelude/http.kg`; `examples/29_http.kg`). The outside step is out
+is a guess. Built since: `kogo.http` (`prelude/http.kg`;
+`examples/29_http.kg`), its keyed action with DEV-1482
+(`examples/34_work.kg`'s `book`). The outside step is out
 since 21 Nov 2026 (DEV-1039, `decisions.md`). The workers were built
 as a sketch on DEV-1141's branch, which does not merge, and Greg ruled
 on what it found on 1 Dec 2026, in two sittings; "What the sketch
@@ -523,7 +524,7 @@ left, by the mend its answer proposed, unbuilt.
 | 7 | A job's `failed` that does not stop `next` alerts as fast as the loop turns | the answer's mend, built by DEV-1435: the queue's loop waits after a job's row fails | "When a row fails" |
 | 8 | `act` could reach the database, two ways | as built: the checker refuses both | "An effect's `act` is the only place a worker acts" |
 | 9 | A silent alert cannot be written | Greg: the alert is a `fun` or an `action fun` | "An alert is the application's to send" |
-| 10 | The key is not tied to the call | as built: `EffectKey` gives its text until the keyed call lands | "A key comes only from the runner" |
+| 10 | The key is not tied to the call | as built: `performOnce` takes the `EffectKey` (DEV-1482); its text is gone from Kogo | "A key comes only from the runner" |
 | 11 | A parked row, and one past its `not_after`, are left with nobody told | the answer's mend: the application's to find, and the spec says so | "Owed is the runner's rule" |
 | 12 | An effect's step may name a transaction it is not given | as built: an effect's steps take a `Tx` | above |
 
@@ -680,11 +681,14 @@ prefix.
   attaching a card), so a replay makes no second customer.
 - The key is not built by hand, as the Kotlin's is.
 - A row has one key, so a replay after a crash sends the same one.
-- **Until the keyed call lands** in `kogo.http`, with Stripe's client,
-  `EffectKey` gives its text and an `act` sets the header itself, so
-  an `act` that never reads its key, or that makes two calls, checks
-  (as the sketch built it). The text goes when the keyed call lands,
-  and the key is then tied to the call.
+- **The keyed call has landed** in `kogo.http` (DEV-1482):
+  `performOnce` takes the `EffectKey` and sends it as the
+  `Idempotency-Key`, and only it takes a `KeyedAction`. `EffectKey`
+  no longer gives its text, which went with this PR (PR 273), so no
+  `act` can send the key by hand on a `perform`. cusoon2's draft logged
+  a declined charge by it only because `Act.Declined` holds no detail
+  yet (DEV-1483). Nothing checks that an `act` makes its keyed call
+  once.
 - **The Kotlin takes the text first**, to be confirmed safe before it
   changes (`doc/charge.md`, "What the Kotlin takes first"; Q8,
   `decisions.md`).
@@ -903,7 +907,7 @@ chargeCard     effect   stripe_charge_job   attempts 1
                reads    booker, invoice, stripe_card
                writes   invoice, mail_job, payment
                locks    invoice
-               acts     stripe.charge (keyed)
+               acts     stripe.charge
 notifyBooker   job
                runs     plain
                reads    booker, booking
@@ -1493,7 +1497,7 @@ handle's limit.
     `effect-row`, `soonest`.
 - **12, the prelude:** `kogo.work`: `Act`, `Failure`, `EffectKey`,
   `Alert`, `Outcome`, `Served` and `Queue<E>`; and the keyed call in
-  `kogo.http` when it lands.
+  `kogo.http`, landed with DEV-1482.
 - **16:** the test of a queue, `serve` and `serveEach`, with the
   runner's build (`doc/tests.md`); in 12, both in `kogo.test`; in
   16.1, an action runs inside `serve`, though a test calls none.

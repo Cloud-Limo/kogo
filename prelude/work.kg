@@ -5,10 +5,9 @@
 package kogo.work
 
 // The key of one effect's row, <table>-<id>. Only the runner makes
-// one, and it is the same at every call of act for the row.
+// one, and it is the same at every call of act for the row. A program
+// cannot read its text: only Http.performOnce sends it.
 external class EffectKey
-
-external val EffectKey.text: String
 
 // What an effect's act came to: a fact about the write. What the
 // runner does with each is the table of spec/18-workers.md 18.3, and

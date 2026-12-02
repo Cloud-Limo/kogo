@@ -1,20 +1,23 @@
 // Package kogo.http: an outside service, the prelude's one outbound
-// call. examples/29_http.kg has each form.
+// call. examples/29_http.kg has each form, and examples/34_work.kg
+// the keyed one.
 //
-// Every call that ask or perform ends in an HttpFailure is logged in
-// Go, with its method, its path, its status where an answer came, why,
-// and the length of the body read; never the body, which may echo what
-// was sent. So is every logRefusal, with its method, its path and its
-// why, its first 4 KiB with a mark where it is cut: no status and no
-// body. So is every read of an answer, of a 4xx's body, or of what at
-// and list read out of either, that finds its key holding another
-// type, or a number that long or double cannot hold, as "kogo.http:
-// read another type", with the call's method and path, the key, the
-// type wanted and the type found: never the value. The read still
-// gives null. An absent key, JSON's null and every read of a
-// Json.parse value log nothing. A handle's own headers and query
-// fields are never logged.
+// Every call that ask, perform or performOnce ends in an HttpFailure
+// is logged in Go, with its method, its path, its status where an
+// answer came, why, and the length of the body read; never the body,
+// which may echo what was sent. So is every logRefusal, with its
+// method, its path and its why, its first 4 KiB with a mark where it
+// is cut: no status and no body. So is every read of an answer, of a
+// 4xx's body, or of what at and list read out of either, that finds
+// its key holding another type, or a number that long or double
+// cannot hold, as "kogo.http: read another type", with the call's
+// method and path, the key, the type wanted and the type found: never
+// the value. The read still gives null. An absent key, JSON's null
+// and every read of a Json.parse value log nothing. A handle's own
+// headers and query fields are never logged.
 package kogo.http
+
+import kogo.work.EffectKey
 
 // A handle for one service, made in main with its address, the headers
 // and query fields that go with every call (its credentials: Kogo code
@@ -23,9 +26,10 @@ package kogo.http
 //
 // Where Go's HTTP client would decide, Kogo states it:
 //
-//   A second send     perform is never sent twice. ask may be, at once,
-//                     when a kept connection fails before any answer;
-//                     each second send is logged.
+//   A second send     perform is never sent twice. ask and performOnce
+//                     may be, at once, when a kept connection fails
+//                     before any answer, performOnce under the same
+//                     key; each second send is logged.
 //   A redirect        None is followed: a 3xx is Unknown, whichever
 //                     call it answers.
 //   A proxy           None: nothing of the environment says where a
@@ -46,35 +50,43 @@ package kogo.http
 external class Http
 external class Lookup
 external class Action
+external class KeyedAction
 external class Field
 external class Json
 
 // An endpoint is declared once, with its kind: lookup(method, path)
 // asks and changes nothing, and action(method, path) changes something
-// outside. http.ask(endpoint: Lookup, fields) is a lookup and
-// http.perform(endpoint: Action, fields) is an action (spec.md 7.1),
-// so ask of an Action is a type error. The kind is not the method,
+// outside. keyedAction(method, path) is an action that is made under a
+// key, so that the service refuses the same call made again.
+// http.ask(endpoint: Lookup, fields) is a lookup, and
+// http.perform(endpoint: Action, fields) and http.performOnce(key,
+// endpoint: KeyedAction, fields) are actions (spec.md 7.1). Each takes
+// its own kind alone, so ask or perform of a KeyedAction, and
+// performOnce of an Action, is a type error. The kind is not the method,
 // which is one of GET, POST, PUT, PATCH and DELETE: a lookup may be a
 // POST, as a search is. Nothing checks an endpoint's kind: it is its
 // author's word.
 //
 // An id in a path is an argument: lookup(method, before, id) and
-// lookup(method, before, id, after), and so for action. The parts are
-// joined as written and the id alone is escaped, so one that holds a /
-// or a ? stays one piece of the path. It panics (spec.md 8) where
-// before does not end in / or after does not begin with one. An id
-// that is empty, . or .., which would name the path it sits in or the
-// one above and may come from a caller or a row, is no panic: ask and
-// perform of that endpoint send nothing and give NotSent, "an id in a
-// path is not ".."". A written part of a path is written as it is
-// sent: one that holds what a path escapes (a ?, a space, a %) panics,
-// with or without an id.
+// lookup(method, before, id, after), and so for action and
+// keyedAction. The parts are joined as written and the id alone is
+// escaped, so one that holds a / or a ? stays one piece of the path.
+// It panics (spec.md 8) where before does not end in / or after does
+// not begin with one. An id that is empty, . or .., which would name
+// the path it sits in or the one above and may come from a caller or a
+// row, is no panic: a call of that endpoint sends nothing and gives
+// NotSent, "an id in a path is not ".."". A written part of a path is
+// written as it is sent: one that holds what a path escapes (a ?, a
+// space, a %) panics, with or without an id.
 external fun lookup(method: String, path: String): Lookup
 external fun lookup(method: String, before: String, id: String): Lookup
 external fun lookup(method: String, before: String, id: String, after: String): Lookup
 external fun action(method: String, path: String): Action
 external fun action(method: String, before: String, id: String): Action
 external fun action(method: String, before: String, id: String, after: String): Action
+external fun keyedAction(method: String, path: String): KeyedAction
+external fun keyedAction(method: String, before: String, id: String): KeyedAction
+external fun keyedAction(method: String, before: String, id: String, after: String): KeyedAction
 
 // A field is a name and a value: field(name, value) of a String, a
 // Long, a Double (written as toString() writes it; NaN and an infinity
@@ -98,11 +110,19 @@ external fun group(name: String, fields: List<Field>): Field
 
 external fun Http.ask(endpoint: Lookup, fields: List<Field>): Either<HttpFailure, Json>
 action external fun Http.perform(endpoint: Action, fields: List<Field>): Either<HttpFailure, Json>
+// The key is sent as the request's Idempotency-Key header, its text
+// <table>-<id>, in the place of any the handle has; no program reads
+// it. The runner makes one key a row and gives the same one at every
+// call of act for it, so a call made again for the row, by the runner after a
+// crash or a second send, is one the service knows. What the key
+// promises past that is the service's (doc/charge.md).
+action external fun Http.performOnce(key: EffectKey, endpoint: KeyedAction, fields: List<Field>): Either<HttpFailure, Json>
 // A new handle with one more header, for a value that is no secret. A
 // header the handle already has, from main or an earlier withHeader,
 // panics.
 external fun Http.withHeader(name: String, value: String): Http
-// For an endpoint of either kind: see HttpFailure, below.
+// For a Lookup or an Action, not yet a KeyedAction: see HttpFailure,
+// below.
 external fun Http.logRefusal(endpoint: Lookup, why: String)
 external fun Http.logRefusal(endpoint: Action, why: String)
 
@@ -144,7 +164,7 @@ external object Json {
 // whole came to, in a type of its own. When a service says no inside a
 // 2xx and its client raises that, the client raises it in a failure
 // type of its own, and logs it with http.logRefusal(endpoint, why), for
-// an endpoint of either kind, why its own word for the no. logRefusal
+// a Lookup or an Action, why its own word for the no. logRefusal
 // is no action, as ask's own logging is not, so a lookup that reads its
 // answer stays one:
 //

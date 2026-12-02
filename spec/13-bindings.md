@@ -52,7 +52,8 @@ external fun List<Long>.sum(): Long
   then takes any number of arguments. A binding's receiver is not
   nullable either (section 5).
 - `action external fun` marks a binding that changes something
-  outside (7.1): `Console.println` and `Http.perform` are actions.
+  outside (7.1): `Console.println`, `Http.perform` and
+  `Http.performOnce` are actions.
   Any other binding says nothing, `Console.readln`, `Clock.now` and
   `Http.ask` among them, and nothing checks that it is right to.
 - `@go("package")` names the Go package of the declaration it precedes.

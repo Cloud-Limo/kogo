@@ -7268,8 +7268,8 @@ choices it left open.
   and a test scripts the one that matters: `answer(250, "queued")`
   takes the message, `answer(550, "...").at("RCPT TO")` refuses a
   recipient, `hangUp()` and `silence()` at the end are `Unknown`.
-  The steps are named as SMTP names its commands, with `"greeting"`,
-  `"body"` and `"end"` for the three that are none. Not taken: a
+  The steps are named as SMTP names its commands, with `"greeting"`
+  and `"end"` for the two that are none. Not taken: a
   script of every reply, which says nine yeses to test one no.
 - **The handle is `like`'s in its login and its time limit, and
   speaks plain SMTP to 127.0.0.1**, where HTTP's is like in all but

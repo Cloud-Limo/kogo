@@ -108,6 +108,7 @@ func TestSmtpStandIn(t *testing.T) {
 		want string
 	}{
 		{func() { StandIn_Smtp_ListAnswer(like, kogo.List[Answer]{Answer_At(HangUp(), "QUIT")}) }, `is at "QUIT", which is none of`},
+		{func() { StandIn_Smtp_ListAnswer(like, kogo.List[Answer]{Answer_At(Silence(), "body")}) }, `is at "body", which is none of`},
 		{func() {
 			StandIn_Smtp_ListAnswer(like, kogo.List[Answer]{Answer_First(Silence(), func() rt.Unit { return rt.Unit{} })})
 		}, "has a first block"},

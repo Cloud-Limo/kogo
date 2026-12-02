@@ -60,9 +60,8 @@ external fun assertContentEquals(expected: ByteArray, actual: ByteArray, message
 // one send: its handle is like's in its login and its time limit, and
 // speaks plain SMTP to this machine. An answer is given at the
 // message's end, or at(command) at one of "greeting", "EHLO",
-// "STARTTLS", "AUTH", "MAIL FROM", "RCPT TO" (the first), "DATA",
-// "body" (the message, which silence() there stops reading) and "end",
-// and every other step says yes: answer(250, "queued") takes the
+// "STARTTLS", "AUTH", "MAIL FROM", "RCPT TO" (the first), "DATA" and
+// "end", and every other step says yes: answer(250, "queued") takes the
 // message. send meets each as from a server (prelude/mail.kg): a 4xx
 // or 5xx before MAIL FROM, or a hangUp() or silence() before the end,
 // is NotSent, a 4xx or 5xx from MAIL FROM on is Refused, and a hangUp()

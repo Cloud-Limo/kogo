@@ -13,15 +13,16 @@ import (
 	"sync"
 )
 
-// Stages names where a Script may act: the greeting, each command,
-// "body" for the message after DATA's 354, and "end" for the message's
-// end.
-var Stages = []string{"greeting", "EHLO", "STARTTLS", "AUTH", "MAIL FROM", "RCPT TO", "DATA", "body", "end"}
+// Stages names where a test's Script may act: the greeting, each
+// command, and "end" for the message's end. The binding's own tests
+// also use "body", the message after DATA's 354, which no test may
+// name: there the server stops reading, whatever Do says.
+var Stages = []string{"greeting", "EHLO", "STARTTLS", "AUTH", "MAIL FROM", "RCPT TO", "DATA", "end"}
 
 // A Script is how one conversation goes: at At it gives the reply Do,
 // as "550 5.1.1 no such user", or with Do "hang up" closes the
 // connection, or with "silent" never answers, so that the client's own
-// limit ends the talk; "silent" at "body" also stops reading. Every
+// limit ends the talk; at "body" it stops reading, whatever Do. Every
 // other stage says yes, and the zero Script takes the message. Only
 // with At "STARTTLS" does EHLO offer STARTTLS; a RCPT TO's script is
 // the first's.

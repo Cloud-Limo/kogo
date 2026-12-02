@@ -205,8 +205,8 @@ test "quote gives what the courier answers" { tx, env ->
   since a stand-in has no certificate. It gives `answers` in order,
   one a send: each at the message's end, or `.at(command)` at one of
   `"greeting"`, `"EHLO"`, `"STARTTLS"`, `"AUTH"`, `"MAIL FROM"`,
-  `"RCPT TO"` (the first), `"DATA"`, `"body"` (the message, which a
-  silence there stops reading) and `"end"`, every other step a yes.
+  `"RCPT TO"` (the first), `"DATA"` and `"end"`, every other step a
+  yes.
   `answer(code, text)` is a reply there, and `answer(250, "queued")`
   takes the message; `hangUp()` closes the connection in its place
   and `silence()` never gives it, so that the handle's limit ends the

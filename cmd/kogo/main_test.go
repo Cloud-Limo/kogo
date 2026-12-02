@@ -614,6 +614,49 @@ func TestServe(t *testing.T) {
 	}
 }
 
+// kogo table prints the queues of examples/34_work.kg as doc/work.md,
+// "The list of work", has them: what each fun that takes a Tx reads,
+// writes and locks, by Postgres's answer, and act's call on its own
+// line. Its test file is no part of the program.
+func TestTable(t *testing.T) {
+	testDB(t)
+	src, file := t.TempDir(), filepath.Join(t.TempDir(), "table")
+	files := examples(t, "34_work.kg")
+	text, err := os.ReadFile("testdata/work/parcels_test.kg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["parcels_test.kg"] = string(text)
+	for name, text := range files {
+		os.WriteFile(filepath.Join(src, name), []byte(text), 0o644)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"table", src, file}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, &stdout, &stderr)
+	}
+	text, _ = os.ReadFile(file)
+	want := `bookCourier   effect   parcel_dispatch   attempts 3
+              runs     plain
+              reads    parcel, parcel_dispatch
+              writes   parcel, parcel_dispatch
+              locks    parcel
+              acts     parcels.book
+loadPallet    job
+              runs     plain
+              reads    depot, pallet
+              writes   pallet
+              locks    pallet
+queueParcel   job
+              runs     plain
+              reads    parcel
+              writes   parcel, parcel_dispatch
+              locks    parcel
+`
+	if string(text) != want {
+		t.Errorf("wrote\n%s\nwant\n%s", text, want)
+	}
+}
+
 // TestCall runs the tests of the desk's operations, each called
 // through its list's row on a committing test's database, and all pass;
 // a row is a value in a test file alone, and of the list's own

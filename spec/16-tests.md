@@ -24,8 +24,8 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
 ### 16.1 The test
 
 - A test file is one named `_test.kg`. `kogo check` and `kogo test`
-  read it with the rest of its package; `kogo emit` and `kogo ts`
-  leave it out, as Go leaves out a `_test.go`, so the program holds
+  read it with the rest of its package; `kogo emit`, `kogo ts` and
+  `kogo table` leave it out, as Go leaves out a `_test.go`, so the program holds
   nothing of its tests (section 2).
 - `test "sentence" { tx, env -> ... }` is a test, and `committing
   "sentence" { db, env -> ... }` a committing test: top-level

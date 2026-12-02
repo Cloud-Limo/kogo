@@ -62,6 +62,7 @@ type Column struct {
 type Table struct {
 	Name  string   // as Postgres writes it on the connection's search path
 	Needs []string // of insert, update, delete and lock, in that order; none where the statement only reads it
+	Reads bool     // the statement reads its rows, as Postgres asks select of it: a where, a returning, a select
 }
 
 // A Statement is a checked literal: the SQL to send, its signature
@@ -357,7 +358,7 @@ func (c *Checker) tables(ctx context.Context, query *node) ([]Table, error) {
 	seen, out := map[int]int{}, []Table(nil)
 	query.perms(seen)
 	for oid, perms := range seen {
-		t := Table{}
+		t := Table{Reads: perms&2 != 0}
 		if err := c.conn.QueryRow(ctx, "select $1::oid::regclass::text", uint32(oid)).Scan(&t.Name); err != nil {
 			return nil, err
 		}

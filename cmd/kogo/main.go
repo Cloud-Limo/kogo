@@ -4,6 +4,7 @@
 //	kogo check <dir>        check the .kg files under dir as one program
 //	kogo emit <dir> <out>   check them and, when they pass, write their Go under out
 //	kogo ts <dir> <out>     check them and, when they pass, write out/<name>.ts for each api list
+//	kogo table <dir> <file> check them and, when they pass, write the table a reviewer reads into file
 //	kogo test <dir> <out> <main>
 //	                        check them and, when they pass, write their Go under out with
 //	                        their tests and run the Go main package in the directory main
@@ -15,7 +16,7 @@
 //
 // A file named _test.kg is a test file (spec/16-tests.md): check and test
 // read it, and emit and ts leave it out of the program, as Go leaves
-// out a _test.go. test builds and runs <main>, the application's own
+// out a _test.go, and so does table. test builds and runs <main>, the application's own
 // Go, which makes the environment and the pool and hands them to
 // test.Run of github.com/Cloud-Limo/kogo/prelude/kogo/test.
 // That program's output is test's, one JSON object a line for each
@@ -60,6 +61,7 @@ import (
 	"github.com/Cloud-Limo/kogo/prelude"
 	"github.com/Cloud-Limo/kogo/sqlpass"
 	"github.com/Cloud-Limo/kogo/syntax"
+	"github.com/Cloud-Limo/kogo/table"
 	"github.com/Cloud-Limo/kogo/ts"
 )
 
@@ -74,8 +76,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 2 && args[1] == "-ext" {
 		extDir, args = args[2], append([]string{args[0]}, args[3:]...)
 	}
-	if !(len(args) == 2 && args[0] == "check" || len(args) == 3 && (args[0] == "emit" || args[0] == "ts") || len(args) == 4 && args[0] == "test") {
-		fatal.Encode(syntax.Error{Code: "usage", Message: "usage: kogo check <dir>, kogo emit <dir> <out>, kogo ts <dir> <out>, or kogo test <dir> <out> <main>, each with -ext <ext> after its name for an application's binding files"})
+	if !(len(args) == 2 && args[0] == "check" || len(args) == 3 && (args[0] == "emit" || args[0] == "ts" || args[0] == "table") || len(args) == 4 && args[0] == "test") {
+		fatal.Encode(syntax.Error{Code: "usage", Message: "usage: kogo check <dir>, kogo emit <dir> <out>, kogo ts <dir> <out>, kogo table <dir> <file>, or kogo test <dir> <out> <main>, each with -ext <ext> after its name for an application's binding files"})
 		return 2
 	}
 	pre, err := prelude.Files()
@@ -98,7 +100,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		exts = append(exts, emit.Extension{File: f, Path: path})
 	}
 	files, failedProgram, err := parse(args[1], extDir, out, func(file string) bool {
-		return !strings.HasSuffix(file, "_test.kg") || args[0] != "emit" && args[0] != "ts" // a test file is no part of the program
+		return !strings.HasSuffix(file, "_test.kg") || args[0] != "emit" && args[0] != "ts" && args[0] != "table" // a test file is no part of the program
 	})
 	failed = failed || failedProgram
 	if err != nil {
@@ -169,6 +171,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(faults) > 0 {
 		return 1
+	}
+	if args[0] == "table" {
+		if err := os.WriteFile(args[2], table.Print(info), 0o644); err != nil {
+			fatal.Encode(syntax.Error{Code: "write", Message: err.Error()})
+			return 2
+		}
+		return 0
 	}
 	for name, text := range written {
 		file := filepath.Join(args[2], filepath.FromSlash(name))

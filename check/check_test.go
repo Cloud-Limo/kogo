@@ -171,7 +171,7 @@ func signature(lit *syntax.SQL) (*sqlpass.Statement, error) {
 		if name, need, _ := strings.Cut(w, ":"); name == "@utility" {
 			utility, text = need, strings.Replace(text, w, "", 1)
 		} else if w[0] == '@' {
-			tables, text = append(tables, sqlpass.Table{Name: name[1:], Needs: strings.Fields(need)}), strings.Replace(text, w, "", 1)
+			tables, text = append(tables, sqlpass.Table{Name: name[1:], Needs: strings.Fields(need), Reads: need == ""}), strings.Replace(text, w, "", 1)
 		}
 	}
 	params, cols, _ := strings.Cut(text, "->")

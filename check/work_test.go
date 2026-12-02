@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -44,10 +45,9 @@ func tableSelect(lit *syntax.SQL) (*sqlpass.Statement, error, bool) {
 	return st, nil, true
 }
 
-// Workers (spec/18-workers.md): what the checker holds of a job, an
-// effect and a work list. Each code has a case here.
-func TestWork(t *testing.T) {
-	head := `package kogo.time
+// workHead is a program of the funs a queue names, after the prelude's
+// part of kogo.time and kogo.work it reads.
+var workHead = `package kogo.time
 external class Clock
 ---
 package kogo.work
@@ -87,6 +87,11 @@ fun values(tx: Tx, env: Env): List<String> = listOf("a")
 fun into(tx: Tx, env: Env, v: String) { }
 action fun tell(env: Env, alert: Alert): Either<String, Unit> = either { ring() }
 `
+
+// Workers (spec/18-workers.md): what the checker holds of a job, an
+// effect and a work list. Each code has a case here.
+func TestWork(t *testing.T) {
+	head := workHead
 	effect := func(parts ...string) string {
 		return "effect e on q {\n    " + strings.Join(parts, "\n    ") + "\n}\n"
 	}
@@ -169,4 +174,34 @@ action fun tell(env: Env, alert: Alert): Either<String, Unit> = either { ring() 
 		{with("@RequiresOptIn annotation class Tenant\n@Tenant fun bind(tx: Tx, env: Env, v: String) { }\n") +
 			"job j {\n    over values\n    enter ‸bind\n    next next\n    run go\n    failed gone\n}\n" + plain + list, "opt-in", "bind is marked @Tenant"},
 	})
+}
+
+// What a queue's funs reach, for the printed table: the tables of each
+// statement reached from a fun that takes a Tx, through the funs it
+// calls; each fun of the program that calls ask, marked where a Tx is
+// open; and each that calls an action binding, act's own tables left
+// out (doc/work.md, "The list of work").
+func TestReaches(t *testing.T) {
+	src := strings.NewReplacer(
+		"package kogo.work\n", "package kogo.http\nexternal class Http\nexternal fun Http.ask(): Int\n---\npackage kogo.work\n",
+		"import kogo.time.Clock\n", "import kogo.time.Clock\nimport kogo.http.Http\n",
+		"val clock: Clock)", "val clock: Clock, val http: Http)",
+		"either { 1 }", "either { look(env) + tx.execute(sql\"@q @parcel:lock\") }",
+		"fun rec(tx: Tx, env: Env, row: Row, s: String): Either<String, Unit> = either { }", "fun rec(tx: Tx, env: Env, row: Row, s: String): Either<String, Unit> = either { tx.execute(sql\"@parcel:update\") }",
+		"fun bad(tx: Tx, env: Env, row: Row, why: Failure) { }", "fun bad(tx: Tx, env: Env, row: Row, why: Failure) { tx.execute(sql\"@q:update\") }",
+		"    ring()\n", "    ring()\n    env.http.ask()\n",
+	).Replace(workHead) + "fun look(env: Env): Int = env.http.ask()\n" +
+		"effect e on q {\n    attempts 1\n    prepare prep\n    act send\n    record rec\n    failed bad\n}\n" +
+		"job j {\n    next next\n    run go\n    failed gone\n}\nwork w alertedBy tell { e, j }\n"
+	info, errs := run(t, src)
+	if len(errs) > 0 {
+		t.Fatalf("%s\n%v", src, errs[0])
+	}
+	for d, q := range info.Queues {
+		got := fmt.Sprint(q.Reads, q.Writes, q.Locks, q.Asks, q.Acts)
+		want := map[string]string{"e": "[q] [parcel q] [parcel] map[t.look:true t.send:false] [t.send]", "j": "[] [] [] map[] []"}[d.Name]
+		if got != want {
+			t.Errorf("%s reaches %s, want %s", d.Name, got, want)
+		}
+	}
 }

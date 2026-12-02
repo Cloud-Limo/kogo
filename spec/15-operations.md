@@ -538,3 +538,51 @@ the answer alone is read. A lambda that closes over a transaction,
 answered as a `() -> Int`, is not refused. A block handed a `Tx`
 assigns no `var` declared outside it (`var-in-tx`, 10.7), a
 transaction or any other.
+
+### 15.8 The printed table
+
+`kogo table <dir> <file>` checks the program as `kogo check` does and,
+when it passes, writes into `<file>` the table a reviewer reads: what
+each queue (section 18) touches, so that a change of what it reads or
+writes is a diff of a file that is checked in. An application's
+checks run it and fail when `git diff` shows a change. A program with
+errors writes nothing, and one with no queue an empty file.
+Operations' lines, each with its gate, are designed and not yet
+printed (`doc/gates.md`, "The table is printed").
+
+```
+bookCourier   effect   parcel_dispatch   attempts 3
+              runs     plain
+              reads    parcel, parcel_dispatch
+              writes   parcel, parcel_dispatch
+              locks    parcel
+              acts     parcels.book
+loadPallet    job
+              runs     plain
+              reads    depot, pallet
+              writes   pallet
+              locks    pallet
+```
+
+- **Queues in the order of their names**, each with its kind, an
+  effect's table and its `attempts`, then one set of lines, a line
+  left out where it would be empty.
+- **`runs`** is how the runner opens the queue's transactions:
+  `serializable` for a job whose `next` takes a `SerializableTx`,
+  `plain` for any other.
+- **`reads`, `writes` and `locks`** are the tables, and views, that
+  Postgres's tree names for each statement reached from a fun the
+  queue names that takes a `Tx`, through the funs it calls: `over`,
+  `enter`, `next`, `run`, `prepare`, `record`, `failed`, `recovery`.
+  A statement reads a table where Postgres asks `select` of it (a
+  `where` or a `returning` reads the table it writes), writes one it
+  inserts into, updates or deletes from, and locks one it reads `for`
+  any lock. Nothing is added: an effect's table is on the first line,
+  and below only where the queue's own funs touch it, since the
+  runner claims and marks its rows in Go. What Postgres's tree does
+  not show is not here: inside a function, a cascade, a trigger.
+- **`asks`** names each fun of the program, reached so, that calls
+  `Http.ask`, marked `(in transaction)` where it is reached from a fun
+  that takes a `Tx`; **`acts`** each that calls an `action external
+  fun`, which only `act` reaches. `act` adds no table. A fun is named
+  by its package's last name and its own: `parcels.book`.

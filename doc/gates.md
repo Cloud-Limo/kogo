@@ -572,7 +572,9 @@ next section).
 
 ## The table is printed
 
-Designed and not built. A command of its own prints, from the list,
+Designed, and built for queues alone: `kogo table <dir> <file>`
+(spec/15-operations.md 15.8; DEV-1437) prints `doc/work.md`'s lines,
+and the operations' below are not yet printed. A command of its own prints, from the list,
 the gate functions and Postgres's answers, each operation with its
 gate and the tables it touches, into a file that is checked in. A
 change of who may do what, or of what an operation reads and writes,

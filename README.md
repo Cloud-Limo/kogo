@@ -22,6 +22,7 @@ mise exec -- go build -o bin/kogo ./cmd/kogo
 bin/kogo check <dir>
 bin/kogo emit <dir> <out>
 bin/kogo ts <dir> <out>
+bin/kogo table <dir> <file>
 bin/kogo test <dir> <out> <main>
 ```
 
@@ -43,8 +44,11 @@ that file or emit into another directory. Every other file in `<out>`,
 such as your own `main.go`, is left alone.
 `kogo ts` checks them and then writes `<out>/<name>.ts` for each `api`
 list: its wire types and an interface of its operations (spec/15-operations.md 15.6).
+`kogo table` checks them and then writes into `<file>` the table a
+reviewer reads: each queue with the tables it reads, writes and locks
+and what it asks and acts on (spec/15-operations.md 15.8).
 `kogo test` checks them with their test files, those named `_test.kg`,
-which `emit` and `ts` leave out; writes the Go, tests included, under
+which `emit`, `ts` and `table` leave out; writes the Go, tests included, under
 `<out>`; and builds and runs the Go main package in `<main>`, the
 application's, which makes the pool and the environments and hands
 them to `test.Run` of `github.com/Cloud-Limo/kogo/prelude/kogo/test`,

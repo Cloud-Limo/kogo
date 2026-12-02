@@ -82,6 +82,9 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 	c.vals(program)
 	c.inferredCycles()
 	c.gateWrites(program)
+	if len(c.errs) == 0 {
+		c.reaches(program)
+	}
 	slices.SortStableFunc(c.errs, func(a, b *syntax.Error) int {
 		return cmp.Or(cmp.Compare(order[a.File], order[b.File]), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column))
 	})

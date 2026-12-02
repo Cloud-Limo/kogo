@@ -12,13 +12,15 @@ import (
 func TestMessages(t *testing.T) {
 	said := rt.Ptr(rt.Ptr("the total"))
 	for want, assert := range map[string]func(){
-		"Expected <1>, actual <2>.":                func() { AssertEquals[int32](1, 2, nil) },
-		"the total. Expected <a>, actual <null>.":  func() { AssertEquals(rt.Ptr("a"), nil, said) },
-		"Illegal value: <[1, 2]>.":                 func() { AssertNotEquals([]int32{1, 2}, []int32{1, 2}, nil) },
-		"Expected value to be true.":               func() { AssertTrue(false, nil) },
-		"the total":                                func() { AssertTrue(false, said) },
-		"Expected value to be false.":              func() { AssertFalse(true, nil) },
-		"Expected value to be null, but was: <7>.": func() { AssertNull(rt.Ptr(int32(7)), nil) },
+		"Expected <1>, actual <2>.":                 func() { AssertEquals[int32](1, 2, nil) },
+		"the total. Expected <a>, actual <null>.":   func() { AssertEquals(rt.Ptr("a"), nil, said) },
+		"Illegal value: <[1, 2]>.":                  func() { AssertNotEquals([]int32{1, 2}, []int32{1, 2}, nil) },
+		"Expected value to be true.":                func() { AssertTrue(false, nil) },
+		"the total":                                 func() { AssertTrue(false, said) },
+		"Expected value to be false.":               func() { AssertFalse(true, nil) },
+		"Expected value to be null, but was: <7>.":  func() { AssertNull(rt.Ptr(int32(7)), nil) },
+		"Expected value to be not null.":            func() { AssertNotNull[int32](nil, nil) },
+		"the total. Expected value to be not null.": func() { AssertNotNull[int32](nil, said) },
 		"Expected the collection to contain the element.\nCollection <[1, 2]>, element <3>.": func() {
 			AssertContains_ListT_T_StringOrNull([]int32{1, 2}, 3, nil)
 		},
@@ -39,6 +41,7 @@ func TestMessages(t *testing.T) {
 			AssertTrue(true, nil)
 			AssertFalse(false, nil)
 			AssertNull[int32](nil, nil)
+			AssertEquals(int32(7), AssertNotNull(rt.Ptr(int32(7)), nil), nil)
 			AssertContains_ListT_T_StringOrNull([]string{"a"}, "a", nil)
 			AssertContains_String_String_StringOrNull("abc", "bc", nil)
 			AssertContentEquals(kogo.ByteArray("ab"), kogo.ByteArray("ab"), nil)

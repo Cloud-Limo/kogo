@@ -1181,15 +1181,13 @@ func T_TakeIf[T any](this T, predicate func(T) bool) *T {
 	return nil
 }
 
+// RequireNotNull is x ?: error(message) (spec.md 8): the emitter calls
+// it, and no .kg file names it.
 func RequireNotNull[T any](value *T, lazyMessage func() string) T {
 	if value == nil {
 		panic(lazyMessage())
 	}
 	return *value
-}
-
-func CheckNotNull[T any](value *T, lazyMessage func() string) T {
-	return RequireNotNull(value, lazyMessage)
 }
 
 func Require(value bool, lazyMessage func() string) rt.Unit { return Check(value, lazyMessage) }

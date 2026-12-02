@@ -13,6 +13,7 @@ import kogo.test.Answer
 import kogo.test.answer
 import kogo.test.assertContains
 import kogo.test.assertEquals
+import kogo.test.assertNotNull
 import kogo.test.assertNull
 import kogo.test.fixedClock
 import kogo.test.hangUp
@@ -115,7 +116,7 @@ committing "bookCourier backs off a minute, then two, and at its third unanswere
     assertEquals(later(env, 3).clock.now(), dispatch(db, id).nextAttemptAt)
     val last = serve(db, later(there, 3), bookCourier)
     assertEquals(Outcome.Exhausted, last.outcome)
-    val alert = checkNotNull(last.alert) { "nobody was told" }
+    val alert = assertNotNull(last.alert)
     assertEquals("bookCourier", alert.queue)
     assertEquals("$id", alert.id)
     assertNull(alert.recovery)
@@ -156,7 +157,7 @@ committing "queueParcel keeps nothing a run wrote before it panicked, marks the 
     val id = db.tx { tx -> parcel(tx, "nowhere") }
     val served = serve(db, env, queueParcel)
     assertEquals(Outcome.Failed, served.outcome)
-    val alert = checkNotNull(served.alert) { "nobody was told" }
+    val alert = assertNotNull(served.alert)
     assertEquals("queueParcel", alert.queue)
     assertEquals("NewParcel(id=$id, address=nowhere)", alert.row)
     assertEquals("no depot serves nowhere", alert.cause)
@@ -170,7 +171,7 @@ committing "queueParcel keeps nothing a run wrote before it panicked, marks the 
 // failed alone already is. Each takes the Tx, so the test stays one.
 test "queueParcel's next no longer finds a parcel its failed marked" { tx, env ->
     parcel(tx, "nowhere")
-    val found = checkNotNull(nextNewParcel(tx, env)) { "next found no parcel" }
+    val found = assertNotNull(nextNewParcel(tx, env))
     parcelFailed(tx, env, found, "no depot serves nowhere")
     assertNull(nextNewParcel(tx, env))
 }

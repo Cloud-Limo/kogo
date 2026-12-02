@@ -51,6 +51,12 @@ cachedGooglePlace(tx, placeId)?.let { cachedPlace(it) }
     ?: getPlace(google, placeId).bind().also { storeGoogleAnswer(tx, clock, placeId, it) }
 ```
 
+One form departs by name: for the Kotlin's `x!!`,
+`requireNotNull(x) { "why" }` and `checkNotNull(x) { "why" }` alike, a
+port writes `x ?: error("why")` (`spec.md` section 8), and in a test
+file `assertNotNull(x)` (`prelude/test.kg`). It is no departure to mark
+or list.
+
 **Follow a design where one gives the form.** Where a design gives the
 port a form `kogo/run.sh` cannot see (the list's rows, a gate, a
 step's signature, where a mark sits: cusoon2's `doc/plans/gates.md`),
@@ -109,16 +115,21 @@ so.
 
 **Name the row in a panic, and keep a failure's type.** A panic's
 message names the row it broke on (`spec.md` section 8), as
-`requireNotNull(pickupOf(tx, order.id)) { "order ${order.number} has
-no pickup" }`: the log holds no input, so a fixed sentence leaves
+`pickupOf(tx, order.id) ?: error("order ${order.number} has no
+pickup")`: the log holds no input, so a fixed sentence leaves
 nothing to look up. Where the Kotlin writes its own fixed sentence,
 the row is named in the Kotlin first, as "Mend the Kotlin first"
 says, and then ported as it stands; where the Kotlin has no sentence
-of its own (`!!`), the port's message names the row. A Kotlin
-function that throws for an expected failure, as a service that fails
-or refuses, becomes one that answers a typed `Left`, never the failure
-as text in a `String`; the operation turns it into words with
-`mapLeft` (section 9).
+of its own (`!!`), the port's message names the row. So too a
+`requireNotNull`'s or `checkNotNull`'s sentence that states the promise,
+which after `?: error` would say the opposite of what happened: `"A
+booking has a time"` becomes `"booking ${booking.number} has no time"`
+in both, since the side-by-side run compares a panic's words. A message
+holds no secret and no personal data, as a session's id, a token, an
+address or a name. A Kotlin function that throws for an expected
+failure, as a service that fails or refuses, becomes one that answers a
+typed `Left`, never the failure as text in a `String`; the operation
+turns it into words with `mapLeft` (section 9).
 
 **Leave Java's data and engines to the lead.** Where the Kotlin leans
 on Java's data or an engine (a `DateTimeFormatter` with a `Locale`, a
@@ -225,7 +236,7 @@ above: the prelude may grow to keep a port short. Until it is built
 the port writes the shortest thing that keeps what is seen, under
 Decided with its size and who sees it. A copy of a library's function
 that Decided does not name is never written. A swap for a form as long
-(`requireNotNull` for `!!`) is not weighed.
+(`?: error` for `!!`) is not weighed.
 
 For one, `LatLng.toUrlValue` is Java's `String.format("%.8f,%.8f")`,
 rounding half up to eight places. cusoon2's first port of it (DEV-1052)

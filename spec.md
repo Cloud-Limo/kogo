@@ -328,16 +328,17 @@ There is one absent value, `null`, and it only inhabits `T?`.
   not.
 - A narrowing holds in the branch where the test's outcome is known.
   Two statements narrow for the rest of the block: an `if` whose other
-  branch cannot finish, and `x ?: return y`. After
-  `if (x == null) return y`, or the statement `x ?: return y`, `x` is a
+  branch cannot finish, and a `?:` whose right side cannot, as
+  `x ?: return y` and `x ?: error("why")`. After
+  `if (x == null) return y`, or either of those statements, `x` is a
   `T`. Nothing used as a value narrows past itself, though Kotlin's
   does: after `val p = x ?: return y` it is `p` that is a `T`, and `x`
   is still a `T?`. Inside `x?.let { }` the lambda's parameter is a `T`.
 - `require`, `check` and `ensure` do not narrow, though Kotlin's do:
-  write `val y = requireNotNull(x) { "why" }`, or `ensureNotNull`.
-- `requireNotNull(x) { "message" }` and `checkNotNull(x) { "message" }`
-  give a `T` or panic (section 8).
-- `!!` does not exist.
+  write `val y = x ?: error("why")`, or `?: raise(e)`.
+- `x ?: error("message")` gives a `T` or panics: null there is a bug
+  (section 8). `!!`, `requireNotNull` and `checkNotNull` do not exist,
+  and a test file has `assertNotNull(x)` (`prelude/test.kg`).
 
 ## 5. Functions
 
@@ -651,23 +652,27 @@ A broken invariant is not an error value.
 ```kotlin
 require(amountCents > 0) { "payment amount must be positive" }
 check(updated == rows.size) { "invoice ${invoice.number}: $updated of ${rows.size} fees recorded" }
-val share = checkNotNull(invite.driverSharePercent) { "outside invite ${invite.id} has no share" }
-val time = requireNotNull(pickupOf(tx, order.id)) { "order ${order.number} has no pickup" }
+val share = invite.driverSharePercent ?: error("outside invite ${invite.id} has no share")
+val time = pickupOf(tx, order.id) ?: error("order ${order.number} has no pickup")
 error("unreachable")
 ```
 
-A message a program writes for a panic names the row it broke on,
-where there is one. The server logs the message with the request's
-id, the operation and a trace that holds the `.kg` line (15.5), and
-not the input, so `"an order has a pickup"` says which promise broke
-and not for which order. The block runs only when the panic does, so
-the row costs nothing until then.
+Where null is a bug, write `x ?: error("why")`, the twin of
+`x ?: raise("why")`, which says no to a user (section 9).
+
+A message a program writes for a panic says what went wrong, and names
+the row it broke on, where there is one, by its number or id. The
+server logs the message with the request's id, the operation and a
+trace that holds the `.kg` line (15.5), and not the input, so
+`"an order has a pickup"` says which promise broke and not for which
+order. The message is built only when the panic is, so the row costs
+nothing until then.
 
 A helper requires its own arguments, as here; an operation refuses
 what its caller sent (15.5).
-`require`, `check`, `requireNotNull`, `checkNotNull` and `error` panic, as
-do integer division by zero, an index out of range and the list and
-string calls below. Code cannot catch a panic.
+`require`, `check` and `error` panic, as do integer division by zero, an
+index out of range and the list and string calls below. Code cannot
+catch a panic.
 An `Int` or `Long` `/` or `%` by zero panics with Kotlin's message,
 `/ by zero`; a `Double` divided by zero is an infinity or NaN. `list[i]`
 outside the list panics with `Index <i> out of bounds for length <size>`
@@ -1363,7 +1368,9 @@ Each of these is valid Kotlin and a compile error in Kogo.
 
 | Kotlin habit | In Kogo |
 | --- | --- |
-| `x!!` | `requireNotNull(x) { "why" }`, or handle the null |
+| `x!!` | `x ?: error("why")` where null is a bug, or handle the null; in a test file, `assertNotNull(x)` |
+| `requireNotNull(x) { "why" }`, `requireNotNull(x)` | `x ?: error("why")`; in a test file, `assertNotNull(x)` |
+| `checkNotNull(x) { "why" }`, `checkNotNull(x)` | `x ?: error("why")`; in a test file, `assertNotNull(x)` |
 | `try`/`catch`/`throw`, `runCatching` | return `Either`, or panic with `check`/`error` |
 | `fun Raise<E>.f()`, `context(Raise<E>)` | return an `Either` and `bind` it |
 | `class Foo { ... }`, `open`, `abstract`, inheritance | data class, sealed interface, top-level functions |

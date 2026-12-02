@@ -135,7 +135,13 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		c.regexPattern(e, call.Func)
 		c.layoutExample(e, call.Func)
 		c.sortKey(e, call)
-		c.panicsOnInput(e, call.Func)
+		if f := call.Func; preludes(f) && (f.Name == "require" || f.Name == "check") {
+			for _, a := range e.Args {
+				if !isLambda(a) {
+					c.panicsOnInput(e.Fun, f.Name, a.Value, "ensure, which takes the same arguments and")
+				}
+			}
+		}
 		if len(e.Args) == 1 {
 			c.setOperand(e.Fun, call, e.Args[0].Value)
 		}
@@ -159,32 +165,36 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 	return t
 }
 
-// panicsOnInput refuses, in a fun an api list names, the prelude's
-// require, requireNotNull, check or checkNotNull whose argument reads
-// the operation's input: it panics on what the caller sent, which an
-// operation refuses instead (spec/15-operations.md 15.5). It is one call, read where
-// it is written: a value found from the input, or a helper's
-// argument, is not followed.
-func (c *checker) panicsOnInput(e *syntax.Call, f *Func) {
-	word := map[string]string{"require": "ensure", "requireNotNull": "ensureNotNull", "check": "ensure", "checkNotNull": "ensureNotNull"}[f.Name]
+// IsError reports whether a call is the prelude's error(message).
+func IsError(call *Call) bool {
+	return call != nil && call.Func != nil && preludes(call.Func) && call.Func.Name == "error"
+}
+
+// preludes reports whether f is a top-level fun of the package kogo.
+func preludes(f *Func) bool { return f.Pkg == "kogo" && f.Receiver == nil && f.Owner == nil }
+
+// panicsOnInput refuses, in a fun an api list names, a panic on what
+// the caller sent, which an operation refuses instead
+// (spec/15-operations.md 15.5): the prelude's require or check whose
+// argument reads the operation's input, and x ?: error(message) whose
+// x does. at is what panics, name how the author knows it, tested the
+// value it tests and instead what to write. It is one form, read where
+// it is written: a value found from the input, or a helper's argument,
+// is not followed.
+func (c *checker) panicsOnInput(at syntax.Node, name string, tested syntax.Expr, instead string) {
 	fn, _ := c.owner.(*Func)
 	in := c.inputs[fn]
-	if word == "" || in == nil || f.Pkg != "kogo" || f.Receiver != nil || f.Owner != nil {
+	if in == nil {
 		return
 	}
-	for _, a := range e.Args {
-		reads := false
-		if _, message := a.Value.(*syntax.Lambda); !message {
-			walk(reflect.ValueOf(a.Value), func(n syntax.Node) {
-				if id, ok := n.(*syntax.Ident); ok && c.info.Uses[id] == Object(in) {
-					reads = true
-				}
-			})
+	reads := false
+	walk(reflect.ValueOf(tested), func(n syntax.Node) {
+		if id, ok := n.(*syntax.Ident); ok && c.info.Uses[id] == Object(in) {
+			reads = true
 		}
-		if reads {
-			c.errorf(e.Fun, "panics-on-input", "%s panics on what %s's caller sent, and the server answers a 500: refuse instead, with %s, which takes the same arguments and answers the message to the caller", f.Name, fn.Name, word)
-			return
-		}
+	})
+	if reads {
+		c.errorf(at, "panics-on-input", "%s panics on what %s's caller sent, and the server answers a 500: refuse instead, with %s answers the message to the caller", name, fn.Name, instead)
 	}
 }
 

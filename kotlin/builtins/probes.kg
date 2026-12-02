@@ -21,8 +21,7 @@ fun probes(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: I
     "takeIf" -> "${x.takeIf { it > y }} ${s.takeIf { it.isNotBlank() }} ${listOfNotNull(s.takeIf { it.length > n }, t.takeIf { it.length > m })}"
     "require" -> requires(n, m)
     "check" -> checks(n, m)
-    "requireNotNull" -> "${requireNotNull(xs.firstOrNull()) { "none in $xs" }}"
-    "checkNotNull" -> "${checkNotNull(xs.singleOrNull()) { "not one in $xs" }}"
+    "orError" -> "${xs.singleOrNull() ?: error("not one in $xs")}"
     else -> null
 }
 

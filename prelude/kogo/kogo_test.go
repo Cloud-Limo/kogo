@@ -576,8 +576,8 @@ func TestPortCalls(t *testing.T) {
 	if !slices.Equal(seen, []int32{3, 1, 2}) {
 		t.Errorf("a set's forEach saw %v", seen)
 	}
-	if got := CheckNotNull(rt.Ptr("x"), func() string { return "" }); got != "x" {
-		t.Errorf("checkNotNull gives %q", got)
+	if got := RequireNotNull(rt.Ptr("x"), func() string { return "" }); got != "x" {
+		t.Errorf("RequireNotNull gives %q", got)
 	}
 	for _, c := range []struct{ replacement, panic string }{
 		{"$9", "no group 9"}, {"$x", "illegal group reference"}, {`x\`, "character to be escaped is missing"},
@@ -594,10 +594,10 @@ func TestPortCalls(t *testing.T) {
 	}
 	defer func() {
 		if recover() == nil {
-			t.Error("checkNotNull(null) does not panic")
+			t.Error("RequireNotNull of nil does not panic")
 		}
 	}()
-	CheckNotNull[int](nil, func() string { return "gone" })
+	RequireNotNull[int](nil, func() string { return "gone" })
 }
 
 // split, padStart, toIntOrNull and toLongOrNull at their corners, each

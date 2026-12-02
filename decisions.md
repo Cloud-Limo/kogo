@@ -7433,3 +7433,20 @@ detail)`, with the runner storing `detail` in `last_error`
   which lets an `act` drop the detail by writing null; and the words
   repeated as `prepare`'s detail, which says a detail exists where
   none does.
+
+## The printed table shows an effect's soonest (DEV-1484), 2 Dec 2026
+
+DEV-1463 found that `kogo table` was silent on `soonest`, so a change
+of the order in which a queue serves its rows would be no diff
+(spec/15-operations.md 15.8).
+
+- **`soonest` is a line of its own**, the first under the effect's
+  head, `soonest  express_since`, with the word in the column the
+  queue's other lines use. An effect without it has no such line, so
+  the tables of queues that state none do not move. Not taken: on the
+  first line, after the table and before `attempts`, which keeps the
+  block one line shorter but lengthens a line that already holds the
+  name, kind, table and attempts, and a change of order there reads as
+  a change of the queue's head.
+- **Only an effect has it**: a job has no `soonest` (its `next` picks
+  its rows), so no job's block changes.

@@ -632,6 +632,7 @@ func TestTable(t *testing.T) {
 	}
 	text, _ := os.ReadFile(file)
 	want := `bookCourier   effect   parcel_dispatch   attempts 3
+              soonest  express_since
               runs     plain
               reads    parcel, parcel_dispatch
               writes   parcel, parcel_dispatch
@@ -831,6 +832,7 @@ fun poll(db: Db, env: OpsEnv, input: Unit): Either<String, String> = either {
 	}
 	text, _ := os.ReadFile(file)
 	want := `bookCourier   effect   parcel_dispatch   attempts 3
+              soonest  express_since
               runs     plain
               reads    parcel, parcel_dispatch
               writes   parcel, parcel_dispatch

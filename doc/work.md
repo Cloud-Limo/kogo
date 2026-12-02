@@ -897,13 +897,14 @@ The checker holds that:
   Agreed with Greg on 17 Nov 2026 (`doc/lists-assessment.md`, choice
   D), over allowing it and never running it.
 
-The compiler prints each queue with its kind, table and attempts
-into a file that is checked in, as it prints the gates, and
+The compiler prints each queue with its kind, table, attempts and
+soonest into a file that is checked in, as it prints the gates, and
 under each the tables it reads, writes and locks (`doc/gates.md`,
 "The table is printed"):
 
 ```
 chargeCard     effect   stripe_charge_job   attempts 1
+               soonest  payer_waiting_since
                runs     plain
                reads    booker, invoice, stripe_card
                writes   invoice, mail_job, payment

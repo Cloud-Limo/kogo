@@ -7119,7 +7119,8 @@ printed", are the design; these are the choices they left open.
   nothing, so `examples/34_work.kg`'s `recordBooking`, which writes
   `parcel_dispatch`, shows it on `writes`. Not taken: dropping the
   effect's table from the lines, which has the file hide a write the
-  code makes.
+  code makes. The lead's Ruling, 2 Dec 2026, kept it: `doc/work.md`'s
+  "and not below" said more than its reason, and now says this.
 - **`reads` is Postgres's `select` permission of the table**, a new
   `sqlpass.Table.Reads` (DEV-1437): an `update` with a `where` or a
   `returning` reads what it writes, a bare `insert` does not. Before it
@@ -7138,10 +7139,18 @@ printed", are the design; these are the choices they left open.
 - **No `(keyed)` mark on `acts`** (DEV-1437): the keyed call and the
   check that an `act` makes one call are not built (DEV-1436's Scope).
   It comes with them.
-- **Queues in the order of their names, columns aligned by
-  `text/tabwriter` with three spaces**, which gives `doc/work.md`'s
-  sample to the space (DEV-1437). Not taken: the order of the files,
-  which moves with a rename of a file.
+- **Queues in the order of their names; the names' column aligned
+  by `text/tabwriter` with three spaces, and each word below padded
+  to nine**, which gives `doc/work.md`'s sample to the space
+  (DEV-1437). A job's first line has no tab after `job`, so a second
+  tabwriter column would narrow from queue to queue. Not taken: the
+  order of the files, which moves with a rename of a file.
+- **A call of an interface's fun reaches every override of it**, in
+  each type that implements the interface (DEV-1437's Review): the
+  checker does not know which runs, and leaving one out drops a write
+  from the file. Not taken: only the overrides of the types the
+  program builds a value of. Reopens: the same walk for a gate's
+  writes, DEV-1460.
 - **The lines are recorded by the checker on `check.Queue`, once the
   program has no error, and a package of its own, `table`, prints
   them** (DEV-1437; rule 3). Not taken: printing in `cmd/kogo`.

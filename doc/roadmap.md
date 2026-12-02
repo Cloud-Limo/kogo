@@ -131,7 +131,7 @@ milestones' dates are hygiene, not deadlines (Greg, 19 Nov 2026).
   all 21 compare clean;
   a PDF compared by its marks (text, positions to 0.01 pt); only Go
   writes log lines (until `kogo.log`, DEV-1422); Go's port has a key
-  of its own; the printed table's command is named when it is built.
+  of its own; the printed table's command is `kogo table` (DEV-1437).
 
 ## The test form (DEV-940; Greg, 1 Dec 2026)
 

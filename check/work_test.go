@@ -178,20 +178,23 @@ func TestWork(t *testing.T) {
 
 // What a queue's funs reach, for the printed table: the tables of each
 // statement reached from a fun that takes a Tx, through the funs it
-// calls; each fun of the program that calls ask, marked where a Tx is
-// open; and each that calls an action binding, act's own tables left
-// out (doc/work.md, "The list of work").
+// calls, an interface fun's overrides among them; each fun of the
+// program that calls ask, marked where a Tx is open; and each that
+// calls an action binding, act's own tables left out (doc/work.md,
+// "The list of work").
 func TestReaches(t *testing.T) {
 	src := strings.NewReplacer(
 		"package kogo.work\n", "package kogo.http\nexternal class Http\nexternal fun Http.ask(): Int\n---\npackage kogo.work\n",
 		"import kogo.time.Clock\n", "import kogo.time.Clock\nimport kogo.http.Http\n",
 		"val clock: Clock)", "val clock: Clock, val http: Http)",
-		"either { 1 }", "either { look(env) + tx.execute(sql\"@q @parcel:lock\") }",
+		"either { 1 }", "either { look(tx, env) + tx.execute(sql\"@q @parcel:lock\") }",
 		"fun rec(tx: Tx, env: Env, row: Row, s: String): Either<String, Unit> = either { }", "fun rec(tx: Tx, env: Env, row: Row, s: String): Either<String, Unit> = either { tx.execute(sql\"@parcel:update\") }",
 		"fun bad(tx: Tx, env: Env, row: Row, why: Failure) { }", "fun bad(tx: Tx, env: Env, row: Row, why: Failure) { tx.execute(sql\"@q:update\") }",
+		"fun words(tx: Tx, env: Env, row: Row, why: Failure): String? = null", "fun words(tx: Tx, env: Env, row: Row, why: Failure): String? {\n    tx.execute(sql\"@clerk:delete\")\n    return null\n}",
 		"    ring()\n", "    ring()\n    env.http.ask()\n",
-	).Replace(workHead) + "fun look(env: Env): Int = env.http.ask()\n" +
-		"effect e on q {\n    attempts 1\n    prepare prep\n    act send\n    record rec\n    failed bad\n}\n" +
+	).Replace(workHead) + "fun look(tx: Tx, env: Env): Int {\n    STAMPS.forEach { s -> s.stamp(tx) }\n    return tx.execute(sql\"@depot:update\") + env.http.ask()\n}\n" +
+		"interface Stamp {\n    fun stamp(tx: Tx)\n}\ndata object Booked : Stamp {\n    override fun stamp(tx: Tx) { tx.execute(sql\"@pallet:insert\") }\n}\nval STAMPS: List<Stamp> = listOf(Booked)\n" +
+		"effect e on q {\n    attempts 1\n    prepare prep\n    act send\n    record rec\n    failed bad\n    recovery words\n}\n" +
 		"job j {\n    next next\n    run go\n    failed gone\n}\nwork w alertedBy tell { e, j }\n"
 	info, errs := run(t, src)
 	if len(errs) > 0 {
@@ -199,7 +202,7 @@ func TestReaches(t *testing.T) {
 	}
 	for d, q := range info.Queues {
 		got := fmt.Sprint(q.Reads, q.Writes, q.Locks, q.Asks, q.Acts)
-		want := map[string]string{"e": "[q] [parcel q] [parcel] map[t.look:true t.send:false] [t.send]", "j": "[] [] [] map[] []"}[d.Name]
+		want := map[string]string{"e": "[q] [clerk depot pallet parcel q] [parcel] map[t.look:true t.send:false] [t.send]", "j": "[] [] [] map[] []"}[d.Name]
 		if got != want {
 			t.Errorf("%s reaches %s, want %s", d.Name, got, want)
 		}

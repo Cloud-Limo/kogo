@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -199,6 +200,11 @@ func (c *checker) reaches(program []*syntax.File) {
 					}
 					walk(r)
 				}
+				if m, _ := o.(*Func); m != nil && m.Kind == Method {
+					for _, g := range c.overrides(m) {
+						walk(g)
+					}
+				}
 			}
 			walk(f)
 		}
@@ -206,6 +212,24 @@ func (c *checker) reaches(program []*syntax.File) {
 			slices.Sort(list)
 		}
 	}
+}
+
+// overrides gives each override of the interface fun m, in the
+// types that implement its interface: a call of m may run any.
+func (c *checker) overrides(m *Func) []*Func {
+	var fs []*Func
+	for _, k := range slices.Sorted(maps.Keys(c.pkgs)) {
+		for _, td := range c.pkgs[k].types {
+			if slices.ContainsFunc(td.Supers, func(s *Named) bool { return s.Decl == m.Owner }) {
+				for _, f := range td.Methods {
+					if f.Name == m.Name {
+						fs = append(fs, f)
+					}
+				}
+			}
+		}
+	}
+	return fs
 }
 
 // oneClock holds a work list's environment to one property of type

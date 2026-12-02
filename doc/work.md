@@ -674,7 +674,11 @@ effect sendMail on outbound_message {
   2026, DEV-1494's finding 2 and question 2 (a); DEV-1499). The Kotlin
   fails it as a quiet refusal (`JobQueue.kt`), and so did the runner.
   A row ops reset is a first attempt, since the reset clears
-  `claimed_at`, and its refusal is a decline as before. Not taken: a
+  `claimed_at`, and its refusal is a decline as before. So is a row
+  backed off after `Act.Unknown`, since `again` clears `claimed_at`:
+  it is not a replay, and its refusal at the next attempt is a quiet
+  decline though the `Unknown` call may have made the write; DEV-1500
+  holds that gap. Not taken: a
   replay that sends the first request again from the row (question 2
   (b)), which charges a card for an invoice already paid where the
   first request never left.
@@ -1074,7 +1078,9 @@ recorded (`Failure.Declined`, to match `Act.Declined`: Greg, 2 Dec
 `record` reports an event that is nobody's bug, as an invoice voided
 while its card was charged, and it alerts. A `Left` from `prepare`
 stays a refusal; a broken invariant there, as a tenant with no
-Stripe account, is a panic, which fails the row as not made. A panic
+Stripe account, is a panic, which fails the row as not made. That is
+on a first attempt; on a replay both fail the row as exhausted
+("Retry is each queue's stated choice"). A panic
 in any step is a bug the runner survives, never a way to report an
 outcome (agreed with Greg on 18 Nov 2026; `doc/charge.md`, Q6). Both
 functions run in the transaction that fails the row,

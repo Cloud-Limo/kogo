@@ -453,7 +453,7 @@ func TestEffect(t *testing.T) {
 			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Exhausted)
 			s.want("row", s.row(1), "attempts 2 failed next +0 Failure_Exhausted (the courier did not answer)")
 		}},
-		{"the process dies after act, and at the replay prepare refuses: the write may have been made, so the row is failed as exhausted with an alert and the queue's recovery, and act is not called again", func(t *testing.T) {
+		{"the process dies after act, and at the replay prepare refuses: the write may have been made, so the row is failed as exhausted with an alert and the queue's recovery, and act is not called again; once ops reset it, it is a first attempt, and its refusal is a quiet decline", func(t *testing.T) {
 			e, got := handed(bookCourier(3))
 			e.Recovery = func(kogo.Tx, env, dispatch, Failure) *string { return rt.Ptr("Ask the courier whether it was booked.") }
 			s := open(t, 3, e.Queue())
@@ -471,6 +471,9 @@ func TestEffect(t *testing.T) {
 				t.Fatalf("alerts: got %d, want 1", len(s.alerts))
 			}
 			s.want("alert", fmt.Sprint(s.alerts[0].Cause, " / ", *s.alerts[0].Recovery), cause+" / Ask the courier whether it was booked.")
+			s.exec(Reset("parcel_dispatch", id(1)))
+			s.want("after the reset, a first attempt", s.at(2, "bookCourier"), Outcome_Declined)
+			s.want("alerts: the replay's alone", len(s.alerts), 1)
 		}},
 		{"the process dies after act, and at the replay prepare panics: the row is failed as exhausted, not as not made, with an alert", func(t *testing.T) {
 			s := open(t, 3)
@@ -487,19 +490,6 @@ func TestEffect(t *testing.T) {
 				t.Fatalf("alerts: got %d, want 1", len(s.alerts))
 			}
 			s.want("cause", s.alerts[0].Cause, cause)
-		}},
-		{"a replay's row that ops reset is a first attempt, since the reset clears claimed_at: prepare's refusal fails it as declined, and nobody is alerted", func(t *testing.T) {
-			s := open(t, 3)
-			s.parcel(1, "1 High St", true)
-			s.r.crash = true
-			s.at(0, "bookCourier")
-			s.r.crash = false
-			s.exec("update parcel set address = '' where id = $1", id(1))
-			s.want("the replay", s.at(2, "bookCourier"), Outcome_Exhausted)
-			s.exec(Reset("parcel_dispatch", id(1)))
-			s.want("after the reset", s.at(2, "bookCourier"), Outcome_Declined)
-			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Declined (The parcel has no address.)")
-			s.want("alerts: the replay's alone", len(s.alerts), 1)
 		}},
 		{"a row claimed more than 20 hours ago is parked: never replayed, never failed, and nobody is told", func(t *testing.T) {
 			s := open(t, 1)

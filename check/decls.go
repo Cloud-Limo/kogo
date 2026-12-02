@@ -247,13 +247,6 @@ func (c *checker) missing(at syntax.Node, name string) Type {
 			homes = append(homes, p.name+"."+name)
 		}
 	}
-	if c.file.IsTest() {
-		for key := range c.apiNames { // another package's list, which a test file imports
-			if strings.HasSuffix(key, "."+name) && key != c.pkg.name+"."+name {
-				homes = append(homes, key)
-			}
-		}
-	}
 	if homes == nil && tested {
 		return c.errorf(at, "test-only", "%s is a test file's, one named _test.kg: use it there (spec/16-tests.md)", name)
 	}
@@ -340,7 +333,7 @@ func (c *checker) importAll(f *syntax.File) {
 		from, name, local := c.pkgs[imp.Name[:i]], imp.Name[i+1:], imp.Local()
 		j := max(strings.LastIndexByte(imp.Name[:i], '.'), 0) // before a nested type's outer one
 		var list *syntax.API                                  // an api list from declares as name, which a test file may import
-		if from != nil && from.named(name) == nil {
+		if from != nil && (f.IsTest() || from.named(name) == nil) {
 			list = c.apiNames[from.name+"."+name]
 		}
 		switch {
@@ -356,8 +349,6 @@ func (c *checker) importAll(f *syntax.File) {
 			c.errorf(imp, "test-only", "api %s is a value in a test file alone, one named _test.kg, which hands it to call or uncalled: remove this import (spec/16-tests.md 16.5)", name)
 		case list != nil && from == c.pkg:
 			c.errorf(imp, "own-import", "api %s is package %s's own, which needs no import: remove this import", name, from.name)
-		case list != nil && c.apiNames[c.pkg.name+"."+local] != nil:
-			c.errorf(imp, "own-import", "package %s declares api %s, which this import would hide: give the import another name, import %s as Other (spec.md 2)", c.pkg.name, local, imp.Name)
 		case list == nil && from.named(name) == nil && slices.ContainsFunc(c.members[name], func(f *Func) bool { return f.Pkg == from.name }):
 			c.errorf(imp, "member-import", "%s is a member, in scope wherever a value of its receiver's type is: remove this import", name)
 		case list == nil && from.named(name) == nil:
@@ -365,7 +356,7 @@ func (c *checker) importAll(f *syntax.File) {
 		case from == c.pkg && imp.As != nil:
 			c.errorf(imp, "own-import", "%s is package %s's own, and in Kotlin a file that imports it as %s no longer sees it as %s: remove this import, and write %s", name, from.name, local, name, name)
 			c.imports[f][local] = renamed(from, name, local) // to say no more
-		case c.pkg.types[local] != nil || c.pkg.aliases[local] != nil || c.pkg.vals[local] != nil:
+		case c.pkg.types[local] != nil || c.pkg.aliases[local] != nil || c.pkg.vals[local] != nil || f.IsTest() && c.apiNames[c.pkg.name+"."+local] != nil:
 			if from == c.pkg {
 				c.errorf(imp, "own-import", "%s is package %s's own, which needs no import: remove this import", local, from.name)
 			} else {
@@ -380,7 +371,8 @@ func (c *checker) importAll(f *syntax.File) {
 			}
 			if list != nil {
 				c.lists[f][local] = list
-			} else if all := from.named(name); !slices.ContainsFunc(all, c.visible) {
+			}
+			if all := from.named(name); all != nil && !slices.ContainsFunc(all, c.visible) {
 				c.see(imp, name, all[0])
 			}
 		}

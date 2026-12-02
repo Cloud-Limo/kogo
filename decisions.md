@@ -7398,12 +7398,11 @@ list by name and calls its rows (spec/16-tests.md 16.5).
   name could not share a package.
 - **An import of a list in a program file is `test-only` at the
   import**, as the list's name is in code; **one of the file's own
-  package is `own-import`**, and so is one whose name, or `as`, is a
-  list of the importing package. A test file that names a list it has
-  not imported is told the import to add, as for any declaration of
-  another package. Not taken: `unknown-import`, which says the package
-  declares nothing of that name.
-- **The emitter writes the list's own package** under the table and the
-  name that `uncalled` counts by, so a call counts for the list
-  whichever package's test made it. Not taken: the calling file's
-  package, as before, which counted one list's calls in two places.
+  package is `own-import`**, and in a test file so is any import, of
+  a list or not, whose name or `as` is a list of the importing
+  package, as for its own `val`. An import of a name that is both a
+  fun and a list brings both to a test file, and the fun alone to a
+  program file, as before. A test file that reads as a value a list
+  it has not imported is told the import to add; a call or a type of
+  that name is not. Not taken: `unknown-import`, which says the
+  package declares nothing of that name.

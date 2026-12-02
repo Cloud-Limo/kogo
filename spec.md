@@ -89,9 +89,9 @@ import kogo.time.Instant
   error at the second, two funs included, though Kotlin overloads those.
   Give one `as`.
 - An import does not name what the file's own package declares as a
-  type, a typealias, a top-level `val` or an `api` list, though in
-  Kotlin the import wins: give it another name with `as`, or rename
-  one. A fun of that name is one more candidate (5.2).
+  type, a typealias, a top-level `val` or, in a test file, an `api`
+  list, though in Kotlin the import wins: give it another name with
+  `as`, or rename one. A fun of that name is one more candidate (5.2).
 - Packages do not import each other, directly or through others, though
   Kotlin allows it.
 - A file holds any number of top-level declarations: functions, `val`

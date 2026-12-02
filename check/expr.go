@@ -411,6 +411,17 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	case d != nil || a != nil:
 		return c.errorf(e, "not-a-value", "%s is a type, not a value", e.Name)
 	}
+	if c.file.IsTest() { // another package's list, which a test file imports
+		var homes []string
+		for key := range c.apiNames {
+			if strings.HasSuffix(key, "."+e.Name) && key != c.pkg.name+"."+e.Name {
+				homes = append(homes, key)
+			}
+		}
+		if slices.Sort(homes); homes != nil {
+			return c.errorf(e, "unknown-name", "%s is not in scope: add import %s", e.Name, strings.Join(homes, " or import "))
+		}
+	}
 	return c.missing(e, e.Name)
 }
 

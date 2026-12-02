@@ -7404,8 +7404,9 @@ the run:
   is no pointer to hand over. The Go fun keeps the name
   `RequireNotNull`, which no `.kg` file declares; `CheckNotNull`, its
   second name, is gone.
-- **A port writes a `requireNotNull`'s sentence anew**
-  (`doc/porting.md`), and it is no departure: the Kotlin's states the
-  promise, which after `?: error(` reads backwards. Not taken: mending
-  the Kotlin's words first, as for `require` and `check`, about 40
-  edits of code that is going.
+- **A `requireNotNull`'s sentence that states the promise is turned
+  round in the Kotlin first** (`doc/porting.md`), as any fixed sentence
+  is: after `?: error(` it reads backwards, and the side-by-side run
+  compares a panic's words, as it did in cusoon2's conversion, where 241
+  cases differed until three sentences of the Kotlin's moved too. Not
+  taken: the port's words alone, which needs the comparison loosened.

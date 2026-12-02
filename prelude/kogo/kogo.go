@@ -191,30 +191,17 @@ func ListT_Single_fun[T any](this List[T]) T {
 }
 
 // ListT_Single_TToBoolean panics with Kotlin's messages where no
-// element or two or more match; as Kotlin's, it stops at a second.
+// element or two or more match. It and ListT_SingleOrNull_TToBoolean
+// stop at a second match, as Kotlin's do.
 func ListT_Single_TToBoolean[T any](this List[T], predicate func(T) bool) T {
-	found, n := singleWhere(this, predicate)
-	switch {
-	case n == 0:
+	i := slices.IndexFunc(this, predicate)
+	if i < 0 {
 		panic("Collection contains no element matching the predicate.")
-	case n > 1:
+	}
+	if slices.ContainsFunc(this[i+1:], predicate) {
 		panic("Collection contains more than one matching element.")
 	}
-	return found
-}
-
-// singleWhere gives the element predicate takes, if there is one,
-// and how many it takes, stopping at a second.
-func singleWhere[T any](xs List[T], predicate func(T) bool) (found T, n int) {
-	for _, x := range xs {
-		if predicate(x) {
-			if n++; n > 1 {
-				return found, n
-			}
-			found = x
-		}
-	}
-	return found, n
+	return this[i]
 }
 
 func orPanic[T any](p *T, message string) T {
@@ -255,8 +242,8 @@ func ListT_SingleOrNull_fun[T any](this List[T]) *T {
 // ListT_SingleOrNull_TToBoolean is null where no element or two or
 // more match.
 func ListT_SingleOrNull_TToBoolean[T any](this List[T], predicate func(T) bool) *T {
-	if found, n := singleWhere(this, predicate); n == 1 {
-		return rt.Ptr(found)
+	if i := slices.IndexFunc(this, predicate); i >= 0 && !slices.ContainsFunc(this[i+1:], predicate) {
+		return rt.Ptr(this[i])
 	}
 	return nil
 }

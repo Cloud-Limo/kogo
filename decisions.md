@@ -7409,19 +7409,17 @@ list by name and calls its rows (spec/16-tests.md 16.5).
 
 ## `single { }` and `singleOrNull { }` (DEV-1492), 2 Dec 2026
 
-- **Both stop at a second match, as Kotlin's do**, and `single { }`
-  panics with Kotlin's two messages for a predicate, `Collection
-  contains no element matching the predicate.` and `Collection
-  contains more than one matching element.`, not the no-argument
-  form's `List is empty.` Not taken: one message for both forms,
-  which would part a port's failure from its Kotlin's.
 - **The no-argument forms' Go names change**, `List_Single` to
   `ListT_Single_fun` and `List_SingleOrNull` to
   `ListT_SingleOrNull_fun`, by the naming rule (DEV-830) once an
-  overload joins them. No program's emitted Go is otherwise moved;
-  only a Go caller that names them by hand sees it, and none outside
-  the prelude's own tests does. Not taken: a name kept by hand, an
-  exception to the one rule.
-- **The example is `examples/23_test.kg`'s first test**, which `kogo
-  test` runs, so both calls are checked, emitted and run against
-  Postgres. Not taken: a new example file, for two lines.
+  overload joins them, as `firstOrNull`'s did. Every emitted program
+  that calls `single()` or `singleOrNull()` moves, cusoon2's committed
+  Go included, for good. This is an exception to `doc/roadmap.md`'s
+  rule of 27 Nov 2026 that a change to Go cusoon2 has emitted waits
+  for the batch after the port (Greg, 2 Dec 2026): the rename is the
+  same whenever it lands, `firstOrNull` already emits under its long
+  name, and the tests being ported now are where the long
+  `.filter { }.single()` lines are read. Not taken: the predicate
+  forms in a package of their own, which keeps the old names until a
+  later rename; or holding the PR for the batch, which leaves new
+  code writing `.filter { }.single()` until then.

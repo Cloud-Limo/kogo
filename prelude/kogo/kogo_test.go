@@ -677,6 +677,12 @@ func TestListEnds(t *testing.T) {
 	if ListT_Single_TToBoolean(xs, big) != 3 || *ListT_SingleOrNull_TToBoolean(xs, big) != 3 || ListT_SingleOrNull_TToBoolean(xs, odd) != nil || ListT_SingleOrNull_TToBoolean(none, odd) != nil {
 		t.Error("single { } or singleOrNull { } is wrong")
 	}
+	calls := 0
+	yes := func(int32) bool { calls++; return true }
+	func() { defer func() { recover() }(); ListT_Single_TToBoolean(xs, yes) }()
+	if ListT_SingleOrNull_TToBoolean(xs, yes); calls != 4 {
+		t.Errorf("single { } and singleOrNull { } called the predicate %d times, not 2 each, so one goes on past a second match", calls)
+	}
 	empty, more, negative := "List is empty.", "List has more than one element.", "Requested element count -1 is less than zero."
 	for _, c := range []struct {
 		f    func()

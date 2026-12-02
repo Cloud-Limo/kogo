@@ -150,7 +150,8 @@ left, say so.
   table, the answer to anything the clerk asked, what earlier answers
   they override, and an order of events. Its first line begins
   `Guide:`, a note, posted with `lin comment`, so the clerk starts
-  nothing from it.
+  nothing from it, and then `lin label DEV-NNN lead`, so that the lead
+  is rung for it as for a `Found:` (`AGENTS.md`, Reading with Greg).
 - You post no Ruling, launch no run and merge nothing: those are the
   lead's, the clerk's and Greg's. You commit the short document to the
   PR's branch on his word, and nothing else; if that PR merged during

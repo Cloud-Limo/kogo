@@ -7,10 +7,10 @@ import (
 	"github.com/Cloud-Limo/kogo/syntax"
 )
 
-// Each queue by name, an empty line left out, an effect's attempts
-// unlimited, a job's transactions serializable, and a call to ask
-// marked where a transaction is open; nothing for a program with no
-// queue.
+// Each queue by name, the words in one column from queue to queue,
+// an empty line left out, an effect's attempts unlimited, a job's
+// transactions serializable, and a call to ask marked where a
+// transaction is open; nothing for a program with no queue.
 func TestPrint(t *testing.T) {
 	if got := Print(&check.Info{}); len(got) != 0 {
 		t.Errorf("a program with no queue printed %q", got)
@@ -21,8 +21,12 @@ func TestPrint(t *testing.T) {
 		{Name: "remind"}: {Serializable: true, Reads: []string{"booking", "session"}, Locks: []string{"booking"},
 			Asks: map[string]bool{"geo.place": true, "geo.distance": true}},
 		{Name: "refused"}: nil,
+		{Name: "audit"}:   {Reads: []string{"booking"}},
 	}}
-	want := `remind     job
+	want := `audit      job
+           runs     plain
+           reads    booking
+remind     job
            runs     serializable
            reads    booking, session
            locks    booking

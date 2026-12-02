@@ -26,6 +26,9 @@ func Print(info *check.Info) []byte {
 		}
 	}
 	slices.SortFunc(queues, func(a, b *syntax.Queue) int { return strings.Compare(a.Name, b.Name) })
+	// Only the names make a column: the words below are padded to
+	// nine, which a job's first line, holding no tab after its kind,
+	// would otherwise narrow block by block.
 	var b strings.Builder
 	w := tabwriter.NewWriter(&b, 0, 0, 3, ' ', 0)
 	for _, d := range queues {
@@ -35,7 +38,7 @@ func Print(info *check.Info) []byte {
 			if q.Attempts > 0 {
 				attempts = fmt.Sprint(q.Attempts)
 			}
-			fmt.Fprintf(w, "%s\teffect\t%s\tattempts %s\n", d.Name, d.Table.Name, attempts)
+			fmt.Fprintf(w, "%s\t%-9s%s   attempts %s\n", d.Name, "effect", d.Table.Name, attempts)
 		} else {
 			fmt.Fprintf(w, "%s\tjob\n", d.Name)
 		}
@@ -56,7 +59,7 @@ func Print(info *check.Info) []byte {
 			names []string
 		}{{"runs", []string{runs}}, {"reads", q.Reads}, {"writes", q.Writes}, {"locks", q.Locks}, {"asks", asks}, {"acts", q.Acts}} {
 			if len(line.names) > 0 {
-				fmt.Fprintf(w, "\t%s\t%s\n", line.word, strings.Join(line.names, ", "))
+				fmt.Fprintf(w, "\t%-9s%s\n", line.word, strings.Join(line.names, ", "))
 			}
 		}
 	}

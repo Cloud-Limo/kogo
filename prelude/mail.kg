@@ -103,8 +103,8 @@ external fun eml(mail: Mail): ByteArray
 //                 the host.
 //   A login       AUTH PLAIN, sent only over TLS or to this machine: a
 //                 plain send with a login to another is NotSent.
-//   The greeting  EHLO localhost, and HELO localhost where EHLO is
-//                 refused.
+//   EHLO          EHLO localhost, and HELO localhost where EHLO is
+//                 refused; a refused HELO is NotSent, with its reply.
 //   A time limit  The handle's own, which main must state, from the
 //                 dial to the reply to the message's end, since
 //                 net/smtp takes none; past it a send is NotSent or
@@ -124,18 +124,23 @@ external class Smtp
 action external fun Smtp.send(eml: ByteArray): Either<SmtpFailure, Unit>
 
 // Why a send failed, by how far it got: mail's own, not HTTP's.
-// Refused(code, reply) is a 4xx or a 5xx reply to any command, the
-// greeting and the message's end included: reply is its text without
-// the code, a multi-line reply's lines joined by \n. A 4xx says try
-// later and a 5xx no; which to do is the application's to say. Any
-// other failure is NotSent(why) until the message's end is written,
-// since no server delivers a message whose end it has not read: a
-// server that cannot be reached, hangs up, never answers, stops reading
-// the message, or offers no STARTTLS to SMTP_TLS. After it, the failure
-// is Unknown(why): the server may have read the message's end and
-// taken it.
+// Refused(code, reply) is a 4xx or a 5xx reply about the message: to
+// MAIL FROM, to a RCPT TO, to DATA or to the message's end, and to
+// nothing else. reply is its text without the code, a multi-line
+// reply's lines joined by \n. A 4xx says try later and a 5xx no; which
+// to do is the application's to say. A 4xx or 5xx reply that refuses
+// the session before the envelope, to the greeting, to EHLO and its
+// HELO, to STARTTLS or to AUTH (a wrong password, say), is
+// NotSent(why), why "the server refused the session at AUTH: 535 ...",
+// with the code and the reply's text. Any other failure is
+// NotSent(why) until the message's end is written, since no server
+// delivers a message whose end it has not read: a server that cannot
+// be reached, hangs up, never answers, stops reading the message, or
+// offers no STARTTLS to SMTP_TLS. After it, the failure is
+// Unknown(why): the server may have read the message's end and taken
+// it.
 sealed interface SmtpFailure {
     data class NotSent(val why: String) : SmtpFailure                // the message's end was not written: no server took it
     data class Unknown(val why: String) : SmtpFailure                // its end was written and no reply came: it may have been taken
-    data class Refused(val code: Int, val reply: String) : SmtpFailure   // a 4xx or 5xx reply, at any command
+    data class Refused(val code: Int, val reply: String) : SmtpFailure   // a 4xx or 5xx reply about the message
 }

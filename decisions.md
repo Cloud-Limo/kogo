@@ -6800,6 +6800,8 @@ unbuilt (gaps 6 and 7).
   without the code. Not taken: a case of its own for a 4xx, which the
   application sorts by the code as a client sorts a service's 4xx (the
   lead's lean).
+  *Superseded 2 Dec 2026 by "A refused session is `NotSent`"
+  (DEV-1462) below.*
 - **Security is `SMTP`, `SMTP_TLS` or `SMTPS`**, a string `main` passes
   through from its file: STARTTLS where offered, STARTTLS or nothing,
   and TLS from the first byte, the names Java's Simple Java Mail gives
@@ -7172,3 +7174,29 @@ printed", are the design; these are the choices they left open.
 - **`doc/clerk.md` is unchanged**: its table already exits on any
   issue labelled `lead`, and a note is no step. Reopens if a label of
   its own for these notes is added (the Scope's "Not here").
+
+## A refused session is `NotSent` (DEV-1462), 2 Dec 2026
+
+- **A 4xx or 5xx reply to the greeting, to EHLO and its HELO, to
+  STARTTLS or to AUTH is `NotSent(why)`; `Refused(code, reply)` is
+  one to MAIL FROM, a RCPT TO, DATA or the message's end** (Greg, 2
+  Dec 2026, replacing "at any command" of DEV-1439 above). A wrong
+  password is a 5xx at the login, and a sender that gives up on a 5xx
+  would fail every queued message. Not taken: a field on `Refused`
+  naming its command, with which `code >= 500 -> Act.NotMade` still
+  compiles and is wrong at a login.
+- **`why` is "the server refused the session at <where>: <code>
+  <text>"**, `<where>` one of `the greeting`, `EHLO and HELO`,
+  `STARTTLS and the EHLO after it` (Go's `StartTLS` sends EHLO again
+  once TLS is up) or `AUTH`, and `<text>` the reply without its code,
+  a multi-line reply's lines joined by `\n`, as `Refused`'s `reply`
+  is.
+  Not taken: Go's own error text, `535 5.7.8 ...`, which does not say
+  that the session, not the message, was refused.
+- **A 5xx to EHLO and then a 5xx to HELO is `NotSent`, with HELO's
+  code and text** under `EHLO and HELO`: Go's `net/smtp` keeps only
+  HELO's reply. Not taken: EHLO's, which would need a greeting of our
+  own in place of `Hello`.
+- **The refusal is worded in `converse`, as each step fails**, so
+  `send`'s sorting is unchanged and a later stage cannot be mistaken
+  for an earlier. Not taken: a stage counter read in `send`.

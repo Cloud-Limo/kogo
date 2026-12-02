@@ -298,6 +298,7 @@ stripeCharge        stripeChargeGate
                     gate reads   stripe_charge_job, tenant
 
 chargeCard     effect   stripe_charge_job   attempts 1
+               soonest  payer_waiting_since
                runs     plain
                reads    booker, invoice, stripe_charge_job, tenant
                writes   invoice, outbound_message, stripe_charge_job

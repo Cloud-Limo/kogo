@@ -617,7 +617,7 @@ loadPallet    job
   effect's table and its `attempts`, then one set of lines, a line
   left out where it would be empty.
 - **`soonest`** is the column an effect states for its rows' order
-  (section 18): rows with a time there go first, the soonest first.
+  (18.4): rows with a time there go first, the soonest first.
   An effect without it, and a job, have no such line.
 - **`runs`** is how the runner opens the queue's transactions:
   `serializable` for a job whose `next` takes a `SerializableTx`,

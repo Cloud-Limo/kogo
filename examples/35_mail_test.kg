@@ -1,0 +1,73 @@
+// A stand-in for an SMTP server (spec/16-tests.md 16.4), scripted to
+// take a message, refuse it, hang up or say nothing, one answer a
+// send, each met by examples/30_mail.kg's operation as from a real
+// server. A test calls no action, so each calls the operation through
+// its list's row, in a committing test.
+package example.letters
+
+import kogo.mail.Address
+import kogo.mail.Mail
+import kogo.test.answer
+import kogo.test.assertContains
+import kogo.test.assertEquals
+import kogo.test.assertFalse
+import kogo.test.call
+import kogo.test.hangUp
+import kogo.test.request
+import kogo.test.silence
+import kogo.test.standIn
+import kogo.time.Instant
+
+environment LettersEnv
+
+// A kept message to Ann, with a Bcc, committed.
+fun kept(db: Db): LetterRef = db.tx { tx ->
+    val id = newId()
+    queue(tx, id, Mail("order-7@shop.example", Instant.ofEpochSecond(1795000000L, 0L), Address("Shop", "shop@shop.example"), null,
+                       listOf(Address("Ann", "ann@a.example")), emptyList(), listOf(Address("", "audit@shop.example")),
+                       "Your order", "Thank you.\n", null, emptyList()))
+    LetterRef(id)
+}
+
+committing "sends the kept bytes to every recipient, and the Bcc to none" { db, env ->
+    val letter = kept(db)
+    val smtp = standIn(env.smtp, listOf(answer(250, "2.0.0 queued")))
+    call(db, env.copy(smtp = smtp.smtp), request(), letters.sendLetter, letter).ok()
+    val sent = smtp.seen().single()
+    assertEquals("shop@shop.example", sent.from)
+    assertEquals(listOf("ann@a.example", "audit@shop.example"), sent.to)
+    assertContains(sent.body, "Subject: Your order\r\n")
+    assertFalse(sent.body.contains("audit@shop.example"))
+}
+
+committing "is refused a recipient" { db, env ->
+    val smtp = standIn(env.smtp, listOf(answer(550, "5.1.1 no such user").at("RCPT TO")))
+    val there = env.copy(smtp = smtp.smtp)
+    assertEquals("refused with 550: 5.1.1 no such user", call(db, there, request(), letters.sendLetter, kept(db)).refused())
+    assertEquals("", smtp.seen().single().body)
+}
+
+committing "is not sent when the server refuses the login" { db, env ->
+    val smtp = standIn(env.smtp, listOf(answer(535, "5.7.8 bad login").at("AUTH")))
+    val there = env.copy(smtp = smtp.smtp)
+    assertEquals("not sent: the server refused the session at AUTH: 535 5.7.8 bad login",
+                 call(db, there, request(), letters.sendLetter, kept(db)).refused())
+}
+
+committing "is not sent when the server hangs up before the message's end" { db, env ->
+    val smtp = standIn(env.smtp, listOf(hangUp().at("DATA")))
+    assertEquals("not sent: EOF", call(db, env.copy(smtp = smtp.smtp), request(), letters.sendLetter, kept(db)).refused())
+}
+
+committing "may be sent when the server hangs up after the message's end" { db, env ->
+    val smtp = standIn(env.smtp, listOf(hangUp()))
+    assertEquals("perhaps sent: EOF", call(db, env.copy(smtp = smtp.smtp), request(), letters.sendLetter, kept(db)).refused())
+    assertContains(smtp.seen().single().body, "Thank you.")
+}
+
+committing "may be sent when the server never answers the message's end" { db, env ->
+    val smtp = standIn(env.smtp, listOf(silence()))
+    val why = call(db, env.copy(smtp = smtp.smtp), request(), letters.sendLetter, kept(db)).refused()
+    assertContains(why, "perhaps sent: read tcp ")
+    assertContains(why, "i/o timeout")
+}

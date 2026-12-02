@@ -1,7 +1,8 @@
 // Mail (prelude/mail.kg): a message is built as data, written as
 // the bytes of an EML file by eml, and kept in a bytea column for a
 // sender to send later. A ByteArray is named, passed, stored and read
-// back, and nothing else (spec.md section 3).
+// back, and nothing else (spec.md section 3). An operation sends a
+// kept message, and examples/35_mail_test.kg tests it.
 package example.letters
 
 import kogo.mail.Address
@@ -10,6 +11,7 @@ import kogo.mail.Mail
 import kogo.mail.Smtp
 import kogo.mail.SmtpFailure
 import kogo.mail.eml
+import kogo.rpc.Request
 import kogo.time.Instant
 
 // A receipt, with its file attached. The Message-ID and the date are
@@ -36,3 +38,18 @@ action fun delivered(smtp: Smtp, eml: ByteArray): Either<String, Unit> =
             is SmtpFailure.Refused -> "refused with ${failure.code}: ${failure.reply}"
         }
     }
+
+api letters unchecked {
+    sendLetter ungated
+}
+
+data class LettersEnv(val smtp: Smtp)
+
+data class LetterRef(val id: Uuid)
+
+// An operation that sends a kept message: it reads the bytes in a
+// transaction, then sends them with none open.
+action fun sendLetter(db: Db, env: LettersEnv, request: Request, input: LetterRef): Either<String, Unit> = either {
+    val eml = db.tx { tx -> queued(tx, input.id) }.bind() ?: raise("There is no letter ${input.id}.")
+    delivered(env.smtp, eml).bind()
+}

@@ -1,6 +1,7 @@
 package test
 
 import (
+	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"
+	kmail "github.com/Cloud-Limo/kogo/prelude/kogo/mail"
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
@@ -76,4 +78,49 @@ func TestFirstPastTheLimit(t *testing.T) {
 			t.Errorf("faults %q, want one with %q", all, want)
 		}
 	}
+}
+
+// An SMTP stand-in fails its test for a send past its script and for
+// an answer never asked for, and refuses an answer it cannot give.
+func TestSmtpStandIn(t *testing.T) {
+	user := "user"
+	like, err := kmail.NewSmtp(kmail.Server{Host: "smtp.example", Port: 465, Security: kmail.SMTPS, Username: &user, Password: &user, Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eml := kogo.ByteArray("From: <a@a.example>\r\nTo: <b@a.example>\r\n\r\nhi\r\n")
+	s := StandIn_Smtp_ListAnswer(like, kogo.List[Answer]{Answer_Int_String(250, "ok")})
+	for _, want := range []string{"Either.Right(kotlin.Unit)", "Either.Left(NotSent(why=the server refused the session at the greeting: 554 no answer is scripted))"} {
+		if got := rt.ToString(kmail.Smtp_Send(SmtpStandIn_Smtp(s), eml)); got != want {
+			t.Errorf("send gave %s, not %s", got, want)
+		}
+	}
+	StandIn_Smtp_ListAnswer(like, kogo.List[Answer]{Answer_Int_String(250, "ok")})
+	var got []string
+	for _, f := range endStandIns() {
+		got = append(got, f.message)
+	}
+	if all := strings.Join(got, "\n"); !strings.Contains(all, "sent a message after its last scripted answer") || !strings.Contains(all, "asked for 0 of the 1 answers") || len(got) != 2 {
+		t.Errorf("faults %q", all)
+	}
+	for _, c := range []struct {
+		make func()
+		want string
+	}{
+		{func() { StandIn_Smtp_ListAnswer(like, kogo.List[Answer]{Answer_At(HangUp(), "QUIT")}) }, `is at "QUIT", which is none of`},
+		{func() {
+			StandIn_Smtp_ListAnswer(like, kogo.List[Answer]{Answer_First(Silence(), func() rt.Unit { return rt.Unit{} })})
+		}, "has a first block"},
+		{func() { StandIn_Http_ListAnswer(khttp.Http{}, kogo.List[Answer]{Answer_At(Silence(), "end")}) }, "at is an SMTP stand-in's"},
+	} {
+		func() {
+			defer func() {
+				if p := recover(); !strings.Contains(fmt.Sprint(p), c.want) {
+					t.Errorf("standIn panicked with %v, not %q", p, c.want)
+				}
+			}()
+			c.make()
+		}()
+	}
+	endStandIns()
 }

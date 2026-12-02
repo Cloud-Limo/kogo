@@ -12,7 +12,7 @@ What is built: the list, its check, the gate and the work (spec 15.1
 to 15.3, 15.5), a gate held to reading (15.2, 15.3), `action fun`
 (7.1), markers (11), and the two refusals of a transaction used after
 it ended (15.7; DEV-1040), commands (17; DEV-1372) and the printed
-table (15.8; DEV-1437, DEV-1461), which lists no command yet. The listings of the desk are
+table (15.8; DEV-1437, DEV-1461, DEV-1468). The listings of the desk are
 `examples/24_gates.kg`, which the tests check and serve. A listing
 marked "a sketch" was not checked.
 
@@ -566,15 +566,16 @@ operation's input, and the exit codes, run by `command.Run` from the
 application's `main`. What the design left unsaid is in
 `decisions.md`, "The `commands` list": a nullable property is a flag
 that may be left out, a default value is refused, a flag holds one
-value of a scalar type of the wire, and a refused flag or name exits
-1. The printed table does not list commands yet (the next section).
+value of a scalar type of the wire, and a refused flag or name
+exits 1. The printed table lists them (the next section; DEV-1468).
 
 ## The table is printed
 
 Built: `kogo table <dir> <file>` (spec/15-operations.md 15.8;
-DEV-1437, DEV-1461) prints the operations' lines below, and then
-`doc/work.md`'s for the queues; commands are not printed yet. A
-command of its own prints, from the list, the gate functions and Postgres's answers, each operation with its
+DEV-1437, DEV-1461, DEV-1468) prints the operations' lines below,
+then `doc/work.md`'s for the queues, and last each `commands` list's,
+a command's first line saying `command` where an operation names its
+gate (spec 15.8). A command of its own prints, from the list, the gate functions and Postgres's answers, each operation with its
 gate and the tables it touches, into a file that is checked in. A
 change of who may do what, or of what an operation reads and writes,
 is then a diff, made on purpose or by accident:

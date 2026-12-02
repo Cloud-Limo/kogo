@@ -780,6 +780,49 @@ viaBlock   ungated
 	}
 }
 
+// kogo table prints the commands of examples/32_commands.kg after the
+// queues of examples/34_work.kg, whose lines do not move: the list's
+// head, then each command with what it reads and writes, and no line
+// of how it runs, since it opens its own transactions on its Db.
+func TestTableCommands(t *testing.T) {
+	testDB(t)
+	src, file := t.TempDir(), filepath.Join(t.TempDir(), "table")
+	for name, text := range examples(t, "34_work.kg", "32_commands.kg") {
+		os.WriteFile(filepath.Join(src, name), []byte(text), 0o644)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"table", src, file}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, &stdout, &stderr)
+	}
+	text, _ := os.ReadFile(file)
+	want := `bookCourier   effect   parcel_dispatch   attempts 3
+              runs     plain
+              reads    parcel, parcel_dispatch
+              writes   parcel, parcel_dispatch
+              locks    parcel
+              acts     parcels.book
+loadPallet    job
+              runs     plain
+              reads    depot, pallet
+              writes   pallet
+              locks    pallet
+queueParcel   job
+              runs     plain
+              reads    parcel
+              writes   parcel, parcel_dispatch
+              locks    parcel
+commands admin   ungated: run on the server
+setTotal    command
+            reads        invoice
+            writes       invoice
+showTotal   command
+            reads        invoice
+`
+	if string(text) != want {
+		t.Errorf("wrote\n%s\nwant\n%s", text, want)
+	}
+}
+
 // TestCall runs the tests of the desk's operations, each called
 // through its list's row on a committing test's database, and all pass;
 // a row is a value in a test file alone, and of the list's own

@@ -3,7 +3,9 @@
 // its check, and each operation with its gate, how it runs and what
 // its gate and its work read, write, lock, ask and act on; then each
 // queue, with its kind, table and attempts, how it runs, and what its
-// funs reach (doc/work.md, "The list of work"). It reads what the
+// funs reach (doc/work.md, "The list of work"); then each commands
+// list, each command with what it reads, writes, locks, asks and acts
+// on (doc/gates.md, "Commands"). It reads what the
 // checker records, and asks nothing of its own.
 package table
 
@@ -21,8 +23,10 @@ import (
 
 // Print gives the table of a program that passed the checker: its
 // api lists by name, each its head and then its rows in the list's
-// order, and then its queues by name; each a line, and one under it
-// for each thing it does. A program with neither gives nothing.
+// order, then its queues by name, and then its commands lists by
+// name, each its head and its commands in the list's order; each a
+// line, and one under it for each thing it does. A program with none
+// gives nothing.
 func Print(info *check.Info) []byte {
 	var b strings.Builder
 	var lists []*syntax.API
@@ -90,6 +94,30 @@ func Print(info *check.Info) []byte {
 			line{"locks", q.Locks}, line{"asks", asks(q.Asks)}, line{"acts", q.Acts})
 	}
 	w.Flush()
+	var cmds []*syntax.Commands
+	for d := range info.Commands {
+		cmds = append(cmds, d)
+	}
+	slices.SortFunc(cmds, func(a, b *syntax.Commands) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(info.Commands[a].Pkg, info.Commands[b].Pkg))
+	})
+	// A command has no gate: whoever runs the binary on the server is
+	// trusted (spec/17-commands.md). It takes a Db, so no line says
+	// how it runs.
+	for _, d := range cmds {
+		fmt.Fprintf(&b, "commands %s   ungated: run on the server\n", d.Name)
+		w := tabwriter.NewWriter(&b, 0, 0, 3, ' ', 0)
+		for _, cmd := range info.Commands[d].Commands {
+			role := "command"
+			if cmd.Func.Action {
+				role += "   action"
+			}
+			fmt.Fprintf(w, "%s\t%s\n", cmd.Func.Name, role)
+			r := cmd.Reached
+			lines(w, 13, line{"reads", r.Reads}, line{"writes", r.Writes}, line{"locks", r.Locks}, line{"asks", asks(r.Asks)}, line{"acts", r.Acts})
+		}
+		w.Flush()
+	}
 	return []byte(b.String())
 }
 

@@ -414,13 +414,16 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	return c.missing(e, e.Name)
 }
 
-// apiValue reads list or list.row, where list names an api list of
-// this package and ident would reach it, where no local, member of
-// this or top-level val has its name: the list as an ApiList, or its
-// row as a Row<Env, Input, Answer> (spec/16-tests.md 16.5), each a test file's
-// alone. It gives nil where e is neither.
+// apiValue reads list or list.row, where list names an api list the
+// file imports or of this package and ident would reach it, where no
+// local, member of this or top-level val has its name: the list as an
+// ApiList, or its row as a Row<Env, Input, Answer> (spec/16-tests.md
+// 16.5), each a test file's alone. It gives nil where e is neither.
 func (c *checker) apiValue(e syntax.Node, id *syntax.Ident, row string) Type {
-	d := c.apiNames[c.pkg.name+"."+id.Name]
+	d := c.lists[c.file][id.Name]
+	if d == nil {
+		d = c.apiNames[c.pkg.name+"."+id.Name]
+	}
 	rpc := c.pkgs["kogo.rpc"]
 	if d == nil || c.shadowed(id.Name) || rpc == nil || rpc.types["Row"] == nil {
 		return nil

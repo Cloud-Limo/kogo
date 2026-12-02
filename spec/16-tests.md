@@ -252,11 +252,16 @@ committing "withdraw keeps nothing of a withdrawal it refused" { db, env ->
 }
 ```
 
-- In a test file the name of an api list of the file's package,
-  where no local, member or val has that name, is a value, an
-  `ApiList`, and `list.operation` is its row, a `Row<E, I, A>` of the
-  list's environment and the operation's input and answer. Elsewhere
-  either is a compile error, `test-only`; a row the list does not
+- In a test file the name of an api list, where no local, member or
+  val has that name, is a value, an `ApiList`, and `list.operation`
+  is its row, a `Row<E, I, A>` of the list's environment and the
+  operation's input and answer. A list of the file's own package
+  needs no import; another package's is imported by its name, `import
+  shop.desk.desk`, as any declaration is (section 2), and may take
+  `as`. The row is found in the list and not in the file: the
+  operation's fun is not imported, and no name of the file's hides
+  it. Outside a test file the list's name, its row and an import of
+  it are each a compile error, `test-only`; a row the list does not
   name is `unknown-name`.
 - `call(db, env, request, row, input)` runs what the server runs for
   one request, on `db`: the list's check, the gate the list names for
@@ -283,7 +288,8 @@ committing "withdraw keeps nothing of a withdrawal it refused" { db, env ->
   not called so far, in the list's order. A table of every operation
   against every caller ends with `assertEquals(listOf<String>(),
   uncalled(list))`, which fails when an operation of the list has no
-  column. Each cell that writes takes a fresh target: a cell's
+  column. The calls are counted for the list, whichever package's
+  code made them. Each cell that writes takes a fresh target: a cell's
   independence is its author's care, since the test commits.
 
 ### 16.6 A queue, served

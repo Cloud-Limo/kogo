@@ -135,18 +135,21 @@ func (e *emitter) wrap(x syntax.Expr) string {
 	return "func() " + e.typ(t) + " {\n" + body + e.dir() + "}()"
 }
 
-// apiValue writes an api list of this package as a test names it, an
-// rpc.ApiList, or a row of one, an rpc.Row (spec/16-tests.md 16.5).
+// apiValue writes an api list as a test names it, an rpc.ApiList, or
+// a row of one, an rpc.Row (spec/16-tests.md 16.5): its table and its
+// name are its own package's, whichever package's test names it, so
+// that uncalled counts the calls of every package for the list.
 func (e *emitter) apiValue(o *check.Row) string {
+	a := e.info.APIs[o.List]
 	of := "Table"
-	if e.info.APIs[o.List].Check == nil {
+	if a.Check == nil {
 		of = "Unserved"
 	}
-	name := strconv.Quote(e.pkg + "." + o.List.Name)
+	table, name := e.qualify(a.Pkg, e.names[o.List]), strconv.Quote(a.Pkg+"."+o.List.Name)
 	if o.Op == nil {
-		return fmt.Sprintf("%s(%s, %s)", e.qualify("kogo.rpc", of+"List"), e.names[o.List], name)
+		return fmt.Sprintf("%s(%s, %s)", e.qualify("kogo.rpc", of+"List"), table, name)
 	}
-	return fmt.Sprintf("%s[%s, %s](%s, %s, %q)", e.qualify("kogo.rpc", of+"Row"), e.typ(o.Op.Input), e.typ(o.Op.Answer), e.names[o.List], name, o.Op.Func.Name)
+	return fmt.Sprintf("%s[%s, %s](%s, %s, %q)", e.qualify("kogo.rpc", of+"Row"), e.typ(o.Op.Input), e.typ(o.Op.Answer), table, name, o.Op.Func.Name)
 }
 
 // ident reads a name: a local, a member of this, a top-level val, a

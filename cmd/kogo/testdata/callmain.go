@@ -12,6 +12,7 @@ import (
 	"os"
 	"time"
 
+	_ "ROOT/example/front"
 	"ROOT/example/parcels"
 	"github.com/Cloud-Limo/kogo/internal/testdb"
 	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"

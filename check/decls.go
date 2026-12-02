@@ -39,7 +39,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 			Classes: map[*syntax.ClassDecl]*TypeDecl{}, Fails: map[syntax.Node]Type{}, SQL: map[*syntax.SQL]*Query{}, APIs: map[*syntax.API]*API{}, Queues: map[*syntax.Queue]*Queue{}, Works: map[*syntax.Work]*WorkList{}, Envs: map[*syntax.File]Type{}, Commands: map[*syntax.Commands]*CommandList{}, Core: core,
 		},
 		pkgs: map[string]*pkg{}, members: map[string][]*Func{}, imports: map[*syntax.File]map[string]*pkg{},
-		core: core, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, apiNames: map[string]*syntax.API{},
+		core: core, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, apiNames: map[string]*syntax.API{}, lists: map[*syntax.File]map[string]*syntax.API{},
 	}
 	order := map[string]int{}
 	for i, f := range files {
@@ -50,6 +50,11 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 		}
 		if name := f.Package.Name; i >= len(prelude) && (name == "kotlin" || strings.HasPrefix(name, "kotlin.")) {
 			c.errorf(f.Package, "kogo-package", "package %s is Kotlin's standard library's, which kotlinc keeps for it: rename it", name)
+		}
+		for _, d := range f.APIs { // before imports, which may name one (spec/16-tests.md 16.5)
+			if key := f.Package.Name + "." + d.Name; c.apiNames[key] == nil {
+				c.apiNames[key] = d
+			}
 		}
 		for _, d := range f.Decls {
 			if i >= len(prelude) && external(d) {
@@ -135,6 +140,7 @@ type checker struct {
 	inLambda           bool // inside a lambda of the fun at hand, which holds no return
 
 	apiNames map[string]*syntax.API // each api list by its package and name: in a test, it and its rows are values (apiValue)
+	lists    map[*syntax.File]map[string]*syntax.API // the api lists each test file imports, by the name it gives each
 }
 
 // A pkg is the declarations of the files that share a package line.
@@ -241,6 +247,13 @@ func (c *checker) missing(at syntax.Node, name string) Type {
 			homes = append(homes, p.name+"."+name)
 		}
 	}
+	if c.file.IsTest() {
+		for key := range c.apiNames { // another package's list, which a test file imports
+			if strings.HasSuffix(key, "."+name) && key != c.pkg.name+"."+name {
+				homes = append(homes, key)
+			}
+		}
+	}
 	if homes == nil && tested {
 		return c.errorf(at, "test-only", "%s is a test file's, one named _test.kg: use it there (spec/16-tests.md)", name)
 	}
@@ -317,7 +330,7 @@ func (c *checker) homes(name string) []*pkg {
 }
 
 func (c *checker) importAll(f *syntax.File) {
-	c.imports[f] = map[string]*pkg{}
+	c.imports[f], c.lists[f] = map[string]*pkg{}, map[string]*syntax.API{}
 	for _, imp := range f.Imports {
 		i := strings.LastIndexByte(imp.Name, '.')
 		if i < 0 {
@@ -326,6 +339,10 @@ func (c *checker) importAll(f *syntax.File) {
 		}
 		from, name, local := c.pkgs[imp.Name[:i]], imp.Name[i+1:], imp.Local()
 		j := max(strings.LastIndexByte(imp.Name[:i], '.'), 0) // before a nested type's outer one
+		var list *syntax.API // an api list from declares as name, which a test file may import
+		if from != nil && from.named(name) == nil {
+			list = c.apiNames[from.name+"."+name]
+		}
 		switch {
 		case from != nil && testOnly[from.name] && !f.IsTest():
 			c.errorf(imp, "test-import", "package %s is for test files, those named _test.kg: move what uses %s into one (spec/16-tests.md)", from.name, name)
@@ -335,9 +352,15 @@ func (c *checker) importAll(f *syntax.File) {
 			c.errorf(imp, "unknown-import", "there is no package %s: import %s and write %s", imp.Name[:i], imp.Name[:i], imp.Name[j+1:])
 		case from == nil:
 			c.errorf(imp, "unknown-import", "there is no package %s", imp.Name[:i])
-		case from.named(name) == nil && slices.ContainsFunc(c.members[name], func(f *Func) bool { return f.Pkg == from.name }):
+		case list != nil && !f.IsTest():
+			c.errorf(imp, "test-only", "api %s is a value in a test file alone, one named _test.kg, which hands it to call or uncalled: remove this import (spec/16-tests.md 16.5)", name)
+		case list != nil && from == c.pkg:
+			c.errorf(imp, "own-import", "api %s is package %s's own, which needs no import: remove this import", name, from.name)
+		case list != nil && c.apiNames[c.pkg.name+"."+local] != nil:
+			c.errorf(imp, "own-import", "package %s declares api %s, which this import would hide: give the import another name, import %s as Other (spec.md 2)", c.pkg.name, local, imp.Name)
+		case list == nil && from.named(name) == nil && slices.ContainsFunc(c.members[name], func(f *Func) bool { return f.Pkg == from.name }):
 			c.errorf(imp, "member-import", "%s is a member, in scope wherever a value of its receiver's type is: remove this import", name)
-		case from.named(name) == nil:
+		case list == nil && from.named(name) == nil:
 			c.errorf(imp, "unknown-import", "package %s declares nothing named %s", from.name, name)
 		case from == c.pkg && imp.As != nil:
 			c.errorf(imp, "own-import", "%s is package %s's own, and in Kotlin a file that imports it as %s no longer sees it as %s: remove this import, and write %s", name, from.name, local, name, name)
@@ -355,7 +378,9 @@ func (c *checker) importAll(f *syntax.File) {
 			if imp.As != nil {
 				c.imports[f][local] = renamed(from, name, local)
 			}
-			if all := from.named(name); !slices.ContainsFunc(all, c.visible) {
+			if list != nil {
+				c.lists[f][local] = list
+			} else if all := from.named(name); !slices.ContainsFunc(all, c.visible) {
 				c.see(imp, name, all[0])
 			}
 		}

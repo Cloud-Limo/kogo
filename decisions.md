@@ -7375,3 +7375,35 @@ choices it left open.
   The words below a command are padded to thirteen, as an
   operation's. Not taken: a `runs` per `db.tx` block, since the
   checker follows funs, not blocks.
+
+## A test calls a row of another package's list (DEV-1489), 2 Dec 2026
+
+Greg's ruling on DEV-1470: a test file imports another package's api
+list by name and calls its rows (spec/16-tests.md 16.5).
+
+- **The list is imported by name**, `import shop.desk.desk`, as any
+  declaration is (spec.md 2). Not taken: the list in scope by its bare
+  name in every test file, with no import, which is possible since no
+  two lists of a program share a name; but then `import-cycle`, which
+  reads imports, would not see an ops test naming the storefront's
+  list, and the cycle would be Go's at the build.
+- **Not taken: the gate and work called by hand** through a helper,
+  kept for good: no check runs, and the gate is the helper's copy, so
+  a stricter gate in the list leaves the test passing
+  (`doc/tests.md` section 9).
+- **Not taken: the tests or the lists placed differently**, as both
+  lists moved into a package that imports both, with every test that
+  calls a row: it parts a port from the Kotlin, whose lists sit
+  beside their operations, and two lists that share an operation's
+  name could not share a package.
+- **An import of a list in a program file is `test-only` at the
+  import**, as the list's name is in code; **one of the file's own
+  package is `own-import`**, and so is one whose name, or `as`, is a
+  list of the importing package. A test file that names a list it has
+  not imported is told the import to add, as for any declaration of
+  another package. Not taken: `unknown-import`, which says the package
+  declares nothing of that name.
+- **The emitter writes the list's own package** under the table and the
+  name that `uncalled` counts by, so a call counts for the list
+  whichever package's test made it. Not taken: the calling file's
+  package, as before, which counted one list's calls in two places.

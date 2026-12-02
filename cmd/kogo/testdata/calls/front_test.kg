@@ -1,0 +1,23 @@
+// A test of another package, which calls the desk through its list,
+// imported by name (spec/16-tests.md 16.5; TestCall). Its calls count
+// for the desk, as do those its helper in desk_test.kg makes.
+package example.front
+
+import example.parcels.DepotEnv
+import example.parcels.clerk
+import example.parcels.desk
+import example.parcels.page
+import example.parcels.reaches
+import kogo.test.assertEquals
+import kogo.test.call
+import kogo.test.uncalled
+
+environment DepotEnv
+
+committing "calls a row of another package's list, which counts it" { db, env ->
+    val ann = clerk(db, "ann", "north", false)
+    assertEquals(0, call(db, env, ann, desk.pallets, Unit).ok().size)
+    assertEquals(listOf("withdraw", "price", "recall", "signIn", "rebook"), uncalled(desk))
+    assertEquals(listOf("refused", "refused", "refused", "refused", "refused", "ok"), reaches(db, env, page(), listOf()))
+    assertEquals(listOf<String>(), uncalled(desk))
+}

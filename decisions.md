@@ -7154,3 +7154,21 @@ printed", are the design; these are the choices they left open.
 - **The lines are recorded by the checker on `check.Queue`, once the
   program has no error, and a package of its own, `table`, prints
   them** (DEV-1437; rule 3). Not taken: printing in `cmd/kogo`.
+
+## Reading with Greg on the board (DEV-1458), 2 Dec 2026
+
+- **The bullet sits after Guide in both `AGENTS.md`**, as the issue
+  asked, its three cases as nested bullets, the first such in the
+  Workflow. Not taken: prose paragraphs, which would hide the two
+  phrases Greg says.
+- **`doc/lead.md` gets two rows, `Found:` and `Guide:`, above "any,
+  labelled `lead`"**, so a labelled issue whose newest note is one of
+  them is not read as a clerk's hand-on. The `Guide:` row is beyond
+  the Scope's words: with the guide now labelling, its note would
+  otherwise fall to "Answering the clerk", which reads `Clerk:`
+  comments. Not taken: one row for both, whose moves differ.
+- **The brief line sits under "Choosing how a step runs", before a
+  port's brief**, beside the other rules on what a brief holds.
+- **`doc/clerk.md` is unchanged**: its table already exits on any
+  issue labelled `lead`, and a note is no step. Reopens if a label of
+  its own for these notes is added (the Scope's "Not here").

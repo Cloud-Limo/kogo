@@ -111,6 +111,24 @@ go into `main`; cusoon2's are in Cloud Limo Relaunch and go into
   launches nothing and merges nothing. Greg starts it, since it is a
   conversation; it reads, or takes a worktree of its own, and holds no
   stack. No other session needs that file.
+- **Reading with Greg.** A session Greg starts to be talked through a
+  PR, an issue or the code, and that is no step, lead, clerk or guide,
+  changes nothing and starts nothing. What comes up that someone must
+  act on is not left in the session or in a file: it goes on the
+  board on Greg's word, "File that" or "Comment that", or he asks the
+  session to decide which.
+  - "File that": new work, or a question larger than this PR, is an
+    issue, as File says, naming the PR it came from.
+  - "Comment that": anything about an issue that exists (a doubt about
+    its PR, a fact its next step needs, a correction to its Scope) is
+    one comment on that issue. Its first line is `Found: <what, in a
+    line> · holds the PR` or `· holds nothing`; under it, context that
+    stands on its own, what was checked and how, and the session's
+    lean. It is posted with `lin comment`, then `lin label DEV-NNN
+    lead`: a run reads no comment of its issue, so a note without the
+    label reaches nobody.
+  - It tells Greg the key each time, and he carries nothing to the
+    lead.
 - **File.** `lin file --project <project> --state <state> "Title" <
   desc.md`, into the project of the repository the work lands in, and
   in Todo if it is ready to start, in Backlog if it waits on something

@@ -102,9 +102,10 @@ func Smtp_Send(this Smtp, eml kogo.ByteArray) kogo.Either[SmtpFailure, rt.Unit] 
 	return kogo.Either_Right[rt.Unit]{Value: rt.Unit{}}
 }
 
-// send sorts a failure by how far it got: a 4xx or 5xx reply to any
-// command, the greeting and the message's end included, is Refused;
-// any other failure before the message's end is written is NotSent,
+// send sorts a failure by how far it got: a 4xx or 5xx reply to MAIL
+// FROM, a RCPT TO, DATA or the message's end is Refused; one before
+// the envelope is NotSent, as converse words it, and so is any other
+// failure before the message's end is written is NotSent,
 // since no server delivers a message whose end it has not read; after
 // it, Unknown, since the server may have read the end and taken it.
 func (h Smtp) send(eml []byte) SmtpFailure {
@@ -155,7 +156,7 @@ func (h Smtp) converse(from string, to []string) (data io.WriteCloser, c *smtp.C
 	client, err := smtp.NewClient(conn, h.s.Host)
 	if err != nil {
 		conn.Close()
-		return nil, nil, err
+		return nil, nil, session("the greeting", err)
 	}
 	defer func() {
 		if err != nil {
@@ -163,19 +164,19 @@ func (h Smtp) converse(from string, to []string) (data io.WriteCloser, c *smtp.C
 		}
 	}()
 	c = client
-	if err = c.Hello("localhost"); err != nil {
-		return nil, nil, err
+	if err = c.Hello("localhost"); err != nil { // HELO's reply, where EHLO's was refused
+		return nil, nil, session("EHLO and HELO", err)
 	}
 	if offered, _ := c.Extension("STARTTLS"); offered && h.s.Security != SMTPS {
 		if err = c.StartTLS(tlsConfig); err != nil {
-			return nil, nil, err
+			return nil, nil, session("STARTTLS", err)
 		}
 	} else if h.s.Security == SMTPTLS {
 		return nil, nil, errors.New("the server offers no STARTTLS, which SMTP_TLS asks")
 	}
 	if h.s.Username != nil {
 		if err = c.Auth(smtp.PlainAuth("", *h.s.Username, *h.s.Password, h.s.Host)); err != nil {
-			return nil, nil, err
+			return nil, nil, session("AUTH", err)
 		}
 	}
 	if err = c.Mail(from); err != nil {
@@ -191,6 +192,17 @@ func (h Smtp) converse(from string, to []string) (data io.WriteCloser, c *smtp.C
 		return nil, nil, err
 	}
 	return w, c, nil
+}
+
+// session words a 4xx or 5xx reply before the envelope as an error
+// that is no reply, so send answers it NotSent: it refuses the session,
+// a login say, and not the message. Any other error is as it was.
+func session(at string, err error) error {
+	var reply *textproto.Error
+	if errors.As(err, &reply) && reply.Code >= 400 && reply.Code < 600 {
+		return fmt.Errorf("the server refused the session at %s: %d %s", at, reply.Code, reply.Msg)
+	}
+	return err
 }
 
 // envelope reads the sender from the From header and the recipients

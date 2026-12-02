@@ -524,7 +524,7 @@ left, by the mend its answer proposed, unbuilt.
 | 7 | A job's `failed` that does not stop `next` alerts as fast as the loop turns | the answer's mend, built by DEV-1435: the queue's loop waits after a job's row fails | "When a row fails" |
 | 8 | `act` could reach the database, two ways | as built: the checker refuses both | "An effect's `act` is the only place a worker acts" |
 | 9 | A silent alert cannot be written | Greg: the alert is a `fun` or an `action fun` | "An alert is the application's to send" |
-| 10 | The key is not tied to the call | as built: `performOnce` takes the `EffectKey` (DEV-1482); its text stays | "A key comes only from the runner" |
+| 10 | The key is not tied to the call | as built: `performOnce` takes the `EffectKey` (DEV-1482); its text is gone from Kogo | "A key comes only from the runner" |
 | 11 | A parked row, and one past its `not_after`, are left with nobody told | the answer's mend: the application's to find, and the spec says so | "Owed is the runner's rule" |
 | 12 | An effect's step may name a transaction it is not given | as built: an effect's steps take a `Tx` | above |
 
@@ -684,8 +684,11 @@ prefix.
 - **The keyed call has landed** in `kogo.http` (DEV-1482):
   `performOnce` takes the `EffectKey` and sends it as the
   `Idempotency-Key`, and only it takes a `KeyedAction`. `EffectKey`
-  still gives its text, so an `act` that never makes the keyed call, or
-  that makes two, still checks; whether the text goes is open.
+  no longer gives its text, which went with this PR (PR 273), so no
+  `act` can send the key by hand on a `perform`. cusoon2's draft logged
+  a declined charge by it only because `Act.Declined` holds no detail
+  yet (DEV-1483). Nothing checks that an `act` makes its keyed call
+  once.
 - **The Kotlin takes the text first**, to be confirmed safe before it
   changes (`doc/charge.md`, "What the Kotlin takes first"; Q8,
   `decisions.md`).

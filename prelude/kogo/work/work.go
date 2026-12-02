@@ -34,6 +34,8 @@ import (
 // runner makes one.
 type EffectKey struct{ text string }
 
+// EffectKey_Text is the key's text, for kogo.http's performOnce to
+// send. Kogo declares no member for it: no program reads the key.
 func EffectKey_Text(this EffectKey) string { return this.text }
 
 type Act[R any] interface{}

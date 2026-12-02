@@ -211,7 +211,7 @@ dev and CI, Go started beside the JVM and Vite's second target,
 built with row 20, and the port key, with row 18; for the finished
 system, the release carrying Go (DEV-1217, cusoon2 PR 1636), its
 unit, health probe and migrations from Go's `migrate` (DEV-1218),
-built; before the first queue moves, the concurrency test.
+built.
 
 ### 2. The rest of cusoon2
 
@@ -358,7 +358,7 @@ In Kogo, beside it:
   `-`, `getOrNull`), the rest written the longer way inside the spec.
 - `!in` is built (DEV-1283, PR 205).
 - `kogo.math` is built, with `roundToLong` (DEV-1299, PR 210).
-- The keyed call before the queues' Stripe calls, 45 / 90.
+- The keyed call is built (DEV-1482, PR 273).
 - The runner's design is ruled (Greg, 1 Dec 2026, two sittings on
   DEV-1141's sketch; `doc/work.md`, "What the sketch settled", and
   `decisions.md`): `over` and `enter` on a queue, `attempts` a whole

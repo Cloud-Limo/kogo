@@ -7277,9 +7277,15 @@ choices it left open.
 - **`logRefusal` takes no `KeyedAction` yet.** The brief builds three
   names, and no keyed endpoint of Stripe's says no inside a 2xx.
   Reopens when a client needs it: one line and its Go.
-- **`EffectKey.text` stays.** `doc/work.md` said the text goes when
-  the keyed call lands; the brief builds no more than the three names,
-  and cusoon2's draft may read it. Whether it goes is open, the lead's.
+- **`EffectKey.text` goes with this PR** (the lead's ruling, 2 Dec
+  2026), as `doc/work.md` said it would when the keyed call landed:
+  with it, an `act` could send the key by hand on a `perform`, which
+  tying the key to the call is for. cusoon2's draft does read it:
+  DEV-1463's `chargeInvoice` logs a decline by it, a stopgap until
+  `Act.Declined` holds the detail (DEV-1483), which DEV-1478 and
+  DEV-1479 now wait on. The checker refuses a read of it; Go keeps
+  `EffectKey_Text` for `performOnce` alone. Not taken: the text kept
+  for the stopgap's sake.
 - **`examples/34_work.kg`'s `book` is the example that charges
   through `performOnce`**, a courier's booking and not a card's
   charge: its tests in `cmd/kogo/testdata/work` already read the key

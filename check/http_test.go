@@ -11,7 +11,8 @@ import (
 // Section 12, an outside service, against the prelude itself: an
 // endpoint says its kind once, where it is declared, so ask takes
 // only a Lookup, perform only an Action and performOnce only a
-// KeyedAction, and a fun that performs is an action fun.
+// KeyedAction, and a fun that performs is an action fun. An
+// EffectKey's text is not to be read, so no act sends it by hand.
 func TestHttpKinds(t *testing.T) {
 	pre, err := prelude.Files()
 	if err != nil {
@@ -34,6 +35,7 @@ func TestHttpKinds(t *testing.T) {
 		{"action fun rename(service: Http, key: EffectKey): Either<HttpFailure, Json> = service.performOnce(key, RENAME, emptyList())", "16:104: type-mismatch: this is a Action where a KeyedAction is wanted"},
 		{"fun charge(service: Http, key: EffectKey): Either<HttpFailure, Json> = service.performOnce(key, CHARGE, emptyList())", "16:80: unmarked-action: "},
 		{"val RATES: Lookup = action(\"GET\", \"/v1/rates\")", "16:21: type-mismatch: "},
+		{"action fun book(service: Http, key: EffectKey): Either<HttpFailure, Json> = service.withHeader(\"Idempotency-Key\", key.text).perform(RENAME, emptyList())", "16:119: unknown-name: a EffectKey has no property text"},
 	} {
 		f, err := syntax.Parse("t.kg", []byte(head+c[0]))
 		if err != nil {

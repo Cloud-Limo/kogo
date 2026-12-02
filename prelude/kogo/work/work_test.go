@@ -319,12 +319,12 @@ func TestEffect(t *testing.T) {
 			s.want("row", s.row(1), "attempts 7 next +45 (the courier did not answer)")
 			s.want("alerts", len(s.alerts), 0)
 		}},
-		{"act declined: the row is failed, the queue's failed is called and nobody is alerted", func(t *testing.T) {
+		{"act declined: the row is failed with the detail in last_error, the queue's failed is called and nobody is alerted", func(t *testing.T) {
 			s := open(t, 3)
 			s.parcel(1, "1 High St", true)
-			s.answer = Act_Declined{Why: "The courier does not go there."}
+			s.answer = Act_Declined{Why: "The courier does not go there.", Detail: "422 out_of_area"}
 			s.want("outcome", s.at(0, "bookCourier"), Outcome_Declined)
-			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Declined (The courier does not go there.)")
+			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Declined (422 out_of_area)")
 			s.want("alerts", len(s.alerts), 0)
 		}},
 		{"act not made: the row is failed, and the pass gives back, unsent, an alert with the queue's words and the runner's reset statement, which has act called again at once under the same key", func(t *testing.T) {
@@ -406,6 +406,11 @@ func TestEffect(t *testing.T) {
 			s.want("row", s.row(1), "attempts 1 failed next +0 (The parcel has no address.)")
 			s.want("alerts", len(s.alerts), 1)
 			s.want("cause", s.alerts[0].Cause, "The parcel has no address.; and the queue's failed or recovery panicked, and wrote nothing: failed has a bug")
+			s.parcel(2, "1 High St", true)
+			s.answer = Act_Declined{Why: "The courier does not go there.", Detail: "422 out_of_area"}
+			s.want("act's decline", s.at(0, "bookCourier"), Outcome_Declined)
+			s.want("its row", s.row(2), "attempts 1 failed next +0 (422 out_of_area)")
+			s.want("its cause", s.alerts[1].Cause, "422 out_of_area; and the queue's failed or recovery panicked, and wrote nothing: failed has a bug")
 		}},
 		{"the process dies after act, before record: the row is not claimed again inside the lease, and when the lease ends it is, under the same key: with attempts 1, act is called twice", func(t *testing.T) {
 			s := open(t, 1)

@@ -686,8 +686,8 @@ prefix.
   `Idempotency-Key`, and only it takes a `KeyedAction`. `EffectKey`
   no longer gives its text, which went with this PR (PR 273), so no
   `act` can send the key by hand on a `perform`. cusoon2's draft logged
-  a declined charge by it only because `Act.Declined` holds no detail
-  yet (DEV-1483). Nothing checks that an `act` makes its keyed call
+  a declined charge by it only because `Act.Declined` held no detail;
+  it holds one since DEV-1483. Nothing checks that an `act` makes its keyed call
   once.
 - **The Kotlin takes the text first**, to be confirmed safe before it
   changes (`doc/charge.md`, "What the Kotlin takes first"; Q8,

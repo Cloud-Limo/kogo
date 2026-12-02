@@ -98,7 +98,7 @@ action fun book(env: DepotEnv, key: EffectKey, label: Label): Act<String> {
                 is HttpFailure.NotSent -> Act.NotYet(failure.why)
                 is HttpFailure.Unknown -> Act.Unknown(failure.why)
                 is HttpFailure.Unreadable -> Act.Unknown("the courier booked it, and ${failure.why}")
-                is HttpFailure.Refused -> if (failure.status == 422) Act.Declined("The courier does not deliver there.") else Act.NotMade("the courier answered ${failure.status}")
+                is HttpFailure.Refused -> if (failure.status == 422) Act.Declined("The courier does not deliver there.", "the courier answered 422: ${failure.body?.string("reason")}") else Act.NotMade("the courier answered ${failure.status}")
             }
         },
         { answer ->

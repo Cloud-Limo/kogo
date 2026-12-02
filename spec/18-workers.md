@@ -136,8 +136,9 @@ which.
 `act` answers what became of the write, as an `Act<R>`:
 
 - `Act.Success(result)`: the write was made;
-- `Act.Declined(why)`: the service said no, and that is the customer's
-  business;
+- `Act.Declined(why, detail)`: the service said no, and that is the
+  customer's business: `why` is the words the customer is shown,
+  `detail` what ops read, as the service's own codes;
 - `Act.NotMade(why)`: not made, and the same request would end the
   same way;
 - `Act.NotYet(why)`: not made this time, since the service never got
@@ -160,6 +161,13 @@ of it:
 times the runner offers the row. `prepare`'s `Left` fails the row as
 `Failure.Declined` and its panic as `Failure.NotMade`; a panic in `act`
 is taken for `Act.Unknown`, since the write may have been made.
+
+Each failure but a decline stores its `why` in the row's `last_error`
+and gives it as the alert's cause. `Act.Declined` stores its `detail`
+there instead, and gives it as the cause, so a customer's words are
+never all ops have; `failed` and `recovery` are handed
+`Failure.Declined(why, detail)`, with both, and a `detail` of null
+where `prepare`'s `Left` declined, whose words are stored.
 
 ### 18.4 The runner's rules
 

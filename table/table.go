@@ -90,7 +90,11 @@ func Print(info *check.Info) []byte {
 		} else {
 			fmt.Fprintf(w, "%s\tjob\n", d.Name)
 		}
-		lines(w, 9, line{"runs", []string{kind(q.Serializable)}}, line{"reads", q.Reads}, line{"writes", q.Writes},
+		var soonest []string
+		if q.Soonest != "" {
+			soonest = []string{q.Soonest}
+		}
+		lines(w, 9, line{"soonest", soonest}, line{"runs", []string{kind(q.Serializable)}}, line{"reads", q.Reads}, line{"writes", q.Writes},
 			line{"locks", q.Locks}, line{"asks", asks(q.Asks)}, line{"acts", q.Acts})
 	}
 	w.Flush()

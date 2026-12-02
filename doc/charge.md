@@ -135,15 +135,15 @@ action fun chargeInvoice(env: Env, key: EffectKey, fields: ChargeFields): Act<Ch
                 is HttpFailure.NotSent -> Act.NotMade(failure.why)
                 is HttpFailure.Unknown -> Act.Unknown(failure.why)
                 is HttpFailure.Unreadable -> Act.Unknown("Stripe charged, and ${failure.why}")
-                is HttpFailure.Refused ->
+                is HttpFailure.Declined ->
                     if (failure.status == 409 || stripeError(failure.body) == "idempotency_error") Act.Unknown("Stripe may have charged")
-                    else if (stripeError(failure.body) == "card_error") Act.Refused("Your card was declined")   // Stripe's code and request id go in a detail the runner stores in last_error, built with this port (Q9)
+                    else if (stripeError(failure.body) == "card_error") Act.Declined("Your card was declined")   // Stripe's code and request id go in a detail the runner stores in last_error, built with this port (Q9)
                     else Act.NotMade("Stripe did not process it: ${failure.status}")
             }
         },
         { intent ->
-            if (intent.status == "succeeded") Act.Done(Charged(intent.id, fields.amountCents))
-            else Act.Refused(NEEDS_VERIFICATION_MESSAGE)                                    // a 3DS card
+            if (intent.status == "succeeded") Act.Success(Charged(intent.id, fields.amountCents))
+            else Act.Declined(NEEDS_VERIFICATION_MESSAGE)                                    // a 3DS card
         })
 
 fun recordCharge(tx: Tx, env: Env, row: ChargeRow, result: Charged): Either<String, Unit> = either {
@@ -158,11 +158,11 @@ fun recordCharge(tx: Tx, env: Env, row: ChargeRow, result: Charged): Either<Stri
 
 fun chargeFailed(tx: Tx, env: Env, row: ChargeRow, why: Failure) {
     when (why) {
-        is Failure.Refused -> setChargeFailure(tx, row.id, ChargeFailure.Refused, why.reason)
+        is Failure.Declined -> setChargeFailure(tx, row.id, ChargeFailure.Declined, why.reason)
         is Failure.NotMade -> setChargeFailure(tx, row.id, ChargeFailure.NotMade, NOT_MADE_MESSAGE)
         is Failure.Exhausted, is Failure.Unrecorded -> setChargeFailure(tx, row.id, ChargeFailure.Unknown, UNKNOWN_MESSAGE)
     }
-    if (why is Failure.Refused && row.stripeCustomerId != null) {     // an invoice run's decline: nobody watched
+    if (why is Failure.Declined && row.stripeCustomerId != null) {     // an invoice run's decline: nobody watched
         val invoice = checkNotNull(sharedInvoice(tx, row.invoiceId)) { "charge ${row.id} has no invoice" }
         if (invoice.status == InvoiceStatus.Issued && owingCents(invoice) > 0)
             enqueueMail(WorkerTenant(tx), newId(), env.clock.now(),
@@ -174,7 +174,7 @@ fun chargeRecovery(tx: Tx, env: Env, row: ChargeRow, why: Failure): String? =
     when (why) {
         is Failure.Exhausted, is Failure.Unrecorded ->                // the payment may exist
             stripeSearchSteps(sharedTenant(tx, row.tenantId)?.slug ?: "${row.tenantId}", row.id, row.invoiceId)   // step 4: "the reset statement below" (Q11)
-        is Failure.Refused, is Failure.NotMade -> null
+        is Failure.Declined, is Failure.NotMade -> null
     }
 
 // daemon.kg: the alert is doc/work.md's opsAlert, unchanged.
@@ -224,8 +224,8 @@ work daemon alertedBy opsAlert {
   is, and the mail is built from that. An invoice no longer issued is
   a `Left`, which fails the row as unrecorded, with the alert (Q6); a
   missing one is a bug and panics.
-- **`attempts 1`**, so `Act.Unknown` fails the row at once as
-  exhausted, with the alert. **`soonest payer_waiting_since`** puts a
+- **`attempts 1`**, so `Act.NotYet` or `Act.Unknown` fails the row at
+  once as exhausted, with the alert. **`soonest payer_waiting_since`** puts a
   waiting payer first across all tenants, the longest waiting first,
   then every other row by `next_attempt_at`. It names no `fair`: one
   tenant's invoice run may delay another's, where the Kotlin's pass
@@ -422,7 +422,8 @@ code has no log.
   refused send with its status and the length of its body, never the
   body, so a decline's code and request id are read on the charge's
   row: `Act.Refused(words, detail)`, and the runner stores `detail` in
-  `last_error`. Built with the charge's port. Weighed: nothing in the
+  `last_error`. Built with the charge's port, on `Act.Declined`, as
+  the word is named since 2 Dec 2026 (DEV-1449). Weighed: nothing in the
   operator-money designs or the schema stored a decline's code, so
   the log was its only home, and the logged body could echo what was
   sent. Not taken: keeping a, with the body logged.

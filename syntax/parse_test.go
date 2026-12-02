@@ -68,8 +68,8 @@ func write(b *strings.Builder, v reflect.Value) {
 // commands list.
 func TestExamples(t *testing.T) {
 	files, _ := filepath.Glob("../examples/*.kg")
-	if len(files) != 34 {
-		t.Fatalf("%d examples, want 34", len(files))
+	if len(files) != 35 {
+		t.Fatalf("%d examples, want 35", len(files))
 	}
 	var got strings.Builder
 	for _, file := range files {
@@ -96,6 +96,12 @@ func TestExamples(t *testing.T) {
 		}
 		for _, l := range f.Cmds {
 			got.WriteString(show(l) + "\n")
+		}
+		for _, q := range f.Queues {
+			got.WriteString(show(q) + "\n")
+		}
+		for _, w := range f.Works {
+			got.WriteString(show(w) + "\n")
 		}
 	}
 	if *update {

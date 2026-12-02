@@ -1,0 +1,8 @@
+// kotlinc refuses line 5
+// An effect (spec/18-workers.md): kotlinc must refuse it.
+fun prepareRow(row: Int): Int = row
+
+effect send on outbox {
+    attempts  1
+    prepare   prepareRow
+}

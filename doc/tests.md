@@ -116,9 +116,9 @@ helper of the test file that takes a `Db` and opens its own
 transaction keeps a test as short as before: `fun dispatch(db: Db, id:
 Uuid): Row = db.tx { tx -> … }` (as run 4 built it).
 
-**An environment that holds a `Db`** is refused in a list with a
+**An environment that holds a `Db`** is refused in a file with a
 committing test: it points at the database the test main opened, not
-at the test's copy.
+at the test's copy. The checker refuses it, `env-db` (DEV-1436).
 
 **Deferred constraints at the end of a plain `test` are not forced**
 (Greg, 1 Dec 2026). Neither cusoon2's schema nor Kogo's has one, and a

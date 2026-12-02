@@ -1,6 +1,10 @@
 package check
 
-import "github.com/Cloud-Limo/kogo/syntax"
+import (
+	"slices"
+
+	"github.com/Cloud-Limo/kogo/syntax"
+)
 
 // Tests (spec/16-tests.md 16.1): each a declaration of a test file,
 // its block taking the file's environment.
@@ -29,6 +33,17 @@ func (c *checker) tests(program []*syntax.File) {
 		}
 		env := c.typ(f.Env.Type)
 		c.info.Envs[f] = env
+		// A Db the environment holds is the test main's database, and a
+		// committing test's own is a copy: code handed the first writes
+		// where the test does not read.
+		// Read once the properties have their types.
+		if i := slices.IndexFunc(f.Tests, func(t *syntax.Test) bool { return t.Committing }); i >= 0 {
+			c.later(&c.bodies, func() {
+				if path := c.reachesDb(env, map[*TypeDecl]bool{}); path != "" {
+					c.errorf(f.Env, "env-db", "this file's environment holds a Db, at %s, and the file holds a committing test, on line %d: that Db is the test main's database and not the test's copy, so code handed it writes where the test does not read; take the Db out of the environment and hand the code the test's own db (spec/16-tests.md 16.2)", path, f.Tests[i].Line)
+				}
+			})
+		}
 		said := map[string]*syntax.Test{}
 		for _, t := range f.Tests {
 			if u := said[t.Text()]; u != nil {

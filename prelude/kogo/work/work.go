@@ -38,18 +38,23 @@ func EffectKey_Text(this EffectKey) string { return this.text }
 
 type Act[R any] interface{}
 
-type Act_Done[R any] struct {
-	_      struct{} `kogo:"Done"`
+type Act_Success[R any] struct {
+	_      struct{} `kogo:"Success"`
 	Result R        `kogo:"result"`
 }
 
-type Act_Refused struct {
-	_   struct{} `kogo:"Refused"`
+type Act_Declined struct {
+	_   struct{} `kogo:"Declined"`
 	Why string   `kogo:"why"`
 }
 
 type Act_NotMade struct {
 	_   struct{} `kogo:"NotMade"`
+	Why string   `kogo:"why"`
+}
+
+type Act_NotYet struct {
+	_   struct{} `kogo:"NotYet"`
 	Why string   `kogo:"why"`
 }
 
@@ -60,8 +65,8 @@ type Act_Unknown struct {
 
 type Failure interface{}
 
-type Failure_Refused struct {
-	_   struct{} `kogo:"Refused"`
+type Failure_Declined struct {
+	_   struct{} `kogo:"Declined"`
 	Why string   `kogo:"why"`
 }
 
@@ -98,8 +103,8 @@ type Outcome string
 const (
 	Outcome_Idle       Outcome = "Idle"       // no row was owed
 	Outcome_Done       Outcome = "Done"       // an effect recorded, or a job ran
-	Outcome_Retry      Outcome = "Retry"      // Act.Unknown: backed off, to be offered again
-	Outcome_Refused    Outcome = "Refused"    // failed, and nobody alerted
+	Outcome_Retry      Outcome = "Retry"      // Act.NotYet or Act.Unknown: backed off, to be offered again
+	Outcome_Declined   Outcome = "Declined"   // failed, and nobody alerted
 	Outcome_NotMade    Outcome = "NotMade"    // failed and alerted
 	Outcome_Exhausted  Outcome = "Exhausted"  // failed and alerted
 	Outcome_Unrecorded Outcome = "Unrecorded" // failed and alerted
@@ -107,7 +112,7 @@ const (
 	Outcome_Broken     Outcome = "Broken"     // nothing could be recorded of a row, or there was none to fail: logged
 )
 
-var Outcome_entries = []Outcome{Outcome_Idle, Outcome_Done, Outcome_Retry, Outcome_Refused, Outcome_NotMade,
+var Outcome_entries = []Outcome{Outcome_Idle, Outcome_Done, Outcome_Retry, Outcome_Declined, Outcome_NotMade,
 	Outcome_Exhausted, Outcome_Unrecorded, Outcome_Failed, Outcome_Broken}
 
 // A Served is what serving one row came to, and the alert that the
@@ -132,13 +137,20 @@ const (
 )
 
 // backOff gives how long a row waits after its nth attempt gave
-// Act.Unknown: 1, 2, 4 and 8 minutes, then every 10.
+// Act.NotYet or Act.Unknown: 1, 2, 4 and 8 minutes, then every 10.
 func backOff(attempts int) time.Duration {
 	if attempts >= 1 && attempts <= 4 {
 		return time.Duration(1<<(attempts-1)) * time.Minute
 	}
 	return 10 * time.Minute
 }
+
+// Columns are the runner's columns of an effect's table, in the order
+// the checker asks Postgres for them, each with its Kogo type, "" for
+// any, and ? where it may be null. The checker holds an effect's table
+// to them; this file's SQL is what reads and writes them.
+var Columns = [][2]string{{"id", ""}, {"attempts", "Int"}, {"next_attempt_at", "Instant"}, {"claimed_at", "Instant?"},
+	{"last_error", "String?"}, {"failed", "Boolean"}, {"done_at", "Instant?"}, {"not_after", "Instant?"}}
 
 // A List is a work list: its queues and the application's alert.
 type List[Env any] struct {
@@ -517,7 +529,7 @@ func Reset(table, id string) string {
 
 // fail marks the row failed, calls the queue's failed and recovery in
 // a savepoint, and gives the alert to send once the transaction has
-// committed: none for a refusal whose failed and recovery kept.
+// committed: none for a decline whose failed and recovery kept.
 func (e Effect[Env, V, Row, P, R]) fail(r *Runner[Env], t kogo.Tx, c *claimed, row Row, why Failure, cause string, out Outcome) (Outcome, *Alert) {
 	kogo.Tx_Execute(t, "update "+e.Table+" set failed = true, claimed_at = null, last_error = $2 where id = $1", c.id, cause)
 	words, panicked := guarded(t, func() (words *string) {
@@ -531,11 +543,23 @@ func (e Effect[Env, V, Row, P, R]) fail(r *Runner[Env], t kogo.Tx, c *claimed, r
 	})
 	if panicked != nil {
 		cause += fmt.Sprintf("; and the queue's failed or recovery panicked, and wrote nothing: %v", panicked)
-	} else if out == Outcome_Refused {
+	} else if out == Outcome_Declined {
 		return out, nil
 	}
 	reset := Reset(e.Table, c.text)
 	return out, &Alert{Queue: e.Name, Table: &e.Table, Id: &c.text, Row: rt.ToString(row), Cause: cause, Recovery: words, Reset: &reset}
+}
+
+// again backs a row off to be offered again, after Act.NotYet or
+// Act.Unknown, or fails it as exhausted where it has had its attempts:
+// one count bounds both words.
+func (e Effect[Env, V, Row, P, R]) again(r *Runner[Env], t kogo.Tx, h *held[Row, P], row Row, now time.Time, why string) (Outcome, *Alert) {
+	if e.Attempts > 0 && h.tries >= e.Attempts {
+		return e.fail(r, t, h.claimed, row, Failure_Exhausted{Why: why}, why, Outcome_Exhausted)
+	}
+	kogo.Tx_Execute(t, "update "+e.Table+" set claimed_at = null, next_attempt_at = $2, last_error = $3 where id = $1",
+		h.id, now.Add(backOff(h.tries)), why)
+	return Outcome_Retry, nil
 }
 
 func (e Effect[Env, V, Row, P, R]) enter(t kogo.Tx, env Env, v V) {
@@ -568,7 +592,7 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 			cause := fmt.Sprintf("prepare panicked: %v", panicked)
 			out, alert = e.fail(r, t, c, row, Failure_NotMade{Why: cause}, cause, Outcome_NotMade)
 		} else if refused != nil {
-			out, alert = e.fail(r, t, c, row, Failure_Refused{Why: *refused}, *refused, Outcome_Refused)
+			out, alert = e.fail(r, t, c, row, Failure_Declined{Why: *refused}, *refused, Outcome_Declined)
 		} else {
 			// The claimed_at Postgres stored, which a column of less
 			// than microseconds rounds, is what record's guard compares.
@@ -607,7 +631,7 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 		}
 		row := e.row(t, h.id)
 		switch a := result.(type) {
-		case Act_Done[R]:
+		case Act_Success[R]:
 			_, refused, panicked := step(t, func() kogo.Either[string, rt.Unit] { return e.Record(t, r.Env, row, a.Result) })
 			if panicked != nil {
 				cause := fmt.Sprintf("the act was made, and record panicked: %v", panicked)
@@ -618,18 +642,14 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 				kogo.Tx_Execute(t, "update "+e.Table+" set done_at = $2, attempts = 0, claimed_at = null, last_error = null where id = $1", h.id, now)
 				out = Outcome_Done
 			}
-		case Act_Refused:
-			out, alert = e.fail(r, t, h.claimed, row, Failure_Refused{Why: a.Why}, a.Why, Outcome_Refused)
+		case Act_Declined:
+			out, alert = e.fail(r, t, h.claimed, row, Failure_Declined{Why: a.Why}, a.Why, Outcome_Declined)
 		case Act_NotMade:
 			out, alert = e.fail(r, t, h.claimed, row, Failure_NotMade{Why: a.Why}, a.Why, Outcome_NotMade)
+		case Act_NotYet:
+			out, alert = e.again(r, t, h, row, now, a.Why)
 		case Act_Unknown:
-			if e.Attempts > 0 && h.tries >= e.Attempts {
-				out, alert = e.fail(r, t, h.claimed, row, Failure_Exhausted{Why: a.Why}, a.Why, Outcome_Exhausted)
-			} else {
-				kogo.Tx_Execute(t, "update "+e.Table+" set claimed_at = null, next_attempt_at = $2, last_error = $3 where id = $1",
-					h.id, now.Add(backOff(h.tries)), a.Why)
-				out = Outcome_Retry
-			}
+			out, alert = e.again(r, t, h, row, now, a.Why)
 		default:
 			panic(fmt.Sprintf("act gave a %T, which is no Act", result))
 		}
@@ -641,4 +661,29 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 		return Served{Outcome: Outcome_Broken}
 	}
 	return Served{Outcome: out, Alert: alert}
+}
+
+// Serve is one pass of q on db, as Run's loop serves it, and what
+// each row served came to with its alert, unsent: a committing test's
+// entry, serve and serveEach of kogo.test. It panics where the pass
+// broke, with what the runner logged of it, since a test has no log
+// to read.
+func Serve[Env any](db kogo.Db, env Env, q Queue[Env]) []Served {
+	var log strings.Builder
+	// Its errors alone, with no time, so that a failure reads the same
+	// at each run.
+	r := &Runner[Env]{Db: db, Env: env, Log: slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelError,
+		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+			if a.Key == slog.TimeKey && groups == nil {
+				return slog.Attr{}
+			}
+			return a
+		}}))}
+	served := q.pass(r)
+	for _, s := range served {
+		if s.Outcome == Outcome_Broken {
+			panic(fmt.Sprintf("queue %s could not be served: %s", q.Name, strings.TrimSpace(log.String())))
+		}
+	}
+	return served
 }

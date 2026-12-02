@@ -80,8 +80,8 @@ func examples(t *testing.T, patterns ...string) map[string]string {
 func TestExamples(t *testing.T) {
 	testDB(t)
 	files := examples(t, "*.kg")
-	if len(files) != 34 {
-		t.Fatalf("%d examples, want 34", len(files))
+	if len(files) != 35 {
+		t.Fatalf("%d examples, want 35", len(files))
 	}
 	if code, out := kogoExt(t, "../../examples/geometry", files); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0\n%s", code, out)
@@ -579,6 +579,48 @@ func TestKogoTest(t *testing.T) {
 // through its list's row on a committing test's database, and all pass;
 // a row is a value in a test file alone, and of the list's own
 // operations; and the tests of wrong_test.kg each fail where their
+
+// TestServe runs the tests of examples/34_work.kg's queues, each
+// served through the runner's own code in a committing test
+// (spec/16-tests.md 16.6), and the tests that must fail with their
+// messages.
+func TestServe(t *testing.T) {
+	testDB(t)
+	dir, err := os.MkdirTemp(".", "emitted") // inside the module, as in TestEmittedGoRuns
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	read := func(name string) string {
+		text, err := os.ReadFile("testdata/work/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(text)
+	}
+	main := strings.ReplaceAll(read("main.go"), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir))
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files := examples(t, "34_work.kg")
+	files["parcels_test.kg"] = read("parcels_test.kg")
+	files["sessions_test.kg"] = read("sessions_test.kg")
+	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
+		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+	}
+	files["wrong_test.kg"] = read("wrong_test.kg")
+	code, out := kogo(t, files, dir, dir)
+	want := `{"file":"wrong_test.kg","line":11,"column":1,"code":"test-failed","test":"scripts a second answer that nothing asks for","message":"a stand-in was asked for 1 of the 2 answers scripted for it: script fewer, or find why the code did not ask","at":"wrong_test.kg:13"}
+{"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"is asked twice with one answer scripted","message":"a stand-in was sent POST /v1/bookings after its last scripted answer: script an answer for it, or find why the code asked","at":"wrong_test.kg:20"}
+{"file":"wrong_test.kg","line":25,"column":1,"code":"test-failed","test":"panics in the block it runs before the stand-in answers","message":"the block run before a stand-in answered POST /v1/bookings failed: querySingle read no row, and reads exactly one: select \"status\" from (select status from parcel where id = $1\n) _","at":"parcels_test.kg:59"}
+{"file":"wrong_test.kg","line":31,"column":1,"code":"test-failed","test":"calls serve, not serveEach, for a queue served over two depots","message":"queue loadPallet is served over 2 values in a pass, and serve gives one row's outcome: call serveEach","at":"wrong_test.kg:34"}
+{"file":"wrong_test.kg","line":37,"column":1,"code":"test-failed","test":"serves a row that was deleted while the call was out","message":"queue bookCourier could not be served: level=ERROR msg=\"work: the row is no longer this claim's, so what act came to is not recorded: another worker claimed it, or it was done, failed or deleted while act was out\" queue=bookCourier id=00000000-0000-0000-0000-0000000000d1 result=work.Act_Success[string]","at":"wrong_test.kg:45"}
+`
+	if code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
+}
+
 // call does, the table that leaves a row out among them.
 func TestCall(t *testing.T) {
 	testDB(t)

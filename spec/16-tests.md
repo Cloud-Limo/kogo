@@ -62,7 +62,8 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
   an ordinary fun it calls, which a test calls with a value it
   makes. A test that calls one is refused, `unmarked-action`. An
   operation that acts runs inside `call` (16.5), where the server
-  would run it, against the stand-ins a test hands over (16.4).
+  would run it, and a queue's `act` inside `serve` (16.6), where the
+  runner would, each against the stand-ins a test hands over (16.4).
 - An `api` list may stand in a test file, which is how a test sees
   what a gate bound, or tests the server's frame with an operation of
   its own. Like the rest of the file it is in no program.
@@ -109,8 +110,10 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
   The rollback covers `tx`; a `Db` the environment holds commits as
   it does in the program, and a `Log` writes where the test main's
   logger does. Such a `Db` is the test main's database, never a
-  committing test's copy: a committing test hands the code its own
-  `db`.
+  committing test's copy, so a file that holds a committing test and
+  whose environment holds a `Db`, as a property or in a value it
+  holds, is a compile error, `env-db`: a committing test hands the
+  code its own `db`.
 - A test's `Tx` and `Db` act as the role the program's requests do:
   the test main's pool connects as that role, and a committing test's
   copy is reached as it. A command that takes the owner's role first,
@@ -256,3 +259,37 @@ committing "withdraw keeps nothing of a withdrawal it refused" { db, env ->
   uncalled(list))`, which fails when an operation of the list has no
   column. Each cell that writes takes a fresh target: a cell's
   independence is its author's care, since the test commits.
+
+### 16.6 A queue, served
+
+A test of a queue serves it through the runner's own code, in a
+committing test (section 18).
+
+```kotlin
+committing "bookCourier books the courier once under the row's key" { db, env ->
+    val id = queued(db, env, "1 High St")
+    val courier = standIn(env.courier, listOf(answer(200, """{"tracking": "T-1"}""")))
+    assertEquals(Served(Outcome.Done, null), serve(db, env.copy(courier = courier.http), bookCourier))
+    assertEquals("parcel_dispatch-$id", courier.seen().single().header("Idempotency-Key"))
+}
+```
+
+- `serve(db, env, queue)` is one pass of the queue, as the runner's
+  loop makes it, on `db`: the transactions the loop opens, each
+  committed as in the program, with `act` really called with what
+  `env` holds. It gives a `Served`: the `Outcome`, and the `Alert` the
+  work list's alert would be handed, null where nobody is told. The
+  alert is not sent. The time is `env`'s one `Clock` (18.1), which a
+  test sets with `fixedClock` (16.4).
+- `serve` is for a queue whose pass serves one row: one with no
+  `over`. `serveEach(db, env, queue)` gives a `Served` for each value
+  of the queue's `over`, in its order; `serve` on a pass of any other
+  number of rows fails the test, and says to call `serveEach`.
+- A pass the runner would log as broken, a step with no row to fail
+  that panicked, or a row that went while `act` was out, fails the
+  test with what the runner logged.
+- Neither takes a `SerializableTx`: the runner opens its own
+  transactions, which a plain `test` cannot hold.
+- What a step alone decides is tested as any fun is, in a plain
+  `test` that calls it with its `tx`: that a job's `failed` stops its
+  `next` finding the row, say.

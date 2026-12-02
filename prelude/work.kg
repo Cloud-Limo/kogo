@@ -1,7 +1,7 @@
 // Package kogo.work: what a worker's runner hands a queue's functions
 // and what they answer. A queue is a job or an effect, served by the
-// runner, whose forms and rules are not built yet (doc/work.md,
-// "Workers").
+// runner, and a work list names the queues a worker serves
+// (spec/18-workers.md, which states the runner's moves).
 package kogo.work
 
 // The key of one effect's row, <table>-<id>. Only the runner makes
@@ -10,20 +10,23 @@ external class EffectKey
 
 external val EffectKey.text: String
 
-// What an effect's act came to.
+// What an effect's act came to: a fact about the write. What the
+// runner does with each is the table of spec/18-workers.md 18.4, and
+// on no word here.
 sealed interface Act<out R> {
-    data class Done<R>(val result: R) : Act<R>          // the write was made
-    data class Refused(val why: String) : Act<Nothing>  // the service's no, for the customer: nobody is alerted
-    data class NotMade(val why: String) : Act<Nothing>  // it was not made, and will not be tried again
-    data class Unknown(val why: String) : Act<Nothing>  // it may have been made: offer the row again
+    data class Success<R>(val result: R) : Act<R>        // the write was made
+    data class Declined(val why: String) : Act<Nothing>  // the service said no, and that is the customer's business
+    data class NotMade(val why: String) : Act<Nothing>   // not made, and the same request would end the same way
+    data class NotYet(val why: String) : Act<Nothing>    // not made this time: the service never got to answer
+    data class Unknown(val why: String) : Act<Nothing>   // it may have been made
 }
 
 // Why an effect's row failed for good.
 sealed interface Failure {
-    data class Refused(val why: String) : Failure
+    data class Declined(val why: String) : Failure       // the service said no, or prepare saw that it would
     data class NotMade(val why: String) : Failure
-    data class Exhausted(val why: String) : Failure     // act answered Unknown at its last attempt
-    data class Unrecorded(val why: String) : Failure    // the write was made, and record gave a Left or panicked
+    data class Exhausted(val why: String) : Failure      // the attempts ran out, and a write may have been made
+    data class Unrecorded(val why: String) : Failure     // the write was made, and record gave a Left or panicked
 }
 
 // What the runner knows of a row that failed for good, for the work
@@ -36,12 +39,13 @@ data class Alert(val queue: String, val table: String?, val id: String?, val row
 // What serving one row came to. Broken is a pass with no row to fail,
 // or a row whose result could not be recorded: it is logged, and
 // alerts nobody.
-enum class Outcome { Idle, Done, Retry, Refused, NotMade, Exhausted, Unrecorded, Failed, Broken }
+enum class Outcome { Idle, Done, Retry, Declined, NotMade, Exhausted, Unrecorded, Failed, Broken }
 
 // What serving one row came to, with the alert its serving gives: the
 // one the work list's alert is handed for it, null where nobody is
 // told.
 data class Served(val outcome: Outcome, val alert: Alert?)
 
-// A job or an effect, as the value its name is.
+// A job or an effect, as the value its name is: a test hands it to
+// serve (prelude/test.kg).
 external class Queue<E>

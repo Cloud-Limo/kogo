@@ -165,6 +165,9 @@ func (e *emitter) ident(x *syntax.Ident) string {
 			code, _ := e.thisAt(x)
 			return e.prop(code, o)
 		case check.Global:
+			if q, ok := o.Decl.(*syntax.Queue); ok { // a queue's name, as a value
+				return e.qualify(o.Pkg, e.names[q])
+			}
 			return e.qualify(o.Pkg, e.names[o])
 		}
 		code := e.fn.names[o]

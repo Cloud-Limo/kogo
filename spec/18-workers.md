@@ -1,0 +1,261 @@
+# Kogo v0 specification: workers
+
+## 18. Workers
+
+A worker does what cannot be done in a request: work that is due
+later, or on a schedule, or that touches another service and must
+outlast a failure. A queue is declared beside its functions, as a
+`job` or an `effect`, and a `work` list names the queues a worker
+serves and the fun that is told when a row fails for good. The
+runner, Go of the prelude's (`prelude/kogo/work`), calls each fun in
+turn; nothing in Kogo calls the runner, but a test (16.6).
+
+- A **job** is database work in one transaction. It may look things
+  up outside, and it causes an outside write only by inserting a row
+  that an effect serves. It acts on nothing (7.1).
+- An **effect** is one outside write for one row of its table, in
+  three steps: `prepare` in a transaction, `act` with none open, and
+  `record` in a second. `act` is the only place a worker acts.
+
+```kotlin
+work depot alertedBy tellTheDesk {
+    queueParcel
+    bookCourier
+}
+
+job queueParcel {
+    next    nextNewParcel      // fun nextNewParcel(tx: Tx, env: Env): NewParcel?
+    run     queueDispatch      // fun queueDispatch(tx: Tx, env: Env, parcel: NewParcel)
+    failed  parcelFailed       // fun parcelFailed(tx: Tx, env: Env, parcel: NewParcel, why: String)
+}
+
+effect bookCourier on parcel_dispatch {
+    soonest   express_since
+    attempts  3
+    prepare   prepareBooking   // fun prepareBooking(tx: Tx, env: Env, row: Dispatch): Either<String, Label>
+    act       book             // action fun book(env: Env, key: EffectKey, label: Label): Act<String>
+    record    recordBooking    // fun recordBooking(tx: Tx, env: Env, row: Dispatch, tracking: String): Either<String, Unit>
+    failed    bookingFailed    // fun bookingFailed(tx: Tx, env: Env, row: Dispatch, why: Failure)
+    recovery  bookingRecovery  // fun bookingRecovery(tx: Tx, env: Env, row: Dispatch, why: Failure): String?
+}
+```
+
+`examples/34_work.kg` is the whole program; `prelude/work.kg` holds
+`kogo.work`'s names.
+
+### 18.1 The forms
+
+- `job name { parts }`, `effect name on table { parts }` and `work
+  name alertedBy alert { queues }` are top-level declarations. `job`,
+  `effect`, `work`, `alertedBy` and each part's word are names like any
+  other elsewhere.
+- A job's and an effect's parts are not a list: each is a word and
+  what it names, one a line, with no commas. They stand in the order
+  they run, and any other is a compile error, `part-order`:
+  - a job: `over`, `enter`, `next`, `run`, `failed`, `recovery`;
+  - an effect: `over`, `enter`, `soonest`, `attempts`, `prepare`,
+    `act`, `record`, `failed`, `recovery`.
+- A job states `next`, `run` and `failed`; an effect states
+  `attempts`, `prepare`, `act` and `record`. `over` and `enter` are
+  stated both or neither. The rest are optional. A part missing, stated
+  twice or not of its form is a compile error, `queue-part`.
+- `attempts` is a whole number of 1 or more, or the word `unlimited`,
+  and has no default: `attempts 0` is a syntax error.
+- `soonest` names a column of the effect's table, a `timestamptz`
+  (`soonest`).
+- Every other part names one top-level fun in scope by its own name, as
+  an `api` list does (15.1). A fun that carries a marker (section 11)
+  is used where a queue names it: the queue's file opts in to it
+  (`opt-in`).
+- A work list's queues are a list, whose entries are separated as an
+  `api` list's are (15.1). It names each queue by its name alone, so a
+  list may name a queue of another package without an import. A queue's
+  name is unique across the program; a queue stands in one work list,
+  and a table under one effect (`duplicate`). A name that is no queue
+  is `work`.
+- Every queue stands in some work list, or it is a compile error,
+  `unserved`: a declared queue is served.
+- A work list names its alert after `alertedBy`, with no default
+  (`alert`): a worker with none would fail rows in silence, and an
+  application that wants silence names a fun that does nothing.
+- The funs of one queue take one environment type, and so do a work
+  list's queues and its alert (`step`, `work`). That environment holds
+  exactly one property of type `Clock`, which the runner reads the time
+  from; none, or two, is a compile error, `clock`.
+- A queue's name is a value of type `Queue<E>` of its environment, which
+  a test hands to `serve` (16.6). No `val` of its package has its name.
+
+### 18.2 The roles
+
+Each part's fun takes, first, its transaction where it runs in one,
+then the environment, then what the table says, and gives what it
+says. A fun of another shape is a compile error, `step`, that says
+which.
+
+| Part | Form | Runs in | After the environment it takes | Gives |
+| --- | --- | --- | --- | --- |
+| `over` | `job`, `effect` | a `Tx`, nothing entered | | `List<V>`, the values to serve in turn |
+| `enter` | `job`, `effect` | a `Tx` | a value of `over`, `V` | |
+| `next` | `job` | a `Tx` or a `SerializableTx` | | the row, `Row?` |
+| `run` | `job` | that transaction | the row | |
+| `failed` | `job` | a transaction of its own | the row; why its run panicked, a `String` | |
+| `recovery` | `job` | `failed`'s transaction | the row; why, a `String` | words, `String?` |
+| `prepare` | `effect` | a `Tx` | the row | `Either<String, P>`: a refusal, or what `act` takes |
+| `act` | `effect` | nothing (an `action fun`) | the `EffectKey`; what `prepare` gave | `Act<R>` |
+| `record` | `effect` | a `Tx` | the row; the result `R` | `Either<String, Unit>` |
+| `failed` | `effect` | the `Tx` that fails the row | the row; why, a `Failure` | |
+| `recovery` | `effect` | that `Tx` | the row; why, a `Failure` | words, `String?` |
+| alert | `work` | nothing (a `fun` or an `action fun`) | the `Alert` | `Either<E, Unit>` |
+
+- A job's transactions are what its `next` takes: a job whose `next`
+  takes a `SerializableTx` runs each of its transactions, `failed`'s
+  too, at SERIALIZABLE, and its other funs may take either; one whose
+  `next` takes a `Tx` runs at READ COMMITTED, and a fun of it that takes
+  a `SerializableTx` is a compile error, `tx-kind`. An effect's steps
+  take a `Tx` (`tx-kind`): its claim and its two transactions run at
+  READ COMMITTED, so each read writes its lock in its statement.
+- The steps of one queue take one row type. A job's row is what `next`
+  gives. An effect's row is a data class the application declares,
+  whose properties are plain columns of the effect's table, by name in
+  snake case (10.3): the compiler builds `select <columns> from
+  <table>`, Postgres checks it, and the runner adds `where id = $1 for
+  update`. A row of another type, or a property that is no column, is
+  a compile error, `effect-row`.
+- What outlives a transaction holds none (15.7), `holds-tx`: a job's
+  row, which goes from `next`'s transaction to `failed`'s, and what
+  `prepare` gives, which `act` takes once `prepare`'s transaction has
+  committed.
+- `act` reaches no database: it takes no transaction (7.1), and its
+  environment holds no `Db`, in a property or in a value it holds
+  (`act-db`). So `prepare` and `record` are an effect's only writes
+  there.
+
+### 18.3 What `act` answers, and what the runner does
+
+`act` answers what became of the write, as an `Act<R>`:
+
+- `Act.Success(result)`: the write was made;
+- `Act.Declined(why)`: the service said no, and that is the customer's
+  business;
+- `Act.NotMade(why)`: not made, and the same request would end the
+  same way;
+- `Act.NotYet(why)`: not made this time, since the service never got
+  to answer;
+- `Act.Unknown(why)`: it may have been made.
+
+The runner fixes what it does with each, and the words say nothing
+of it:
+
+| `act` answers | What the runner does | Why handed to `failed` | `Outcome` |
+| --- | --- | --- | --- |
+| `Success`, and `record` gives `Right` | records the row done | | `Done` |
+| `Success`, and `record` gives a `Left` or panics | fails the row, alerts | `Failure.Unrecorded` | `Unrecorded` |
+| `Declined` | fails the row, tells nobody | `Failure.Declined` | `Declined` |
+| `NotMade` | fails the row, alerts | `Failure.NotMade` | `NotMade` |
+| `NotYet` or `Unknown`, below `attempts` | backs the row off, to offer it again | | `Retry` |
+| `NotYet` or `Unknown`, at `attempts` | fails the row, alerts | `Failure.Exhausted` | `Exhausted` |
+
+`attempts` bounds `NotYet` and `Unknown` alike: one count, of the
+times the runner offers the row. `prepare`'s `Left` fails the row as
+`Failure.Declined` and its panic as `Failure.NotMade`; a panic in `act`
+is taken for `Act.Unknown`, since the write may have been made.
+
+### 18.4 The runner's rules
+
+- **Owed.** An effect's row is owed while `done_at` is null, `failed`
+  is false and `not_after` is null or later than now, once its
+  `next_attempt_at` has come. A job's row is whatever its `next`
+  claims.
+- **The order.** The oldest `next_attempt_at` first; with `soonest`,
+  rows with a time in that column first, the soonest first, and those
+  with none last. Rows due at one instant go by `id`.
+- **The time** is the environment's one `Clock` (18.1). The runner's
+  SQL takes it as a parameter and never says `now()`.
+- **Over, then enter.** For a queue that states them, the runner asks
+  `over` in a transaction with nothing entered, then serves one row a
+  value in a pass, entering the value at the start of each transaction
+  of the row: before `next` and `run`, before `prepare` and before
+  `record`, and before `failed` and `recovery`. What `enter` sets ends
+  with its transaction. Nothing holds `over` to a table with no
+  row-level security: one that reads a table under a policy sees no
+  rows, and its queue is never served.
+- **An attempt** is counted at each claim of a row, before `prepare`,
+  a replay's too. So `attempts` bounds how often the runner offers a
+  row, not the calls of `act`: a worker that dies after `act` calls it
+  again when the lease ends, under the same key, and a refused
+  `prepare` uses an attempt with no call.
+- **The back-off** after `NotYet` or `Unknown` is 1, 2, 4 and 8
+  minutes, then every 10.
+- **The key.** The runner makes each row's `EffectKey`,
+  `<table>-<id>`: the table's name without its schema, and the row's
+  id as Postgres writes it as text. A row has one key, the same at
+  every call of `act`, a replay's included.
+- **The lease.** A claimed row is taken for abandoned 2 minutes after
+  its claim and offered again under its key; one claimed more than 20
+  hours ago is left parked. A handle's own timeout is shorter than the
+  lease, which `main` sets, so a row is not taken for abandoned while
+  its call is still out.
+- **One worker a queue.** Each queue is served in a loop of its own,
+  which holds a session lock keyed by the queue's name alone, `kogo.work
+  <queue>`, that a second runner waits on. So two applications that
+  share a database and name a queue alike serve it one runner at a
+  time. `record`'s transaction writes only a row still held by the
+  claim it served; one that another claim took or that went while
+  `act` was out is logged and alerts nobody.
+- **A `Left` or a panic undoes its step's writes.** `prepare` and
+  `record`, and an effect's `failed` and `recovery`, each run in a
+  savepoint, which a `Left` or a panic rolls back before the runner
+  marks the row. Where an effect's `failed` or `recovery` panics, the
+  row is failed all the same, and the alert says so, a decline's too.
+- **A job's row that fails.** Where `run` panics, its transaction is
+  rolled back, and `failed` and `recovery` run in a fresh one, which
+  commits; then the runner alerts. A queue's loop waits after a job's
+  row fails, as it does when idle, so a `failed` that does not stop
+  `next` finding the row does not alert as fast as the loop turns.
+  Where `failed` itself panics, the row is still owed: that is logged.
+- **A step with no row to fail**, an `over`, `enter` or `next` that
+  panics, is logged and alerts nobody, and its queue waits 10 seconds
+  before its next pass when no other value of its `over` was busy in
+  that pass.
+- **A conflict.** A deadlock or a serialization failure runs its
+  transaction again, without limit; `act` is never run again for one.
+- **The alert.** After the commit that failed a row, for any failure
+  but a decline, and after a job's `failed` has committed, the runner
+  hands the work list's alert an `Alert`: the queue, the effect's table
+  and the row's id (null for a job), the row as text, the cause, the
+  queue's `recovery` words or null, and for an effect the statement
+  that offers the row again, `reset`, which names no time. It is best
+  effort: a `Left` or a panic of the alert is logged.
+- **A parked row is the application's to find.** A row past its
+  `not_after`, and one backing off without limit, stay in their table,
+  neither done nor failed, and the runner tells nobody of them.
+
+### 18.5 An effect's table
+
+An effect's table holds the runner's columns, which the checker asks
+Postgres for (`effect-table`):
+
+| Column | Type | Null |
+| --- | --- | --- |
+| `id` | any | no |
+| `attempts` | `integer` | no |
+| `next_attempt_at` | `timestamptz` | no |
+| `claimed_at` | `timestamptz` | yes |
+| `last_error` | `text` | yes |
+| `failed` | `boolean` | no |
+| `done_at` | `timestamptz` | yes |
+| `not_after` | `timestamptz` | yes |
+
+A row whose `next_attempt_at` is null would never be due, so the
+column is `not null`. What inserts a row sets `next_attempt_at`, and
+`not_after` where the write is no use after a time; the runner sets
+the rest. The claim needs a partial index on each effect's table,
+`where done_at is null`, so that it does not read every done row. A
+queue's own columns, as `tracking`, are the application's, written by
+`record`.
+
+### 18.6 The checker's codes
+
+`queue-part`, `part-order`, `step`, `tx-kind`, `holds-tx`, `act-db`,
+`soonest`, `effect-table`, `effect-row`, `duplicate`, `work`,
+`unserved`, `alert`, `clock`, and `opt-in` (section 11).

@@ -63,6 +63,10 @@ type Info struct {
 	SQL map[*syntax.SQL]*Query
 	// APIs holds each api list (spec/15-operations.md) with its operations.
 	APIs map[*syntax.API]*API
+	// Queues holds each job and effect, and Works each work list
+	// (spec/18-workers.md). A queue that was refused is nil.
+	Queues map[*syntax.Queue]*Queue
+	Works  map[*syntax.Work]*WorkList
 	// Envs holds the environment of each test file that holds tests
 	// (spec/16-tests.md 16.1).
 	Envs map[*syntax.File]Type

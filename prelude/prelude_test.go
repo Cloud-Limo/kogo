@@ -20,15 +20,15 @@ import (
 // tag, then each property's field and tag in order, so that a property
 // dropped, renamed or moved on one side alone fails here, and its text
 // stays Kotlin's. A nested class is found by its Go name, Outer_Name:
-// HttpFailure, SmtpFailure, Called, Act and Failure each have a Refused.
+// HttpFailure, SmtpFailure and Called each have a Refused.
 func TestHandWritten(t *testing.T) {
 	goes := map[string]reflect.Type{}
 	for _, v := range []any{mail.Address{}, mail.Attachment{}, mail.Mail{},
 		mail.SmtpFailure_NotSent{}, mail.SmtpFailure_Unknown{}, mail.SmtpFailure_Refused{}, rpc.Cookie{}, rpc.Reply[int]{},
 		http.HttpFailure_NotSent{}, http.HttpFailure_Unknown{}, http.HttpFailure_Refused{}, http.HttpFailure_Unreadable{},
 		ktest.Called_Ok[int]{}, ktest.Called_Refused{}, ktest.Called_Forbidden{},
-		work.Act_Done[int]{}, work.Act_Refused{}, work.Act_NotMade{}, work.Act_Unknown{},
-		work.Failure_Refused{}, work.Failure_NotMade{}, work.Failure_Exhausted{}, work.Failure_Unrecorded{}, work.Alert{}, work.Served{}} {
+		work.Act_Success[int]{}, work.Act_Declined{}, work.Act_NotMade{}, work.Act_NotYet{}, work.Act_Unknown{},
+		work.Failure_Declined{}, work.Failure_NotMade{}, work.Failure_Exhausted{}, work.Failure_Unrecorded{}, work.Alert{}, work.Served{}} {
 		name, _, _ := strings.Cut(reflect.TypeOf(v).Name(), "[") // Reply[int] is Reply
 		if tag := reflect.TypeOf(v).Field(0).Tag.Get("kogo"); name != tag && !strings.HasSuffix(name, "_"+tag) {
 			t.Errorf("%s is tagged %s", name, tag)

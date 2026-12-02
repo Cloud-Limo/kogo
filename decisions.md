@@ -6592,7 +6592,8 @@ overrode are left on it.
   beside `db.go`: it takes the clock of `kogo.time`, which imports
   `kogo`. Not taken: package `kogo`, with the clock moved.
 - **An attempt is counted at each claim, a replay's too**, and the
-  limit read only after `Act.Unknown`, as the Kotlin counts; so
+  limit read only after `Act.Unknown` (since 2 Dec 2026, after
+  `Act.NotYet` or `Act.Unknown`: DEV-1436), as the Kotlin counts; so
   `attempts 1` does not bound the calls of `act`. Not taken: a replay
   as the attempt cut short. Reopen if Greg wants `attempts` to bound
   the calls.
@@ -7007,3 +7008,75 @@ lifted without the savepoint way, onto the committing kind.
   file, its package and the header's place each line, where it handed
   `KOGO_TEST_LISTS`. Not taken: reporting each test of the file, which says one fault
   as many times as the file has tests.
+
+## The forms `job`, `effect` and `work`, and `serve` (DEV-1436), 2 Dec 2026
+
+- **`Act` has five words, `Success`, `Declined`, `NotMade`, `NotYet`
+  and `Unknown`, each a fact about the write** (Greg, 2 Dec 2026,
+  DEV-1449). `NotYet(why)` is new: not made this time, since the
+  service never got to answer, which mail's send that never left
+  needs and which had no honest word. The runner treats it as
+  `Unknown`: back off, offer again, and at the limit fail as
+  `Failure.Exhausted` and alert. Each word's comment says only what is
+  true of the write; the runner's moves are one table, in
+  `spec/18-workers.md` 18.3. Not taken: `Act.Retry`, which names a
+  move among facts and is false on a queue with `attempts 1`; `act`
+  answering a fact and an instruction apart, which no queue of the
+  three looked at needs; failing a `NotYet` row at the limit as "not
+  made", unsound, since `Unknown` and then `NotYet` twice would be told
+  as not made though the first attempt may have been. Reopens for a
+  queue with a limit above 1 whose advice to ops differs between the
+  two words, which needs the runner to remember a doubt across
+  attempts, a column on every effect's table.
+- **One count, `attempts`, bounds `NotYet` and `Unknown` alike**
+  (Greg, 2 Dec 2026). Not taken: a limit for each word, an optional
+  line beside `attempts`, about 25 / 30 and no new column. Reopens for
+  a queue with no key and a limit, or if cusoon2 wants an invoice run's
+  unreached charges tried again; it adds without touching the words.
+- **The row's side says `Declined` too: `Failure.Declined` and
+  `Outcome.Declined`** (Greg, 2 Dec 2026), to match `Act.Declined`;
+  `Exhausted`, `Unrecorded`, `Outcome.Retry` and `Outcome.Done` keep
+  their names. Not taken: `Failure.Unknown` for `Exhausted`, which
+  reads as "we do not know why it failed". Reopens with the words.
+- **The runner's columns are written once, `work.Columns` in the
+  runner's Go, and the checker reads that list** (DEV-1436; the lead
+  leaned yes, 1 Dec 2026). It costs the checker an import of
+  `prelude/kogo/work`, which pulls in pgx, as `sqlpass` already does.
+  Not taken: a list in each, held equal by a test, two copies and a
+  rule to keep them in step.
+- **Naming a marked fun in a queue is a use of it**: the queue's file
+  opts in to the marker, `opt-in`, as a file that called the fun would
+  (DEV-1436; `doc/work.md`, "Over, then enter", left it to the build).
+  A queue is what has the runner call it, so the file that writes the
+  queue is where the permission is asked. Not taken: no opt-in, which
+  would let any file have a marked binding of a tenant called by
+  naming it in a queue. cusoon2's `enter` is a two-line fun of the
+  queue's file in any case, so either reading costs it nothing.
+- **A test file whose environment holds a `Db` and that holds a
+  committing test is refused by the checker, `env-db`, at its
+  `environment`** (DEV-1436, from DEV-1433's Ruling, which put the
+  refusal where the test runner takes the file). The type says it, so
+  the compile error comes first, with a line, and no reflection over
+  the value at run time. Not taken: the runner's refusal beside
+  `outside`, which would hold the same rule a step later.
+- **The checker's codes are fifteen, named for the rule broken and not
+  for the part**: `queue-part`, `part-order`, `step`, `tx-kind`,
+  `holds-tx`, `act-db`, `soonest`, `effect-table`, `effect-row`,
+  `duplicate`, `work`, `unserved`, `alert`, `clock` and `opt-in`
+  (DEV-1436). The sketch's gave each part's word as its code, nine
+  codes for one rule, that a fun fits its part. Not taken: those.
+- **The alert is a `fun` or an `action fun`** (Greg, 1 Dec 2026, gap
+  9), so the sketch's refusal of a plain fun goes, and its own code,
+  `no-alert`, folds into `alert`.
+- **The effect's row is read by `select <columns> from <table>`, the
+  statement the checker had Postgres check, to which the runner adds
+  `where id = $1 for update`** (DEV-1436). The sketch emitted the SQL
+  pass's wrapped text, `select … from (select …) _`, where the runner's
+  `where id` named the outer query, and so needed the row's class to
+  hold an `id`. Not taken: that.
+- **`serve` and `serveEach` take a `Db` alone**, in a committing test
+  (DEV-1436; `doc/tests.md`). The sketch's forms on a `SerializableTx`
+  go: the runner opens its own transactions. A pass the runner would
+  log as broken fails the test with its log's errors, without times,
+  so a failure reads the same at each run.
+

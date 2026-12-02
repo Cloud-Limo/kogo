@@ -453,7 +453,8 @@ check is answered 403, `text/plain`, with the check's words, and
 logged by its status alone, so the `served` line tells it from a body
 that could not be read (`decisions.md`, 18 Nov 2026). Cookies are
 designed in `doc/gates.md` ("Ungated: logins and logout"), and
-workers and the time limits of outbound calls in `doc/work.md`.
+the time limits of outbound calls in `doc/work.md`. Workers are
+designed there too, and built: `spec/18-workers.md`.
 
 ## MVP steps
 

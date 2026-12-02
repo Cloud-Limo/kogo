@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -241,6 +242,10 @@ func (p *parser) file() {
 			f.Tests = append(f.Tests, p.test())
 		} else if p.at("tests") && p.peek(1).kind == tIdent {
 			p.fail(p.tok.pos, "syntax", "there is no tests list: write each test as a declaration of its own, test \"what it shows\" { tx, env -> ... }, run in the file's order, and the type of env once, environment Env, after the imports (spec/16-tests.md 16.1)")
+		} else if (p.at("job") || p.at("effect")) && p.peek(1).kind == tIdent {
+			f.Queues = append(f.Queues, p.queue())
+		} else if p.at("work") && p.peek(1).kind == tIdent {
+			f.Works = append(f.Works, p.work())
 		} else if p.at("commands") && p.peek(1).kind == tIdent {
 			f.Cmds = append(f.Cmds, p.commands())
 		} else {
@@ -248,6 +253,64 @@ func (p *parser) file() {
 		}
 		p.end()
 	}
+}
+
+// queue reads a job or an effect: job name { parts }, or effect name
+// on table { parts }, each part a word and what it names, one a line
+// (spec/18-workers.md 18.1). The checker holds the words and their
+// order. job, effect and the words of a part are names like any other
+// elsewhere.
+func (p *parser) queue() *Queue {
+	q := &Queue{Pos: p.tok.pos, Effect: p.at("effect")}
+	p.next()
+	if _, q.Name = p.ident(); q.Effect {
+		if !p.got("on") {
+			p.fail(p.tok.pos, "syntax", "an effect names its table: effect %s on <table> { ... }", q.Name)
+		}
+		q.Table = p.path()
+	}
+	p.want("{")
+	for !p.at("}") {
+		pos, word := p.ident()
+		part := &Part{Pos: pos, Word: word}
+		if p.tok.nl || p.at("}") {
+			p.fail(pos, "syntax", "%s names nothing: a part is a word and what it names, on one line, as %s <name>", word, word)
+		}
+		if word != "attempts" {
+			pos, name := p.ident()
+			part.Name = &Ident{pos, name}
+		} else if part.Unlimited = p.got("unlimited"); !part.Unlimited {
+			n, err := strconv.Atoi(p.tok.text)
+			if p.tok.kind != tNumber || err != nil || n < 1 {
+				p.fail(p.tok.pos, "syntax", "attempts is how many times the runner offers a row: a whole number of 1 or more, or unlimited, found %s", describe(p.tok))
+			}
+			part.Attempts = n
+			p.next()
+		}
+		if !p.tok.nl && !p.at("}") {
+			p.fail(p.tok.pos, "syntax", "a job's and an effect's parts stand one a line, with no commas: move %s to a line of its own", describe(p.tok))
+		}
+		q.Parts = append(q.Parts, part)
+	}
+	p.want("}")
+	return q
+}
+
+// work reads a work list, work name alertedBy alert { queues }: its
+// queues are a list's entries.
+func (p *parser) work() *Work {
+	w := &Work{Pos: p.tok.pos}
+	p.next()
+	if _, w.Name = p.ident(); p.got("alertedBy") {
+		pos, name := p.ident()
+		w.Alert = &Ident{pos, name}
+	}
+	p.want("{")
+	p.entries("}", func() {
+		pos, name := p.ident()
+		w.Queues = append(w.Queues, &Ident{pos, name})
+	})
+	return w
 }
 
 // api reads an api list: its head, api name checkedBy check or api

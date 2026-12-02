@@ -79,6 +79,20 @@ func TestCheckExamples(t *testing.T) {
 		"30_mail.kg:27:28 (id: Uuid) -> eml: ByteArray",
 		"32_commands.kg:37:34 (input.totalCents: Long, input.status: InvoiceStatus, input.number: String) -> ",
 		"32_commands.kg:54:31 (input.number: String) -> total_cents: Long?",
+		"34_work.kg:43:28 () -> id: Uuid, address: String",
+		"34_work.kg:51:16 (parcel.id: Uuid) -> ",
+		"34_work.kg:53:16 (parcel.id: Uuid, env.clock.now(): Instant, parcel.id: Uuid) -> ",
+		"34_work.kg:60:16 (parcel.id: Uuid) -> ",
+		"34_work.kg:81:39 (row.parcelId: Uuid) -> address: String, grams: Int",
+		"34_work.kg:110:41 (row.parcelId: Uuid) -> status: String",
+		"34_work.kg:112:16 (tracking: String, row.id: Uuid) -> ",
+		"34_work.kg:113:16 (row.parcelId: Uuid) -> ",
+		"34_work.kg:121:16 (message: String, row.id: Uuid) -> ",
+		"34_work.kg:149:22 () -> name: String",
+		"34_work.kg:152:16 (depot: String) -> ",
+		"34_work.kg:158:25 () -> id: Uuid, depot: String",
+		"34_work.kg:165:16 (pallet.id: Uuid) -> ",
+		"34_work.kg:169:16 (pallet.id: Uuid) -> ",
 	}
 	lines, code := kogoSQL(t, "check", "../../examples")
 	if code != 0 || len(lines) != len(want) {

@@ -21,7 +21,7 @@ each form you write:
 | 15 Operations | `spec/15-operations.md` | an `api` list and its operations |
 | 16 Tests | `spec/16-tests.md` | a test file's tests and their environment |
 | 17 Commands | `spec/17-commands.md` | a `commands` list |
-| 18 Workers, to come | `spec/18-workers.md` | a queue's workers |
+| 18 Workers | `spec/18-workers.md` | a `job`, an `effect` and a `work` list |
 
 The library is not here. Section 12 gives the prelude's rules and its
 corners; a package's reference is its file, `prelude/<name>.kg` for
@@ -43,7 +43,8 @@ only bindings write `external` (section 13), so no author meets it:
 
 - the `sql"""..."""` literal (section 10);
 - the `external` binding declarations (section 13);
-- the lists, `api` (section 15) and `commands` (section 17);
+- the lists, `api` (section 15) and `commands` (section 17), and a
+  worker's forms, `job`, `effect` and `work` (section 18);
 - a test and its file's `environment` (section 16);
 - `action fun`, a function that changes something outside (7.1).
 
@@ -95,7 +96,8 @@ import kogo.time.Instant
   Kotlin allows it.
 - A file holds any number of top-level declarations: functions, `val`
   constants, types, typealiases, marker annotations, `api` lists
-  (section 15) and, in a test file, tests and its `environment`
+  (section 15), `commands` lists (section 17), the worker's `job`,
+  `effect` and `work` (section 18) and, in a test file, tests and its `environment`
   (section 16).
 - `private` means this file. `internal` means this package. No modifier
   means public. There is no `protected`.
@@ -635,6 +637,11 @@ action fun announce(console: Console, message: String) {
   `to`'s. A fun that sorts by a selector, as `sortedBy`, runs it more
   than once for each element.
 - `action` goes before a top-level `fun` only.
+- A worker's alert, the fun a `work` list names, is a `fun` or an
+  `action fun`: the runner calls it once the transaction that failed a
+  row has committed, with none open, so it may send at once (18.4). An
+  effect's `act` is an `action fun`, called with no transaction open
+  (18.2).
 
 ## 8. Bugs are panics
 

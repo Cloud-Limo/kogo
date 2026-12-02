@@ -26,6 +26,7 @@ import (
 	"ROOT/example/markers"
 	"ROOT/example/ops"
 	"ROOT/example/origin"
+	"ROOT/example/parcels"
 	"ROOT/example/reply"
 	"ROOT/example/shapes"
 	"github.com/Cloud-Limo/kogo/examples/geometry"
@@ -436,4 +437,8 @@ func main() {
 	// 33: an application's own extension, its Go in examples/geometry.
 	show("area of a square", shapes.SquareArea(3))
 	show("bends", shapes.Bends(geometry.Point{}, geometry.Point{X: 1}, geometry.Point{X: 1, Y: 1}))
+
+	// 34: a worker's queues, which the runner serves: built here, and
+	// served by the tests of testdata/work.
+	_ = parcels.Depot
 }

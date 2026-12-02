@@ -15,6 +15,8 @@ import kogo.rpc.Request
 import kogo.rpc.Row
 import kogo.time.Clock
 import kogo.time.Instant
+import kogo.work.Queue
+import kogo.work.Served
 
 external class Refusal
 
@@ -94,6 +96,16 @@ external fun <A> Called<A>.cookies(): List<Cookie>  // the cookies an answer set
 // in the list's order: a table of callers ends with
 // assertEquals(listOf(), uncalled(list)).
 external fun uncalled(list: ApiList): List<String>
+
+// One pass of a queue through the runner's own code (spec/16-tests.md
+// 16.6), in a committing test: the transactions the runner's loop
+// opens, on the test's Db, each committed as in the program; act
+// really called, with what env holds; and the alert not sent but
+// handed back in Served. serve is a pass of one row, a queue with no
+// over, and serveEach a row for each value of its over. A pass the
+// runner would log as broken fails the test, with what it logged.
+external fun <E> serve(db: Db, env: E, queue: Queue<E>): Served
+external fun <E> serveEach(db: Db, env: E, queue: Queue<E>): List<Served>
 
 // Who calls: a request from this machine with no header and no
 // cookie, and one with a header, or a cookie, in the place of its own

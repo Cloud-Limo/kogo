@@ -622,11 +622,7 @@ func TestTable(t *testing.T) {
 	testDB(t)
 	src, file := t.TempDir(), filepath.Join(t.TempDir(), "table")
 	files := examples(t, "34_work.kg")
-	text, err := os.ReadFile("testdata/work/parcels_test.kg")
-	if err != nil {
-		t.Fatal(err)
-	}
-	files["parcels_test.kg"] = string(text)
+	files["broken_test.kg"] = "package parcels\nval broken: Int = \"\"\n"
 	for name, text := range files {
 		os.WriteFile(filepath.Join(src, name), []byte(text), 0o644)
 	}
@@ -634,7 +630,7 @@ func TestTable(t *testing.T) {
 	if code := run([]string{"table", src, file}, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit %d\n%s%s", code, &stdout, &stderr)
 	}
-	text, _ = os.ReadFile(file)
+	text, _ := os.ReadFile(file)
 	want := `bookCourier   effect   parcel_dispatch   attempts 3
               runs     plain
               reads    parcel, parcel_dispatch

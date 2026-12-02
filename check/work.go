@@ -57,7 +57,7 @@ func (c *checker) works(program []*syntax.File) {
 		c.enter(f, c.pkgOf(f.Package.Name))
 		for _, d := range f.Queues {
 			if queues[d.Name] != nil {
-				c.errorf(d, "duplicate", "queue %s is already declared: a work list names a queue by its name alone, so rename one (spec/18-workers.md 18.3)", d.Name)
+				c.errorf(d, "duplicate", "queue %s is already declared: a work list names a queue by its name alone, so rename one (spec/18-workers.md 18.1)", d.Name)
 				continue
 			}
 			queues[d.Name] = d
@@ -68,11 +68,13 @@ func (c *checker) works(program []*syntax.File) {
 			if d.Effect {
 				// One key text for every effect, <table>-<id>, and one
 				// worker a queue: a second effect would share both.
-				if other := tables[d.Table.Name]; other != "" {
+				// The key drops the schema, as the runner's does.
+				table := d.Table.Name[strings.LastIndexByte(d.Table.Name, '.')+1:]
+				if other := tables[table]; other != "" {
 					c.errorf(d.Table, "duplicate", "effect %s is on %s too: a table is one effect's, since the runner claims its rows by its own rule and keys each by the table's name and the row's id; give %s a table of its own", other, d.Table.Name, d.Name)
 					continue
 				}
-				tables[d.Table.Name] = d.Name
+				tables[table] = d.Name
 			}
 			c.info.Queues[d] = c.queue(d)
 			// A queue's name is a value, a Queue<Env>, which a test
@@ -150,9 +152,9 @@ func (c *checker) oneClock(d *syntax.Work, env Type) {
 	switch len(clocks) {
 	case 1:
 	case 0:
-		c.errorf(d, "clock", "work %s's environment %s holds no Clock, and the runner reads the time from the environment's one: give %s a property of type Clock (spec/18-workers.md 18.2)", d.Name, env, env)
+		c.errorf(d, "clock", "work %s's environment %s holds no Clock, and the runner reads the time from the environment's one: give %s a property of type Clock (spec/18-workers.md 18.1)", d.Name, env, env)
 	default:
-		c.errorf(d, "clock", "work %s's environment %s holds %d Clocks, %s, and the runner reads the time from one: keep one, so that the runner and the queues tell a row's time by the same clock (spec/18-workers.md 18.2)", d.Name, env, len(clocks), strings.Join(clocks, ", "))
+		c.errorf(d, "clock", "work %s's environment %s holds %d Clocks, %s, and the runner reads the time from one: keep one, so that the runner and the queues tell a row's time by the same clock (spec/18-workers.md 18.1)", d.Name, env, len(clocks), strings.Join(clocks, ", "))
 	}
 }
 

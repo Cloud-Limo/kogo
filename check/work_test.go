@@ -123,6 +123,7 @@ action fun tell(env: Env, alert: Alert): Either<String, Unit> = either { ring() 
 		{head + plain + "‸" + strings.Replace(plain, "on q", "on plain", 1) + job + list, "duplicate", "queue e is already declared"},
 		{with("val e: Int = 1\n") + "‸" + plain + job + list, "duplicate", "e is a val of package t too"},
 		{head + plain + strings.Replace(strings.Replace(plain, "effect e", "effect e2", 1), "on q", "on ‸q", 1) + job + "work w alertedBy tell { e, e2, j }\n", "duplicate", "effect e is on q too: a table is one effect's"},
+		{head + plain + strings.Replace(strings.Replace(plain, "effect e", "effect e2", 1), "on q", "on ‸public.q", 1) + job + "work w alertedBy tell { e, e2, j }\n", "duplicate", "effect e is on public.q too"},
 		{head + plain + job + "work w alertedBy tell { e, j, ‸k }\n", "work", "k is no job or effect"},
 		{with("data class Other(val clock: Clock)\nfun into2(tx: Tx, env: Other, v: String) { }\nfun next2(tx: Tx, env: Other): Row? = null\nfun go2(tx: Tx, env: Other, row: Row) { }\nfun gone2(tx: Tx, env: Other, row: Row, why: String) { }\n") +
 			plain + "job k {\n    next next2\n    run go2\n    failed gone2\n}\n" + "work w alertedBy tell { e, ‸k }\n", "work", "k's funs take the environment Other, and work w's take Env"},

@@ -11,7 +11,7 @@ external class EffectKey
 external val EffectKey.text: String
 
 // What an effect's act came to: a fact about the write. What the
-// runner does with each is the table of spec/18-workers.md 18.4, and
+// runner does with each is the table of spec/18-workers.md 18.3, and
 // on no word here.
 sealed interface Act<out R> {
     data class Success<R>(val result: R) : Act<R>        // the write was made

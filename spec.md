@@ -97,8 +97,8 @@ import kogo.time.Instant
 - A file holds any number of top-level declarations: functions, `val`
   constants, types, typealiases, marker annotations, `api` lists
   (section 15), `commands` lists (section 17), the worker's `job`,
-  `effect` and `work` (section 18) and, in a test file, tests and its `environment`
-  (section 16).
+  `effect` and `work` (section 18) and, in a test file, tests and its
+  `environment` (section 16).
 - `private` means this file. `internal` means this package. No modifier
   means public. There is no `protected`.
 - Comments: `//`, `/* */` and `/** */`. KDoc is kept as a comment.

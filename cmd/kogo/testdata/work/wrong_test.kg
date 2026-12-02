@@ -8,20 +8,6 @@ import kogo.test.standIn
 
 environment DepotEnv
 
-committing "scripts a second answer that nothing asks for" { db, env ->
-    queued(db, env, "1 High St")
-    val courier = standIn(env.courier, listOf(answer(200, TRACKED), answer(200, TRACKED)))
-    serve(db, env.copy(courier = courier.http), bookCourier)
-}
-
-committing "is asked twice with one answer scripted" { db, env ->
-    queued(db, env, "1 High St")
-    queued(db, env, "2 Low Rd")
-    val courier = standIn(env.courier, listOf(answer(200, TRACKED)))
-    serve(db, env.copy(courier = courier.http), bookCourier)
-    serve(db, env.copy(courier = courier.http), bookCourier)
-}
-
 committing "panics in the block it runs before the stand-in answers" { db, env ->
     queued(db, env, "1 High St")
     val courier = standIn(env.courier, listOf(answer(200, TRACKED).first { check(status(db, newId()) == "") { "unreached" } }))

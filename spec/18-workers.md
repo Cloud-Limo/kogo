@@ -162,12 +162,12 @@ times the runner offers the row. `prepare`'s `Left` fails the row as
 `Failure.Declined` and its panic as `Failure.NotMade`; a panic in `act`
 is taken for `Act.Unknown`, since the write may have been made.
 
-Each failure but a decline stores its `why` in the row's `last_error`
-and gives it as the alert's cause. `Act.Declined` stores its `detail`
-there instead, and gives it as the cause, so a customer's words are
-never all ops have; `failed` and `recovery` are handed
-`Failure.Declined(why, detail)`, with both, and a `detail` of null
-where `prepare`'s `Left` declined, whose words are stored.
+A failed row's `last_error`, and the alert's cause where there is an
+alert, is the failure's `why`, except for `Act.Declined`, whose
+`detail` it is: the customer's words are not what ops read. `failed`
+and `recovery` are handed `Failure.Declined(why, detail)`, with both.
+Where `prepare`'s `Left` declined, `detail` is null and `last_error`
+holds its words.
 
 ### 18.4 The runner's rules
 

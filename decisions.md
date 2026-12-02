@@ -7152,10 +7152,60 @@ printed", are the design; these are the choices they left open.
   checker does not know which runs, and leaving one out drops a write
   from the file. Not taken: only the overrides of the types the
   program builds a value of. Reopens: the same walk for a gate's
-  writes, DEV-1460.
+  writes, DEV-1460, which DEV-1461 made.
 - **The lines are recorded by the checker on `check.Queue`, once the
   program has no error, and a package of its own, `table`, prints
   them** (DEV-1437; rule 3). Not taken: printing in `cmd/kogo`.
+
+## The operations' lines of the printed table (DEV-1461), 2 Dec 2026
+
+`doc/gates.md`, "The table is printed", is the design; these are the
+choices it left open.
+
+- **Lists first, by name, then the queues by name, in one file**
+  (DEV-1461). Each list is its head and then its rows in the list's
+  order, which is the author's and the TypeScript's; two lists of one
+  name in two packages go by package. Not taken: queues first; every
+  row of the program by name, which parts a list from its head;
+  rows by name within a list.
+- **Each list's rows, and the queues, align their names apart**: a
+  `text/tabwriter` block each, three spaces after the longest name,
+  the words under a row padded to thirteen, `gate reads` and three
+  (DEV-1461). So no operation's name moves a queue's line, and
+  `TestTable` holds as it was. `doc/gates.md`'s sample had two spaces
+  after its names and now has three, as the queues have. Not taken:
+  one column for the file.
+- **`action` for every operation whose fun is an `action fun`,
+  ungated too** (DEV-1461), as the issue's Scope says; the design's
+  sentence names a gated row, and its sample's `completeEmailLogin`,
+  which acts, had no word, and now has it. Not taken: gated rows
+  alone, where an ungated operation's running outside a transaction
+  is read only from its missing `runs`.
+- **`runs` where the server opens the row's transaction**: a gated
+  row's, an action's gate's included, and an ungated operation's on a
+  `Tx`; none for one on a `Db`, as the sample's `completeEmailLogin`
+  (DEV-1461). Not taken: a `runs none`.
+- **An ask is `(in transaction)` where its root runs in one** (a gate,
+  a check, gated work that is not an `action fun`, an ungated
+  operation on a `Tx`, a queue's fun but `act`), **or where the fun
+  that asks takes a `Tx`** (DEV-1461). So an ungated operation on a
+  `Db` that asks inside its own `db.tx` block is not marked: the
+  checker walks funs, not blocks. Not taken: following which lambda a
+  call is in.
+- **A gate's locks, and a check's writes, locks and asks, are not
+  printed** (DEV-1461): a list's head names only what its check
+  reads. The design names none of these lines, and the Scope builds
+  no line it did not take. A gate on a `Tx` may lock (15.2). Reopens if
+  a reviewer wants it: `gate locks` would be one line.
+- **Commands are not printed** (DEV-1461): the Scope is the
+  operations'. `doc/gates.md` says they are not listed yet.
+- **A gate's refusal walks every override of an interface's fun it
+  calls, by the one walk the printed table makes**, `checker.walk`
+  (DEV-1461, folding DEV-1460), as 15.8 has for a queue: a gate that
+  calls `s.stamp(tx)` on a `Stamp` is refused where a `data object`'s
+  override inserts. Not taken: only the overrides of the types the
+  program builds a value of. 15.2 said the call was not followed, and
+  now says it is.
 
 ## Reading with Greg on the board (DEV-1458), 2 Dec 2026
 

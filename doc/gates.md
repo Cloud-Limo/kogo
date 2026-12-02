@@ -11,8 +11,8 @@ has the rest.
 What is built: the list, its check, the gate and the work (spec 15.1
 to 15.3, 15.5), a gate held to reading (15.2, 15.3), `action fun`
 (7.1), markers (11), and the two refusals of a transaction used after
-it ended (15.7; DEV-1040). The printed table and commands are
-designed and not built. The listings of the desk are
+it ended (15.7; DEV-1040), commands (17; DEV-1372) and the printed
+table (15.8; DEV-1437, DEV-1461), which lists no command yet. The listings of the desk are
 `examples/24_gates.kg`, which the tests check and serve. A listing
 marked "a sketch" was not checked.
 
@@ -567,49 +567,51 @@ application's `main`. What the design left unsaid is in
 `decisions.md`, "The `commands` list": a nullable property is a flag
 that may be left out, a default value is refused, a flag holds one
 value of a scalar type of the wire, and a refused flag or name exits
-1. The printed table, "lists each command" above, is not built (the
-next section).
+1. The printed table does not list commands yet (the next section).
 
 ## The table is printed
 
-Designed, and built for queues alone: `kogo table <dir> <file>`
-(spec/15-operations.md 15.8; DEV-1437) prints `doc/work.md`'s lines,
-and the operations' below are not yet printed. A command of its own
-prints, from the list, the gate functions and Postgres's answers, each operation with its
+Built: `kogo table <dir> <file>` (spec/15-operations.md 15.8;
+DEV-1437, DEV-1461) prints the operations' lines below, and then
+`doc/work.md`'s for the queues; commands are not printed yet. A
+command of its own prints, from the list, the gate functions and Postgres's answers, each operation with its
 gate and the tables it touches, into a file that is checked in. A
 change of who may do what, or of what an operation reads and writes,
 is then a diff, made on purpose or by accident:
 
 ```
-setBookingNotes     viewer
-                    runs         serializable
-                    gate reads   booking, booking_role, session
-                    reads        booking
-                    writes       booking
-submitBooking       booker
-                    runs         serializable
-                    gate reads   booker, session
-                    reads        area, booker, place, price_regime, stripe_card
-                    writes       booking, passenger, journey
-                    asks         google.distance (in transaction)
-drivers             admin
-                    runs         serializable
-                    gate reads   booker, session
-                    reads        person, tenant_driver
-areas               anyone
-                    runs         serializable
-                    gate reads   tenant
-                    reads        area
-completeEmailLogin  ungated
-                    reads        booker, session
-                    writes       booker, session
-                    acts         idp.redeemEmailCode
+api booker   checked by fromOurPage   check reads session, tenant
+setBookingNotes      viewer
+                     runs         serializable
+                     gate reads   booking, booking_role, session
+                     reads        booking
+                     writes       booking
+submitBooking        booker
+                     runs         serializable
+                     gate reads   booker, session
+                     reads        area, booker, place, price_regime, stripe_card
+                     writes       booking, journey, passenger
+                     asks         google.distance (in transaction)
+drivers              admin
+                     runs         serializable
+                     gate reads   booker, session
+                     reads        person, tenant_driver
+areas                anyone
+                     runs         serializable
+                     gate reads   tenant
+                     reads        area
+completeEmailLogin   ungated   action
+                     reads        booker, session
+                     writes       booker, session
+                     acts         idp.redeemEmailCode
+api hooks   unchecked: not served to a browser
 ```
 
-Each list's own line heads its rows: `api booker   checked by
-fromOurPage   check reads session, tenant`, and for a list with none
-`api hooks   unchecked: not served to a browser`, since the absence
-is what a reviewer looks for (`doc/origin.md`, Q4).
+Each list's own line heads its rows: its check and what the check
+reads, and for a list with none `unchecked: not served to a browser`,
+since the absence is what a reviewer looks for (`doc/origin.md`, Q4).
+Lists are in the order of their names and rows in the list's order;
+the queues follow (`decisions.md`, DEV-1461).
 
 The file enforces nothing: it is what a reviewer reads.
 
@@ -618,7 +620,8 @@ The file enforces nothing: it is what a reviewer reads.
   when `git diff` shows a change, so Kogo has no rule for a stale
   file. The command needs a database, as `kogo check` does.
 - **`action` is on the first line, beside the gate**, for a row
-  whose work is an `action fun`: `testPrinter  mayPrint  action`. A
+  whose work is an `action fun`, an ungated one's too: `testPrinter
+  mayPrint   action`. A
   row's order of calls is then read where its gate is: a line without
   the word is gate, then work, in one transaction.
 - **It lists no route**: routes are Go ("Routes that are not
@@ -648,13 +651,14 @@ The file enforces nothing: it is what a reviewer reads.
   printed as its package's last name and its own, `stripe.charge`. A
   gate's lookups are on a `gate asks` line. So a change to what an
   operation reaches outside is a diff, a lookup added to a helper
-  three calls down included. A binding no longer says `lookup`, the
-  word that was kept for this table: when the table is built, it is
-  given whatever it needs to find an operation's `asks` lines.
+  three calls down included. A binding no longer says `lookup`: a
+  lookup is a call of `kogo.http`'s `Http.ask` (DEV-1437).
 - **A lookup made while a transaction is open is marked `(in
   transaction)`**: it holds the transaction open while the service
   answers, and a rerun asks again. An action needs no mark, since
-  none runs there. A call made with a key is marked `(keyed)`.
+  none runs there. One inside a `db.tx` block of a fun that takes no
+  `Tx` is not marked (spec 15.8). A call made with a key is to be marked `(keyed)`,
+  which waits on the keyed call (`decisions.md`, DEV-1437).
 - **These lines are as sharp as the code.** A function that makes
   two calls is printed once, and a wrapper that takes its endpoint
   as a parameter is printed as itself on every operation that uses
@@ -767,9 +771,9 @@ A sentence each, with its reason; `decisions.md` has the rest.
 - **`requires` and `then` blocks in an operation.** A step is a plain
   function whose line ends in `.bind()`; the blocks are new syntax and
   one more departure from Kotlin.
-- **`steps` and `unread ids` lines in the printed table.** The table's
-  command is not built, and a second id is held by its `where` and a
-  test of the application's.
+- **`steps` and `unread ids` lines in the printed table.** A step is
+  the work's first line, read there, and a second id is held by its
+  `where` and a test of the application's.
 - **Every mark on a model function going**, with the access test
   alone as the wall between two callers a policy admits alike.
 - **`action-tx` widened to whatever holds a transaction.** No value
@@ -791,10 +795,3 @@ A sentence each, with its reason; `decisions.md` has the rest.
   lines**: each is in `decisions.md`.
 - **A third kind of call, `repeatable`**: it rests on the binding's
   word, and retry is a judgment for each queue.
-
-## Open
-
-- The printed table's command is deferred: named when it is built
-  (`doc/roadmap.md`).
-- Commands are built (DEV-1372, spec section 17); the printed table
-  that would list them is not.

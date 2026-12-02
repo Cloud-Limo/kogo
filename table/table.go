@@ -1,12 +1,16 @@
 // Package table prints the table a reviewer reads (doc/gates.md, "The
-// table is printed"): for now each queue, with its kind, table and
-// attempts, how it runs, and what its funs read, write, lock, ask and
-// act on (doc/work.md, "The list of work"). It reads what the checker
-// records, and asks nothing of its own.
+// table is printed"; spec/15-operations.md 15.8): each api list with
+// its check, and each operation with its gate, how it runs and what
+// its gate and its work read, write, lock, ask and act on; then each
+// queue, with its kind, table and attempts, how it runs, and what its
+// funs reach (doc/work.md, "The list of work"). It reads what the
+// checker records, and asks nothing of its own.
 package table
 
 import (
+	"cmp"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -16,9 +20,50 @@ import (
 )
 
 // Print gives the table of a program that passed the checker: its
-// queues by name, each a line and one under it for each thing it
-// does. A program with none gives nothing.
+// api lists by name, each its head and then its rows in the list's
+// order, and then its queues by name; each a line, and one under it
+// for each thing it does. A program with neither gives nothing.
 func Print(info *check.Info) []byte {
+	var b strings.Builder
+	var lists []*syntax.API
+	for d := range info.APIs {
+		lists = append(lists, d)
+	}
+	slices.SortFunc(lists, func(a, b *syntax.API) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(info.APIs[a].Pkg, info.APIs[b].Pkg))
+	})
+	for _, d := range lists {
+		l := info.APIs[d]
+		switch {
+		case l.Check == nil:
+			fmt.Fprintf(&b, "api %s   unchecked: not served to a browser\n", d.Name)
+		case len(l.CheckReads) > 0:
+			fmt.Fprintf(&b, "api %s   checked by %s   check reads %s\n", d.Name, l.Check.Name, strings.Join(l.CheckReads, ", "))
+		default:
+			fmt.Fprintf(&b, "api %s   checked by %s\n", d.Name, l.Check.Name)
+		}
+		// A list's rows make a column of their own, as the queues do,
+		// so that a long name elsewhere moves no line of theirs.
+		w := tabwriter.NewWriter(&b, 0, 0, 3, ' ', 0)
+		for _, op := range l.Ops {
+			gate := "ungated"
+			if op.Gate != nil {
+				gate = op.Gate.Name
+			}
+			if op.Func.Action {
+				gate += "   action"
+			}
+			fmt.Fprintf(w, "%s\t%s\n", op.Func.Name, gate)
+			var runs []string
+			if op.Gate != nil || op.Tx {
+				runs = []string{kind(op.Serializable)}
+			}
+			g, r := op.GateReached, op.Reached
+			lines(w, 13, line{"runs", runs}, line{"gate reads", g.Reads}, line{"gate asks", asks(g.Asks)},
+				line{"reads", r.Reads}, line{"writes", r.Writes}, line{"locks", r.Locks}, line{"asks", asks(r.Asks)}, line{"acts", r.Acts})
+		}
+		w.Flush()
+	}
 	var queues []*syntax.Queue
 	for d, q := range info.Queues {
 		if q != nil {
@@ -29,7 +74,6 @@ func Print(info *check.Info) []byte {
 	// Only the names make a column: the words below are padded to
 	// nine, which a job's first line, holding no tab after its kind,
 	// would otherwise narrow block by block.
-	var b strings.Builder
 	w := tabwriter.NewWriter(&b, 0, 0, 3, ' ', 0)
 	for _, d := range queues {
 		q := info.Queues[d]
@@ -42,27 +86,47 @@ func Print(info *check.Info) []byte {
 		} else {
 			fmt.Fprintf(w, "%s\tjob\n", d.Name)
 		}
-		runs := "plain"
-		if q.Serializable {
-			runs = "serializable"
-		}
-		var asks []string
-		for name, inTx := range q.Asks {
-			if inTx {
-				name += " (in transaction)"
-			}
-			asks = append(asks, name)
-		}
-		slices.Sort(asks)
-		for _, line := range []struct {
-			word  string
-			names []string
-		}{{"runs", []string{runs}}, {"reads", q.Reads}, {"writes", q.Writes}, {"locks", q.Locks}, {"asks", asks}, {"acts", q.Acts}} {
-			if len(line.names) > 0 {
-				fmt.Fprintf(w, "\t%-9s%s\n", line.word, strings.Join(line.names, ", "))
-			}
-		}
+		lines(w, 9, line{"runs", []string{kind(q.Serializable)}}, line{"reads", q.Reads}, line{"writes", q.Writes},
+			line{"locks", q.Locks}, line{"asks", asks(q.Asks)}, line{"acts", q.Acts})
 	}
 	w.Flush()
 	return []byte(b.String())
+}
+
+// A line is a word and the names after it.
+type line struct {
+	word  string
+	names []string
+}
+
+// lines writes each line under a first line, its word padded to pad,
+// and leaves out a line with no names.
+func lines(w io.Writer, pad int, ls ...line) {
+	for _, l := range ls {
+		if len(l.names) > 0 {
+			fmt.Fprintf(w, "\t%-*s%s\n", pad, l.word, strings.Join(l.names, ", "))
+		}
+	}
+}
+
+// kind names how a transaction is opened.
+func kind(serializable bool) string {
+	if serializable {
+		return "serializable"
+	}
+	return "plain"
+}
+
+// asks gives each fun that calls ask by name, marked where a
+// transaction is open.
+func asks(funs map[string]bool) []string {
+	var names []string
+	for name, inTx := range funs {
+		if inTx {
+			name += " (in transaction)"
+		}
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
 }

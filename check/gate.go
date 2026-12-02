@@ -17,7 +17,7 @@ type reached struct {
 }
 
 // gateWrites refuses each statement that a gate reaches, in its own
-// body or through the funs and vals it refers to, and that writes a
+// body or through the funs and vals it refers to (walk), and that writes a
 // table, or locks one where the gate's transaction is a
 // SerializableTx; a utility statement is sql-utility's, wherever it
 // is. A statement is refused once, for the first gate that reaches
@@ -30,24 +30,14 @@ func (c *checker) gateWrites(program []*syntax.File) {
 				if op.Gate == nil {
 					continue
 				}
-				seen := map[Object]bool{}
-				var walk func(Object)
-				walk = func(o Object) {
-					if seen[o] {
-						return
-					}
-					seen[o] = true
+				c.walk(op.Gate, map[Object]bool{}, func(o Object) {
 					for _, s := range c.stmts[o] {
 						if q := c.info.SQL[s.lit]; q.Stmt != nil && !said[s.lit] {
 							c.file = s.file
 							said[s.lit] = c.strays(s.lit, q, op)
 						}
 					}
-					for _, r := range c.reads[o] {
-						walk(r)
-					}
-				}
-				walk(op.Gate)
+				})
 			}
 		}
 	}

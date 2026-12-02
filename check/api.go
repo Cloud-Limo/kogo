@@ -16,12 +16,17 @@ import (
 
 // An API is an api list as the checker read it.
 type API struct {
-	Env   Type  // the environment every fun of the list takes
-	Check *Func // the list's check; nil in an unchecked list
-	Ops   []*Op // in the list's order
+	Pkg   string // the package that declares it
+	Env   Type   // the environment every fun of the list takes
+	Check *Func  // the list's check; nil in an unchecked list
+	Ops   []*Op  // in the list's order
 	// Types holds the wire types the operations reach, enums and data
 	// classes, in the order first reached.
 	Types []*TypeDecl
+	// CheckReads is the tables the check reaches and reads, for the
+	// printed table (spec/15-operations.md 15.8). Set once the
+	// program has no error, as Op's Reached.
+	CheckReads []string
 }
 
 // An Op is an operation.
@@ -36,6 +41,9 @@ type Op struct {
 	Given        Type  // what the gate answers and the work takes
 	Input        Type  // Unit for none
 	Answer       Type  // the A of its Either<String, A>, or of an ungated one's Reply<A>
+	// What the work reaches, and the gate, for the printed table
+	// (spec/15-operations.md 15.8). Set once the program has no error.
+	Reached, GateReached Reached
 }
 
 // reply gives A where t is kogo.rpc's Reply<A>, and nil otherwise.
@@ -91,7 +99,7 @@ func (c *checker) apis(program []*syntax.File) {
 			if d.Check == nil && !d.Unchecked {
 				c.errorf(d, "no-check", "api %s names no check: write api %s checkedBy <check>, with the fun the server runs before every row, or api %s unchecked for a list that no browser calls (spec/15-operations.md 15.1)", d.Name, d.Name, d.Name)
 			}
-			a := &API{}
+			a := &API{Pkg: c.pkg.name}
 			c.info.APIs[d] = a
 			c.apiNames[c.pkg.name+"."+d.Name] = d
 			// env holds every fun of the list to one environment: the

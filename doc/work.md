@@ -663,6 +663,25 @@ effect sendMail on outbound_message {
   second call safe. Not taken: a replay as the attempt that was cut
   short, which leaves the Kotlin. Reopens if Greg wants `attempts` to
   bound the calls.
+- **A replay that `prepare` refuses may have made its write.** A
+  replay is a row claimed before and never recorded, `claimed_at` not
+  null as the claim reads it. If the world changed while it lay
+  abandoned, as an invoice paid by hand, `prepare` refuses, but the
+  first call of `act` may have charged the card. So on a replay a
+  `Left` or a panic of `prepare` fails the row as `Failure.Exhausted`,
+  outcome `Exhausted`, with its alert and recovery, and the cause
+  `an abandoned claim's replay: prepare refused: <words>` (Greg, 3 Dec
+  2026, DEV-1494's finding 2 and question 2 (a); DEV-1499). The Kotlin
+  fails it as a quiet refusal (`JobQueue.kt`), and so did the runner.
+  A row ops reset is a first attempt, since the reset clears
+  `claimed_at`, and its refusal is a decline as before. So is a row
+  backed off after `Act.Unknown`, since `again` clears `claimed_at`:
+  it is not a replay, and its refusal at the next attempt is a quiet
+  decline though the `Unknown` call may have made the write; DEV-1500
+  holds that gap. Not taken: a
+  replay that sends the first request again from the row (question 2
+  (b)), which charges a card for an invoice already paid where the
+  first request never left.
 - The one second send of a keyed call on a dead connection is the
   binding's, inside one call ("What Go would decide, Kogo states").
 
@@ -1059,7 +1078,9 @@ recorded (`Failure.Declined`, to match `Act.Declined`: Greg, 2 Dec
 `record` reports an event that is nobody's bug, as an invoice voided
 while its card was charged, and it alerts. A `Left` from `prepare`
 stays a refusal; a broken invariant there, as a tenant with no
-Stripe account, is a panic, which fails the row as not made. A panic
+Stripe account, is a panic, which fails the row as not made. That is
+on a first attempt; on a replay both fail the row as exhausted
+("Retry is each queue's stated choice"). A panic
 in any step is a bug the runner survives, never a way to report an
 outcome (agreed with Greg on 18 Nov 2026; `doc/charge.md`, Q6). Both
 functions run in the transaction that fails the row,

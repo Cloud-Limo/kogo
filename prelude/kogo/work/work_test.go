@@ -453,6 +453,44 @@ func TestEffect(t *testing.T) {
 			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Exhausted)
 			s.want("row", s.row(1), "attempts 2 failed next +0 Failure_Exhausted (the courier did not answer)")
 		}},
+		{"the process dies after act, and at the replay prepare refuses: the write may have been made, so the row is failed as exhausted with an alert and the queue's recovery, and act is not called again; once ops reset it, it is a first attempt, and its refusal is a quiet decline", func(t *testing.T) {
+			e, got := handed(bookCourier(3))
+			e.Recovery = func(kogo.Tx, env, dispatch, Failure) *string { return rt.Ptr("Ask the courier whether it was booked.") }
+			s := open(t, 3, e.Queue())
+			s.parcel(1, "1 High St", true)
+			s.r.crash = true
+			s.at(0, "bookCourier")
+			s.r.crash = false
+			s.exec("update parcel set address = '' where id = $1", id(1))
+			cause := "an abandoned claim's replay: prepare refused: The parcel has no address."
+			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Exhausted)
+			s.want("row", s.row(1), "attempts 2 failed next +0 Failure_Exhausted ("+cause+")")
+			s.want("keys", s.keys, []string{key})
+			s.want("failed was handed", *got, Failure_Exhausted{Why: cause})
+			if len(s.alerts) != 1 {
+				t.Fatalf("alerts: got %d, want 1", len(s.alerts))
+			}
+			s.want("alert", fmt.Sprint(s.alerts[0].Cause, " / ", *s.alerts[0].Recovery), cause+" / Ask the courier whether it was booked.")
+			s.exec(Reset("parcel_dispatch", id(1)))
+			s.want("after the reset, a first attempt", s.at(2, "bookCourier"), Outcome_Declined)
+			s.want("alerts: the replay's alone", len(s.alerts), 1)
+		}},
+		{"the process dies after act, and at the replay prepare panics: the row is failed as exhausted, not as not made, with an alert", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "1 High St", true)
+			s.r.crash = true
+			s.at(0, "bookCourier")
+			s.r.crash = false
+			s.exec("update parcel set grams = -1 where id = $1", id(1))
+			cause := "an abandoned claim's replay: prepare panicked: a parcel weighs less than nothing"
+			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Exhausted)
+			s.want("row", s.row(1), "attempts 2 failed next +0 Failure_Exhausted ("+cause+")")
+			s.want("keys", s.keys, []string{key})
+			if len(s.alerts) != 1 {
+				t.Fatalf("alerts: got %d, want 1", len(s.alerts))
+			}
+			s.want("cause", s.alerts[0].Cause, cause)
+		}},
 		{"a row claimed more than 20 hours ago is parked: never replayed, never failed, and nobody is told", func(t *testing.T) {
 			s := open(t, 1)
 			s.parcel(1, "1 High St", true)

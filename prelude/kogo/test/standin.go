@@ -7,11 +7,14 @@ import (
 	"net"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"
+	kmail "github.com/Cloud-Limo/kogo/prelude/kogo/mail"
+	"github.com/Cloud-Limo/kogo/prelude/kogo/mail/smtptest"
 	ktime "github.com/Cloud-Limo/kogo/prelude/kogo/time"
 	"github.com/Cloud-Limo/kogo/rt"
 )
@@ -28,6 +31,7 @@ type Answer struct {
 	body   string
 	hangUp bool           // close the connection unanswered; else no answer is silence
 	first  func() rt.Unit // run before it answers
+	at     string         // an SMTP stand-in's stage, "" for the message's end
 }
 
 func Answer_Int_String(status int32, body string) Answer {
@@ -40,14 +44,26 @@ func Answer_First(this Answer, block func() rt.Unit) Answer {
 	return this
 }
 
-// A Sent is one request a stand-in was sent.
+// Answer_At is answer.at(command): an SMTP stand-in's answer given
+// at a stage of the conversation, every other stage saying yes.
+func Answer_At(this Answer, command string) Answer {
+	this.at = command
+	return this
+}
+
+// A Sent is one request a stand-in was sent, or one conversation of
+// an SMTP stand-in's.
 type Sent struct {
 	line, body string
 	header     http.Header
+	from       string
+	to         kogo.List[string]
 }
 
-func Sent_Line(this Sent) string { return this.line }
-func Sent_Body(this Sent) string { return this.body }
+func Sent_Line(this Sent) string          { return this.line }
+func Sent_Body(this Sent) string          { return this.body }
+func Sent_From(this Sent) string          { return this.from }
+func Sent_To(this Sent) kogo.List[string] { return this.to }
 func Sent_Header(this Sent, name string) *string {
 	if v := this.header.Values(name); len(v) > 0 {
 		return rt.Ptr(strings.Join(v, ", "))
@@ -73,14 +89,20 @@ type standIn struct {
 // was wrong at.
 type fault struct{ message, at string }
 
-// the stand-ins of the test at hand, which run ends
-var standIns []*standIn
+// the stand-ins of the test at hand, which run ends: each closes and
+// says what was wrong with it
+var standIns []interface{ end() []fault }
 
 // StandIn_Http_ListAnswer is standIn(like, answers): a server on a
 // port of this machine that gives the answers in order, one a
 // request, and a handle to it that is like in everything but its
 // address: its encoding, its limits and its headers.
 func StandIn_Http_ListAnswer(like khttp.Http, answers kogo.List[Answer]) StandIn {
+	for _, a := range answers {
+		if a.at != "" {
+			panic(fmt.Sprintf("an HTTP stand-in's answer is at %q: at is an SMTP stand-in's, so leave it out", a.at))
+		}
+	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		panic(err)
@@ -111,7 +133,7 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	line := r.Method + " " + r.URL.RequestURI()
 	s.mu.Lock()
-	s.seen = append(s.seen, Sent{line, string(body), r.Header})
+	s.seen = append(s.seen, Sent{line: line, body: string(body), header: r.Header})
 	if len(s.answers) == 0 {
 		s.wrong = append(s.wrong, fault{fmt.Sprintf("a stand-in was sent %s after its last scripted answer: script an answer for it, or find why the code asked", line), s.at})
 		s.mu.Unlock()
@@ -165,17 +187,99 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 // for is a call the test expected and the code did not make.
 func endStandIns() (wrong []fault) {
 	for _, s := range standIns {
-		close(s.closed)
-		s.server.Shutdown(context.Background()) // waits for a first block
-		s.mu.Lock()
-		wrong = append(wrong, s.wrong...)
-		if n := len(s.answers); n > 0 {
-			wrong = append(wrong, fault{fmt.Sprintf("a stand-in was asked for %d of the %d answers scripted for it: script fewer, or find why the code did not ask", len(s.seen), len(s.seen)+n), s.at})
-		}
-		s.mu.Unlock()
+		wrong = append(wrong, s.end()...)
 	}
 	standIns = nil
 	return wrong
+}
+
+func (s *standIn) end() []fault {
+	close(s.closed)
+	s.server.Shutdown(context.Background()) // waits for a first block
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append(s.wrong, unasked(len(s.seen), len(s.answers), s.at)...)
+}
+
+// unasked is the fault of a stand-in that was asked for fewer answers
+// than its script: a call the test expected and the code did not make.
+func unasked(asked, left int, at string) []fault {
+	if left == 0 {
+		return nil
+	}
+	return []fault{{fmt.Sprintf("a stand-in was asked for %d of the %d answers scripted for it: script fewer, or find why the code did not ask", asked, asked+left), at}}
+}
+
+// An SmtpStandIn is an SMTP server on this machine that plays an
+// answer a conversation, through the binding's own test server: each
+// answer a reply, a hang-up or a silence at one stage, the message's
+// end where it names none, and a yes at every other.
+type SmtpStandIn struct{ *smtpStandIn }
+
+type smtpStandIn struct {
+	at     string
+	server *smtptest.Server
+	handle kmail.Smtp
+	mu     sync.Mutex
+	left   int     // answers not yet asked for
+	wrong  []fault // a conversation past the script
+}
+
+func StandIn_Smtp_ListAnswer(like kmail.Smtp, answers kogo.List[Answer]) SmtpStandIn {
+	s := &smtpStandIn{at: kogoLine(), left: len(answers)}
+	var scripts []smtptest.Script
+	for _, a := range answers {
+		sc := smtptest.Script{At: a.at, Do: fmt.Sprintf("%d %s", a.status, a.body)}
+		if sc.At == "" {
+			sc.At = "end"
+		}
+		switch {
+		case a.first != nil:
+			panic("an SMTP stand-in's answer has a first block, which only an HTTP stand-in's may: leave it out")
+		case !slices.Contains(smtptest.Stages, sc.At):
+			panic(fmt.Sprintf("an SMTP stand-in's answer is at %q, which is none of %s", sc.At, strings.Join(smtptest.Stages, ", ")))
+		case a.hangUp:
+			sc.Do = "hang up"
+		case a.status == 0:
+			sc.Do = "silent"
+		}
+		scripts = append(scripts, sc)
+	}
+	server, err := smtptest.Start(func() smtptest.Script {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.left == 0 {
+			s.wrong = append(s.wrong, fault{"an SMTP stand-in was sent a message after its last scripted answer: script an answer for it, or find why the code sent", s.at})
+			return smtptest.Script{At: "greeting", Do: "554 no answer is scripted"}
+		}
+		s.left--
+		return scripts[len(scripts)-s.left-1]
+	})
+	if err != nil {
+		panic(err)
+	}
+	s.server, s.handle = server, like.AtStandIn(server.Port)
+	standIns = append(standIns, s)
+	return SmtpStandIn{s}
+}
+
+func SmtpStandIn_Smtp(this SmtpStandIn) kmail.Smtp { return this.handle }
+
+// SmtpStandIn_Seen is each conversation, in order: its envelope as
+// far as it came, and the message where it was read.
+func SmtpStandIn_Seen(this SmtpStandIn) kogo.List[Sent] {
+	seen := kogo.List[Sent]{}
+	for _, h := range this.server.Heard() {
+		seen = append(seen, Sent{from: h.From, to: append(kogo.List[string]{}, h.To...), body: h.Data})
+	}
+	return seen
+}
+
+func (s *smtpStandIn) end() []fault {
+	s.server.Close()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append(s.wrong, unasked(len(s.server.Heard())-len(s.wrong), s.left, s.at)...)
 }
 
 // FixedClock is fixedClock(at).

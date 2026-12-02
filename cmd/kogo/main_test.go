@@ -80,8 +80,8 @@ func examples(t *testing.T, patterns ...string) map[string]string {
 func TestExamples(t *testing.T) {
 	testDB(t)
 	files := examples(t, "*.kg")
-	if len(files) != 35 {
-		t.Fatalf("%d examples, want 35", len(files))
+	if len(files) != 36 {
+		t.Fatalf("%d examples, want 36", len(files))
 	}
 	if code, out := kogoExt(t, "../../examples/geometry", files); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0\n%s", code, out)
@@ -780,6 +780,89 @@ viaBlock   ungated
 	}
 }
 
+// kogo table prints the commands of examples/32_commands.kg after the
+// queues of examples/34_work.kg, whose lines do not move: the list's
+// head, then each command with what it reads and writes, and no line
+// of how it runs, since it opens its own transactions on its Db.
+func TestTableCommands(t *testing.T) {
+	testDB(t)
+	src, file := t.TempDir(), filepath.Join(t.TempDir(), "table")
+	for name, text := range examples(t, "34_work.kg", "32_commands.kg") {
+		os.WriteFile(filepath.Join(src, name), []byte(text), 0o644)
+	}
+	// An action fun's command, and a command whose own ask, in its
+	// db.tx block, is not in a transaction while its helper's is.
+	os.WriteFile(filepath.Join(src, "ops.kg"), []byte(`package example.ops
+
+import kogo.http.Http
+import kogo.http.Lookup
+import kogo.http.action
+import kogo.http.lookup
+
+commands ops {
+    ping
+    poll
+}
+
+data class OpsEnv(val svc: Http)
+
+val STOCK: Lookup = lookup("GET", "/v1/stock")
+
+action fun ping(db: Db, env: OpsEnv, input: Unit): Either<String, String> = either {
+    env.svc.perform(action("POST", "/v1/ping"), listOf()).mapLeft { "down" }.bind()
+    "pinged"
+}
+
+fun txAsks(tx: Tx, svc: Http): Either<String, Unit> = either {
+    svc.ask(STOCK, listOf()).mapLeft { "down" }.bind()
+}
+
+fun poll(db: Db, env: OpsEnv, input: Unit): Either<String, String> = either {
+    db.tx { tx ->
+        env.svc.ask(STOCK, listOf()).mapLeft { "down" }.bind()
+        txAsks(tx, env.svc).bind()
+    }.bind()
+    "polled"
+}
+`), 0o644)
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"table", src, file}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, &stdout, &stderr)
+	}
+	text, _ := os.ReadFile(file)
+	want := `bookCourier   effect   parcel_dispatch   attempts 3
+              runs     plain
+              reads    parcel, parcel_dispatch
+              writes   parcel, parcel_dispatch
+              locks    parcel
+              acts     parcels.book
+loadPallet    job
+              runs     plain
+              reads    depot, pallet
+              writes   pallet
+              locks    pallet
+queueParcel   job
+              runs     plain
+              reads    parcel
+              writes   parcel, parcel_dispatch
+              locks    parcel
+commands admin   ungated: run on the server
+setTotal    command
+            reads        invoice
+            writes       invoice
+showTotal   command
+            reads        invoice
+commands ops   ungated: run on the server
+ping   command   action
+       acts         ops.ping
+poll   command
+       asks         ops.poll, ops.txAsks (in transaction)
+`
+	if string(text) != want {
+		t.Errorf("wrote\n%s\nwant\n%s", text, want)
+	}
+}
+
 // TestCall runs the tests of the desk's operations, each called
 // through its list's row on a committing test's database, and all pass;
 // a row is a value in a test file alone, and of the list's own
@@ -1228,7 +1311,8 @@ func TestStandIn(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	files := map[string]string{"courier.kg": courier, "courier_test.kg": courierTests}
+	files := examples(t, "30_mail.kg", "35_mail_test.kg")
+	files["courier.kg"], files["courier_test.kg"] = courier, courierTests
 	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
 	}

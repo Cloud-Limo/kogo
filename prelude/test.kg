@@ -9,6 +9,7 @@
 package kogo.test
 
 import kogo.http.Http
+import kogo.mail.Smtp
 import kogo.rpc.ApiList
 import kogo.rpc.Cookie
 import kogo.rpc.Request
@@ -54,22 +55,45 @@ external fun assertContentEquals(expected: ByteArray, actual: ByteArray, message
 // environment with copy, and reads what it was sent. A request past
 // the script fails the test, as does an answer scripted and never
 // asked for.
+//
+// An Smtp's stand-in has the same form, one answer a conversation, so
+// one send: its handle is like's in its login and its time limit, and
+// speaks plain SMTP to this machine. An answer is given at the
+// message's end, or at(command) at one of "greeting", "EHLO",
+// "STARTTLS", "AUTH", "MAIL FROM", "RCPT TO" (the first), "DATA" and
+// "end", and every other step says yes: answer(250, "queued") takes the
+// message. send meets each as from a server (prelude/mail.kg): a 4xx
+// or 5xx before MAIL FROM, or a hangUp() or silence() before the end,
+// is NotSent, a 4xx or 5xx from MAIL FROM on is Refused, and a hangUp()
+// or silence() at the end is Unknown, silence() met by the handle's
+// own limit. Its seen() is each conversation: from and to as far as
+// the envelope came, and the message's body where it was read. A
+// conversation past the script is refused at the greeting, and fails
+// the test. first and at are each one kind's alone: the other's
+// standIn panics.
 external class StandIn
+external class SmtpStandIn
 external class Answer
 external class Sent
 
 external fun standIn(like: Http, answers: List<Answer>): StandIn
 external val StandIn.http: Http
 external fun StandIn.seen(): List<Sent>
+external fun standIn(like: Smtp, answers: List<Answer>): SmtpStandIn
+external val SmtpStandIn.smtp: Smtp
+external fun SmtpStandIn.seen(): List<Sent>
 
-external fun answer(status: Int, body: String): Answer
+external fun answer(status: Int, body: String): Answer  // an SMTP reply's code and text
 external fun silence(): Answer                          // takes the request and never answers
 external fun hangUp(): Answer                           // closes the connection unanswered
 external fun Answer.first(block: () -> Unit): Answer    // run before it answers: what changed while the call was out
+external fun Answer.at(command: String): Answer         // where an SMTP stand-in gives it
 
 external val Sent.line: String                          // as "POST /v1/bookings?ref=7"
-external val Sent.body: String
+external val Sent.body: String                          // or the message, as it was read
 external fun Sent.header(name: String): String?
+external val Sent.from: String                          // MAIL FROM's address; "" for a request
+external val Sent.to: List<String>                      // each RCPT TO's address
 
 // A clock that says one instant, handed over in the environment with
 // copy.

@@ -156,9 +156,9 @@ type Reached struct {
 	Acts                 []string
 }
 
-// reaches sets what each queue's funs reach, and each operation, its
-// gate and its list's check. It reads every body, so it runs after
-// them.
+// reaches sets what each queue's funs reach, each operation, its
+// gate and its list's check, and each command. It reads every body,
+// so it runs after them.
 func (c *checker) reaches(program []*syntax.File) {
 	mine := map[*syntax.File]bool{}
 	for _, f := range program {
@@ -188,6 +188,11 @@ func (c *checker) reaches(program []*syntax.File) {
 			if op.Gate != nil {
 				c.collect(&op.GateReached, op.Gate, true, true, mine)
 			}
+		}
+	}
+	for _, l := range c.info.Commands {
+		for _, cmd := range l.Commands {
+			c.collect(&cmd.Reached, cmd.Func, false, true, mine)
 		}
 	}
 }

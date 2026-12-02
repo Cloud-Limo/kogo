@@ -544,12 +544,13 @@ transaction or any other.
 `kogo table <dir> <file>` checks the program as `kogo check` does and,
 when it passes, writes into `<file>` the table a reviewer reads: who
 may call each operation and what it touches, and what each queue
-(section 18) touches, so that a change of who may do what, or of what
-an operation or a queue reads or writes, is a diff of a file that is
-checked in. An application's checks run it and fail when `git diff`
-shows a change. A program with errors writes nothing, and one with no
-list and no queue an empty file. Commands (section 17) are not
-printed. `examples/24_gates.kg` prints, among its rows:
+(section 18) and each command (section 17) touches, so that a change
+of who may do what, or of what an operation, a queue or a command
+reads or writes, is a diff of a file that is checked in. An
+application's checks run it and fail when `git diff` shows a change.
+A program with errors writes nothing, and one with no list, no queue
+and no command an empty file. `examples/24_gates.kg` prints, among
+its rows:
 
 ```
 api desk   checked by fromOurPage
@@ -634,3 +635,26 @@ loadPallet    job
   that takes a `Tx`; **`acts`** each that calls an `action external
   fun`, which only `act` reaches. `act` adds no table. A fun is named
   by its package's last name and its own: `parcels.book`.
+
+Last the `commands` lists (section 17), each its head and then its
+commands in the list's order. `examples/32_commands.kg` prints:
+
+```
+commands admin   ungated: run on the server
+setTotal    command
+            reads        invoice
+            writes       invoice
+showTotal   command
+            reads        invoice
+```
+
+- **Lists in the order of their names**, each headed `commands
+  <name>   ungated: run on the server`: a command has no gate, since
+  whoever runs the binary on the server is trusted (17).
+- **A command's first line** is its fun's name, `command`, where an
+  operation names its gate, and `action` where its fun is an `action
+  fun`.
+- **`reads`, `writes`, `locks`, `asks` and `acts`** are the fun's, as
+  a queue's, a line left out where it would be empty. A command takes
+  a `Db` and opens its own transactions, so it has no `runs`, and an
+  ask is `(in transaction)` only where the fun that asks takes a `Tx`.

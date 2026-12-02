@@ -7198,7 +7198,7 @@ choices it left open.
   no line it did not take. A gate on a `Tx` may lock (15.2). Reopens if
   a reviewer wants it: `gate locks` would be one line.
 - **Commands are not printed** (DEV-1461): the Scope is the
-  operations'. `doc/gates.md` says they are not listed yet.
+  operations'. DEV-1468 prints them; see below.
 - **A gate's refusal walks every override of an interface's fun it
   calls, by the one walk the printed table makes**, `checker.walk`
   (DEV-1461, folding DEV-1460), as 15.8 has for a queue: a gate that
@@ -7250,3 +7250,28 @@ choices it left open.
 - **The refusal is worded in `converse`, as each step fails**, so
   `send`'s sorting is unchanged and a later stage cannot be mistaken
   for an earlier. Not taken: a stage counter read in `send`.
+
+## The commands' lines of the printed table (DEV-1468), 2 Dec 2026
+
+- **The commands come last, after the queues**, each list by name
+  (by package where two share one), its commands in the list's order.
+  So no line of an operation or a queue moves, and a file without a
+  command is as it was. Not taken: after the api lists and before the
+  queues, beside the other lists, which would put a block between
+  lines that a reviewer has already read in that order.
+- **A list's head is `commands <name>   ungated: run on the
+  server`**, as an unchecked api list's says why it has no check: a
+  command has no gate because whoever runs the binary on the server
+  is trusted (spec 17). **A command's first line is its name and
+  `command`** in the column where an operation names its gate, and
+  `action` after it for an `action fun`, as an operation's. Not
+  taken: `owner`, the role a command often takes, since it takes it
+  in its own SQL, which the checker does not read for a role and which
+  a command need not do; and `ungated` on each row, which the head
+  says once.
+- **No `runs` line**: a command takes a `Db` and opens its own
+  transactions, as an ungated operation on a `Db`, which has none.
+  An ask is `(in transaction)` where the fun that asks takes a `Tx`.
+  The words below a command are padded to thirteen, as an
+  operation's. Not taken: a `runs` per `db.tx` block, since the
+  checker follows funs, not blocks.

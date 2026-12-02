@@ -15,12 +15,17 @@ type CommandList struct {
 	Env      Type       // the environment every command of the list takes
 	Commands []*Command // in the list's order
 	Enums    []*TypeDecl
+	Pkg      string // the package that declares it
 }
 
 // A Command is one entry of a commands list.
 type Command struct {
 	Func  *Func
 	Input Type // a data class, or Unit for no flag
+	// What the fun reaches, for the printed table (spec/15-operations.md
+	// 15.8). It takes a Db, so no transaction is open around it. Set
+	// once the program has no error.
+	Reached Reached
 }
 
 var commandRole = &role{"command", "a command", []string{"db", "env", ""},
@@ -41,7 +46,7 @@ func (c *checker) commandLists(program []*syntax.File) {
 			if len(d.Funcs) == 0 {
 				c.errorf(d, "command", "commands %s names no fun: name its commands, as commands %s { recordAbn } (spec/17-commands.md)", d.Name, d.Name)
 			}
-			l := &CommandList{}
+			l := &CommandList{Pkg: f.Package.Name}
 			c.info.Commands[d] = l
 			var envOf *syntax.Ident
 			listed := map[string]bool{}
@@ -68,7 +73,7 @@ func (c *checker) commandLists(program []*syntax.File) {
 				input := fn.Params[2].Type
 				c.flags(id, input, l, seen)
 				if len(c.errs) == errs {
-					l.Commands = append(l.Commands, &Command{fn, input})
+					l.Commands = append(l.Commands, &Command{Func: fn, Input: input})
 				}
 			}
 		}

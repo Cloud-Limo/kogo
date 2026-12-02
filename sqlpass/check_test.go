@@ -406,6 +406,37 @@ func TestTables(t *testing.T) {
 	}
 }
 
+// What a statement reads, by Postgres's answer, beside what it needs:
+// a where or a returning reads the table written; a bare insert, and
+// an update with no where, do not (doc/gates.md, "The table is
+// printed").
+func TestReads(t *testing.T) {
+	c := connect(t)
+	for literal, want := range map[string]string{
+		`update person set name = $name where id = $id`:                                             "person",
+		`update people set name = $name`:                                                            "",
+		`insert into session (id, csrf_token, expires_at) values ($id, $token, now())`:              "",
+		`insert into session (id, csrf_token, expires_at) values ($id, $token, now()) returning id`: "session",
+		`select p.name from person p, session s for key share of s`:                                 "person, session",
+		`delete from session where id in (select id from session)`:                                  "session",
+	} {
+		st, err := c.CheckDiscarding(context.Background(), literal, spans(literal))
+		if err != nil {
+			t.Errorf("%s: %v", literal, err)
+			continue
+		}
+		var got []string
+		for _, table := range st.Tables {
+			if table.Reads {
+				got = append(got, table.Name)
+			}
+		}
+		if strings.Join(got, ", ") != want {
+			t.Errorf("%s reads %q, want %q", literal, strings.Join(got, ", "), want)
+		}
+	}
+}
+
 // A read sends its statement as written, under a select of its
 // columns by name: a select inside a subquery, any other in a with. A
 // -- comment at its end stays a comment. exists and execute send it

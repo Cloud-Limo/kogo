@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -33,6 +34,15 @@ type Queue struct {
 	SelectText   string
 	Serializable bool   // a job's transactions, as next's first parameter says
 	Pkg          string // the package that declares it
+	// What the queue's funs reach, for the printed table (doc/work.md,
+	// "The list of work"): the tables, by Postgres's answer, of each
+	// statement reached from a fun that takes a Tx, act left out; and
+	// each fun of the program that calls Http.ask, true where a Tx is
+	// open, or an action binding. Each fun is named <package's last
+	// name>.<name>. Set once the program has no error.
+	Reads, Writes, Locks []string
+	Asks                 map[string]bool
+	Acts                 []string
 }
 
 // A WorkList is a work list as the checker read it.
@@ -134,6 +144,92 @@ func (c *checker) works(program []*syntax.File) {
 			}
 		}
 	}
+}
+
+// reaches sets what each queue's funs reach. It reads every body, so
+// it runs after them.
+func (c *checker) reaches(program []*syntax.File) {
+	mine := map[*syntax.File]bool{}
+	for _, f := range program {
+		mine[f] = true
+	}
+	add := func(list *[]string, name string) {
+		if !slices.Contains(*list, name) {
+			*list = append(*list, name)
+		}
+	}
+	for _, q := range c.info.Queues {
+		if q == nil {
+			continue
+		}
+		q.Asks = map[string]bool{}
+		for word, f := range q.Funcs {
+			inTx, seen := word != "act", map[Object]bool{}
+			var walk func(Object)
+			walk = func(o Object) {
+				if seen[o] {
+					return
+				}
+				seen[o] = true
+				for _, s := range c.stmts[o] {
+					if st := c.info.SQL[s.lit]; inTx && st != nil && st.Stmt != nil {
+						for _, t := range st.Stmt.Tables {
+							if t.Reads {
+								add(&q.Reads, t.Name)
+							}
+							for _, need := range t.Needs {
+								if need == "lock" {
+									add(&q.Locks, t.Name)
+								} else {
+									add(&q.Writes, t.Name)
+								}
+							}
+						}
+					}
+				}
+				for _, r := range c.reads[o] {
+					g, ok := r.(*Func)
+					if f, _ := o.(*Func); ok && f != nil && mine[f.file] && g.External {
+						name := f.Pkg[strings.LastIndexByte(f.Pkg, '.')+1:] + "." + f.Name
+						switch {
+						case g.Action:
+							add(&q.Acts, name)
+						case g.Pkg == "kogo.http" && g.Name == "ask":
+							q.Asks[name] = q.Asks[name] || inTx
+						}
+					}
+					walk(r)
+				}
+				if m, _ := o.(*Func); m != nil && m.Kind == Method {
+					for _, g := range c.overrides(m) {
+						walk(g)
+					}
+				}
+			}
+			walk(f)
+		}
+		for _, list := range [][]string{q.Reads, q.Writes, q.Locks, q.Acts} {
+			slices.Sort(list)
+		}
+	}
+}
+
+// overrides gives each override of the interface fun m, in the
+// types that implement its interface: a call of m may run any.
+func (c *checker) overrides(m *Func) []*Func {
+	var fs []*Func
+	for _, k := range slices.Sorted(maps.Keys(c.pkgs)) {
+		for _, td := range c.pkgs[k].types {
+			if slices.ContainsFunc(td.Supers, func(s *Named) bool { return s.Decl == m.Owner }) {
+				for _, f := range td.Methods {
+					if f.Name == m.Name {
+						fs = append(fs, f)
+					}
+				}
+			}
+		}
+	}
+	return fs
 }
 
 // oneClock holds a work list's environment to one property of type

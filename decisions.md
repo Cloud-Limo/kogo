@@ -7092,6 +7092,69 @@ lifted without the savepoint way, onto the committing kind.
   (DEV-1436, the Review's Fix 2), as the runner keys each row: `q` and
   `public.q`, or `x.t` and `y.t`, are one table to the key.
 
+## The queues' lines of the printed table (DEV-1437), 2 Dec 2026
+
+`doc/work.md`, "The list of work", and `doc/gates.md`, "The table is
+printed", are the design; these are the choices they left open.
+
+- **The table's command is built here, `kogo table <dir> <file>`,
+  with the queues' lines alone** (DEV-1437). The issue took the gates'
+  printer as built, and it is not: `doc/gates.md` says "Designed and
+  not built". Printing the operations, their gates, the list heads and
+  `action` is its own issue; this command is where they go. It writes
+  the file it is given, as `kogo ts` writes into `<out>`, and leaves
+  test files out. Not taken: building the operations' lines too,
+  several times this Budget; printing to stdout, where `check`'s
+  errors go; stopping with no build. The roadmap's "the printed
+  table's command is named when it is built" is settled by this.
+  Reopens: the operations' issue, which may rename it.
+- **A queue's lines are over every fun it names that takes a `Tx`,
+  `failed` and `recovery` included** (DEV-1437). `doc/work.md` names
+  `over`, `enter`, `prepare`, `record` or `next`, `run`; its rule is
+  "every function it names that holds a transaction", and a `failed`
+  that writes is an unattended write a reviewer wants. Not taken: the
+  four the passage lists.
+- **An effect's table is below its first line where the queue's own
+  funs touch it** (DEV-1437): the printer adds nothing and removes
+  nothing, so `examples/34_work.kg`'s `recordBooking`, which writes
+  `parcel_dispatch`, shows it on `writes`. Not taken: dropping the
+  effect's table from the lines, which has the file hide a write the
+  code makes. The lead's Ruling, 2 Dec 2026, kept it: `doc/work.md`'s
+  "and not below" said more than its reason, and now says this.
+- **`reads` is Postgres's `select` permission of the table**, a new
+  `sqlpass.Table.Reads` (DEV-1437): an `update` with a `where` or a
+  `returning` reads what it writes, a bare `insert` does not. Before it
+  the tree's select bit was dropped. Not taken: listing every table a
+  statement names as read, which prints a bare insert's table on
+  `reads`; a `select` word among `Needs`, which the gate's check reads
+  as a write.
+- **`asks` is a call of `kogo.http`'s `Http.ask`, and `acts` a call
+  of any `action external fun`**, each printed as the program's fun
+  that makes it, `<package's last name>.<name>` (DEV-1437). A binding
+  no longer says `lookup`, so `ask` is the one call the checker can
+  tell as a lookup. A call reached from a fun that takes a `Tx` is
+  marked `(in transaction)`, for any queue, not a job's alone. Not
+  taken: an application's own non-action binding counted as an ask,
+  which nothing marks.
+- **No `(keyed)` mark on `acts`** (DEV-1437): the keyed call and the
+  check that an `act` makes one call are not built (DEV-1436's Scope).
+  It comes with them.
+- **Queues in the order of their names; the names' column aligned
+  by `text/tabwriter` with three spaces, and each word below padded
+  to nine**, which gives `doc/work.md`'s sample to the space
+  (DEV-1437). A job's first line has no tab after `job`, so a second
+  tabwriter column would narrow from queue to queue. Not taken: the
+  order of the files, which moves with a rename of a file.
+- **A call of an interface's fun reaches every override of it**, in
+  each type that implements the interface (DEV-1437's Review): the
+  checker does not know which runs, and leaving one out drops a write
+  from the file. Not taken: only the overrides of the types the
+  program builds a value of. Reopens: the same walk for a gate's
+  writes, DEV-1460.
+- **The lines are recorded by the checker on `check.Queue`, once the
+  program has no error, and a package of its own, `table`, prints
+  them** (DEV-1437; rule 3). Not taken: printing in `cmd/kogo`.
+
 ## Reading with Greg on the board (DEV-1458), 2 Dec 2026
 
 - **The bullet sits after Guide in both `AGENTS.md`**, as the issue

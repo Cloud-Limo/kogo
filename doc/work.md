@@ -917,9 +917,11 @@ notifyBooker   job
   or `over`, `enter`, `next` and `run`. Which step touches a table is in the code. `act` holds no
   transaction and adds no table: what it calls is on the `acts` line
   (`doc/gates.md`, "The table is printed").
-- **An effect's table is on its first line and not below.** The
-  runner claims and marks its rows in Go, which the SQL pass never
-  sees, so the lines are what the queue's own functions touch. A job
+- **An effect's table is on its first line, and below only where the
+  effect's own functions touch it.** The runner claims and marks its
+  rows in Go, which the SQL pass never sees, so the lines are what the
+  queue's own functions touch: the printer adds nothing for the
+  runner's claim, and removes nothing the code does. A job
   claims its row in `next`, which is Kogo, so its table is in the
   lines.
 - **A job's `locks` may nearly repeat its `reads`**: cusoon2's daemon

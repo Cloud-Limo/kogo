@@ -14,7 +14,11 @@ external class EffectKey
 // on no word here.
 sealed interface Act<out R> {
     data class Success<R>(val result: R) : Act<R>        // the write was made
-    data class Declined(val why: String) : Act<Nothing>  // the service said no, and that is the customer's business
+    // The service said no, and that is the customer's business. why is
+    // the words the customer is shown; detail is for ops, the service's
+    // own codes, which the runner stores in the row's last_error and
+    // the alert's cause.
+    data class Declined(val why: String, val detail: String) : Act<Nothing>
     data class NotMade(val why: String) : Act<Nothing>   // not made, and the same request would end the same way
     data class NotYet(val why: String) : Act<Nothing>    // not made this time: the service never got to answer
     data class Unknown(val why: String) : Act<Nothing>   // it may have been made
@@ -22,7 +26,9 @@ sealed interface Act<out R> {
 
 // Why an effect's row failed for good.
 sealed interface Failure {
-    data class Declined(val why: String) : Failure       // the service said no, or prepare saw that it would
+    // The service said no, or prepare saw that it would: act's words
+    // and detail, or prepare's Left and a null detail.
+    data class Declined(val why: String, val detail: String?) : Failure
     data class NotMade(val why: String) : Failure
     data class Exhausted(val why: String) : Failure      // the attempts ran out, and a write may have been made
     data class Unrecorded(val why: String) : Failure     // the write was made, and record gave a Left or panicked

@@ -7407,6 +7407,33 @@ list by name and calls its rows (spec/16-tests.md 16.5).
   that name is not. Not taken: `unknown-import`, which says the
   package declares nothing of that name.
 
+## `Act.Declined` carries a detail (DEV-1483), 2 Dec 2026
+
+`doc/charge.md` Q9, settled b on 25 Nov 2026: `Act.Declined(words,
+detail)`, with the runner storing `detail` in `last_error`
+(spec/18-workers.md 18.3).
+
+- **The detail goes in `last_error`, the runner's column, and no new
+  one.** It is `text`, null allowed, already on every effect's table,
+  so a table without it is `effect-table`, as before, and a table whose
+  effect never declines needs it all the same, as every runner's column.
+  The customer's words are not stored by the runner: `failed` is handed
+  them and stores them where the application shows them. Not taken: a
+  column of its own, `declined_detail`, which would make every effect's
+  table carry a column most never fill, or be optional and be checked
+  by whether a queue's `act` can decline, which the checker does not
+  know.
+- **The alert's cause is the detail**, as it is `last_error` for every
+  other failure. A decline alerts only where `failed` or `recovery`
+  panics, and then the detail is what ops need. Not taken: the words and
+  the detail together, which tells ops nothing the row does not.
+- **`Act.Declined`'s detail is a `String`; `Failure.Declined`'s is a
+  `String?`**, null where `prepare`'s `Left` declined, whose words are
+  stored in `last_error` as before. Not taken: a `String?` on `Act`,
+  which lets an `act` drop the detail by writing null; and the words
+  repeated as `prepare`'s detail, which says a detail exists where
+  none does.
+
 ## The printed table shows an effect's soonest (DEV-1484), 2 Dec 2026
 
 DEV-1463 found that `kogo table` was silent on `soonest`, so a change

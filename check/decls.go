@@ -139,7 +139,7 @@ type checker struct {
 	buried, buriedLoop bool
 	inLambda           bool // inside a lambda of the fun at hand, which holds no return
 
-	apiNames map[string]*syntax.API // each api list by its package and name: in a test, it and its rows are values (apiValue)
+	apiNames map[string]*syntax.API                  // each api list by its package and name: in a test, it and its rows are values (apiValue)
 	lists    map[*syntax.File]map[string]*syntax.API // the api lists each test file imports, by the name it gives each
 }
 
@@ -339,7 +339,7 @@ func (c *checker) importAll(f *syntax.File) {
 		}
 		from, name, local := c.pkgs[imp.Name[:i]], imp.Name[i+1:], imp.Local()
 		j := max(strings.LastIndexByte(imp.Name[:i], '.'), 0) // before a nested type's outer one
-		var list *syntax.API // an api list from declares as name, which a test file may import
+		var list *syntax.API                                  // an api list from declares as name, which a test file may import
 		if from != nil && from.named(name) == nil {
 			list = c.apiNames[from.name+"."+name]
 		}

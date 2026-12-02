@@ -27,10 +27,14 @@ sealed interface Act<out R> {
 // Why an effect's row failed for good.
 sealed interface Failure {
     // The service said no, or prepare saw that it would: act's words
-    // and detail, or prepare's Left and a null detail.
+    // and detail, or prepare's Left and a null detail. prepare's Left on
+    // a replay is Exhausted instead.
     data class Declined(val why: String, val detail: String?) : Failure
     data class NotMade(val why: String) : Failure
-    data class Exhausted(val why: String) : Failure      // the attempts ran out, and a write may have been made
+    // A write may have been made and the runner will not try again: the
+    // attempts ran out, or prepare refused or panicked on a replay, an
+    // abandoned claim's whose act may have been called (spec 18.3).
+    data class Exhausted(val why: String) : Failure
     data class Unrecorded(val why: String) : Failure     // the write was made, and record gave a Left or panicked
 }
 

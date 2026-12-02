@@ -7502,3 +7502,28 @@ of the order in which a queue serves its rows would be no diff
   a change of the queue's head.
 - **Only an effect has it**: a job has no `soonest` (its `next` picks
   its rows), so no job's block changes.
+
+## A refused replay is a write that may have been made (DEV-1499), 2 Dec 2026
+
+Greg, 3 Dec 2026, DEV-1494's question 2 (a): a replay whose `prepare`
+refuses or panics fails as a write that may have been made
+(spec/18-workers.md 18.3; `doc/work.md`, "Retry is each queue's stated
+choice").
+
+- **The failure is `Failure.Exhausted`, outcome `Exhausted`.** It is
+  the one arm whose meaning includes "a write may have been made" and
+  that alerts with the queue's recovery, and it is what a queue's
+  `failed` and `recovery` already turn into "may have been charged".
+  Its comment widens from "the attempts ran out" to "the runner will
+  not try again". Not taken: `Failure.Unrecorded`, which says the
+  write was made, and the runner does not know that; and a new arm,
+  as `Failure.Abandoned`, which tells ops the cause the alert's text
+  already tells and makes every queue's `failed` and `recovery` grow a
+  branch, a change to the language the issue ruled out.
+- **A replay is read at the claim**, `claimed_at is not null`, in the
+  claim's own select. Not taken: `attempts > 0`, which takes a row
+  backed off after `NotYet` for a replay, though its `claimed_at` was
+  cleared.
+- **The rule reaches spec 18.3 and 18.4**, beside the table of what
+  the runner does, though the issue named only `doc/work.md` and the
+  prelude's comments: the spec states the runner's moves.

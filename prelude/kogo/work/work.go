@@ -486,12 +486,14 @@ func (e Effect[Env, V, Row, P, R]) Queue() Queue[Env] {
 // statements find the row through the table's own index, and as
 // Postgres writes it as text, for the key and the alert; and the
 // claimed_at its claim wrote, by which record's transaction knows the
-// row is still the claim's.
+// row is still the claim's; and whether it is a replay, claimed before
+// and never recorded, so that its act may have been called.
 type claimed struct {
 	id       any
 	text     string
 	attempts int32
 	at       time.Time
+	replay   bool
 }
 
 // held is a row between its transactions.
@@ -509,13 +511,13 @@ func (e Effect[Env, V, Row, P, R]) claim(t kogo.Tx, now time.Time) (c *claimed) 
 	if e.Soonest != "" {
 		order = e.Soonest + " nulls last, " + order
 	}
-	return kogo.Tx_QueryOne(t, `select id, id::text as id_text, attempts from `+e.Table+`
+	return kogo.Tx_QueryOne(t, `select id, id::text as id_text, attempts, claimed_at is not null from `+e.Table+`
 		where done_at is null and not failed and (not_after is null or not_after > $1) and next_attempt_at <= $1
 		  and (claimed_at is null or claimed_at <= $2 and claimed_at > $3)
 		order by `+order+` limit 1 for update skip locked`,
 		func(scan kogo.Scan) *claimed {
 			c := &claimed{}
-			scan(&c.id, &c.text, &c.attempts)
+			scan(&c.id, &c.text, &c.attempts, &c.replay)
 			return c
 		}, now, now.Add(-Lease), now.Add(-Replay))
 }
@@ -592,7 +594,15 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 		kogo.Tx_Execute(t, "update "+e.Table+" set attempts = $2 where id = $1", c.id, attempts)
 		row := e.row(t, c.id)
 		prepared, refused, panicked := step(t, func() kogo.Either[string, P] { return e.Prepare(t, r.Env, row) })
-		if panicked != nil {
+		if c.replay && (panicked != nil || refused != nil) {
+			// What prepare says now says nothing of the first call of
+			// act, whose write may have been made.
+			cause := fmt.Sprintf("an abandoned claim's replay: prepare panicked: %v", panicked)
+			if refused != nil {
+				cause = "an abandoned claim's replay: prepare refused: " + *refused
+			}
+			out, alert = e.fail(r, t, c, row, Failure_Exhausted{Why: cause}, cause, Outcome_Exhausted)
+		} else if panicked != nil {
 			cause := fmt.Sprintf("prepare panicked: %v", panicked)
 			out, alert = e.fail(r, t, c, row, Failure_NotMade{Why: cause}, cause, Outcome_NotMade)
 		} else if refused != nil {

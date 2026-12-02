@@ -193,18 +193,22 @@ func TestWithoutBcc(t *testing.T) {
 	}
 }
 
-// A failure says how far the send got: a 4xx or 5xx reply at any stage
-// is Refused, with its code and text; any other failure before the
-// message's end is written is NotSent, and after it Unknown. A server that
-// never answers is ended by the handle's timeout.
+// A failure says how far the send got: a 4xx or 5xx reply to MAIL,
+// RCPT, DATA or the message's end is Refused, with its code and text;
+// one before the envelope refuses the session and is NotSent, its code
+// and text in why, and HELO's where EHLO's was refused. Any other
+// failure before the message's end is written is NotSent, and after it
+// Unknown. A server that never answers is ended by the handle's
+// timeout.
 func TestSendFailure(t *testing.T) {
 	for _, c := range []struct {
 		sc   script
 		want string
 	}{
-		{script{"greeting", "554 5.3.2 not now"}, "Refused(code=554, reply=5.3.2 not now)"},
-		{script{"EHLO", "550 no"}, "Refused(code=550, reply=no)"},
-		{script{"AUTH", "535 5.7.8 bad login"}, "Refused(code=535, reply=5.7.8 bad login)"},
+		{script{"greeting", "554 5.3.2 not now"}, "NotSent(why=the server refused the session at the greeting: 554 5.3.2 not now)"},
+		{script{"greeting", "421 4.3.2 busy"}, "NotSent(why=the server refused the session at the greeting: 421 4.3.2 busy)"},
+		{script{"EHLO", "550 no"}, "NotSent(why=the server refused the session at EHLO and HELO: 550 no)"},
+		{script{"AUTH", "535 5.7.8 bad login"}, "NotSent(why=the server refused the session at AUTH: 535 5.7.8 bad login)"},
 		{script{"MAIL", "451 4.3.0 try later"}, "Refused(code=451, reply=4.3.0 try later)"},
 		{script{"RCPT", "550 5.1.1 no such user"}, "Refused(code=550, reply=5.1.1 no such user)"},
 		{script{"DATA", "554 no"}, "Refused(code=554, reply=no)"},
@@ -239,6 +243,9 @@ func TestSendFailure(t *testing.T) {
 		}
 		if took := gotime.Since(start); took > gotime.Second {
 			t.Errorf("%s at %s: send took %s, past its timeout", c.sc.do, c.sc.at, took)
+		}
+		if c.sc.at == "EHLO" && strings.HasPrefix(c.sc.do, "5") && !slices.Contains(strings.Split(h.String(), "\n"), "HELO localhost") {
+			t.Errorf("%s at %s: the server heard no HELO", c.sc.do, c.sc.at)
 		}
 		if c.sc.at == "." && c.sc.do != "silent" && !slices.Contains(strings.Split(h.String(), "\n"), "DATA") {
 			t.Errorf("%s at %s: the server heard no DATA", c.sc.do, c.sc.at)

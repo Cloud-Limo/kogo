@@ -278,8 +278,9 @@ committing "withdraw keeps nothing of a withdrawal it refused" { db, env ->
   other answer than a 200 and the check's 403, as a 400 for an input
   the reader refuses, fails the test and says what a browser would
   have been answered, with what the server logged.
-- `request()` is a request from this machine with no header and no
-  cookie. `request.from(address)` is one from another client address,
+- `request()` is a request from this machine whose one header is
+  `Content-Type: application/json`, as a browser's call must send
+  (15.5), with no cookie. `request.from(address)` is one from another client address,
   `request.with(header, value)` one with the header in the place of
   its own of that name, and `request.withCookie(name, value)` one with
   the cookie in the place of its own of that name, as a browser keeps

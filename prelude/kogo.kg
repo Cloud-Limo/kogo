@@ -253,5 +253,6 @@ external fun newId(): Uuid
 // token goes in no message a require, check or error gives, in no
 // operation's refusal and in no endpoint's path, since each may be
 // logged, and is looked up by SQL's =, never read back to compare
-// with ==.
+// with ==, except a session's token found by the session's id the
+// request's cookie names, which may be read back and compared.
 external fun randomString(length: Int): String

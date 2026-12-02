@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"reflect"
@@ -370,6 +371,8 @@ func (h *Handler[Env]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)
 			return nil, result{status: http.StatusMethodNotAllowed}
+		} else if kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); kind != "application/json" {
+			return nil, result{status: http.StatusUnsupportedMediaType, text: name + ": the body is not application/json"}
 		} else if op.input != input.Type() {
 			var err error
 			var tooLarge *http.MaxBytesError

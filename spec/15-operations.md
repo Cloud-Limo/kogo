@@ -357,6 +357,7 @@ application chooses.
 | the body is past the list's limit (15.4) | 413 | the operation and the limit |
 | no operation of that name | 404 | |
 | a method other than `POST` | 405 | |
+| the body is not `application/json`: its `Content-Type` is missing or another, parameters such as a charset aside | 415 | the operation |
 | a panic (section 8) | 500 | the request's id |
 | the request did not end within its limit | 503 | the request's id |
 | the database cannot be reached, or ended the connection | 503 | the request's id |
@@ -389,6 +390,9 @@ answered so:
   reader's 400; one past the limit, 413;
 - a header the program reads that is not UTF-8: 400;
 - a name no operation has: 404; another method than `POST`: 405;
+  a `Content-Type` other than `application/json`, or none, also for
+  an operation with no input: 415, which a page on another site
+  cannot send without asking first;
 - no session, a forged or stale cookie, an Origin or a token missing
   or wrong, a header the list needs missing or naming nothing (a
   storefront there is none of): the check's 403 with its words, or

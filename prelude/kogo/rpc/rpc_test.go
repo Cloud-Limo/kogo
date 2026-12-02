@@ -256,9 +256,17 @@ func TestHandler(t *testing.T) {
 	var cookies []string
 	var header http.Header
 	var mu sync.Mutex
+	// method may name the body's type after a space, "-" for none:
+	// application/json unless it does.
 	post := func(method, name, body string) (int, string) {
 		w := httptest.NewRecorder()
+		method, kind, named := strings.Cut(method, " ")
 		r := httptest.NewRequest(method, "/"+name, strings.NewReader(body))
+		if !named {
+			r.Header.Set("Content-Type", "application/json")
+		} else if kind != "-" {
+			r.Header.Set("Content-Type", kind)
+		}
 		r.Header.Set("X-Who", "me")
 		if strings.HasPrefix(body, "check ") {
 			r.Header.Set("X-Check", body)
@@ -302,6 +310,16 @@ func TestHandler(t *testing.T) {
 		{"GET", "add", `check forged`, `403 secret check`},
 		{"POST", "nothing", `check forged`, `403 secret check`},
 		{"POST", "add", `check writes`, `500 request `},
+		// The body's type is read after the check, the name and the
+		// method, and for an operation with no input too: a form on
+		// another site can post text/plain without asking first.
+		{"POST text/plain", "add", `{"name":"plain"}`, `415 add: the body is not application/json`},
+		{"POST text/plain", "plain", ``, `415 plain: the body is not application/json`},
+		{"POST -", "add", `{"name":"untyped"}`, `415 add: the body is not application/json`},
+		{"POST application/json; charset=utf-8", "add", `{"name":"charset"}`, `200 {"type":"ok","value":"secret answer"}`},
+		{"POST text/plain", "add", `check forged`, `403 secret check`},
+		{"POST text/plain", "nothing", `{}`, `404 `},
+		{"GET text/plain", "add", ``, `405 `},
 		{"POST", "held", `{"name":"held"}`, `200 {"type":"ok","value":"secret answer"}`},
 		{"POST", "held", `{"name":"nobody held"}`, `200 {"type":"refused","message":"secret gate"}`},
 		{"POST", "held", `{"name":"refused held"}`, `200 {"type":"refused","message":"secret refusal"}`},
@@ -437,7 +455,7 @@ func TestHandler(t *testing.T) {
 	if len(readOnly) != 4 || !readOnly["INSERT"] || !readOnly["UPDATE"] || !readOnly["SELECT"] || !readOnly["nextval()"] {
 		t.Errorf("a check that writes, or a gate that writes, locks or counts, is not refused by Postgres: %v", readOnly)
 	}
-	if len(ids) != 49 || strings.Contains(log.String(), "secret") {
+	if len(ids) != 56 || strings.Contains(log.String(), "secret") {
 		t.Errorf("the log has %d requests, or holds an input, an answer or a refusal:\n%s", len(ids), log.String())
 	}
 	// Each rerun pauses first, so a request that conflicts every time
@@ -550,6 +568,7 @@ func TestLimits(t *testing.T) {
 	post := func(name, body string, header ...string) string {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/"+name, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
 		for i := 0; i < len(header); i += 2 {
 			r.Header.Set(header[i], header[i+1])
 		}
@@ -616,7 +635,9 @@ func TestDeadline(t *testing.T) {
 	h.Limit = 500 * time.Millisecond
 	post := func(rctx context.Context, name string) (int, time.Duration) {
 		start, w := time.Now(), httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequestWithContext(rctx, "POST", "/"+name, nil))
+		r := httptest.NewRequestWithContext(rctx, "POST", "/"+name, nil)
+		r.Header.Set("Content-Type", "application/json")
+		h.ServeHTTP(w, r)
 		return w.Code, time.Since(start)
 	}
 	// The row is locked by a connection outside the pool, until the
@@ -654,7 +675,7 @@ func TestDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	fmt.Fprint(conn, "POST /waits HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n{}")
+	fmt.Fprint(conn, "POST /waits HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}")
 	time.AfterFunc(100*time.Millisecond, func() { conn.Close() })
 	<-served
 	if took := time.Since(start); took > 400*time.Millisecond {
@@ -816,7 +837,9 @@ func TestUniqueRerun(t *testing.T) {
 		pool, e, slog.New(slog.NewJSONHandler(&log, nil)))
 	post := func(name, body string) string {
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("POST", "/"+name, strings.NewReader(body)))
+		r := httptest.NewRequest("POST", "/"+name, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		h.ServeHTTP(w, r)
 		return fmt.Sprint(w.Code, " ", w.Body.String())
 	}
 	e.ready.Add(2)

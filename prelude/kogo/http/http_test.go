@@ -13,8 +13,10 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	"github.com/Cloud-Limo/kogo/prelude/kogo/work"
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
@@ -68,7 +70,12 @@ var (
 	get  = Action_String_String("GET", "/thing")
 	post = Action_String_String("POST", "/thing")
 	look = Lookup_String_String("GET", "/thing")
+	once = KeyedAction_String_String("POST", "/keyed")
 )
+
+// keyOf makes a key as the runner would. Only the runner makes one,
+// so its one field is out of reach here.
+func keyOf(text string) work.EffectKey { return *(*work.EffectKey)(unsafe.Pointer(&text)) }
 
 // both sends a lookup and an action and writes each result as Kogo
 // would.
@@ -110,6 +117,7 @@ func TestSecondSend(t *testing.T) {
 		{"perform of an empty DELETE under an empty key", func(h Http) any {
 			return Http_Perform(Http_WithHeader(h, "Idempotency-Key", ""), Action_String_String_String("DELETE", "/v1/things/", "t1"), nil)
 		}, 2, "Either.Left(Unknown(why=EOF))", false},
+		{"performOnce", func(h Http) any { return Http_PerformOnce(h, keyOf("job-7"), once, nil) }, 3, "Either.Right({})", true},
 		{"ask", func(h Http) any { return Http_Ask(h, look, nil) }, 3, "Either.Right({})", true},
 		{"ask by a POST", func(h Http) any { return Http_Ask(h, Lookup_String_String("POST", "/search"), nil) }, 3, "Either.Right({})", true},
 	} {
@@ -118,6 +126,9 @@ func TestSecondSend(t *testing.T) {
 			io.Copy(io.Discard, r.Body)
 			if r.Header["Idempotency-Key"] != nil && r.Header.Get("Idempotency-Key") == "" && r.URL.Path != "/v1/things/t1" { // that one sets it empty
 				t.Errorf("%s: the empty Idempotency-Key was sent", c.what)
+			}
+			if r.URL.Path == "/keyed" && r.Header.Get("Idempotency-Key") != "job-7" {
+				t.Errorf("%s: sent under the key %q", c.what, r.Header.Get("Idempotency-Key"))
 			}
 			if seen.Add(1) == 2 {
 				conn, _, _ := w.(http.Hijacker).Hijack()
@@ -135,6 +146,26 @@ func TestSecondSend(t *testing.T) {
 			t.Errorf("%s: logged a second send: %v, want %v\n%s", c.what, got, c.again, log)
 		}
 	}
+}
+
+// performOnce sends its key as the Idempotency-Key, in the place of
+// one the handle has, and leaves the handle as it was: two calls with
+// one key send it twice.
+func TestPerformOnce(t *testing.T) {
+	var keys []string
+	h, _ := serve(t, Service{}, func(w http.ResponseWriter, r *http.Request) {
+		keys = append(keys, strings.Join(r.Header.Values("Idempotency-Key"), ","))
+		io.WriteString(w, `{"id": "pi_1"}`)
+	})
+	h = Http_WithHeader(h, "Idempotency-Key", "the handle's")
+	key := keyOf("charge-7")
+	for range 2 {
+		want(t, "performOnce", rt.ToString(Http_PerformOnce(h, key, once, kogo.List[Field]{Field_String_Long("amount", 100)})), `Either.Right({"id": "pi_1"})`)
+	}
+	Http_Perform(h, post, nil)
+	want(t, "the keys sent", strings.Join(keys, " "), "charge-7 charge-7 the handle's")
+	panics(t, `the path before an id ends in /: "/v1/customers"`, func() { KeyedAction_String_String_String("POST", "/v1/customers", "c1") })
+	want(t, "an id", KeyedAction_String_String_String_String("POST", "/v1/customers/", "c/1", "/sources").Path, "/v1/customers/c%2F1/sources")
 }
 
 func TestNoRedirectIsFollowed(t *testing.T) {

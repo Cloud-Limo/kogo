@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	"github.com/Cloud-Limo/kogo/prelude/kogo/work"
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
@@ -142,10 +143,11 @@ type Endpoint struct {
 }
 
 // A Lookup asks and changes nothing; an Action changes something
-// outside. They are two types so that ask takes only the one and
-// perform only the other.
+// outside; a KeyedAction does under a key. They are three types so
+// that ask, perform and performOnce each take one alone.
 type Lookup struct{ Endpoint }
 type Action struct{ Endpoint }
+type KeyedAction struct{ Endpoint }
 
 // path joins the parts as written and escapes the id alone, so an id
 // that holds a / or a ? stays one piece of the path. A written part
@@ -199,6 +201,16 @@ func Action_String_String_String_String(method, before, id, after string) Action
 	return Action{Lookup_String_String_String_String(method, before, id, after).Endpoint}
 }
 
+func KeyedAction_String_String(method, path_ string) KeyedAction {
+	return KeyedAction{path(method, path_, nil, "")}
+}
+func KeyedAction_String_String_String(method, before, id string) KeyedAction {
+	return KeyedAction{path(method, before, &id, "")}
+}
+func KeyedAction_String_String_String_String(method, before, id, after string) KeyedAction {
+	return KeyedAction{Lookup_String_String_String_String(method, before, id, after).Endpoint}
+}
+
 // HttpFailure is prelude/http.kg's, written here as the emitter would
 // write it.
 type HttpFailure interface{}
@@ -234,6 +246,17 @@ func Http_Ask(this Http, endpoint Lookup, fields kogo.List[Field]) kogo.Either[H
 // Http_Perform sends an action, once.
 func Http_Perform(this Http, endpoint Action, fields kogo.List[Field]) kogo.Either[HttpFailure, Json] {
 	return sorted(this.send(endpoint.Endpoint, fields, false))
+}
+
+// Http_PerformOnce sends a keyed action under its key, as the
+// Idempotency-Key header in the place of any the handle has. Go may
+// send it a second time, at once and under the same key, when a kept
+// connection fails before any answer: the key makes the second the
+// same call to the service.
+func Http_PerformOnce(this Http, key work.EffectKey, endpoint KeyedAction, fields kogo.List[Field]) kogo.Either[HttpFailure, Json] {
+	this.headers = this.headers.Clone()
+	this.headers.Set("Idempotency-Key", work.EffectKey_Text(key))
+	return sorted(this.send(endpoint.Endpoint, fields, true))
 }
 
 // sorted is a call's end by how far it got and its status alone,

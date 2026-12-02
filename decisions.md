@@ -7250,3 +7250,46 @@ choices it left open.
 - **The refusal is worded in `converse`, as each step fails**, so
   `send`'s sorting is unchanged and a later stage cannot be mistaken
   for an earlier. Not taken: a stage counter read in `send`.
+
+## The keyed call, and the queues written clean (DEV-1482), 2 Dec 2026
+
+- **The daemon's queues depart by name from "Kotlin RPC to Kogo,
+  where nothing may change and `kogo/run.sh` compares every answer
+  and row"** (Greg, 2 Dec 2026, on cusoon2's DEV-1127; DEV-1463's
+  answer). The eleven queues are written clean from DEV-1463's draft
+  in eight slices, with no side-by-side run, no concurrency test
+  against the Kotlin and no Kotlin-first slice. His reason: the shape
+  the Kotlin's queues have on `renew` has never run in production,
+  only `master`'s far smaller daemon has, so matching it tests
+  nothing; load and soak tests are thought about after. What stays:
+  the Kotlin is where each queue's rules are read, each rule kept
+  under a test or dropped by name. Reopens if a queue of the Kotlin's
+  shape is found running in production.
+- **`performOnce` sends its key as the `Idempotency-Key` header, in
+  the place of one the handle has.** Stripe's name, and the one Go's
+  transport reads for a request it may send again. Not taken: a panic
+  when the handle has the header, as `withHeader` panics, which no
+  service needs and costs a check.
+- **`performOnce` may be sent a second time, at once and under the
+  same key, as `ask` may** (`doc/work.md`, "The second send is kept,
+  and stated"): the call passes Go's transport its body to make again,
+  and the second send is logged. Not taken: never, as `perform`.
+- **`logRefusal` takes no `KeyedAction` yet.** The brief builds three
+  names, and no keyed endpoint of Stripe's says no inside a 2xx.
+  Reopens when a client needs it: one line and its Go.
+- **`EffectKey.text` stays.** `doc/work.md` said the text goes when
+  the keyed call lands; the brief builds no more than the three names,
+  and cusoon2's draft may read it. Whether it goes is open, the lead's.
+- **`examples/34_work.kg`'s `book` is the example that charges
+  through `performOnce`**, a courier's booking and not a card's
+  charge: its tests in `cmd/kogo/testdata/work` already read the key
+  off the stand-in's request, once and at each of three attempts. Not
+  taken: a Stripe example, which would repeat `doc/charge.md` in a
+  second file.
+- **The printed table shows a keyed call as any action**, by the fun
+  that makes it: `doc/work.md`'s and `doc/charge.md`'s `(keyed)` mark
+  is dropped from their sample tables. Not taken: a mark, which the
+  checker would need to tell the two actions apart for.
+- **The roadmap's queues row lists the slices in the order the lead
+  filed them** (DEV-1474, 1476, 1475, 1457, 1477, 1478, 1479, 1480),
+  not DEV-1463's numbering, whose 2 to 5 the lead reordered.

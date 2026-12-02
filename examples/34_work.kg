@@ -7,11 +7,11 @@
 // the runner.
 package example.parcels
 
-import kogo.http.Action
 import kogo.http.Http
 import kogo.http.HttpFailure
-import kogo.http.action
+import kogo.http.KeyedAction
 import kogo.http.field
+import kogo.http.keyedAction
 import kogo.io.Console
 import kogo.time.Clock
 import kogo.work.Act
@@ -84,13 +84,14 @@ fun prepareBooking(tx: Tx, env: DepotEnv, row: Dispatch): Either<String, Label> 
     label
 }
 
-val BOOKINGS: Action = action("POST", "/v1/bookings")
+// A booking is made under the row's key, which the courier reads to
+// refuse the same booking made twice.
+val BOOKINGS: KeyedAction = keyedAction("POST", "/v1/bookings")
 
 // The one place a worker acts: no Tx and no Db reach it. What a failed
 // call means for the row is said here, case by case.
 action fun book(env: DepotEnv, key: EffectKey, label: Label): Act<String> {
-    val sent = env.courier.withHeader("Idempotency-Key", key.text)
-        .perform(BOOKINGS, listOf(field("address", label.address), field("grams", label.grams.toLong())))
+    val sent = env.courier.performOnce(key, BOOKINGS, listOf(field("address", label.address), field("grams", label.grams.toLong())))
     return sent.fold(
         { failure ->
             when (failure) {

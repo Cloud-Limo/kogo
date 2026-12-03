@@ -19,7 +19,11 @@ sealed interface Act<out R> {
     // own codes, which the runner stores in the row's last_error and
     // the alert's cause.
     data class Declined(val why: String, val detail: String) : Act<Nothing>
-    data class NotMade(val why: String) : Act<Nothing>   // not made, and the same request would end the same way
+    // Not made, and the same request would end the same way. On a
+    // replay, an abandoned claim's, the runner takes it for Unknown
+    // for that one attempt (spec 18.3): the first request may have
+    // been taken. A later offer is no replay.
+    data class NotMade(val why: String) : Act<Nothing>
     data class NotYet(val why: String) : Act<Nothing>    // not made this time: the service never got to answer
     data class Unknown(val why: String) : Act<Nothing>   // it may have been made
 }
@@ -32,8 +36,9 @@ sealed interface Failure {
     data class Declined(val why: String, val detail: String?) : Failure
     data class NotMade(val why: String) : Failure
     // A write may have been made and the runner will not try again: the
-    // attempts ran out, or prepare refused or panicked on a replay, an
-    // abandoned claim's whose act may have been called (spec 18.3).
+    // attempts ran out, a replay's act answering NotMade at the last, or
+    // prepare refused or panicked on a replay, an abandoned claim's
+    // whose act may have been called (spec 18.3).
     data class Exhausted(val why: String) : Failure
     data class Unrecorded(val why: String) : Failure     // the write was made, and record gave a Left or panicked
 }

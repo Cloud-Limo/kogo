@@ -153,20 +153,29 @@ of it:
 | `Success`, and `record` gives `Right` | records the row done | | `Done` |
 | `Success`, and `record` gives a `Left` or panics | fails the row, alerts | `Failure.Unrecorded` | `Unrecorded` |
 | `Declined` | fails the row, tells nobody | `Failure.Declined` | `Declined` |
-| `NotMade` | fails the row, alerts | `Failure.NotMade` | `NotMade` |
-| `NotYet` or `Unknown`, below `attempts` | backs the row off, to offer it again | | `Retry` |
-| `NotYet` or `Unknown`, at `attempts` | fails the row, alerts | `Failure.Exhausted` | `Exhausted` |
+| `NotMade`, on no replay | fails the row, alerts | `Failure.NotMade` | `NotMade` |
+| `NotYet` or `Unknown`, or a replay's `NotMade`, below `attempts` | backs the row off, to offer it again | | `Retry` |
+| `NotYet` or `Unknown`, or a replay's `NotMade`, at `attempts` | fails the row, alerts | `Failure.Exhausted` | `Exhausted` |
 
-`attempts` bounds `NotYet` and `Unknown` alike: one count, of the
-times the runner offers the row. `prepare`'s `Left` fails the row as
-`Failure.Declined` and its panic as `Failure.NotMade`; a panic in `act`
-is taken for `Act.Unknown`, since the write may have been made. On a
+`attempts` bounds `NotYet`, `Unknown` and a replay's `NotMade` alike:
+one count, of the times the runner offers the row. `prepare`'s `Left`
+fails the row as `Failure.Declined` and its panic as
+`Failure.NotMade`; a panic in `act` is taken for `Act.Unknown`, since the write may have been made. On a
 replay (18.4, the lease) `prepare`'s `Left` or panic fails the row as
 `Failure.Exhausted` and alerts, with the outcome `Exhausted`: the
 abandoned claim's `act` may have made the write, and what `prepare`
 says now says nothing of it. Its `why` is `an abandoned claim's
 replay: prepare refused: <the Left>`, or `... prepare panicked:
-<the panic>`.
+<the panic>`. On a replay `act`'s `NotMade` is taken for `Unknown`,
+with the `why` `an abandoned claim's replay: act not made: <its why>`,
+since the abandoned claim's request may have been taken. The rule
+lasts that one attempt. Where the replay is the row's last attempt
+under `attempts`, the row fails as `Failure.Exhausted` and alerts at
+once, never as not made. With attempts left, the row backs off and is
+offered again under the same key, and the service's answer to the
+first request settles it; that offer is no replay, so a `NotMade` there
+fails the row as `Failure.NotMade`. Its price: a replay the service
+truly refused takes one more offer, or ends `Exhausted` with an alert.
 
 A failed row's `last_error`, and the alert's cause where there is an
 alert, is the failure's `why`, except for `Act.Declined`, whose
@@ -199,8 +208,8 @@ holds its words.
   row, not the calls of `act`: a worker that dies after `act` calls it
   again when the lease ends, under the same key, and a refused
   `prepare` uses an attempt with no call.
-- **The back-off** after `NotYet` or `Unknown` is 1, 2, 4 and 8
-  minutes, then every 10.
+- **The back-off** after `NotYet`, `Unknown` or a replay's `NotMade`
+  is 1, 2, 4 and 8 minutes, then every 10.
 - **The key.** The runner makes each row's `EffectKey`,
   `<table>-<id>`: the table's name without its schema, and the row's
   id as Postgres writes it as text. A row has one key, the same at

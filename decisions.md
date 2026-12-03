@@ -7576,23 +7576,33 @@ choice").
 ## A replay's NotMade is tried again (DEV-1537), 3 Dec 2026
 
 Greg, 3 Dec 2026: on a replay (spec/18-workers.md 18.3, 18.4) `act`'s
-`Act.NotMade` is handled as `Act.Unknown`: `Retry` below `attempts`,
-`Failure.Exhausted` with its alert at them. The abandoned claim's
-request may have been taken, and the same key, sent again, gets the
-service's answer to it. Its price: a replay the service truly refused
-ends `Exhausted`, later than it could have. A first claim's `NotMade`
-is unchanged.
+`Act.NotMade` is handled as `Act.Unknown`, for that one attempt. The
+abandoned claim's request may have been taken. Where the replay is the
+row's last attempt, the row fails as `Failure.Exhausted` with its
+alert at once; with attempts left, the same key, sent again, gets the
+service's answer to the first request. A later offer is no replay, and
+its `NotMade` fails the row as not made. Its price: a replay the
+service truly refused takes one more offer, or ends `Exhausted`. A
+first claim's `NotMade` is unchanged. The issue's "fails as
+`Failure.Exhausted` only at its `attempts`" is wrong for a bound of 3
+or more, and was corrected by the Ruling on PR 288.
 
-- **Not taken:** failing the replay at once as `Failure.Exhausted`
-  (the Review's option on cusoon2 PR 1778), which hands to a person
-  the case the key settles by itself; and leaving it, with the
-  charge's recovery words saying so.
 - **The `why` is `an abandoned claim's replay: act not made: <why>`**,
   as a replay's `prepare` reads `... prepare refused: <Left>`
   (DEV-1499). Not taken: `act`'s words alone, which would not say why
   a not-made was tried again.
-- **The rule is the claim's.** A replay that backs off clears
-  `claimed_at`, as any back-off does, so the row's next offer is no
-  replay, and a `NotMade` there fails as `Failure.NotMade`. Not taken
-  here: carrying the replay through a back-off, a new mark on the row
-  the issue did not name. Reopens if the lead wants it.
+- **Not taken**, each with why:
+  - (e) `h.replay || e.Attempts > 0 && h.tries > 1`: a `NotMade` on any
+    later attempt of a bounded queue also tried again. It is the form
+    to take when a queue with a bound of 3 or more is written.
+  - (a) `h.tries > 1`: the same with no bound, which leaves a refused
+    row of an unlimited queue, a rejected mail, offered every 10
+    minutes without end and without its alert.
+  - (b) keeping `claimed_at` through a replay's back-off, which makes
+    it mean "a request may be out" between attempts, not "held".
+  - (c) a new column marking a replay, which adds a column to every
+    effect table.
+  - Leaving a replay's `NotMade` as not made, with the charge's
+    recovery words saying so.
+- **Reopens** when a queue with `attempts` of 3 or more is written:
+  then take (e).

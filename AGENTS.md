@@ -129,6 +129,9 @@ go into `main`; cusoon2's are in Cloud Limo Relaunch and go into
     label reaches nobody.
   - It tells Greg the key each time, and he carries nothing to the
     lead.
+- **Search.** Before treating a question about an outside service, or
+  one that sounds answered before, as open, run `lin search "<words>"`:
+  evidence is in Linear's comments, where no grep finds it.
 - **File.** `lin file --project <project> --state <state> "Title" <
   desc.md`, into the project of the repository the work lands in, and
   in Todo if it is ready to start, in Backlog if it waits on something

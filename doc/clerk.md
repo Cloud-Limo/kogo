@@ -113,11 +113,12 @@ queues the rest. Then exit: the run's comment starts the next clerk.
 - 40m is nearly always enough: the largest PR so far took 50m. Raise
   it for a reason you can state.
 - A run sees the description, the `Start:` with its brief, Linear
-  documents it links, the repository and the PR. When the brief or the
-  description names another issue, `lin launch` exports each one named,
-  its description and every comment, into one Linear document and
-  links it as the brief's last line, `Reads:`: name an issue and export
-  nothing by hand. The issue's own comments but the `Start:` are not
+  documents it links, the repository and the PR. `lin launch` exports
+  each other issue named, its description and every comment, into one
+  Linear document and links it as the brief's last line, `Reads:`: for
+  a Pickup each the brief or the description names, for a Code review,
+  a Review or a Fix only those the brief names, so a brief names any
+  its reviewer needs. Name an issue and export nothing by hand. The issue's own comments but the `Start:` are not
   sent. So point a review or a fix at the PR, where the Handoff, the
   Review and its Rulings are whole, and quote none.
 - The Review and Fix briefs name the step in `AGENTS.md` and add only

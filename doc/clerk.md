@@ -388,8 +388,8 @@ the tidy's lines, only after the last.
 Post one `Clerk:` comment with `lin step DEV-NNN < clerk.md`, which
 puts it in full on the issue, where the lead reads it instead of the
 PR, and the label `lead` on; then exit. It takes the place of the
-step: launch nothing and merge nothing on that event. It waits for
-Greg's next "Lead".
+step: launch nothing and merge nothing on that event. It waits for the
+lead, whom the label wakes in a sitting, or for Greg's next "Lead".
 
 The first line is `Clerk: <what waits, in a line>`, or `Clerk: Greg's:
 <the move>` for a move that is no choice, which needs no more. Under

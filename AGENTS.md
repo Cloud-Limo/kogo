@@ -102,8 +102,9 @@ go into `main`; cusoon2's are in Cloud Limo Relaunch and go into
   a session alike, or its PR merges, so no session reports a step
   back. It starts the Code review and the Fix, checks and tidies.
   What it cannot settle it hands to the lead: a `Clerk:` comment,
-  which `lin step` posts with the label `lead`; both wait for Greg's
-  next "Lead". It leaves an issue labelled `lead` alone.
+  which `lin step` posts with the label `lead`. The label wakes a lead
+  whose `lin watch` runs; with none, both wait for Greg's next "Lead".
+  It leaves an issue labelled `lead` alone.
 - **Guide.** "Guide DEV-NNN", said in the repository the design is
   about, starts a session that takes Greg through a design to his
   rulings: read Kogo's `doc/guide.md` and follow it. It ends with one

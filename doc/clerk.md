@@ -115,12 +115,13 @@ queues the rest. Then exit: the run's comment starts the next clerk.
 - A run sees the description, the `Start:` with its brief, Linear
   documents it links, the repository and the PR. `lin launch` exports
   each other issue named, its description and every comment, into one
-  Linear document and links it as the brief's last line, `Reads:`: for
-  a Pickup each the brief or the description names, for a Code review,
-  a Review or a Fix only those the brief names, so a brief names any
-  its reviewer needs. Name an issue and export nothing by hand. The issue's own comments but the `Start:` are not
-  sent. So point a review or a fix at the PR, where the Handoff, the
-  Review and its Rulings are whole, and quote none.
+  Linear document and links it as the brief's last line, `Reads:`. For
+  a Code review, a Review or a Fix it exports only those the brief
+  names, so a brief names each its run needs; for any other step, those
+  the brief or the description names. Name an issue and export nothing
+  by hand. The issue's own comments but the `Start:` are not sent. So
+  point a review or a fix at the PR, where the Handoff, the Review and
+  its Rulings are whole, and quote none.
 - The Review and Fix briefs name the step in `AGENTS.md` and add only
   what is particular to this PR. A port's Review brief names
   `doc/porting.md`'s "Keep the Kotlin's shape", and asks that each

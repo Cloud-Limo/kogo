@@ -58,8 +58,9 @@ and holds only what a decision needs.
     DEV-NNN`; the watcher runs on.
   - Give each of these calls a description of a few words, and print no
     path and no log: Greg sees them.
-  - It does not see an `ahead` label, a research run's `Answer:` or an
-    issue the clerk moved to Todo: those wait for Greg's next word.
+  - It does not see an `ahead` label, a research run's `Answer:`, an
+    issue the clerk moved to Todo, or anything new on an issue already
+    labelled `lead`, as one you hold: those wait for Greg's next word.
 - Read an escalation, not a PR: `lin show DEV-NNN --newest`, the
   `Clerk:` comment alone, which stands on its own.
 - The lead reads documents and events itself, and code only as a

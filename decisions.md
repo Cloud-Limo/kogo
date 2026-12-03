@@ -7573,6 +7573,48 @@ choice").
   tests check what it shows. Its list is `api reception`, since
   `24_gates.kg` holds an `api desk` and the examples are one program.
 
+## What a queue cannot know of its call, said once (DEV-1540), 4 Dec 2026
+
+Greg, 4 Dec 2026: the question of a queue's call with an unknown
+outcome, Stripe's above all, had been reopened at least ten times.
+The rounds were read and joined (the Handoff of this issue's PR has
+the table), and the limits are written once.
+
+- **The list is `spec/18-workers.md` 18.7**, added last so that no
+  section's number moves; `prelude/work.kg`'s head and `doc/work.md`,
+  "Retry is each queue's stated choice", point to it. The spec's file
+  is what a port's author, a Code review (`AGENTS.md`) and an attack's
+  brief each read for the runner. Not taken: `doc/work.md`, 1,551
+  lines of how the design was reached; the prelude's comments, which
+  are a declaration's rules; this file alone, which nobody reads
+  first.
+- **At `attempts 1`**, which each of cusoon2's queues that send a key
+  has, a row never backs off, so 18.7's third limit and the fourth's
+  back-off are closed. Repeated deaths are not: two can write twice
+  and record once. Above 1 all of these open, as they do for the
+  spec's own `bookCourier` at `attempts 3`, and the back-off's are the
+  two silent double charges for which cusoon2 refused a delayed retry
+  (its DEV-714).
+- **Greg's rulings, 4 Dec 2026**, on the list read through with him:
+  - The list stands, with the sentence at its head.
+  - A charge or a card save calls the service once, and whatever comes
+    back is final. Asking again by machine is not built. If it is ever
+    wanted, the row first holds the time of its first request that may
+    be out: DEV-1500's column, parked.
+  - A bounded queue's row is replayed once and never twice. DEV-1542
+    builds it, and when it lands it reverses "`attempts 1` does not
+    bound the calls of `act`" of "Taken building the runner's sketch".
+  - A 429 to `performOnce`'s own second send is `HttpFailure.Unknown`,
+    in the binding: DEV-1542 too. Not taken: the clients, which would
+    report every ordinary rate limit as "may have been made".
+- **Not taken**: reading the service's mark of a stored answer, to
+  tell a replay truly refused from one that says nothing; reading the
+  object back, which can show a write made and never one not made.
+- **Reopens** when a queue that sends a key is to have `attempts`
+  above 1: the column comes first, and DEV-1537's form (e) does not
+  stand in for it. A limit of 18.7 reopens when its reason no longer
+  holds, and not when it is found again.
+
 ## A replay's NotMade is tried again (DEV-1537), 3 Dec 2026
 
 Greg, 3 Dec 2026: on a replay (spec/18-workers.md 18.3, 18.4) `act`'s
@@ -7593,8 +7635,8 @@ or more, and was corrected by the Ruling on PR 288.
   a not-made was tried again.
 - **Not taken**, each with why:
   - (e) `h.replay || e.Attempts > 0 && h.tries > 1`: a `NotMade` on any
-    later attempt of a bounded queue also tried again. It is the form
-    to take when a queue with a bound of 3 or more is written.
+    later attempt of a bounded queue also tried again. It mends what
+    `NotMade` becomes and nothing else (corrected 4 Dec 2026, DEV-1540).
   - (a) `h.tries > 1`: the same with no bound, which leaves a refused
     row of an unlimited queue, a rejected mail, offered every 10
     minutes without end and without its alert.
@@ -7604,5 +7646,5 @@ or more, and was corrected by the Ruling on PR 288.
     effect table.
   - Leaving a replay's `NotMade` as not made, with the charge's
     recovery words saying so.
-- **Reopens** when a queue with `attempts` of 3 or more is written:
-  then take (e).
+- **Reopens** when a queue that sends a key is to have `attempts` above
+  1: DEV-1500's column comes first, not (e) (DEV-1540, above).

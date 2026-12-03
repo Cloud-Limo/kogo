@@ -108,10 +108,9 @@ Agreed subject to this review:
   can, in two ways, each under one `Idempotency-Key`. The JDK sends
   again at once, once, when reading the answer's head fails other
   than by a timeout, on a new connection as on a kept one. The runner
-  sends again after a process death between `act` and `record`. The
-  lead's call with it (21 Nov 2026): `performOnce`, when built, sends
-  once more on any connection, as the JDK does; that issue corrects
-  `doc/work.md`'s "kept connection".
+  sends again after a process death between `act` and `record`. As
+  built (DEV-1482), `performOnce` sends once more when a kept
+  connection fails before any answer, and on no other.
 - **The Go already written against the rule that it is handed its
   clock** (`doc/work.md`, "How it is tested"): the handler reads the
   system clock for the request's limit and the pause before a rerun.

@@ -287,3 +287,101 @@ queue's own columns, as `tracking`, are the application's, written by
 `soonest`, `effect-table`, `effect-row`, `duplicate`, `work`,
 `unserved`, `alert`, `clock`, and `opt-in` (section 11); in a test,
 `plain-serve` (16.6).
+
+### 18.7 What the runner cannot know
+
+Between `act`'s request and `record`'s commit a row says only that it
+is claimed. Where the worker dies there, or the answer is lost, the
+service alone knows whether the write was made, and nothing kept in a
+database changes that. The runner has one way to learn it: the same
+key, sent again, while the service still keeps the key. What that
+leaves is listed here, each limit once, with where it was last
+weighed. A finding of a review or an attack that restates one is no
+finding, unless it shows that the limit's reason no longer holds.
+
+- **Some rows end as "may have been made", for a person to settle.**
+  `Failure.Exhausted` with its alert is that end, and no design is
+  without it: a service can be out of reach, or in doubt itself, for
+  longer than it keeps a key. How many rows reach it is each queue's
+  `attempts`. At `attempts 1` every lost answer does, though the key
+  would settle most of them: cusoon2's Stripe queues choose that (its
+  DEV-714).
+- **A replay is one more call, and only the key's answer is
+  believed.** `Success` and `Declined` are the service's under the
+  key, and stand. A refused `prepare` and `act`'s `NotMade` speak for
+  the replay alone, so the row ends as `Exhausted` or is tried again
+  (18.3). The price is a replay the service truly refused, told as
+  "may have been made": telling the two apart needs the service to
+  mark a stored answer, and `act` a word to pass the mark on
+  (DEV-1499, DEV-1537).
+- **A doubt is remembered only as a held claim.** A back-off clears
+  `claimed_at`, so the offer after an `Unknown`, or after a replay
+  that backed off, is a first attempt: a refused `prepare` there is a
+  quiet `Declined`, and a `NotMade` fails the row as not made, though
+  the earlier call may have made the write. A queue with `attempts 1`
+  never backs off, and so never reaches it. The mend is a mark on the
+  row, a column of every effect's table (DEV-1500; DEV-1537's Ruling
+  names the form with no column, for `NotMade` alone).
+- **The 20 hours guard an abandoned claim alone, from its newest
+  claim.** Two things get past them, and each can make a write twice
+  that is recorded once, with no alert.
+  - *A worker that dies again*, at `attempts 1` too. Each replay
+    starts the 20 hours again: two deaths 19 hours apart send a third
+    time at 38 hours, and a row whose serving kills its worker every
+    time is called at every lease. It takes a second death on one
+    row. The mend for a bounded queue, one replay and never two, is
+    filed as DEV-1542; an `unlimited` one needs the column below.
+  - *A back-off*, above `attempts 1`. A row backed off is offered at
+    any age, under a key the service may have dropped: after a runner
+    stopped for a day between two attempts, or, at `attempts
+    unlimited`, with the runner up, where the service gives a stored
+    500 again until it drops the key. The mend is the time of the
+    first request that may be out, kept on the row: the third limit's
+    column, which comes before a queue that sends a key takes more
+    than one attempt (DEV-1500).
+- **A parked row and a lost alert are silent.** A claim older than 20
+  hours, and a row past its `not_after`, whether still claimed or
+  backed off after an `Unknown`, are neither done nor failed (18.4),
+  though the write may have been made: offering the first could write
+  twice, and the second is no longer wanted. The alert is sent once.
+  The row holds what is known, and the application reports such rows,
+  as cusoon2's daily report does for its mail and is to do for its
+  Stripe rows (its DEV-1479; DEV-1494, findings 1 and 4; not taken
+  there: the runner failing a parked row, whose alert goes the same
+  way).
+- **A reset is a person's word that nothing is out.** It makes the
+  row a first attempt under the same key: while the service keeps the
+  key it answers as it first did, a stored error included, and after
+  that the call is a new write. The runner cannot know what the
+  person looked at (cusoon2's DEV-613; DEV-1494's notes).
+- **On a first attempt `NotMade` is believed.** The binding says
+  `NotSent` only where no send had a connection. But `performOnce`
+  may send twice (`prelude/http.kg`), and `act` is handed the second
+  answer alone. A rate limit there, a 429, is not the key's and says
+  nothing of the first send, yet it comes as `HttpFailure.Refused`,
+  as after one send. So a client that calls a 429 `NotMade`, which is
+  right after one send, says "not made" of a write that may have
+  been. It takes a kept connection that dies after the request was
+  taken, then a rate limit. The mend is the binding's, which counts
+  its sends: a 429 to a second one is `HttpFailure.Unknown`, filed as
+  DEV-1542. Not taken: the client calling every 429 `Unknown`, a
+  false alarm at each ordinary rate limit (DEV-1540).
+- **What a key promises is the service's**: that a repeat is the same
+  call, for how long, and what it stores. Stripe keeps a key for at
+  least 24 hours, which the lease's 20 stay inside, and gives a stored
+  500 again (docs.stripe.com/api/idempotent_requests, read 4 Dec
+  2026); SMTP has no key, and a replayed message is sent twice. A
+  change of the key's text, as a renamed table or a move from another
+  runner, may write the rows in flight again: the migration that
+  makes it fails each row claimed and not recorded, as "may have been
+  made" (DEV-1494, finding 3).
+- **A replay sends what `prepare` gives now, not the first request.**
+  The row keeps no copy of that. Where what `prepare` reads has
+  changed since the death, the key goes out with another body or to
+  another endpoint, the service refuses it, and what the first call
+  came to is never learned: the client answers `Unknown`, and the row
+  ends as `Exhausted`, or is tried again and refused again. Sending
+  the first request again from the row was not taken, since where it
+  never left that makes a write no longer wanted, as a charge for an
+  invoice paid since (DEV-1494, question 2; DEV-1499). A `prepare`
+  that builds its request from the row alone never meets this.

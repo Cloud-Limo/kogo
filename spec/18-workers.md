@@ -205,21 +205,20 @@ holds its words.
   row-level security: one that reads a table under a policy sees no
   rows, and its queue is never served.
 - **An attempt** is counted at each claim of a row, before `prepare`,
-  a replay's too. So `attempts` bounds how often the runner offers a
-  row: a worker that dies after `act` calls it again when the lease
-  ends, under the same key, and a refused `prepare` uses an attempt
-  with no call. A bounded queue's row is claimed at most `attempts`
-  plus one times: a replay claimed past that, its own claim abandoned
-  too, fails as `Failure.Exhausted` and alerts before `prepare`, with
-  the `why` `an abandoned claim's replay was abandoned too: act may
-  have been called at each`. So at `attempts 1` a row is replayed once
-  and never twice, and `act` is called at most twice, the last within
-  20 hours of the first claim. Above 1 it caps the calls of `act` at
-  `attempts` plus one, and not the hours, since a back-off clears
-  `claimed_at` (18.7). Its price: a worker that dies twice on
-  one row for unrelated reasons hands that row to a person, and a death
-  before the request left counts as one. An `unlimited` queue's row is
-  replayed at each death.
+  a replay's too. So a worker that dies after `act` calls it again
+  when the lease ends, under the same key, and a refused `prepare`
+  uses an attempt with no call. A bounded queue's row is claimed at
+  most `attempts` plus one times: a replay claimed past that, its own
+  claim abandoned too, fails as `Failure.Exhausted` and alerts before
+  `prepare`, with the `why` `an abandoned claim's replay was abandoned
+  too: act may have been called at each`. So at `attempts 1` a row is
+  replayed once and never twice, and `act` is called at most twice,
+  the last within 20 hours of the first claim. Above 1 it caps the
+  calls of `act` at `attempts` plus one, and not the hours, since a
+  back-off clears `claimed_at` (18.7). Its price: a worker that dies
+  twice on one row for unrelated reasons hands that row to a person,
+  and a death before the request left counts as one. An `unlimited`
+  queue's row is replayed at each death.
 - **The back-off** after `NotYet`, `Unknown` or a replay's `NotMade`
   is 1, 2, 4 and 8 minutes, then every 10.
 - **The key.** The runner makes each row's `EffectKey`,
@@ -337,9 +336,10 @@ finding, unless it shows that the limit's reason no longer holds.
 - **The 20 hours guard an abandoned claim alone, from its newest
   claim.** Two things get past them, and each can make a write twice
   that is recorded once, with no alert.
-  - *A worker that dies again*, in an `unlimited` queue. Each replay
-    starts the 20 hours again, and a row whose serving kills its
-    worker every time is called at every lease. A bounded queue's row
+  - *A worker that dies again*, in an `unlimited` queue, or above
+    `attempts 1`. Each replay starts the 20 hours again, and in an
+    `unlimited` queue a row whose serving kills its worker every time
+    is called at every lease. A bounded queue's row
     is claimed at most `attempts` plus one times (18.4, DEV-1542), so
     at `attempts 1` its last call is inside 20 hours of its first
     claim; above 1 the calls are capped and the hours are not. The

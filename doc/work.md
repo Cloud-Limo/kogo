@@ -518,7 +518,7 @@ left, by the mend its answer proposed, unbuilt.
 | 2 | `attempts` has no word for no limit | Greg: `attempts unlimited` | "Retry is each queue's stated choice" |
 | 3 | A Kogo test cannot call `act` or step a queue | Greg: a queue's test commits, through `serve` | `doc/tests.md`; "Each queue is served on its own" |
 | 4 | A `Left` from `prepare` or `record` keeps what the step wrote | as built: each step in a savepoint | "When a row fails" |
-| 5 | `attempts` does not bound the calls of `act` | as built: a bounded queue's row is claimed at most `attempts` plus one times, so at 1 it is replayed once (DEV-1542) | "Retry is each queue's stated choice" |
+| 5 | `attempts` does not bound the calls of `act` | Greg, 4 Dec 2026: a bounded queue's row is claimed at most `attempts` plus one times, so at 1 it is replayed once (DEV-1542) | "Retry is each queue's stated choice" |
 | 6 | Nothing holds a queue to one worker | the answer's mend, built by DEV-1435: a lock for each queue and a guard in `record`'s transaction | "Each queue is served on its own" |
 | 7 | A job's `failed` that does not stop `next` alerts as fast as the loop turns | the answer's mend, built by DEV-1435: the queue's loop waits after a job's row fails | "When a row fails" |
 | 8 | `act` could reach the database, two ways | as built: the checker refuses both | "An effect's `act` is the only place a worker acts" |

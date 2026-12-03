@@ -668,7 +668,9 @@ Each entry: what was decided, why, and what would reopen it.
   run is out (Ruling on DEV-919's Review). Not taken: letting the cap give way to running
   work, or showing three of more rows. `lin list backlog` prints the parked issues as the
   board prints the open ones, which the lead took so that what brings each back is read,
-  not remembered. Not taken: due dates, a milestone per day.
+  not remembered. Not taken: due dates, a milestone per day. Since 3 Dec 2026 (Greg;
+  DEV-1508) a label of the group `Waits on` or a `Parked:` line says it, not a `Lead:`
+  comment: cusoon2's `doc/plans/linear-workflow.md`, "The Backlog", has the reasons.
 - **A clerk runs the pipeline and merges; the lead decides** (20 Nov 2026, Greg; DEV-999).
   The lead of 19 Nov made 283 calls in 3.5 hours and its context grew from 29k to 640k
   tokens, each call reading all of it again; 55% of the calls were pipeline work set off

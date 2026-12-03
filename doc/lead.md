@@ -89,7 +89,7 @@ and holds only what a decision needs.
    with a newer note under it,
    and the line of runs. Backlog is not in it: when Greg asks to bring
    something back, `LINEAR_PROJECT='Kogo,Cloud Limo Relaunch' lin list
-   backlog` is the parked work, each with what brings it back.
+   backlog` is the parked work, each with its label or `Parked:` line.
 2. Read each issue the brief prints under `ahead`, with its `Went
    ahead:` note: the clerk went ahead there, in one of the three cases
    of `doc/clerk.md`'s On a Review. The choice stays yours: where, on
@@ -121,16 +121,27 @@ first row that fits:
 | any, `Released:` | the walkthrough is over: as the comment before its `Held:` says |
 | Todo, async `Start:`, no label | a research run's brief, written ahead: labelled on Greg's word |
 | In Review, `Answer:`, or a comment that is no step's | a research run's answer, or a run that failed: read it |
-| Backlog, `Parked:` or an older `Lead:`, what brings it back | Todo, when Greg says so; the clerk moves one that waited on a merge |
+| Backlog, a label of `Waits on`, a `Parked:` or an older `Lead:` | Todo, at the label's phase, below, or when Greg says so; the clerk moves one that waited on a merge |
 | In Review, `Checked:` | waits on Cloud CI, then Greg's inbox |
 | any, `Clerk:` or `Failed:`, no label | as the comment says |
 | In Review, a step's comment that no run or clerk has followed | `lin clerk` has stopped: tell Greg |
 
-Todo holds only what we mean to start within days. Everything else
-goes to Backlog, with `Parked: until <issue keys, or what>; then
-<what>` posted by `lin step`, and you move it to Todo when Greg says
-so. A move of Greg's comes only from Todo, In Progress and In Review,
-never Backlog.
+Todo holds only what we mean to start within days, and you start it.
+Everything else goes to Backlog, with a label of the group `Waits on`
+or a `Parked:` line, as `AGENTS.md`'s File says, and you move it to
+Todo when Greg says so. Nothing but you brings a label's issues back.
+At its phase, pick them out of `lin list backlog`, said for both
+projects as in Starting, which prints each issue's labels; each goes
+to Todo, into another issue's Scope, or is cancelled with a line
+saying why:
+
+- `port`: before the rest of the Kotlin is deleted.
+- `launch`: when the launch steps are planned.
+- `operator money`: at its re-plan.
+- `Post-launch`: after the switch to the finished system.
+
+A move of Greg's comes only from Todo, In Progress and In Review, never
+Backlog.
 
 A row of the roadmap that puts Go in front of a user, or deletes
 Kotlin, names the research runs that attack what it rests on, and does

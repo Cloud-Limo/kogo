@@ -143,19 +143,21 @@ go into `main`; cusoon2's are in Cloud Limo Relaunch and go into
   reviewer can check in one look), Links. Write a file name as a repo
   path in backticks: Linear turns a bare `audit.sh` into a link. File
   what you find worth doing; nobody screens issues first.
-  An issue in Backlog says what it waits on in one of two ways, never
-  both. A wait is never "the next change to a file", which nothing
-  brings back. An issue nobody would do is cancelled with a line saying
-  why, not kept.
+  An issue in Backlog says what it waits on with a label, a `Parked:`
+  line, or both when the line names open issues: never a line that only
+  repeats the label. A wait is never "the next change to a file", which
+  nothing brings back. An issue nobody would do is cancelled with a line
+  saying why, not kept.
   - A phase is a label of the group `Waits on`, put on with `lin label
     DEV-NNN <label>`: `port` (wanted before the Kotlin is deleted),
     `launch` (wanted before the switch to the finished system),
     `"operator money"` (wanted with that work) or `Post-launch` (after
     the switch). An issue takes one, the last it waits on; the lead goes
     through a label's issues at its phase.
-  - Named open issues, or someone's word, are a `Parked: until <keys, or
-    what>; then <what>` line, posted with `lin step`. When it names keys
-    alone, the clerk moves the issue to Todo once all are Done.
+  - Named open issues, someone's word, or an event the lead will see,
+    are a `Parked: until <keys, or what>; then <what>` line, posted with
+    `lin step`. When it names keys alone, the clerk moves the issue to
+    Todo once all are Done.
 - **Pickup.** "Pickup DEV-NNN" is `lin pickup DEV-NNN <where>`, with
   `<where>` as Where a step works says: read its output and start
   there, on the branch that output gives.

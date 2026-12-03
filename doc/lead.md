@@ -89,7 +89,8 @@ and holds only what a decision needs.
    with a newer note under it,
    and the line of runs. Backlog is not in it: when Greg asks to bring
    something back, `LINEAR_PROJECT='Kogo,Cloud Limo Relaunch' lin list
-   backlog` is the parked work, each with its label or `Parked:` line.
+   backlog` is the parked work, each with its label, `Parked:` line or
+   both.
 2. Read each issue the brief prints under `ahead`, with its `Went
    ahead:` note: the clerk went ahead there, in one of the three cases
    of `doc/clerk.md`'s On a Review. The choice stays yours: where, on
@@ -127,10 +128,11 @@ first row that fits:
 | In Review, a step's comment that no run or clerk has followed | `lin clerk` has stopped: tell Greg |
 
 Todo holds only what we mean to start within days, and you start it.
-Everything else goes to Backlog, with a label of the group `Waits on`
-or a `Parked:` line, as `AGENTS.md`'s File says, and you move it to
-Todo when Greg says so. Nothing but you brings a label's issues back.
-At its phase, pick them out of `lin list backlog`, said for both
+Everything else goes to Backlog, with a label of the group `Waits on`,
+a `Parked:` line, or both when the line names open issues, as
+`AGENTS.md`'s File says, and you move it to Todo when Greg says so.
+Nothing but you brings back an issue with a label alone. At a label's
+phase, pick its issues out of `lin list backlog`, said for both
 projects as in Starting, which prints each issue's labels; each goes
 to Todo, into another issue's Scope, or is cancelled with a line
 saying why:

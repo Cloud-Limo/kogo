@@ -166,7 +166,11 @@ replay (18.4, the lease) `prepare`'s `Left` or panic fails the row as
 abandoned claim's `act` may have made the write, and what `prepare`
 says now says nothing of it. Its `why` is `an abandoned claim's
 replay: prepare refused: <the Left>`, or `... prepare panicked:
-<the panic>`.
+<the panic>`. On a replay `act`'s `NotMade` is taken for `Unknown`,
+with the `why` `an abandoned claim's replay: act not made: <its why>`:
+the abandoned claim's request may have been taken, and the same key
+sent again gets the service's answer to it. Its price: a replay the
+service truly refused is tried to `attempts` and ends `Exhausted`.
 
 A failed row's `last_error`, and the alert's cause where there is an
 alert, is the failure's `why`, except for `Act.Declined`, whose

@@ -453,6 +453,35 @@ func TestEffect(t *testing.T) {
 			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Exhausted)
 			s.want("row", s.row(1), "attempts 2 failed next +0 Failure_Exhausted (the courier did not answer)")
 		}},
+		{"the process dies after act, and at the replay act answers not made: the abandoned claim's request may have been taken, so the row backs off as for unknown and is offered again under the same key", func(t *testing.T) {
+			s := open(t, 3)
+			s.parcel(1, "1 High St", true)
+			s.r.crash = true
+			s.at(0, "bookCourier")
+			s.r.crash = false
+			s.answer = Act_NotMade{Why: "the card was refused"}
+			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Retry)
+			s.want("row", s.row(1), "attempts 2 next +4 (an abandoned claim's replay: act not made: the card was refused)")
+			s.want("keys", s.keys, []string{key, key})
+			s.want("alerts", len(s.alerts), 0)
+		}},
+		{"the process dies after act, and at the replay, its last attempt, act answers not made: the row is failed as exhausted with an alert, not as not made", func(t *testing.T) {
+			e, got := handed(bookCourier(2))
+			s := open(t, 2, e.Queue())
+			s.parcel(1, "1 High St", true)
+			s.r.crash = true
+			s.at(0, "bookCourier")
+			s.r.crash = false
+			s.answer = Act_NotMade{Why: "the card was refused"}
+			cause := "an abandoned claim's replay: act not made: the card was refused"
+			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Exhausted)
+			s.want("row", s.row(1), "attempts 2 failed next +0 Failure_Exhausted ("+cause+")")
+			s.want("failed was handed", *got, Failure_Exhausted{Why: cause})
+			if len(s.alerts) != 1 {
+				t.Fatalf("alerts: got %d, want 1", len(s.alerts))
+			}
+			s.want("cause", s.alerts[0].Cause, cause)
+		}},
 		{"the process dies after act, and at the replay prepare refuses: the write may have been made, so the row is failed as exhausted with an alert and the queue's recovery, and act is not called again; once ops reset it, it is a first attempt, and its refusal is a quiet decline", func(t *testing.T) {
 			e, got := handed(bookCourier(3))
 			e.Recovery = func(kogo.Tx, env, dispatch, Failure) *string { return rt.Ptr("Ask the courier whether it was booked.") }

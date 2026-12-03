@@ -7572,3 +7572,27 @@ choice").
   example is `examples/36_hello.kg`, byte for byte, so the examples'
   tests check what it shows. Its list is `api reception`, since
   `24_gates.kg` holds an `api desk` and the examples are one program.
+
+## A replay's NotMade is tried again (DEV-1537), 3 Dec 2026
+
+Greg, 3 Dec 2026: on a replay (spec/18-workers.md 18.3, 18.4) `act`'s
+`Act.NotMade` is handled as `Act.Unknown`: `Retry` below `attempts`,
+`Failure.Exhausted` with its alert at them. The abandoned claim's
+request may have been taken, and the same key, sent again, gets the
+service's answer to it. Its price: a replay the service truly refused
+ends `Exhausted`, later than it could have. A first claim's `NotMade`
+is unchanged.
+
+- **Not taken:** failing the replay at once as `Failure.Exhausted`
+  (the Review's option on cusoon2 PR 1778), which hands to a person
+  the case the key settles by itself; and leaving it, with the
+  charge's recovery words saying so.
+- **The `why` is `an abandoned claim's replay: act not made: <why>`**,
+  as a replay's `prepare` reads `... prepare refused: <Left>`
+  (DEV-1499). Not taken: `act`'s words alone, which would not say why
+  a not-made was tried again.
+- **The rule is the claim's.** A replay that backs off clears
+  `claimed_at`, as any back-off does, so the row's next offer is no
+  replay, and a `NotMade` there fails as `Failure.NotMade`. Not taken
+  here: carrying the replay through a back-off, a new mark on the row
+  the issue did not name. Reopens if the lead wants it.

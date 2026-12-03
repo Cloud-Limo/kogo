@@ -661,7 +661,13 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 			// and the alert's cause: it is what ops read.
 			out, alert = e.fail(r, t, h.claimed, row, Failure_Declined{Why: a.Why, Detail: &a.Detail}, a.Detail, Outcome_Declined)
 		case Act_NotMade:
-			out, alert = e.fail(r, t, h.claimed, row, Failure_NotMade{Why: a.Why}, a.Why, Outcome_NotMade)
+			if h.replay {
+				// The abandoned claim's request may have been taken, and
+				// the same key, sent again, gets the service's answer to it.
+				out, alert = e.again(r, t, h, row, now, "an abandoned claim's replay: act not made: "+a.Why)
+			} else {
+				out, alert = e.fail(r, t, h.claimed, row, Failure_NotMade{Why: a.Why}, a.Why, Outcome_NotMade)
+			}
 		case Act_NotYet:
 			out, alert = e.again(r, t, h, row, now, a.Why)
 		case Act_Unknown:

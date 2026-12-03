@@ -237,6 +237,11 @@ the port writes the shortest thing that keeps what is seen, under
 Decided with its size and who sees it. A copy of a library's function
 that Decided does not name is never written. A swap for a form as long
 (`?: error` for `!!`) is not weighed.
+The port of an outside service's client lists under Decided what the
+library sends or does on its calls and whether the port has each, and
+writes whatever the service reads the absence of: stripe-java sends
+`Stripe-Version`, and without it Stripe answers in the account's
+default version (the lead, 3 Dec 2026).
 
 For one, `LatLng.toUrlValue` is Java's `String.format("%.8f,%.8f")`,
 rounding half up to eight places. cusoon2's first port of it (DEV-1052)

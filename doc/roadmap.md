@@ -20,8 +20,8 @@ and the test form ruled.
 All of cusoon2's backend in Kogo, served from Go, the Kotlin and the
 JVM gone; then the operator money plan (cusoon2's
 `doc/plans/operator-money-build.md`, PRs 4 to 15) written in Kogo.
-Cloud Limo launches when it is ready: no date is promised, and the
-milestones' dates are hygiene, not deadlines (Greg, 19 Nov 2026).
+Cloud Limo launches when it is ready: no date is promised (Greg, 19 Nov
+2026).
 
 ## How it moves
 

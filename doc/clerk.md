@@ -389,10 +389,10 @@ For these that line is `fix:`, and its Fix starts the way DEV-MMM's
 newest `Start:` ran. Start each such Fix and go on; exit, or hand on
 the tidy's lines, only after the last.
 
-Then, before that too, when a PR that merged was a port's and no other port's was
-caught up here, take up one that waits. Those are the open ports' PRs
-whose issue, not labelled `lead`, has a `wait: behind PR N` note under
-its newest event, a `Fixed:`, or a `Ruling:` or `Review:` that left
+Also before you exit or hand on those lines, when a PR that merged was
+a port's and no other port's was caught up here, take up one that
+waits. Those are the open ports' PRs whose issue, not labelled `lead`,
+has a `wait: behind PR N` note under its newest event, a `Fixed:`, or a `Ruling:` or `Review:` that left
 nothing to fix. Take the one whose newest event, not its note, is
 oldest, and go to Merging for it. Its check answers `fix:`, as it is
 behind `renew`, and its Fix starts as above. One labelled `lead` is

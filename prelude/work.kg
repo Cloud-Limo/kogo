@@ -38,9 +38,11 @@ sealed interface Failure {
     data class Declined(val why: String, val detail: String?) : Failure
     data class NotMade(val why: String) : Failure
     // A write may have been made and the runner will not try again: the
-    // attempts ran out, a replay's act answering NotMade at the last, or
+    // attempts ran out, a replay's act answering NotMade at the last;
     // prepare refused or panicked on a replay, an abandoned claim's
-    // whose act may have been called (spec 18.3).
+    // whose act may have been called (spec 18.3); or a bounded queue's
+    // replay was abandoned too, and is claimed past attempts plus one
+    // (spec 18.4).
     data class Exhausted(val why: String) : Failure
     data class Unrecorded(val why: String) : Failure     // the write was made, and record gave a Left or panicked
 }

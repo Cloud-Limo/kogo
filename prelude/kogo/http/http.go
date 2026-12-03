@@ -259,11 +259,11 @@ func Http_PerformOnce(this Http, key work.EffectKey, endpoint KeyedAction, field
 	return sorted(this.send(endpoint.Endpoint, fields, true))
 }
 
-// sorted is a call's end by how far it got and its status alone,
-// whichever call it was: never left is NotSent; a 4xx is Refused; a
-// 2xx that is not a JSON object is Unreadable; and a 3xx, a 5xx or no
-// whole answer is Unknown, since an action may have been done: a 303
-// says it was.
+// sorted is a call's end by how far it got and its status: never
+// left is NotSent; a 4xx is Refused, but for a 429 to a keyed call's
+// second send, which call marks as left; a 2xx that is not a JSON
+// object is Unreadable; and a 3xx, a 5xx or no whole answer is
+// Unknown, since an action may have been done: a 303 says it was.
 func sorted(answer *Json, f *failed) kogo.Either[HttpFailure, Json] {
 	switch {
 	case f == nil:
@@ -434,6 +434,10 @@ func (h Http) call(e Endpoint, fields kogo.List[Field], again bool) (*Json, *fai
 	}
 	answer := Json_Parse(string(text))
 	switch {
+	case status == http.StatusTooManyRequests && sends > 1 && keyed:
+		// A rate limit is not the key's answer and says nothing of the
+		// first send, which may have been taken.
+		return nil, &failed{left: true, status: int32(status), length: len(text), why: answered + " to a second send"}
 	case status >= 400 && status < 500:
 		return nil, &failed{refused: true, status: int32(status), body: answer, length: len(text), why: answered}
 	case status < 200 || status >= 300:

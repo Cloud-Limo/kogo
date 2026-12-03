@@ -329,8 +329,9 @@ four:
 - `wait: behind PR N`. This is a port's cusoon2 PR, and another port's
   is at `Checked:` or `Ready to merge:`: one is past its check at a
   time, since each port's merge sends the others to a Fix and a second
-  comparison. Post that line as a note with `lin comment`, start
-  nothing and exit: After a merge takes it up.
+  comparison. One labelled `lead`, or that `renew` has already left to
+  a Fix, makes no other wait. Post that line as a note with `lin
+  comment`, start nothing and exit: After a merge takes it up.
 - `fail: <what>`. Hand on with that line and the lines under it: a
   check's last lines, and for `mise run kotlin` what `main` says of
   the same check. When `main` fails the same way, the PR is not the cause.
@@ -392,12 +393,12 @@ the tidy's lines, only after the last.
 Also before you exit or hand on those lines, when a PR that merged was
 a port's and no other port's was caught up here, take up one that
 waits. Those are the open ports' PRs whose issue, not labelled `lead`,
-has a `wait: behind PR N` note under its newest event, a `Fixed:`, or a `Ruling:` or `Review:` that left
-nothing to fix. Take the one whose newest event, not its note, is
-oldest, and go to Merging for it. Its check answers `fix:`, as it is
-behind `renew`, and its Fix starts as above. One labelled `lead` is
-passed over: it keeps its place for the next port's merge, once the
-label has gone.
+has a `wait: behind PR N` note under its newest event, a `Fixed:`, or a
+`Ruling:` or `Review:` that left nothing to fix. Take the one whose
+newest event, not its note, is oldest, and go to Merging for it. Its
+check answers `fix:`, as it is behind `renew`, and its Fix starts as
+above. One labelled `lead` is passed over: it keeps its place for the
+next port's merge, once the label has gone.
 
 ## Handing on
 

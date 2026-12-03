@@ -7552,3 +7552,16 @@ choice").
 - **The rule reaches spec 18.3 and 18.4**, beside the table of what
   the runner does, though the issue named only `doc/work.md` and the
   prelude's comments: the spec states the runner's moves.
+
+## The lead's watcher (DEV-1529), 3 Dec 2026
+
+- **The lead runs one background wait, `lin watch`** (Greg, 3 Dec 2026,
+  after six sittings' trial; `doc/lead.md`, "Keeping it short"), which
+  wakes it when an issue is newly labelled `lead`. It takes the place of
+  "Only Greg wakes you", which made Greg the doorbell.
+- **A key is taken by `lin watch --read`**, not by the ring: one that
+  rang and was never read rings at the next start. Not taken: reading
+  the background command's output file, whose path Zed shows Greg as the
+  call's title.
+- **"Wrap up" ends a sitting** (Greg, 3 Dec 2026; `doc/lead.md`,
+  "Ending").

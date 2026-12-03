@@ -42,10 +42,24 @@ one does not restate an earlier one. Being the newest, its id is
 Every call reads the whole session again, so a lead lasts one sitting
 and holds only what a decision needs.
 
-- Only Greg wakes you. Never run a background wait, a poll or a sleep:
-  the clerk watches the runs, and what it cannot settle is on the
-  board, labelled `lead`, when Greg next speaks. When he asks where
-  things stand, read the board again.
+- Only Greg and `lin watch` wake you. It is the one background wait you
+  run, never another, a poll or a sleep: the clerk watches the runs, and
+  what it cannot settle it labels `lead`, which rings. When Greg asks
+  where things stand, read the board again.
+  - After a sitting's first reply, `lin watch --seen <each key the brief
+    printed under lead> && lin watch`, one background call with
+    `timeout` 7200000. It stops any watcher an earlier sitting left.
+  - When it ends, `lin watch --read`, never its output file. For each
+    key printed, `lin show DEV-NNN --newest`: rule what is yours, bring
+    Greg only what is his, in a short reply, and start `lin watch`
+    again. With none printed it was `quiet` for two hours, or stopped:
+    say nothing and do not start it again.
+  - Before you label an issue `lead` yourself, `lin watch --seen
+    DEV-NNN`; the watcher runs on.
+  - Give each of these calls a description of a few words, and print no
+    path and no log: Greg sees them.
+  - It does not see an `ahead` label, a research run's `Answer:` or an
+    issue the clerk moved to Todo: those wait for Greg's next word.
 - Read an escalation, not a PR: `lin show DEV-NNN --newest`, the
   `Clerk:` comment alone, which stands on its own.
 - The lead reads documents and events itself, and code only as a
@@ -71,8 +85,8 @@ and holds only what a decision needs.
   away.
 - After an hour idle your cache has expired, and the next call reads
   the session at full price: a new lead is cheaper than this one woken.
-- While this one is warm and small, Greg may say "See DEV-NNN" when
-  the clerk hands an issue on: run `lin show DEV-NNN --newest`, not
+- While this one is warm and small, Greg may say "See DEV-NNN" for an
+  issue that did not ring: run `lin show DEV-NNN --newest`, not
   `lin brief`, and act on it, what waits on Greg said whole from what
   the session holds. "Lead" said again runs `lin brief` once, and this
   file is not read again.
@@ -505,3 +519,8 @@ reads the board and nothing else. Before you stop, put each agreed
 next step on its issue: a launch comment for a run, a `Ruling:` for a
 review, and otherwise a comment whose first line begins `Lead:` and
 says what was agreed and when. There is no handover document.
+
+Greg says "Wrap up" when he goes to bed or is about to start a fresh
+"Lead": do the above, each hold's `Lead: held` note included, then `lin
+watch --stop`, and answer in a few lines: what waits on him, and that
+the watcher is stopped.

@@ -7565,3 +7565,18 @@ choice").
   call's title.
 - **"Wrap up" ends a sitting** (Greg, 3 Dec 2026; `doc/lead.md`,
   "Ending").
+
+## The README around locality and checks (DEV-1532), 3 Dec 2026
+
+- **The README is the text Greg agreed on 3 Dec 2026**, and its
+  example is `examples/36_hello.kg`, byte for byte, so the examples'
+  tests check what it shows. Its list is `api reception`, since
+  `24_gates.kg` holds an `api desk` and the examples are one program.
+- **The command notes moved whole into `doc/commands.md`**, with one
+  paragraph added for `-ext <dir>`, taken from `cmd/kogo/main.go`'s
+  comment. Not taken: rewriting them shorter, which the issue ruled
+  out ("Moved, not rewritten").
+- **Three tests count the new example**, not the one the brief named:
+  `cmd/kogo`'s `TestExamples` (36 to 37), `syntax`'s `TestExamples`
+  (its count and `testdata/examples.tree`, rewritten with `-update`)
+  and `cmd/kogo-sql`'s `TestCheckExamples` (one signature more).

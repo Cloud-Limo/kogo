@@ -26,9 +26,10 @@ says it only when that tidy does not pass, on `fail:`, `hand on:` or
 an error, or, with no tidy, when the `Checked:` holds a
 `Waiting on this merge:` line, or, after a cusoon2 merge, though the
 tidy passed, when another open PR into `renew` is at `Ready to merge:`
-or `Checked:`. So a PR without "Fixes DEV-NNN" starts no clerk at its
-merge, and an issue moved to Done by hand starts one, which fits no
-row and is handed on.
+or `Checked:`, or an issue has a note under the step that led to
+Merging, as a port's that waits its turn has. So a PR without "Fixes
+DEV-NNN" starts no clerk at its merge, and an issue moved to Done by
+hand starts one, which fits no row and is handed on.
 It pulls `~/Dev/kogo` before it starts a clerk, so this file is
 `main`'s, and its first poll records what is there and starts none.
 It runs the clerk for a `Handoff:`, and for a `Review:` that counts a
@@ -281,7 +282,7 @@ or a file `kogo/pins` names; a pin left behind answers `fix:
 kogo/pins` with the Fix's phrase. It takes a minute or so, about 12
 when it runs cusoon2's comparison, and more when it must run `mise run
 kotlin` on `main` too. Its first line is one of
-three:
+four:
 
 - `pass <sha>`. Hand on when `<sha>` is neither the head whose fix
   commits you read nor, when the line under it says it `merged
@@ -325,6 +326,12 @@ three:
   kogo/pins` sets the changed lines and runs no comparison, since
   `kogo/run.sh` does not read `kogo/pins` and the merge check runs it
   whole. For a port's PR, the line under it holds the brief's phrase.
+- `wait: behind PR N`. This is a port's cusoon2 PR, and another port's
+  is at `Checked:` or `Ready to merge:`: one is past its check at a
+  time, since each port's merge sends the others to a Fix and a second
+  comparison. One labelled `lead`, or that `renew` has already left to
+  a Fix, makes no other wait. Post that line as a note with `lin
+  comment`, start nothing and exit: After a merge takes it up.
 - `fail: <what>`. Hand on with that line and the lines under it: a
   check's last lines, and for `mise run kotlin` what `main` says of
   the same check. When `main` fails the same way, the PR is not the cause.
@@ -382,6 +389,16 @@ origin/<branch>` exits 1 on a conflict. For each PR caught up, run
 For these that line is `fix:`, and its Fix starts the way DEV-MMM's
 newest `Start:` ran. Start each such Fix and go on; exit, or hand on
 the tidy's lines, only after the last.
+
+Also before you exit or hand on those lines, when a PR that merged was
+a port's and no other port's was caught up here, take up one that
+waits. Those are the open ports' PRs whose issue, not labelled `lead`,
+has a `wait: behind PR N` note under its newest event, a `Fixed:`, or a
+`Ruling:` or `Review:` that left nothing to fix. Take the one whose
+newest event, not its note, is oldest, and go to Merging for it. Its
+check answers `fix:`, as it is behind `renew`, and its Fix starts as
+above. One labelled `lead` is passed over: it keeps its place for the
+next port's merge, once the label has gone.
 
 ## Handing on
 

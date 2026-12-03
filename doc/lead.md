@@ -140,6 +140,7 @@ first row that fits:
 | Backlog, a label of `Waits on`, a `Parked:` or an older `Lead:` | Todo, at the label's phase, below, or when Greg says so; the clerk moves one that waited on a merge |
 | In Review, `Checked:` | waits on Cloud CI, then Greg's inbox |
 | any, `Clerk:` or `Failed:`, no label | as the comment says |
+| In Review, `Fixed:` (or a `Ruling:` or `Review:` with nothing to fix), a `wait: behind PR N` note under it | a port's PR waiting its turn: nothing to do, the clerk takes it up after a port's merge. With no port's PR at `Checked:` or `Ready to merge:`, and none on its way there, put "Clerk DEV-NNN", said by hand in `~/Dev/kogo`, in You can do now |
 | In Review, a step's comment that no run or clerk has followed | `lin clerk` has stopped: tell Greg |
 
 Todo holds only what we mean to start within days, and you start it.
@@ -307,6 +308,11 @@ against the code before passing it on.
   what releases it and the command that does: Greg reads the bottom of
   an issue, and a hold said only in a Ruling is buried by the next
   run's events. Post it again when one lands under it.
+  Hold no port's PR only to keep it behind another port's: the merge
+  check does that (`wait: behind PR N`, `doc/clerk.md`, Merging). A
+  hold is for an order other than that one, and a PR you hold makes
+  no other wait. Taking the label off one that had its `wait:` starts
+  nothing: the next port's merge takes it up.
 - `Failed: the clerk for DEV-NNN exited N · ...` is the poller's, for a
   step that failed, and no choice. Read its last lines and tell Greg
   the cause. Once the cause is gone, put "Clerk DEV-NNN", said by hand

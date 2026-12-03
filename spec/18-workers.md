@@ -323,20 +323,32 @@ finding, unless it shows that the limit's reason no longer holds.
   row, a column of every effect's table (DEV-1500; DEV-1537's Ruling
   names the form with no column, for `NotMade` alone).
 - **The 20 hours guard an abandoned claim alone, from its newest
-  claim.** Each replay starts them again: two deaths 19 hours apart
-  send a third time at 38 hours, and a row whose serving kills its
-  worker every time is called at every lease, whatever its
-  `attempts`. A row backed off is offered at any age, so a runner
-  stopped for a day between two attempts sends again under a key the
-  service may have dropped. The mend for both is the time of the
-  first request, kept on the row: the same column (DEV-1500).
+  claim.** Two things get past them, and each can make a write twice
+  that is recorded once, with no alert.
+  - *A worker that dies again*, at `attempts 1` too. Each replay
+    starts the 20 hours again: two deaths 19 hours apart send a third
+    time at 38 hours, and a row whose serving kills its worker every
+    time is called at every lease. It takes a second death on one
+    row. The mend for a bounded queue, one replay and never two, is
+    filed as DEV-1542; an `unlimited` one needs the column below.
+  - *A back-off*, above `attempts 1`. A row backed off is offered at
+    any age, under a key the service may have dropped: after a runner
+    stopped for a day between two attempts, or, at `attempts
+    unlimited`, with the runner up, where the service gives a stored
+    500 again until it drops the key. The mend is the time of the
+    first request that may be out, kept on the row: the third limit's
+    column, which comes before a queue that sends a key takes more
+    than one attempt (DEV-1500).
 - **A parked row and a lost alert are silent.** A claim older than 20
-  hours, or past its `not_after`, is neither done nor failed (18.4),
-  since offering it could write twice; and the alert is sent once.
+  hours, and a row past its `not_after`, whether still claimed or
+  backed off after an `Unknown`, are neither done nor failed (18.4),
+  though the write may have been made: offering the first could write
+  twice, and the second is no longer wanted. The alert is sent once.
   The row holds what is known, and the application reports such rows,
-  as cusoon2's daily report does (DEV-1494, findings 1 and 4; not
-  taken there: the runner failing a parked row, whose alert goes the
-  same way).
+  as cusoon2's daily report does for its mail and is to do for its
+  Stripe rows (its DEV-1479; DEV-1494, findings 1 and 4; not taken
+  there: the runner failing a parked row, whose alert goes the same
+  way).
 - **A reset is a person's word that nothing is out.** It makes the
   row a first attempt under the same key: while the service keeps the
   key it answers as it first did, a stored error included, and after
@@ -344,17 +356,32 @@ finding, unless it shows that the limit's reason no longer holds.
   person looked at (cusoon2's DEV-613; DEV-1494's notes).
 - **On a first attempt `NotMade` is believed.** The binding says
   `NotSent` only where no send had a connection. But `performOnce`
-  may send twice (`prelude/http.kg`), `act` is handed the second
-  answer, and one that is not the key's, as a rate limit, says
-  nothing of the first send. The runner cannot see a second send, so
-  a client that calls such an answer `NotMade` says "not made" of a
-  write that may have been. The mend is the client's, a word:
-  `NotYet` (DEV-1540; weighed before only for another retry, cusoon2's
-  PR 1376).
+  may send twice (`prelude/http.kg`), and `act` is handed the second
+  answer alone. A rate limit there, a 429, is not the key's and says
+  nothing of the first send, yet it comes as `HttpFailure.Refused`,
+  as after one send. So a client that calls a 429 `NotMade`, which is
+  right after one send, says "not made" of a write that may have
+  been. It takes a kept connection that dies after the request was
+  taken, then a rate limit. The mend is the binding's, which counts
+  its sends: a 429 to a second one is `HttpFailure.Unknown`, filed as
+  DEV-1542. Not taken: the client calling every 429 `Unknown`, a
+  false alarm at each ordinary rate limit (DEV-1540).
 - **What a key promises is the service's**: that a repeat is the same
   call, for how long, and what it stores. Stripe keeps a key for at
   least 24 hours, which the lease's 20 stay inside, and gives a stored
   500 again (docs.stripe.com/api/idempotent_requests, read 4 Dec
-  2026); SMTP has no key, and a replayed message is sent twice. The
-  key holds the table's name, so a renamed table's rows in flight are
-  written again (DEV-1494, finding 3).
+  2026); SMTP has no key, and a replayed message is sent twice. A
+  change of the key's text, as a renamed table or a move from another
+  runner, may write the rows in flight again: the migration that
+  makes it fails each row claimed and not recorded, as "may have been
+  made" (DEV-1494, finding 3).
+- **A replay sends what `prepare` gives now, not the first request.**
+  The row keeps no copy of that. Where what `prepare` reads has
+  changed since the death, the key goes out with another body or to
+  another endpoint, the service refuses it, and what the first call
+  came to is never learned: the client answers `Unknown`, and the row
+  ends as `Exhausted`, or is tried again and refused again. Sending
+  the first request again from the row was not taken, since where it
+  never left that makes a write no longer wanted, as a charge for an
+  invoice paid since (DEV-1494, question 2; DEV-1499). A `prepare`
+  that builds its request from the row alone never meets this.

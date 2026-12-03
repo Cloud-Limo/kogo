@@ -7565,3 +7565,10 @@ choice").
   call's title.
 - **"Wrap up" ends a sitting** (Greg, 3 Dec 2026; `doc/lead.md`,
   "Ending").
+
+## The README around locality and checks (DEV-1532), 3 Dec 2026
+
+- **The README is the text Greg agreed on 3 Dec 2026**, and its
+  example is `examples/36_hello.kg`, byte for byte, so the examples'
+  tests check what it shows. Its list is `api reception`, since
+  `24_gates.kg` holds an `api desk` and the examples are one program.

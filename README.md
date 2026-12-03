@@ -4,70 +4,103 @@ A small language in Kotlin®'s syntax that compiles to Go, for Postgres
 backends that serve web front ends. SQL is written as SQL and checked
 against the real schema at build time.
 
-- `spec.md` and `spec/`: the language, v0; `spec.md` begins with a map.
-- `examples/`: programs in it.
-- `decisions.md`: what was decided and why.
-- `doc/design.md`: principles and how it compiles.
+Kogo has no global state and no objects: just data classes and
+functions, and a function can touch only what it is handed. It is
+made to be written by an LLM and checked by a person.
 
-Built so far: the parser (`syntax`), the SQL pass (`sqlpass`) with its
-command, the prelude's first declarations (`prelude`), the checker
-(`check`), spec sections 2 to 11, and the emitter (`emit`), which
-writes Go for pure code, sections 2 to 6, expected failures, section 9,
-and SQL and transactions, section 10, on the Go of `rt` and
-`prelude/kogo`. A hand-written Go driver calls the result: there is no
-server yet.
+```kotlin
+package hello
+
+import kogo.rpc.Request
+
+// The list: what a browser may call, and who may call it.
+api reception checkedBy fromOurPage {
+    hello  gatedBy signedIn
+}
+
+data class Env(val origin: String)
+
+data class Clerk(val name: String, val manager: Boolean)
+
+data class Hello(val name: String?)
+
+data class Greeting(val text: String, val clerk: String)
+
+// The check runs before every operation of the list.
+fun fromOurPage(tx: Tx, env: Env, request: Request): Either<String, Unit> = either {
+    ensure(request.header("Origin") == env.origin) { "Open the desk's page first." }
+}
+
+// The gate finds out who is asking, or refuses. The query fills a
+// Clerk by column name.
+fun signedIn(tx: SerializableTx, env: Env, request: Request): Either<String, Clerk> = either {
+    val token = Uuid.parseOrNull(request.cookie("desk") ?: "") ?: raise("Sign in first.")
+    tx.queryOne<Clerk>(sql"""
+        select c.name, c.manager
+        from desk_session s join clerk c on c.name = s.clerk
+        where s.token = $token
+    """) ?: raise("Sign in first.")
+}
+
+// The work is handed what the gate found, and nothing else.
+fun hello(env: Env, clerk: Clerk, input: Hello): Either<String, Greeting> = either {
+    Greeting("Hello, ${input.name ?: "world"}!", clerk.name)
+}
+```
+
+`kogo ts` writes the front end's TypeScript types from the same list,
+so a call from the browser is typed end to end.
+
+**Locality.** To follow a function you read it and the signatures of
+what it calls. One with no `Clock` cannot read the time, and one with
+no `Http` cannot call out. There is no inheritance, so the function
+called is the one named. A SQL statement is a constant written where
+it runs, never built somewhere else.
+
+**Checkability.** `kogo check` finds a mistake before the program runs
+and says where. A SQL query fills a data class by column name, and
+Postgres checks each one against the schema, as in Rust's sqlx: a
+wrong column name or type does not build, and each column is typed
+null or not null. A `when` must cover every case. Each error is one
+line of JSON with its file, line and column.
+
+## What else it gives
+
+- **Kotlin's syntax and names.** Each means what it means in Kotlin,
+  or Kogo refuses it.
+- **A table a reviewer reads.** `kogo table` prints each operation
+  with its gate and what it reads, writes and calls.
+- **No outside write inside a transaction.** An `action fun` runs with
+  none open; a worker's `job` and `effect` are forms of the language.
+- **One Go binary, no JVM.** Tests are part of the language and run
+  on real Postgres, each rolled back.
+
+## Using it
 
 ```
 mise exec -- go build -o bin/kogo ./cmd/kogo
-bin/kogo check <dir>
-bin/kogo emit <dir> <out>
-bin/kogo ts <dir> <out>
-bin/kogo table <dir> <file>
-bin/kogo test <dir> <out> <main>
+bin/kogo check <dir>               # errors, one JSON object a line
+bin/kogo emit  <dir> <out>         # Go, one package for each Kogo package
+bin/kogo ts    <dir> <out>         # TypeScript types for each api list
+bin/kogo table <dir> <file>        # the table a reviewer reads
+bin/kogo test  <dir> <out> <main>  # the tests, each in its own transaction
 ```
 
-`kogo check` checks the `.kg` files under a directory as one program and
-prints one JSON error a line (file, line, column, code, message). It
-exits 0 when there are none. A `<dir>` with no `.kg` file under it is
-refused with `no-source`, exit 2, as is a `<dir>` that is not a directory;
-a link to one is followed. A program with a `sql"""` literal is checked
-against the database `DATABASE_URL` names, as below. `kogo emit` checks
-them and then writes one Go package for each Kogo package, `a.b`'s at
-`<out>/a/b/kogo.go`; `<out>` lies in a Go module that requires this one.
-The Go names its sources by paths relative to itself, so a panic's trace
-names the Kogo file and line on any machine. Move `<out>` or the sources
-relative to each other and traces name a path that is not there, with
-the line still right; emit again.
-`kogo emit` refuses, writing nothing, when `<out>` holds a `kogo.go` it
-wrote for a package the program no longer has, as after a rename: remove
-that file or emit into another directory. Every other file in `<out>`,
-such as your own `main.go`, is left alone.
-`kogo ts` checks them and then writes `<out>/<name>.ts` for each `api`
-list: its wire types and an interface of its operations (spec/15-operations.md 15.6).
-`kogo table` checks them and then writes into `<file>` the table a
-reviewer reads: each operation with its gate, and each operation and
-queue with the tables it reads, writes and locks and what it asks and
-acts on (spec/15-operations.md 15.8).
-`kogo test` checks them with their test files, those named `_test.kg`,
-which `emit`, `ts` and `table` leave out; writes the Go, tests included, under
-`<out>`; and builds and runs the Go main package in `<main>`, the
-application's, which makes the pool and the environments and hands
-them to `test.Run` of `github.com/Cloud-Limo/kogo/prelude/kogo/test`,
-which runs the tests of every test file the main links in
-(`cmd/kogo/testdata/testmain.go` is one). Each test runs in a
-transaction that is rolled back, and each that failed is one JSON line
-(spec/16-tests.md 16.2); exit 1 when one failed. Give it an `<out>` of its own,
-not the server's: the Go there holds the tests.
+It needs Postgres 18 or later: a program with a `sql"""` literal is
+checked against the database `DATABASE_URL` names. `-ext <dir>` after
+a command's name adds an application's binding files.
+`doc/commands.md` has each command in full.
 
-```
-mise exec -- go build -o bin/kogo-sql ./cmd/kogo-sql
-DATABASE_URL=postgres://kogo:kogo@127.0.0.1/kogo_test bin/kogo-sql check examples
-```
+## Where to read
 
-`kogo-sql check` prints each `sql"""` literal's signature, or its error, as one JSON
-object a line. It needs Postgres 18. `mise run testdb` creates the database the
-tests use, `kogo_test_NNN` in a directory `kogo-dev-NNN`, else `kogo_test`; a
-test that runs statements does so in a schema of its own there.
+- `spec.md` and `spec/`: the whole language, v0. `spec.md` begins
+  with a map.
+- `prelude/*.kg`: the library, a file for each `kogo.` package.
+- `examples/`: a program for each form.
+- `doc/design.md`: principles and how it compiles.
+- `decisions.md`: what was decided and why.
+- `doc/roadmap.md`: what is built and what comes next.
+- `kotlin/README.md`: the check against kotlinc.
 
 Copyright 2026 Gregory Tod. Licensed under the Apache License,
 Version 2.0, as Kotlin is: see `LICENSE`.

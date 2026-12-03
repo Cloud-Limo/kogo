@@ -80,8 +80,8 @@ func examples(t *testing.T, patterns ...string) map[string]string {
 func TestExamples(t *testing.T) {
 	testDB(t)
 	files := examples(t, "*.kg")
-	if len(files) != 36 {
-		t.Fatalf("%d examples, want 36", len(files))
+	if len(files) != 37 {
+		t.Fatalf("%d examples, want 37", len(files))
 	}
 	if code, out := kogoExt(t, "../../examples/geometry", files); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0\n%s", code, out)

@@ -1,0 +1,37 @@
+package hello
+
+import kogo.rpc.Request
+
+// The list: what a browser may call, and who may call it.
+api reception checkedBy fromOurPage {
+    hello  gatedBy signedIn
+}
+
+data class Env(val origin: String)
+
+data class Clerk(val name: String, val manager: Boolean)
+
+data class Hello(val name: String?)
+
+data class Greeting(val text: String, val clerk: String)
+
+// The check runs before every operation of the list.
+fun fromOurPage(tx: Tx, env: Env, request: Request): Either<String, Unit> = either {
+    ensure(request.header("Origin") == env.origin) { "Open the desk's page first." }
+}
+
+// The gate finds out who is asking, or refuses. The query fills a
+// Clerk by column name.
+fun signedIn(tx: SerializableTx, env: Env, request: Request): Either<String, Clerk> = either {
+    val token = Uuid.parseOrNull(request.cookie("desk") ?: "") ?: raise("Sign in first.")
+    tx.queryOne<Clerk>(sql"""
+        select c.name, c.manager
+        from desk_session s join clerk c on c.name = s.clerk
+        where s.token = $token
+    """) ?: raise("Sign in first.")
+}
+
+// The work is handed what the gate found, and nothing else.
+fun hello(env: Env, clerk: Clerk, input: Hello): Either<String, Greeting> = either {
+    Greeting("Hello, ${input.name ?: "world"}!", clerk.name)
+}

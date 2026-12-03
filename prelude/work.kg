@@ -1,7 +1,9 @@
 // Package kogo.work: what a worker's runner hands a queue's functions
 // and what they answer. A queue is a job or an effect, served by the
 // runner, and a work list names the queues a worker serves
-// (spec/18-workers.md, which states the runner's moves).
+// (spec/18-workers.md, which states the runner's moves). What the
+// runner cannot know of a call act made, a lost answer's above all,
+// is listed once, as that file's 18.7: its known limits.
 package kogo.work
 
 // The key of one effect's row, <table>-<id>. Only the runner makes

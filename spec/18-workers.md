@@ -278,3 +278,74 @@ queue's own columns, as `tracking`, are the application's, written by
 `soonest`, `effect-table`, `effect-row`, `duplicate`, `work`,
 `unserved`, `alert`, `clock`, and `opt-in` (section 11); in a test,
 `plain-serve` (16.6).
+
+### 18.7 What the runner cannot know
+
+Between `act`'s request and `record`'s commit a row says only that it
+is claimed. Where the worker dies there, or the answer is lost, the
+service alone knows whether the write was made, and nothing kept in a
+database changes that. The runner has one way to learn it: the same
+key, sent again, while the service still keeps the key. What that
+leaves is listed here, each limit once, with where it was last
+weighed. A finding of a review or an attack that restates one is no
+finding, unless it shows that the limit's reason no longer holds.
+
+- **Some rows end as "may have been made", for a person to settle.**
+  `Failure.Exhausted` with its alert is that end, and no design is
+  without it: a service can be out of reach, or in doubt itself, for
+  longer than it keeps a key. How many rows reach it is each queue's
+  `attempts`. At `attempts 1` every lost answer does, though the key
+  would settle most of them: cusoon2's Stripe queues choose that (its
+  DEV-714).
+- **A replay is one more call, and only the key's answer is
+  believed.** `Success` and `Declined` are the service's under the
+  key, and stand. A refused `prepare` and `act`'s `NotMade` speak for
+  the replay alone, so the row ends as `Exhausted` or is tried again
+  (18.3). The price is a replay the service truly refused, told as
+  "may have been made": telling the two apart needs the service to
+  mark a stored answer, and `act` a word to pass the mark on
+  (DEV-1499, DEV-1537).
+- **A doubt is remembered only as a held claim.** A back-off clears
+  `claimed_at`, so the offer after an `Unknown`, or after a replay
+  that backed off, is a first attempt: a refused `prepare` there is a
+  quiet `Declined`, and a `NotMade` fails the row as not made, though
+  the earlier call may have made the write. A queue with `attempts 1`
+  never backs off, and so never reaches it. The mend is a mark on the
+  row, a column of every effect's table (DEV-1500; DEV-1537's Ruling
+  names the form with no column, for `NotMade` alone).
+- **The 20 hours guard an abandoned claim alone, from its newest
+  claim.** Each replay starts them again: two deaths 19 hours apart
+  send a third time at 38 hours, and a row whose serving kills its
+  worker every time is called at every lease, whatever its
+  `attempts`. A row backed off is offered at any age, so a runner
+  stopped for a day between two attempts sends again under a key the
+  service may have dropped. The mend for both is the time of the
+  first request, kept on the row: the same column (DEV-1500).
+- **A parked row and a lost alert are silent.** A claim older than 20
+  hours, or past its `not_after`, is neither done nor failed (18.4),
+  since offering it could write twice; and the alert is sent once.
+  The row holds what is known, and the application reports such rows,
+  as cusoon2's daily report does (DEV-1494, findings 1 and 4; not
+  taken there: the runner failing a parked row, whose alert goes the
+  same way).
+- **A reset is a person's word that nothing is out.** It makes the
+  row a first attempt under the same key: while the service keeps the
+  key it answers as it first did, a stored error included, and after
+  that the call is a new write. The runner cannot know what the
+  person looked at (cusoon2's DEV-613; DEV-1494's notes).
+- **On a first attempt `NotMade` is believed.** The binding says
+  `NotSent` only where no send had a connection. But `performOnce`
+  may send twice (`prelude/http.kg`), `act` is handed the second
+  answer, and one that is not the key's, as a rate limit, says
+  nothing of the first send. The runner cannot see a second send, so
+  a client that calls such an answer `NotMade` says "not made" of a
+  write that may have been. The mend is the client's, a word:
+  `NotYet` (DEV-1540; weighed before only for another retry, cusoon2's
+  PR 1376).
+- **What a key promises is the service's**: that a repeat is the same
+  call, for how long, and what it stores. Stripe keeps a key for at
+  least 24 hours, which the lease's 20 stay inside, and gives a stored
+  500 again (docs.stripe.com/api/idempotent_requests, read 4 Dec
+  2026); SMTP has no key, and a replayed message is sent twice. The
+  key holds the table's name, so a renamed table's rows in flight are
+  written again (DEV-1494, finding 3).

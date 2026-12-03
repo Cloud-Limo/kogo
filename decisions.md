@@ -7572,3 +7572,37 @@ choice").
   example is `examples/36_hello.kg`, byte for byte, so the examples'
   tests check what it shows. Its list is `api reception`, since
   `24_gates.kg` holds an `api desk` and the examples are one program.
+
+## What a queue cannot know of its call, said once (DEV-1540), 4 Dec 2026
+
+Greg, 4 Dec 2026: the question of a queue's call with an unknown
+outcome, Stripe's above all, had been reopened at least ten times.
+The rounds were read and joined (the Handoff of this issue's PR has
+the table), and the limits are written once.
+
+- **The list is `spec/18-workers.md` 18.7**, added last so that no
+  section's number moves; `prelude/work.kg`'s head and `doc/work.md`,
+  "Retry is each queue's stated choice", point to it. The spec's file
+  is what a port's author, a Code review (`AGENTS.md`) and an attack's
+  brief each read for the runner. Not taken: `doc/work.md`, 1,551
+  lines of how the design was reached; the prelude's comments, which
+  are a declaration's rules; this file alone, which nobody reads
+  first.
+- **The design is judged sound for every queue with `attempts 1`**,
+  which is each of cusoon2's that sends a key. There a row never
+  backs off, so "claimed before and never recorded" is the whole of
+  what may be out, and the rules of DEV-1499 and DEV-1537 are exact.
+  Above 1 they are not: 18.7's third and fourth limits open, as they
+  do for the spec's own `bookCourier` at `attempts 3`, and they are
+  the two silent double charges for which cusoon2 refused a delayed
+  retry (its DEV-714).
+- **No new mend is proposed.** One column, the time of the first
+  request that may be out, would close those two limits; it is
+  DEV-1500's, parked. Not taken: reading the service's mark of a
+  stored answer, to tell a replay truly refused from one that says
+  nothing; reading the object back, which can show a write made and
+  never one not made.
+- **Reopens** when a keyed queue is to have `attempts` above 1: the
+  column comes first, and DEV-1537's form with no column does not
+  stand in for it. A limit of 18.7 reopens when its reason no longer
+  holds, and not when it is found again.

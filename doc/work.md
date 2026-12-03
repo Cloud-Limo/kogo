@@ -684,6 +684,11 @@ effect sendMail on outbound_message {
   first request never left.
 - The one second send of a keyed call on a dead connection is the
   binding's, inside one call ("What Go would decide, Kogo states").
+- **What is left when an answer is lost** is listed once, as
+  `spec/18-workers.md` 18.7, each limit with where it was last
+  weighed: this section and "When a row fails" give the reasons as
+  they were found, and that list is what a review or an attack is
+  held to (DEV-1540).
 
 ### A key comes only from the runner
 

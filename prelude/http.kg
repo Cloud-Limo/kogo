@@ -115,7 +115,10 @@ action external fun Http.perform(endpoint: Action, fields: List<Field>): Either<
 // it. The runner makes one key a row and gives the same one at every
 // call of act for it, so a call made again for the row, by the runner after a
 // crash or a second send, is one the service knows. What the key
-// promises past that is the service's (doc/charge.md).
+// promises past that is the service's (doc/charge.md). A 429 to its
+// own second send is Unknown, not Refused: a rate limit is not the
+// key's answer and says nothing of the first send, which may have been
+// taken. A 429 after one send stays Refused.
 action external fun Http.performOnce(key: EffectKey, endpoint: KeyedAction, fields: List<Field>): Either<HttpFailure, Json>
 // A new handle with one more header, for a value that is no secret. A
 // header the handle already has, from main or an earlier withHeader,
@@ -154,8 +157,8 @@ external object Json {
 // status that is not a 2xx or a 4xx, no answer, or one that broke off
 // or is past the limit, so an action may have been done: a 303 says it
 // was; Refused(status, body) for a 4xx, the body null when it is not a
-// JSON object; and Unreadable(why) for a 2xx that is not one JSON
-// object. What a refusal means is the client's to say, and a client
+// JSON object, but for a 429 to performOnce's second send (above);
+// and Unreadable(why) for a 2xx that is not one JSON object. What a refusal means is the client's to say, and a client
 // raises Unreadable itself for an answer that lacks, or holds in
 // another type, what the service always sends.
 //

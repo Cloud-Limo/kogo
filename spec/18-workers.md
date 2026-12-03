@@ -156,6 +156,7 @@ of it:
 | `NotMade`, on no replay | fails the row, alerts | `Failure.NotMade` | `NotMade` |
 | `NotYet` or `Unknown`, or a replay's `NotMade`, below `attempts` | backs the row off, to offer it again | | `Retry` |
 | `NotYet` or `Unknown`, or a replay's `NotMade`, at `attempts` | fails the row, alerts | `Failure.Exhausted` | `Exhausted` |
+| nothing: a bounded queue's replay is claimed again past `attempts` plus one (18.4) | fails the row, alerts | `Failure.Exhausted` | `Exhausted` |
 
 `attempts` bounds `NotYet`, `Unknown` and a replay's `NotMade` alike:
 one count, of the times the runner offers the row. `prepare`'s `Left`
@@ -205,9 +206,20 @@ holds its words.
   rows, and its queue is never served.
 - **An attempt** is counted at each claim of a row, before `prepare`,
   a replay's too. So `attempts` bounds how often the runner offers a
-  row, not the calls of `act`: a worker that dies after `act` calls it
-  again when the lease ends, under the same key, and a refused
-  `prepare` uses an attempt with no call.
+  row: a worker that dies after `act` calls it again when the lease
+  ends, under the same key, and a refused `prepare` uses an attempt
+  with no call. A bounded queue's row is claimed at most `attempts`
+  plus one times: a replay claimed past that, its own claim abandoned
+  too, fails as `Failure.Exhausted` and alerts before `prepare`, with
+  the `why` `an abandoned claim's replay was abandoned too: act may
+  have been called at each`. So at `attempts 1` a row is replayed once
+  and never twice, and `act` is called at most twice, the last within
+  20 hours of the first claim. Above 1 it caps the calls of `act` at
+  `attempts` plus one, and not the hours, since a back-off clears
+  `claimed_at` (18.7). Its price: a worker that dies twice on
+  one row for unrelated reasons hands that row to a person, and a death
+  before the request left counts as one. An `unlimited` queue's row is
+  replayed at each death.
 - **The back-off** after `NotYet`, `Unknown` or a replay's `NotMade`
   is 1, 2, 4 and 8 minutes, then every 10.
 - **The key.** The runner makes each row's `EffectKey`,
@@ -325,12 +337,13 @@ finding, unless it shows that the limit's reason no longer holds.
 - **The 20 hours guard an abandoned claim alone, from its newest
   claim.** Two things get past them, and each can make a write twice
   that is recorded once, with no alert.
-  - *A worker that dies again*, at `attempts 1` too. Each replay
-    starts the 20 hours again: two deaths 19 hours apart send a third
-    time at 38 hours, and a row whose serving kills its worker every
-    time is called at every lease. It takes a second death on one
-    row. The mend for a bounded queue, one replay and never two, is
-    filed as DEV-1542; an `unlimited` one needs the column below.
+  - *A worker that dies again*, in an `unlimited` queue. Each replay
+    starts the 20 hours again, and a row whose serving kills its
+    worker every time is called at every lease. A bounded queue's row
+    is claimed at most `attempts` plus one times (18.4, DEV-1542), so
+    at `attempts 1` its last call is inside 20 hours of its first
+    claim; above 1 the calls are capped and the hours are not. The
+    mend for both is the column below.
   - *A back-off*, above `attempts 1`. A row backed off is offered at
     any age, under a key the service may have dropped: after a runner
     stopped for a day between two attempts, or, at `attempts
@@ -354,18 +367,6 @@ finding, unless it shows that the limit's reason no longer holds.
   key it answers as it first did, a stored error included, and after
   that the call is a new write. The runner cannot know what the
   person looked at (cusoon2's DEV-613; DEV-1494's notes).
-- **On a first attempt `NotMade` is believed.** The binding says
-  `NotSent` only where no send had a connection. But `performOnce`
-  may send twice (`prelude/http.kg`), and `act` is handed the second
-  answer alone. A rate limit there, a 429, is not the key's and says
-  nothing of the first send, yet it comes as `HttpFailure.Refused`,
-  as after one send. So a client that calls a 429 `NotMade`, which is
-  right after one send, says "not made" of a write that may have
-  been. It takes a kept connection that dies after the request was
-  taken, then a rate limit. The mend is the binding's, which counts
-  its sends: a 429 to a second one is `HttpFailure.Unknown`, filed as
-  DEV-1542. Not taken: the client calling every 429 `Unknown`, a
-  false alarm at each ordinary rate limit (DEV-1540).
 - **What a key promises is the service's**: that a repeat is the same
   call, for how long, and what it stores. Stripe keeps a key for at
   least 24 hours, which the lease's 20 stay inside, and gives a stored

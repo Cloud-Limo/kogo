@@ -593,6 +593,14 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 		attempts := int(c.attempts) + 1
 		kogo.Tx_Execute(t, "update "+e.Table+" set attempts = $2 where id = $1", c.id, attempts)
 		row := e.row(t, c.id)
+		if c.replay && e.Attempts > 0 && attempts > e.Attempts+1 {
+			// A bounded queue's row is replayed once: each replay would
+			// start the 20 hours again, under a key the service may
+			// have dropped (spec 18.4).
+			cause := "an abandoned claim's replay was abandoned too: act may have been called at each"
+			out, alert = e.fail(r, t, c, row, Failure_Exhausted{Why: cause}, cause, Outcome_Exhausted)
+			return rt.Unit{}
+		}
 		prepared, refused, panicked := step(t, func() kogo.Either[string, P] { return e.Prepare(t, r.Env, row) })
 		if c.replay && (panicked != nil || refused != nil) {
 			// What prepare says now says nothing of the first call of

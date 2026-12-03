@@ -520,6 +520,33 @@ func TestEffect(t *testing.T) {
 			}
 			s.want("cause", s.alerts[0].Cause, cause)
 		}},
+		{"the process dies after act, and again at the replay: a bounded queue's row is replayed once, so at the next offer it is failed as exhausted with an alert, and act is not called a third time", func(t *testing.T) {
+			s := open(t, 1)
+			s.parcel(1, "1 High St", true)
+			s.r.crash = true
+			s.at(0, "bookCourier")
+			s.at(19*60, "bookCourier")
+			s.r.crash = false
+			cause := "an abandoned claim's replay was abandoned too: act may have been called at each"
+			s.want("after the second death", s.at(38*60, "bookCourier"), Outcome_Exhausted)
+			s.want("row", s.row(1), "attempts 3 failed next +0 Failure_Exhausted ("+cause+")")
+			s.want("keys", s.keys, []string{key, key})
+			if len(s.alerts) != 1 {
+				t.Fatalf("alerts: got %d, want 1", len(s.alerts))
+			}
+			s.want("cause", s.alerts[0].Cause, cause)
+		}},
+		{"a row whose serving kills its worker each time is called twice, not at every lease", func(t *testing.T) {
+			s := open(t, 1)
+			s.parcel(1, "1 High St", true)
+			s.r.crash = true
+			for n := range 20 {
+				s.at(float64(n*90), "bookCourier")
+			}
+			s.want("keys", s.keys, []string{key, key})
+			s.want("alerts", len(s.alerts), 1)
+			s.want("row", s.row(1), "attempts 3 failed next +0 Failure_Exhausted (an abandoned claim's replay was abandoned too: act may have been called at each)")
+		}},
 		{"a row claimed more than 20 hours ago is parked: never replayed, never failed, and nobody is told", func(t *testing.T) {
 			s := open(t, 1)
 			s.parcel(1, "1 High St", true)

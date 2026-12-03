@@ -1135,6 +1135,8 @@ Each entry: what was decided, why, and what would reopen it.
   - Not taken: the second send turned off, the letter of DEV-714.
   - Reopen if a service is found that charges twice under one key, or if a second send is
     ever seen to end worse than `Unknown`.
+  - A 429 to the second send is `Unknown` since 4 Dec 2026 (DEV-1542, below); the second
+    send is kept.
 - **A restriction is carried by a form that looks special, or by a type, and not by a rule
   on how an ordinary call's argument is written** (17 Nov 2026, Greg; `doc/gates.md`, "The
   table is printed"). The `sql` literal and the lists look like Kogo's own, so their
@@ -6598,7 +6600,7 @@ overrode are left on it.
   `Act.NotYet` or `Act.Unknown`: DEV-1436), as the Kotlin counts; so
   `attempts 1` does not bound the calls of `act`. Not taken: a replay
   as the attempt cut short. Reopen if Greg wants `attempts` to bound
-  the calls.
+  the calls. Reopened, 4 Dec 2026: see DEV-1542, below.
 - **A `Left` or a panic from `prepare` or `record` rolls back what the
   step wrote**: each runs in a savepoint.
 - **A panic in `act` is `Act.Unknown`.** Not taken: leaving the row
@@ -7648,3 +7650,40 @@ or more, and was corrected by the Ruling on PR 288.
     recovery words saying so.
 - **Reopens** when a queue that sends a key is to have `attempts` above
   1: DEV-1500's column comes first, not (e) (DEV-1540, above).
+
+## A replay is replayed once; a 429 at a second send (DEV-1542), 4 Dec 2026
+
+Greg's two rulings of 4 Dec 2026, on spec/18-workers.md 18.7 (DEV-1540,
+PR 289), are built.
+
+- **A bounded queue's row is claimed at most `attempts` plus one
+  times.** A replay claimed past that, its own claim abandoned too,
+  fails as `Failure.Exhausted` with its alert before `prepare`: `an
+  abandoned claim's replay was abandoned too: act may have been called
+  at each`. At `attempts 1` a row is replayed once and never twice, and
+  its last call is inside 20 hours of its first claim. It reverses
+  "`attempts 1` does not bound the calls of `act`" of "Taken building
+  the runner's sketch", and is stricter than the Kotlin. Its price: a
+  worker that dies twice on one row for unrelated reasons, or before
+  the request left, hands that row to a person.
+  - Above 1 it caps the calls, not the hours: a back-off clears
+    `claimed_at`, so a queue that sends a key still needs DEV-1500's
+    column before a higher bound. An `unlimited` queue is untouched.
+  - Not taken: a column (DEV-1500, parked); counting replays apart from
+    attempts, which needs one.
+- **A 429 to `performOnce`'s own second send is `HttpFailure.Unknown`**,
+  in the binding, with the `why` `the service answered 429 to a second
+  send`. A rate limit is not the key's answer and says nothing of the
+  first send. It adds the one case that "What Go would decide" (17 Nov
+  2026, above) did not weigh; the keyed second send is kept. A 429
+  after one send stays `Refused`. Not taken: the clients reading every
+  429 as `Unknown`, a false alarm at each ordinary rate limit; the
+  other 4xx, which come out the same for both sends or are the
+  service's answer under the key.
+  - Taken building it: the rule is for a keyed call alone, as the
+    ruling names `performOnce`. `ask` sends again too, but a lookup
+    made nothing, and its 429 stays `Refused`. Not taken: every call
+    that sent twice.
+- **Reopens** when a queue that sends a key is to have `attempts` above
+  1 (DEV-1500), or a service is found whose 429 is its answer under the
+  key.

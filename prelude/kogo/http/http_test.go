@@ -148,6 +148,42 @@ func TestSecondSend(t *testing.T) {
 	}
 }
 
+// A 429 to performOnce's own second send says nothing of the first,
+// which may have been taken, so it is Unknown; after one send, or to
+// a lookup's second send, it is Refused.
+func TestRateLimitAtASecondSend(t *testing.T) {
+	for _, c := range []struct {
+		what string
+		send func(Http) any
+		drop bool // the second request's connection is dropped, so the 429 answers a second send
+		left string
+	}{
+		{"performOnce, at a second send", func(h Http) any { return Http_PerformOnce(h, keyOf("job-7"), once, nil) }, true,
+			"Either.Left(Unknown(why=the service answered 429 to a second send))"},
+		{"performOnce, at one send", func(h Http) any { return Http_PerformOnce(h, keyOf("job-7"), once, nil) }, false,
+			"Either.Left(Refused(status=429, body={}))"},
+		{"ask, at a second send", func(h Http) any { return Http_Ask(h, look, nil) }, true,
+			"Either.Left(Refused(status=429, body={}))"},
+	} {
+		var seen atomic.Int32
+		h, _ := serve(t, Service{}, func(w http.ResponseWriter, r *http.Request) {
+			io.Copy(io.Discard, r.Body)
+			switch n := seen.Add(1); {
+			case n == 1:
+				io.WriteString(w, "{}")
+			case n == 2 && c.drop:
+				conn, _, _ := w.(http.Hijacker).Hijack()
+				conn.Close()
+			default:
+				w.WriteHeader(http.StatusTooManyRequests)
+				io.WriteString(w, "{}")
+			}
+		})
+		want(t, c.what+", first", rt.ToString(c.send(h)), "Either.Right({})")
+		want(t, c.what, rt.ToString(c.send(h)), c.left)
+	}
+}
+
 // performOnce sends its key as the Idempotency-Key, in the place of
 // one the handle has, and leaves the handle as it was: two calls with
 // one key send it twice.

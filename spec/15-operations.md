@@ -480,7 +480,9 @@ export interface Ops {
 ```
 
 The code that calls `fetch` is the application's own, typed by this
-file.
+file. The file is checked in, so that the front end is typed by the
+list as it is: an application's checks write it again and fail when
+`git diff` shows a change.
 
 ### 15.7 A value that holds its transaction
 

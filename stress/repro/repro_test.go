@@ -80,6 +80,44 @@ func TestJobSurvivesItsConnection(t *testing.T) {
 	}
 }
 
+// Fault 3, outside the brief's list. Postgres cancels a statement, as
+// a statement_timeout or a lock_timeout does, while a step of an
+// effect runs it. No step failed: the row should stay owed. Cancelled
+// in prepare it fails for good as not made; cancelled in record, as
+// unrecorded, though the write was made and its result is in hand.
+func TestEffectSurvivesACancelledStatement(t *testing.T) {
+	const cancel = "select pg_cancel_backend(pg_backend_pid()), pg_sleep(1)"
+	for _, in := range []string{"prepare", "record"} {
+		r, one := runner(t, nil)
+		book := work.Effect[env, struct{}, string, string, string]{Name: "bookOnce", Table: "single_dispatch", Attempts: 3,
+			Select: "select id::text from single_dispatch",
+			Read:   func(scan kogo.Scan) string { return *id(scan) },
+			Prepare: func(t kogo.Tx, e env, row string) kogo.Either[string, string] {
+				if in == "prepare" {
+					kogo.Tx_Execute(t, cancel)
+				}
+				return kogo.Either_Right[string]{Value: row}
+			},
+			Act: func(e env, key work.EffectKey, row string) work.Act[string] {
+				return work.Act_Success[string]{Result: "T-1"}
+			},
+			Record: func(t kogo.Tx, e env, row string, tracking string) kogo.Either[string, rt.Unit] {
+				if in == "record" {
+					kogo.Tx_Execute(t, cancel)
+				}
+				return kogo.Either_Right[rt.Unit]{}
+			},
+		}.Queue()
+		r.List = work.NewList("depot", func(e env, a work.Alert) kogo.Either[string, rt.Unit] { return kogo.Either_Right[rt.Unit]{} }, book)
+		one(`with p as (insert into parcel (id, form, address, grams) values ('00000000-0000-0000-0000-000000000001', 'single', '1 Main St', 100) returning id)
+			insert into single_dispatch (id, next_attempt_at, due_at, parcel_id) select id, now(), now(), id from p returning 'ok'`)
+		served := r.Pass("bookOnce")
+		if failed := one("select failed::text || ' ' || coalesce(last_error, '') from single_dispatch"); failed[:5] != "false" {
+			t.Errorf("a statement of %s was cancelled: the row is failed %s, outcome %s, want it still owed", in, failed, served[0].Outcome)
+		}
+	}
+}
+
 // Fault 2. Postgres ends the session that holds a queue's lock. Its
 // runner should stop serving the queue, or take the lock again, before
 // a second runner serves it too.

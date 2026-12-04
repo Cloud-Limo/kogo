@@ -367,6 +367,9 @@ var profiles = []faults{
 	{name: "statements cancelled", cancel: 8, leap: 3},
 	// Nor this: -profile 8.
 	{name: "deadlocks", deadlock: 8, leap: 3},
+	// -profile 9: one daemon, stopped and started and its clock set
+	// forward, with nothing that makes a row wait: for the order.
+	{name: "order", term: 6, leap: 5, daemons: 1},
 }
 
 // seeded is how many of the profiles a seed chooses among.

@@ -152,3 +152,20 @@ where r.profile = 'deadlocks' and c.kind in ('booking', 'shipment') group by c.k
 union all
 select c.kind, c.shipment, count(*) from courier_log c, round r
 where r.profile = 'deadlocks' and c.kind = 'book' group by c.kind, c.shipment having count(*) > 1;
+
+-- @Q22 18.4 The order: the oldest next_attempt_at first, and rows due at one instant by id | Where one daemon serves and no row waits on a fault, a row is first offered before every row due later than it
+with first as (
+    select c.kind, c.parcel, min(c.seq) as seq, min(c.clock) as clock
+    from courier_log c where c.kind in ('booking', 'shipment') group by c.kind, c.parcel),
+owed as (
+    select 'booking' as kind, d.parcel_id::text as parcel, d.id, extract(epoch from d.due_at) as due, p.delay_seconds as delay
+    from single_dispatch d join parcel p on p.id = d.parcel_id
+    union all
+    select 'shipment', d.parcel_id::text, d.id, extract(epoch from d.due_at), p.delay_seconds
+    from pair_dispatch d join parcel p on p.id = d.parcel_id)
+select a.kind, a.parcel as later, b.parcel as sooner
+from round r, owed a join first fa on fa.kind = a.kind and fa.parcel = a.parcel
+join owed b on b.kind = a.kind join first fb on fb.kind = b.kind and fb.parcel = b.parcel
+where r.profile = 'order'
+  and fb.seq < fa.seq and (a.due, a.id) < (b.due, b.id)
+  and a.due <= fb.clock - 1 and a.due - a.delay <= fb.clock - 1;

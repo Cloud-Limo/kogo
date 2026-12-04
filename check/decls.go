@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -218,9 +219,12 @@ func (c *checker) later(queue *[]func(), work func()) {
 // unknown type, for the failed expression to have.
 func (c *checker) errorf(at syntax.Node, code, format string, args ...any) Type {
 	pos := at.At()
-	c.errs = append(c.errs, &syntax.Error{File: c.file.Name, Line: pos.Line, Column: pos.Column, Code: code, Message: fmt.Sprintf(format, args...)})
+	c.errs = append(c.errs, &syntax.Error{File: c.file.Name, Line: pos.Line, Column: pos.Column, Code: code, Message: an.ReplaceAllString(fmt.Sprintf(format, args...), "an $1")})
 	return unknown
 }
+
+// an finds an "a" that stands before a type such as Int or Either.
+var an = regexp.MustCompile(`\ba ([AEIO])`)
 
 var notNull = [2]string{"kotlin-not-null-assertion", `write x ?: error("why"), or assertNotNull(x) in a test file`}
 

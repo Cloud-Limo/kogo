@@ -26,16 +26,16 @@ func TestHttpKinds(t *testing.T) {
 	for _, c := range [][2]string{
 		{"fun rate(service: Http): Either<HttpFailure, Json> = service.ask(RATE, listOf(field(\"of\", \"AUD\")))\n" +
 			"action fun rename(service: Http): Either<HttpFailure, Json> = service.perform(RENAME, listOf(field(\"name\", \"a\")))", ""},
-		{"fun rename(service: Http): Either<HttpFailure, Json> = service.ask(RENAME, listOf(field(\"name\", \"a\")))", "16:68: type-mismatch: this is a Action where a Lookup is wanted"},
-		{"action fun rate(service: Http): Either<HttpFailure, Json> = service.perform(RATE, emptyList())", "16:77: type-mismatch: this is a Lookup where a Action is wanted"},
+		{"fun rename(service: Http): Either<HttpFailure, Json> = service.ask(RENAME, listOf(field(\"name\", \"a\")))", "16:68: type-mismatch: this is an Action where a Lookup is wanted"},
+		{"action fun rate(service: Http): Either<HttpFailure, Json> = service.perform(RATE, emptyList())", "16:77: type-mismatch: this is a Lookup where an Action is wanted"},
 		{"fun rename(service: Http): Either<HttpFailure, Json> = service.perform(RENAME, emptyList())", "16:64: unmarked-action: "},
 		{"action fun charge(service: Http, key: EffectKey): Either<HttpFailure, Json> = service.performOnce(key, CHARGE, emptyList())", ""},
 		{"fun charge(service: Http): Either<HttpFailure, Json> = service.ask(CHARGE, emptyList())", "16:68: type-mismatch: this is a KeyedAction where a Lookup is wanted"},
-		{"action fun charge(service: Http): Either<HttpFailure, Json> = service.perform(CHARGE, emptyList())", "16:79: type-mismatch: this is a KeyedAction where a Action is wanted"},
-		{"action fun rename(service: Http, key: EffectKey): Either<HttpFailure, Json> = service.performOnce(key, RENAME, emptyList())", "16:104: type-mismatch: this is a Action where a KeyedAction is wanted"},
+		{"action fun charge(service: Http): Either<HttpFailure, Json> = service.perform(CHARGE, emptyList())", "16:79: type-mismatch: this is a KeyedAction where an Action is wanted"},
+		{"action fun rename(service: Http, key: EffectKey): Either<HttpFailure, Json> = service.performOnce(key, RENAME, emptyList())", "16:104: type-mismatch: this is an Action where a KeyedAction is wanted"},
 		{"fun charge(service: Http, key: EffectKey): Either<HttpFailure, Json> = service.performOnce(key, CHARGE, emptyList())", "16:80: unmarked-action: "},
 		{"val RATES: Lookup = action(\"GET\", \"/v1/rates\")", "16:21: type-mismatch: "},
-		{"action fun book(service: Http, key: EffectKey): Either<HttpFailure, Json> = service.withHeader(\"Idempotency-Key\", key.text).perform(RENAME, emptyList())", "16:119: unknown-name: a EffectKey has no property text"},
+		{"action fun book(service: Http, key: EffectKey): Either<HttpFailure, Json> = service.withHeader(\"Idempotency-Key\", key.text).perform(RENAME, emptyList())", "16:119: unknown-name: an EffectKey has no property text"},
 	} {
 		f, err := syntax.Parse("t.kg", []byte(head+c[0]))
 		if err != nil {

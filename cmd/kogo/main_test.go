@@ -80,8 +80,8 @@ func examples(t *testing.T, patterns ...string) map[string]string {
 func TestExamples(t *testing.T) {
 	testDB(t)
 	files := examples(t, "*.kg")
-	if len(files) != 37 {
-		t.Fatalf("%d examples, want 37", len(files))
+	if len(files) != 38 {
+		t.Fatalf("%d examples, want 38", len(files))
 	}
 	if code, out := kogoExt(t, "../../examples/geometry", files); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0\n%s", code, out)
@@ -993,7 +993,7 @@ func TestErrors(t *testing.T) {
 	code, out = kogo(t, map[string]string{
 		"a.kg": "package a\n\nfun f(xs: List<Int>): Long = xs.sumOf { it }\n",
 	})
-	want = `{"file":"a.kg","line":3,"column":30,"code":"type-mismatch","message":"this is a Int where a Long is wanted: write .toLong()"}
+	want = `{"file":"a.kg","line":3,"column":30,"code":"type-mismatch","message":"this is an Int where a Long is wanted: write .toLong()"}
 `
 	if code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)

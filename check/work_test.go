@@ -140,13 +140,13 @@ func TestWork(t *testing.T) {
 		{with("fun plainSend(env: Env, key: EffectKey, n: Int): Act<String> = Act.Success(\"x\")\n") + effect("attempts 1", "prepare prep", "act ‸plainSend", "record rec") + job + list,
 			"step", "an effect's act is an action fun"},
 		{with("action fun other(env: Env, key: EffectKey, n: String): Act<String> {\n    ring()\n    return Act.Success(n)\n}\n") + effect("attempts 1", "prepare prep", "act ‸other", "record rec") + job + list,
-			"step", "other takes a String third, and prepare gives a Int: act takes what prepare gives"},
+			"step", "other takes a String third, and prepare gives an Int: act takes what prepare gives"},
 		{with("fun rec2(tx: Tx, env: Env, row: Row, n: Long): Either<String, Unit> = either { }\n") + effect("attempts 1", "prepare prep", "act send", "record ‸rec2") + job + list,
 			"step", "rec2 takes a Long fourth, and act answers an Act<String>: record takes what act answers"},
 		{with("fun recO(tx: Tx, env: Env, row: Env, s: String): Either<String, Unit> = either { }\n") + effect("attempts 1", "prepare prep", "act send", "record ‸recO") + job + list,
 			"step", "the steps of one queue take one row type"},
 		{with("fun into3(tx: Tx, env: Env, v: Int) { }\n") + effect("over values", "enter ‸into3", "attempts 1", "prepare prep", "act send", "record rec") + job + list,
-			"step", "into3 takes a Int third, and over lists String"},
+			"step", "into3 takes an Int third, and over lists String"},
 		{with("fun prep2(tx: SerializableTx, env: Env, row: Row): Either<String, Int> = either { 1 }\n") + effect("attempts 1", "prepare ‸prep2", "act send", "record rec") + job + list,
 			"tx-kind", "prep2 takes a SerializableTx"},
 		{with("fun f2(tx: SerializableTx, env: Env, row: Row, why: String) { }\n") + plain + "job j {\n    next next\n    run go\n    failed ‸f2\n}\n" + list,
@@ -163,9 +163,9 @@ func TestWork(t *testing.T) {
 		{head + strings.Replace(plain, "attempts unlimited", "soonest ‸tracking\n    attempts 1", 1) + job + list, "soonest", "q.tracking is a String, and soonest names a timestamptz"},
 		{head + strings.Replace(plain, "attempts unlimited", "soonest ‸gone_at\n    attempts 1", 1) + job + list, "soonest", `column "gone_at" does not exist`},
 		{head + strings.Replace(plain, "on q", "on ‸plain", 1) + job + list, "effect-table", "an effect's table has the runner's columns"},
-		{head + strings.Replace(plain, "on q", "on ‸odd", 1) + job + list, "effect-table", "odd.attempts is a String, and the runner's attempts is a Int"},
+		{head + strings.Replace(plain, "on q", "on ‸odd", 1) + job + list, "effect-table", "odd.attempts is a String, and the runner's attempts is an Int"},
 		// A due time that may be null is never due: its row would wait unseen.
-		{head + strings.Replace(plain, "on q", "on ‸loose", 1) + job + list, "effect-table", "loose.next_attempt_at is a Instant?, and the runner's next_attempt_at is a Instant"},
+		{head + strings.Replace(plain, "on q", "on ‸loose", 1) + job + list, "effect-table", "loose.next_attempt_at is an Instant?, and the runner's next_attempt_at is an Instant"},
 		{with("data class Wide(val id: Uuid, val weight: Int)\nfun prepW(tx: Tx, env: Env, row: Wide): Either<String, Int> = either { 1 }\nfun recW(tx: Tx, env: Env, row: Wide, s: String): Either<String, Unit> = either { }\n") +
 			"effect e on ‸q {\n    attempts 1\n    prepare prepW\n    act send\n    record recW\n}\n" + job + list, "effect-row", `column "weight" does not exist`},
 		{with("fun prepS(tx: Tx, env: Env, row: String): Either<String, Int> = either { 1 }\nfun recS(tx: Tx, env: Env, row: String, s: String): Either<String, Unit> = either { }\n") +

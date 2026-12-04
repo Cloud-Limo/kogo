@@ -161,7 +161,7 @@ today: a program's fun that a call fits as well as the prelude's is
 - `q.a.P` in code: "import q.a.P and write P".
 - `import q.a.O.Ok`: "import q.a.O and write O.Ok".
 - An extension not imported: "add import q.a.show".
-- Two types of one name in a mismatch, "this is a Area where a Area is
+- Two types of one name in a mismatch, "this is an Area where an Area is
   wanted": each with its package.
 - A constructor through an alias, "PRow is not in scope: add import
   q.a.PRow": the type's own name.

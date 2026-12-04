@@ -7744,8 +7744,8 @@ and cited there; the spec names no service's token.
   write is `stale-output`, and the run writes nothing. Only `<out>`
   itself is read, since `kogo ts` writes nothing below it: a
   frontend's subdirectory, perhaps holding another program's files,
-  is never read. A link, or a file that cannot be read, is the
-  frontend's. Not taken: a manifest in `<out>`, a new file format for
+  is never read. A link is read as the file it names, as `kogo emit`
+  reads one; a file that cannot be read is the frontend's. Not taken: a manifest in `<out>`, a new file format for
   one fact the header already says; refusing any `.ts` not written,
   which a frontend keeping its own beside them cannot pass; deleting
   the stale file for the author, which the issue rules out.

@@ -980,11 +980,8 @@ func TestTS(t *testing.T) {
 // kogo ts refuses an out that holds a file it wrote for a list the
 // program no longer has, and leaves the frontend's own files alone.
 func TestTSStale(t *testing.T) {
-	src, out := t.TempDir(), t.TempDir()
-	// The frontend's own .ts, without the header, is never refused.
-	if err := os.WriteFile(filepath.Join(out, "client.ts"), []byte("// The page's fetch, longer than kogo ts's header.\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	// The first run makes out.
+	src, out := t.TempDir(), filepath.Join(t.TempDir(), "web")
 	ts := func(list string) (int, string, string) {
 		os.WriteFile(filepath.Join(src, "a.kg"), []byte("package a\nimport kogo.rpc.Request\ndata class Env(val n: Int)\napi "+list+" unchecked { f ungated }\n"+
 			"fun f(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either { }\n"), 0o644)
@@ -994,6 +991,10 @@ func TestTSStale(t *testing.T) {
 	}
 	if code, got, fatal := ts("ops"); code != 0 || got != "" || fatal != "" {
 		t.Fatalf("first ts: exit %d, want 0\n%s%s", code, got, fatal)
+	}
+	// The frontend's own .ts, without the header, is never refused.
+	if err := os.WriteFile(filepath.Join(out, "client.ts"), []byte("// The page's fetch, longer than kogo ts's header.\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 	if code, got, fatal := ts("ops"); code != 0 || got != "" || fatal != "" {
 		t.Fatalf("ts again: exit %d, want 0\n%s%s", code, got, fatal)

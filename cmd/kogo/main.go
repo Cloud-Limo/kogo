@@ -269,14 +269,8 @@ func staleFile(out string, written map[string][]byte) (string, error) {
 		if _, ok := written[filepath.ToSlash(rel)]; ok {
 			return nil
 		}
-		f, err := os.Open(file)
-		if err != nil {
-			return nil // cannot be opened, so not shown to be kogo's
-		}
-		defer f.Close()
-		head := make([]byte, len(emitted))
-		if _, err := io.ReadFull(f, head); err != nil || string(head) != emitted {
-			return nil // shorter than the header, unreadable, or not kogo's
+		if !begins(file, emitted) {
+			return nil
 		}
 		stale = filepath.Join(out, rel)
 		return fs.SkipAll
@@ -285,10 +279,10 @@ func staleFile(out string, written map[string][]byte) (string, error) {
 }
 
 // staleTS gives the first file in out, in lexical order, that kogo ts
-// wrote and this run would not: a .ts directly in out whose first line
-// is its header, for a list the program no longer has. Every other
-// file is the frontend's, and so is anything that cannot be read. It
-// gives "" when there is none.
+// wrote and this run would not: a .ts directly in out, or a link
+// there, that begins with its header, for a list the program no longer
+// has. Every other file is the frontend's, and so is anything that
+// cannot be read. It gives "" when there is none.
 func staleTS(out string, written map[string][]byte) (string, error) {
 	entries, err := os.ReadDir(out)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -298,22 +292,25 @@ func staleTS(out string, written map[string][]byte) (string, error) {
 		return "", err
 	}
 	for _, e := range entries {
-		if _, ok := written[e.Name()]; ok || !e.Type().IsRegular() || !strings.HasSuffix(e.Name(), ".ts") {
-			continue
-		}
 		file := filepath.Join(out, e.Name())
-		f, err := os.Open(file)
-		if err != nil {
-			continue // cannot be opened, so not shown to be kogo's
-		}
-		head := make([]byte, len(ts.Header))
-		_, err = io.ReadFull(f, head)
-		f.Close()
-		if err == nil && string(head) == ts.Header {
+		if _, ok := written[e.Name()]; !ok && strings.HasSuffix(e.Name(), ".ts") && begins(file, ts.Header) {
 			return file, nil
 		}
 	}
 	return "", nil
+}
+
+// begins says whether file begins with head: one that is shorter,
+// or cannot be read, is not shown to be kogo's.
+func begins(file, head string) bool {
+	f, err := os.Open(file)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	b := make([]byte, len(head))
+	_, err = io.ReadFull(f, b)
+	return err == nil && string(b) == head
 }
 
 // importPath gives the import path of the directory out: that of the

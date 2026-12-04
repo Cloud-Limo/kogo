@@ -646,9 +646,10 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 	if r.crash {
 		return Served{}
 	}
+	answer := result // result stays what act gave, for the log
 	made, more := result.(Act_More[R])
 	if more { // recorded as Success is, but for what ends the row
-		result = Act_Success[R]{Result: made.Result}
+		answer = Act_Success[R]{Result: made.Result}
 	}
 	// The second transaction: record, back off or fail, for a row still
 	// held by this claim. One that another claim took when the lease
@@ -662,7 +663,7 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 			return rt.Unit{}
 		}
 		row := e.row(t, h.id)
-		switch a := result.(type) {
+		switch a := answer.(type) {
 		case Act_Success[R]:
 			_, refused, panicked := step(t, func() kogo.Either[string, rt.Unit] { return e.Record(t, r.Env, row, a.Result) })
 			if panicked != nil {

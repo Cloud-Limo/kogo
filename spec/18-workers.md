@@ -186,8 +186,9 @@ tells which: what the first gave is on the row, committed, before the
 second is made, so a death between them loses nothing. `attempts`, and
 what 18.4 bounds by it, counts each write's offers apart. The row's
 key is one, so at most one of its writes sends it. Nothing bounds
-`More` itself: an `act` that answers it every time is offered without
-end, which the effect's own tests are to catch.
+`More` itself: where `act` answers it every time, the row is offered
+again without end and with no pause, and the rows after it in its queue
+are not served, which the effect's own tests are to catch.
 
 A failed row's `last_error`, and the alert's cause where there is an
 alert, is the failure's `why`, except for `Act.Declined`, whose

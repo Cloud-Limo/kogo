@@ -7763,8 +7763,8 @@ possible". The checker and the emitter do not change.
     in the form and written under the claim (45 / 45 / 12). Either ends
     "`act` reaches no database" (18.2).
 - **No guard on an `act` that answers `More` every time** (Greg, 4 Dec
-  2026): the row is offered without end, and the effect's own tests
-  catch it.
+  2026): the row is offered without end and with no pause, and the rows
+  after it in its queue are not served. The effect's own tests catch it.
 - **Taken building it**: a third test beside the research's two, a
   death at the second write, at `attempts 1`; the row's place in the
   order is kept, since `next_attempt_at` is not written.

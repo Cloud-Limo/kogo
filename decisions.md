@@ -7722,3 +7722,16 @@ and cited there; the spec names no service's token.
 - **Reopens** when a service is found that takes a second write
   spending the same token, or that refuses it only while it keeps the
   key.
+
+## The sweep keeps each live worktree's database (DEV-1554), 4 Dec 2026
+
+- **`testdb` keeps the database of each `kogo-dev-NNN` that `git worktree list` shows,
+  wherever it lives**, and drops the rest; this reopens DEV-1204's "looks beside the
+  worktree", since research runs make worktrees under `/tmp` (DEV-1551). A listed
+  worktree whose directory is gone, deleted without `git worktree remove`, counts as gone.
+  The list is read before the loop, so a git that fails stops the script with nothing
+  dropped. Not taken: keeping the sibling directories as a second source, which no
+  worktree needs once each is listed; `git worktree prune` first, which changes the
+  repository for a test task. A checkout whose directory gives no number (`kogo_test`)
+  sweeps the same way. Reopens if Kogo clones that are not worktrees of one another share
+  a Postgres, since one's list does not name the other's.

@@ -7675,16 +7675,24 @@ Greg's two rulings of 4 Dec 2026 (DEV-1540, above) are built, as spec
 18.7's seventh limit had a migration that changes a key's text fail
 each row claimed and not recorded, always. cusoon2's card queue
 changed its key and failed none, on purpose: its write spends a
-single-use token, so the service refuses a second one whole, whatever
-its key. The limit now says a migration need not fail those rows
-where the service refuses a second write whatever key it carries, and
-that the migration's comment then says so and cites the service. That
-a token is single-use is the application's fact, stated and cited
-there; the spec names no service's token.
+single-use token, so the service refuses a second write whole,
+whatever its key. The limit now says a migration need not fail those
+rows where the service refuses a second write whatever key it
+carries, and `act` answers that refusal `NotMade`; the migration's
+comment then says so and cites the service. A row whose request never
+left is then made under the new key. One whose write was made is
+refused at its replay, whose `NotMade` is taken for `Unknown` (18.3):
+at `attempts 1` it ends `Exhausted`, and above 1 the next offer ends
+it `NotMade`, each with an alert. Were `act` to answer the refusal
+`Declined`, a made write would end declined with no alert; were it to
+answer `Unknown` in an `unlimited` queue, the row would back off for
+good. That a token is single-use is the application's fact, stated
+and cited there; the spec names no service's token.
 
 - **Not taken**: keeping the rule whole, so that every such migration
-  fails its rows, which guards rows the service already guards and
-  sends each to a person to settle.
+  fails its rows. A row whose write was made reaches a person either
+  way; what the rule adds is failing the rows whose request never
+  left, which the service would have taken.
 - **Reopens** when a service is found that takes a second write
   spending the same token, or that refuses it only while it keeps the
   key.

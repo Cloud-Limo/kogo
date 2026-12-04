@@ -377,8 +377,10 @@ finding, unless it shows that the limit's reason no longer holds.
   makes it fails each row claimed and not recorded, as "may have been
   made" (DEV-1494, finding 3). It need not where the service refuses
   a second write whatever key it carries, as a write that spends a
-  single-use token is: the migration's comment then says so, and
-  cites the service (DEV-1545).
+  single-use token is, and `act` answers that refusal `NotMade`: a
+  row whose request never left is then made, and one whose write was
+  made ends `Exhausted` or `NotMade`, with its alert (18.3). The
+  migration's comment says so, and cites the service (DEV-1545).
 - **A replay sends what `prepare` gives now, not the first request.**
   The row keeps no copy of that. Where what `prepare` reads has
   changed since the death, the key goes out with another body or to

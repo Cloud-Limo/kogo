@@ -246,8 +246,9 @@ func (e *emitter) elvis(x *syntax.Binary, d dest) {
 
 // orFail gives x ?: error(message) and x ?: raise(r), x being a T?, as
 // one call of the prelude's RequireNotNull or Raise_EnsureNotNull, and
-// its type, T; else no type. The call is traced to the line of error or
-// raise, and x to its own; message or r is read only when x is null.
+// its type, T; else no type. The call is traced to the line of error,
+// and x to its own; a raise leaves no trace. message or r is read only
+// when x is null.
 func (e *emitter) orFail(x *syntax.Binary) (string, check.Type) {
 	n, _ := e.info.Types[x.X].(*check.Nullable)
 	y, _ := x.Y.(*syntax.Call)
@@ -270,7 +271,7 @@ func (e *emitter) orFail(x *syntax.Binary) (string, check.Type) {
 		return "", nil
 	}
 	back := ""
-	if line := y.At().Line; line != e.line {
+	if line := y.At().Line; line != e.line && check.IsError(c) {
 		call, back = fmt.Sprintf("/*line %s:%d*/%s", e.path, line, call), fmt.Sprintf("/*line %s:%d*/", e.path, e.line)
 	}
 	value := back + e.expr(x.X)

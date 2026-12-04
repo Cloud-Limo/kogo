@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -218,9 +219,19 @@ func (c *checker) later(queue *[]func(), work func()) {
 // unknown type, for the failed expression to have.
 func (c *checker) errorf(at syntax.Node, code, format string, args ...any) Type {
 	pos := at.At()
-	c.errs = append(c.errs, &syntax.Error{File: c.file.Name, Line: pos.Line, Column: pos.Column, Code: code, Message: fmt.Sprintf(format, args...)})
+	message := an.ReplaceAllStringFunc(fmt.Sprintf(format, args...), func(found string) string {
+		if name, ok := strings.CutPrefix(found, "a "); ok {
+			return "an " + name
+		}
+		return found
+	})
+	c.errs = append(c.errs, &syntax.Error{File: c.file.Name, Line: pos.Line, Column: pos.Column, Code: code, Message: message})
 	return unknown
 }
+
+// an finds an "a" that stands before a type such as Int or Either, and
+// what a message quotes, which stays as it was written.
+var an = regexp.MustCompile("`[^`]*`|\"[^\"]*\"|\\ba [AEIO]")
 
 var notNull = [2]string{"kotlin-not-null-assertion", `write x ?: error("why"), or assertNotNull(x) in a test file`}
 

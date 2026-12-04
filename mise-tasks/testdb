@@ -37,9 +37,18 @@ PGPASSWORD=kogo psql -qX -v ON_ERROR_STOP=1 -h 127.0.0.1 -U kogo -d "$db" -f tes
 # database no session is connected to.
 PGPASSWORD=kogo psql -qX -v ON_ERROR_STOP=1 -h 127.0.0.1 -U kogo -d "${db}_template" -f testdata/schema.sql
 sudo -n -u postgres psql -qX -v ON_ERROR_STOP=1 -c "alter database ${db}_template allow_connections false"
-# Drop each kogo_test_NNN whose kogo-dev-NNN beside this one is gone,
-# with its template and the template's copies.
+# Drop each kogo_test_NNN whose kogo-dev-NNN is no longer a worktree
+# (git worktree list, wherever it is), with its template and the
+# template's copies.
+# Should git fail, the script stops here and drops nothing.
+worktrees=$(git worktree list --porcelain)
+live=" "
+while read -r key path; do
+  if [[ $key == worktree && -d $path && ${path##*/} =~ ^kogo-dev-([0-9]+)$ ]]; then
+    live+="${BASH_REMATCH[1]} "
+  fi
+done <<<"$worktrees"
 for old in $(sudo -n -u postgres psql -qXAt -c "select datname from pg_database where datname ~ '^kogo_test_[0-9]+(_template(_[0-9]+_[0-9]+)?)?$'"); do
   n=${old#kogo_test_}
-  [[ -d ../kogo-dev-${n%%_*} ]] || sudo -n -u postgres psql -qX -c "drop database if exists $old" || echo "testdb: kept $old" >&2
+  [[ $live == *" ${n%%_*} "* ]] || sudo -n -u postgres psql -qX -c "drop database if exists $old" || echo "testdb: kept $old" >&2
 done

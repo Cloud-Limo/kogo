@@ -406,6 +406,43 @@ func TestEffect(t *testing.T) {
 			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Unrecorded (the act was made, and record panicked: record has a bug)")
 			s.want("alerts", len(s.alerts), 1)
 		}},
+		{"act more: the result is written, and the row is offered again at once with its attempts begun anew, and is done at the success that follows", func(t *testing.T) {
+			s := open(t, 2)
+			s.parcel(1, "1 High St", true)
+			s.answer = Act_Unknown{Why: "the courier did not answer"}
+			s.want("first", s.at(0, "bookCourier"), Outcome_Retry)
+			s.answer = Act_More[string]{Result: "held"}
+			s.want("more", s.at(1, "bookCourier"), Outcome_More)
+			s.want("row", s.row(1), "attempts 0 next +1 tracking held")
+			s.answer = Act_Unknown{Why: "the courier did not answer"}
+			s.want("the next write's first attempt", s.at(1, "bookCourier"), Outcome_Retry)
+			s.answer = Act_Success[string]{Result: "T-1"}
+			s.want("done", s.at(2, "bookCourier"), Outcome_Done)
+			s.want("row", s.row(1), "attempts 0 done next +2 tracking T-1")
+			s.want("keys", s.keys, []string{key, key, key, key})
+			s.want("alerts", len(s.alerts), 0)
+		}},
+		{"act more, and record gives a Left: the row fails as unrecorded and is not offered again", func(t *testing.T) {
+			s := open(t, 2)
+			s.parcel(1, "1 High St", true)
+			s.answer = Act_More[string]{Result: "withdrawn"}
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Unrecorded)
+			s.want("again", s.at(60, "bookCourier"), Outcome_Idle)
+			s.want("alerts", len(s.alerts), 1)
+		}},
+		{"act more, and the process dies at the next write: what the first gave is on the row, and with attempts 1 the next write is replayed once, as a first write is", func(t *testing.T) {
+			s := open(t, 1)
+			s.parcel(1, "1 High St", true)
+			s.answer = Act_More[string]{Result: "held"}
+			s.want("more", s.at(0, "bookCourier"), Outcome_More)
+			s.answer = Act_Success[string]{Result: "T-1"}
+			s.r.crash = true
+			s.at(0, "bookCourier")
+			s.want("row", s.row(1), "attempts 1 claimed next +0 tracking held")
+			s.r.crash = false
+			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Done)
+			s.want("row", s.row(1), "attempts 0 done next +0 tracking T-1")
+		}},
 		{"act panics: taken for unknown, so the row backs off", func(t *testing.T) {
 			s := open(t, 3)
 			s.parcel(1, "1 High St", true)

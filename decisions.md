@@ -7574,6 +7574,32 @@ choice").
   example is `examples/36_hello.kg`, byte for byte, so the examples'
   tests check what it shows. Its list is `api reception`, since
   `24_gates.kg` holds an `api desk` and the examples are one program.
+- **"One name, from the page to the function" (DEV-1548), 4 Dec
+  2026**, added after "Checkability" on Greg's yes to its words. The
+  README showed a list and never said that a row's first word is the
+  function itself, so that one name runs from the page through the
+  list to the fun, and that the compiler checks a gate fits its work.
+  Its last paragraph meets a tRPC user in three sentences. Not taken:
+  the comparison's tables in the README, which age with tRPC's
+  releases and stay on the issue. With it, `spec/15-operations.md`
+  15.6 says the TypeScript file is checked in and an application's
+  checks write it again, as 15.8 says of the table, since the
+  README's "the page does not compile" rests on the file being
+  current.
+- **"No exceptions" (DEV-1549), 4 Dec 2026**, added after "One name"
+  on Greg's yes to its words. The argument and the four facts are his.
+  What changed from his draft, and he accepted: his teacher's name is
+  out, "People struggle" stands for "I always struggled", and two
+  paragraphs are added, on panics, which no signature shows, and on
+  Arrow, whose names these are. Its Kogo program is
+  `examples/37_order.kg`, byte for byte after the package line.
+- **An error's article follows the type (DEV-1549), 4 Dec 2026**: the
+  checker writes "an" before a name that begins with A, E, I or O, as
+  "an Either<String, Uuid>", in `errorf` alone, and leaves what a
+  message quotes as it was written. One that begins with U keeps "a",
+  as Uuid and Unit are said, and so does one written with its package,
+  `a.Area`. Not taken: an article chosen by each message, or an issue
+  of its own, with the README showing "a Either" till then.
 
 ## What a queue cannot know of its call, said once (DEV-1540), 4 Dec 2026
 
@@ -7711,3 +7737,68 @@ side. Any other shape keeps the general `?:`. The language is the same.
   the call harder to read. A panic inside `x` or `e` names its own
   line either way; the frame of the call around `e` names the
   statement's.
+
+## The sweep keeps each live worktree's database (DEV-1554), 4 Dec 2026
+
+- **`testdb` keeps the database of each `kogo-dev-NNN` that `git worktree list` shows,
+  wherever it lives**, and drops the rest; this reopens DEV-1204's "looks beside the
+  worktree", since research runs make worktrees under `/tmp` (DEV-1551). A listed
+  worktree whose directory is gone, deleted without `git worktree remove`, counts as gone.
+  The list is read before the loop, so a git that fails stops the script with nothing
+  dropped. Not taken: keeping the sibling directories as a second source, which no
+  worktree needs once each is listed; `git worktree prune` first, which changes the
+  repository for a test task. A checkout whose directory gives no number (`kogo_test`)
+  sweeps the same way. Reopens if Kogo clones that are not worktrees of one another share
+  a Postgres, since one's list does not name the other's.
+
+## A row that owes two writes answers `Act.More` (DEV-1556), 4 Dec 2026
+
+A write that must be made once, and be known, is made in two calls:
+one makes a thing the service acts on at most once, whose id the row
+keeps, and one has it acted on, so any doubt is settled by asking for
+that id. `record`'s `Right` ended the row, so the id could not be kept
+between the two. `act` may now answer `Act.More(result)` (spec 18.3):
+`record` writes the result, as after `Success`, and the row is due
+again at once with its attempts begun anew. Greg, 4 Dec 2026, chose to
+charge a card this way on the runner, from DEV-1552's research, which
+built and measured it: "we want the system to be as automated as
+possible". The checker and the emitter do not change.
+
+- **Not taken**, with the research's guesses in code / tests / spec:
+  - A second `act` and `record` in the form: new words, their order and
+    checks, an emitter change and a second path through the runner
+    (70 / 60 / 15), for nothing over `More`, whose `act` is told by
+    `prepare`, from the row, which write is due.
+  - Two effects on one table: each needs a condition of its own for
+    which rows are its, and `done_at` cannot belong to both (more
+    again). Two tables with an effect on each need no change here, and
+    cost the application a second table.
+  - `act` handed a `Db`, with which its author could forget the claim
+    or what `enter` sets; or a `keep` of the runner's, one column named
+    in the form and written under the claim (45 / 45 / 12). Either ends
+    "`act` reaches no database" (18.2).
+- **No guard on an `act` that answers `More` every time** (Greg, 4 Dec
+  2026): the row is offered without end and with no pause, and the rows
+  after it in its queue are not served. The effect's own tests catch it.
+- **Taken building it**: a third test beside the research's two, a
+  death at the second write, at `attempts 1`; the row's place in the
+  order is kept, since `next_attempt_at` is not written.
+- **Reopens** when a row owes two writes that both must send its key,
+  or an effect is found offering `More` without end in use.
+
+## kogo ts knows its own file by its first line (DEV-1560), 4 Dec 2026
+
+- **A file of `kogo ts`'s own is a `.ts` directly in `<out>` that
+  begins with its header**, `// Generated by kogo ts from api `, as
+  `kogo emit` knows a `kogo.go` by its. One that this run would not
+  write is `stale-output`, and the run writes nothing. Only `<out>`
+  itself is read, since `kogo ts` writes nothing below it: a
+  frontend's subdirectory, perhaps holding another program's files,
+  is never read. A link is read as the file it names, as `kogo emit`
+  reads one; a file that cannot be read is the frontend's. Not taken: a manifest in `<out>`, a new file format for
+  one fact the header already says; refusing any `.ts` not written,
+  which a frontend keeping its own beside them cannot pass; deleting
+  the stale file for the author, which the issue rules out.
+- **The article of DEV-1548's "a Anyone"** was already fixed by
+  DEV-1549's `errorf`, which writes "an Anyone"; nothing changes here.
+- Reopens if `kogo ts` writes into subdirectories of `<out>`.

@@ -64,6 +64,110 @@ wrong column name or type does not build, and each column is typed
 null or not null. A `when` must cover every case. Each error is one
 line of JSON with its file, line and column.
 
+## One name, from the page to the function
+
+The example's list has one row: `hello  gatedBy signedIn`. Both names
+are functions. `signedIn` is the gate, which finds out who is asking;
+`hello` is the work, called with what the gate answered. A row has no
+separate field for which function to run: the name is used twice, as
+the row of the list and as the function called once the gate is passed.
+
+The same name then goes two places further:
+
+- **On the wire** it is the operation's name. The browser posts to
+  `hello`, under a path your server chooses, as `/rpc/hello`.
+- **In TypeScript** it is the key in the types `kogo ts` writes:
+  `hello: {input: Hello; value: Greeting}`. The client that calls
+  `fetch` is yours, a few lines typed by that file.
+
+So a search for the name finds the page, the list and the function.
+Rename the function, and the list does not compile until its row
+follows. Run `kogo ts` again, and the page does not compile until it
+follows too.
+
+The compiler also checks that a row's two functions fit: `signedIn`
+answers a `Clerk`, and that is the very type `hello` takes second. Name
+a gate that answers another type, and the row does not compile. Two
+gates that both answer a `Clerk` do swap without an error: that change
+shows in what `kogo table` prints. And the gate guards the browser's
+way in alone: code of the program that has a `Clerk` may call `hello`.
+
+If you know tRPC, the idea is the same. There the server is TypeScript
+too, so nothing is generated and an editor jumps from the call to the
+procedure. Here the types are a generated file, and each row must say
+who may call it: one with neither a gate nor `ungated` does not compile.
+
+## No exceptions
+
+An exception is a return value that refuses to obey the rules of return
+values. A global variable is sneaky extra information into any function,
+which makes one function at a time much harder to reason about. An
+exception is a sneaky way of returning from one. Kogo has neither. Take
+this Kotlin:
+
+```kotlin
+fun orderId(text: String): Uuid = Uuid.parse(text)
+
+data class Order(val id: Uuid, val note: String)
+
+fun order(text: String, note: String): Order = Order(orderId(text), note)
+```
+
+The signature of `orderId` says `String -> Uuid`. Really it is
+`String -> Uuid`, or an `IllegalArgumentException` handed to whoever up
+the stack happens to catch it when the text does not parse. Nothing in
+`order` shows that it can fail, and the compiler does not know either.
+In Kogo it is:
+
+```kotlin
+fun orderId(text: String): Either<String, Uuid> = either {
+    Uuid.parseOrNull(text) ?: raise("'$text' is not an order id.")
+}
+
+data class Order(val id: Uuid, val note: String)
+
+fun order(text: String, note: String): Either<String, Order> = either {
+    val id = orderId(text).bind()
+    Order(id, note)
+}
+```
+
+An `Either<String, Uuid>` is an error `String` or a `Uuid`, and `raise`
+returns the error. Now it is clear that `orderId` might choke on its
+text. And `order` is not allowed to fudge that: it cannot touch the
+`Uuid` until it says what happens when there isn't one. The `.bind()` is
+how it says so: "if `orderId` gave me an error string, stop here and
+hand it up the chain."
+
+This would be just more annoying housekeeping, but for four facts:
+
+- **Agents write it very happily.** People struggle to annotate every
+  function and to keep their Lefts (here the error `String`) from their
+  Rights (the `Uuid`), but agents love a type system.
+- **The compiler catches the leak.** You want it to catch as many errors
+  as it can, and Kotlin's cannot tell you of this one. Leave off the
+  `.bind()` in `order`, and Kogo's says:
+  `this is an Either<String, Uuid> where a Uuid is wanted`.
+- **An agent hears of it without running your program.** It can run it,
+  it can churn out Python and add lots of tests. But compile-time errors
+  are gold: they catch oversights like "nobody cares what happens if we
+  are sent an order id that is not a UUID". You are forced to write what
+  happens *locally*, right where you use the `Uuid`, not in some
+  far-away exception handler.
+- **You need not look inside `orderId` to see that it can fail.** The
+  `.bind()` says "if this fails, return the error string we got". It is
+  right in front of you (really, the agent) all the time.
+
+What no signature shows is a bug. `error("why")`, a failed `check`, an
+index out of range or a SQL statement Postgres refuses is a panic, and a
+function with no `Either` can still have one. No code can catch it: the
+server rolls the transaction back, logs the panic and answers 500.
+
+`Either`, `either`, `raise` and `bind` are the names of Arrow, a Kotlin
+library. There they are a choice: any call may still throw, and an
+`Either` you drop compiles. Kogo has no `throw` and no `try`, and an
+`Either` you drop is an error.
+
 ## What else it gives
 
 - **Kotlin's syntax and names.** Each means what it means in Kotlin,

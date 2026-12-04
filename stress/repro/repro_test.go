@@ -7,9 +7,13 @@
 package repro
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
+	"net"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,6 +22,7 @@ import (
 	ktime "github.com/Cloud-Limo/kogo/prelude/kogo/time"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/work"
 	"github.com/Cloud-Limo/kogo/rt"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type env struct {
@@ -47,10 +52,14 @@ var queue = work.Job[env, struct{}, string]{Name: "queueParcel",
 	},
 }.Queue()
 
+// direct is the pool the last runner was made on.
+var direct *pgxpool.Pool
+
 func runner(t *testing.T, run func(kogo.Tx)) (*work.Runner[env], func(sql string) string) {
 	ctx := context.Background()
 	pool, drop := testdb.Open(ctx, "../schema.sql")
 	t.Cleanup(drop)
+	direct = pool
 	e := env{Clock: ktime.SystemClock(), mu: &sync.Mutex{}, now: new(int), most: new(int), sent: &[]work.Alert{}, run: run}
 	alert := func(e env, a work.Alert) kogo.Either[string, rt.Unit] {
 		*e.sent = append(*e.sent, a)
@@ -77,6 +86,86 @@ func TestJobSurvivesItsConnection(t *testing.T) {
 	if status := one("select status from parcel"); status != "new" || served[0].Alert != nil {
 		t.Errorf("the connection ended under the job's run: the parcel is %q, want new, still owed; outcome %s, alert %v, want none",
 			status, served[0].Outcome, served[0].Alert)
+	}
+}
+
+// Fault 1 again, at its worst: the connection ends as the job's
+// transaction commits, so the commit is made and its answer is lost.
+// The run did not fail and is in the database: failed should not then
+// mark its row. A proxy between the pool and Postgres loses the answer.
+func TestJobWhoseCommitIsInDoubt(t *testing.T) {
+	r, one := runner(t, func(t kogo.Tx) {
+		kogo.Tx_Execute(t, "insert into single_dispatch (id, next_attempt_at, due_at, parcel_id) select id, now(), now(), id from parcel")
+	})
+	one("insert into parcel (id, form, address, grams) values ('00000000-0000-0000-0000-000000000001', 'single', '1 Main St', 100) returning 'ok'")
+	to := direct.Config().ConnConfig
+	door, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer door.Close()
+	var first atomic.Bool // the first commit's answer is the one lost
+	first.Store(true)
+	go func() {
+		for {
+			client, err := door.Accept()
+			if err != nil {
+				return
+			}
+			server, err := net.Dial("tcp", net.JoinHostPort(to.Host, fmt.Sprint(to.Port)))
+			if err != nil {
+				client.Close()
+				continue
+			}
+			var lost atomic.Bool // the answers from here on never arrive
+			go func() {
+				defer client.Close()
+				buf := make([]byte, 1<<16)
+				for {
+					n, err := server.Read(buf)
+					if err != nil || lost.Load() {
+						return
+					}
+					client.Write(buf[:n])
+				}
+			}()
+			go func() {
+				defer server.Close()
+				buf := make([]byte, 1<<16)
+				for {
+					n, err := client.Read(buf)
+					if err != nil {
+						return
+					}
+					if bytes.Contains(buf[:n], []byte("Q\x00\x00\x00\x0bcommit\x00")) && first.CompareAndSwap(true, false) {
+						lost.Store(true)
+						server.Write(buf[:n])
+						time.Sleep(100 * time.Millisecond) // Postgres commits
+						return
+					}
+					server.Write(buf[:n])
+				}
+			}()
+		}
+	}()
+	// In the clear, for the proxy to read.
+	cfg, err := pgxpool.ParseConfig(fmt.Sprintf("postgres://%s:%s@%s/%s?sslmode=disable", to.User, to.Password, door.Addr(), to.Database))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams = to.RuntimeParams
+	cfg.MaxConns = 1
+	lossy, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lossy.Close()
+	r.Db = kogo.NewDb(context.Background(), lossy)
+	served := r.Pass("queueParcel")
+	status, dispatches := one("select status from parcel"), one("select count(*)::text from single_dispatch")
+	if status != "queued" || served[0].Alert != nil {
+		t.Errorf("the job's commit was made and its answer lost: the parcel is %q with %s dispatch, want queued; outcome %s, alert %v, want none",
+			status, dispatches, served[0].Outcome, served[0].Alert)
 	}
 }
 

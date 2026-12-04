@@ -63,7 +63,7 @@ where d.failed and d.failure is distinct from 'Declined'
 union all
 select 'queueParcel', p.id::text from parcel p
 where p.address = 'nowhere' and p.status = 'failed'
-  and not exists (select from courier_log a where a.kind = 'alert' and a.queue = 'queueParcel' and a.row like '%' || p.id::text || '%');
+  and not exists (select from courier_log a where a.kind = 'alert' and a.queue = 'queueParcel' and position(p.id::text in a.row) > 0);
 
 -- @Q10 18.4 The alert; 18.7 The alert is sent once | No row is told twice
 select a.queue, coalesce(nullif(a.row_id, ''), a.row) as row, count(*) from courier_log a
@@ -80,7 +80,7 @@ where a.kind = 'alert' and a.queue = 'bookInTwo'
 union all
 select a.seq, a.queue, a.row from courier_log a
 where a.kind = 'alert' and a.queue = 'queueParcel'
-  and not exists (select from parcel p where p.address = 'nowhere' and p.status = 'failed' and a.row like '%' || p.id::text || '%');
+  and not exists (select from parcel p where p.address = 'nowhere' and p.status = 'failed' and position(p.id::text in a.row) > 0);
 
 -- @Q12 18.2 failed runs in the Tx that fails the row; 18.4 A Left or a panic undoes | failed is called once for a row that failed, and its writes stay only with the failure
 select 'single_dispatch' as of, id, failed, failed_calls from single_dispatch where failed_calls <> failed::int

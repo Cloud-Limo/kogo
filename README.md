@@ -64,6 +64,39 @@ wrong column name or type does not build, and each column is typed
 null or not null. A `when` must cover every case. Each error is one
 line of JSON with its file, line and column.
 
+## One name, from the page to the function
+
+The example's list has one row: `hello  gatedBy signedIn`. Both names
+are functions. `signedIn` is the gate, which finds out who is asking;
+`hello` is the work, called with what the gate answered. A row has no
+separate field for which function to run: the name is used twice, as
+the row of the list and as the function called once the gate is passed.
+
+The same name then goes two places further:
+
+- **On the wire** it is the operation's name. The browser posts to
+  `hello`, under a path your server chooses, as `/rpc/hello`.
+- **In TypeScript** it is the key in the types `kogo ts` writes:
+  `hello: {input: Hello; value: Greeting}`. The client that calls
+  `fetch` is yours, a few lines typed by that file.
+
+So a search for the name finds the page, the list and the function.
+Rename the function, and the list does not compile until its row
+follows. Run `kogo ts` again, and the page does not compile until it
+follows too.
+
+The compiler also checks that a row's two functions fit: `signedIn`
+answers a `Clerk`, and that is the very type `hello` takes second. Name
+a gate that answers another type, and the row does not compile. Two
+gates that both answer a `Clerk` do swap without an error: that change
+shows in what `kogo table` prints. And the gate guards the browser's
+way in alone: code of the program that has a `Clerk` may call `hello`.
+
+If you know tRPC, the idea is the same. There the server is TypeScript
+too, so nothing is generated and an editor jumps from the call to the
+procedure. Here the types are a generated file, and each row must say
+who may call it: one with neither a gate nor `ungated` does not compile.
+
 ## What else it gives
 
 - **Kotlin's syntax and names.** Each means what it means in Kotlin,

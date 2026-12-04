@@ -7574,6 +7574,18 @@ choice").
   example is `examples/36_hello.kg`, byte for byte, so the examples'
   tests check what it shows. Its list is `api reception`, since
   `24_gates.kg` holds an `api desk` and the examples are one program.
+- **"One name, from the page to the function" (DEV-1548), 4 Dec
+  2026**, added after "Checkability" on Greg's yes to its words. The
+  README showed a list and never said that a row's first word is the
+  function itself, so that one name runs from the page through the
+  list to the fun, and that the compiler checks a gate fits its work.
+  Its last paragraph meets a tRPC user in three sentences. Not taken:
+  the comparison's tables in the README, which age with tRPC's
+  releases and stay on the issue. With it, `spec/15-operations.md`
+  15.6 says the TypeScript file is checked in and an application's
+  checks write it again, as 15.8 says of the table, since the
+  README's "the page does not compile" rests on the file being
+  current.
 
 ## What a queue cannot know of its call, said once (DEV-1540), 4 Dec 2026
 

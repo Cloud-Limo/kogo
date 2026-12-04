@@ -1191,10 +1191,24 @@ func (c *checker) funcEquality(at syntax.Node, op string, x, y Type) {
 }
 
 // functionText refuses the text of a value whose type holds a
-// function (spec.md 3), written in a template or by toString().
+// function, or a handle (spec.md 3), written in a template or by
+// toString().
 func (c *checker) functionText(at syntax.Node, t Type, how string) {
 	where := holdsFunc(t, nil, map[*TypeDecl]bool{})
 	if where == "" {
+		for _, h := range handles {
+			pkg, name := handlePkg(h)
+			if p := c.pkgs[pkg]; p != nil && p.types[name] != nil {
+				if where = holdsFunc(t, p.types[name], map[*TypeDecl]bool{}); where != "" {
+					held := ", and " + where + " holds a " + name
+					if where == "it" {
+						held = ""
+					}
+					c.errorf(at, "handle-text", "a %s %s has no text%s: a handle is a connection, not a value, so write what it answers, or the other properties", t, how, held)
+					return
+				}
+			}
+		}
 		return
 	}
 	held := ", and " + where + " holds one"

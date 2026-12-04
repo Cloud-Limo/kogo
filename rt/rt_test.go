@@ -91,6 +91,18 @@ func TestEqualHandle(t *testing.T) {
 	t.Error("== on two handles answers")
 }
 
+// Nor is one written: its Go fields are no text, and may panic or
+// cycle, so a handle behind a type parameter panics in its own words.
+func TestToStringHandle(t *testing.T) {
+	defer func() {
+		if p := recover(); p != "a handle has no text: it is a handle, not a value, so write what it answers, or the other properties" {
+			t.Errorf("the text of a handle panics with %v", p)
+		}
+	}()
+	ToString([]handle{{"a"}})
+	t.Error("the text of a handle is written")
+}
+
 // toString() writes what Kotlin writes.
 func TestToString(t *testing.T) {
 	via, tenth := "B", 0.1 // a variable, so that Go adds as a program does

@@ -156,6 +156,17 @@ func isBytes(v reflect.Value) bool {
 	return v.Kind() == reflect.Slice && v.Type().Name() == "ByteArray" && v.Type().PkgPath() == "github.com/Cloud-Limo/kogo/prelude/kogo"
 }
 
+// kogoValue reports whether a struct is a value whose fields its text
+// writes: Kogo's, its first field tagged, or one with an exported field.
+func kogoValue(t reflect.Type) bool {
+	for i := range t.NumField() {
+		if i == 0 && t.Field(0).Tag.Get("kogo") != "" || t.Field(i).IsExported() {
+			return true
+		}
+	}
+	return false
+}
+
 // ToString is x.toString(), and the text of x in a string template,
 // as Kotlin writes it.
 func ToString(x any) string { return text(reflect.ValueOf(x)) }
@@ -190,6 +201,9 @@ func text(v reflect.Value) string {
 		return "[" + strings.Join(parts, ", ") + "]"
 	case reflect.Struct:
 		t := v.Type()
+		if !kogoValue(t) { // a handle, which check refuses where it sees one (spec.md 3): its Go fields may panic or cycle
+			panic("a " + strings.TrimPrefix(origin(t), t.PkgPath()+".") + " has no text: it is a handle, not a value, so write what it answers, or the other properties")
+		}
 		name, object := strings.CutSuffix(t.Field(0).Tag.Get("kogo"), ",object")
 		if object {
 			return name

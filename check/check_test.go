@@ -709,6 +709,17 @@ func TestHandleEquality(t *testing.T) {
 	})
 }
 
+// A handle has no text, in a template or by toString() (spec.md 3).
+func TestHandleText(t *testing.T) {
+	http := "\n---\npackage kogo.http\nexternal class Http"
+	refused(t, [][3]string{
+		{"import kogo.http.Http\nfun f(h: Http): String = \"${‸h}\"" + http, "handle-text", "a Http in a template has no text: a handle is a connection, not a value, so write what it answers"},
+		{"fun f(d: Db?): String = \"db $‸d\"", "handle-text", "a Db? in a template has no text: a handle"},
+		{"data class Call(val tx: Tx, val n: Int)\nfun f(c: List<Call>): String = \"$‸c\"", "handle-text", "a List<Call> in a template has no text, and Call's property tx holds a Tx: a handle"},
+		{"data class Call(val tx: Tx, val n: Int)\nfun f(c: Call): String = c.‸toString()", "handle-text", "a Call in toString() has no text, and Call's property tx holds a Tx"},
+	})
+}
+
 // Section 4: absence and narrowing.
 func TestNarrowing(t *testing.T) {
 	passes(t,

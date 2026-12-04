@@ -293,8 +293,8 @@ func (c *courier) desk() http.Handler {
 }
 
 func main() {
-	addr := flag.String("addr", "127.0.0.1:56000", "the courier's address")
-	deskAddr := flag.String("desk", "127.0.0.1:56001", "the desk's address")
+	addr := flag.String("addr", "127.0.0.1:15401", "the courier's address")
+	deskAddr := flag.String("desk", "127.0.0.1:15402", "the desk's address")
 	logFile := flag.String("log", "courier.jsonl", "the log")
 	seed := flag.Uint64("seed", 1, "the seed of its faults")
 	pFault := flag.Float64("fault", 0.3, "the share of requests that meet a fault")

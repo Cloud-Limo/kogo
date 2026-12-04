@@ -47,7 +47,7 @@ var (
 	chaosFor = flag.Duration("chaos", 8*time.Second, "how long a round's faults last")
 	profile  = flag.Int("profile", -1, "the faults of every round: -1 for the seed's choice")
 	keep     = flag.Bool("keep", false, "keep every round's files, not only a broken one's")
-	portBase = flag.Int("ports", 55400, "the first port: a worker takes ten")
+	portBase = flag.Int("ports", 15400, "the first port: a worker takes ten")
 	attempts = flag.Int("attempts", 3, "the attempts the depot's effects were built with, for the promise that counts them")
 	limit    = flag.Duration("limit", 250*time.Millisecond, "the daemon's limit for a call of the courier")
 )
@@ -104,7 +104,8 @@ func (w *worker) dsn(db string) string {
 
 // initCluster makes the worker's Postgres, once. It does not sync: a
 // round kills processes and never the machine, and a write the kernel
-// holds outlives every process.
+// holds outlives every process. A deadlock is looked for after
+// 20 ms, not Postgres's second, so that a round sees many.
 func (w *worker) initCluster() {
 	if _, err := os.Stat(filepath.Join(w.pgDir, "PG_VERSION")); err == nil {
 		w.pg("-m", "immediate", "stop")
@@ -113,7 +114,7 @@ func (w *worker) initCluster() {
 		if err != nil {
 			panic(fmt.Sprintf("initdb: %v: %s", err, out))
 		}
-		conf := fmt.Sprintf("\nport = %d\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = ''\nfsync = off\nfull_page_writes = off\nmax_connections = 120\nshared_buffers = 64MB\nautovacuum = off\n", w.port)
+		conf := fmt.Sprintf("\nport = %d\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = ''\nfsync = off\nfull_page_writes = off\nmax_connections = 120\nshared_buffers = 64MB\nautovacuum = off\ndeadlock_timeout = 20ms\n", w.port)
 		f, err := os.OpenFile(filepath.Join(w.pgDir, "postgresql.conf"), os.O_APPEND|os.O_WRONLY, 0)
 		must(err)
 		f.WriteString(conf)
@@ -304,13 +305,13 @@ func setClock(file string, seconds float64) {
 
 // The faults of a round, alone and together.
 type faults struct {
-	name                                           string
-	courierFault, courierKill                      float64
-	refuse                                         bool
-	kill9, term, leap, backend, pgFast, pgCrash    int // weights of each event
-	withdraw                                       int
-	leapByKill                                     bool // a leap takes the daemons down with kill -9, not SIGTERM
-	daemons                                        int  // 0 for the seed's 1 to 3
+	name                                        string
+	courierFault, courierKill                   float64
+	refuse                                      bool
+	kill9, term, leap, backend, pgFast, pgCrash int // weights of each event
+	withdraw                                    int
+	leapByKill                                  bool // a leap takes the daemons down with kill -9, not SIGTERM
+	daemons                                     int  // 0 for the seed's 1 to 3
 }
 
 var profiles = []faults{
@@ -565,27 +566,27 @@ func (w *worker) queueRound(seed uint64, ps []promise) result {
 	res.Did["daemon starts"] = f.starts
 	f.mu.Unlock()
 	for name, sql := range map[string]string{
-		"parcels":                       "select count(*) from parcel",
-		"parcels booked":                "select count(*) from parcel where status = 'booked'",
-		"rows failed":                   "select (select count(*) from single_dispatch where failed) + (select count(*) from pair_dispatch where failed)",
-		"rows failed Exhausted":         "select (select count(*) from single_dispatch where failure = 'Exhausted') + (select count(*) from pair_dispatch where failure = 'Exhausted')",
-		"rows failed Unrecorded":        "select (select count(*) from single_dispatch where failure = 'Unrecorded') + (select count(*) from pair_dispatch where failure = 'Unrecorded')",
-		"alerts":                        "select count(*) from courier_log where kind = 'alert'",
-		"courier requests":              "select count(*) from courier_log where kind in ('booking', 'shipment', 'book', 'ask')",
-		"courier writes made":           "select count(*) from courier_log where worked and kind in ('booking', 'shipment', 'book')",
-		"courier faults":                "select count(*) from courier_log where kind in ('booking', 'shipment', 'book', 'ask') and mode <> 'ok'",
-		"courier refusing":              "select count(*) from courier_log where kind = 'refusing'",
-		"kill -9 by the courier":        "select count(*) from courier_log where killed",
-		"kill -9 before the write":      "select count(*) from courier_log where killed and mode = 'kill-before'",
-		"kill -9 after the write":       "select count(*) from courier_log where killed and mode = 'kill-worked'",
-		"kill -9 after the answer":      "select count(*) from courier_log where killed and mode = 'kill-answered'",
-		"kill -9 at the second write":   "select count(*) from courier_log where killed and kind = 'book'",
-		"shipments made and not booked": "select count(*) from courier_log s where s.kind = 'shipment' and s.worked and not exists (select from courier_log b where b.kind = 'book' and b.worked and b.shipment = s.shipment)",
-		"rows due later":                "select count(*) from parcel where delay_seconds > 0",
-		"most bookings of one parcel, one write":   "select coalesce(max(n), 0) from (select count(*) n from courier_log where kind = 'booking' and worked group by parcel) d",
-		"kill -9 after the first write's answer":   "select count(*) from courier_log where killed and kind = 'shipment' and mode = 'kill-answered'",
-		"parcels of one write":                     "select count(*) from parcel where form = 'single'",
-		"booked twice: parcels":         "select count(*) from (select from courier_log where kind = 'booking' and worked group by parcel having count(*) > 1) d",
+		"parcels":                                   "select count(*) from parcel",
+		"parcels booked":                            "select count(*) from parcel where status = 'booked'",
+		"rows failed":                               "select (select count(*) from single_dispatch where failed) + (select count(*) from pair_dispatch where failed)",
+		"rows failed Exhausted":                     "select (select count(*) from single_dispatch where failure = 'Exhausted') + (select count(*) from pair_dispatch where failure = 'Exhausted')",
+		"rows failed Unrecorded":                    "select (select count(*) from single_dispatch where failure = 'Unrecorded') + (select count(*) from pair_dispatch where failure = 'Unrecorded')",
+		"alerts":                                    "select count(*) from courier_log where kind = 'alert'",
+		"courier requests":                          "select count(*) from courier_log where kind in ('booking', 'shipment', 'book', 'ask')",
+		"courier writes made":                       "select count(*) from courier_log where worked and kind in ('booking', 'shipment', 'book')",
+		"courier faults":                            "select count(*) from courier_log where kind in ('booking', 'shipment', 'book', 'ask') and mode <> 'ok'",
+		"courier refusing":                          "select count(*) from courier_log where kind = 'refusing'",
+		"kill -9 by the courier":                    "select count(*) from courier_log where killed",
+		"kill -9 before the write":                  "select count(*) from courier_log where killed and mode = 'kill-before'",
+		"kill -9 after the write":                   "select count(*) from courier_log where killed and mode = 'kill-worked'",
+		"kill -9 after the answer":                  "select count(*) from courier_log where killed and mode = 'kill-answered'",
+		"kill -9 at the second write":               "select count(*) from courier_log where killed and kind = 'book'",
+		"shipments made and not booked":             "select count(*) from courier_log s where s.kind = 'shipment' and s.worked and not exists (select from courier_log b where b.kind = 'book' and b.worked and b.shipment = s.shipment)",
+		"rows due later":                            "select count(*) from parcel where delay_seconds > 0",
+		"most bookings of one parcel, one write":    "select coalesce(max(n), 0) from (select count(*) n from courier_log where kind = 'booking' and worked group by parcel) d",
+		"kill -9 after the first write's answer":    "select count(*) from courier_log where killed and kind = 'shipment' and mode = 'kill-answered'",
+		"parcels of one write":                      "select count(*) from parcel where form = 'single'",
+		"booked twice: parcels":                     "select count(*) from (select from courier_log where kind = 'booking' and worked group by parcel having count(*) > 1) d",
 		"booked again after an answer lost":         again + "b.mode in ('500-worked', 'hang-worked', 'late-work', 'drop-worked')",
 		"booked again after the courier's kill -9":  again + "b.killed",
 		"booked again after an answer that arrived": again + "b.mode = 'ok'",

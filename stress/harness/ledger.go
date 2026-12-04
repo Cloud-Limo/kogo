@@ -41,7 +41,7 @@ func (w *worker) ledgerRound(seed uint64, ps []promise) result {
 		prof = *profile
 	}
 	// weights: kill -9 the server, a backend killed, postgres fast, postgres immediate
-	weights := [][]int{{4, 4, 1, 1}, {0, 0, 0, 0}, {1, 0, 0, 0}, {0, 4, 1, 1}, {0, 0, 0, 0}}[prof]
+	weights := [][]int{{5, 9, 1, 1}, {0, 0, 0, 0}, {1, 0, 0, 0}, {0, 10, 1, 1}, {0, 0, 0, 0}}[prof]
 	leave := []int{12, 0, 0, 0, 40}[prof] // of a hundred calls, how many the client leaves
 	res := result{Seed: seed, Mode: "ledger", Profile: names[prof], Daemons: 1, Did: map[string]int{}, Broken: map[string]int{}, Examples: map[string]any{}}
 	dir := filepath.Join(*outDir, fmt.Sprintf("round-%d", seed))
@@ -87,7 +87,8 @@ func (w *worker) ledgerRound(seed uint64, ps []promise) result {
 				}
 				in.N = n.Add(1)
 				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-				if rng.IntN(100) < leave {
+				leaves := rng.IntN(100) < leave
+				if leaves {
 					ctx, cancel = context.WithTimeout(context.Background(), time.Duration(rng.IntN(6000))*time.Microsecond)
 				}
 				body, _ := json.Marshal(map[string]any{"id": in.ID, "from": in.From, "to": in.To, "cents": in.Cents})
@@ -96,10 +97,13 @@ func (w *worker) ledgerRound(seed uint64, ps []promise) result {
 				in.Outcome = "unknown"
 				if resp, err := client.Do(req); err != nil {
 					in.Message = "no answer"
-					if ctx.Err() != nil {
+					if leaves && ctx.Err() != nil {
 						in.Message = "the client left"
+					} else if ctx.Err() != nil {
+						in.Message = "no answer in 10 seconds"
+					} else {
+						time.Sleep(time.Duration(5+rng.IntN(20)) * time.Millisecond) // the server is down
 					}
-					time.Sleep(time.Duration(rng.IntN(20)) * time.Millisecond)
 				} else {
 					text, err := io.ReadAll(resp.Body)
 					resp.Body.Close()
@@ -109,6 +113,7 @@ func (w *worker) ledgerRound(seed uint64, ps []promise) result {
 						in.Message = "the answer broke off"
 					case resp.StatusCode != 200:
 						in.Message = fmt.Sprint(resp.StatusCode)
+						time.Sleep(time.Duration(5+rng.IntN(20)) * time.Millisecond) // the database is down
 						if resp.StatusCode != 503 && resp.StatusCode != 499 {
 							in.Outcome = fmt.Sprint(resp.StatusCode)
 							in.Message = string(text)
@@ -177,17 +182,18 @@ func (w *worker) ledgerRound(seed uint64, ps []promise) result {
 		res.Did["reruns logged"] = strings.Count(string(log), `"reruns":`) - strings.Count(string(log), `"reruns":0`)
 	}
 	for name, sql := range map[string]string{
-		"calls":                    "select count(*) from client_call",
-		"calls answered ok":        "select count(*) from client_call where outcome = 'ok'",
-		"calls refused":            "select count(*) from client_call where outcome = 'refused'",
-		"calls refused: too little": "select count(*) from client_call where outcome = 'refused' and message = 'too little'",
-		"calls refused: already made": "select count(*) from client_call where outcome = 'refused' and message = 'already made'",
-		"calls in doubt":           "select count(*) from client_call where outcome = 'unknown'",
-		"calls the client left":    "select count(*) from client_call where message = 'the client left'",
-		"calls answered 503":       "select count(*) from client_call where message = '503'",
-		"calls sent again":         "select count(*) - count(distinct id) from client_call",
-		"transfers made":           "select count(*) from transfer",
-		"transfers made in doubt":  "select count(*) from transfer t where not exists (select from client_call c where c.id = t.id and c.outcome = 'ok')",
+		"calls":                              "select count(*) from client_call",
+		"calls answered ok":                  "select count(*) from client_call where outcome = 'ok'",
+		"calls refused":                      "select count(*) from client_call where outcome = 'refused'",
+		"calls refused: too little":          "select count(*) from client_call where outcome = 'refused' and message = 'too little'",
+		"calls refused: already made":        "select count(*) from client_call where outcome = 'refused' and message = 'already made'",
+		"calls in doubt":                     "select count(*) from client_call where outcome = 'unknown'",
+		"calls the client left":              "select count(*) from client_call where message = 'the client left'",
+		"calls answered 503":                 "select count(*) from client_call where message = '503'",
+		"calls with no answer in 10 seconds": "select count(*) from client_call where message = 'no answer in 10 seconds'",
+		"calls sent again":                   "select count(*) - count(distinct id) from client_call",
+		"transfers made":                     "select count(*) from transfer",
+		"transfers made in doubt":            "select count(*) from transfer t where not exists (select from client_call c where c.id = t.id and c.outcome = 'ok')",
 	} {
 		res.Did[name] = w.count(sql)
 	}

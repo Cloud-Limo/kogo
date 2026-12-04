@@ -29,10 +29,11 @@ fun transfer(tx: SerializableTx, env: LedgerEnv, request: Request, input: Transf
     ensure(!tx.exists(sql"select from transfer where id = ${input.id}")) { "already made" }
     val balance = tx.queryOne<Long>(sql"select balance_cents from account where id = ${input.from}") ?: raise("There is no account ${input.from}.")
     ensure(tx.exists(sql"select from account where id = ${input.to}")) { "There is no account ${input.to}." }
-    ensure(balance - input.cents >= env.floorCents) { "too little" }
     tx.execute(sql"update account set balance_cents = balance_cents - ${input.cents} where id = ${input.from}")
     tx.execute(sql"update account set balance_cents = balance_cents + ${input.cents} where id = ${input.to}")
     tx.execute(sql"insert into transfer (id, from_id, to_id, cents) values (${input.id}, ${input.from}, ${input.to}, ${input.cents})")
+    // The money has moved before the floor is checked: the refusal undoes it.
+    ensure(balance - input.cents >= env.floorCents) { "too little" }
     Made(balance - input.cents)
 }
 

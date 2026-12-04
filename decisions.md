@@ -7586,6 +7586,20 @@ choice").
   checks write it again, as 15.8 says of the table, since the
   README's "the page does not compile" rests on the file being
   current.
+- **"No exceptions" (DEV-1549), 4 Dec 2026**, added after "One name"
+  on Greg's yes to its words. The argument and the four facts are his.
+  What changed from his draft, and he accepted: his teacher's name is
+  out, "People struggle" stands for "I always struggled", and two
+  paragraphs are added, on panics, which no signature shows, and on
+  Arrow, whose names these are. Its Kogo program is
+  `examples/37_order.kg`, byte for byte after the package line.
+- **An error's article follows the type (DEV-1549), 4 Dec 2026**: the
+  checker writes "an" before a name that begins with A, E, I or O, as
+  "an Either<String, Uuid>", in `errorf` alone, and leaves what a
+  message quotes as it was written. One that begins with U keeps "a",
+  as Uuid and Unit are said, and so does one written with its package,
+  `a.Area`. Not taken: an article chosen by each message, or an issue
+  of its own, with the README showing "a Either" till then.
 
 ## What a queue cannot know of its call, said once (DEV-1540), 4 Dec 2026
 

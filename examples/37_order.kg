@@ -1,0 +1,12 @@
+package example
+
+fun orderId(text: String): Either<String, Uuid> = either {
+    Uuid.parseOrNull(text) ?: raise("'$text' is not an order id.")
+}
+
+data class Order(val id: Uuid, val note: String)
+
+fun order(text: String, note: String): Either<String, Order> = either {
+    val id = orderId(text).bind()
+    Order(id, note)
+}

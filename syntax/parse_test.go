@@ -68,8 +68,8 @@ func write(b *strings.Builder, v reflect.Value) {
 // commands list.
 func TestExamples(t *testing.T) {
 	files, _ := filepath.Glob("../examples/*.kg")
-	if len(files) != 37 {
-		t.Fatalf("%d examples, want 37", len(files))
+	if len(files) != 38 {
+		t.Fatalf("%d examples, want 38", len(files))
 	}
 	var got strings.Builder
 	for _, file := range files {

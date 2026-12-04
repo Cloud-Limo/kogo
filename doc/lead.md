@@ -101,16 +101,16 @@ and holds only what a decision needs.
 
 ## Starting
 
-1. `lin brief`: it opens with the last lead's wrap note ("Ending"),
-   its age beside it. Each line there is a claim: check it against the
+1. `lin brief`: it opens with the last lead's wrap note ("Ending"), its
+   age beside it. Each line there is a claim: check it against the
    board below it before you act, and pass over a release marked
    `already released`. It then pulls both checkouts and prints every
    open issue of both projects with its state and the first line of its
    newest event, the newest event in full of each issue labelled
-   `lead`, each with a newer note under it, and the line of runs. Backlog is not in it: when Greg asks to bring
-   something back, `LINEAR_PROJECT='Kogo,Cloud Limo Relaunch' lin list
-   backlog` is the parked work, each with its label, `Parked:` line or
-   both.
+   `lead`, each with a newer note under it, and the line of runs.
+   Backlog is not in it: when Greg asks to bring something back,
+   `LINEAR_PROJECT='Kogo,Cloud Limo Relaunch' lin list backlog` is the
+   parked work, each with its label, `Parked:` line or both.
 2. Read each issue the brief prints under `ahead`, with its `Went
    ahead:` note: the clerk went ahead there, in one of the three cases
    of `doc/clerk.md`'s On a Review. The choice stays yours: where, on
@@ -537,8 +537,7 @@ put each agreed next step on its issue: a launch comment for a run, a
 Then the wrap note, one for each sitting, which points at those and
 decides nothing: `lin wrap --draft > <file>` fills it from Linear, you
 edit it, and `lin wrap < <file>` checks it and posts it on the standing
-issue "Lead handover" (DEV-1561). No other
-query of Linear is needed.
+issue "Lead handover" (DEV-1561). No other query of Linear is needed.
 
 - **Release now** and **Release when** hold what the hold notes say:
   put them in the order they are to be released.

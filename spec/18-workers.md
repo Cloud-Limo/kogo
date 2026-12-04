@@ -375,7 +375,10 @@ finding, unless it shows that the limit's reason no longer holds.
   change of the key's text, as a renamed table or a move from another
   runner, may write the rows in flight again: the migration that
   makes it fails each row claimed and not recorded, as "may have been
-  made" (DEV-1494, finding 3).
+  made" (DEV-1494, finding 3). It need not where the service refuses
+  a second write whatever key it carries, as a write that spends a
+  single-use token is: the migration's comment then says so, and
+  cites the service (DEV-1545).
 - **A replay sends what `prepare` gives now, not the first request.**
   The row keeps no copy of that. Where what `prepare` reads has
   changed since the death, the key goes out with another body or to

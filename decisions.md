@@ -7669,3 +7669,22 @@ Greg's two rulings of 4 Dec 2026 (DEV-1540, above) are built, as spec
 - **Reopens** when a queue that sends a key is to have `attempts` above
   1 (DEV-1500), or a service is found whose 429 is its answer under the
   key.
+
+## A key's change fails no row the service guards (DEV-1545), 4 Dec 2026
+
+18.7's seventh limit had a migration that changes a key's text fail
+each row claimed and not recorded, always. cusoon2's card queue
+changed its key and failed none, on purpose: its write spends a
+single-use token, so the service refuses a second one whole, whatever
+its key. The limit now says a migration need not fail those rows
+where the service refuses a second write whatever key it carries, and
+that the migration's comment then says so and cites the service. That
+a token is single-use is the application's fact, stated and cited
+there; the spec names no service's token.
+
+- **Not taken**: keeping the rule whole, so that every such migration
+  fails its rows, which guards rows the service already guards and
+  sends each to a person to settle.
+- **Reopens** when a service is found that takes a second write
+  spending the same token, or that refuses it only while it keeps the
+  key.

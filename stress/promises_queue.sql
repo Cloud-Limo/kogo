@@ -143,5 +143,12 @@ where d.failure = 'Unrecorded' and p.status <> 'withdrawn'
 
 -- @Q20 18.4 Run: a row in flight runs to its record; 18.3 Success records the row done | Where no daemon is killed and Postgres stays up, a booking the courier answered is never asked for again
 select b.seq, b.parcel from courier_log b, round r
-where r.profile in ('courier', 'SIGTERM alone') and b.kind = 'booking' and b.worked and b.mode = 'ok'
+where r.profile in ('courier', 'SIGTERM alone', 'deadlocks') and b.kind = 'booking' and b.worked and b.mode = 'ok'
   and exists (select from courier_log c where c.kind = 'booking' and c.parcel = b.parcel and c.seq > b.seq);
+
+-- @Q21 18.4 A conflict: a deadlock runs its transaction again, and act is never run again for one | Where the runner's transactions are ended by deadlocks and nothing else is done to it, no write is asked of the courier twice
+select c.kind, c.parcel as of, count(*) from courier_log c, round r
+where r.profile = 'deadlocks' and c.kind in ('booking', 'shipment') group by c.kind, c.parcel having count(*) > 1
+union all
+select c.kind, c.shipment, count(*) from courier_log c, round r
+where r.profile = 'deadlocks' and c.kind = 'book' group by c.kind, c.shipment having count(*) > 1;

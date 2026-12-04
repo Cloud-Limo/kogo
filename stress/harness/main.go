@@ -212,6 +212,28 @@ func (w *worker) cancelWaiting() (cancelled int) {
 	return cancelled
 }
 
+// deadlock locks the queued parcels and then their dispatches, where
+// the runner locks a dispatch and then its parcel: Postgres ends one
+// of the two that wait on each other with a deadlock, most often the
+// runner's, which began to wait first. It says whether it locked.
+func (w *worker) deadlock() int {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, err := pgx.Connect(ctx, w.dsn("stress"))
+	if err != nil {
+		return 0
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, "begin; select from parcel where status = 'queued' for update"); err != nil {
+		return 0
+	}
+	time.Sleep(30 * time.Millisecond)
+	conn.Exec(ctx, "select from single_dispatch where done_at is null and not failed for update")
+	conn.Exec(ctx, "select from pair_dispatch where done_at is null and not failed for update")
+	conn.Exec(ctx, "rollback")
+	return 1
+}
+
 // A fleet is the daemons of a round: it starts each again when it
 // dies, unless it holds them all down.
 type fleet struct {
@@ -328,7 +350,7 @@ type faults struct {
 	courierFault, courierKill                   float64
 	refuse                                      bool
 	kill9, term, leap, backend, pgFast, pgCrash int // weights of each event
-	withdraw, cancel                            int
+	withdraw, cancel, deadlock                  int
 	leapByKill                                  bool // a leap takes the daemons down with kill -9, not SIGTERM
 	daemons                                     int  // 0 for the seed's 1 to 3
 }
@@ -343,6 +365,8 @@ var profiles = []faults{
 	{name: "all", courierFault: 0.3, courierKill: 0.06, refuse: true, kill9: 6, term: 2, leap: 6, backend: 4, pgFast: 1, pgCrash: 1, withdraw: 2, leapByKill: true},
 	// Not among the seed's choices: -profile 7 alone runs it.
 	{name: "statements cancelled", cancel: 8, leap: 3},
+	// Nor this: -profile 8.
+	{name: "deadlocks", deadlock: 8, leap: 3},
 }
 
 // seeded is how many of the profiles a seed chooses among.
@@ -453,9 +477,9 @@ func (w *worker) queueRound(seed uint64, ps []promise) result {
 	}
 
 	// The faults, at the seed's moments.
-	weights := []int{p.kill9, p.term, p.leap, p.backend, p.pgFast, p.pgCrash, p.withdraw, p.cancel}
+	weights := []int{p.kill9, p.term, p.leap, p.backend, p.pgFast, p.pgCrash, p.withdraw, p.cancel, p.deadlock}
 	names := []string{"kill -9 by the harness", "SIGTERM", "leap", "backend killed", "postgres stopped fast", "postgres stopped immediate", "withdrawn",
-		"statements cancelled"}
+		"statements cancelled", "deadlocks made"}
 	total := 0
 	for _, x := range weights {
 		total += x
@@ -509,6 +533,9 @@ func (w *worker) queueRound(seed uint64, ps []promise) result {
 			// that waits on a lock: the queued parcels are locked for a
 			// moment, and each statement that waits on one is cancelled.
 			res.Did[names[event]] += w.cancelWaiting()
+			ok = false
+		case 8:
+			res.Did[names[event]] += w.deadlock()
 			ok = false
 		}
 		if ok {

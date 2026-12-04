@@ -20,4 +20,4 @@ go build -o "$bin/harness" ./stress/harness
 # lost is not taken again; Q08, Q11 and Q19, a job's row failed by a
 # connection that ended.
 "$bin/harness" -mode queue -seed "$seed" -rounds "$queue" -workers 4 -bin "$bin" -out "$out" -known Q01,Q09,Q16,Q08,Q11,Q19
-"$bin/harness" -mode ledger -seed "$seed" -rounds "$ledger" -workers 2 -bin "$bin" -out "$out" -ports 15600
+"$bin/harness" -mode ledger -seed "$seed" -rounds "$ledger" -workers 2 -bin "$bin" -out "$out"

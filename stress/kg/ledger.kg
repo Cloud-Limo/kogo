@@ -1,0 +1,52 @@
+// The stress run's ledger (DEV-1566): accounts, and a transfer between
+// two of them, in the two kinds of transaction an operation runs in.
+// A transfer carries its caller's id, so a caller in doubt sends it
+// again and it is made once.
+package stress.ledger
+
+import kogo.rpc.Request
+
+api ledger checkedBy notFromAnotherSite {
+    transfer        ungated
+    transferLocked  ungated
+}
+
+data class LedgerEnv(val floorCents: Long)
+
+data class Transfer(val id: Uuid, val from: Int, val to: Int, val cents: Long)
+
+data class Made(val left: Long)
+
+fun notFromAnotherSite(tx: Tx, env: LedgerEnv, request: Request): Either<String, Unit> = either {
+    ensure(request.header("Sec-Fetch-Site") != "cross-site") { "Invalid origin" }
+}
+
+// At SERIALIZABLE it reads with no lock: a conflict is a serialization
+// failure, and the server runs it again.
+fun transfer(tx: SerializableTx, env: LedgerEnv, request: Request, input: Transfer): Either<String, Made> = either {
+    ensure(input.cents > 0) { "A transfer moves something." }
+    ensure(input.from != input.to) { "A transfer is between two accounts." }
+    ensure(!tx.exists(sql"select from transfer where id = ${input.id}")) { "already made" }
+    val balance = tx.queryOne<Long>(sql"select balance_cents from account where id = ${input.from}") ?: raise("There is no account ${input.from}.")
+    ensure(tx.exists(sql"select from account where id = ${input.to}")) { "There is no account ${input.to}." }
+    ensure(balance - input.cents >= env.floorCents) { "too little" }
+    tx.execute(sql"update account set balance_cents = balance_cents - ${input.cents} where id = ${input.from}")
+    tx.execute(sql"update account set balance_cents = balance_cents + ${input.cents} where id = ${input.to}")
+    tx.execute(sql"insert into transfer (id, from_id, to_id, cents) values (${input.id}, ${input.from}, ${input.to}, ${input.cents})")
+    Made(balance - input.cents)
+}
+
+// At READ COMMITTED it locks what it reads, the payer first: two
+// transfers that cross deadlock, and the server runs one again.
+fun transferLocked(tx: Tx, env: LedgerEnv, request: Request, input: Transfer): Either<String, Made> = either {
+    ensure(input.cents > 0) { "A transfer moves something." }
+    ensure(input.from != input.to) { "A transfer is between two accounts." }
+    val balance = tx.queryOne<Long>(sql"select balance_cents from account where id = ${input.from} for update") ?: raise("There is no account ${input.from}.")
+    ensure(tx.exists(sql"select from account where id = ${input.to} for update")) { "There is no account ${input.to}." }
+    ensure(!tx.exists(sql"select from transfer where id = ${input.id}")) { "already made" }
+    ensure(balance - input.cents >= env.floorCents) { "too little" }
+    tx.execute(sql"update account set balance_cents = balance_cents - ${input.cents} where id = ${input.from}")
+    tx.execute(sql"update account set balance_cents = balance_cents + ${input.cents} where id = ${input.to}")
+    tx.execute(sql"insert into transfer (id, from_id, to_id, cents) values (${input.id}, ${input.from}, ${input.to}, ${input.cents})")
+    Made(balance - input.cents)
+}

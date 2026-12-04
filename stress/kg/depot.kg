@@ -1,0 +1,241 @@
+// The stress run's queue (DEV-1566): examples/34_work.kg's parcel
+// depot, with its effect in the two forms that stay once the
+// idempotency key goes (DEV-1558). A job queues a parcel. bookOnce
+// books it in one outside write, with no key. bookInTwo makes a
+// shipment at the courier and keeps its id (Act.More), then has the
+// shipment booked, and asks for it by that id on any doubt.
+package stress.depot
+
+import kogo.http.Action
+import kogo.http.Http
+import kogo.http.HttpFailure
+import kogo.http.Lookup
+import kogo.http.action
+import kogo.http.field
+import kogo.http.lookup
+import kogo.time.Clock
+import kogo.work.Act
+import kogo.work.Alert
+import kogo.work.EffectKey
+import kogo.work.Failure
+
+data class DepotEnv(val courier: Http, val desk: Http, val clock: Clock)
+
+work depot alertedBy tellTheDesk {
+    queueParcel
+    bookOnce
+    bookInTwo
+}
+
+job queueParcel {
+    next    nextNewParcel
+    run     queueDispatch
+    failed  parcelFailed
+}
+
+data class NewParcel(val id: Uuid, val form: String, val address: String, val delaySeconds: Int)
+
+fun nextNewParcel(tx: Tx, env: DepotEnv): NewParcel? =
+    tx.queryOne<NewParcel>(sql"""
+        select id, form, address, delay_seconds from parcel where status = 'new'
+        order by id limit 1 for update skip locked
+    """)
+
+// The dispatch is due delay_seconds after now, by the handed clock.
+fun queueDispatch(tx: Tx, env: DepotEnv, parcel: NewParcel) {
+    tx.execute(sql"update parcel set status = 'queued' where id = ${parcel.id}")
+    check(parcel.address != "nowhere") { "no depot serves nowhere" }
+    if (parcel.form == "single") {
+        tx.execute(sql"""
+            insert into single_dispatch (id, next_attempt_at, due_at, parcel_id)
+            select ${parcel.id}, due, due, ${parcel.id}
+            from (select ${env.clock.now()}::timestamptz + make_interval(secs => ${parcel.delaySeconds}::int) as due) d
+        """)
+    } else {
+        tx.execute(sql"""
+            insert into pair_dispatch (id, next_attempt_at, due_at, parcel_id)
+            select ${parcel.id}, due, due, ${parcel.id}
+            from (select ${env.clock.now()}::timestamptz + make_interval(secs => ${parcel.delaySeconds}::int) as due) d
+        """)
+    }
+}
+
+fun parcelFailed(tx: Tx, env: DepotEnv, parcel: NewParcel, why: String) {
+    tx.execute(sql"update parcel set status = 'failed' where id = ${parcel.id}")
+}
+
+data class Label(val parcel: String, val address: String, val grams: Int)
+
+fun labelOf(tx: Tx, parcelId: Uuid): Either<String, Label> = either {
+    val label = tx.querySingle<Label>(sql"select id::text as parcel, address, grams from parcel where id = $parcelId for share")
+    ensure(label.address != "") { "The parcel has no address." }
+    check(label.grams > 0) { "parcel $parcelId weighs nothing" }
+    label
+}
+
+fun kindOf(why: Failure): String =
+    when (why) {
+        is Failure.Declined -> "Declined"
+        is Failure.NotMade -> "NotMade"
+        is Failure.Exhausted -> "Exhausted"
+        is Failure.Unrecorded -> "Unrecorded"
+    }
+
+// What a call that gave no answer means for a row, in both forms.
+fun <R> unmade(failure: HttpFailure): Act<R> =
+    when (failure) {
+        is HttpFailure.NotSent -> Act.NotYet(failure.why)
+        is HttpFailure.Unknown -> Act.Unknown(failure.why)
+        is HttpFailure.Unreadable -> Act.Unknown("the courier answered, and ${failure.why}")
+        is HttpFailure.Refused ->
+            if (failure.status == 422) Act.Declined("The courier does not deliver there.", "the courier answered 422")
+            else Act.NotMade("the courier answered ${failure.status}")
+    }
+
+// The first form: one outside write, with no key.
+effect bookOnce on single_dispatch {
+    attempts  3
+    prepare   prepareOnce
+    act       book
+    record    recordOnce
+    failed    onceFailed
+    recovery  recoveryWords
+}
+
+data class Single(val id: Uuid, val parcelId: Uuid)
+
+fun prepareOnce(tx: Tx, env: DepotEnv, row: Single): Either<String, Label> = labelOf(tx, row.parcelId)
+
+val BOOKINGS: Action = action("POST", "/v1/bookings")
+
+action fun book(env: DepotEnv, key: EffectKey, label: Label): Act<String> {
+    val sent = env.courier.perform(BOOKINGS, listOf(field("parcel", label.parcel), field("address", label.address), field("grams", label.grams.toLong())))
+    return sent.fold(
+        { failure -> unmade(failure) },
+        { answer ->
+            val tracking = answer.string("tracking")
+            if (tracking == null) Act.Unknown("the courier's answer has no tracking") else Act.Success(tracking)
+        })
+}
+
+fun recordOnce(tx: Tx, env: DepotEnv, row: Single, tracking: String): Either<String, Unit> = either {
+    val status = tx.querySingle<String>(sql"select status from parcel where id = ${row.parcelId} for update")
+    ensure(status == "queued") { "Parcel ${row.parcelId} was withdrawn while the courier was booked." }
+    tx.execute(sql"update single_dispatch set tracking = $tracking where id = ${row.id}")
+    tx.execute(sql"update parcel set status = 'booked' where id = ${row.parcelId}")
+}
+
+fun onceFailed(tx: Tx, env: DepotEnv, row: Single, why: Failure) {
+    tx.execute(sql"update single_dispatch set failure = ${kindOf(why)}, failed_calls = failed_calls + 1 where id = ${row.id}")
+    tx.execute(sql"update parcel set status = 'failed' where id = ${row.parcelId} and status = 'queued'")
+}
+
+// The second form: two writes. The first makes a shipment, and its id
+// is on the row, committed, before the second has it booked.
+effect bookInTwo on pair_dispatch {
+    attempts  3
+    prepare   prepareInTwo
+    act       makeOrBook
+    record    recordInTwo
+    failed    inTwoFailed
+    recovery  recoveryWordsInTwo
+}
+
+data class Pair(val id: Uuid, val parcelId: Uuid, val shipment: String?)
+
+data class Step(val label: Label, val shipment: String?)
+
+fun prepareInTwo(tx: Tx, env: DepotEnv, row: Pair): Either<String, Step> = either {
+    Step(labelOf(tx, row.parcelId).bind(), row.shipment)
+}
+
+val SHIPMENTS: Action = action("POST", "/v1/shipments")
+
+action fun makeOrBook(env: DepotEnv, key: EffectKey, step: Step): Act<String> {
+    val shipment = step.shipment
+    return if (shipment == null) makeShipment(env, step.label) else bookShipment(env, shipment)
+}
+
+action fun makeShipment(env: DepotEnv, label: Label): Act<String> {
+    val sent = env.courier.perform(SHIPMENTS, listOf(field("parcel", label.parcel), field("address", label.address), field("grams", label.grams.toLong())))
+    return sent.fold(
+        { failure -> unmade(failure) },
+        { answer ->
+            val id = answer.string("id")
+            if (id == null) Act.Unknown("the courier's answer has no id") else Act.More(id)
+        })
+}
+
+// The courier books a shipment at most once. Any answer but its yes
+// or a plain no is a doubt, and the shipment itself is asked.
+action fun bookShipment(env: DepotEnv, shipment: String): Act<String> {
+    val sent = env.courier.perform(action("POST", "/v1/shipments/", shipment, "/book"), listOf())
+    return sent.fold(
+        { failure ->
+            when (failure) {
+                is HttpFailure.NotSent -> Act.NotYet(failure.why)
+                is HttpFailure.Unknown, is HttpFailure.Unreadable -> askShipment(env, shipment)
+                is HttpFailure.Refused ->
+                    if (failure.status == 409) askShipment(env, shipment)
+                    else if (failure.status == 422) Act.Declined("The courier does not deliver there.", "the courier answered 422")
+                    else Act.NotMade("the courier answered ${failure.status}")
+            }
+        },
+        { answer ->
+            val tracking = answer.string("tracking")
+            if (tracking == null) askShipment(env, shipment) else Act.Success(tracking)
+        })
+}
+
+fun askShipment(env: DepotEnv, shipment: String): Act<String> {
+    val asked = env.courier.ask(lookup("GET", "/v1/shipments/", shipment), listOf())
+    return asked.fold(
+        { failure ->
+            when (failure) {
+                is HttpFailure.NotSent -> Act.Unknown("the booking is in doubt, and the courier could not be asked: ${failure.why}")
+                is HttpFailure.Unknown -> Act.Unknown("the booking is in doubt, and the courier did not say: ${failure.why}")
+                is HttpFailure.Unreadable -> Act.Unknown("the booking is in doubt, and the courier's word cannot be read: ${failure.why}")
+                is HttpFailure.Refused -> Act.Unknown("the booking is in doubt, and the courier answered ${failure.status} when asked")
+            }
+        },
+        { answer ->
+            val tracking = answer.string("tracking")
+            if (tracking == null) Act.NotYet("the courier has not booked shipment $shipment") else Act.Success(tracking)
+        })
+}
+
+// One record for both writes: the row says which was made.
+fun recordInTwo(tx: Tx, env: DepotEnv, row: Pair, result: String): Either<String, Unit> = either {
+    if (row.shipment == null) {
+        tx.execute(sql"update pair_dispatch set shipment = $result where id = ${row.id}")
+    } else {
+        val status = tx.querySingle<String>(sql"select status from parcel where id = ${row.parcelId} for update")
+        ensure(status == "queued") { "Parcel ${row.parcelId} was withdrawn while the courier was booked." }
+        tx.execute(sql"update pair_dispatch set tracking = $result where id = ${row.id}")
+        tx.execute(sql"update parcel set status = 'booked' where id = ${row.parcelId}")
+    }
+}
+
+fun inTwoFailed(tx: Tx, env: DepotEnv, row: Pair, why: Failure) {
+    tx.execute(sql"update pair_dispatch set failure = ${kindOf(why)}, failed_calls = failed_calls + 1 where id = ${row.id}")
+    tx.execute(sql"update parcel set status = 'failed' where id = ${row.parcelId} and status = 'queued'")
+}
+
+fun words(why: Failure): String? =
+    when (why) {
+        is Failure.Unrecorded -> "The courier holds a booking we did not record."
+        is Failure.Declined, is Failure.NotMade, is Failure.Exhausted -> null
+    }
+
+fun recoveryWords(tx: Tx, env: DepotEnv, row: Single, why: Failure): String? = words(why)
+
+fun recoveryWordsInTwo(tx: Tx, env: DepotEnv, row: Pair, why: Failure): String? = words(why)
+
+// The alert goes to the desk, an outside service of its own.
+val ALERTS: Action = action("POST", "/v1/alerts")
+
+action fun tellTheDesk(env: DepotEnv, alert: Alert): Either<String, Unit> = either {
+    env.desk.perform(ALERTS, listOf(field("queue", alert.queue), field("id", alert.id ?: ""), field("row", alert.row), field("cause", alert.cause)))
+        .mapLeft { "the desk was not told" }.bind()
+    Unit
+}

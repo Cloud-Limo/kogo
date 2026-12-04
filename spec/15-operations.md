@@ -482,7 +482,10 @@ export interface Ops {
 The code that calls `fetch` is the application's own, typed by this
 file. The file is checked in, so that the front end is typed by the
 list as it is: an application's checks write it again and fail when
-`git diff` shows a change.
+`git diff` shows a change. A list renamed or removed leaves its old
+file, which that diff cannot show, so `kogo ts` refuses an `<out>`
+holding a `.ts` that begins with its header and that it would not
+write now (`stale-output`), and writes nothing until it is removed.
 
 ### 15.7 A value that holds its transaction
 

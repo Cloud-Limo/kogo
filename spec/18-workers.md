@@ -15,7 +15,8 @@ turn; nothing in Kogo calls the runner, but a test (16.6).
   that an effect serves. It acts on nothing (7.1).
 - An **effect** is one outside write for one row of its table, in
   three steps: `prepare` in a transaction, `act` with none open, and
-  `record` in a second. `act` is the only place a worker acts.
+  `record` in a second. `act` is the only place a worker acts. A row
+  that owes more than one write takes the steps once for each (18.3).
 
 ```kotlin
 work depot alertedBy tellTheDesk {
@@ -136,6 +137,7 @@ which.
 `act` answers what became of the write, as an `Act<R>`:
 
 - `Act.Success(result)`: the write was made;
+- `Act.More(result)`: the write was made, and the row owes another;
 - `Act.Declined(why, detail)`: the service said no, and that is the
   customer's business: `why` is the words the customer is shown,
   `detail` what ops read, as the service's own codes;
@@ -151,7 +153,8 @@ of it:
 | `act` answers | What the runner does | Why handed to `failed` | `Outcome` |
 | --- | --- | --- | --- |
 | `Success`, and `record` gives `Right` | records the row done | | `Done` |
-| `Success`, and `record` gives a `Left` or panics | fails the row, alerts | `Failure.Unrecorded` | `Unrecorded` |
+| `More`, and `record` gives `Right` | clears the claim and the attempts: the row is due at once | | `More` |
+| `Success` or `More`, and `record` gives a `Left` or panics | fails the row, alerts | `Failure.Unrecorded` | `Unrecorded` |
 | `Declined` | fails the row, tells nobody | `Failure.Declined` | `Declined` |
 | `NotMade`, on no replay | fails the row, alerts | `Failure.NotMade` | `NotMade` |
 | `NotYet` or `Unknown`, or a replay's `NotMade`, below `attempts` | backs the row off, to offer it again | | `Retry` |
@@ -177,6 +180,15 @@ offered again under the same key, and the service's answer to the
 first request settles it; that offer is no replay, so a `NotMade` there
 fails the row as `Failure.NotMade`. Its price: a replay the service
 truly refused takes one more offer, or ends `Exhausted` with an alert.
+
+A row that owes two writes makes one at each `act`, which `prepare`
+tells which: what the first gave is on the row, committed, before the
+second is made, so a death between them loses nothing. `attempts`, and
+what 18.4 bounds by it, counts each write's offers apart. The row's
+key is one, so at most one of its writes sends it. Nothing bounds
+`More` itself: where `act` answers it every time, the row is offered
+again without end and with no pause, and the rows after it in its queue
+are not served, which the effect's own tests are to catch.
 
 A failed row's `last_error`, and the alert's cause where there is an
 alert, is the failure's `why`, except for `Act.Declined`, whose

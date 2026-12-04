@@ -500,7 +500,10 @@ func (w *worker) queueRound(seed uint64, ps []promise) result {
 				fmt.Fprintln(os.Stderr, "harness:", err)
 			}
 		case 6:
-			ok = w.try(`update parcel set status = 'withdrawn' where id = (select id from parcel where status = 'queued' order by md5(id::text || $1) limit 1)`, fmt.Sprint(rng.Uint32()))
+			// The status is asked again of the row the update locks:
+			// record may have booked it while this waited.
+			ok = w.try(`update parcel set status = 'withdrawn' where status = 'queued'
+				and id = (select id from parcel where status = 'queued' order by md5(id::text || $1) limit 1)`, fmt.Sprint(rng.Uint32()))
 		case 7:
 			// As a statement_timeout or a lock_timeout does to a statement
 			// that waits on a lock: the queued parcels are locked for a

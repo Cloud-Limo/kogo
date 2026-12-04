@@ -977,6 +977,43 @@ func TestTS(t *testing.T) {
 	}
 }
 
+// kogo ts refuses an out that holds a file it wrote for a list the
+// program no longer has, and leaves the frontend's own files alone.
+func TestTSStale(t *testing.T) {
+	src, out := t.TempDir(), t.TempDir()
+	// The frontend's own .ts, without the header, is never refused.
+	if err := os.WriteFile(filepath.Join(out, "client.ts"), []byte("// The page's fetch, longer than kogo ts's header.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ts := func(list string) (int, string, string) {
+		os.WriteFile(filepath.Join(src, "a.kg"), []byte("package a\nimport kogo.rpc.Request\ndata class Env(val n: Int)\napi "+list+" unchecked { f ungated }\n"+
+			"fun f(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either { }\n"), 0o644)
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"ts", src, out}, &stdout, &stderr)
+		return code, stdout.String(), stderr.String()
+	}
+	if code, got, fatal := ts("ops"); code != 0 || got != "" || fatal != "" {
+		t.Fatalf("first ts: exit %d, want 0\n%s%s", code, got, fatal)
+	}
+	if code, got, fatal := ts("ops"); code != 0 || got != "" || fatal != "" {
+		t.Fatalf("ts again: exit %d, want 0\n%s%s", code, got, fatal)
+	}
+	stale := filepath.Join(out, "ops.ts")
+	want := `{"file":"` + stale + `","line":0,"column":0,"code":"stale-output","message":"` + stale + ` was written by kogo ts for an api list this program no longer has, and a page that imports it would still compile: remove it, or write into another directory"}
+`
+	code, got, fatal := ts("orders")
+	if _, err := os.Stat(filepath.Join(out, "orders.ts")); code != 2 || got != "" || fatal != want || !os.IsNotExist(err) {
+		t.Errorf("after a rename: exit %d, want 2, with orders.ts written: %v\n got %s%s\nwant %s", code, err == nil, got, fatal, want)
+	}
+	// The refusal removed nothing.
+	if err := os.Remove(stale); err != nil {
+		t.Fatal(err)
+	}
+	if code, got, fatal := ts("orders"); code != 0 || got != "" || fatal != "" {
+		t.Errorf("with the stale file removed: exit %d, want 0\n%s%s", code, got, fatal)
+	}
+}
+
 // An error is one JSON object on a line, with its file and position;
 // a file that does not parse is reported, and then nothing is checked,
 // since the others would be checked without its declarations.

@@ -165,6 +165,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(faults) == 0 && args[0] == "ts" {
 		written = ts.Files(info)
+		stale, err := staleTS(args[2], written)
+		if err != nil {
+			fatal.Encode(syntax.Error{Code: "read", Message: err.Error()})
+			return 2
+		}
+		if stale != "" {
+			fatal.Encode(syntax.Error{File: stale, Code: "stale-output", Message: fmt.Sprintf("%s was written by kogo ts for an api list this program no longer has, and a page that imports it would still compile: remove it, or write into another directory", stale)})
+			return 2
+		}
 	}
 	for _, f := range faults {
 		out.Encode(f)
@@ -273,6 +282,38 @@ func staleFile(out string, written map[string][]byte) (string, error) {
 		return fs.SkipAll
 	})
 	return stale, err
+}
+
+// staleTS gives the first file in out, in lexical order, that kogo ts
+// wrote and this run would not: a .ts directly in out whose first line
+// is its header, for a list the program no longer has. Every other
+// file is the frontend's, and so is anything that cannot be read. It
+// gives "" when there is none.
+func staleTS(out string, written map[string][]byte) (string, error) {
+	entries, err := os.ReadDir(out)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil // nothing written there yet
+	}
+	if err != nil {
+		return "", err
+	}
+	for _, e := range entries {
+		if _, ok := written[e.Name()]; ok || !e.Type().IsRegular() || !strings.HasSuffix(e.Name(), ".ts") {
+			continue
+		}
+		file := filepath.Join(out, e.Name())
+		f, err := os.Open(file)
+		if err != nil {
+			continue // cannot be opened, so not shown to be kogo's
+		}
+		head := make([]byte, len(ts.Header))
+		_, err = io.ReadFull(f, head)
+		f.Close()
+		if err == nil && string(head) == ts.Header {
+			return file, nil
+		}
+	}
+	return "", nil
 }
 
 // importPath gives the import path of the directory out: that of the

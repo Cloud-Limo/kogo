@@ -7802,3 +7802,65 @@ possible". The checker and the emitter do not change.
 - **The article of DEV-1548's "a Anyone"** was already fixed by
   DEV-1549's `errorf`, which writes "an Anyone"; nothing changes here.
 - Reopens if `kogo ts` writes into subdirectories of `<out>`.
+
+## The runner and its database's failures (DEV-1572), 5 Dec 2026
+
+The two sentences of 18.4, "The database's failure", the lock's
+second taking and the cleaned words are the lead's ruling on DEV-1563
+and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
+
+- **The errors that end the connection are the server's list, as it
+  stood**, moved to `kogo.Ended` for both: SQLSTATE 57P01 to 57P05
+  and class 08, the driver's `ErrConnClosed` and `ConnectError`, a
+  `net.Error`, `io.EOF` and `io.ErrUnexpectedEOF`. The server adds
+  57014 for its 503; the runner does not, since a cancelled statement
+  fails the row (the ruling). Not taken: Postgres's `FATAL` as the
+  test, which would add the two session timeouts the list lacks,
+  25P03 and 25P04: the brief names the server's list, and a wider one
+  is the server's change too.
+- **After `act`, the fresh transaction fails the row as
+  `Failure.Unrecorded` whatever `act` answered**, its `why` naming
+  the answer: "act answered NotYet, and the transaction that records
+  it failed: ...". Not taken: the answer's own outcome (a decline
+  quiet, a `NotMade` not made, a doubt `Exhausted`), a second switch
+  over the answers, about 10 lines, for a failure of the runner's own
+  statements or of the commit.
+- **Where the fresh transaction fails too, the row is left as it was
+  and the pass is `Broken`**, as a job's `failed` that panics leaves
+  its row. Not taken: marking the row failed with no `failed` and no
+  `enter`, which under row-level security marks nothing, and
+  elsewhere fails a row behind the application's back.
+- **The fresh transaction writes only a row that is as the failed one
+  left it**: not done, not failed, and before `act` unclaimed or past
+  its lease, after `act` with its `claimed_at` unchanged. It counts
+  the attempt the rolled-back claim counted, so the row reads as one
+  whose `prepare` panicked. On a replay the failure before `act` is
+  `Failure.Exhausted`, as `prepare`'s panic there is.
+- **`enter` or the claim failing before a row is claimed has no row
+  to fail**, and stays `Broken` as 18.4 has it; in `record`'s
+  transaction the row is in hand and is failed.
+- **The lock is asked after with a ping of its connection**, one
+  round trip a pass. While it is taken again the queue's loop waits
+  in `Hold` and serves nothing, the other queues' loops go on, and
+  one error is logged. Not taken: a goroutine that waits on the
+  connection, which saves the round trip and adds a second goroutine
+  a queue with the same pass in flight to overlap.
+- **The words are cleaned where the runner writes them**, `last_error`
+  and with it the alert's cause; the `Failure` handed to `failed`
+  holds `act`'s words as given. Not taken: cleaning `act`'s answer as
+  it returns, a switch over its words for what a program's own
+  `failed` stores. The SMTP binding cleans all four of its failures'
+  words of bytes that are no UTF-8, the message's own among them;
+  U+0000 stays, since a `String` may hold it (10.4).
+- **What stops a row whose connection ends at every serving.** After
+  `act` the row is left claimed, so the lease offers it again and
+  each claim counts: a bounded queue's row ends `Exhausted` with its
+  alert at `attempts` plus one claims, and an `unlimited` queue's is
+  called at every lease, the limit 18.7 lists. Before `act`, and for
+  a job, nothing does: the claim is rolled back with its count, a job
+  has no count, and the row is served again every 10 seconds, first
+  in line, each pass logged as an error and nobody told. No counter
+  and no column is added here (the brief).
+- **Reopens** when a row is found served for ever on a connection
+  that ends each time, or a session timeout (25P03, 25P04) fails a
+  job's row that had nothing wrong with it.

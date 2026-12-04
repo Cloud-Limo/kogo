@@ -49,7 +49,10 @@ sealed interface Failure {
     // replay was abandoned too, and is claimed past attempts plus one
     // (spec 18.4).
     data class Exhausted(val why: String) : Failure
-    data class Unrecorded(val why: String) : Failure     // the write was made, and record gave a Left or panicked
+    // The write was made, and record gave a Left or panicked; or act
+    // answered, and the transaction that records its answer failed
+    // outside a step, with what act answered in why (spec 18.4).
+    data class Unrecorded(val why: String) : Failure
 }
 
 // What the runner knows of a row that failed for good, for the work
@@ -60,8 +63,8 @@ data class Alert(val queue: String, val table: String?, val id: String?, val row
                  val cause: String, val recovery: String?, val reset: String?)
 
 // What serving one row came to. Broken is a pass with no row to fail,
-// or a row whose result could not be recorded: it is logged, and
-// alerts nobody.
+// a row whose result could not be recorded, or one whose connection
+// the database ended, left as it was: it is logged, and alerts nobody.
 enum class Outcome { Idle, Done, More, Retry, Declined, NotMade, Exhausted, Unrecorded, Failed, Broken }
 
 // What serving one row came to, with the alert its serving gives: the

@@ -241,23 +241,37 @@ func (r *Runner[Env]) Pass(queue string) []Served {
 }
 
 // Run serves every queue, each in a loop of its own, until ctx ends: a
-// row in flight then runs to its record. A loop first takes its
-// queue's lock, which a second runner's loop waits on, so that a queue
-// has one worker; it sends each alert once the row's serving is over.
+// row in flight then runs to its record, since Run opens its
+// transactions on r.Db without ctx's cancel, whatever context main
+// made it on. A loop holds its queue's lock, which a second runner's
+// loop waits on, so that a queue has one worker. Before each pass it
+// asks whether the lock's session still lives, and where it does not,
+// as after the database's restart, takes the lock again and serves
+// nothing of its queue until it holds it. It sends each alert once
+// the row's serving is over.
 func (r *Runner[Env]) Run(ctx context.Context) {
 	if r.Wait == nil {
 		panic("the runner has no Wait: hand it work.Sleep")
 	}
+	detached := *r
+	detached.Db = r.Db.With(context.WithoutCancel(ctx))
+	r = &detached
 	var loops sync.WaitGroup
 	for _, q := range r.List.Queues {
 		loops.Go(func() {
-			release := r.hold(ctx, q.Name)
-			if release == nil {
-				return
-			}
-			defer release()
+			var lock *kogo.Lock
+			defer func() { lock.Release() }()
 			idle := 10 * time.Millisecond
 			for ctx.Err() == nil {
+				if !lock.Held(ctx) {
+					if lock != nil && ctx.Err() == nil {
+						r.Log.Error("work: the queue's lock ended with its session, and is taken again before a row is served", "queue", q.Name)
+					}
+					lock.Release()
+					if lock = r.hold(ctx, q.Name); lock == nil {
+						return
+					}
+				}
 				var busy, failed, broken bool
 				for _, s := range q.pass(r) {
 					r.tell(s)
@@ -281,13 +295,13 @@ func (r *Runner[Env]) Run(ctx context.Context) {
 }
 
 // hold waits for the queue's lock, trying again every 10 seconds where
-// the database cannot be reached, and gives what releases it, or nil
-// where ctx ends first.
-func (r *Runner[Env]) hold(ctx context.Context, queue string) func() {
+// the database cannot be reached, and gives it, or nil where ctx ends
+// first.
+func (r *Runner[Env]) hold(ctx context.Context, queue string) *kogo.Lock {
 	for ctx.Err() == nil {
-		release, err := kogo.Hold(ctx, r.Db, "kogo.work "+queue)
+		lock, err := kogo.Hold(ctx, r.Db, "kogo.work "+queue)
 		if err == nil {
-			return release
+			return lock
 		}
 		if ctx.Err() == nil {
 			r.Log.Error("work: the queue's lock could not be taken", "queue", queue, "error", err.Error())
@@ -304,6 +318,12 @@ func tx[Env, A any](r *Runner[Env], serializable bool, block func(kogo.Tx) A) (a
 		r.Log.Info("work: a transaction is run again", "code", conflict.Code)
 		return true
 	}, block)
+}
+
+// tried is tx at READ COMMITTED, giving what the transaction panicked
+// with in the end, or nil.
+func tried[Env, A any](r *Runner[Env], block func(kogo.Tx) A) (panicked any) {
+	return caught(func() { tx(r, false, block) })
 }
 
 // guarded runs block in a savepoint and gives what it panicked with,
@@ -345,6 +365,12 @@ func step[A any](t kogo.Tx, block func() kogo.Either[string, A]) (a A, refused *
 	return a, nil, panicked
 }
 
+// stored gives words as Postgres will store them: its text holds no
+// U+0000 and no bytes that are no UTF-8, and each is U+FFFD here.
+func stored(words string) string {
+	return strings.ToValidUTF8(strings.ReplaceAll(words, "\x00", "\uFFFD"), "\uFFFD")
+}
+
 // caught runs block and gives what it panicked with, or nil.
 func caught(block func()) (panicked any) {
 	defer func() { panicked = recover() }()
@@ -383,7 +409,9 @@ func (r *Runner[Env]) tell(s Served) {
 
 // A Job is a job's form: next claims one owed row or none, run does it
 // in that transaction, and failed marks a row whose run panicked, in a
-// transaction of its own, so that next no longer finds it.
+// transaction of its own, so that next no longer finds it. Where the
+// transaction ends with its connection, no failed runs: the row is
+// left to next, which finds it again unless the commit was made.
 type Job[Env, V, Row any] struct {
 	Name         string
 	Serializable bool                                    // as next's first parameter says
@@ -427,6 +455,9 @@ func (j Job[Env, V, Row]) serve(r *Runner[Env], v V) Served {
 		return Served{Outcome: Outcome_Idle}
 	case panicked == nil:
 		return Served{Outcome: Outcome_Done}
+	case kogo.Ended(panicked):
+		r.Log.Error("work: a job's connection ended, and its row is left as it was", "queue", j.Name, "panic", fmt.Sprint(panicked))
+		return Served{Outcome: Outcome_Broken}
 	case row == nil: // enter or next panicked: there is no row to fail
 		r.Log.Error("work: a job panicked before it had a row", "queue", j.Name, "panic", fmt.Sprint(panicked))
 		return Served{Outcome: Outcome_Broken}
@@ -543,6 +574,7 @@ func Reset(table, id string) string {
 // a savepoint, and gives the alert to send once the transaction has
 // committed: none for a decline whose failed and recovery kept.
 func (e Effect[Env, V, Row, P, R]) fail(r *Runner[Env], t kogo.Tx, c *claimed, row Row, why Failure, cause string, out Outcome) (Outcome, *Alert) {
+	cause = stored(cause)
 	kogo.Tx_Execute(t, "update "+e.Table+" set failed = true, claimed_at = null, last_error = $2 where id = $1", c.id, cause)
 	words, panicked := guarded(t, func() (words *string) {
 		if e.Failed != nil {
@@ -570,7 +602,7 @@ func (e Effect[Env, V, Row, P, R]) again(r *Runner[Env], t kogo.Tx, h *held[Row,
 		return e.fail(r, t, h.claimed, row, Failure_Exhausted{Why: why}, why, Outcome_Exhausted)
 	}
 	kogo.Tx_Execute(t, "update "+e.Table+" set claimed_at = null, next_attempt_at = $2, last_error = $3 where id = $1",
-		h.id, now.Add(backOff(h.tries)), why)
+		h.id, now.Add(backOff(h.tries)), stored(why))
 	return Outcome_Retry, nil
 }
 
@@ -580,17 +612,47 @@ func (e Effect[Env, V, Row, P, R]) enter(t kogo.Tx, env Env, v V) {
 	}
 }
 
+// apart fails the row c whose transaction round a step panicked with
+// p outside the step's savepoint, in a transaction of its own, with
+// the outcome the step's panic has: out, and for a replay not yet
+// acted on Exhausted. It writes only a row that is still as the
+// failed transaction found it, which still says of claimed_at and its
+// $2, arg. Where the connection ended, or there is no row to fail, it
+// panics with p again: the row is left as it was (spec 18.4).
+func (e Effect[Env, V, Row, P, R]) apart(r *Runner[Env], v V, p any, c *claimed, still string, arg any, cause string, out Outcome) Served {
+	if c == nil || kogo.Ended(p) {
+		panic(p)
+	}
+	cause = fmt.Sprintf("%s: %v", cause, p)
+	var why Failure = Failure_Unrecorded{Why: cause}
+	if out == Outcome_NotMade && c.replay {
+		cause, out = "an abandoned claim's replay: "+cause, Outcome_Exhausted
+		why = Failure_Exhausted{Why: cause}
+	} else if out == Outcome_NotMade {
+		why = Failure_NotMade{Why: cause}
+	}
+	r.Log.Error("work: an effect's transaction failed outside its step, and its row is failed in one of its own", "queue", e.Name, "id", c.text, "panic", fmt.Sprint(p))
+	return tx(r, false, func(t kogo.Tx) Served {
+		e.enter(t, r.Env, v)
+		if kogo.Tx_Execute(t, "update "+e.Table+" set attempts = $3 where id = $1 and done_at is null and not failed and "+still, c.id, arg, c.attempts+1) == 0 {
+			return Served{Outcome: Outcome_Broken}
+		}
+		failed, alert := e.fail(r, t, c, e.row(t, c.id), why, cause, out)
+		return Served{Outcome: failed, Alert: alert}
+	})
+}
+
 func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 	now := r.now()
 	// The first transaction: claim, prepare, and mark the row claimed.
+	var c *claimed
 	var h *held[Row, P]
 	var out Outcome
 	var alert *Alert
-	tx(r, false, func(t kogo.Tx) rt.Unit {
-		h, out, alert = nil, Outcome_Idle, nil
+	if p := tried(r, func(t kogo.Tx) rt.Unit {
+		c, h, out, alert = nil, nil, Outcome_Idle, nil
 		e.enter(t, r.Env, v)
-		c := e.claim(t, now)
-		if c == nil {
+		if c = e.claim(t, now); c == nil {
 			return rt.Unit{}
 		}
 		// An attempt is counted at the claim, a replay's too, before
@@ -629,7 +691,9 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 			h = &held[Row, P]{c, attempts, prepared}
 		}
 		return rt.Unit{}
-	})
+	}); p != nil {
+		return e.apart(r, v, p, c, "(claimed_at is null or claimed_at <= $2)", now.Add(-Lease), "prepare's transaction failed", Outcome_NotMade)
+	}
 	if h == nil {
 		return Served{Outcome: out, Alert: alert}
 	}
@@ -656,7 +720,7 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 	// ended, or that was done, failed or deleted while act was out, is
 	// left as it is (gap 6).
 	now = r.now()
-	tx(r, false, func(t kogo.Tx) rt.Unit {
+	if p := tried(r, func(t kogo.Tx) rt.Unit {
 		out, alert = "", nil
 		e.enter(t, r.Env, v)
 		if !kogo.Tx_Exists(t, "select from "+e.Table+" where id = $1 and done_at is null and not failed and claimed_at = $2 for update", h.id, h.at) {
@@ -698,7 +762,10 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 			panic(fmt.Sprintf("act gave a %T, which is no Act", result))
 		}
 		return rt.Unit{}
-	})
+	}); p != nil {
+		cause := fmt.Sprintf("act answered %s, and the transaction that records it failed", reflect.TypeOf(result).Field(0).Tag.Get("kogo"))
+		return e.apart(r, v, p, h.claimed, "claimed_at = $2", h.at, cause, Outcome_Unrecorded)
+	}
 	if out == "" {
 		r.Log.Error("work: the row is no longer this claim's, so what act came to is not recorded: another worker claimed it, or it was done, failed or deleted while act was out",
 			"queue", e.Name, "id", h.text, "result", fmt.Sprintf("%T", result))

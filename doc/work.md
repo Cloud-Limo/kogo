@@ -1003,7 +1003,10 @@ list whose order means nothing. There are no lanes, no sweep and no pass.
   connection of its own, outside the pool, so no transaction and no
   connection of the pool is held while an `act` is out; a row gone
   when `record` comes is logged as one another claim holds, and
-  alerts nobody (`decisions.md`, DEV-1435). It is met when the first
+  alerts nobody (`decisions.md`, DEV-1435). Postgres releases the
+  lock when that session ends, so the loop asks before each pass
+  whether it lives, and takes the lock again when it does not
+  (DEV-1572). It is met when the first
   queue is served from Go beside the Kotlin's daemon.
 - **A handle's own timeout is shorter than the queue's lease**, which
   `main` sets, and the spec says so (Greg, 1 Dec 2026), so a row is not

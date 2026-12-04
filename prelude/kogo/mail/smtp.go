@@ -121,7 +121,7 @@ func Smtp_Send(this Smtp, eml kogo.ByteArray) kogo.Either[SmtpFailure, rt.Unit] 
 func (h Smtp) send(eml []byte) SmtpFailure {
 	from, to, err := envelope(eml)
 	if err != nil {
-		return SmtpFailure_NotSent{Why: "the bytes are no message to send: " + err.Error()}
+		return SmtpFailure_NotSent{Why: asText("the bytes are no message to send: " + err.Error())}
 	}
 	data, c, err := h.converse(from, to)
 	ended := false // whether the message's end may have left
@@ -142,12 +142,16 @@ func (h Smtp) send(eml []byte) SmtpFailure {
 	case err == nil:
 		return nil
 	case errors.As(err, &reply) && reply.Code >= 400 && reply.Code < 600:
-		return SmtpFailure_Refused{Code: int32(reply.Code), Reply: reply.Msg}
+		return SmtpFailure_Refused{Code: int32(reply.Code), Reply: asText(reply.Msg)}
 	case !ended:
-		return SmtpFailure_NotSent{Why: err.Error()}
+		return SmtpFailure_NotSent{Why: asText(err.Error())}
 	}
-	return SmtpFailure_Unknown{Why: err.Error()}
+	return SmtpFailure_Unknown{Why: asText(err.Error())}
 }
+
+// asText gives a failure's words as a String holds them: a server's
+// bytes, or the message's, that are no UTF-8 are U+FFFD.
+func asText(words string) string { return strings.ToValidUTF8(words, "\uFFFD") }
 
 // converse connects, greets, logs in and names the envelope, under a
 // deadline on the whole send, since net/smtp takes none, and gives the

@@ -5,8 +5,10 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"math/rand/v2"
+	"net"
 	"reflect"
 	"slices"
 	"strings"
@@ -40,14 +42,16 @@ func (d Db) With(ctx context.Context) Db { return Db{ctx, d.pool} }
 
 // Hold waits for the advisory lock that key names, at the level of a
 // session: on a connection of its own, made with the settings of db's
-// pool but outside it, which holds the lock and runs nothing else. It
-// gives what releases the lock by closing that connection, or the
-// error that stopped it, ctx's end among them. A process that dies
-// releases it with its connection. It is the runner's lock for each
-// queue (prelude/kogo/work), which outlasts the transactions round an
-// act, where none is open.
-func Hold(ctx context.Context, db Db, key string) (release func(), err error) {
-	conn, err := pgx.ConnectConfig(ctx, db.pool.Config().ConnConfig.Copy())
+// pool but outside it and with no statement timeout, so that a long
+// wait is no error, which holds the lock and runs nothing else. It
+// gives the lock, or the error that stopped it, ctx's end among them.
+// A process that dies releases it with its connection. It is the
+// runner's lock for each queue (prelude/kogo/work), which outlasts
+// the transactions round an act, where none is open.
+func Hold(ctx context.Context, db Db, key string) (*Lock, error) {
+	cfg := db.pool.Config().ConnConfig.Copy()
+	cfg.RuntimeParams["statement_timeout"] = "0"
+	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +59,45 @@ func Hold(ctx context.Context, db Db, key string) (release func(), err error) {
 		conn.Close(context.Background())
 		return nil, err
 	}
-	return func() { conn.Close(context.Background()) }, nil
+	return &Lock{conn}, nil
+}
+
+// A Lock is a session's advisory lock, and the connection that holds
+// it. One that is nil holds nothing.
+type Lock struct{ conn *pgx.Conn }
+
+// Held asks the lock's session whether it still lives, which is
+// whether the lock is held: Postgres releases it when the session
+// ends, as at a restart, and tells nobody.
+func (l *Lock) Held(ctx context.Context) bool { return l != nil && l.conn.Ping(ctx) == nil }
+
+// Release releases the lock by closing its connection.
+func (l *Lock) Release() {
+	if l != nil {
+		l.conn.Close(context.Background())
+	}
+}
+
+// Ended says whether what a transaction or a request panicked with is
+// the database ending the connection, or giving none, and so no bug
+// of the program's: Postgres shutting down or ending the session
+// (SQLSTATE 57P01 to 57P05), a connection failure (class 08), the
+// driver's word that the connection is closed or could not be made,
+// and the network's error or the stream's end where an answer was
+// awaited. A commit that ends so may have been made. It is the
+// server's test for a 503 (spec/15-operations.md 15.5) and the
+// runner's for a row left owed (spec/18-workers.md 18.4). A statement
+// that Postgres cancels (57014) leaves the connection alive, and is
+// not among them.
+func Ended(panicked any) bool {
+	err, _ := panicked.(error)
+	var pg *pgconn.PgError
+	code := ""
+	if errors.As(err, &pg) {
+		code = pg.Code
+	}
+	return strings.HasPrefix(code, "57P") || strings.HasPrefix(code, "08") || errors.Is(err, pgconn.ErrConnClosed) ||
+		errors.As(err, new(*pgconn.ConnectError)) || errors.As(err, new(net.Error)) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF)
 }
 
 // CheckPool panics, naming the setting, where pool is not as Kogo

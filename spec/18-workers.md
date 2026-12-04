@@ -181,6 +181,11 @@ first request settles it; that offer is no replay, so a `NotMade` there
 fails the row as `Failure.NotMade`. Its price: a replay the service
 truly refused takes one more offer, or ends `Exhausted` with an alert.
 
+A panic of `prepare` or `record` is the step's own, in its savepoint.
+A failure that ends the connection is no step's panic, and a failure
+of the step's transaction outside the savepoint ends as the step's
+panic does, in a fresh transaction (18.4, the database's failure).
+
 A row that owes two writes makes one at each `act`, which `prepare`
 tells which: what the first gave is on the row, committed, before the
 second is made, so a death between them loses nothing. `attempts`, and
@@ -195,7 +200,9 @@ alert, is the failure's `why`, except for `Act.Declined`, whose
 `detail` it is: the customer's words are not what ops read. `failed`
 and `recovery` are handed `Failure.Declined(why, detail)`, with both.
 Where `prepare`'s `Left` declined, `detail` is null and `last_error`
-holds its words.
+holds its words. What the runner stores in `last_error`, a row's that
+backs off too, holds U+FFFD for each byte Postgres will not store: one
+that is no UTF-8, and U+0000.
 
 ### 18.4 The runner's rules
 
@@ -249,7 +256,12 @@ holds its words.
   which holds a session lock keyed by the queue's name alone, `kogo.work
   <queue>`, that a second runner waits on. So two applications that
   share a database and name a queue alike serve it one runner at a
-  time. `record`'s transaction writes only a row still held by the
+  time. Postgres releases the lock when its session ends, as at a
+  restart, so before each pass the loop asks whether that session
+  still lives, and takes the lock again when it does not, serving
+  nothing of its queue until it holds it: a queue has one worker
+  across a restart too, to within the pass in flight when the session
+  ended. `record`'s transaction writes only a row still held by the
   claim it served; one that another claim took or that went while
   `act` was out is logged and alerts nobody.
 - **A `Left` or a panic undoes its step's writes.** `prepare` and
@@ -263,6 +275,27 @@ holds its words.
   row fails, as it does when idle, so a `failed` that does not stop
   `next` finding the row does not alert as fast as the loop turns.
   Where `failed` itself panics, the row is still owed: that is logged.
+- **The database's failure.** A failure that ends the connection is
+  the database's and not the step's: Postgres shutting down or ending
+  the session, or a connection lost or not to be had, by the test
+  that answers a request 503 (15.5). The pass is `Broken` and logged,
+  no `failed` runs, nobody is alerted, and the row is left as it was,
+  to be served again. For a job this covers a commit whose answer is
+  lost: if the commit landed, the row is no longer what `next` finds.
+  An effect's row whose connection ends after `act` is left claimed,
+  the abandoned claim of the lease. Any other failure of a
+  transaction the runner opens around a step, outside the step's own
+  savepoint (its `enter`, the runner's own statements, the commit),
+  fails the row in a fresh transaction with the outcome that step's
+  panic has: before `act` as `Failure.NotMade`, or on a replay
+  `Failure.Exhausted`; after it as `Failure.Unrecorded`, whatever
+  `act` answered, which the `why` names; a job's by its `failed`;
+  each with its alert. A living runner never leaves a row claimed,
+  and never leaves first in line a row it cannot serve, but where
+  that fresh transaction fails too: the row is then left as it was,
+  and that is logged. A statement that Postgres cancels, at a time
+  limit, a lock wait or an admin's word, leaves the connection alive
+  and is the step's panic.
 - **A step with no row to fail**, an `over`, `enter` or `next` that
   panics, is logged and alerts nobody, and its queue waits 10 seconds
   before its next pass when no other value of its `over` was busy in

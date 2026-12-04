@@ -461,8 +461,7 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 			res = result{status: statusLeft}
 		case (ranOut || ended) && ctx.Err() != nil:
 			res = result{status: http.StatusServiceUnavailable, text: "request " + id}
-		case code == "57014" || strings.HasPrefix(code, "57P") || strings.HasPrefix(code, "08") || errors.Is(err, pgconn.ErrConnClosed) ||
-			errors.As(err, new(*pgconn.ConnectError)) || errors.As(err, new(net.Error)) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF):
+		case code == "57014" || kogo.Ended(p):
 			log.Error("database", "error", err.Error())
 			res = result{status: http.StatusServiceUnavailable, text: "request " + id}
 		case noAnswer:

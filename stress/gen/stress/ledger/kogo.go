@@ -6,77 +6,58 @@ import p1 "github.com/Cloud-Limo/kogo/prelude/kogo"
 import p2 "github.com/Cloud-Limo/kogo/prelude/kogo/rpc"
 import p3 "github.com/Cloud-Limo/kogo/rt"
 
-/*line ../../../kg/ledger.kg:14*/ type LedgerEnv struct {
-/*line ../../../kg/ledger.kg:14*/ 	_ struct{} `kogo:"LedgerEnv"`
-/*line ../../../kg/ledger.kg:14*/ 	FloorCents int64 `kogo:"floorCents"`
-/*line ../../../kg/ledger.kg:14*/ }
-/*line ../../../kg/ledger.kg:14*/ func LedgerEnv_() LedgerEnv_needsFloorCents { return LedgerEnv_needsFloorCents{} }
-/*line ../../../kg/ledger.kg:14*/ type LedgerEnv_needsFloorCents struct{ v LedgerEnv }
-/*line ../../../kg/ledger.kg:14*/ func (s LedgerEnv_needsFloorCents) FloorCents(x int64) LedgerEnv { s.v.FloorCents = x; return s.v }
-/*line ../../../kg/ledger.kg:16*/ type Transfer struct {
-/*line ../../../kg/ledger.kg:16*/ 	_ struct{} `kogo:"Transfer"`
-/*line ../../../kg/ledger.kg:16*/ 	Id p1.Uuid `kogo:"id"`
-/*line ../../../kg/ledger.kg:16*/ 	From int32 `kogo:"from"`
-/*line ../../../kg/ledger.kg:16*/ 	To int32 `kogo:"to"`
-/*line ../../../kg/ledger.kg:16*/ 	Cents int64 `kogo:"cents"`
+/*line ../../../kg/ledger.kg:16*/ type LedgerEnv struct {
+/*line ../../../kg/ledger.kg:16*/ 	_ struct{} `kogo:"LedgerEnv"`
+/*line ../../../kg/ledger.kg:16*/ 	FloorCents int64 `kogo:"floorCents"`
 /*line ../../../kg/ledger.kg:16*/ }
-/*line ../../../kg/ledger.kg:16*/ func Transfer_() Transfer_needsId { return Transfer_needsId{} }
-/*line ../../../kg/ledger.kg:16*/ type Transfer_needsId struct{ v Transfer }
-/*line ../../../kg/ledger.kg:16*/ func (s Transfer_needsId) Id(x p1.Uuid) Transfer_needsFrom { s.v.Id = x; return Transfer_needsFrom(s) }
-/*line ../../../kg/ledger.kg:16*/ type Transfer_needsFrom struct{ v Transfer }
-/*line ../../../kg/ledger.kg:16*/ func (s Transfer_needsFrom) From(x int32) Transfer_needsTo { s.v.From = x; return Transfer_needsTo(s) }
-/*line ../../../kg/ledger.kg:16*/ type Transfer_needsTo struct{ v Transfer }
-/*line ../../../kg/ledger.kg:16*/ func (s Transfer_needsTo) To(x int32) Transfer_needsCents { s.v.To = x; return Transfer_needsCents(s) }
-/*line ../../../kg/ledger.kg:16*/ type Transfer_needsCents struct{ v Transfer }
-/*line ../../../kg/ledger.kg:16*/ func (s Transfer_needsCents) Cents(x int64) Transfer { s.v.Cents = x; return s.v }
-/*line ../../../kg/ledger.kg:18*/ type Made struct {
-/*line ../../../kg/ledger.kg:18*/ 	_ struct{} `kogo:"Made"`
-/*line ../../../kg/ledger.kg:18*/ 	Left int64 `kogo:"left"`
+/*line ../../../kg/ledger.kg:16*/ func LedgerEnv_() LedgerEnv_needsFloorCents { return LedgerEnv_needsFloorCents{} }
+/*line ../../../kg/ledger.kg:16*/ type LedgerEnv_needsFloorCents struct{ v LedgerEnv }
+/*line ../../../kg/ledger.kg:16*/ func (s LedgerEnv_needsFloorCents) FloorCents(x int64) LedgerEnv { s.v.FloorCents = x; return s.v }
+/*line ../../../kg/ledger.kg:18*/ type Transfer struct {
+/*line ../../../kg/ledger.kg:18*/ 	_ struct{} `kogo:"Transfer"`
+/*line ../../../kg/ledger.kg:18*/ 	Id p1.Uuid `kogo:"id"`
+/*line ../../../kg/ledger.kg:18*/ 	From int32 `kogo:"from"`
+/*line ../../../kg/ledger.kg:18*/ 	To int32 `kogo:"to"`
+/*line ../../../kg/ledger.kg:18*/ 	Cents int64 `kogo:"cents"`
 /*line ../../../kg/ledger.kg:18*/ }
-/*line ../../../kg/ledger.kg:20*/ func NotFromAnotherSite(tx_ p1.Tx, env_ LedgerEnv, request_ p2.Request) p1.Either[string, p3.Unit] {
-/*line ../../../kg/ledger.kg:20*/ 	return p1.Either_RaiseEToA[string, p3.Unit](func(raise_ p1.Raise[string]) p3.Unit {
-/*line ../../../kg/ledger.kg:21*/ 		_ = p1.Raise_Ensure[string](raise_, (!p3.Equal(p2.Request_Header(request_, ("Sec-Fetch-Site")), ("cross-site"))), func() string {
-/*line ../../../kg/ledger.kg:21*/ 			return ("Invalid origin")
-/*line ../../../kg/ledger.kg:21*/ 		})
-/*line ../../../kg/ledger.kg:20*/ 		return p3.Unit{}
-/*line ../../../kg/ledger.kg:20*/ 	})
+/*line ../../../kg/ledger.kg:18*/ func Transfer_() Transfer_needsId { return Transfer_needsId{} }
+/*line ../../../kg/ledger.kg:18*/ type Transfer_needsId struct{ v Transfer }
+/*line ../../../kg/ledger.kg:18*/ func (s Transfer_needsId) Id(x p1.Uuid) Transfer_needsFrom { s.v.Id = x; return Transfer_needsFrom(s) }
+/*line ../../../kg/ledger.kg:18*/ type Transfer_needsFrom struct{ v Transfer }
+/*line ../../../kg/ledger.kg:18*/ func (s Transfer_needsFrom) From(x int32) Transfer_needsTo { s.v.From = x; return Transfer_needsTo(s) }
+/*line ../../../kg/ledger.kg:18*/ type Transfer_needsTo struct{ v Transfer }
+/*line ../../../kg/ledger.kg:18*/ func (s Transfer_needsTo) To(x int32) Transfer_needsCents { s.v.To = x; return Transfer_needsCents(s) }
+/*line ../../../kg/ledger.kg:18*/ type Transfer_needsCents struct{ v Transfer }
+/*line ../../../kg/ledger.kg:18*/ func (s Transfer_needsCents) Cents(x int64) Transfer { s.v.Cents = x; return s.v }
+/*line ../../../kg/ledger.kg:20*/ type Made struct {
+/*line ../../../kg/ledger.kg:20*/ 	_ struct{} `kogo:"Made"`
+/*line ../../../kg/ledger.kg:20*/ 	Left int64 `kogo:"left"`
 /*line ../../../kg/ledger.kg:20*/ }
-/*line ../../../kg/ledger.kg:26*/ func Transfer_SerializableTx_LedgerEnv_Request_Transfer(tx_ p1.Tx, env_ LedgerEnv, request_ p2.Request, input_ Transfer) p1.Either[string, Made] {
-/*line ../../../kg/ledger.kg:26*/ 	return p1.Either_RaiseEToA[string, Made](func(raise_ p1.Raise[string]) Made {
-/*line ../../../kg/ledger.kg:27*/ 		_ = p1.Raise_Ensure[string](raise_, (input_.Cents > int64(int32(0))), func() string {
-/*line ../../../kg/ledger.kg:27*/ 			return ("A transfer moves something.")
-/*line ../../../kg/ledger.kg:27*/ 		})
-/*line ../../../kg/ledger.kg:28*/ 		_ = p1.Raise_Ensure[string](raise_, (!(input_.From == input_.To)), func() string {
-/*line ../../../kg/ledger.kg:28*/ 			return ("A transfer is between two accounts.")
-/*line ../../../kg/ledger.kg:28*/ 		})
-/*line ../../../kg/ledger.kg:29*/ 		_ = p1.Raise_Ensure[string](raise_, (!p1.Tx_Exists(tx_, `select from transfer where id = $1`, input_.Id)), func() string {
-/*line ../../../kg/ledger.kg:29*/ 			return ("already made")
-/*line ../../../kg/ledger.kg:29*/ 		})
-/*line ../../../kg/ledger.kg:30*/ 		var balance_ int64
-/*line ../../../kg/ledger.kg:30*/ 		_ = balance_
-/*line ../../../kg/ledger.kg:30*/ 		if t1 := p1.Tx_QueryOne(tx_, `select "balance_cents" from (select balance_cents from account where id = $1
-) _`/*line ../../../kg/ledger.kg:30*/, func(scan p1.Scan) *int64 {
-/*line ../../../kg/ledger.kg:30*/ 			var t2 int64
-/*line ../../../kg/ledger.kg:30*/ 			scan(&t2)
-/*line ../../../kg/ledger.kg:30*/ 			return p3.Ptr[int64](t2)
-/*line ../../../kg/ledger.kg:30*/ 		}, input_.From); !(t1 == nil) {
-/*line ../../../kg/ledger.kg:30*/ 			balance_ = (*t1)
-/*line ../../../kg/ledger.kg:30*/ 		} else {
-/*line ../../../kg/ledger.kg:30*/ 			balance_ = p3.Never[int64](p1.Raise_Raise[string](raise_, ("There is no account " + p3.ToString(input_.From) + ".")))
-/*line ../../../kg/ledger.kg:30*/ 		}
-/*line ../../../kg/ledger.kg:31*/ 		_ = p1.Raise_Ensure[string](raise_, p1.Tx_Exists(tx_, `select from account where id = $1`, input_.To), func() string {
-/*line ../../../kg/ledger.kg:31*/ 			return ("There is no account " + p3.ToString(input_.To) + ".")
-/*line ../../../kg/ledger.kg:31*/ 		})
-/*line ../../../kg/ledger.kg:32*/ 		_ = p1.Tx_Execute(tx_, `update account set balance_cents = balance_cents - $1 where id = $2`, input_.Cents, input_.From)
-/*line ../../../kg/ledger.kg:33*/ 		_ = p1.Tx_Execute(tx_, `update account set balance_cents = balance_cents + $1 where id = $2`, input_.Cents, input_.To)
-/*line ../../../kg/ledger.kg:34*/ 		_ = p1.Tx_Execute(tx_, `insert into transfer (id, from_id, to_id, cents) values ($1, $2, $3, $4)`, input_.Id, input_.From, input_.To, input_.Cents)
-/*line ../../../kg/ledger.kg:36*/ 		_ = p1.Raise_Ensure[string](raise_, ((balance_ - input_.Cents) >= env_.FloorCents), func() string {
-/*line ../../../kg/ledger.kg:36*/ 			return ("too little")
-/*line ../../../kg/ledger.kg:36*/ 		})
-/*line ../../../kg/ledger.kg:37*/ 		return Made{Left: (balance_ - input_.Cents)}
-/*line ../../../kg/ledger.kg:26*/ 	})
-/*line ../../../kg/ledger.kg:26*/ }
-/*line ../../../kg/ledger.kg:42*/ func TransferLocked(tx_ p1.Tx, env_ LedgerEnv, request_ p2.Request, input_ Transfer) p1.Either[string, Made] {
+/*line ../../../kg/ledger.kg:22*/ func NotFromAnotherSite(tx_ p1.Tx, env_ LedgerEnv, request_ p2.Request) p1.Either[string, p3.Unit] {
+/*line ../../../kg/ledger.kg:22*/ 	return p1.Either_RaiseEToA[string, p3.Unit](func(raise_ p1.Raise[string]) p3.Unit {
+/*line ../../../kg/ledger.kg:23*/ 		_ = p1.Raise_Ensure[string](raise_, (!p3.Equal(p2.Request_Header(request_, ("Sec-Fetch-Site")), ("cross-site"))), func() string {
+/*line ../../../kg/ledger.kg:23*/ 			return ("Invalid origin")
+/*line ../../../kg/ledger.kg:23*/ 		})
+/*line ../../../kg/ledger.kg:22*/ 		return p3.Unit{}
+/*line ../../../kg/ledger.kg:22*/ 	})
+/*line ../../../kg/ledger.kg:22*/ }
+/*line ../../../kg/ledger.kg:28*/ func Transfer_SerializableTx_LedgerEnv_Request_Transfer(tx_ p1.Tx, env_ LedgerEnv, request_ p2.Request, input_ Transfer) p1.Either[string, Made] {
+/*line ../../../kg/ledger.kg:28*/ 	return Move(tx_, env_, input_)
+/*line ../../../kg/ledger.kg:28*/ }
+/*line ../../../kg/ledger.kg:32*/ func TransferNoted(db_ p1.Db, env_ LedgerEnv, request_ p2.Request, input_ Transfer) p1.Either[string, Made] {
+/*line ../../../kg/ledger.kg:32*/ 	return p1.Either_RaiseEToA[string, Made](func(raise_ p1.Raise[string]) Made {
+/*line ../../../kg/ledger.kg:33*/ 		_ = /*line ../../../kg/ledger.kg:38*/p1.Either_Bind[string, int32, string](p1.Db_Tx_Boolean_RaiseETxToA[string, int32](db_, nil, func(raise_2_ p1.Raise[string], tx_ p1.Tx) int32 {
+/*line ../../../kg/ledger.kg:34*/ 			return p1.Tx_Execute(tx_, `
+            insert into attempt (id) values ($1)
+            on conflict (id) do update set tries = attempt.tries + 1
+        `/*line ../../../kg/ledger.kg:34*/, input_.Id)
+/*line ../../../kg/ledger.kg:33*/ 		}), raise_, func(v string) string { return v })
+/*line ../../../kg/ledger.kg:39*/ 		return p1.Either_Bind[string, Made, string](p1.Db_Tx_Boolean_RaiseETxToA[string, Made](db_, p3.Ptr[bool](true), func(raise_3_ p1.Raise[string], tx_2_ p1.Tx) Made {
+/*line ../../../kg/ledger.kg:39*/ 			return p1.Either_Bind[string, Made, string](Move(tx_2_, env_, input_), raise_3_, func(v string) string { return v })
+/*line ../../../kg/ledger.kg:39*/ 		}), raise_, func(v string) string { return v })
+/*line ../../../kg/ledger.kg:32*/ 	})
+/*line ../../../kg/ledger.kg:32*/ }
+/*line ../../../kg/ledger.kg:42*/ func Move(tx_ p1.Tx, env_ LedgerEnv, input_ Transfer) p1.Either[string, Made] {
 /*line ../../../kg/ledger.kg:42*/ 	return p1.Either_RaiseEToA[string, Made](func(raise_ p1.Raise[string]) Made {
 /*line ../../../kg/ledger.kg:43*/ 		_ = p1.Raise_Ensure[string](raise_, (input_.Cents > int64(int32(0))), func() string {
 /*line ../../../kg/ledger.kg:43*/ 			return ("A transfer moves something.")
@@ -84,31 +65,66 @@ import p3 "github.com/Cloud-Limo/kogo/rt"
 /*line ../../../kg/ledger.kg:44*/ 		_ = p1.Raise_Ensure[string](raise_, (!(input_.From == input_.To)), func() string {
 /*line ../../../kg/ledger.kg:44*/ 			return ("A transfer is between two accounts.")
 /*line ../../../kg/ledger.kg:44*/ 		})
-/*line ../../../kg/ledger.kg:45*/ 		var balance_ int64
-/*line ../../../kg/ledger.kg:45*/ 		_ = balance_
-/*line ../../../kg/ledger.kg:45*/ 		if t1 := p1.Tx_QueryOne(tx_, `select "balance_cents" from (select balance_cents from account where id = $1 for update
-) _`/*line ../../../kg/ledger.kg:45*/, func(scan p1.Scan) *int64 {
-/*line ../../../kg/ledger.kg:45*/ 			var t2 int64
-/*line ../../../kg/ledger.kg:45*/ 			scan(&t2)
-/*line ../../../kg/ledger.kg:45*/ 			return p3.Ptr[int64](t2)
-/*line ../../../kg/ledger.kg:45*/ 		}, input_.From); !(t1 == nil) {
-/*line ../../../kg/ledger.kg:45*/ 			balance_ = (*t1)
-/*line ../../../kg/ledger.kg:45*/ 		} else {
-/*line ../../../kg/ledger.kg:45*/ 			balance_ = p3.Never[int64](p1.Raise_Raise[string](raise_, ("There is no account " + p3.ToString(input_.From) + ".")))
-/*line ../../../kg/ledger.kg:45*/ 		}
-/*line ../../../kg/ledger.kg:46*/ 		_ = p1.Raise_Ensure[string](raise_, p1.Tx_Exists(tx_, `select from account where id = $1 for update`, input_.To), func() string {
-/*line ../../../kg/ledger.kg:46*/ 			return ("There is no account " + p3.ToString(input_.To) + ".")
-/*line ../../../kg/ledger.kg:46*/ 		})
-/*line ../../../kg/ledger.kg:47*/ 		_ = p1.Raise_Ensure[string](raise_, (!p1.Tx_Exists(tx_, `select from transfer where id = $1`, input_.Id)), func() string {
-/*line ../../../kg/ledger.kg:47*/ 			return ("already made")
+/*line ../../../kg/ledger.kg:45*/ 		_ = p1.Raise_Ensure[string](raise_, (!p1.Tx_Exists(tx_, `select from transfer where id = $1`, input_.Id)), func() string {
+/*line ../../../kg/ledger.kg:45*/ 			return ("already made")
+/*line ../../../kg/ledger.kg:45*/ 		})
+/*line ../../../kg/ledger.kg:46*/ 		var balance_ int64
+/*line ../../../kg/ledger.kg:46*/ 		_ = balance_
+/*line ../../../kg/ledger.kg:46*/ 		if t1 := p1.Tx_QueryOne(tx_, `select "balance_cents" from (select balance_cents from account where id = $1
+) _`/*line ../../../kg/ledger.kg:46*/, func(scan p1.Scan) *int64 {
+/*line ../../../kg/ledger.kg:46*/ 			var t2 int64
+/*line ../../../kg/ledger.kg:46*/ 			scan(&t2)
+/*line ../../../kg/ledger.kg:46*/ 			return p3.Ptr[int64](t2)
+/*line ../../../kg/ledger.kg:46*/ 		}, input_.From); !(t1 == nil) {
+/*line ../../../kg/ledger.kg:46*/ 			balance_ = (*t1)
+/*line ../../../kg/ledger.kg:46*/ 		} else {
+/*line ../../../kg/ledger.kg:46*/ 			balance_ = p3.Never[int64](p1.Raise_Raise[string](raise_, ("There is no account " + p3.ToString(input_.From) + ".")))
+/*line ../../../kg/ledger.kg:46*/ 		}
+/*line ../../../kg/ledger.kg:47*/ 		_ = p1.Raise_Ensure[string](raise_, p1.Tx_Exists(tx_, `select from account where id = $1`, input_.To), func() string {
+/*line ../../../kg/ledger.kg:47*/ 			return ("There is no account " + p3.ToString(input_.To) + ".")
 /*line ../../../kg/ledger.kg:47*/ 		})
-/*line ../../../kg/ledger.kg:48*/ 		_ = p1.Raise_Ensure[string](raise_, ((balance_ - input_.Cents) >= env_.FloorCents), func() string {
-/*line ../../../kg/ledger.kg:48*/ 			return ("too little")
-/*line ../../../kg/ledger.kg:48*/ 		})
-/*line ../../../kg/ledger.kg:49*/ 		_ = p1.Tx_Execute(tx_, `update account set balance_cents = balance_cents - $1 where id = $2`, input_.Cents, input_.From)
-/*line ../../../kg/ledger.kg:50*/ 		_ = p1.Tx_Execute(tx_, `update account set balance_cents = balance_cents + $1 where id = $2`, input_.Cents, input_.To)
-/*line ../../../kg/ledger.kg:51*/ 		_ = p1.Tx_Execute(tx_, `insert into transfer (id, from_id, to_id, cents) values ($1, $2, $3, $4)`, input_.Id, input_.From, input_.To, input_.Cents)
-/*line ../../../kg/ledger.kg:52*/ 		return Made{Left: (balance_ - input_.Cents)}
+/*line ../../../kg/ledger.kg:48*/ 		_ = p1.Tx_Execute(tx_, `update account set balance_cents = balance_cents - $1 where id = $2`, input_.Cents, input_.From)
+/*line ../../../kg/ledger.kg:49*/ 		_ = p1.Tx_Execute(tx_, `update account set balance_cents = balance_cents + $1 where id = $2`, input_.Cents, input_.To)
+/*line ../../../kg/ledger.kg:50*/ 		_ = p1.Tx_Execute(tx_, `insert into transfer (id, from_id, to_id, cents) values ($1, $2, $3, $4)`, input_.Id, input_.From, input_.To, input_.Cents)
+/*line ../../../kg/ledger.kg:52*/ 		_ = p1.Raise_Ensure[string](raise_, ((balance_ - input_.Cents) >= env_.FloorCents), func() string {
+/*line ../../../kg/ledger.kg:52*/ 			return ("too little")
+/*line ../../../kg/ledger.kg:52*/ 		})
+/*line ../../../kg/ledger.kg:53*/ 		return Made{Left: (balance_ - input_.Cents)}
 /*line ../../../kg/ledger.kg:42*/ 	})
 /*line ../../../kg/ledger.kg:42*/ }
-/*line ../../../kg/ledger.kg:9*/  var Ledger = p2.Table[LedgerEnv]{NotFromAnotherSite, []p2.Operation[LedgerEnv]{p2.Tx("transfer", true, Transfer_SerializableTx_LedgerEnv_Request_Transfer), p2.Tx("transferLocked", false, TransferLocked)}, []any{}}
+/*line ../../../kg/ledger.kg:58*/ func TransferLocked(tx_ p1.Tx, env_ LedgerEnv, request_ p2.Request, input_ Transfer) p1.Either[string, Made] {
+/*line ../../../kg/ledger.kg:58*/ 	return p1.Either_RaiseEToA[string, Made](func(raise_ p1.Raise[string]) Made {
+/*line ../../../kg/ledger.kg:59*/ 		_ = p1.Raise_Ensure[string](raise_, (input_.Cents > int64(int32(0))), func() string {
+/*line ../../../kg/ledger.kg:59*/ 			return ("A transfer moves something.")
+/*line ../../../kg/ledger.kg:59*/ 		})
+/*line ../../../kg/ledger.kg:60*/ 		_ = p1.Raise_Ensure[string](raise_, (!(input_.From == input_.To)), func() string {
+/*line ../../../kg/ledger.kg:60*/ 			return ("A transfer is between two accounts.")
+/*line ../../../kg/ledger.kg:60*/ 		})
+/*line ../../../kg/ledger.kg:61*/ 		var balance_ int64
+/*line ../../../kg/ledger.kg:61*/ 		_ = balance_
+/*line ../../../kg/ledger.kg:61*/ 		if t1 := p1.Tx_QueryOne(tx_, `select "balance_cents" from (select balance_cents from account where id = $1 for update
+) _`/*line ../../../kg/ledger.kg:61*/, func(scan p1.Scan) *int64 {
+/*line ../../../kg/ledger.kg:61*/ 			var t2 int64
+/*line ../../../kg/ledger.kg:61*/ 			scan(&t2)
+/*line ../../../kg/ledger.kg:61*/ 			return p3.Ptr[int64](t2)
+/*line ../../../kg/ledger.kg:61*/ 		}, input_.From); !(t1 == nil) {
+/*line ../../../kg/ledger.kg:61*/ 			balance_ = (*t1)
+/*line ../../../kg/ledger.kg:61*/ 		} else {
+/*line ../../../kg/ledger.kg:61*/ 			balance_ = p3.Never[int64](p1.Raise_Raise[string](raise_, ("There is no account " + p3.ToString(input_.From) + ".")))
+/*line ../../../kg/ledger.kg:61*/ 		}
+/*line ../../../kg/ledger.kg:62*/ 		_ = p1.Raise_Ensure[string](raise_, p1.Tx_Exists(tx_, `select from account where id = $1 for update`, input_.To), func() string {
+/*line ../../../kg/ledger.kg:62*/ 			return ("There is no account " + p3.ToString(input_.To) + ".")
+/*line ../../../kg/ledger.kg:62*/ 		})
+/*line ../../../kg/ledger.kg:63*/ 		_ = p1.Raise_Ensure[string](raise_, (!p1.Tx_Exists(tx_, `select from transfer where id = $1`, input_.Id)), func() string {
+/*line ../../../kg/ledger.kg:63*/ 			return ("already made")
+/*line ../../../kg/ledger.kg:63*/ 		})
+/*line ../../../kg/ledger.kg:64*/ 		_ = p1.Raise_Ensure[string](raise_, ((balance_ - input_.Cents) >= env_.FloorCents), func() string {
+/*line ../../../kg/ledger.kg:64*/ 			return ("too little")
+/*line ../../../kg/ledger.kg:64*/ 		})
+/*line ../../../kg/ledger.kg:65*/ 		_ = p1.Tx_Execute(tx_, `update account set balance_cents = balance_cents - $1 where id = $2`, input_.Cents, input_.From)
+/*line ../../../kg/ledger.kg:66*/ 		_ = p1.Tx_Execute(tx_, `update account set balance_cents = balance_cents + $1 where id = $2`, input_.Cents, input_.To)
+/*line ../../../kg/ledger.kg:67*/ 		_ = p1.Tx_Execute(tx_, `insert into transfer (id, from_id, to_id, cents) values ($1, $2, $3, $4)`, input_.Id, input_.From, input_.To, input_.Cents)
+/*line ../../../kg/ledger.kg:68*/ 		return Made{Left: (balance_ - input_.Cents)}
+/*line ../../../kg/ledger.kg:58*/ 	})
+/*line ../../../kg/ledger.kg:58*/ }
+/*line ../../../kg/ledger.kg:10*/ var Ledger = p2.Table[LedgerEnv]{NotFromAnotherSite, []p2.Operation[LedgerEnv]{p2.Tx("transfer", true, Transfer_SerializableTx_LedgerEnv_Request_Transfer), p2.Tx("transferLocked", false, TransferLocked), p2.Db("transferNoted", TransferNoted)}, []any{}}

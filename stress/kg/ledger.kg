@@ -1,5 +1,6 @@
 // The stress run's ledger (DEV-1566): accounts, and a transfer between
-// two of them, in the two kinds of transaction an operation runs in.
+// two of them, in the two kinds of transaction an operation runs in
+// and in transactions an operation opens itself.
 // A transfer carries its caller's id, so a caller in doubt sends it
 // again and it is made once.
 package stress.ledger
@@ -9,6 +10,7 @@ import kogo.rpc.Request
 api ledger checkedBy notFromAnotherSite {
     transfer        ungated
     transferLocked  ungated
+    transferNoted   ungated
 }
 
 data class LedgerEnv(val floorCents: Long)
@@ -23,7 +25,21 @@ fun notFromAnotherSite(tx: Tx, env: LedgerEnv, request: Request): Either<String,
 
 // At SERIALIZABLE it reads with no lock: a conflict is a serialization
 // failure, and the server runs it again.
-fun transfer(tx: SerializableTx, env: LedgerEnv, request: Request, input: Transfer): Either<String, Made> = either {
+fun transfer(tx: SerializableTx, env: LedgerEnv, request: Request, input: Transfer): Either<String, Made> = move(tx, env, input)
+
+// It opens its own transactions (spec.md 10.7): the try is noted in
+// one, which stays when the transfer, in a second, is refused.
+fun transferNoted(db: Db, env: LedgerEnv, request: Request, input: Transfer): Either<String, Made> = either {
+    db.tx { tx ->
+        tx.execute(sql"""
+            insert into attempt (id) values (${input.id})
+            on conflict (id) do update set tries = attempt.tries + 1
+        """)
+    }.bind()
+    db.tx(serializable = true) { tx -> move(tx, env, input).bind() }.bind()
+}
+
+fun move(tx: SerializableTx, env: LedgerEnv, input: Transfer): Either<String, Made> = either {
     ensure(input.cents > 0) { "A transfer moves something." }
     ensure(input.from != input.to) { "A transfer is between two accounts." }
     ensure(!tx.exists(sql"select from transfer where id = ${input.id}")) { "already made" }

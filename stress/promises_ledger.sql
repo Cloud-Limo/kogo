@@ -42,3 +42,12 @@ where c.outcome = 'refused' and not (
     or c.message = 'A transfer moves something.' and c.cents <= 0
     or c.message = 'A transfer is between two accounts.' and c.from_id = c.to_id
     or c.message = 'There is no account 99.' and c.to_id = 99);
+
+-- @L09 10.7 db.tx commits when the block finishes; 15.3 one it has committed stays | A try that an answered call noted in its own transaction stays, whatever the transfer came to
+select c.n, c.outcome from client_call c
+where c.op = 'transferNoted' and c.outcome in ('ok', 'refused')
+  and not exists (select from attempt a where a.id = c.id);
+
+-- @L10 10.7 the block is rerun on a deadlock and once on a unique violation, and on nothing else | A try is noted at most once for each call
+select a.id, a.tries from attempt a
+where a.tries > (select count(*) from client_call c where c.id = a.id and c.op = 'transferNoted');

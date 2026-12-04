@@ -30,6 +30,8 @@ type call struct {
 	Message string `json:"message"`
 }
 
+var ops = []string{"transfer", "transferLocked", "transferNoted"}
+
 // ledgerRound has many clients move money between few accounts while
 // the server, its backends and its Postgres are killed.
 func (w *worker) ledgerRound(seed uint64, ps []promise) result {
@@ -69,9 +71,7 @@ func (w *worker) ledgerRound(seed uint64, ps []promise) result {
 			var doubt []call // sent, and not known to be made: some are sent again
 			for time.Now().Before(end) {
 				in := call{ID: uuid(rng), Op: "transfer", From: 1 + rng.IntN(accounts), To: 1 + rng.IntN(accounts), Cents: int64(1 + rng.IntN(200))}
-				if rng.IntN(2) == 0 {
-					in.Op = "transferLocked"
-				}
+				in.Op = ops[rng.IntN(len(ops))]
 				switch k := rng.IntN(100); {
 				case k < 2:
 					in.To = 99
@@ -82,7 +82,7 @@ func (w *worker) ledgerRound(seed uint64, ps []promise) result {
 					in = doubt[at]
 					doubt = append(doubt[:at], doubt[at+1:]...)
 					if rng.IntN(2) == 0 {
-						in.Op = []string{"transfer", "transferLocked"}[rng.IntN(2)]
+						in.Op = ops[rng.IntN(len(ops))]
 					}
 				}
 				in.N = n.Add(1)

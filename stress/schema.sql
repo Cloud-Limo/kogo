@@ -62,3 +62,10 @@ create table transfer (
     to_id integer not null references account,
     cents bigint not null check (cents > 0)
 );
+
+-- Each try of a transfer that its operation notes in a transaction of
+-- its own.
+create table attempt (
+    id uuid primary key,
+    tries integer not null default 1
+);

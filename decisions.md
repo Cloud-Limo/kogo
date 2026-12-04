@@ -7723,6 +7723,21 @@ and cited there; the spec names no service's token.
   spending the same token, or that refuses it only while it keeps the
   key.
 
+## `?: raise` is one call in the Go (DEV-1485), 4 Dec 2026
+
+`x ?: raise(e)` is emitted as the call `ensureNotNull(x) { e }` gives,
+as `?: error` is `RequireNotNull`'s (DEV-1486), and under the same
+limit: an `x` of a `T?` alone, and a `raise` that is the whole right
+side. Any other shape keeps the general `?:`. The language is the same.
+
+- **A statement whose value is dropped is the one call too**, as
+  `?: error` is. Not taken: the if there, 5 lines of Go against 3.
+- **Only `error`'s call carries the line of its word** where that is
+  not its statement's: a raise prints no trace, and the directive made
+  the call harder to read. A panic inside `x` or `e` names its own
+  line either way; the frame of the call around `e` names the
+  statement's.
+
 ## The sweep keeps each live worktree's database (DEV-1554), 4 Dec 2026
 
 - **`testdb` keeps the database of each `kogo-dev-NNN` that `git worktree list` shows,

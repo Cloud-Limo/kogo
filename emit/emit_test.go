@@ -944,6 +944,54 @@ fun lifted(n: Int): Either<String, Int> = either { n.right().bind() }
 `)
 }
 
+// x ?: raise(r) is one call as a val, a whole body, an argument and a
+// statement. r is read only when x is null, and is the scope's E, which
+// may be wider. A raise inside an if keeps the general ?:.
+func TestOrRaise(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+sealed interface S {
+    data class A(val n: Int) : S
+}
+
+fun local(p: Int?, n: Int): Either<S, Int> = either {
+    val q = p ?: raise(S.A(10 / n))
+    q + 1
+}
+
+fun body(p: String?): Either<String?, String> = either { p ?: raise("none") }
+
+fun argument(p: Int?): Either<String, String> = either {
+    p ?: raise("none")
+    label(1, listOf<Int?>(p).first() ?: raise("never"))
+}
+
+fun label(a: Int, b: Int): String = "$a $b"
+
+fun block(p: Int?): Either<String, Int> = either {
+    p ?: if (p == null) {
+        raise("no")
+    } else {
+        0
+    }
+}
+`
+	_, files, errs := emit(t, "x", src)
+	if text := string(files["t/kogo.go"]); errs != nil || strings.Count(text, ".Raise_EnsureNotNull[") != 4 || strings.Count(text, ".Raise_Raise[") != 1 {
+		t.Errorf("x ?: raise(...) is not one call in:\n%s\n%v", text, errs)
+	}
+	expect(t, [][2]string{
+		{"t.Local(rt.Ptr(int32(1)), 0)", "Either.Right(2)"},
+		{"t.Local(nil, 5)", "Either.Left(A(n=2))"},
+		{`t.Body(rt.Ptr("a"))`, "Either.Right(a)"},
+		{"t.Body(nil)", "Either.Left(none)"},
+		{"t.Argument(rt.Ptr(int32(2)))", "Either.Right(1 2)"},
+		{"t.Argument(nil)", "Either.Left(none)"},
+		{"t.Block(nil)", "Either.Left(no)"},
+	}, src)
+}
+
 // A panic that is not a failure is a bug (spec.md 8): it passes every
 // raise scope untouched, and its trace names the line it began at.
 func TestBugInScope(t *testing.T) {

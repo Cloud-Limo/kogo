@@ -373,7 +373,7 @@ func (e *emitter) binary(x *syntax.Binary) string {
 	case "&&", "||":
 		return "(" + e.expr(x.X) + " " + x.Op + " " + e.expr(x.Y) + ")"
 	case "?:":
-		if code, t := e.orError(x); t != nil {
+		if code, t := e.orFail(x); t != nil {
 			return e.convert(code, t, e.info.Types[x])
 		}
 		return e.wrap(x)

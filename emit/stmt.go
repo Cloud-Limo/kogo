@@ -222,7 +222,7 @@ func (e *emitter) into(x syntax.Expr, d dest) {
 // elvis writes x ?: y toward d: y is read only when x is null. A
 // bare T may stand for a nullable type, and is tested as == null does.
 func (e *emitter) elvis(x *syntax.Binary, d dest) {
-	if code, t := e.orError(x); t != nil {
+	if code, t := e.orFail(x); t != nil {
 		e.put(d, code, t)
 		return
 	}
@@ -244,25 +244,42 @@ func (e *emitter) elvis(x *syntax.Binary, d dest) {
 	e.shut("}")
 }
 
-// orError gives x ?: error(message), x being a T?, as one call of the
-// prelude's RequireNotNull, and its type, T; else no type. The call is
-// traced to error's line, and x to its own.
-func (e *emitter) orError(x *syntax.Binary) (string, check.Type) {
+// orFail gives x ?: error(message) and x ?: raise(r), x being a T?, as
+// one call of the prelude's RequireNotNull or Raise_EnsureNotNull, and
+// its type, T; else no type. The call is traced to the line of error,
+// and x to its own; a raise leaves no trace. message or r is read only
+// when x is null.
+func (e *emitter) orFail(x *syntax.Binary) (string, check.Type) {
 	n, _ := e.info.Types[x.X].(*check.Nullable)
 	y, _ := x.Y.(*syntax.Call)
-	if n == nil || builtin(n.Elem, "Nothing") || y == nil || !check.IsError(e.info.Calls[y]) {
+	if n == nil || builtin(n.Elem, "Nothing") || y == nil {
 		return "", nil
 	}
-	call, back := e.qualify("kogo", "RequireNotNull")+"["+e.typ(n.Elem)+"](", ""
-	if line := y.At().Line; line != e.line {
+	c := e.info.Calls[y]
+	var call, given string // given is the Go type of message or r
+	var fail func() string
+	switch {
+	case check.IsError(c):
+		call, given = e.qualify("kogo", "RequireNotNull")+"["+e.typ(n.Elem)+"](", "string"
+		fail = func() string { return e.expr(c.Args[0][0]) }
+	case e.info.Fails[y] != nil && c.Func.Name == "raise":
+		err := e.raise.typ.Args[0]
+		given = e.typ(err)
+		call = e.qualify("kogo", "Raise_EnsureNotNull") + "[" + given + ", " + e.typ(n.Elem) + "](" + e.raise.handle + ", "
+		fail = func() string { return e.value(c.Args[0][0], err) }
+	default:
+		return "", nil
+	}
+	back := ""
+	if line := y.At().Line; line != e.line && check.IsError(c) {
 		call, back = fmt.Sprintf("/*line %s:%d*/%s", e.path, line, call), fmt.Sprintf("/*line %s:%d*/", e.path, e.line)
 	}
 	value := back + e.expr(x.X)
-	message := e.inner(func() {
+	body := e.inner(func() {
 		defer e.enter(y)()
-		e.w("return %s", e.expr(y.Args[0].Value))
+		e.w("return %s", fail())
 	})
-	return call + value + ", func() string {\n" + message + e.dir() + "})", n.Elem
+	return call + value + ", func() " + given + " {\n" + body + e.dir() + "})", n.Elem
 }
 
 // safe writes recv?.member toward d. rest gives the Go for the member

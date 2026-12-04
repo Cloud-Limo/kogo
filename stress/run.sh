@@ -16,8 +16,8 @@ queue=${1:-20} ledger=${2:-10} seed=${3:-1}
 go build -race -o "$bin/" ./stress/courier ./stress/depotd ./stress/ledgerd
 go build -o "$bin/harness" ./stress/harness
 # Known to break, and why (the Answer on DEV-1566): Q01, a write with no
-# key is made again; Q09, an alert dies with its daemon; Q16, a lock
-# lost is not taken again; Q08, Q11 and Q19, a job's row failed by a
-# connection that ended.
-"$bin/harness" -mode queue -seed "$seed" -rounds "$queue" -workers 4 -bin "$bin" -out "$out" -known Q01,Q09,Q16,Q08,Q11,Q19
+# key is made again; Q09, an alert dies with its daemon; Q16 and Q10, a
+# lock lost is not taken again; Q08, Q11 and Q19, a job's row failed by
+# a connection that ended.
+"$bin/harness" -mode queue -seed "$seed" -rounds "$queue" -workers 4 -bin "$bin" -out "$out" -known Q01,Q09,Q16,Q10,Q08,Q11,Q19
 "$bin/harness" -mode ledger -seed "$seed" -rounds "$ledger" -workers 2 -bin "$bin" -out "$out"

@@ -438,7 +438,9 @@ see.
 checker's facts: the wire types, the answer's type and the table of
 operations. Nothing is found by reflection. The file is checked in, and
 an application's own checks run `kogo ts` and fail when `git diff`
-shows a change, so Kogo needs no flag for a stale file. The client
+shows a change, so Kogo needs no flag for a stale file. The one file
+that diff cannot show, that of a list gone, `kogo ts` refuses itself,
+as `kogo emit` does its Go. The client
 that calls `fetch` is the application's: it depends on its cookies and
 its UI framework.
 

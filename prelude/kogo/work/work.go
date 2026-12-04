@@ -45,6 +45,11 @@ type Act_Success[R any] struct {
 	Result R        `kogo:"result"`
 }
 
+type Act_More[R any] struct {
+	_      struct{} `kogo:"More"`
+	Result R        `kogo:"result"`
+}
+
 type Act_Declined struct {
 	_      struct{} `kogo:"Declined"`
 	Why    string   `kogo:"why"`
@@ -107,6 +112,7 @@ type Outcome string
 const (
 	Outcome_Idle       Outcome = "Idle"       // no row was owed
 	Outcome_Done       Outcome = "Done"       // an effect recorded, or a job ran
+	Outcome_More       Outcome = "More"       // Act.More recorded: offered again at once
 	Outcome_Retry      Outcome = "Retry"      // Act.NotYet or Act.Unknown: backed off, to be offered again
 	Outcome_Declined   Outcome = "Declined"   // failed, and nobody alerted
 	Outcome_NotMade    Outcome = "NotMade"    // failed and alerted
@@ -116,7 +122,7 @@ const (
 	Outcome_Broken     Outcome = "Broken"     // nothing could be recorded of a row, or there was none to fail: logged
 )
 
-var Outcome_entries = []Outcome{Outcome_Idle, Outcome_Done, Outcome_Retry, Outcome_Declined, Outcome_NotMade,
+var Outcome_entries = []Outcome{Outcome_Idle, Outcome_Done, Outcome_More, Outcome_Retry, Outcome_Declined, Outcome_NotMade,
 	Outcome_Exhausted, Outcome_Unrecorded, Outcome_Failed, Outcome_Broken}
 
 // A Served is what serving one row came to, and the alert that the
@@ -640,6 +646,10 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 	if r.crash {
 		return Served{}
 	}
+	made, more := result.(Act_More[R])
+	if more { // recorded as Success is, but for what ends the row
+		result = Act_Success[R]{Result: made.Result}
+	}
 	// The second transaction: record, back off or fail, for a row still
 	// held by this claim. One that another claim took when the lease
 	// ended, or that was done, failed or deleted while act was out, is
@@ -660,6 +670,9 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 				out, alert = e.fail(r, t, h.claimed, row, Failure_Unrecorded{Why: cause}, cause, Outcome_Unrecorded)
 			} else if refused != nil {
 				out, alert = e.fail(r, t, h.claimed, row, Failure_Unrecorded{Why: *refused}, *refused, Outcome_Unrecorded)
+			} else if more {
+				kogo.Tx_Execute(t, "update "+e.Table+" set attempts = 0, claimed_at = null, last_error = null where id = $1", h.id)
+				out = Outcome_More
 			} else {
 				kogo.Tx_Execute(t, "update "+e.Table+" set done_at = $2, attempts = 0, claimed_at = null, last_error = null where id = $1", h.id, now)
 				out = Outcome_Done

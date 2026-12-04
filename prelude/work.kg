@@ -16,6 +16,11 @@ external class EffectKey
 // on no word here.
 sealed interface Act<out R> {
     data class Success<R>(val result: R) : Act<R>        // the write was made
+    // The write was made, and the row owes another: record writes the
+    // result, and the row is offered again at once, with its attempts
+    // begun anew. So what one write gave is on the row before the next
+    // is made.
+    data class More<R>(val result: R) : Act<R>
     // The service said no, and that is the customer's business. why is
     // the words the customer is shown; detail is for ops, the service's
     // own codes, which the runner stores in the row's last_error and
@@ -57,7 +62,7 @@ data class Alert(val queue: String, val table: String?, val id: String?, val row
 // What serving one row came to. Broken is a pass with no row to fail,
 // or a row whose result could not be recorded: it is logged, and
 // alerts nobody.
-enum class Outcome { Idle, Done, Retry, Declined, NotMade, Exhausted, Unrecorded, Failed, Broken }
+enum class Outcome { Idle, Done, More, Retry, Declined, NotMade, Exhausted, Unrecorded, Failed, Broken }
 
 // What serving one row came to, with the alert its serving gives: the
 // one the work list's alert is handed for it, null where nobody is

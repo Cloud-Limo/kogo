@@ -7735,3 +7735,38 @@ and cited there; the spec names no service's token.
   repository for a test task. A checkout whose directory gives no number (`kogo_test`)
   sweeps the same way. Reopens if Kogo clones that are not worktrees of one another share
   a Postgres, since one's list does not name the other's.
+
+## A row that owes two writes answers `Act.More` (DEV-1556), 4 Dec 2026
+
+A write that must be made once, and be known, is made in two calls:
+one makes a thing the service acts on at most once, whose id the row
+keeps, and one has it acted on, so any doubt is settled by asking for
+that id. `record`'s `Right` ended the row, so the id could not be kept
+between the two. `act` may now answer `Act.More(result)` (spec 18.3):
+`record` writes the result, as after `Success`, and the row is due
+again at once with its attempts begun anew. Greg, 4 Dec 2026, chose to
+charge a card this way on the runner, from DEV-1552's research, which
+built and measured it: "we want the system to be as automated as
+possible". The checker and the emitter do not change.
+
+- **Not taken**, with the research's guesses in code / tests / spec:
+  - A second `act` and `record` in the form: new words, their order and
+    checks, an emitter change and a second path through the runner
+    (70 / 60 / 15), for nothing over `More`, whose `act` is told by
+    `prepare`, from the row, which write is due.
+  - Two effects on one table: each needs a condition of its own for
+    which rows are its, and `done_at` cannot belong to both (more
+    again). Two tables with an effect on each need no change here, and
+    cost the application a second table.
+  - `act` handed a `Db`, with which its author could forget the claim
+    or what `enter` sets; or a `keep` of the runner's, one column named
+    in the form and written under the claim (45 / 45 / 12). Either ends
+    "`act` reaches no database" (18.2).
+- **No guard on an `act` that answers `More` every time** (Greg, 4 Dec
+  2026): the row is offered without end, and the effect's own tests
+  catch it.
+- **Taken building it**: a third test beside the research's two, a
+  death at the second write, at `attempts 1`; the row's place in the
+  order is kept, since `next_attempt_at` is not written.
+- **Reopens** when a row owes two writes that both must send its key,
+  or an effect is found offering `More` without end in use.

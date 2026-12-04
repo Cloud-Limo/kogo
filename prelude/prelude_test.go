@@ -27,7 +27,7 @@ func TestHandWritten(t *testing.T) {
 		mail.SmtpFailure_NotSent{}, mail.SmtpFailure_Unknown{}, mail.SmtpFailure_Refused{}, rpc.Cookie{}, rpc.Reply[int]{},
 		http.HttpFailure_NotSent{}, http.HttpFailure_Unknown{}, http.HttpFailure_Refused{}, http.HttpFailure_Unreadable{},
 		ktest.Called_Ok[int]{}, ktest.Called_Refused{}, ktest.Called_Forbidden{},
-		work.Act_Success[int]{}, work.Act_Declined{}, work.Act_NotMade{}, work.Act_NotYet{}, work.Act_Unknown{},
+		work.Act_Success[int]{}, work.Act_More[int]{}, work.Act_Declined{}, work.Act_NotMade{}, work.Act_NotYet{}, work.Act_Unknown{},
 		work.Failure_Declined{}, work.Failure_NotMade{}, work.Failure_Exhausted{}, work.Failure_Unrecorded{}, work.Alert{}, work.Served{}} {
 		name, _, _ := strings.Cut(reflect.TypeOf(v).Name(), "[") // Reply[int] is Reply
 		if tag := reflect.TypeOf(v).Field(0).Tag.Get("kogo"); name != tag && !strings.HasSuffix(name, "_"+tag) {

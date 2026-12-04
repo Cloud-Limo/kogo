@@ -91,6 +91,9 @@ and holds only what a decision needs.
   `lin brief`, and act on it, what waits on Greg said whole from what
   the session holds. "Lead" said again runs `lin brief` once, and this
   file is not read again.
+- No lead reads a wrap note older than the newest, which `lin brief`
+  prints: what still holds of one is on its own issue. What happened on
+  an issue, and when, is `lin show DEV-NNN --events`, never a `grep`.
 - A rule belongs in these files, not in Claude Code's memory, which
   keeps facts about this VM, pointers and Greg's preferences. When
   that memory passes about 25 files again, propose its audit to Greg
@@ -98,11 +101,13 @@ and holds only what a decision needs.
 
 ## Starting
 
-1. `lin brief`: it pulls both checkouts, then prints every open issue
-   of both projects with its state and the first line of its newest
-   event, the newest event in full of each issue labelled `lead`, each
-   with a newer note under it,
-   and the line of runs. Backlog is not in it: when Greg asks to bring
+1. `lin brief`: it opens with the last lead's wrap note ("Ending"),
+   its age beside it. Each line there is a claim: check it against the
+   board below it before you act, and pass over a release marked
+   `already released`. It then pulls both checkouts and prints every
+   open issue of both projects with its state and the first line of its
+   newest event, the newest event in full of each issue labelled
+   `lead`, each with a newer note under it, and the line of runs. Backlog is not in it: when Greg asks to bring
    something back, `LINEAR_PROJECT='Kogo,Cloud Limo Relaunch' lin list
    backlog` is the parked work, each with its label, `Parked:` line or
    both.
@@ -307,7 +312,9 @@ against the code before passing it on.
   An issue you hold ends with a note, `Lead: held, <date>:` and why,
   what releases it and the command that does: Greg reads the bottom of
   an issue, and a hold said only in a Ruling is buried by the next
-  run's events. Post it again when one lands under it.
+  run's events. Post it again when one lands under it. `lin wrap
+  --draft` reads the line above the command: `Released when <what>:`,
+  or `Released now:` when the next lead waits for nothing.
   Hold no port's PR only to keep it behind another port's: the merge
   check does that (`wait: behind PR N`, `doc/clerk.md`, Merging). A
   hold is for an order other than that one, and a PR you hold makes
@@ -522,12 +529,28 @@ the servers and posts `Released: <clone>`.
 ## Ending
 
 Nothing is left only in the session: a new lead, started with "Lead",
-reads the board and nothing else. Before you stop, put each agreed
-next step on its issue: a launch comment for a run, a `Ruling:` for a
-review, and otherwise a comment whose first line begins `Lead:` and
-says what was agreed and when. There is no handover document.
+reads the board and the wrap note, and nothing else. Before you stop,
+put each agreed next step on its issue: a launch comment for a run, a
+`Ruling:` for a review, and otherwise a comment whose first line begins
+`Lead:` and says what was agreed and when.
+
+Then the wrap note, one for each sitting, which points at those and
+decides nothing: `lin wrap --draft > <file>` fills it from Linear, you
+edit it, and `lin wrap < <file>` checks it and posts it on the standing
+issue "Lead handover" (DEV-1561). No other
+query of Linear is needed.
+
+- **Release now** and **Release when** hold what the hold notes say:
+  put them in the order they are to be released.
+- **Owed by the lead**: add each chore that waits on an event, with its
+  command.
+- **Waiting on Greg** and **Decided today** are yours to write: his
+  moves and open questions, each by its issue, and the keys alone of
+  the issues that record a decision.
+- It is 40 lines at most. An issue labelled `lead` that you leave out
+  needs a line `Not held by me: DEV-NNN, <why>`.
 
 Greg says "Wrap up" when he goes to bed or is about to start a fresh
-"Lead": do the above, each hold's `Lead: held` note included, then `lin
-watch --stop`, and answer in a few lines: what waits on him, and that
-the watcher is stopped.
+"Lead": do the above, each hold's `Lead: held` note first and the wrap
+note after them, then `lin watch --stop`, and answer in a few lines:
+what waits on him, and that the watcher is stopped.

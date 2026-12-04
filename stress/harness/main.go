@@ -49,6 +49,7 @@ var (
 	keep     = flag.Bool("keep", false, "keep every round's files, not only a broken one's")
 	portBase = flag.Int("ports", 15400, "the first port: a worker takes ten")
 	attempts = flag.Int("attempts", 3, "the attempts the depot's effects were built with, for the promise that counts them")
+	known    = flag.String("known", "", "promises known to break, as Q01,Q09: reported, and no reason to exit 1")
 	limit    = flag.Duration("limit", 250*time.Millisecond, "the daemon's limit for a call of the courier")
 )
 
@@ -705,5 +706,8 @@ func main() {
 			verdict = fmt.Sprintf("BROKEN: %d rows in %d rounds, first seeds %v", broken[p.ID], len(s), s[:min(len(s), 5)])
 		}
 		fmt.Printf("%s %s: %s\n", p.ID, p.Text, verdict)
+		if broken[p.ID] > 0 && !strings.Contains(","+*known+",", ","+p.ID+",") {
+			defer os.Exit(1)
+		}
 	}
 }

@@ -494,6 +494,7 @@ func TestEffect(t *testing.T) {
 			s.r.crash = true
 			s.at(0, "bookCourier")
 			s.r.crash = false
+			s.exec("update parcel set address = '' where id = $1", id(1)) // prepare would decline
 			cause := "the worker stopped between the claim and the record: act may have been called"
 			s.want("inside the lease", s.at(1.9, "bookCourier"), Outcome_Idle)
 			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Exhausted)

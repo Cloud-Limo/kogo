@@ -7990,9 +7990,11 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   again. So `act` is called at most `attempts` times, and a one-write
   effect with no key is made at most once at `attempts 1`; 18.4 says
   so, and that above 1 or `unlimited` it may be made again. The stress
-  run (DEV-1566) counted it: at `attempts 1`, 832 of 24,102 one-write
-  parcels booked twice, all where a daemon died or record's
-  transaction was lost, the second of which DEV-1572 has since ended.
+  run (DEV-1566), on the runner before this rule, counted what the
+  replay did: at `attempts 1`, 832 of 24,102 one-write parcels booked
+  twice, all where a daemon died or record's transaction was lost,
+  each time by the replay's second call of `act`. This rule ends the
+  first, a death making no second call; DEV-1572 ended the second.
 - **A write known to be made whose record cannot commit** (DEV-1563,
   finding 1, the lead's note of 5 Dec 2026 on DEV-1558) needs nothing
   here: DEV-1572 fails such a row as `Unrecorded` in a transaction of

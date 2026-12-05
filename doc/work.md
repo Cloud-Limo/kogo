@@ -375,10 +375,11 @@ action fun updateCustomerEmail(stripe: Http, id: String, email: String): Either<
   its own, a `DELETE` is an action, and a lookup may be a `POST`, as
   a search is. `Smtp.send` keeps its name. Agreed with Greg on 17 Nov
   2026; first written `send`.
-- **A function that acts says so.** `perform` and `Smtp.send` are each an `action fun`, and so is every function
-  that calls one: `charge` and `updateCustomerEmail` above. One that
-  only calls `ask` carries nothing and may run in a transaction
-  (`doc/gates.md`, "A function that acts says so").
+- **A function that acts says so.** `perform` and `Smtp.send` are
+  each an `action fun`, and so is every function that calls one:
+  `charge` and `updateCustomerEmail` above. One that only calls `ask`
+  carries nothing and may run in a transaction (`doc/gates.md`, "A
+  function that acts says so").
 
 Whether a call changes anything is still someone's word: the author of
 a service's list of endpoints, about 30 lines in Kogo, where it is read
@@ -434,9 +435,9 @@ may be, and each second send is logged.
 
 Each row has a test against a local server that misbehaves on
 purpose: for the first, one that drops a kept connection once it has
-read the request. Perhaps 25 lines of Go and 80 of tests. Not checked against this rule: the Go already written (the
-handler and the prelude) and `kogo.mail`. Agreed with Greg on 17 Nov
-2026.
+read the request. Perhaps 25 lines of Go and 80 of tests. Not
+checked against this rule: the Go already written (the handler and the
+prelude) and `kogo.mail`. Agreed with Greg on 17 Nov 2026.
 
 **Every failed call is logged.** The binding logs each call that
 ends in an `HttpFailure` in Go, with its method, path, status where an
@@ -493,7 +494,7 @@ left, by the mend its answer proposed, unbuilt.
 | 7 | A job's `failed` that does not stop `next` alerts as fast as the loop turns | the answer's mend, built by DEV-1435: the queue's loop waits after a job's row fails | "When a row fails" |
 | 8 | `act` could reach the database, two ways | as built: the checker refuses both | "An effect's `act` is the only place a worker acts" |
 | 9 | A silent alert cannot be written | Greg: the alert is a `fun` or an `action fun` | "An alert is the application's to send" |
-| 10 | The key is not tied to the call | no effect sends a key (DEV-1551) | `spec/18-workers.md` 18.7 |
+| 10 | The key is not tied to the call | no effect sends a key (DEV-1558) | `spec/18-workers.md` 18.7 |
 | 11 | A parked row, and one past its `not_after`, are left with nobody told | the answer's mend: the application's to find, and the spec says so | "Owed is the runner's rule" |
 | 12 | An effect's step may name a transaction it is not given | as built: an effect's steps take a `Tx` | above |
 
@@ -1397,8 +1398,9 @@ handle's limit.
 - **13:** an outbound binding that changes something says `action`,
   and is an `action fun`; any other says nothing. Application code holds no
   `external`, as now.
-- **12, the prelude:** `kogo.http`, and `Act` with the runner's package. A handle's failure is its own package's:
-  `HttpFailure` in `kogo.http`, mail's in `kogo.mail`.
+- **12, the prelude:** `kogo.http`, and `Act` with the runner's
+  package. A handle's failure is its own package's: `HttpFailure` in
+  `kogo.http`, mail's in `kogo.mail`.
 - **13:** an application's extensions: bindings with no effect, each
   marked, read from a directory it names.
 - **10.4 and 3:** `bytea` maps to `ByteArray`, which has no
@@ -1416,7 +1418,7 @@ handle's limit.
     `Failure`; the alert a `fun` or an `action fun` answering
     `Either<E, Unit>`;
   - the runner's rules in prose: owed, with `not_after`; the order,
-    `soonest` and the tie by `id`; what an attempt is, and that it does
+    `soonest` and the tie by `id`; what an attempt is, and that it
     bounds the calls of `act`; the back-off; the lease and the one
     worker a queue; that a `Left` or a panic undoes its step's
     writes; what a panic means in each step; when `failed`,

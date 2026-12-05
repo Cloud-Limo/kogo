@@ -8083,3 +8083,26 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   (`time` in a file that imports one of the two) but a package two
   names across files, and renames one when a file gains the other.
   Reopens if a path's last elements grow long enough to hurt reading.
+
+## The runner's weighed findings, read in 18.7 (DEV-1574), 6 Dec 2026
+
+- **`spec/18-workers.md` 18.7 is where the runner's weighed choices are
+  read**: its limits, then what else was weighed and left, each with
+  what was not taken, and a paragraph naming what was mended and the
+  rule of 18.3 or 18.4 that now says it with its key. The guarding
+  sentence covers 18.3, 18.4 and 18.7, and names DEV-1575. Not taken:
+  writing a mended rule a second time in 18.7.
+- **The history is `doc/work.md`, "How the runner's rules were
+  reached"**, after "What the sketch settled", the other account of
+  how the runner was reached. Not taken: 18.7 itself, which holds
+  rules and not their story.
+- **A row in flight at a stop is a bullet of 18.4, "A stop"**: the
+  read's finding 9 was mended in `Run` (DEV-1572), and no section said
+  it. Two other mended rules gained a clause where none said them: the
+  lock's wait has no time limit (finding 7), and the second write's
+  first may be made more than once (the stress run's, in 18.3).
+- **cusoon2's invoice run** (charged again for a saved card when
+  Stripe gives no intent), a row of DEV-1575 but of neither table, is
+  the application's and stays out of the spec.
+- **Reopens** with a finding that shows a reason recorded in 18.3,
+  18.4 or 18.7 gone.

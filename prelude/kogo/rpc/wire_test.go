@@ -136,6 +136,11 @@ func TestStrict(t *testing.T) {
 	if j, err := read(text); err != nil || j.Notes != "\\ud800 😀 \ufffd \\😀" {
 		t.Errorf("%s reads as %q (%v)", text, j.Notes, err)
 	}
+	// A key given twice is read, the last counting (15.5).
+	text = strings.Replace(job, `"tip":7`, `"tip":7,"tip":9`, 1)
+	if j, err := read(text); err != nil || j.Tip == nil || *j.Tip != 9 {
+		t.Errorf("%s does not read tip as 9 (%v)", text, err)
+	}
 }
 
 // A table that has no check, or lacks an enum's entries that an input

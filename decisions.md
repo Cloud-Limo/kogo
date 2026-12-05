@@ -7802,3 +7802,40 @@ possible". The checker and the emitter do not change.
 - **The article of DEV-1548's "a Anyone"** was already fixed by
   DEV-1549's `errorf`, which writes "an Anyone"; nothing changes here.
 - Reopens if `kogo ts` writes into subdirectories of `<out>`.
+
+## A fixed moment as text: `moment` (DEV-1576), 5 Dec 2026
+
+- **A fixed moment is written `moment("2025-07-31T14:01:00Z")`, Kogo's
+  own in `kogo.time`** (Greg, 5 Dec 2026, reading cusoon2's PR 1789): a
+  plain function imported by name, as `layout` is, giving the `Instant`
+  its text names. Its argument is a string literal with no template in
+  it, read by `kogo check` with one call of Go's `time.Parse` and
+  `time.RFC3339`, the same call the function makes when the program
+  runs; Kogo has no reader of its own. A literal Go refuses is
+  `moment-text`, and any other argument `moment-literal`, each with a
+  message that shows a text Go reads. Go lets a comma for the
+  fraction's point and an offset of `+24:00` through, and so does
+  Kogo: each still names one moment. No row in `mise run kotlin`: it
+  is Kogo's own. Not taken:
+  - `java.time`'s `Instant.parse`, any string, held to the JVM by
+    `mise run kotlin`: about 45 code / 40 tests, a panic on bad text
+    when the program runs, and Java's corners to mirror (`24:00:00`,
+    `23:59:60`, long years). Only literals are needed: of the Kotlin's
+    17 calls, three are unported and two of those have no Kogo form.
+  - `Instant.parse` taking a literal only: Java's name with less than
+    Java's meaning.
+  - The names `instant` and `instantOf`, which read as Java's or
+    Kotlin's.
+  - A pattern in front of Go's reader to hold out the comma and
+    `+24:00`: about 3 lines.
+  - `ZonedDateTime.of` and `LocalDate.of`:
+    `moment("2016-05-01T00:00:00+10:00").atZone(zone)` covers the
+    port's uses.
+- **The message names Go's reason** (taken building it): the
+  `ParseError`'s own message where Go has one (`day out of range`,
+  `extra text`), and otherwise the piece Go could not read and the
+  piece of `time.RFC3339` it expected. Not taken: Go's whole error,
+  which repeats the text and the layout. Reopens if Go's `ParseError`
+  changes its fields.
+- **Reopens** when a moment's text must come from outside the source,
+  or Go's RFC 3339 reader changes what it takes.

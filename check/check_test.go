@@ -484,6 +484,36 @@ func TestLayout(t *testing.T) {
 	}
 }
 
+// kogo.time's moment takes a string literal, with no template in it,
+// that Go reads as RFC 3339, and refuses any other at kogo check
+// with a message that shows a text Go reads (prelude/time.kg).
+func TestMoment(t *testing.T) {
+	pre, err := prelude.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := "package t\nimport kogo.time.Instant\nimport kogo.time.moment\nfun f(text: String): Instant = "
+	for _, c := range [][3]string{
+		{`moment("2025-07-31T14:01:00Z")`},
+		{`moment("2016-05-01T00:00:00+10:00")`},
+		{`moment(‸"2025-02-30T00:00:00Z")`, "moment-text", `day out of range): write a date, a time to the second and an offset, as moment("2025-07-31T14:01:00Z")`},
+		{`moment(‸text)`, "moment-literal", `a string literal with no template in it, as moment("2025-07-31T14:01:00Z")`},
+		{`moment(‸"2025-07-31T14:01Z")`, "moment-text", `as moment("2025-07-31T14:01:00Z")`},
+	} {
+		src := head + c[0]
+		before, _, _ := strings.Cut(src, "‸")
+		want := fmt.Sprintf("t.kg:%d:%d: %s: ", strings.Count(before, "\n")+1, len([]rune(before[strings.LastIndexByte(before, '\n')+1:]))+1, c[1])
+		f, err := syntax.Parse("t.kg", []byte(strings.Replace(src, "‸", "", 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, errs := Check(pre, []*syntax.File{f}, nil)
+		if c[1] == "" && errs != nil || c[1] != "" && (len(errs) != 1 || !strings.HasPrefix(errs[0].Error(), want) || !strings.Contains(errs[0].Message, c[2])) {
+			t.Errorf("%s\n got %v\nwant %s...%s", c[0], errs, want, c[2])
+		}
+	}
+}
+
 // toString is Int's, Long's, Double's and Decimal's, as prelude/kogo.kg
 // declares it, and no other built-in type's.
 func TestNumberToString(t *testing.T) {

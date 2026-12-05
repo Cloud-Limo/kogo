@@ -1155,6 +1155,23 @@ fun start(second: Long): String {
 `)
 }
 
+// kogo.time's moment gives the instant its RFC 3339 text names, in UTC
+// or at an offset (prelude/time.kg).
+func TestMoment(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{
+		{`t.Moments()`, "2025-07-31T14:01:00Z 1753970460 2016-04-30T14:00:00Z"},
+	}, `package t
+
+import kogo.time.moment
+
+fun moments(): String {
+    val at = moment("2025-07-31T14:01:00Z")
+    return "$at ${at.epochSecond} ${moment("2016-05-01T00:00:00+10:00")}"
+}
+`)
+}
+
 // An enum's valueOf gives its constant, and panics for another name
 // with Kotlin's message, which names the enum with its package.
 func TestValueOf(t *testing.T) {

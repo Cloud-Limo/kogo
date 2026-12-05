@@ -2,12 +2,14 @@ package check
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"maps"
 	"reflect"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -134,6 +136,7 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		c.zoneOffset(e, call.Func)
 		c.regexPattern(e, call.Func)
 		c.layoutExample(e, call.Func)
+		c.momentText(e, call.Func)
 		c.sortKey(e, call)
 		if f := call.Func; preludes(f) && (f.Name == "require" || f.Name == "check") {
 			for _, a := range e.Args {
@@ -309,6 +312,37 @@ func (c *checker) layoutExample(e *syntax.Call, f *Func) {
 			c.errorf(s, "layout-kind", "a %s has no %s, and %s in layout's example writes one: take it out, or write a ZonedDateTime (prelude/time.kg)", at.Decl.Name, kind, p)
 			return
 		}
+	}
+}
+
+// momentText holds kogo.time's moment to a string literal, with no
+// template in it, that Go's time.Parse reads as RFC 3339: the one call
+// Moment makes when the program runs (prelude/time.kg).
+func (c *checker) momentText(e *syntax.Call, f *Func) {
+	if f.Pkg != "kogo.time" || f.Name != "moment" || f.Receiver != nil || f.Owner != nil || len(e.Args) != 1 {
+		return
+	}
+	const shown = "as moment(\"2025-07-31T14:01:00Z\") or moment(\"2016-05-01T00:00:00+10:00\") (prelude/time.kg)"
+	s, ok := e.Args[0].Value.(*syntax.StringLit)
+	var l *syntax.Literal
+	if ok && len(s.Parts) == 1 {
+		l, ok = s.Parts[0].(*syntax.Literal)
+	}
+	if !ok || len(s.Parts) > 1 {
+		c.errorf(e.Args[0].Value, "moment-literal", "moment takes its text as a string literal with no template in it, %s", shown)
+		return
+	}
+	text := ""
+	if l != nil {
+		text = l.Value
+	}
+	if _, err := time.Parse(time.RFC3339, text); err != nil {
+		why := err.Error()
+		var pe *time.ParseError
+		if errors.As(err, &pe) {
+			why = cmp.Or(strings.TrimPrefix(pe.Message, ": "), fmt.Sprintf("cannot read %q where it expects %q", pe.ValueElem, pe.LayoutElem))
+		}
+		c.errorf(s, "moment-text", "Go cannot read this as RFC 3339 (%s): write a date, a time to the second and an offset, %s", why, shown)
 	}
 }
 

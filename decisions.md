@@ -7815,9 +7815,22 @@ and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
   `net.Error`, `io.EOF` and `io.ErrUnexpectedEOF`. The server adds
   57014 for its 503; the runner does not, since a cancelled statement
   fails the row (the ruling). Not taken: Postgres's `FATAL` as the
-  test, which would add the two session timeouts the list lacks,
-  25P03 and 25P04: the brief names the server's list, and a wider one
-  is the server's change too.
+  test, which would add the two session timeouts, 25P03 and 25P04.
+- **A session's time limit is the step's** (the Ruling on PR 300, 1,
+  Greg's "go" of 5 Dec 2026): `idle_in_transaction_session_timeout`
+  (25P03) and `transaction_timeout` (25P04) end the connection, but
+  the row fails with its step's outcome and its alert, as for a
+  cancelled statement, a job's and an effect's alike, so that a row
+  whose step always runs past a limit does not block its queue in
+  silence. `Ended` does not take them. The step gets the 25P03 or
+  25P04, and the runner's next statement on that transaction gets
+  `conn closed`, which is `Ended`: so an effect keeps its step's
+  first panic past the connection's end that follows it, and fails
+  the row in the fresh transaction. A step's panic that is no
+  connection's end is kept so whatever ended the connection after it.
+  Not taken: the limits as the connection ending, which serves a
+  job's row every 10 seconds for ever with no alert; a job and an
+  effect left to differ.
 - **After `act`, the fresh transaction fails the row as
   `Failure.Unrecorded` whatever `act` answered**, its `why` naming
   the answer: "act answered NotYet, and the transaction that records
@@ -7832,7 +7845,10 @@ and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
   elsewhere fails a row behind the application's back.
 - **The fresh transaction writes only a row that is as the failed one
   left it**: not done, not failed, and before `act` unclaimed or past
-  its lease, after `act` with its `claimed_at` unchanged. It counts
+  its lease with its `attempts` as the claim found it (the Ruling, 4),
+  after `act` with its `claimed_at` unchanged; one that another
+  worker served since is left as it is, and logged so. Not taken:
+  comparing `xmin`, a system column in the runner's SQL. It counts
   the attempt the rolled-back claim counted, so the row reads as one
   whose `prepare` panicked. On a replay the failure before `act` is
   `Failure.Exhausted`, as `prepare`'s panic there is.
@@ -7852,6 +7868,14 @@ and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
   `failed` stores. The SMTP binding cleans all four of its failures'
   words of bytes that are no UTF-8, the message's own among them;
   U+0000 stays, since a `String` may hold it (10.4).
+- **The queue's lock's connection sets `statement_timeout`,
+  `lock_timeout` and `idle_session_timeout` to 0** (the Ruling, 3),
+  so that a second worker's wait is no error at each timeout, and a
+  lock idle between pings is not ended by a role's setting.
+- **An answer of `act` that is no `Act`**, nil or another Go value,
+  ends `Failure.Unrecorded` with its alert after one call, its `why`
+  naming its Go type: before, naming it panicked, and the row was
+  left claimed.
 - **What stops a row whose connection ends at every serving.** After
   `act` the row is left claimed, so the lease offers it again and
   each claim counts: a bounded queue's row ends `Exhausted` with its
@@ -7859,8 +7883,12 @@ and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
   called at every lease, the limit 18.7 lists. Before `act`, and for
   a job, nothing does: the claim is rolled back with its count, a job
   has no count, and the row is served again every 10 seconds, first
-  in line, each pass logged as an error and nobody told. No counter
-  and no column is added here (the brief).
+  in line, each pass logged as an error and nobody told. With a
+  session's time limit failing its row, the case left is a statement
+  that ends its own backend each time it runs. No counter and no
+  column is added (the Ruling, 2, Greg's of 5 Dec 2026); DEV-1574
+  writes it into 18.7 as a limit. Not taken: an alert after some
+  number of broken passes kept in the runner's memory.
 - **Reopens** when a row is found served for ever on a connection
-  that ends each time, or a session timeout (25P03, 25P04) fails a
-  job's row that had nothing wrong with it.
+  that ends each time, or a session's time limit fails a row whose
+  step had nothing wrong with it.

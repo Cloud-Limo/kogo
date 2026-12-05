@@ -799,6 +799,75 @@ func TestEffect(t *testing.T) {
 			}
 			s.want("calls of act", len(s.keys), 3)
 		}},
+		{"a session's time limit ends the connection under prepare or under record, idle in transaction (25P03) or for the transaction (25P04): the step's, as a cancelled statement is, so the row is failed as not made or unrecorded, with an alert", func(t *testing.T) {
+			for _, code := range []string{"25P03", "25P04"} {
+				for _, c := range []struct {
+					at, row string
+					out     Outcome
+					calls   int
+				}{
+					{"prepare", "attempts 1 failed next +0 Failure_NotMade (prepare's transaction failed", Outcome_NotMade, 0},
+					{"record", "attempts 1 failed next +0 Failure_Unrecorded (act answered Success, and the transaction that records it failed", Outcome_Unrecorded, 1},
+				} {
+					e := bookCourier(3)
+					prepare, record := e.Prepare, e.Record
+					e.Prepare = func(t kogo.Tx, v env, row dispatch) kogo.Either[string, label] {
+						if c.at == "prepare" {
+							limit(t, code)
+						}
+						return prepare(t, v, row)
+					}
+					e.Record = func(t kogo.Tx, v env, row dispatch, tracking string) kogo.Either[string, rt.Unit] {
+						if c.at == "record" {
+							limit(t, code)
+						}
+						return record(t, v, row, tracking)
+					}
+					s := open(t, 3, e.Queue())
+					s.parcel(1, "1 High St", true)
+					s.want(code+" under "+c.at, s.at(0, "bookCourier"), c.out)
+					row, _, _ := strings.Cut(s.row(1), ": FATAL")
+					s.want("row", row, c.row)
+					s.want("the code", strings.Contains(s.row(1), code), true)
+					s.want("calls of act", len(s.keys), c.calls)
+					s.want("alerts", len(s.alerts), 1)
+				}
+			}
+		}},
+		{"prepare's transaction fails outside prepare's savepoint, and another worker serves the row before the transaction that would fail it: that transaction finds the row no longer as its claim found it, and leaves it as it is", func(t *testing.T) {
+			e, entered := bookCourier(3), 0
+			prepare := e.Prepare
+			e.Prepare = func(t kogo.Tx, v env, row dispatch) kogo.Either[string, label] {
+				kogo.Tx_Execute(t, "update parcel_dispatch set tracking = 'no depot' where id = $1", row.Id)
+				return prepare(t, v, row)
+			}
+			var s *stage
+			e.Enter = func(kogo.Tx, env, string) rt.Unit {
+				if entered++; entered == 2 { // another worker's act answered NotYet
+					s.exec("update parcel_dispatch set attempts = 1, next_attempt_at = $2, last_error = 'not yet' where id = $1", id(1), base.Add(time.Hour))
+				}
+				return rt.Unit{}
+			}
+			s = open(t, 3, e.Queue())
+			s.exec("insert into depot values ('T-1'); alter table parcel_dispatch add foreign key (tracking) references depot deferrable initially deferred")
+			s.parcel(1, "1 High St", true)
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Broken)
+			s.want("row", s.row(1), "attempts 1 next +60 (not yet)")
+			s.want("alerts", len(s.alerts), 0)
+			s.want("logged", s.logged.String(), "work: an effect's transaction failed outside its step, and its row is left as it is: another worker has served it since\n")
+		}},
+		{"act gives what is no Act, nil or another value: the row is failed as unrecorded, with an alert, after one call of act", func(t *testing.T) {
+			s := open(t, 3)
+			for n, answer := range []Act[string]{nil, "booked"} {
+				s.parcel(n+1, "1 High St", true)
+				s.answer = answer
+				s.want("outcome", s.at(0, "bookCourier"), Outcome_Unrecorded)
+				row, _, _ := strings.Cut(s.row(n+1), ", and the")
+				s.want("row", row, "attempts 1 failed next +0 Failure_Unrecorded (act answered "+fmt.Sprintf("%T", answer))
+			}
+			s.want("calls of act", len(s.keys), 2)
+			s.want("alerts", len(s.alerts), 2)
+		}},
 		{"over or enter panics: there is no row to fail, so the pass is broken, logged, and nobody is alerted", func(t *testing.T) {
 			e := bookCourier(3)
 			e.Over = func(kogo.Tx, env) kogo.List[string] { panic("over has a bug") }
@@ -899,6 +968,24 @@ func TestJob(t *testing.T) {
 			s.want("dispatches", dispatches, 1)
 			s.want("alerts", len(s.alerts), 0)
 			s.want("again", s.at(0, "queueParcel"), Outcome_Idle)
+		}},
+		{"a session's time limit ends the connection under run, idle in transaction (25P03) or for the transaction (25P04): run's, as a cancelled statement is, so failed runs and the row's alert is sent", func(t *testing.T) {
+			for _, code := range []string{"25P03", "25P04"} {
+				j := queueParcel(base)
+				queue := j.Run
+				j.Run = func(t kogo.Tx, e env, id kogo.Uuid) rt.Unit {
+					limit(t, code)
+					return queue(t, e, id)
+				}
+				s := open(t, 3, j.Queue())
+				s.parcel(1, "1 High St", false)
+				s.want(code, s.at(0, "queueParcel"), Outcome_Failed)
+				var status string
+				s.pool.QueryRow(ctx, "select status from parcel").Scan(&status)
+				s.want("status", status, "failed")
+				s.want("alerts", len(s.alerts), 1)
+				s.want("the code", strings.Contains(s.alerts[0].Cause, code), true)
+			}
 		}},
 		{"next panics: there is no row to fail, so nothing is marked and nobody is alerted", func(t *testing.T) {
 			j := queueParcel(base)
@@ -1049,7 +1136,7 @@ func TestLoop(t *testing.T) {
 			<-returned
 			s.want("row", s.row(1), "attempts 0 done next +0 tracking T-1")
 		}},
-		{"the session that holds a queue's lock ends, as at the database's restart: its runner takes the lock again before it serves a row, so that with a second runner the queue's runs are still one at a time; and a wait for the lock past the statement timeout is no error", func(t *testing.T) {
+		{"the session that holds a queue's lock ends, as at the database's restart: its runner takes the lock again before it serves a row, so that with a second runner the queue's runs are still one at a time; and a wait for the lock past the statement and lock timeouts is no error", func(t *testing.T) {
 			j, now, most := queueParcel(base), 0, 0 // the runs in flight, and the most there were at once
 			var mu sync.Mutex
 			queue := j.Run
@@ -1067,7 +1154,7 @@ func TestLoop(t *testing.T) {
 			s := open(t, 3, j.Queue())
 			// The sessions of this test alone, by a name of its own.
 			name := fmt.Sprintf("lock lost %d", os.Getpid())
-			s.r.Db = kogo.NewDb(ctx, s.second(4, "application_name", name, "statement_timeout", "200"))
+			s.r.Db = kogo.NewDb(ctx, s.second(4, "application_name", name, "statement_timeout", "200", "lock_timeout", "200"))
 			until := func(what string, sql string, want int) {
 				t.Helper()
 				for waited, got := 0, -1; got != want; waited++ {
@@ -1085,7 +1172,7 @@ func TestLoop(t *testing.T) {
 			until("the first holds the lock", locks, 1)
 			stopSecond, waitSecond := run(&second)
 			until("the second waits on it", locks, 11)
-			time.Sleep(300 * time.Millisecond) // past the statement timeout
+			time.Sleep(300 * time.Millisecond) // past the statement and lock timeouts
 			s.exec(`select pg_terminate_backend(l.pid) from pg_locks l join pg_stat_activity a using (pid)
 				where l.locktype = 'advisory' and l.granted and a.application_name = $1`, name)
 			until("the second holds the lock, and the first waits on it", locks, 11)
@@ -1108,8 +1195,15 @@ func TestLoop(t *testing.T) {
 			one := s.second(1)
 			s.r.Db = kogo.NewDb(ctx, one)
 			s.r.Env.act = func(label) Act[string] {
-				if n := one.Stat().AcquiredConns(); n != 0 {
-					t.Errorf("%d connections are held while act is out", n)
+				// The job's loop may hold the pool's one connection for a
+				// moment; were it the effect's, it would be held until act
+				// returns.
+				waited, cancel := context.WithTimeout(ctx, 5*time.Second)
+				defer cancel()
+				if c, err := one.Acquire(waited); err != nil {
+					t.Errorf("the pool's one connection is held while act is out: %v", err)
+				} else {
+					c.Release()
 				}
 				return Act_Success[string]{Result: "T-1"}
 			}
@@ -1176,6 +1270,20 @@ func TestOver(t *testing.T) {
 			s.want("its third", s.pass("bookCourier"), []Outcome{Outcome_Done, Outcome_Idle, Outcome_Idle})
 		}},
 	})
+}
+
+// limit has the session's time limit that code names end t's
+// connection: idle in transaction (25P03) or for the transaction
+// (25P04).
+func limit(t kogo.Tx, code string) {
+	if code == "25P03" {
+		kogo.Tx_Execute(t, "select set_config('idle_in_transaction_session_timeout', '100', true)")
+		time.Sleep(300 * time.Millisecond)
+		kogo.Tx_Execute(t, "select 1")
+	} else {
+		kogo.Tx_Execute(t, "select set_config('transaction_timeout', '100', true)")
+		kogo.Tx_Execute(t, "select pg_sleep(1)")
+	}
 }
 
 // second gives a second pool on the test's schema, of at most max

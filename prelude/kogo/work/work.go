@@ -371,6 +371,27 @@ func stored(words string) string {
 	return strings.ToValidUTF8(strings.ReplaceAll(words, "\x00", "\uFFFD"), "\uFFFD")
 }
 
+// kept gives what a step's transaction panicked with, p, but where
+// the step panicked first, with what did not end the connection, and
+// p is the connection's end that followed: a session's time limit
+// (25P03, 25P04) ends the connection, and is the step's, as a
+// cancelled statement is (spec 18.4).
+func kept(p, first any) any {
+	if first != nil && kogo.Ended(p) && !kogo.Ended(first) {
+		return first
+	}
+	return p
+}
+
+// answered names what act gave: the Act's name, or its Go type where
+// it is no Act.
+func answered(result any) string {
+	if t := reflect.TypeOf(result); t != nil && t.Kind() == reflect.Struct && t.NumField() > 0 && t.Field(0).Tag.Get("kogo") != "" {
+		return t.Field(0).Tag.Get("kogo")
+	}
+	return fmt.Sprintf("%T", result)
+}
+
 // caught runs block and gives what it panicked with, or nil.
 func caught(block func()) (panicked any) {
 	defer func() { panicked = recover() }()
@@ -631,8 +652,7 @@ func (e Effect[Env, V, Row, P, R]) apart(r *Runner[Env], v V, p any, c *claimed,
 	} else if out == Outcome_NotMade {
 		why = Failure_NotMade{Why: cause}
 	}
-	r.Log.Error("work: an effect's transaction failed outside its step, and its row is failed in one of its own", "queue", e.Name, "id", c.text, "panic", fmt.Sprint(p))
-	return tx(r, false, func(t kogo.Tx) Served {
+	served := tx(r, false, func(t kogo.Tx) Served {
 		e.enter(t, r.Env, v)
 		if kogo.Tx_Execute(t, "update "+e.Table+" set attempts = $3 where id = $1 and done_at is null and not failed and "+still, c.id, arg, c.attempts+1) == 0 {
 			return Served{Outcome: Outcome_Broken}
@@ -640,6 +660,12 @@ func (e Effect[Env, V, Row, P, R]) apart(r *Runner[Env], v V, p any, c *claimed,
 		failed, alert := e.fail(r, t, c, e.row(t, c.id), why, cause, out)
 		return Served{Outcome: failed, Alert: alert}
 	})
+	if served.Outcome == Outcome_Broken {
+		r.Log.Error("work: an effect's transaction failed outside its step, and its row is left as it is: another worker has served it since", "queue", e.Name, "id", c.text, "panic", fmt.Sprint(p))
+	} else {
+		r.Log.Error("work: an effect's transaction failed outside its step, and its row is failed in one of its own", "queue", e.Name, "id", c.text, "panic", fmt.Sprint(p))
+	}
+	return served
 }
 
 func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
@@ -649,8 +675,9 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 	var h *held[Row, P]
 	var out Outcome
 	var alert *Alert
+	var first any // the step's panic, kept past the connection's end that may follow it
 	if p := tried(r, func(t kogo.Tx) rt.Unit {
-		c, h, out, alert = nil, nil, Outcome_Idle, nil
+		c, h, out, alert, first = nil, nil, Outcome_Idle, nil, nil
 		e.enter(t, r.Env, v)
 		if c = e.claim(t, now); c == nil {
 			return rt.Unit{}
@@ -670,6 +697,7 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 			return rt.Unit{}
 		}
 		prepared, refused, panicked := step(t, func() kogo.Either[string, P] { return e.Prepare(t, r.Env, row) })
+		first = panicked
 		if c.replay && (panicked != nil || refused != nil) {
 			// What prepare says now says nothing of the first call of
 			// act, whose write may have been made.
@@ -692,7 +720,10 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 		}
 		return rt.Unit{}
 	}); p != nil {
-		return e.apart(r, v, p, c, "(claimed_at is null or claimed_at <= $2)", now.Add(-Lease), "prepare's transaction failed", Outcome_NotMade)
+		// The row is still as next found it where its claim's count
+		// is: any other claim's outcome changes it, but More's.
+		still := fmt.Sprintf("(claimed_at is null or claimed_at <= $2) and attempts = %d", c.attempts)
+		return e.apart(r, v, kept(p, first), c, still, now.Add(-Lease), "prepare's transaction failed", Outcome_NotMade)
 	}
 	if h == nil {
 		return Served{Outcome: out, Alert: alert}
@@ -721,7 +752,7 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 	// left as it is (gap 6).
 	now = r.now()
 	if p := tried(r, func(t kogo.Tx) rt.Unit {
-		out, alert = "", nil
+		out, alert, first = "", nil, nil
 		e.enter(t, r.Env, v)
 		if !kogo.Tx_Exists(t, "select from "+e.Table+" where id = $1 and done_at is null and not failed and claimed_at = $2 for update", h.id, h.at) {
 			return rt.Unit{}
@@ -730,6 +761,7 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 		switch a := answer.(type) {
 		case Act_Success[R]:
 			_, refused, panicked := step(t, func() kogo.Either[string, rt.Unit] { return e.Record(t, r.Env, row, a.Result) })
+			first = panicked
 			if panicked != nil {
 				cause := fmt.Sprintf("the act was made, and record panicked: %v", panicked)
 				out, alert = e.fail(r, t, h.claimed, row, Failure_Unrecorded{Why: cause}, cause, Outcome_Unrecorded)
@@ -763,8 +795,8 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 		}
 		return rt.Unit{}
 	}); p != nil {
-		cause := fmt.Sprintf("act answered %s, and the transaction that records it failed", reflect.TypeOf(result).Field(0).Tag.Get("kogo"))
-		return e.apart(r, v, p, h.claimed, "claimed_at = $2", h.at, cause, Outcome_Unrecorded)
+		cause := fmt.Sprintf("act answered %s, and the transaction that records it failed", answered(result))
+		return e.apart(r, v, kept(p, first), h.claimed, "claimed_at = $2", h.at, cause, Outcome_Unrecorded)
 	}
 	if out == "" {
 		r.Log.Error("work: the row is no longer this claim's, so what act came to is not recorded: another worker claimed it, or it was done, failed or deleted while act was out",

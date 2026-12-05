@@ -181,10 +181,8 @@ first request settles it; that offer is no replay, so a `NotMade` there
 fails the row as `Failure.NotMade`. Its price: a replay the service
 truly refused takes one more offer, or ends `Exhausted` with an alert.
 
-A panic of `prepare` or `record` is the step's own, in its savepoint.
-A failure that ends the connection is no step's panic, and a failure
-of the step's transaction outside the savepoint ends as the step's
-panic does, in a fresh transaction (18.4, the database's failure).
+A failure outside a step's savepoint is 18.4's, the database's
+failure.
 
 A row that owes two writes makes one at each `act`, which `prepare`
 tells which: what the first gave is on the row, committed, before the
@@ -276,26 +274,26 @@ that is no UTF-8, and U+0000.
   `next` finding the row does not alert as fast as the loop turns.
   Where `failed` itself panics, the row is still owed: that is logged.
 - **The database's failure.** A failure that ends the connection is
-  the database's and not the step's: Postgres shutting down or ending
-  the session, or a connection lost or not to be had, by the test
-  that answers a request 503 (15.5). The pass is `Broken` and logged,
-  no `failed` runs, nobody is alerted, and the row is left as it was,
-  to be served again. For a job this covers a commit whose answer is
-  lost: if the commit landed, the row is no longer what `next` finds.
-  An effect's row whose connection ends after `act` is left claimed,
-  the abandoned claim of the lease. Any other failure of a
-  transaction the runner opens around a step, outside the step's own
-  savepoint (its `enter`, the runner's own statements, the commit),
-  fails the row in a fresh transaction with the outcome that step's
-  panic has: before `act` as `Failure.NotMade`, or on a replay
-  `Failure.Exhausted`; after it as `Failure.Unrecorded`, whatever
-  `act` answered, which the `why` names; a job's by its `failed`;
-  each with its alert. A living runner never leaves a row claimed,
-  and never leaves first in line a row it cannot serve, but where
-  that fresh transaction fails too: the row is then left as it was,
-  and that is logged. A statement that Postgres cancels, at a time
-  limit, a lock wait or an admin's word, leaves the connection alive
-  and is the step's panic.
+  the database's and not the step's, but for a session's time limit
+  (`idle_in_transaction_session_timeout`, `transaction_timeout`),
+  which is the step's, so that a row whose step always runs past it
+  does not block its queue in silence: Postgres shutting down or
+  ending the session, or a connection lost or not to be had, by the
+  test that answers a request 503 (15.5). The pass is `Broken` and
+  logged, no `failed` runs, nobody is alerted, and the row is left as
+  it was, to be served again. For a job this covers a commit whose
+  answer is lost: if the commit landed, the row is no longer what
+  `next` finds. An effect's row whose connection ends once its claim
+  is committed is left claimed, the abandoned claim of the lease. Any
+  other failure of a transaction the runner opens around a step,
+  outside the step's own savepoint (its `enter`, the runner's own
+  statements, the commit), fails the row in a fresh transaction with
+  the outcome that step's panic has: before `act` as
+  `Failure.NotMade`, after it as `Failure.Unrecorded`, each with its
+  alert. A living runner never leaves a row claimed, and never leaves
+  first in line a row it cannot serve, but where that fresh
+  transaction fails too, or finds the row served since by another
+  worker: the row is then left as it is, and that is logged.
 - **A step with no row to fail**, an `over`, `enter` or `next` that
   panics, is logged and alerts nobody, and its queue waits 10 seconds
   before its next pass when no other value of its `over` was busy in

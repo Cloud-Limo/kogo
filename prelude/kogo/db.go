@@ -42,15 +42,18 @@ func (d Db) With(ctx context.Context) Db { return Db{ctx, d.pool} }
 
 // Hold waits for the advisory lock that key names, at the level of a
 // session: on a connection of its own, made with the settings of db's
-// pool but outside it and with no statement timeout, so that a long
-// wait is no error, which holds the lock and runs nothing else. It
+// pool but outside it and with no statement, lock or idle session
+// timeout, so that a long wait is no error and an idle lock is not
+// ended, which holds the lock and runs nothing else. It
 // gives the lock, or the error that stopped it, ctx's end among them.
 // A process that dies releases it with its connection. It is the
 // runner's lock for each queue (prelude/kogo/work), which outlasts
 // the transactions round an act, where none is open.
 func Hold(ctx context.Context, db Db, key string) (*Lock, error) {
 	cfg := db.pool.Config().ConnConfig.Copy()
-	cfg.RuntimeParams["statement_timeout"] = "0"
+	for _, limit := range []string{"statement_timeout", "lock_timeout", "idle_session_timeout"} {
+		cfg.RuntimeParams[limit] = "0"
+	}
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -88,7 +91,8 @@ func (l *Lock) Release() {
 // server's test for a 503 (spec/15-operations.md 15.5) and the
 // runner's for a row left owed (spec/18-workers.md 18.4). A statement
 // that Postgres cancels (57014) leaves the connection alive, and is
-// not among them.
+// not among them; nor is a session's time limit (25P03, 25P04), which
+// ends it but is the program's, as a cancel is.
 func Ended(panicked any) bool {
 	err, _ := panicked.(error)
 	var pg *pgconn.PgError

@@ -314,6 +314,9 @@ func (c *checker) expr1(e syntax.Expr, want Type) Type {
 		}
 		c.info.Uses[e] = found[0]
 		c.demand(e, e.Name, found[0].vis)
+		if f := found[0]; f.Pkg == "kogo.time" && f.Name == "moment" {
+			c.errorf(e, "moment-literal", "::%s would take its text when the program runs, and moment takes a string literal: call moment(\"2025-07-31T14:01:00Z\") where the instant is wanted (prelude/time.kg)", e.Name)
+		}
 		if found[0].Action {
 			c.errorf(e, "action-kept", "::%s names an action fun, and an action is not kept in a value: call %s where it is wanted, in an action fun (spec.md 7.1)", e.Name, e.Name)
 		}

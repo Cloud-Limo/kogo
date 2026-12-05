@@ -7813,10 +7813,15 @@ possible". The checker and the emitter do not change.
   `time.RFC3339`, the same call the function makes when the program
   runs; Kogo has no reader of its own. A literal Go refuses is
   `moment-text`, and any other argument `moment-literal`, each with a
-  message that shows a text Go reads. Go lets a comma for the
-  fraction's point and an offset of `+24:00` through, and so does
-  Kogo: each still names one moment. No row in `mise run kotlin`: it
-  is Kogo's own. Not taken:
+  message that shows a text Go reads; `::moment`, which would take
+  its text when the program runs, is `moment-literal` too. Go lets a
+  comma for the fraction's point, an offset of `+24:00` and an
+  offset's minutes of 60 (`+10:60`, which is `+11:00`) through, and
+  reads a fraction of any length, keeping nine digits; so does Kogo:
+  each still names one moment. The Scope's "a fraction of up to nine
+  digits" was wrong about Go, and nothing is reopened by it (the
+  Review on PR 301, item 3). No row in `mise run kotlin`: it is
+  Kogo's own. Not taken:
   - `java.time`'s `Instant.parse`, any string, held to the JVM by
     `mise run kotlin`: about 45 code / 40 tests, a panic on bad text
     when the program runs, and Java's corners to mirror (`24:00:00`,
@@ -7826,8 +7831,8 @@ possible". The checker and the emitter do not change.
     Java's meaning.
   - The names `instant` and `instantOf`, which read as Java's or
     Kotlin's.
-  - A pattern in front of Go's reader to hold out the comma and
-    `+24:00`: about 3 lines.
+  - A pattern in front of Go's reader to hold out the comma,
+    `+24:00` and `+10:60`: about 3 lines.
   - `ZonedDateTime.of` and `LocalDate.of`:
     `moment("2016-05-01T00:00:00+10:00").atZone(zone)` covers the
     port's uses.

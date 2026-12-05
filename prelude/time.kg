@@ -152,18 +152,19 @@ external fun layout(at: LocalTime, example: String): String
 // as layout is (import kogo.time.moment), and no member of a Java
 // type: not Instant.parse. text is RFC 3339, as Go reads it (Go's
 // time.Parse with time.RFC3339): a date, a time to the second, a
-// fraction of up to nine digits if any, and an offset, Z or as
-// +10:00. moment("2016-05-01T00:00:00+10:00") is the moment
+// fraction if any, of which Go keeps nine digits, and an offset, Z or
+// as +10:00. moment("2016-05-01T00:00:00+10:00") is the moment
 // 2016-04-30T14:00:00Z. kogo check reads the text and refuses, each
 // with a message that shows a text Go reads:
 //
-// - a text that is not a string literal, or holds a template
-//   (moment-literal): a moment is a constant in the source;
+// - a text that is not a string literal, or holds a template, or
+//   ::moment (moment-literal): a moment is a constant in the source;
 // - a literal Go cannot read (moment-text): a time without seconds,
 //   no offset, +1000, a lower-case t or z, a space for the T,
 //   2025-02-30, 24:00:00, 23:59:60, a signed or five-digit year, or
 //   text after the end. Go lets a comma for the fraction's point
-//   (:00,5Z) and an offset of +24:00 through, and so does Kogo.
+//   (:00,5Z), an offset of +24:00 and an offset's minutes of 60
+//   (+10:60, which is +11:00) through, and so does Kogo.
 external fun moment(text: String): Instant
 
 // java.time's DayOfWeek, an enum (spec.md 3.3) of its constants as it

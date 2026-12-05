@@ -996,9 +996,10 @@ func TestLoneReceiver(t *testing.T) {
 // two where another shares it or it is reserved.
 func TestAliases(t *testing.T) {
 	t.Parallel()
-	got := aliases([]string{rtPath, preludePath + "kogo", preludePath + "kogo/time", "x/a/time", "x/a/go", "x/b/string", "x/c/t1", "x/d/scan", "x/Big-Name", "x/a_b/c", "x/a/b_c"})
+	got := aliases([]string{rtPath, preludePath + "kogo", preludePath + "kogo/time", "x/a/time", "x/a/go", "x/b/string", "x/c/t1", "x/d/scan", "x/Big-Name", "x/a_b/c", "x/a/b_c", "x/e/f", "x/g/a0"})
 	want := map[string]string{rtPath: "rt", preludePath + "kogo": "kogo", preludePath + "kogo/time": "kogo_time", "x/a/time": "a_time", "x/a/go": "a_go",
-		"x/b/string": "b_string", "x/c/t1": "c_t1", "x/d/scan": "d_scan", "x/Big-Name": "big_name", "x/a_b/c": "c", "x/a/b_c": "b_c"}
+		"x/b/string": "b_string", "x/c/t1": "c_t1", "x/d/scan": "d_scan", "x/Big-Name": "big_name", "x/a_b/c": "c", "x/a/b_c": "b_c",
+		"x/e/f": "e_f", "x/g/a0": "g_a0"}
 	if !maps.Equal(got, want) {
 		t.Errorf("aliases\n got %v\nwant %v", got, want)
 	}

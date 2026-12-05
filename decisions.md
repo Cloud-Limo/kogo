@@ -8072,8 +8072,8 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   case, or by its last two joined by `_`, or more, where another
   package the program may import shares the name or the name is
   reserved**: a Go keyword, a name Go predeclares, or one the emitter
-  writes bare (`scan`, `s`, `x`, `v`, a temporary `t1`). The names are
-  settled once for the program, over every package it may import, so
+  writes bare (`scan`, `s`, `x`, `v`, `f`, a widener's `a0`, a
+  temporary `t1`). The names are settled once for the program, over every package it may import, so
   `kogo_time` is that in every file, and a file's new import renames
   none. No top-level name, which begins in upper case, and no local,
   which ends in `_`, can meet one. Replaces `p1` in order of first

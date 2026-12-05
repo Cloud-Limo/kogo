@@ -345,8 +345,8 @@ func (e *emitter) use(path string) string {
 // aliases names each Go package by the last element of its path, in
 // lower case, or by its last two joined by _, or more, where another
 // package shares the name or it is reserved: a Go keyword, a name Go
-// predeclares, or one the emitter writes bare, scan, s, x, v or a
-// temporary. So a package has one name in every file of a program,
+// predeclares, or one the emitter writes bare, scan, s, x, v, f, a
+// widener's a0, a1, ... or a temporary. So a package has one name in every file of a program,
 // which no top-level name, written in upper case, and no local, with _
 // after it, can meet.
 func aliases(paths []string) map[string]string {
@@ -370,8 +370,8 @@ func aliases(paths []string) map[string]string {
 		}
 		paths = nil
 		for a, ps := range named {
-			reserved := token.IsKeyword(a) || types.Universe.Lookup(a) != nil || slices.Contains([]string{"scan", "s", "x", "v"}, a) ||
-				regexp.MustCompile(`^(t\d+|\d.*)$`).MatchString(a)
+			reserved := token.IsKeyword(a) || types.Universe.Lookup(a) != nil || slices.Contains([]string{"scan", "s", "x", "v", "f"}, a) ||
+				regexp.MustCompile(`^(t\d+|a\d+|\d.*)$`).MatchString(a)
 			if len(ps) == 1 && !reserved && !taken[a] {
 				out[ps[0]], taken[a] = a, true
 			} else {

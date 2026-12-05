@@ -299,11 +299,11 @@ A test of a queue serves it through the runner's own code, in a
 committing test (section 18).
 
 ```kotlin
-committing "bookCourier books the courier once under the row's key" { db, env ->
+committing "bookCourier books the courier once" { db, env ->
     val id = queued(db, env, "1 High St")
     val courier = standIn(env.courier, listOf(answer(200, """{"tracking": "T-1"}""")))
     assertEquals(Served(Outcome.Done, null), serve(db, env.copy(courier = courier.http), bookCourier))
-    assertEquals("parcel_dispatch-$id", courier.seen().single().header("Idempotency-Key"))
+    assertEquals("POST /v1/bookings", courier.seen().single().line)
 }
 ```
 

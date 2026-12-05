@@ -29,7 +29,7 @@ import (
 type env struct {
 	Clock ktime.Clock // the runner's
 	mu    *sync.Mutex
-	keys  *[]string                 // the key of each call of act, in order
+	calls *[]string                 // the parcel of each call of act, in order
 	sent  *[]Alert                  // each alert the list's alert was handed, in order
 	act   func(l label) Act[string] // what the courier answers
 	alert func() kogo.Either[string, rt.Unit]
@@ -43,6 +43,7 @@ type dispatch struct {
 
 type label struct {
 	_       struct{} `kogo:"Label"`
+	Id      string   `kogo:"id"`
 	Address string   `kogo:"address"`
 	Grams   int32    `kogo:"grams"`
 }
@@ -55,8 +56,8 @@ func bookCourier(attempts int) Effect[env, string, dispatch, label, string] {
 		Select: "select id, parcel_id from parcel_dispatch",
 		Read:   func(scan kogo.Scan) (d dispatch) { scan(&d.Id, &d.ParcelId); return d },
 		Prepare: func(t kogo.Tx, e env, row dispatch) kogo.Either[string, label] {
-			l := kogo.Tx_QuerySingle(t, "select address, grams from parcel where id = $1", func(scan kogo.Scan) (l label) {
-				scan(&l.Address, &l.Grams)
+			l := kogo.Tx_QuerySingle(t, "select id::text, address, grams from parcel where id = $1", func(scan kogo.Scan) (l label) {
+				scan(&l.Id, &l.Address, &l.Grams)
 				return l
 			}, row.ParcelId)
 			if l.Address == "" {
@@ -67,9 +68,9 @@ func bookCourier(attempts int) Effect[env, string, dispatch, label, string] {
 			}
 			return kogo.Either_Right[label]{Value: l}
 		},
-		Act: func(e env, key EffectKey, l label) Act[string] {
+		Act: func(e env, l label) Act[string] {
 			e.mu.Lock()
-			*e.keys = append(*e.keys, EffectKey_Text(key))
+			*e.calls = append(*e.calls, l.Id)
 			e.mu.Unlock()
 			return e.act(l)
 		},
@@ -140,7 +141,7 @@ type stage struct {
 	t      *testing.T
 	pool   *pgxpool.Pool
 	r      *Runner[env]
-	keys   []string
+	calls  []string
 	alerts []Alert // what a pass gave back
 	sent   []Alert // what Run's loop sent
 	answer Act[string]
@@ -184,7 +185,7 @@ func open(t *testing.T, attempts int, queues ...Queue[env]) *stage {
 	pool, drop := testdb.Open(ctx, "../../../testdata/schema.sql")
 	t.Cleanup(drop)
 	s := &stage{t: t, pool: pool, answer: Act_Success[string]{Result: "T-1"}, told: kogo.Either_Right[rt.Unit]{}}
-	e := env{mu: &sync.Mutex{}, keys: &s.keys, sent: &s.sent,
+	e := env{mu: &sync.Mutex{}, calls: &s.calls, sent: &s.sent,
 		act:   func(label) Act[string] { return s.answer },
 		alert: func() kogo.Either[string, rt.Unit] { return s.told }}
 	if queues == nil {
@@ -282,18 +283,17 @@ func cases(t *testing.T, rules []rule) {
 // The runner's cases for an effect, each a sentence (doc/work.md, "How
 // it is tested").
 func TestEffect(t *testing.T) {
-	key := "parcel_dispatch-" + id(1)
 	cases(t, []rule{
 		{"act success, record commits: done_at is set and the queue's own result is written", func(t *testing.T) {
 			s := open(t, 3)
 			s.parcel(1, "1 High St", true)
 			s.want("outcome", s.at(0, "bookCourier"), Outcome_Done)
 			s.want("row", s.row(1), "attempts 0 done next +0 tracking T-1")
-			s.want("keys", s.keys, []string{key})
+			s.want("calls", s.calls, []string{id(1)})
 			s.want("again", s.at(1, "bookCourier"), Outcome_Idle)
 			s.want("alerts", len(s.alerts), 0)
 		}},
-		{"act unknown: the row backs off 1, 2 and 4 minutes, is offered again under the same key, and at its third attempt is failed as exhausted with an alert", func(t *testing.T) {
+		{"act unknown: the row backs off 1, 2 and 4 minutes, is offered again, and at its third attempt is failed as exhausted with an alert", func(t *testing.T) {
 			s := open(t, 3)
 			s.parcel(1, "1 High St", true)
 			s.answer = Act_Unknown{Why: "the courier did not answer"}
@@ -304,12 +304,12 @@ func TestEffect(t *testing.T) {
 			s.want("row", s.row(1), "attempts 2 next +3 (the courier did not answer)")
 			s.want("third", s.at(3, "bookCourier"), Outcome_Exhausted)
 			s.want("row", s.row(1), "attempts 3 failed next +3 Failure_Exhausted (the courier did not answer)")
-			s.want("keys", s.keys, []string{key, key, key})
+			s.want("calls", s.calls, []string{id(1), id(1), id(1)})
 			s.want("alerts", len(s.alerts), 1)
 			s.want("recovery", s.alerts[0].Recovery, (*string)(nil))
 			s.want("failed is not offered", s.at(60, "bookCourier"), Outcome_Idle)
 		}},
-		{"act not yet, below the limit: the row backs off 1 minute, as for unknown, and is offered again under the same key", func(t *testing.T) {
+		{"act not yet, below the limit: the row backs off 1 minute, as for unknown, and is offered again", func(t *testing.T) {
 			s := open(t, 3)
 			s.parcel(1, "1 High St", true)
 			s.answer = Act_NotYet{Why: "the courier was not reached"}
@@ -317,7 +317,7 @@ func TestEffect(t *testing.T) {
 			s.want("row", s.row(1), "attempts 1 next +1 (the courier was not reached)")
 			s.answer = Act_Success[string]{Result: "T-1"}
 			s.want("second", s.at(1, "bookCourier"), Outcome_Done)
-			s.want("keys", s.keys, []string{key, key})
+			s.want("calls", s.calls, []string{id(1), id(1)})
 			s.want("alerts", len(s.alerts), 0)
 		}},
 		{"act not yet, at the limit: the row is failed as exhausted, and alerts, as for unknown", func(t *testing.T) {
@@ -350,7 +350,7 @@ func TestEffect(t *testing.T) {
 				t.Errorf("failed was handed %#v, want %#v", *got, want)
 			}
 		}},
-		{"act not made: the row is failed, and the pass gives back, unsent, an alert with the queue's words and the runner's reset statement, which has act called again at once under the same key", func(t *testing.T) {
+		{"act not made: the row is failed, and the pass gives back, unsent, an alert with the queue's words and the runner's reset statement, which has act called again at once", func(t *testing.T) {
 			s := open(t, 3)
 			s.parcel(1, "1 High St", true)
 			s.answer = Act_NotMade{Why: "the courier's site is closed"}
@@ -365,7 +365,7 @@ func TestEffect(t *testing.T) {
 			s.want("after the reset", s.row(1), "attempts 0 next +0 Failure_NotMade")
 			s.answer = Act_Success[string]{Result: "T-1"}
 			s.want("served at once", s.at(0, "bookCourier"), Outcome_Done)
-			s.want("keys", s.keys, []string{key, key})
+			s.want("calls", s.calls, []string{id(1), id(1)})
 		}},
 		{"prepare refuses: the row is failed, using an attempt, act is never called, nobody is alerted, and what prepare wrote is rolled back", func(t *testing.T) {
 			e, got := handed(bookCourier(3))
@@ -378,7 +378,7 @@ func TestEffect(t *testing.T) {
 			s.parcel(1, "", true)
 			s.want("outcome", s.at(0, "bookCourier"), Outcome_Declined)
 			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Declined (The parcel has no address.)")
-			s.want("keys", len(s.keys), 0)
+			s.want("calls", len(s.calls), 0)
 			s.want("alerts", len(s.alerts), 0)
 			if want := (Failure_Declined{Why: "The parcel has no address."}); !reflect.DeepEqual(*got, Failure(want)) {
 				t.Errorf("failed was handed %#v, want %#v", *got, want)
@@ -389,7 +389,7 @@ func TestEffect(t *testing.T) {
 			s.parcel(1, "-1 High St", true)
 			s.want("outcome", s.at(0, "bookCourier"), Outcome_NotMade)
 			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_NotMade (prepare panicked: a parcel weighs less than nothing)")
-			s.want("keys", len(s.keys), 0)
+			s.want("calls", len(s.calls), 0)
 			s.want("alerts", len(s.alerts), 1)
 		}},
 		{"record gives a Left: the row is failed as unrecorded with an alert, and what record wrote is rolled back", func(t *testing.T) {
@@ -426,7 +426,7 @@ func TestEffect(t *testing.T) {
 			s.answer = Act_Success[string]{Result: "T-1"}
 			s.want("done", s.at(2, "bookCourier"), Outcome_Done)
 			s.want("row", s.row(1), "attempts 0 done next +2 tracking T-1")
-			s.want("keys", s.keys, []string{key, key, key, key})
+			s.want("calls", s.calls, []string{id(1), id(1), id(1), id(1)})
 			s.want("alerts", len(s.alerts), 0)
 		}},
 		{"act more, and record gives a Left: the row fails as unrecorded and is not offered again", func(t *testing.T) {
@@ -437,7 +437,7 @@ func TestEffect(t *testing.T) {
 			s.want("again", s.at(60, "bookCourier"), Outcome_Idle)
 			s.want("alerts", len(s.alerts), 1)
 		}},
-		{"act more, and the process dies at the next write: what the first gave is on the row, and with attempts 1 the next write is replayed once, as a first write is", func(t *testing.T) {
+		{"act more, and the process dies at the next write: what the first gave is on the row, and with attempts 1 the next write's claim was its last attempt, so the row fails as exhausted, as a first write's does", func(t *testing.T) {
 			s := open(t, 1)
 			s.parcel(1, "1 High St", true)
 			s.answer = Act_More[string]{Result: "held"}
@@ -447,8 +447,9 @@ func TestEffect(t *testing.T) {
 			s.at(0, "bookCourier")
 			s.want("row", s.row(1), "attempts 1 claimed next +0 tracking held")
 			s.r.crash = false
-			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Done)
-			s.want("row", s.row(1), "attempts 0 done next +0 tracking T-1")
+			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Exhausted)
+			s.want("row", s.row(1), "attempts 1 failed next +0 tracking held Failure_Exhausted ("+stopped+")")
+			s.want("calls", s.calls, []string{id(1), id(1)})
 		}},
 		{"act panics: taken for unknown, so the row backs off", func(t *testing.T) {
 			s := open(t, 3)
@@ -475,8 +476,8 @@ func TestEffect(t *testing.T) {
 			s.want("its row", s.row(2), "attempts 1 failed next +0 (422 out_of_area)")
 			s.want("its cause", s.alerts[1].Cause, "422 out_of_area; and the queue's failed or recovery panicked, and wrote nothing: failed has a bug")
 		}},
-		{"the process dies after act, before record: the row is not claimed again inside the lease, and when the lease ends it is, under the same key: with attempts 1, act is called twice", func(t *testing.T) {
-			s := open(t, 1)
+		{"the process dies after act, before record: the row is not claimed again inside the lease, and when the lease ends it is, where it has an attempt left", func(t *testing.T) {
+			s := open(t, 2)
 			s.parcel(1, "1 High St", true)
 			s.r.crash = true
 			s.at(0, "bookCourier")
@@ -485,120 +486,56 @@ func TestEffect(t *testing.T) {
 			s.want("inside the lease", s.at(1.9, "bookCourier"), Outcome_Idle)
 			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Done)
 			s.want("row", s.row(1), "attempts 0 done next +0 tracking T-1")
-			s.want("keys", s.keys, []string{key, key})
+			s.want("calls", s.calls, []string{id(1), id(1)})
 		}},
-		{"the process dies after act, and at the replay act answers unknown: the replay was the row's second attempt of 1, and the row is exhausted", func(t *testing.T) {
+		{"the process dies after act at the row's last attempt: when the lease ends the row is failed as exhausted with an alert, and act is not called again", func(t *testing.T) {
 			s := open(t, 1)
 			s.parcel(1, "1 High St", true)
 			s.r.crash = true
 			s.at(0, "bookCourier")
 			s.r.crash = false
-			s.answer = Act_Unknown{Why: "the courier did not answer"}
+			s.exec("update parcel set address = '' where id = $1", id(1)) // prepare would decline
+			cause := "the worker stopped between the claim and the record: act may have been called"
+			s.want("inside the lease", s.at(1.9, "bookCourier"), Outcome_Idle)
 			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Exhausted)
-			s.want("row", s.row(1), "attempts 2 failed next +0 Failure_Exhausted (the courier did not answer)")
-		}},
-		{"the process dies after act, and at the replay act answers not made: the abandoned claim's request may have been taken, so the row backs off as for unknown and is offered again under the same key", func(t *testing.T) {
-			s := open(t, 3)
-			s.parcel(1, "1 High St", true)
-			s.r.crash = true
-			s.at(0, "bookCourier")
-			s.r.crash = false
-			s.answer = Act_NotMade{Why: "the card was refused"}
-			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Retry)
-			s.want("row", s.row(1), "attempts 2 next +4 (an abandoned claim's replay: act not made: the card was refused)")
-			s.want("keys", s.keys, []string{key, key})
-			s.want("alerts", len(s.alerts), 0)
-		}},
-		{"the process dies after act, and at the replay, its last attempt, act answers not made: the row is failed as exhausted with an alert, not as not made", func(t *testing.T) {
-			e, got := handed(bookCourier(2))
-			s := open(t, 2, e.Queue())
-			s.parcel(1, "1 High St", true)
-			s.r.crash = true
-			s.at(0, "bookCourier")
-			s.r.crash = false
-			s.answer = Act_NotMade{Why: "the card was refused"}
-			cause := "an abandoned claim's replay: act not made: the card was refused"
-			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Exhausted)
-			s.want("row", s.row(1), "attempts 2 failed next +0 Failure_Exhausted ("+cause+")")
-			s.want("failed was handed", *got, Failure_Exhausted{Why: cause})
+			s.want("row", s.row(1), "attempts 1 failed next +0 Failure_Exhausted ("+cause+")")
+			s.want("calls", s.calls, []string{id(1)})
 			if len(s.alerts) != 1 {
 				t.Fatalf("alerts: got %d, want 1", len(s.alerts))
 			}
 			s.want("cause", s.alerts[0].Cause, cause)
 		}},
-		{"the process dies after act, and at the replay prepare refuses: the write may have been made, so the row is failed as exhausted with an alert and the queue's recovery, and act is not called again; once ops reset it, it is a first attempt, and its refusal is a quiet decline", func(t *testing.T) {
-			e, got := handed(bookCourier(3))
-			e.Recovery = func(kogo.Tx, env, dispatch, Failure) *string { return rt.Ptr("Ask the courier whether it was booked.") }
-			s := open(t, 3, e.Queue())
+		{"the process dies after act at the row's last attempt, and the transaction that fails it is refused at its commit: the row is failed as exhausted in one of its own, not as not made", func(t *testing.T) {
+			e, refused := bookCourier(1), false
+			failed := e.Failed
+			e.Failed = func(t kogo.Tx, v env, row dispatch, why Failure) rt.Unit {
+				if !refused { // the first transaction's alone
+					refused = true
+					kogo.Tx_Execute(t, "update parcel_dispatch set tracking = 'no depot' where id = $1", row.Id)
+				}
+				return failed(t, v, row, why)
+			}
+			s := open(t, 1, e.Queue())
+			s.exec("insert into depot values ('T-1'); alter table parcel_dispatch add foreign key (tracking) references depot deferrable initially deferred")
 			s.parcel(1, "1 High St", true)
 			s.r.crash = true
 			s.at(0, "bookCourier")
 			s.r.crash = false
-			s.exec("update parcel set address = '' where id = $1", id(1))
-			cause := "an abandoned claim's replay: prepare refused: The parcel has no address."
 			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Exhausted)
-			s.want("row", s.row(1), "attempts 2 failed next +0 Failure_Exhausted ("+cause+")")
-			s.want("keys", s.keys, []string{key})
-			s.want("failed was handed", *got, Failure_Exhausted{Why: cause})
-			if len(s.alerts) != 1 {
-				t.Fatalf("alerts: got %d, want 1", len(s.alerts))
-			}
-			s.want("alert", fmt.Sprint(s.alerts[0].Cause, " / ", *s.alerts[0].Recovery), cause+" / Ask the courier whether it was booked.")
-			s.exec(Reset("parcel_dispatch", id(1)))
-			s.want("after the reset, a first attempt", s.at(2, "bookCourier"), Outcome_Declined)
-			s.want("alerts: the replay's alone", len(s.alerts), 1)
+			row, _, _ := strings.Cut(s.row(1), ": ERROR")
+			s.want("row", row, "attempts 2 failed next +0 Failure_Exhausted ("+stopped+", and the transaction that fails it failed")
+			s.want("calls", s.calls, []string{id(1)})
+			s.want("alerts", len(s.alerts), 1)
 		}},
-		{"the process dies after act, and at the replay prepare panics: the row is failed as exhausted, not as not made, with an alert", func(t *testing.T) {
-			s := open(t, 3)
-			s.parcel(1, "1 High St", true)
-			s.r.crash = true
-			s.at(0, "bookCourier")
-			s.r.crash = false
-			s.exec("update parcel set grams = -1 where id = $1", id(1))
-			cause := "an abandoned claim's replay: prepare panicked: a parcel weighs less than nothing"
-			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Exhausted)
-			s.want("row", s.row(1), "attempts 2 failed next +0 Failure_Exhausted ("+cause+")")
-			s.want("keys", s.keys, []string{key})
-			if len(s.alerts) != 1 {
-				t.Fatalf("alerts: got %d, want 1", len(s.alerts))
-			}
-			s.want("cause", s.alerts[0].Cause, cause)
-		}},
-		{"the process dies after act, and again at the replay: at attempts 1 a row is replayed once, so at the next offer it is failed as exhausted with an alert, and act is not called a third time", func(t *testing.T) {
-			s := open(t, 1)
-			s.parcel(1, "1 High St", true)
-			s.r.crash = true
-			s.at(0, "bookCourier")
-			s.at(19*60, "bookCourier")
-			s.r.crash = false
-			cause := "an abandoned claim's replay was abandoned too: act may have been called at each"
-			s.want("after the second death", s.at(38*60, "bookCourier"), Outcome_Exhausted)
-			s.want("row", s.row(1), "attempts 3 failed next +0 Failure_Exhausted ("+cause+")")
-			s.want("keys", s.keys, []string{key, key})
-			if len(s.alerts) != 1 {
-				t.Fatalf("alerts: got %d, want 1", len(s.alerts))
-			}
-			s.want("cause", s.alerts[0].Cause, cause)
-		}},
-		{"an unlimited queue's row is replayed at each death: after deaths at 0 h and 19 h it is served at 38 h, act called three times, with no alert", func(t *testing.T) {
+		{"an unlimited queue's row is offered again after each death, however long the worker was gone: after deaths at 0 h and 19 h it is served at 60 h, act called three times, with no alert", func(t *testing.T) {
 			s := open(t, 0)
 			s.parcel(1, "1 High St", true)
 			s.r.crash = true
 			s.at(0, "bookCourier")
 			s.at(19*60, "bookCourier")
 			s.r.crash = false
-			s.want("after the second death", s.at(38*60, "bookCourier"), Outcome_Done)
-			s.want("keys", s.keys, []string{key, key, key})
-			s.want("alerts", len(s.alerts), 0)
-		}},
-		{"a row claimed more than 20 hours ago is parked: never replayed, never failed, and nobody is told", func(t *testing.T) {
-			s := open(t, 1)
-			s.parcel(1, "1 High St", true)
-			s.r.crash = true
-			s.at(0, "bookCourier")
-			s.r.crash = false
-			s.want("after the window", s.at(20*60, "bookCourier"), Outcome_Idle)
-			s.want("row", s.row(1), "attempts 1 claimed next +0")
+			s.want("after the second death", s.at(60*60, "bookCourier"), Outcome_Done)
+			s.want("calls", s.calls, []string{id(1), id(1), id(1)})
 			s.want("alerts", len(s.alerts), 0)
 		}},
 		{"a row past its not_after is never acted on, and stays neither done nor failed", func(t *testing.T) {
@@ -609,7 +546,7 @@ func TestEffect(t *testing.T) {
 			s.exec("update parcel_dispatch set done_at = null")
 			s.want("at it", s.at(1, "bookCourier"), Outcome_Idle)
 			s.want("row", s.row(1), "attempts 0 next +0 tracking T-1")
-			s.want("keys", len(s.keys), 1)
+			s.want("calls", len(s.calls), 1)
 		}},
 		{"soonest: a row with a time in the queue's column goes before an older row with none", func(t *testing.T) {
 			s := open(t, 3)
@@ -619,7 +556,7 @@ func TestEffect(t *testing.T) {
 			s.exec("update parcel_dispatch set express_since = $2 where id = $1", id(2), base)
 			s.at(0, "bookCourier")
 			s.at(0, "bookCourier")
-			s.want("keys", s.keys, []string{"parcel_dispatch-" + id(2), "parcel_dispatch-" + id(1)})
+			s.want("calls", s.calls, []string{id(2), id(1)})
 		}},
 		{"rows due at one instant go by id, whatever order they were written in", func(t *testing.T) {
 			s := open(t, 3)
@@ -630,15 +567,7 @@ func TestEffect(t *testing.T) {
 			for range 3 {
 				s.at(0, "bookCourier")
 			}
-			s.want("keys", s.keys, []string{"parcel_dispatch-" + id(1), "parcel_dispatch-" + id(2), "parcel_dispatch-" + id(3)})
-		}},
-		{"a table named with its schema: the key is the table's name without it", func(t *testing.T) {
-			e := bookCourier(3)
-			e.Table = fmt.Sprintf("test_%d.parcel_dispatch", os.Getpid())
-			s := open(t, 3, e.Queue())
-			s.parcel(1, "1 High St", true)
-			s.want("outcome", s.at(0, "bookCourier"), Outcome_Done)
-			s.want("keys", s.keys, []string{key})
+			s.want("calls", s.calls, []string{id(1), id(2), id(3)})
 		}},
 		{"record deadlocks with another transaction: its transaction is run again, act is not, and the row is done", func(t *testing.T) {
 			e := bookCourier(3)
@@ -673,7 +602,7 @@ func TestEffect(t *testing.T) {
 			s.want("outcome", s.at(0, "bookCourier"), Outcome_Done)
 			s.want("the other transaction", <-done, nil)
 			s.want("row", s.row(1), "attempts 0 done next +0 tracking T-1")
-			s.want("keys", s.keys, []string{key})
+			s.want("calls", s.calls, []string{id(1)})
 			s.want("reruns", s.reruns.String(), "40P01\n")
 		}},
 		{"a second worker that holds no lock takes a slow act's row when its lease ends: the first's record then writes nothing, alerts nobody and is logged", func(t *testing.T) {
@@ -690,7 +619,7 @@ func TestEffect(t *testing.T) {
 			close(release)
 			s.want("the first worker", <-first, []Served{{Outcome: Outcome_Broken}})
 			s.want("row", s.row(1), "attempts 0 done next +0 tracking T-1")
-			s.want("keys", s.keys, []string{key, key})
+			s.want("calls", s.calls, []string{id(1), id(1)})
 			s.want("logged", strings.Contains(s.logged.String(), "no longer this claim's"), true)
 		}},
 		{"a second worker takes a slow act's row when its lease ends and its act answers unknown: the row backs off unclaimed, and the first's record writes nothing", func(t *testing.T) {
@@ -723,7 +652,7 @@ func TestEffect(t *testing.T) {
 				return Act_Success[string]{Result: "T-1"}
 			}
 			s.want("outcome", s.at(0, "bookCourier"), Outcome_Broken)
-			s.want("keys", s.keys, []string{key})
+			s.want("calls", s.calls, []string{id(1)})
 			s.want("alerts", len(s.alerts), 0)
 			s.want("logged", strings.Contains(s.logged.String(), "no longer this claim's"), true)
 		}},
@@ -762,7 +691,7 @@ func TestEffect(t *testing.T) {
 				row, _, _ := strings.Cut(s.row(1), ": ERROR")
 				s.want("row", row, "attempts 1 failed next +0 Failure_Unrecorded (act answered Success, and the transaction that records it failed")
 				s.want("after the lease", s.at(2, "bookCourier"), Outcome_Idle)
-				s.want("keys", s.keys, []string{key})
+				s.want("calls", s.calls, []string{id(1)})
 				s.want("alerts", len(s.alerts), 1)
 			}
 		}},
@@ -781,7 +710,7 @@ func TestEffect(t *testing.T) {
 			row, _, _ := strings.Cut(s.row(1), ": ERROR")
 			s.want("row", row, "attempts 1 failed next +0 Failure_NotMade (prepare's transaction failed")
 			s.want("the row behind it", s.at(0, "bookCourier"), Outcome_Done)
-			s.want("keys", s.keys, []string{"parcel_dispatch-" + id(2)})
+			s.want("calls", s.calls, []string{id(2)})
 			s.want("alerts", len(s.alerts), 1)
 		}},
 		{"act answers in words Postgres will not store, bytes that are no UTF-8 and U+0000: not made, unknown and declined each end as themselves, with each such byte U+FFFD in last_error", func(t *testing.T) {
@@ -801,7 +730,7 @@ func TestEffect(t *testing.T) {
 				s.want("outcome", s.at(0, "bookCourier"), c.out)
 				s.want("row", s.row(n+1), c.row+kept)
 			}
-			s.want("calls of act", len(s.keys), 3)
+			s.want("calls of act", len(s.calls), 3)
 		}},
 		{"a session's time limit ends the connection under prepare or under record, idle in transaction (25P03) or for the transaction (25P04): the step's, as a cancelled statement is, so the row is failed as not made or unrecorded, with an alert", func(t *testing.T) {
 			for _, code := range []string{"25P03", "25P04"} {
@@ -833,7 +762,7 @@ func TestEffect(t *testing.T) {
 					row, _, _ := strings.Cut(s.row(1), ": FATAL")
 					s.want("row", row, c.row)
 					s.want("the code", strings.Contains(s.row(1), code), true)
-					s.want("calls of act", len(s.keys), c.calls)
+					s.want("calls of act", len(s.calls), c.calls)
 					s.want("alerts", len(s.alerts), 1)
 				}
 			}
@@ -869,7 +798,7 @@ func TestEffect(t *testing.T) {
 				row, _, _ := strings.Cut(s.row(n+1), ", and the")
 				s.want("row", row, "attempts 1 failed next +0 Failure_Unrecorded (act answered "+fmt.Sprintf("%T", answer))
 			}
-			s.want("calls of act", len(s.keys), 2)
+			s.want("calls of act", len(s.calls), 2)
 			s.want("alerts", len(s.alerts), 2)
 		}},
 		{"over or enter panics: there is no row to fail, so the pass is broken, logged, and nobody is alerted", func(t *testing.T) {
@@ -1005,7 +934,6 @@ func TestJob(t *testing.T) {
 
 // The cases of a queue's loop, which Run serves it by.
 func TestLoop(t *testing.T) {
-	key := "parcel_dispatch-" + id(1)
 	cases(t, []rule{
 		{"two runners on one queue: the second waits on the queue's lock while the first's act is out, past the lease, so act is called once", func(t *testing.T) {
 			s := open(t, 3, bookCourier(3).Queue())
@@ -1020,7 +948,7 @@ func TestLoop(t *testing.T) {
 			stopSecond, waitSecond := run(&second)
 			time.Sleep(300 * time.Millisecond) // time enough for the second to claim, had it not waited
 			s.r.Env.mu.Lock()
-			s.want("calls of act while the first's is out", len(s.keys), 1)
+			s.want("calls of act while the first's is out", len(s.calls), 1)
 			s.r.Env.mu.Unlock()
 			close(release)
 			for !strings.Contains(s.row(1), "done") {
@@ -1032,7 +960,7 @@ func TestLoop(t *testing.T) {
 			stopSecond()
 			waitSecond()
 			s.want("row", s.row(1), "attempts 0 done next +0 tracking T-first")
-			s.want("keys", s.keys, []string{key})
+			s.want("calls", s.calls, []string{id(1)})
 		}},
 		{"a job whose failed does not stop its next: the loop waits after each failed row, as when idle, and alerts once a wait", func(t *testing.T) {
 			j := queueParcel(base)
@@ -1118,7 +1046,7 @@ func TestLoop(t *testing.T) {
 				}
 			}
 			s.r.Run(ctx)
-			s.want("south's parcels booked before a wait", len(s.keys), 3)
+			s.want("south's parcels booked before a wait", len(s.calls), 3)
 			s.want("waits once south is idle", waits, []time.Duration{10 * time.Second, 10 * time.Second})
 		}},
 		{"Run, stopped while an act is out, lets the row in flight reach its record before it returns, though its Db is on the context that the stop cancels", func(t *testing.T) {
@@ -1223,10 +1151,10 @@ func TestLoop(t *testing.T) {
 			s.pool.QueryRow(ctx, "select count(*) from parcel_dispatch where done_at is not null").Scan(&booked)
 			s.want("booked", booked, 9)
 			s.want("alerts sent", len(s.sent), 1)
-			keys := slices.Clone(s.keys)
-			slices.Sort(keys)
-			s.want("calls of act", len(keys), 9)
-			s.want("each once", len(slices.Compact(keys)), 9)
+			calls := slices.Clone(s.calls)
+			slices.Sort(calls)
+			s.want("calls of act", len(calls), 9)
+			s.want("each once", len(slices.Compact(calls)), 9)
 		}},
 	})
 }
@@ -1270,7 +1198,7 @@ func TestOver(t *testing.T) {
 			s.want("its third", s.pass("queueParcel"), []Outcome{Outcome_Done, Outcome_Idle, Outcome_Idle})
 			s.want("alerts", len(s.alerts), 1)
 			s.want("the effect's first pass", s.pass("bookCourier"), []Outcome{Outcome_Done, Outcome_Done, Outcome_Done})
-			s.want("keys", s.keys, []string{"parcel_dispatch-" + id(1), "parcel_dispatch-" + id(4), "parcel_dispatch-" + id(5)})
+			s.want("calls", s.calls, []string{id(1), id(4), id(5)})
 			s.want("its second", s.pass("bookCourier"), []Outcome{Outcome_Done, Outcome_Idle, Outcome_Done})
 			s.want("its third", s.pass("bookCourier"), []Outcome{Outcome_Done, Outcome_Idle, Outcome_Idle})
 		}},

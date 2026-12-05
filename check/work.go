@@ -491,7 +491,7 @@ func (c *checker) queue(d *syntax.Queue) *Queue {
 					"the runner commits prepare's transaction before it calls act, which runs with none open, so give act the facts it needs and not the transaction")
 			}
 		}
-		if f := fun("act", "an effect's act", "env: Env, key: EffectKey, prepared: Prepared): Act<Result>", "env", "EffectKey", ""); f != nil {
+		if f := fun("act", "an effect's act", "env: Env, prepared: Prepared): Act<Result>", "env", ""); f != nil {
 			id := parts["act"].Name
 			if path := c.reachesDb(f.Params[0].Type, map[*TypeDecl]bool{}); path != "" {
 				c.errorf(id, "act-db", "%s's environment holds a Db, at %s: an effect's act reaches no database, so that prepare and record are the effect's only writes there; keep the Db out of the environment", f.Name, path)
@@ -499,8 +499,8 @@ func (c *checker) queue(d *syntax.Queue) *Queue {
 			if !f.Action {
 				c.errorf(id, "step", "%s is a fun, and an effect's act is an action fun: it is the one place a worker acts, with no transaction open", f.Name)
 			}
-			if q.Prepared != nil && !same(f.Params[2].Type, q.Prepared) {
-				c.errorf(id, "step", "%s takes a %s third, and prepare gives a %s: act takes what prepare gives", f.Name, f.Params[2].Type, q.Prepared)
+			if q.Prepared != nil && !same(f.Params[1].Type, q.Prepared) {
+				c.errorf(id, "step", "%s takes a %s second, and prepare gives a %s: act takes what prepare gives", f.Name, f.Params[1].Type, q.Prepared)
 			}
 			if n := named(f.Result); n == nil || n.Pkg != "kogo.work" || n.Name != "Act" {
 				c.errorf(id, "step", "%s returns %s: an effect's act returns Act<Result>, with import kogo.work.Act: Success with its result, Declined, NotMade, NotYet or Unknown", f.Name, f.Result)

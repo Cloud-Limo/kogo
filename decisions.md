@@ -7698,6 +7698,9 @@ Greg's two rulings of 4 Dec 2026 (DEV-1540, above) are built, as spec
 
 ## A key's change fails no row the service guards (DEV-1545), 4 Dec 2026
 
+Superseded by DEV-1558, 5 Dec 2026: no effect sends a key, and the
+limit this sat in went with it.
+
 18.7's seventh limit had a migration that changes a key's text fail
 each row claimed and not recorded, always. cusoon2's card queue
 changed its key and failed none, on purpose: its write spends a
@@ -7967,3 +7970,52 @@ and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
 - Reopens if a handle gets a text of its own (`Http` has none, by the
   Ruling on PR 97, item 13), or a program needs the text of one of the
   prelude's types with none.
+
+## No effect sends a key (DEV-1558), 5 Dec 2026
+
+cusoon2's charge is made in two writes, a PaymentIntent and then its
+confirmation, with the intent's id on the row between them, so a doubt
+is settled by asking for the id and not by sending a key again
+(DEV-1557). That left its card's save alone with a key, and Stripe
+refuses a second write that spends the same token whatever its key
+(DEV-1551's probe). Greg, 4 Dec 2026: all of the key goes, and no bare
+keyed call is kept for a later service. So `performOnce`,
+`KeyedAction` and `EffectKey` go, and with them the replay, its 20
+hours and its parked row. It reverses DEV-1482, DEV-1499, DEV-1537,
+DEV-1542 and DEV-1545, whose entries stay as history.
+
+- **An abandoned claim is an attempt whose answer is unknown**, the
+  one rule: with an attempt left the row is offered again, and at its
+  last it fails as `Failure.Exhausted` with an alert, `act` not called
+  again. So `act` is called at most `attempts` times, and a one-write
+  effect with no key is made at most once at `attempts 1`; 18.4 says
+  so, and that above 1 or `unlimited` it may be made again. The stress
+  run (DEV-1566), on the runner before this rule, counted what the
+  replay did: at `attempts 1`, 832 of 24,102 one-write parcels booked
+  twice, all where a daemon died or record's transaction was lost,
+  each time by the replay's second call of `act`. This rule ends the
+  first, a death making no second call; DEV-1572 ended the second.
+- **A write known to be made whose record cannot commit** (DEV-1563,
+  finding 1, the lead's note of 5 Dec 2026 on DEV-1558) needs nothing
+  here: DEV-1572 fails such a row as `Unrecorded` in a transaction of
+  its own, after one call of `act`, where before it stayed claimed and
+  the key made the next call the same.
+- **A claim abandoned at its last attempt, whose failing transaction
+  fails outside its step**, is failed in one of its own as
+  `Failure.Exhausted`, not as `NotMade`: that transaction's step is no
+  `prepare`, and `act` may have been called. Its `attempts` then reads
+  one more than the claims, since that transaction counts as the
+  others do. Not taken: a second statement for the count.
+- **18.7's bullet for a write that must be made once** is turned round
+  for `Act.More`: two writes of one effect, the first answering `More`
+  with the id of a thing acted on at most once. It no longer says such a
+  write is no effect.
+- `doc/charge.md` and `doc/lists-assessment.md` are dated studies and
+  keep their `EffectKey`, under a line saying it went.
+- **Not taken**: keeping `performOnce`, `KeyedAction` and `EffectKey`
+  without the replay's rules, 66 lines of code, 87 of tests and about 6
+  of spec that nothing would call.
+- **Reopens** when an application has a write that must be tried until
+  it is made, at a service that keeps keys and has no thing to make
+  first and act on second, such as a transfer or a payout of operator
+  money: it is then written against what that call promises.

@@ -1,6 +1,8 @@
 # The lists, assessed
 
 Proofs left the language with DEV-1040; `doc/gates.md` is the design.
+The key `act` takes here, `EffectKey`, left the language with
+DEV-1558: `act` takes the environment and what `prepare` gave.
 
 Written for DEV-901 on 17 Nov 2026 and kept as it was weighed: it
 spells a function that acts `@Acts` and the lists as they then were.

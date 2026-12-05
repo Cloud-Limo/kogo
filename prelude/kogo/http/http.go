@@ -25,7 +25,6 @@ import (
 	"time"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
-	"github.com/Cloud-Limo/kogo/prelude/kogo/work"
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
@@ -143,11 +142,10 @@ type Endpoint struct {
 }
 
 // A Lookup asks and changes nothing; an Action changes something
-// outside; a KeyedAction does under a key. They are three types so
-// that ask, perform and performOnce each take one alone.
+// outside. They are two types so that ask and perform each take one
+// alone.
 type Lookup struct{ Endpoint }
 type Action struct{ Endpoint }
-type KeyedAction struct{ Endpoint }
 
 // path joins the parts as written and escapes the id alone, so an id
 // that holds a / or a ? stays one piece of the path. A written part
@@ -201,16 +199,6 @@ func Action_String_String_String_String(method, before, id, after string) Action
 	return Action{Lookup_String_String_String_String(method, before, id, after).Endpoint}
 }
 
-func KeyedAction_String_String(method, path_ string) KeyedAction {
-	return KeyedAction{path(method, path_, nil, "")}
-}
-func KeyedAction_String_String_String(method, before, id string) KeyedAction {
-	return KeyedAction{path(method, before, &id, "")}
-}
-func KeyedAction_String_String_String_String(method, before, id, after string) KeyedAction {
-	return KeyedAction{Lookup_String_String_String_String(method, before, id, after).Endpoint}
-}
-
 // HttpFailure is prelude/http.kg's, written here as the emitter would
 // write it.
 type HttpFailure interface{}
@@ -248,22 +236,10 @@ func Http_Perform(this Http, endpoint Action, fields kogo.List[Field]) kogo.Eith
 	return sorted(this.send(endpoint.Endpoint, fields, false))
 }
 
-// Http_PerformOnce sends a keyed action under its key, as the
-// Idempotency-Key header in the place of any the handle has. Go may
-// send it a second time, at once and under the same key, when a kept
-// connection fails before any answer: the key makes the second the
-// same call to the service.
-func Http_PerformOnce(this Http, key work.EffectKey, endpoint KeyedAction, fields kogo.List[Field]) kogo.Either[HttpFailure, Json] {
-	this.headers = this.headers.Clone()
-	this.headers.Set("Idempotency-Key", work.EffectKey_Text(key))
-	return sorted(this.send(endpoint.Endpoint, fields, true))
-}
-
 // sorted is a call's end by how far it got and its status: never
-// left is NotSent; a 4xx is Refused, but for a 429 to a keyed call's
-// second send, which call marks as left; a 2xx that is not a JSON
-// object is Unreadable; and a 3xx, a 5xx or no whole answer is
-// Unknown, since an action may have been done: a 303 says it was.
+// left is NotSent; a 4xx is Refused; a 2xx that is not a JSON object
+// is Unreadable; and a 3xx, a 5xx or no whole answer is Unknown, since
+// an action may have been done: a 303 says it was.
 func sorted(answer *Json, f *failed) kogo.Either[HttpFailure, Json] {
 	switch {
 	case f == nil:
@@ -434,10 +410,6 @@ func (h Http) call(e Endpoint, fields kogo.List[Field], again bool) (*Json, *fai
 	}
 	answer := Json_Parse(string(text))
 	switch {
-	case status == http.StatusTooManyRequests && sends > 1 && keyed:
-		// A rate limit is not the key's answer and says nothing of the
-		// first send, which may have been taken.
-		return nil, &failed{left: true, status: int32(status), length: len(text), why: answered + " to a second send"}
 	case status >= 400 && status < 500:
 		return nil, &failed{refused: true, status: int32(status), body: answer, length: len(text), why: answered}
 	case status < 200 || status >= 300:

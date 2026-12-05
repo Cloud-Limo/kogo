@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -860,12 +861,161 @@ trace(func() { t.Found(&t.S_A{N: 1}, 2) })
 	}
 }
 
+// A Go function ends in panic("unreachable") only where Go cannot see
+// that no path reaches its end: after a call that never returns, and
+// not after an if, a when or a ?: whose every branch returns.
+func TestUnreachable(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+enum class E { A, B }
+
+fun never(n: Int): Int {
+    if (n > 0) return n
+    error("not positive")
+}
+
+fun sign(n: Int): Int = if (n > 0) 1 else if (n < 0) -1 else 0
+
+fun named(e: E): String = when (e) {
+    E.A -> "a"
+    E.B -> "b"
+}
+
+fun or(s: String?): String = s ?: "none"
+`
+	_, files, errs := emit(t, "x", src)
+	if text := string(files["t/kogo.go"]); errs != nil || strings.Count(text, `panic("unreachable")`) != 1 {
+		t.Errorf("not one panic(\"unreachable\"), after error(...), in:\n%s\n%v", text, errs)
+	}
+	expect(t, [][2]string{
+		{"t.Never(2)", "2"},
+		{"t.Never(0)", "panics: not positive"},
+		{"t.Sign(-5)", "-1"},
+		{"t.Named(t.E_B)", "b"},
+		{"t.Or(nil)", "none"},
+	}, src)
+}
+
+// A local is read once by _ = name only where the Go reads it
+// nowhere else, which Go would refuse: a val, a var only stored to,
+// a parameter's default and a local fun, unread; and not one read in
+// a closure, in a call or in its own next value.
+func TestUnread(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+fun unread(n: Int, m: Int = 2): Int {
+    val a = n + 1
+    var b = n
+    b = 3
+    fun c(): Int = n
+    val (_, d) = n to n
+    return n
+}
+
+fun read(n: Int, m: Int = 2): Int {
+    val a = n + 1
+    var b = a
+    b = b + m
+    fun c(): Int = b
+    val f = { c() }
+    return f()
+}
+`
+	_, files, errs := emit(t, "x", src)
+	text := string(files["t/kogo.go"])
+	var held []string
+	for _, m := range regexp.MustCompile(`(?m)\t_ = (\w+)$`).FindAllStringSubmatch(text, -1) {
+		held = append(held, m[1])
+	}
+	if want := []string{"m_", "a_", "b_", "c_", "__", "d_"}; errs != nil || !slices.Equal(held, want) {
+		t.Errorf("_ = for %v, want %v, in:\n%s\n%v", held, want, text, errs)
+	}
+	expect(t, [][2]string{{"t.Unread(1, nil)", "1"}, {"t.Read(1, nil)", "4"}}, src)
+}
+
+// A string template of one part is that part, of two or more their
+// sum in parentheses.
+func TestTemplateParts(t *testing.T) {
+	t.Parallel()
+	const src = "package t\n\nfun a(): String = \"x\"\n\nfun b(n: Int): String = \"$n\"\n\nfun c(n: Int): String = \"n=$n\"\n"
+	_, files, errs := emit(t, "x", src)
+	text := string(files["t/kogo.go"])
+	for _, want := range []string{`\treturn "x"\n`, `\treturn \w+\.ToString\(n_\)\n`, `\treturn \("n=" \+ \w+\.ToString\(n_\)\)\n`} {
+		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
+			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
+		}
+	}
+	expect(t, [][2]string{{"t.A()", "x"}, {"t.B(1)", "1"}, {"t.C(2)", "n=2"}}, src)
+}
+
+// A when is one Go switch, its subject declared in the switch's own
+// statement, or only read where no branch reads it, and the default
+// that a when covering every case panics in at its cases' depth.
+func TestWhenSwitch(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+enum class E { A, B }
+
+fun named(e: E): String = when (e) {
+    E.A -> "a"
+    E.B -> "b"
+}
+
+fun only(n: Int): Int = when (n) {
+    else -> 1
+}
+
+fun sign(n: Int): String = when {
+    n > 0 -> "pos"
+    else -> "not"
+}
+`
+	_, files, errs := emit(t, "x", src)
+	text := regexp.MustCompile(`(?m)^/\*line [^*]*\*/ *`).ReplaceAllString(string(files["t/kogo.go"]), "")
+	for _, want := range []string{`\n\tswitch t1 := e_; \{\n\tcase `, `\n\tdefault:\n\t\tpanic\(`, `\n\tswitch _ = n_; \{\n\tdefault:\n`, `\n\tswitch \{\n\tcase `} {
+		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
+			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
+		}
+	}
+	expect(t, [][2]string{{"t.Named(t.E_B)", "b"}, {"t.Only(5)", "1"}, {"t.Sign(0)", "not"}}, src)
+}
+
+// An extension fun with no parameters takes its receiver alone.
+func TestLoneReceiver(t *testing.T) {
+	t.Parallel()
+	_, files, errs := emit(t, "x", "package t\n\nfun String.twice(): String = this + this\n\nfun String.with(n: String): String = this + n\n")
+	if text := string(files["t/kogo.go"]); errs != nil || !strings.Contains(text, "func String_Twice(this_ string) string {") || !strings.Contains(text, "func String_With(this_ string, n_ string) string {") {
+		t.Errorf("no receiver alone in:\n%s\n%v", text, errs)
+	}
+}
+
+// A Go package is called by the last element of its path, or its last
+// two where another shares it or it is reserved.
+func TestAliases(t *testing.T) {
+	t.Parallel()
+	got := aliases([]string{rtPath, preludePath + "kogo", preludePath + "kogo/time", "x/a/time", "x/a/go", "x/b/string", "x/c/t1", "x/d/scan", "x/Big-Name", "x/a_b/c", "x/a/b_c", "x/e/f", "x/g/a0"})
+	want := map[string]string{rtPath: "rt", preludePath + "kogo": "kogo", preludePath + "kogo/time": "kogo_time", "x/a/time": "a_time", "x/a/go": "a_go",
+		"x/b/string": "b_string", "x/c/t1": "c_t1", "x/d/scan": "d_scan", "x/Big-Name": "big_name", "x/a_b/c": "c", "x/a/b_c": "b_c",
+		"x/e/f": "e_f", "x/g/a0": "g_a0"}
+	if !maps.Equal(got, want) {
+		t.Errorf("aliases\n got %v\nwant %v", got, want)
+	}
+	if got := aliases([]string{"a_b/c", "a/b_c"}); len(got) != 2 || got["a_b/c"] == got["a/b_c"] {
+		t.Errorf("two paths spelled alike share an alias: %v", got)
+	}
+}
+
 // The emitted Go names its source by a path relative to itself, and
 // starts each line's code at one column, after the line's directive,
-// indented a tab for each block or closure it is in.
+// indented a tab for each block or closure it is in. A closure whose
+// body is one return sits on its line, the body traced to its own.
 func TestLayout(t *testing.T) {
 	t.Parallel()
-	_, files, errs := emit(t, "x", "package t\n\n\n\n\n\n\nfun f(n: Int): Int {\n    val g = { x: Int ->\n        x + n\n    }\n    return g(2)\n}\n")
+	_, files, errs := emit(t, "x", "package t\n\n\n\n\n\n\nfun f(n: Int): Int {\n    val g = { x: Int ->\n        val y = x + n\n        y\n    }\n"+
+		"    val h = { x: Int ->\n        x * n\n    }\n    return g(2) + h(3)\n}\n")
 	if errs != nil {
 		t.Fatalf("%v", errs)
 	}
@@ -889,8 +1039,11 @@ func TestLayout(t *testing.T) {
 			inner = line[len(dir):]
 		}
 	}
-	if column == 0 || !strings.HasPrefix(inner, "\t\treturn ") {
+	if column == 0 || !strings.HasPrefix(inner, "\t\ty_ = ") {
 		t.Errorf("no line in a closure in a fun two tabs in:\n%s", text)
+	}
+	if !strings.Contains(text, "\th_ = func(x_2_ int32) int32 { /*line ../../t1.kg:14*/return (x_2_ * n_) /*line ../../t1.kg:13*/}\n") {
+		t.Errorf("no closure of one return on one line in:\n%s", text)
 	}
 }
 

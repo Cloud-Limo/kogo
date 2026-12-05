@@ -7968,24 +7968,24 @@ and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
   Ruling on PR 97, item 13), or a program needs the text of one of the
   prelude's types with none.
 
-## A test is found by its file and its sentence (DEV-1585), 5 Dec 2026
+## A test is found by its file and its sentence (DEV-1585), 6 Dec 2026
 
-- **A test's sentence says what its file's name does not** (Greg, in a
-  reading of cusoon2's PR 1793, filed as DEV-1585): a failure prints the
-  file and line beside the sentence, and `duplicate-test` makes a
-  sentence unique only within its file, so spec 16.1's "without its
-  file's name" asked what nothing used. In a file that tests more than
-  one operation or fun, the sentence is led by the one it tests; the
-  same sentence in two files is two tests. Read strictly, the old words
-  had PR 1793 reword 62 sentences, 32 of them to repeat the file's name.
-  Not taken: a scope string at the top of a test file that qualifies its
-  sentences, a second name for the file that one value cannot give a
-  file of several operations (`booking_test.kg` tests about ten), that
-  is `describe` once it changes mid-file, and that, printed joined to
-  the sentence, prints a string no search of the source finds, which
-  "written out whole, with no template" guards; a check that no two
-  files of a package say one sentence, which under this rule are two
-  tests. `duplicate-test`'s message, "led by what it tests", still reads
-  true and stays.
-- Reopens if a failure stops printing the test's file, or tests of one
-  operation come to be spread over files whose names do not say it.
+- **A test's sentence says what its file's name does not** (Greg,
+  6 Dec 2026, reading cusoon2's PR 1793): a failure prints the file
+  and line beside the sentence, and `duplicate-test` holds a sentence
+  unique only within its file, so spec 16.1's "without its file's
+  name" asked what nothing used; read strictly, it had PR 1793 reword
+  62 sentences, 32 of them to repeat the file's name. Not taken:
+  - A scope string at the top of a test file that qualifies its
+    sentences: a second name for the file; one value does not fit a
+    file of several operations (`booking_test.kg` tests about ten),
+    and one that changes mid-file is `describe`; and a failure that
+    prints scope and sentence joined prints a string no search of
+    the source finds, which "written out whole, with no template"
+    guards.
+  - A check that no two files of a package say one sentence: under
+    this rule they are two tests.
+- **`duplicate-test`'s message stays** (taken building it): "led by
+  what it tests" still reads true within one file, where it runs.
+- **Reopens** if a failure stops printing the test's file, or tests of
+  one operation come to be spread over files whose names do not say it.

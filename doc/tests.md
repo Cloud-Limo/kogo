@@ -24,11 +24,10 @@ sentence of this file the rest serves.
 **A test reads at a glance** (Greg, 2 Dec 2026, DEV-1456): its
 sentence says what is tested and its body how, and nothing else
 stands beside them, no name and no list. A test is found by its file
-and its sentence, by a failure, which prints both, a search or a
-person reading the file, so a sentence says what is tested that the
-file's name does not: where the file tests more than one operation or
-fun, it is led by the one it tests, and a sentence that only repeats
-the file's name is longer than it need be (DEV-1585).
+and its sentence, whether by a failure, which prints both, a search
+or a person reading the file, so a sentence says what is tested that
+its file's name does not: where the file tests more than one
+operation or fun, it is led by the one it tests (DEV-1585).
 
 ## 1. Two kinds of test, by what the code takes
 

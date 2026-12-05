@@ -32,16 +32,14 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
   declarations of a test file. `test` and `committing` are words of
   the language at the start of a top-level declaration, as `api` and
   `commands` are, and names like any other elsewhere; no file imports
-  them. A test has no name: the sentence is how a person finds it.
-  A file's tests run in the file's order.
-- The sentence says what the test shows, in the words a failure is
-  reported with. A test is found by its file and its sentence, and a
-  failure prints both, so the sentence says what the file's name does
-  not: in a file that tests more than one operation or fun, it is led
-  by the one it tests. It is a string written out whole, with no
-  template. Two tests of one file that say the same sentence are a
-  compile error, `duplicate-test`; the same sentence in two files is
-  two tests.
+  them. A test has no name: it is found by its file and its sentence,
+  and a failure prints both. A file's tests run in the file's order.
+- The sentence says what the test shows that its file's name does
+  not, in the words a failure is reported with: in a file that tests
+  more than one operation or fun, it is led by the one it tests. It
+  is a string written out whole, with no template. Two tests of one
+  file that say the same sentence are a compile error,
+  `duplicate-test`; the same sentence in two files is two tests.
 - `environment Env` states the type of every test's `env`, the
   application's environment, as an operation's is (15.2), or `Unit`
   for none. A file that holds a test states it once, after its

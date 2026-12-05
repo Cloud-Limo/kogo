@@ -504,6 +504,34 @@ send, the runner reads the time from the environment's one `Clock`
 and has none of its own, and it takes a `Db` to open its transactions
 ("How it is tested").
 
+### How the runner's rules were reached
+
+The runner's rules, `spec/18-workers.md` 18.3, 18.4 and 18.7, cost
+more rounds than any other part of Kogo, and each records its reason:
+a change to one shows that reason gone (18.7). DEV-1575 holds where
+they stand. The rounds, in order:
+
+1. 14 Sep to 3 Dec 2026: 21 rounds on whether a call whose outcome is
+   unknown is sent again, whose answer changed twelve times, most
+   often since an earlier round was not read. DEV-1540 joined them
+   (its PR's Handoff has the table) and wrote the limits once, 18.7.
+2. DEV-1542: a bounded queue's row is replayed once, never twice.
+3. The key counted and taken out, the charge made in two writes:
+   DEV-1551 counted what goes with the key, DEV-1552 wrote the charge
+   as two writes and counted it, DEV-1556 built `Act.More` for it, and
+   DEV-1558 took the key out, 736 lines gone, with its replay.
+4. DEV-1563, a read of the runtime's Go against the spec by a run that
+   had not written it: 26 minutes, 9 findings, each shown in a test.
+5. DEV-1566, a stress of two small programs: 110 minutes, 2,490
+   rounds, 25,714 kills of the daemon, 32 promises checked by query, 4
+   faults, three of them the read's own causes. The ledger and the
+   two-write form held wholly.
+6. DEV-1572 mended what those two found, about 90 lines of code and
+   240 of tests, under Greg's rule that a change brings the runner
+   closer to stable: no new outcome, column or retry.
+7. DEV-1574 wrote each finding into 18.7 once, with what was not
+   taken.
+
 ### A job cannot call an action
 
 A job is a function that holds a `Tx`, so the rule for requests holds

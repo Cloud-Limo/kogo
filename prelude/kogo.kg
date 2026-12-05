@@ -42,10 +42,10 @@ external class MatchResult
 // file, makes one.
 external class Uuid
 // A Decimal holds what Postgres sent, exactly: it has toDouble (the
-// closest Double), toString (Postgres's text, as 1.50), == and
-// < <= > >=, and no arithmetic in v0. Its == is Java's equals, which
-// counts the scale: 1.50 == 1.5 is false. It is Kogo's own, and needs
-// no import.
+// closest Double), toString (Postgres's text, as 1.50) and ==, and no
+// order (< <= > >= and a sort by one are refused) and no arithmetic in
+// v0. Its == is Java's equals, which counts the scale: 1.50 == 1.5 is
+// false. It is Kogo's own, and needs no import.
 external class Decimal
 // Kotlin's name, and needs no import (spec.md section 3).
 external class ByteArray

@@ -7803,6 +7803,96 @@ possible". The checker and the emitter do not change.
   DEV-1549's `errorf`, which writes "an Anyone"; nothing changes here.
 - Reopens if `kogo ts` writes into subdirectories of `<out>`.
 
+## The runner and its database's failures (DEV-1572), 5 Dec 2026
+
+The two sentences of 18.4, "The database's failure", the lock's
+second taking and the cleaned words are the lead's ruling on DEV-1563
+and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
+
+- **The errors that end the connection are the server's list, as it
+  stood**, moved to `kogo.Ended` for both: SQLSTATE 57P01 to 57P05
+  and class 08, the driver's `ErrConnClosed` and `ConnectError`, a
+  `net.Error`, `io.EOF` and `io.ErrUnexpectedEOF`. The server adds
+  57014 for its 503; the runner does not, since a cancelled statement
+  fails the row (the ruling). Not taken: Postgres's `FATAL` as the
+  test, which would add the two session timeouts, 25P03 and 25P04.
+- **A session's time limit is the step's** (the Ruling on PR 300, 1,
+  Greg's "go" of 5 Dec 2026): `idle_in_transaction_session_timeout`
+  (25P03) and `transaction_timeout` (25P04) end the connection, but
+  the row fails with its step's outcome and its alert, as for a
+  cancelled statement, a job's and an effect's alike, so that a row
+  whose step always runs past a limit does not block its queue in
+  silence. `Ended` does not take them. The step gets the 25P03 or
+  25P04, and the runner's next statement on that transaction gets
+  `conn closed`, which is `Ended`: so an effect keeps its step's
+  first panic past the connection's end that follows it, and fails
+  the row in the fresh transaction. A step's panic that is no
+  connection's end is kept so whatever ended the connection after it.
+  Not taken: the limits as the connection ending, which serves a
+  job's row every 10 seconds for ever with no alert; a job and an
+  effect left to differ.
+- **After `act`, the fresh transaction fails the row as
+  `Failure.Unrecorded` whatever `act` answered**, its `why` naming
+  the answer: "act answered NotYet, and the transaction that records
+  it failed: ...". Not taken: the answer's own outcome (a decline
+  quiet, a `NotMade` not made, a doubt `Exhausted`), a second switch
+  over the answers, about 10 lines, for a failure of the runner's own
+  statements or of the commit.
+- **Where the fresh transaction fails too, the row is left as it was
+  and the pass is `Broken`**, as a job's `failed` that panics leaves
+  its row. Not taken: marking the row failed with no `failed` and no
+  `enter`, which under row-level security marks nothing, and
+  elsewhere fails a row behind the application's back.
+- **The fresh transaction writes only a row that is as the failed one
+  left it**: not done, not failed, and before `act` unclaimed or past
+  its lease with its `attempts` as the claim found it (the Ruling, 4),
+  after `act` with its `claimed_at` unchanged; one that another
+  worker served since is left as it is, and logged so. Not taken:
+  comparing `xmin`, a system column in the runner's SQL. It counts
+  the attempt the rolled-back claim counted, so the row reads as one
+  whose `prepare` panicked. On a replay the failure before `act` is
+  `Failure.Exhausted`, as `prepare`'s panic there is.
+- **`enter` or the claim failing before a row is claimed has no row
+  to fail**, and stays `Broken` as 18.4 has it; in `record`'s
+  transaction the row is in hand and is failed.
+- **The lock is asked after with a ping of its connection**, one
+  round trip a pass. While it is taken again the queue's loop waits
+  in `Hold` and serves nothing, the other queues' loops go on, and
+  one error is logged. Not taken: a goroutine that waits on the
+  connection, which saves the round trip and adds a second goroutine
+  a queue with the same pass in flight to overlap.
+- **The words are cleaned where the runner writes them**, `last_error`
+  and with it the alert's cause; the `Failure` handed to `failed`
+  holds `act`'s words as given. Not taken: cleaning `act`'s answer as
+  it returns, a switch over its words for what a program's own
+  `failed` stores. The SMTP binding cleans all four of its failures'
+  words of bytes that are no UTF-8, the message's own among them;
+  U+0000 stays, since a `String` may hold it (10.4).
+- **The queue's lock's connection sets `statement_timeout`,
+  `lock_timeout` and `idle_session_timeout` to 0** (the Ruling, 3),
+  so that a second worker's wait is no error at each timeout, and a
+  lock idle between pings is not ended by a role's setting.
+- **An answer of `act` that is no `Act`**, nil or another Go value,
+  ends `Failure.Unrecorded` with its alert after one call, its `why`
+  naming its Go type: before, naming it panicked, and the row was
+  left claimed.
+- **What stops a row whose connection ends at every serving.** After
+  `act` the row is left claimed, so the lease offers it again and
+  each claim counts: a bounded queue's row ends `Exhausted` with its
+  alert at `attempts` plus one claims, and an `unlimited` queue's is
+  called at every lease, the limit 18.7 lists. Before `act`, and for
+  a job, nothing does: the claim is rolled back with its count, a job
+  has no count, and the row is served again every 10 seconds, first
+  in line, each pass logged as an error and nobody told. With a
+  session's time limit failing its row, the case left is a statement
+  that ends its own backend each time it runs. No counter and no
+  column is added (the Ruling, 2, Greg's of 5 Dec 2026); DEV-1574
+  writes it into 18.7 as a limit. Not taken: an alert after some
+  number of broken passes kept in the runner's memory.
+- **Reopens** when a row is found served for ever on a connection
+  that ends each time, or a session's time limit fails a row whose
+  step had nothing wrong with it.
+
 ## A fixed moment as text: `moment` (DEV-1576), 5 Dec 2026
 
 - **A fixed moment is written `moment("2025-07-31T14:01:00Z")`, Kogo's

@@ -105,7 +105,7 @@ func TestWithoutBcc(t *testing.T) {
 // and text in why, and HELO's where EHLO's was refused. Any other
 // failure before the message's end is written is NotSent, and after it
 // Unknown. A server that never answers is ended by the handle's
-// timeout.
+// timeout. A server's bytes that are no UTF-8 are U+FFFD in the words.
 func TestSendFailure(t *testing.T) {
 	for _, c := range []struct {
 		sc   script
@@ -120,6 +120,8 @@ func TestSendFailure(t *testing.T) {
 		{script{"RCPT TO", "550 5.1.1 no such user"}, "Refused(code=550, reply=5.1.1 no such user)"},
 		{script{"DATA", "554 no"}, "Refused(code=554, reply=no)"},
 		{script{"end", "552 5.3.4 too big"}, "Refused(code=552, reply=5.3.4 too big)"},
+		{script{"AUTH", "535 refus\xe9"}, "NotSent(why=the server refused the session at AUTH: 535 refus\uFFFD)"}, // bytes that are no UTF-8
+		{script{"RCPT TO", "550 bo\xeete inconnue"}, "Refused(code=550, reply=bo\uFFFDte inconnue)"},
 		{script{"greeting", "hang up"}, "NotSent(why=EOF)"},
 		{script{"EHLO", "hang up"}, "NotSent(why=EOF)"},
 		{script{"AUTH", "hang up"}, "NotSent(why=EOF)"},

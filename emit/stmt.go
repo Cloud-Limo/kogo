@@ -57,12 +57,11 @@ func (e *emitter) block(b *syntax.Block, d dest) {
 	}
 }
 
-// declare writes a local's declaration. Go refuses a variable that
-// nothing reads, so each is read once here.
+// declare writes a local's declaration, held in case nothing reads it.
 func (e *emitter) declare(v *check.Var) string {
 	name := e.local(v, v.Name)
 	e.w("var %s %s", name, e.typ(v.Type))
-	e.w("_ = %s", name)
+	e.hold(name)
 	return name
 }
 
@@ -101,7 +100,7 @@ func (e *emitter) stmt(s syntax.Stmt) {
 		name := e.local(f, f.Name)
 		params, defaults := e.params(s, f)
 		e.w("var %s func(%s) %s", name, params, e.typ(f.Result))
-		e.w("_ = %s", name)
+		e.hold(name)
 		e.open("%s = func(%s) %s {", name, params, e.typ(f.Result))
 		e.body(s, f, defaults)
 	case *syntax.Assign:
@@ -326,7 +325,7 @@ func (e *emitter) when(x *syntax.When, d dest) {
 	if x.Subject != nil {
 		subject, st = e.temp(), e.info.Types[x.Subject]
 		e.w("%s := %s", subject, e.expr(x.Subject))
-		e.w("_ = %s", subject)
+		e.hold(subject)
 	}
 	e.open("switch {")
 	done := true // every branch ends what runs, and one is the default

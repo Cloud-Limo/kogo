@@ -8041,3 +8041,18 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   what it tests" still reads true within one file, where it runs.
 - **Reopens** if a failure stops printing the test's file, or tests of
   one operation come to be spread over files whose names do not say it.
+
+## The emitter stops writing what the Go does not need (DEV-1568), 6 Dec 2026
+
+- **`_ = name` is decided from the Go written, by scanning it** once
+  a top-level declaration is written: a local is held where it is
+  declared, and the line goes where Go reads the name anywhere else,
+  which is neither its `var` or `:=`, a store `name =` at a
+  statement's start, nor the held line. This narrows DEV-1085's "a
+  defaulted parameter's local is read once" to "where nothing else
+  reads it". Not taken: noting each read as the emitter writes it,
+  which every path that writes a local's name must then remember; a
+  scan follows Go's rule wherever the name was written from. Not
+  taken either: the checker refusing an unread local, which would
+  make Kogo stricter than Kotlin. Reopens if a held line is wrongly
+  dropped, which `go build` shows as "declared and not used".

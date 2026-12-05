@@ -896,6 +896,44 @@ fun or(s: String?): String = s ?: "none"
 	}, src)
 }
 
+// A local is read once by _ = name only where the Go reads it
+// nowhere else, which Go would refuse: a val, a var only stored to,
+// a parameter's default and a local fun, unread; and not one read in
+// a closure, in a call or in its own next value.
+func TestUnread(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+fun unread(n: Int, m: Int = 2): Int {
+    val a = n + 1
+    var b = n
+    b = 3
+    fun c(): Int = n
+    val (_, d) = n to n
+    return n
+}
+
+fun read(n: Int, m: Int = 2): Int {
+    val a = n + 1
+    var b = a
+    b = b + m
+    fun c(): Int = b
+    val f = { c() }
+    return f()
+}
+`
+	_, files, errs := emit(t, "x", src)
+	text := string(files["t/kogo.go"])
+	var held []string
+	for _, m := range regexp.MustCompile(`(?m)\t_ = (\w+)$`).FindAllStringSubmatch(text, -1) {
+		held = append(held, m[1])
+	}
+	if want := []string{"m_", "a_", "b_", "c_", "__", "d_"}; errs != nil || !slices.Equal(held, want) {
+		t.Errorf("_ = for %v, want %v, in:\n%s\n%v", held, want, text, errs)
+	}
+	expect(t, [][2]string{{"t.Unread(1, nil)", "1"}, {"t.Read(1, nil)", "4"}}, src)
+}
+
 // The emitted Go names its source by a path relative to itself, and
 // starts each line's code at one column, after the line's directive,
 // indented a tab for each block or closure it is in.

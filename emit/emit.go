@@ -14,6 +14,7 @@ package emit
 import (
 	"cmp"
 	"fmt"
+	"go/scanner"
 	"go/token"
 	"maps"
 	"path/filepath"
@@ -213,6 +214,7 @@ type scope struct {
 	names map[any]string
 	used  map[string]bool
 	temps int
+	held  map[string]string // each line of hold's, and its local
 }
 
 type loop struct {
@@ -341,6 +343,55 @@ func (e *emitter) local(obj any, name string) string {
 	}
 	e.fn.used[g], e.fn.names[obj] = true, g
 	return g
+}
+
+// hold writes _ = name for a local, since Go refuses one that nothing
+// reads and Kogo allows it; unhold drops the line again where the Go
+// written for the declaration reads the local.
+func (e *emitter) hold(name string) {
+	if e.fn.held == nil {
+		e.fn.held = map[string]string{}
+	}
+	e.w("_ = %s", name)
+	e.fn.held[e.dir()+"_ = "+name+"\n"] = name
+}
+
+// unhold gives a top-level declaration's Go without hold's lines for
+// the locals it reads, as Go reads them: a name is not read where it
+// is declared, by var or :=, stored to, by name = at a statement's
+// start, or held.
+func (e *emitter) unhold(text string) string {
+	held := map[string]bool{}
+	for _, name := range e.fn.held {
+		held[name] = true
+	}
+	var s scanner.Scanner
+	s.Init(token.NewFileSet().AddFile("", -1, len(text)), []byte(text), nil, 0)
+	read := map[string]bool{}
+	// Each token and its text: two before a name, the one before, the
+	// name and the next.
+	var toks [4]token.Token
+	var lits [4]string
+	start := func(t token.Token) bool {
+		return t == token.SEMICOLON || t == token.LBRACE || t == token.COLON || t == token.ILLEGAL
+	}
+	for toks[3] != token.EOF {
+		copy(toks[:], toks[1:])
+		copy(lits[:], lits[1:])
+		_, toks[3], lits[3] = s.Scan()
+		declared := toks[1] == token.VAR || toks[3] == token.DEFINE
+		stored := start(toks[1]) && toks[3] == token.ASSIGN
+		if held[lits[2]] && !declared && !stored && !(lits[0] == "_" && toks[1] == token.ASSIGN && toks[3] == token.SEMICOLON) {
+			read[lits[2]] = true
+		}
+	}
+	var out strings.Builder
+	for _, line := range strings.SplitAfter(text, "\n") {
+		if !read[e.fn.held[line]] {
+			out.WriteString(line)
+		}
+	}
+	return out.String()
 }
 
 func (e *emitter) temp() string {

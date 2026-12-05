@@ -380,22 +380,23 @@ resolutions".
   `idle_in_transaction_session_timeout` or `transaction_timeout`, each
   fail the row with its step's outcome and its alert (18.3, 18.4): a
   job's, and an effect's in `prepare` as not made or in `record` as
-  `Unrecorded` though the write was made (DEV-1563, DEV-1566). Not
-  taken: leaving a cancelled row owed, which lets one whose statement
-  always runs past the limit block its queue in silence; the session's
-  limits as the connection ending, which serves the row every 10
-  seconds for ever with no alert (Greg, 5 Dec 2026); running
-  `record`'s transaction again, a loop in the runner for a case that
-  needs the database to stop a short transaction.
+  `Unrecorded`, whatever `act` answered, its cause naming the answer
+  (DEV-1563, DEV-1566). Not taken: leaving a cancelled row owed, which
+  lets one whose statement always runs past the limit block its queue in
+  silence; the session's limits as the connection ending, which serves
+  the row every 10 seconds for ever with no alert (Greg, 5 Dec 2026);
+  running `record`'s transaction again, a loop in the runner for a case
+  that needs the database to stop a short transaction.
 - **Nothing stops a row whose connection ends at every serving.** A
-  statement of a job's `run`, or of an effect's `prepare`, that ends
-  its own backend each time it runs leaves the row first in line: the
-  claim is rolled back with its count, and a job has none. It is
-  served every 10 seconds, an error logged at each pass and nobody
-  alerted. After `act` the row is left claimed, and the lease and a
-  bounded `attempts` end it. No counter or column was added for it
-  (Greg, 5 Dec 2026, DEV-1572). Not taken: an alert after some number
-  of broken passes, kept in the runner's memory, about 15 / 20.
+  statement of a job's `run`, or of an effect's `prepare`, that ends its
+  own backend each time it runs leaves the row first in line: the claim
+  is rolled back with its count, and a job has none. It is served every
+  10 seconds, or at each pass while another value of its `over` is busy,
+  an error logged at each pass and nobody alerted. After `act` the row
+  is left claimed, and the lease and a bounded `attempts` end it. No
+  counter or column was added for it (Greg, 5 Dec 2026, DEV-1572). Not
+  taken: an alert after some number of broken passes, kept in the
+  runner's memory, about 15 / 20.
 
 **Found and mended.** The read of the runtime (DEV-1563) and the stress
 run (DEV-1566) found the rest, and each is now a rule that names its

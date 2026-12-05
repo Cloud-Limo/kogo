@@ -519,7 +519,7 @@ they stand. The rounds, in order:
 3. The key counted and taken out, the charge made in two writes:
    DEV-1551 counted what goes with the key, DEV-1552 wrote the charge
    as two writes and counted it, DEV-1556 built `Act.More` for it, and
-   DEV-1558 took the key out, 736 lines gone, with its replay.
+   DEV-1558 took the key out, 736 lines deleted and 376 written, with its replay.
 4. DEV-1563, a read of the runtime's Go against the spec by a run that
    had not written it: 26 minutes, 9 findings, each shown in a test.
 5. DEV-1566, a stress of two small programs: 110 minutes, 2,490

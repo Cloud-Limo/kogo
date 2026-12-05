@@ -96,7 +96,7 @@ data class Polygon(val name: String, val corners: List<Corner>)
   declare no funs (`extension-decl`).
 - **Pure only.** An extension takes values and gives a value. It takes
   and gives no handle (`Db`, `Tx`, `SerializableTx`, `Raise`, `Http`,
-  `Console`, `Log`, `Clock`, `Request`, `Test`), nor a value that holds one,
+  `Console`, `Log`, `Clock`, `Request`, `Smtp`, `Test`), nor a value that holds one,
   and has no type parameter, which could be handed one
   (`extension-handle`); it is not an `action fun` (`extension-action`).
   What reaches a database, a network or a clock is the prelude's. That

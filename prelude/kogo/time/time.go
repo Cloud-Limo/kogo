@@ -540,6 +540,16 @@ func Layout_LocalTime_String(at LocalTime, example string) string {
 	return gotime.Date(2000, 1, 1, 0, 0, 0, 0, gotime.UTC).Add(gotime.Duration(at.NanoOfDay)).Format(example)
 }
 
+// Moment is moment(text), whose text kogo check has read already with
+// this same call; it panics only on a text that never passed it.
+func Moment(text string) Instant {
+	t, err := gotime.Parse(gotime.RFC3339, text)
+	if err != nil {
+		panic(err.Error())
+	}
+	return Instant{t.Unix(), int32(t.Nanosecond())}
+}
+
 // DayOfWeek is prelude/time.kg's, written here as the emitter would
 // write it.
 type DayOfWeek string

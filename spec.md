@@ -154,11 +154,18 @@ its two sides must fit where the other's type is wanted (section 5.1),
 `?` aside, so `x == null` passes and `Int == Long` and `String == Int`
 are errors.
 A handle of the prelude's (`Db`, `Tx`, `SerializableTx`, `Http`,
-`Console`, `Log`, `Clock`, `Request`, `Raise`), a `Regex` and a
+`Console`, `Log`, `Clock`, `Request`, `Raise`, `Smtp`), a `Regex` and a
 `MatchResult` are the exception: Kotlin compares each by identity, so `==` on one, or on a
 value whose type holds one, is an error where check sees it
 (`handle-equality`, `regex-equality`), as for a `ByteArray` below, and
-panics where it does not (section 14).
+panics where it does not (section 14). A handle has no text: in a
+template or `toString()`, a handle or a value whose type holds one is
+an error (`handle-text`), and panics where check does not see it,
+behind a type parameter: write what the handle answers, or the other
+properties. The prelude's other types with no text of their own
+(`MatchResult`, `EffectKey`, `rpc.Row`, and `kogo.test`'s `StandIn`,
+`SmtpStandIn`, `Answer` and `Sent`) panic too, at run time alone,
+saying the type has no text.
 
 A value that holds a function is not compared, though Kotlin compares
 functions by reference. `==` and `!=` are an error where either side's
@@ -1389,10 +1396,12 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `"$c"`, `c.toString()`, and a walk by `Char` that builds text, as `s.map { if (it == '&') "&amp;" else "$it" }.joinToString("")` (`char-text`) | `replace`, `filter`, `take` or `substring` on the `String` the `Char` came from (section 3) |
 | `a == b` on a `Regex` or a `MatchResult`, or on a value that holds one (`regex-equality`), which Kotlin compares by identity | compare the patterns, as strings, or the `groupValues`; where check cannot see one, `==` panics (section 3) |
 | `a == b` on a handle (`Db`, `Clock`, ...), or on a value that holds one (`handle-equality`), which Kotlin compares by identity | compare the other properties; where check cannot see one, `==` panics (section 3) |
+| `"$x"` or `x.toString()` where `x` is or holds a handle (`handle-text`), which has no text | write what the handle answers, or the other properties; where check cannot see one, it panics (section 3) |
 | `java.time.*`, `java.util.UUID`, `BigDecimal` | `kogo.time.*`, `Uuid`, `Decimal` |
 | `kotlin.test.*` | `kogo.test.*` |
 | `kotlin.math.*`, `Math.toRadians(d)` | `kogo.math.*`, `d * (PI / 180.0)` |
 | `BigDecimal.valueOf(x).stripTrailingZeros().toPlainString()` | `plain(x)`, from `kogo.text`, not `Decimal` |
+| `Instant.parse("2025-07-31T14:01:00Z")` | `moment("2025-07-31T14:01:00Z")`, a literal Go reads as RFC 3339 (`prelude/time.kg`) |
 | `OffsetDateTime`, `LocalDateTime` | `Instant`, or `ZonedDateTime` with a named zone |
 | jOOQ (`ctx.select...`, records, `.store()`, `into(X::class.java)`) | `sql"""` and a data class |
 | `X::class`, reflection | nothing; the only `::class` is inside `@file:OptIn(...)` |

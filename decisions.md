@@ -7892,3 +7892,78 @@ and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
 - **Reopens** when a row is found served for ever on a connection
   that ends each time, or a session's time limit fails a row whose
   step had nothing wrong with it.
+
+## A fixed moment as text: `moment` (DEV-1576), 5 Dec 2026
+
+- **A fixed moment is written `moment("2025-07-31T14:01:00Z")`, Kogo's
+  own in `kogo.time`** (Greg, 5 Dec 2026, reading cusoon2's PR 1789): a
+  plain function imported by name, as `layout` is, giving the `Instant`
+  its text names. Its argument is a string literal with no template in
+  it, read by `kogo check` with one call of Go's `time.Parse` and
+  `time.RFC3339`, the same call the function makes when the program
+  runs; Kogo has no reader of its own. A literal Go refuses is
+  `moment-text`, and any other argument `moment-literal`, each with a
+  message that shows a text Go reads; `::moment`, which would take
+  its text when the program runs, is `moment-literal` too. Go lets a
+  comma for the fraction's point, an offset of `+24:00` and an
+  offset's minutes of 60 (`+10:60`, which is `+11:00`) through, and
+  reads a fraction of any length, keeping nine digits; so does Kogo:
+  each still names one moment. The Scope's "a fraction of up to nine
+  digits" was wrong about Go, and nothing is reopened by it (the
+  Review on PR 301, item 3). No row in `mise run kotlin`: it is
+  Kogo's own. Not taken:
+  - `java.time`'s `Instant.parse`, any string, held to the JVM by
+    `mise run kotlin`: about 45 code / 40 tests, a panic on bad text
+    when the program runs, and Java's corners to mirror (`24:00:00`,
+    `23:59:60`, long years). Only literals are needed: of the Kotlin's
+    17 calls, three are unported and two of those have no Kogo form.
+  - `Instant.parse` taking a literal only: Java's name with less than
+    Java's meaning.
+  - The names `instant` and `instantOf`, which read as Java's or
+    Kotlin's.
+  - A pattern in front of Go's reader to hold out the comma,
+    `+24:00` and `+10:60`: about 3 lines.
+  - `ZonedDateTime.of` and `LocalDate.of`:
+    `moment("2016-05-01T00:00:00+10:00").atZone(zone)` covers the
+    port's uses.
+- **The message names Go's reason** (taken building it): the
+  `ParseError`'s own message where Go has one (`day out of range`,
+  `extra text`), and otherwise the piece Go could not read and the
+  piece of `time.RFC3339` it expected. Not taken: Go's whole error,
+  which repeats the text and the layout. Reopens if Go's `ParseError`
+  changes its fields.
+- **Reopens** when a moment's text must come from outside the source,
+  or Go's RFC 3339 reader changes what it takes.
+
+## A handle has no text (DEV-1573), 4 Dec 2026
+
+- **`handle-text` is refused in `functionText`**, so a template and a
+  data class's `toString()` both refuse a handle or a value whose type
+  holds one, through the types `holdsFunc` walks, as `handle-equality`
+  does. Not taken: the template alone, which the issue names, since
+  `toString()` on a data class holding a `Tx` reaches the same walk.
+- **The runtime's walk refuses a handle too.** Behind a type
+  parameter, `fun <T> show(x: T) = "$x"` called with a `Db`, check
+  sees no handle and the walk still reads its Go fields: a `Db` and a
+  `Tx` panic with `reflect: Field index out of bounds`, and a walk
+  into `pgxpool` or `net/http` values could meet a cycle. So `text`
+  panics in its own words at a struct with no `kogo` tag and no
+  exported field, the rule `equal` already uses for a handle, and
+  never reads past one. Not taken: a set of pointers seen, as the
+  stand-in's walk keeps, which ends a cycle but still prints Go's
+  fields or Go's panic. `==` and the text share that one rule.
+- **The panic says the type has no text, not that it is a handle**
+  (Ruling on the Review, item 1): the rule cannot tell a handle from
+  the prelude's other types with no `String` and no exported field
+  (`MatchResult`, `EffectKey`, `rpc.Row`, `kogo.test`'s `StandIn`,
+  `SmtpStandIn`, `Answer` and `Sent`), whose text was `()` or Go's
+  fields and now panics, as "a MatchResult has no text: write what it
+  answers, or the other properties"; `spec.md` section 3 names them.
+  Not taken: a list beside `handles` that check refuses too, a second
+  list to keep as the prelude grows, for a template no program needs.
+- **`Smtp` joins `handles`** (the Ruling's item 2): `prelude/mail.kg`
+  already calls it one, so `handle-equality`, `handle-text` and
+  `extension-handle` now refuse it as they do every handle.
+- Reopens if a handle gets a text of its own (`Http` has none, by the
+  Ruling on PR 97, item 13), or a program needs the text of one of the
+  prelude's types with none.

@@ -35,10 +35,13 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
   them. A test has no name: the sentence is how a person finds it.
   A file's tests run in the file's order.
 - The sentence says what the test shows, in the words a failure is
-  reported with, and says it on its own, without its file's name: led
-  by what it tests where the rest would not say. It is a string
-  written out whole, with no template. Two tests of one file that say
-  the same sentence are a compile error, `duplicate-test`.
+  reported with. A test is found by its file and its sentence, and a
+  failure prints both, so the sentence says what the file's name does
+  not: in a file that tests more than one operation or fun, it is led
+  by the one it tests. It is a string written out whole, with no
+  template. Two tests of one file that say the same sentence are a
+  compile error, `duplicate-test`; the same sentence in two files is
+  two tests.
 - `environment Env` states the type of every test's `env`, the
   application's environment, as an operation's is (15.2), or `Unit`
   for none. A file that holds a test states it once, after its

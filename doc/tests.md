@@ -23,11 +23,12 @@ sentence of this file the rest serves.
 
 **A test reads at a glance** (Greg, 2 Dec 2026, DEV-1456): its
 sentence says what is tested and its body how, and nothing else
-stands beside them, no name and no list. A sentence says what is
-tested on its own, without its file's name, so that a failure, a
-search or a person reading the file finds the test by it: where the
-Kotlin's sentence alone would not say, it is led by the operation or
-fun it tests.
+stands beside them, no name and no list. A test is found by its file
+and its sentence, by a failure, which prints both, a search or a
+person reading the file, so a sentence says what is tested that the
+file's name does not: where the file tests more than one operation or
+fun, it is led by the one it tests, and a sentence that only repeats
+the file's name is longer than it need be (DEV-1585).
 
 ## 1. Two kinds of test, by what the code takes
 

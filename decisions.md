@@ -7967,3 +7967,25 @@ and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
 - Reopens if a handle gets a text of its own (`Http` has none, by the
   Ruling on PR 97, item 13), or a program needs the text of one of the
   prelude's types with none.
+
+## A test is found by its file and its sentence (DEV-1585), 5 Dec 2026
+
+- **A test's sentence says what its file's name does not** (Greg, in a
+  reading of cusoon2's PR 1793, filed as DEV-1585): a failure prints the
+  file and line beside the sentence, and `duplicate-test` makes a
+  sentence unique only within its file, so spec 16.1's "without its
+  file's name" asked what nothing used. In a file that tests more than
+  one operation or fun, the sentence is led by the one it tests; the
+  same sentence in two files is two tests. Read strictly, the old words
+  had PR 1793 reword 62 sentences, 32 of them to repeat the file's name.
+  Not taken: a scope string at the top of a test file that qualifies its
+  sentences, a second name for the file that one value cannot give a
+  file of several operations (`booking_test.kg` tests about ten), that
+  is `describe` once it changes mid-file, and that, printed joined to
+  the sentence, prints a string no search of the source finds, which
+  "written out whole, with no template" guards; a check that no two
+  files of a package say one sentence, which under this rule are two
+  tests. `duplicate-test`'s message, "led by what it tests", still reads
+  true and stays.
+- Reopens if a failure stops printing the test's file, or tests of one
+  operation come to be spread over files whose names do not say it.

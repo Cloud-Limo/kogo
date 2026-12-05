@@ -202,6 +202,10 @@ live system, a rollback, staging or Kotlin that drifts gets the
 cheapest answer, which you take and tell him. The comparison of a
 port with its Kotlin is no such guard, and stays.
 
+A finding on the runner is checked against DEV-1575, "Runner
+resolutions", and `spec/18-workers.md` 18.7 before it goes to him:
+one they hold is no finding unless it shows a recorded reason gone.
+
 A fault in the pipeline itself is mended on a measurement, not on one
 case: find the Backlog issue of Greg's that covers it and add the
 evidence there as a `Lead:` note, minutes and what landed beside any

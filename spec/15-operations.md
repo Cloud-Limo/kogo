@@ -427,7 +427,7 @@ states it, and the test named holds it, by its package:
 | A panic | log it in the server's own words and close the connection unanswered | 500 with the request's id, one `panic` line with its trace; the process lives | `rpc.TestHandler` |
 | A method | serve any | `POST` alone; another is 405, with `Allow: POST` | `rpc.TestHandler` |
 | An answer's type | guess it from the first bytes | `application/json` for `ok` and `refused`, `text/plain; charset=utf-8` for any other status | `rpc.TestHandler` |
-| Reading the input | match a key in any case, take a duplicate, skip an unknown key, read a number as a `float64` | The strict reader of 15.4: 400 | `rpc.TestStrict`, `rpc.TestHandler` |
+| Reading the input | match a key in any case, skip an unknown key, read a number as a `float64` | The strict reader of 15.4: 400. A key given twice is read, the last counting, as Go and `JSON.parse` do | `rpc.TestStrict`, `rpc.TestHandler` |
 | Writing a string | escape `<`, `>`, `&`, U+2028 and U+2029 | As Kotlin writes it (15.4) | `rpc.TestQuote` |
 | A header's value | give its bytes | One the program reads that is not UTF-8 is 400, naming the header | `rpc.TestLimits` |
 | `Host` | keep it out of the headers | `request.header("Host")` gives it | `rpc.TestHandler` |

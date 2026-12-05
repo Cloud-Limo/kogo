@@ -172,11 +172,15 @@ failure.
 
 A row that owes two writes makes one at each `act`, which `prepare`
 tells which: what the first gave is on the row, committed, before the
-second is made, so a death between them loses nothing. `attempts`, and
-what 18.4 bounds by it, counts each write's offers apart. Nothing bounds
-`More` itself: where `act` answers it every time, the row is offered
-again without end and with no pause, and the rows after it in its queue
-are not served, which the effect's own tests are to catch.
+second is made, so a death between them loses nothing. The first may
+be made more than once, as any write whose answer is lost, and what an
+earlier call made is left unused at the service: the form is safe
+only where a thing made and not acted on costs nothing (DEV-1566).
+`attempts`, and what 18.4 bounds by it, counts each write's offers
+apart. Nothing bounds `More` itself: where `act` answers it every time,
+the row is offered again without end and with no pause, and the rows
+after it in its queue are not served, which the effect's own tests are
+to catch.
 
 A failed row's `last_error`, and the alert's cause where there is an
 alert, is the failure's `why`, except for `Act.Declined`, whose
@@ -185,7 +189,7 @@ and `recovery` are handed `Failure.Declined(why, detail)`, with both.
 Where `prepare`'s `Left` declined, `detail` is null and `last_error`
 holds its words. What the runner stores in `last_error`, a row's that
 backs off too, holds U+FFFD for each byte Postgres will not store: one
-that is no UTF-8, and U+0000.
+that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
 
 ### 18.4 The runner's rules
 
@@ -226,16 +230,16 @@ that is no UTF-8, and U+0000.
   is still out.
 - **One worker a queue.** Each queue is served in a loop of its own,
   which holds a session lock keyed by the queue's name alone, `kogo.work
-  <queue>`, that a second runner waits on. So two applications that
-  share a database and name a queue alike serve it one runner at a
-  time. Postgres releases the lock when its session ends, as at a
-  restart, so before each pass the loop asks whether that session
-  still lives, and takes the lock again when it does not, serving
-  nothing of its queue until it holds it: a queue has one worker
+  <queue>`, that a second runner waits on, with no time limit. So two
+  applications that share a database and name a queue alike serve it
+  one runner at a time. Postgres releases the lock when its session
+  ends, as at a restart, so before each pass the loop asks whether that
+  session still lives, and takes the lock again when it does not,
+  serving nothing of its queue until it holds it: a queue has one worker
   across a restart too, to within the pass in flight when the session
-  ended. `record`'s transaction writes only a row still held by the
-  claim it served; one that another claim took or that went while
-  `act` was out is logged and alerts nobody.
+  ended (DEV-1563, DEV-1566, DEV-1572). `record`'s transaction writes
+  only a row still held by the claim it served; one that another claim
+  took or that went while `act` was out is logged and alerts nobody.
 - **A `Left` or a panic undoes its step's writes.** `prepare` and
   `record`, and an effect's `failed` and `recovery`, each run in a
   savepoint, which a `Left` or a panic rolls back before the runner
@@ -255,20 +259,23 @@ that is no UTF-8, and U+0000.
   ending the session, or a connection lost or not to be had, by the
   test that answers a request 503 (15.5). The pass is `Broken` and
   logged, no `failed` runs, nobody is alerted, and the row is left as
-  it was, to be served again. For a job this covers a commit whose
-  answer is lost: if the commit landed, the row is no longer what
-  `next` finds. An effect's row whose connection ends once its claim
-  is committed is left claimed, the abandoned claim of the lease. Any
-  other failure of a transaction the runner opens around a step,
-  outside the step's own savepoint (its `enter`, the runner's own
-  statements, the commit), fails the row in a fresh transaction with
-  the outcome that step's panic has: before `act` as
+  it was, to be served again (DEV-1563, DEV-1566, DEV-1572). For a job
+  this covers a commit whose answer is lost: if the commit landed, the
+  row is no longer what `next` finds. An effect's row whose connection
+  ends once its claim is committed is left claimed, the abandoned claim
+  of the lease. Any other failure of a transaction the runner opens
+  around a step, outside the step's own savepoint (its `enter`, the
+  runner's own statements, the commit), fails the row in a fresh
+  transaction with the outcome that step's panic has: before `act` as
   `Failure.NotMade`, after it as `Failure.Unrecorded`, and a claim
   abandoned at its last attempt as `Failure.Exhausted`, each with its
-  alert. A living runner never leaves a row claimed, and never leaves
-  first in line a row it cannot serve, but where that fresh
-  transaction fails too, or finds the row served since by another
-  worker: the row is then left as it is, and that is logged.
+  alert (DEV-1563, DEV-1572). A living runner never leaves a row
+  claimed, and never leaves first in line a row it cannot serve, but
+  where that fresh transaction fails too, or finds the row served since
+  by another worker: the row is then left as it is, and that is logged.
+- **A stop.** A runner whose context ends starts no further pass, and
+  the pass in flight runs its rows to their record on a context the
+  stop does not end, whatever `main` handed over (DEV-1563, DEV-1572).
 - **A step with no row to fail**, an `over`, `enter` or `next` that
   panics, is logged and alerts nobody, and its queue waits 10 seconds
   before its next pass when no other value of its `over` was busy in
@@ -324,31 +331,89 @@ is claimed. Where the worker dies there, or the answer is lost, the
 service alone knows whether the write was made, and nothing kept in a
 database changes that. The runner never asks it, and sends nothing that
 would make a second call the same call. What that leaves is listed
-here, each limit once. A finding of a review or an attack that restates
-one is no finding, unless it shows that the limit's reason no longer
-holds.
+here, each limit once, and after it what else was weighed and left.
+The runner's rules, 18.3, 18.4 and this section, were reached over
+more than ten rounds (`doc/work.md`, "How the runner's rules were
+reached"), and each says its reason or the issue that weighed it. A
+finding of a review or an attack that would change one of them shows
+that a recorded reason no longer holds, or it is no finding. Where
+all this stands, and who decided each, is read in DEV-1575, "Runner
+resolutions".
 
 - **At `attempts 1` a lost answer ends the row as "may have been
   made"**, and so does a worker's death: `Failure.Exhausted`, with an
-  alert, `act` called once. It is the setting for a write that whoever
-  asked can ask for again, as a card saved from a single-use token,
-  which the service takes once: what is left behind is a record at the
-  service that nothing here names.
+  alert, `act` called once, though the write may have been made
+  (DEV-1566). It is the setting for a write that whoever asked can ask
+  for again, as a card saved from a single-use token, which the
+  service takes once: what is left behind is a record at the service
+  that nothing here names.
 - **Above 1 a write may be made twice.** A lost answer or a death is
   followed by another call, and nothing tells the service that it is
-  the same write. So `attempts` above 1, or `unlimited`, says that a
-  second write costs less than a lost one, as it does for a mail: SMTP
-  knows no repeat. Nor is the doubt remembered: a later `NotMade`, or
-  `prepare`'s refusal, speaks for its own attempt, though an earlier
-  call may have made the write.
+  the same write (DEV-1566 counted it; DEV-1558 chose it over keeping
+  a key). So `attempts` above 1, or `unlimited`, says that a second
+  write costs less than a lost one, as it does for a mail: SMTP knows
+  no repeat. Nor is the doubt remembered: a later `NotMade`, or
+  `prepare`'s refusal or panic, speaks for its own attempt, though an
+  earlier call may have made the write. Weighed on DEV-1563 for a
+  charge's `prepare` failing after a doubtful confirm; not taken:
+  reading the runner's words in the application.
 - **A write that must be made once, and be known, is two writes of
   one effect.** The first makes a thing the service acts on at most
   once and answers `Act.More` with its id, which `record` keeps on the
   row; the second has that thing acted on, and on any doubt asks the
   service for it by that id (18.3).
 - **A lost alert is silent**, and so is a row past its `not_after`
-  (18.4). An alert is sent once. The row holds what is known, and an
-  application that cares reports such rows.
+  (18.4). An alert is sent once, after the commit that fails the row,
+  and nothing on the row says it was: a worker that dies between, or a
+  commit whose answer is lost, leaves a failed row nobody was told of
+  (DEV-1566: 49 rows of 25,428). The row holds what is known, and an
+  application that cares reports such rows. Greg ruled on 5 Dec 2026
+  that the alert becomes a row of the application's, written in the
+  transaction that fails the row, once it has a queue to hold one
+  (DEV-1583). Not taken: a mark on the row, a column of every
+  effect's table, where a job has no row of the runner's to mark.
 - **A reset is a person's word that a second write is safe.** It makes
   the row a first attempt, and the runner cannot know what the person
   looked at.
+- **A time limit is the step's, however Postgres enforces it.** A
+  statement cancelled (57014), and a session ended by
+  `idle_in_transaction_session_timeout` or `transaction_timeout`, each
+  fail the row with its step's outcome and its alert (18.3, 18.4): a
+  job's, and an effect's in `prepare` as not made or in `record` as
+  `Unrecorded`, whatever `act` answered, its cause naming the answer
+  (DEV-1563, DEV-1566). Not taken: leaving a cancelled row owed, which
+  lets one whose statement always runs past the limit block its queue in
+  silence; the session's limits as the connection ending, which serves
+  the row every 10 seconds for ever with no alert (Greg, 5 Dec 2026);
+  running `record`'s transaction again, a loop in the runner for a case
+  that needs the database to stop a short transaction.
+- **Nothing stops a row whose connection ends at every serving.** A
+  statement of a job's `run`, or of an effect's `prepare`, that ends its
+  own backend each time it runs leaves the row first in line: the claim
+  is rolled back with its count, and a job has none. It is served every
+  10 seconds, or at each pass while another value of its `over` is busy,
+  an error logged at each pass and nobody alerted. After `act` the row
+  is left claimed, and the lease and a bounded `attempts` end it. No
+  counter or column was added for it (Greg, 5 Dec 2026, DEV-1572). Not
+  taken: an alert after some number of broken passes, kept in the
+  runner's memory, about 15 / 20.
+
+**Found and mended.** The read of the runtime (DEV-1563) and the stress
+run (DEV-1566) found the rest, and each is now a rule that names its
+key: words Postgres will not store (18.3); a job's row failed when its
+connection ends, a made write made again when its record cannot commit,
+and a row that blocked its queue (18.4, "The database's failure"); the
+lock lost with its session, and a wait for it logged as an error (18.4,
+"One worker a queue"); a row in flight at a stop (18.4, "A stop"); a
+handle in a template (`handle-text`, section 3, DEV-1573). Not taken for
+the lock: a sentence that it lasts only until its session ends, which
+weakens the promise where it is needed (Greg, 5 Dec 2026). Two lines
+that differed from the Go were put right (DEV-1563, DEV-1574): 15.5's
+table, where a key given twice is read and the last counts (DEV-850),
+and `prelude/kogo.kg`, where a `Decimal` has no `<`.
+
+The stress run's harness stays on its branch, `stress-dev-1566`, and
+a research run runs it again before launch and after a change to the
+runner. Not taken: a standing check in CI, since its short form finds
+only a gross fault, and DEV-1566's first fault first showed in its
+56th round.

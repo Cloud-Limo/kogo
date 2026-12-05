@@ -934,6 +934,21 @@ fun read(n: Int, m: Int = 2): Int {
 	expect(t, [][2]string{{"t.Unread(1, nil)", "1"}, {"t.Read(1, nil)", "4"}}, src)
 }
 
+// A string template of one part is that part, of two or more their
+// sum in parentheses.
+func TestTemplateParts(t *testing.T) {
+	t.Parallel()
+	const src = "package t\n\nfun a(): String = \"x\"\n\nfun b(n: Int): String = \"$n\"\n\nfun c(n: Int): String = \"n=$n\"\n"
+	_, files, errs := emit(t, "x", src)
+	text := string(files["t/kogo.go"])
+	for _, want := range []string{`\treturn "x"\n`, `\treturn \w+\.ToString\(n_\)\n`, `\treturn \("n=" \+ \w+\.ToString\(n_\)\)\n`} {
+		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
+			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
+		}
+	}
+	expect(t, [][2]string{{"t.A()", "x"}, {"t.B(1)", "1"}, {"t.C(2)", "n=2"}}, src)
+}
+
 // The emitted Go names its source by a path relative to itself, and
 // starts each line's code at one column, after the line's directive,
 // indented a tab for each block or closure it is in.

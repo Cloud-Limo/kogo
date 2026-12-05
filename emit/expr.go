@@ -49,8 +49,11 @@ func (e *emitter) expr(x syntax.Expr) string {
 				parts = append(parts, e.rt()+".ToString("+code+")")
 			}
 		}
-		if parts == nil {
+		switch len(parts) {
+		case 0:
 			return `""`
+		case 1:
+			return parts[0]
 		}
 		return "(" + strings.Join(parts, " + ") + ")"
 	case *syntax.Ident:

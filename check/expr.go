@@ -1161,20 +1161,9 @@ func (c *checker) funcEquality(at syntax.Node, op string, x, y Type) {
 				ids = append(ids, [3]string{h, "handle", handle})
 			}
 			for _, id := range ids {
-				pkg, name := handlePkg(id[0])
-				d := (*TypeDecl)(nil)
-				if p := c.pkgs[pkg]; p != nil {
-					d = p.types[name]
-				}
-				if where = holdsFunc(t, d, map[*TypeDecl]bool{}); where != "" {
-					if strings.HasPrefix(op, "assert") && id[0] == "ByteArray" && where == "it" && named(nonNull(t)) == d {
+				if _, held, ok := c.holdsPrelude(t, id[0]); ok {
+					if strings.HasPrefix(op, "assert") && id[0] == "ByteArray" && held == "" {
 						id[2] = "its bytes: compare them with assertContentEquals"
-					}
-					held := ", and " + where + " holds a " + name
-					if where == "it" && named(nonNull(t)) == d {
-						held = ""
-					} else if where == "it" {
-						held = ", which holds a " + name
 					}
 					c.errorf(at, id[1]+"-equality", "%s compares a %s%s, which Kotlin compares by identity, not by "+id[2], op, t, held)
 					return
@@ -1193,11 +1182,40 @@ func (c *checker) funcEquality(at syntax.Node, op string, x, y Type) {
 	}
 }
 
+// holdsPrelude reports whether t is or holds the prelude's type id, an entry
+// of handles or ByteArray, Regex or MatchResult, with its name and the
+// clause that says where t holds it: "" where t is it.
+func (c *checker) holdsPrelude(t Type, id string) (name, held string, ok bool) {
+	pkg, name := handlePkg(id)
+	p := c.pkgs[pkg]
+	if p == nil || p.types[name] == nil { // holdsFunc given nil looks for a function
+		return name, "", false
+	}
+	d := p.types[name]
+	switch where := holdsFunc(t, d, map[*TypeDecl]bool{}); {
+	case where == "":
+		return name, "", false
+	case where == "it" && named(nonNull(t)) == d:
+		return name, "", true
+	case where == "it":
+		return name, ", which holds a " + name, true
+	default:
+		return name, ", and " + where + " holds a " + name, true
+	}
+}
+
 // functionText refuses the text of a value whose type holds a
-// function (spec.md 3), written in a template or by toString().
+// function, or a handle (spec.md 3), written in a template or by
+// toString().
 func (c *checker) functionText(at syntax.Node, t Type, how string) {
 	where := holdsFunc(t, nil, map[*TypeDecl]bool{})
 	if where == "" {
+		for _, h := range handles {
+			if name, held, ok := c.holdsPrelude(t, h); ok {
+				c.errorf(at, "handle-text", "a %s %s has no text%s: a %s is a handle, not a value, so write what it answers, or the other properties", t, how, held, name)
+				return
+			}
+		}
 		return
 	}
 	held := ", and " + where + " holds one"

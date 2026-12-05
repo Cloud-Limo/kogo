@@ -8,8 +8,7 @@ the workers are `spec/18-workers.md` since DEV-1436, and the rest of
 this file is the design and its reasons. No example here has been
 through `kogo check`, the names in them are invented, and every size
 is a guess. Built since: `kogo.http` (`prelude/http.kg`;
-`examples/29_http.kg`), its keyed action with DEV-1482
-(`examples/34_work.kg`'s `book`). The outside step is out
+`examples/29_http.kg`). The outside step is out
 since 21 Nov 2026 (DEV-1039, `decisions.md`). The workers were built
 as a sketch on DEV-1141's branch, which does not merge, and Greg ruled
 on what it found on 1 Dec 2026, in two sittings; "What the sketch
@@ -246,14 +245,13 @@ fun rightJustify(x: Double, y: Double, text: String, font: Font, size: Double): 
 external class Http                         // a handle for one service
 external class Lookup                       // asks, changes nothing
 external class Action                       // changes something outside
-external class KeyedAction                  // an action that needs a key
 external class Field                        // one name and its value
 external class Json                         // an answer
 
 external fun lookup(method: String, path: String): Lookup
 external fun lookup(method: String, before: String, id: String): Lookup
 external fun lookup(method: String, before: String, id: String, after: String): Lookup
-// action and keyedAction have the same three forms.
+// action has the same three forms.
 
 external fun field(name: String, value: String): Field      // and Long, Double, Boolean
 external fun group(name: String, fields: List<Field>): Field
@@ -261,7 +259,6 @@ external fun field(name: String, values: List<String>): Field   // Stripe's expa
 
 external fun Http.ask(endpoint: Lookup, fields: List<Field>): Either<HttpFailure, Json>
 action external fun Http.perform(endpoint: Action, fields: List<Field>): Either<HttpFailure, Json>
-action external fun Http.performOnce(key: EffectKey, endpoint: KeyedAction, fields: List<Field>): Either<HttpFailure, Json>
 
 external fun Http.withHeader(name: String, value: String): Http   // a new handle with one more header
 
@@ -298,11 +295,11 @@ fun timeZone(google: Http, at: LatLng, now: Instant): Either<HttpFailure, ZoneId
 
 ```kotlin
 // stripe.kg
-val CHARGE: KeyedAction = keyedAction("POST", "/v1/payment_intents")
-val NEW_CUSTOMER: KeyedAction = keyedAction("POST", "/v1/customers")      // a booker's first card, and the customer with it
+val CHARGE: Action = action("POST", "/v1/payment_intents")
+val NEW_CUSTOMER: Action = action("POST", "/v1/customers")      // a booker's first card, and the customer with it
 
 fun customerEmail(id: String): Action = action("POST", "/v1/customers/", id)
-fun attachCard(id: String): KeyedAction = keyedAction("POST", "/v1/customers/", id, "/sources")
+fun attachCard(id: String): Action = action("POST", "/v1/customers/", id, "/sources")
 
 fun chargeFields(charge: ChargeFields): List<Field> =
     listOf(
@@ -315,8 +312,8 @@ fun chargeFields(charge: ChargeFields): List<Field> =
     else
         listOf(group("payment_method_data", listOf(field("type", "card"), group("card", listOf(field("token", charge.paymentMethod))))))
 
-action fun charge(stripe: Http, key: EffectKey, fields: ChargeFields): Either<HttpFailure, PaymentIntent> = either {
-    val intent = stripe.performOnce(key, CHARGE, chargeFields(fields)).bind()
+action fun charge(stripe: Http, fields: ChargeFields): Either<HttpFailure, PaymentIntent> = either {
+    val intent = stripe.perform(CHARGE, chargeFields(fields)).bind()
     PaymentIntent(
         intent.string("id") ?: raise(HttpFailure.Unreadable("the answer has no readable id")),
         intent.string("status") ?: raise(HttpFailure.Unreadable("the answer has no readable status")))
@@ -371,18 +368,18 @@ action fun updateCustomerEmail(stripe: Http, id: String, email: String): Either<
   names. A mistyped key reads as `null` on every call; a test that
   makes the call finds it.
 - **The kind is said once, with the path.** `ask` takes only a
-  `Lookup`, `perform` only an `Action`, `performOnce` only a
-  `KeyedAction`, so `stripe.ask(CHARGE, ...)` does not compile.
+  `Lookup` and `perform` only an `Action`, so `stripe.ask(CHARGE, ...)`
+  does not compile.
 - **The call that changes something is `perform`**, since a weaker
   word would not carry it. It is not the method: an endpoint states
   its own, a `DELETE` is an action, and a lookup may be a `POST`, as
   a search is. `Smtp.send` keeps its name. Agreed with Greg on 17 Nov
   2026; first written `send`.
-- **A function that acts says so.** `perform`, `performOnce` and
-  `Smtp.send` are each an `action fun`, and so is every function
-  that calls one: `charge` and `updateCustomerEmail` above. One that
-  only calls `ask` carries nothing and may run in a transaction
-  (`doc/gates.md`, "A function that acts says so").
+- **A function that acts says so.** `perform` and `Smtp.send` are
+  each an `action fun`, and so is every function that calls one:
+  `charge` and `updateCustomerEmail` above. One that only calls `ask`
+  carries nothing and may run in a transaction (`doc/gates.md`, "A
+  function that acts says so").
 
 Whether a call changes anything is still someone's word: the author of
 a service's list of endpoints, about 30 lines in Kogo, where it is read
@@ -423,7 +420,7 @@ an answer. No line of Kogo would have written that second send.
 
 | Go's default | Kogo's rule |
 | --- | --- |
-| Sends a keyed request again when a kept connection fails | `performOnce` may be sent a second time; `perform` never is; `ask` may be |
+| Sends a keyed request again when a kept connection fails | `perform` is never sent a second time; `ask` may be |
 | Follows up to 10 redirects, a redirected `POST` as a `GET` with no body | No redirect is followed: a 3xx is `Unknown`, whichever call it answers, since a `303` after a `POST` says the service acted |
 | Takes a proxy from `HTTP_PROXY` and its kin in the environment | No proxy unless `main` states one: the environment is ambient state (spec 7) |
 | Reads an answer of any length | An answer past a limit set in `main` is `Unknown`, whatever its status |
@@ -432,41 +429,15 @@ an answer. No line of Kogo would have written that second send.
 | Sends `User-Agent: Go-http-client/1.1` | None is sent unless `main` states one |
 | Reads up to 10 MiB of an answer's headers | The headers are held to the answer's limit, apart from its body |
 
-**The second send is kept, and stated.** A `performOnce` may be sent
-again, at once and under the same key, when a kept connection fails
-before any answer, and never after a timeout. A key says the service
-treats a repeat as the same call, and the runner already relies on
-that after a crash.
-
-- **It is none of the retries cusoon2 refused** (DEV-714 there,
-  `effect-runner.md`): stripe-java's, which sent again after a read
-  timeout, so a slow charge met its own first request; a delayed one
-  under the same key, with a hand payment or a void in the gap; and a
-  delayed one under a new key.
-- **For a charge it changes two cases of three.** A first send that
-  never arrived is today `Unknown`, an alert and a payer told it
-  failed with nothing charged, and becomes a charge that is recorded.
-  One that arrived and finished is today charged and not recorded,
-  and Stripe gives the second its stored answer. One still running
-  gets a 409, which the client already reads as `Unknown`.
-- **`perform` has no key**, so nothing makes a repeat the same call,
-  and the binding stops Go sending it again. **`ask` changes
-  nothing**, so it may be.
-- **Each second send is logged** with the request's id.
-- **cusoon2 very probably does this today.** Its JDK 21 sends an
-  unsuccessful `POST` on a kept connection again, once, unless
-  `sun.net.http.retryPost` is off; it defaults to on, cusoon2 sets it
-  nowhere in its repo, and stripe-java 31.4.1 uses the client that
-  reads it. The JDK's exact conditions were not traced.
+**`perform` is sent once**: nothing makes a repeat the same call, and
+the binding stops Go sending it again. **`ask` changes nothing**, so it
+may be, and each second send is logged.
 
 Each row has a test against a local server that misbehaves on
 purpose: for the first, one that drops a kept connection once it has
-read the request. Perhaps 25 lines of Go and 80 of tests. Weighed and
-not taken: the second send turned off, which is the letter of DEV-714
-and leaves a dead connection as an alert for a charge that was never
-made. Not checked against this rule: the Go already written (the
-handler and the prelude) and `kogo.mail`. Agreed with Greg on 17 Nov
-2026.
+read the request. Perhaps 25 lines of Go and 80 of tests. Not
+checked against this rule: the Go already written (the handler and the
+prelude) and `kogo.mail`. Agreed with Greg on 17 Nov 2026.
 
 **Every failed call is logged.** The binding logs each call that
 ends in an `HttpFailure` in Go, with its method, path, status where an
@@ -518,12 +489,12 @@ left, by the mend its answer proposed, unbuilt.
 | 2 | `attempts` has no word for no limit | Greg: `attempts unlimited` | "Retry is each queue's stated choice" |
 | 3 | A Kogo test cannot call `act` or step a queue | Greg: a queue's test commits, through `serve` | `doc/tests.md`; "Each queue is served on its own" |
 | 4 | A `Left` from `prepare` or `record` keeps what the step wrote | as built: each step in a savepoint | "When a row fails" |
-| 5 | `attempts` does not bound the calls of `act` | Greg, 4 Dec 2026: a bounded queue's row is claimed at most `attempts` plus one times, so at 1 it is replayed once (DEV-1542) | "Retry is each queue's stated choice" |
+| 5 | `attempts` does not bound the calls of `act` | Greg, 4 Dec 2026: a bounded queue's row is claimed at most `attempts` plus one times, so at 1 it is replayed once (DEV-1542); then, with the key gone, at most `attempts` times | "Retry is each queue's stated choice" |
 | 6 | Nothing holds a queue to one worker | the answer's mend, built by DEV-1435: a lock for each queue and a guard in `record`'s transaction | "Each queue is served on its own" |
 | 7 | A job's `failed` that does not stop `next` alerts as fast as the loop turns | the answer's mend, built by DEV-1435: the queue's loop waits after a job's row fails | "When a row fails" |
 | 8 | `act` could reach the database, two ways | as built: the checker refuses both | "An effect's `act` is the only place a worker acts" |
 | 9 | A silent alert cannot be written | Greg: the alert is a `fun` or an `action fun` | "An alert is the application's to send" |
-| 10 | The key is not tied to the call | as built: `performOnce` takes the `EffectKey` (DEV-1482); its text is gone from Kogo | "A key comes only from the runner" |
+| 10 | The key is not tied to the call | no effect sends a key (DEV-1558) | `spec/18-workers.md` 18.7 |
 | 11 | A parked row, and one past its `not_after`, are left with nobody told | the answer's mend: the application's to find, and the spec says so | "Owed is the runner's rule" |
 | 12 | An effect's step may name a transaction it is not given | as built: an effect's steps take a `Tx` | above |
 
@@ -561,8 +532,8 @@ effect:   prepare  (transaction)  ──►  act      (none)  ──►  record 
 fun prepareCharge(tx: Tx, env: Env, row: StripeChargeJob): Either<String, ChargeFields> = ...
 fun recordCharge(tx: Tx, env: Env, row: StripeChargeJob, result: PaymentIntent): Either<String, Unit> = ...
 
-action fun charge(env: Env, key: EffectKey, fields: ChargeFields): Act<PaymentIntent> =
-    chargeOf(charge(stripeFor(env.stripe, fields.accountId), key, fields))
+action fun charge(env: Env, fields: ChargeFields): Act<PaymentIntent> =
+    chargeOf(charge(stripeFor(env.stripe, fields.accountId), fields))
 
 // What Stripe's answer means: an ordinary fun, which a test calls with an answer it makes (spec 16.1).
 fun chargeOf(answer: Either<HttpFailure, PaymentIntent>): Act<PaymentIntent> =
@@ -622,7 +593,7 @@ throws. A binding turns its library's
 error into the `Left` side once, in its Go; a bug there is a panic,
 which the runner catches at the job's edge, as the server does at a
 request's. A panic in `act` is `Act.Unknown`, since the write may
-have been made, and the row is offered again under its key (as the
+have been made, and the row backs off to be offered again (as the
 sketch built it; not taken: leaving the row claimed, which sends
 again at every lease).
 
@@ -631,9 +602,8 @@ again at every lease).
 A third word for a binding, `repeatable`, was weighed and dropped.
 Retry is not a property of the call: cusoon2's mail is not safe to
 repeat and is retried without limit, since a second message is a
-nuisance and a lost one is worse; its charge is safe to repeat under
-its key and is never retried (DEV-714 there, 27 Sep 2026), since every
-retry weighed had a silent double charge as its worst case. So each
+nuisance and a lost one is worse; its card's save is made at most once
+and never retried. So each
 queue states its attempts, with no default, as the Kotlin has it:
 
 ```kotlin
@@ -652,73 +622,15 @@ effect sendMail on outbound_message {
 - **A row retried without limit alerts nobody.** Mail leans on the
   outbox's daily report of what is unsent, as the Kotlin does; a panic
   in `act` on such a queue is offered for ever, and is seen there too.
-- **An attempt is counted at each claim**, a replay's too, and the
-  limit is read only after `Act.NotYet` or `Act.Unknown`, one count
-  for both (Greg, 2 Dec 2026), as the Kotlin counts (as the
-  sketch built it). So `attempts 1` does not bound the calls of `act`:
-  a crash after `act` claims the row again when its lease ends and
-  calls `act` a second time under the same key, and a refused
-  `prepare` uses an attempt with no call. What `attempts` promises is
-  how often the runner offers a row, and the key is what makes a
-  second call safe. Not taken: a replay as the attempt that was cut
-  short, which leaves the Kotlin. Reopened by Greg, 4 Dec 2026
-  (DEV-1542): a bounded queue's row is claimed at most `attempts` plus
-  one times, so at `attempts 1` it is replayed once and never twice,
-  and `act` is called at most twice; stricter than the Kotlin.
-- **A replay that `prepare` refuses may have made its write.** A
-  replay is a row claimed before and never recorded, `claimed_at` not
-  null as the claim reads it. If the world changed while it lay
-  abandoned, as an invoice paid by hand, `prepare` refuses, but the
-  first call of `act` may have charged the card. So on a replay a
-  `Left` or a panic of `prepare` fails the row as `Failure.Exhausted`,
-  outcome `Exhausted`, with its alert and recovery, and the cause
-  `an abandoned claim's replay: prepare refused: <words>` (Greg, 3 Dec
-  2026, DEV-1494's finding 2 and question 2 (a); DEV-1499). The Kotlin
-  fails it as a quiet refusal (`JobQueue.kt`), and so did the runner.
-  A row ops reset is a first attempt, since the reset clears
-  `claimed_at`, and its refusal is a decline as before. So is a row
-  backed off after `Act.Unknown`, since `again` clears `claimed_at`:
-  it is not a replay, and its refusal at the next attempt is a quiet
-  decline though the `Unknown` call may have made the write; DEV-1500
-  holds that gap. Not taken: a
-  replay that sends the first request again from the row (question 2
-  (b)), which charges a card for an invoice already paid where the
-  first request never left.
-- The one second send of a keyed call on a dead connection is the
-  binding's, inside one call ("What Go would decide, Kogo states").
+- **An attempt is counted at each claim**, and a row is claimed at most
+  `attempts` times, so `act` is called at most that often and at
+  `attempts 1` once. A worker's death is an attempt that answered
+  `Unknown`: offered again, or failed as exhausted with an alert.
 - **What is left when an answer is lost** is listed once, as
   `spec/18-workers.md` 18.7, each limit with where it was last
   weighed: this section and "When a row fails" give the reasons as
   they were found, and that list is what a review or an attack is
   held to (DEV-1540).
-
-### A key comes only from the runner
-
-A `KeyedAction` is sent with an `EffectKey`, which the runner makes
-from the effect's table and the row's id and hands to `act`. Its text
-is one for every effect, `<table>-<id>`: the effect's table name
-without its schema, a hyphen, and the row's id as Postgres writes it
-as text, as `stripe_charge_job-0193a1f2-...`. No effect states a
-prefix.
-
-- A keyed call is reached only from an effect's `act`. A login or an
-  outside step may `perform`; neither can charge a card. Three of
-  Stripe's four calls are keyed in the Kotlin: the charge, and both of
-  the card job's (`cusoon2-card-<id>` on making a customer and on
-  attaching a card), so a replay makes no second customer.
-- The key is not built by hand, as the Kotlin's is.
-- A row has one key, so a replay after a crash sends the same one.
-- **The keyed call has landed** in `kogo.http` (DEV-1482):
-  `performOnce` takes the `EffectKey` and sends it as the
-  `Idempotency-Key`, and only it takes a `KeyedAction`. `EffectKey`
-  no longer gives its text, which went with this PR (PR 273), so no
-  `act` can send the key by hand on a `perform`. cusoon2's draft logged
-  a declined charge by it only because `Act.Declined` held no detail;
-  it holds one since DEV-1483. Nothing checks that an `act` makes its
-  keyed call once.
-- **The Kotlin takes the text first**, to be confirmed safe before it
-  changes (`doc/charge.md`, "What the Kotlin takes first"; Q8,
-  `decisions.md`).
 
 ### Owed is the runner's rule
 
@@ -747,7 +659,7 @@ not_after     -- null, or the time after which the write is not made; set by wha
   as before, and the runner no longer reads it.
 - **The columns have types**, read from Postgres by the checker:
   `id` any type, held by the runner as the driver reads it and as
-  text for the key and the alert, so a row is found by its index and
+  text for the alert, so a row is found by its index and
   not by `id::text`; `attempts` an integer; `failed` a boolean; the
   times `timestamptz`; and of them only `claimed_at`, `last_error`,
   `done_at` and `not_after` may be null, since a row whose
@@ -891,7 +803,7 @@ The checker holds that:
 
 - what `prepare` gives is what `act` takes, and what `act` answers is
   what `record` takes;
-- `act` takes the environment, the key and the prepared value, and no
+- `act` takes the environment and the prepared value, and no
   transaction; the environment holds no `Db`, and the prepared value
   holds no transaction (gap 8);
 - `over` and `enter` are both stated or neither, and `enter` takes
@@ -1088,9 +1000,7 @@ recorded (`Failure.Declined`, to match `Act.Declined`: Greg, 2 Dec
 `record` reports an event that is nobody's bug, as an invoice voided
 while its card was charged, and it alerts. A `Left` from `prepare`
 stays a refusal; a broken invariant there, as a tenant with no
-Stripe account, is a panic, which fails the row as not made. That is
-on a first attempt; on a replay both fail the row as exhausted
-("Retry is each queue's stated choice"). A panic
+Stripe account, is a panic, which fails the row as not made. A panic
 in any step is a bug the runner survives, never a way to report an
 outcome (agreed with Greg on 18 Nov 2026; `doc/charge.md`, Q6). Both
 functions run in the transaction that fails the row,
@@ -1159,7 +1069,7 @@ its rows in its own columns; `recovery` stays optional for both.
 Perhaps 10 lines of checker. Agreed with Greg on 17 Nov 2026.
 
 The safety does not rest on the list: no action in a transaction, and
-a key only from the runner, hold however queues reach the runner. The
+the calls `attempts` bounds, hold however queues reach the runner. The
 list adds the fit of the three steps, the table's check and the one
 screen. It is built after the request side.
 
@@ -1456,7 +1366,7 @@ test reaches its 503 only by waiting.
 - **The spec states the runner's rules, in prose**: the eight or ten
   an author relies on. When a row is owed; what an attempt is; when
   `failed` and the alert are called; that a crash between `act` and
-  `record` sends again under the same key; that a row past its
+  `record` uses an attempt, and at the last fails the row; that a row past its
   `not_after` is never acted on, which mail's reminders use.
 - **The full list of cases lives once, in Go**: a test over a table
   whose rows read as sentences, which Greg can glance at and an agent
@@ -1465,7 +1375,7 @@ test reaches its 503 only by waiting.
 ```go
 {"act success, record commits: done_at is set", ...},
 {"act declined: the row is failed and nobody is alerted", ...},
-{"the process dies after act, before record: claimed again when the lease ends, same key", ...},
+{"the process dies after act, before record: claimed again when the lease ends, if it has an attempt left", ...},
 ```
 
 Changing the handler's reads of the clock is perhaps 10 lines; the
@@ -1488,9 +1398,9 @@ handle's limit.
 - **13:** an outbound binding that changes something says `action`,
   and is an `action fun`; any other says nothing. Application code holds no
   `external`, as now.
-- **12, the prelude:** `kogo.http`, and `Act` and `EffectKey` with
-  the runner's package. A handle's failure is its own package's:
-  `HttpFailure` in `kogo.http`, mail's in `kogo.mail`.
+- **12, the prelude:** `kogo.http`, and `Act` with the runner's
+  package. A handle's failure is its own package's: `HttpFailure` in
+  `kogo.http`, mail's in `kogo.mail`.
 - **13:** an application's extensions: bindings with no effect, each
   marked, read from a directory it names.
 - **10.4 and 3:** `bytea` maps to `ByteArray`, which has no
@@ -1508,13 +1418,13 @@ handle's limit.
     `Failure`; the alert a `fun` or an `action fun` answering
     `Either<E, Unit>`;
   - the runner's rules in prose: owed, with `not_after`; the order,
-    `soonest` and the tie by `id`; what an attempt is, and that it does
-    not bound the calls of `act`; the back-off; the lease and the one
+    `soonest` and the tie by `id`; what an attempt is, and that it
+    bounds the calls of `act`; the back-off; the lease and the one
     worker a queue; that a `Left` or a panic undoes its step's
     writes; what a panic means in each step; when `failed`,
-    `recovery` and the alert are called; the same key after a crash;
+    `recovery` and the alert are called; a crash as an attempt;
     the rerun on a conflict; the transaction each step is given; that
-    `act` reaches no database; that a parked row is the
+    `act` reaches no database; that a row past its `not_after` is the
     application's to find; that nothing holds `over` to a table with
     no row-level security; that a handle's timeout is shorter than the
     lease;
@@ -1528,9 +1438,8 @@ handle's limit.
     `part-order`, `unserved`, `no-alert`, `alert`, `act`, `prepare`,
     `record`, `failed`, `recovery`, `next`, `effect-table`,
     `effect-row`, `soonest`.
-- **12, the prelude:** `kogo.work`: `Act`, `Failure`, `EffectKey`,
-  `Alert`, `Outcome`, `Served` and `Queue<E>`; and the keyed call in
-  `kogo.http`, landed with DEV-1482.
+- **12, the prelude:** `kogo.work`: `Act`, `Failure`, `Alert`,
+  `Outcome`, `Served` and `Queue<E>`.
 - **16:** the test of a queue, `serve` and `serveEach`, with the
   runner's build (`doc/tests.md`); in 12, both in `kogo.test`; in
   16.1, an action runs inside `serve`, though a test calls none.

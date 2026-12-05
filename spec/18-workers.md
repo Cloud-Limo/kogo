@@ -34,7 +34,7 @@ effect bookCourier on parcel_dispatch {
     soonest   express_since
     attempts  3
     prepare   prepareBooking   // fun prepareBooking(tx: Tx, env: Env, row: Dispatch): Either<String, Label>
-    act       book             // action fun book(env: Env, key: EffectKey, label: Label): Act<String>
+    act       book             // action fun book(env: Env, label: Label): Act<String>
     record    recordBooking    // fun recordBooking(tx: Tx, env: Env, row: Dispatch, tracking: String): Either<String, Unit>
     failed    bookingFailed    // fun bookingFailed(tx: Tx, env: Env, row: Dispatch, why: Failure)
     recovery  bookingRecovery  // fun bookingRecovery(tx: Tx, env: Env, row: Dispatch, why: Failure): String?
@@ -103,7 +103,7 @@ which.
 | `failed` | `job` | a transaction of its own | the row; why its run panicked, a `String` | |
 | `recovery` | `job` | `failed`'s transaction | the row; why, a `String` | words, `String?` |
 | `prepare` | `effect` | a `Tx` | the row | `Either<String, P>`: a refusal, or what `act` takes |
-| `act` | `effect` | nothing (an `action fun`) | the `EffectKey`; what `prepare` gave | `Act<R>` |
+| `act` | `effect` | nothing (an `action fun`) | what `prepare` gave | `Act<R>` |
 | `record` | `effect` | a `Tx` | the row; the result `R` | `Either<String, Unit>` |
 | `failed` | `effect` | the `Tx` that fails the row | the row; why, a `Failure` | |
 | `recovery` | `effect` | that `Tx` | the row; why, a `Failure` | words, `String?` |
@@ -156,30 +156,16 @@ of it:
 | `More`, and `record` gives `Right` | clears the claim and the attempts: the row is due at once | | `More` |
 | `Success` or `More`, and `record` gives a `Left` or panics | fails the row, alerts | `Failure.Unrecorded` | `Unrecorded` |
 | `Declined` | fails the row, tells nobody | `Failure.Declined` | `Declined` |
-| `NotMade`, on no replay | fails the row, alerts | `Failure.NotMade` | `NotMade` |
-| `NotYet` or `Unknown`, or a replay's `NotMade`, below `attempts` | backs the row off, to offer it again | | `Retry` |
-| `NotYet` or `Unknown`, or a replay's `NotMade`, at `attempts` | fails the row, alerts | `Failure.Exhausted` | `Exhausted` |
-| nothing: a bounded queue's replay is claimed again past `attempts` plus one (18.4) | fails the row, alerts | `Failure.Exhausted` | `Exhausted` |
+| `NotMade` | fails the row, alerts | `Failure.NotMade` | `NotMade` |
+| `NotYet` or `Unknown`, below `attempts` | backs the row off, to offer it again | | `Retry` |
+| `NotYet` or `Unknown`, at `attempts` | fails the row, alerts | `Failure.Exhausted` | `Exhausted` |
+| nothing: the worker died at the row's last attempt (18.4) | fails the row, alerts | `Failure.Exhausted` | `Exhausted` |
 
-`attempts` bounds `NotYet`, `Unknown` and a replay's `NotMade` alike:
-one count, of the times the runner offers the row. `prepare`'s `Left`
-fails the row as `Failure.Declined` and its panic as
-`Failure.NotMade`; a panic in `act` is taken for `Act.Unknown`, since the write may have been made. On a
-replay (18.4, the lease) `prepare`'s `Left` or panic fails the row as
-`Failure.Exhausted` and alerts, with the outcome `Exhausted`: the
-abandoned claim's `act` may have made the write, and what `prepare`
-says now says nothing of it. Its `why` is `an abandoned claim's
-replay: prepare refused: <the Left>`, or `... prepare panicked:
-<the panic>`. On a replay `act`'s `NotMade` is taken for `Unknown`,
-with the `why` `an abandoned claim's replay: act not made: <its why>`,
-since the abandoned claim's request may have been taken. The rule
-lasts that one attempt. Where the replay is the row's last attempt
-under `attempts`, the row fails as `Failure.Exhausted` and alerts at
-once, never as not made. With attempts left, the row backs off and is
-offered again under the same key, and the service's answer to the
-first request settles it; that offer is no replay, so a `NotMade` there
-fails the row as `Failure.NotMade`. Its price: a replay the service
-truly refused takes one more offer, or ends `Exhausted` with an alert.
+`attempts` bounds `NotYet`, `Unknown` and a worker's death alike: one
+count, of the times the runner claims the row, and so of the calls of
+`act`. `prepare`'s `Left` fails the row as `Failure.Declined` and its
+panic as `Failure.NotMade`; a panic in `act` is taken for
+`Act.Unknown`, since the write may have been made.
 
 A failure outside a step's savepoint is 18.4's, the database's
 failure.
@@ -187,8 +173,7 @@ failure.
 A row that owes two writes makes one at each `act`, which `prepare`
 tells which: what the first gave is on the row, committed, before the
 second is made, so a death between them loses nothing. `attempts`, and
-what 18.4 bounds by it, counts each write's offers apart. The row's
-key is one, so at most one of its writes sends it. Nothing bounds
+what 18.4 bounds by it, counts each write's offers apart. Nothing bounds
 `More` itself: where `act` answers it every time, the row is offered
 again without end and with no pause, and the rows after it in its queue
 are not served, which the effect's own tests are to catch.
@@ -221,35 +206,24 @@ that is no UTF-8, and U+0000.
   with its transaction. Nothing holds `over` to a table with no
   row-level security: one that reads a table under a policy sees no
   rows, and its queue is never served.
-- **An attempt** is counted at each claim of a row, before `prepare`,
-  a replay's too. So a worker that dies after `act` calls it again
-  when the lease ends, under the same key, and a refused `prepare`
-  uses an attempt with no call. A bounded queue's row is claimed at
-  most `attempts` plus one times: a replay claimed past that, its own
-  claim abandoned too, fails as `Failure.Exhausted` and alerts before
-  `prepare`, with the `why` `an abandoned claim's replay was abandoned
-  too: act may have been called at each`. So at `attempts 1` a row is
-  replayed once and never twice, and `act` is called at most twice,
-  the last within 20 hours of the first claim. Above 1 it caps the
-  calls of `act` at `attempts` plus one, and not the hours, since a
-  back-off clears `claimed_at` (18.7). Its price: a worker that dies
-  twice on one row for unrelated reasons hands that row to a person,
-  and a death before the request left counts as one. An `unlimited`
-  queue's row is replayed at each death.
-- **The back-off** after `NotYet`, `Unknown` or a replay's `NotMade`
-  is 1, 2, 4 and 8 minutes, then every 10.
-- **The key.** The runner makes each row's `EffectKey`,
-  `<table>-<id>`: the table's name without its schema, and the row's
-  id as Postgres writes it as text. A row has one key, the same at
-  every call of `act`, a replay's included. No program reads its
-  text: `Http.performOnce` sends it.
+- **An attempt** is counted at each claim of a row, before `prepare`.
+  So `act` is called at most `attempts` times for a row, whoever dies,
+  and a refused `prepare` uses an attempt with no call. A write that
+  `act` makes in one call, which nothing tells the service is a
+  repeat, is so made at most once at `attempts 1`, since a lost answer
+  or a death then fails the row; above 1, or `unlimited`, it may be
+  made again at each further call (18.7).
+- **The back-off** after `NotYet` or `Unknown` is 1, 2, 4 and 8
+  minutes, then every 10.
 - **The lease.** A claimed row is taken for abandoned 2 minutes after
-  its claim and offered again under its key; one claimed more than 20
-  hours ago is left parked. A replay is a row claimed before and never
-  recorded: `claimed_at` is not null as the claim reads it. A reset
-  clears `claimed_at`, so a row ops have reset is a first attempt. A
-  handle's own timeout is shorter than the lease, which `main` sets,
-  so a row is not taken for abandoned while its call is still out.
+  its claim, and at any time after that: its worker died, and `act` may
+  have been called. With an attempt left the row is offered again, and
+  `act` is called again. With none it fails as `Failure.Exhausted`,
+  with an alert and the `why` `the worker stopped between the claim and
+  the record: act may have been called`, and neither `prepare` nor
+  `act` is called. A handle's own timeout is shorter than the lease,
+  which `main` sets, so a row is not taken for abandoned while its call
+  is still out.
 - **One worker a queue.** Each queue is served in a loop of its own,
   which holds a session lock keyed by the queue's name alone, `kogo.work
   <queue>`, that a second runner waits on. So two applications that
@@ -289,7 +263,8 @@ that is no UTF-8, and U+0000.
   outside the step's own savepoint (its `enter`, the runner's own
   statements, the commit), fails the row in a fresh transaction with
   the outcome that step's panic has: before `act` as
-  `Failure.NotMade`, after it as `Failure.Unrecorded`, each with its
+  `Failure.NotMade`, after it as `Failure.Unrecorded`, and a claim
+  abandoned at its last attempt as `Failure.Exhausted`, each with its
   alert. A living runner never leaves a row claimed, and never leaves
   first in line a row it cannot serve, but where that fresh
   transaction fails too, or finds the row served since by another
@@ -307,9 +282,9 @@ that is no UTF-8, and U+0000.
   queue's `recovery` words or null, and for an effect the statement
   that offers the row again, `reset`, which names no time. It is best
   effort: a `Left` or a panic of the alert is logged.
-- **A parked row is the application's to find.** A row past its
-  `not_after`, and one backing off without limit, stay in their table,
-  neither done nor failed, and the runner tells nobody of them.
+- **A row nobody is told of is the application's to find.** A row past
+  its `not_after`, and one backing off without limit, stay in their
+  table, neither done nor failed, and the runner tells nobody of them.
 
 ### 18.5 An effect's table
 
@@ -347,90 +322,33 @@ queue's own columns, as `tracking`, are the application's, written by
 Between `act`'s request and `record`'s commit a row says only that it
 is claimed. Where the worker dies there, or the answer is lost, the
 service alone knows whether the write was made, and nothing kept in a
-database changes that. The runner has one way to learn it: the same
-key, sent again, while the service still keeps the key. What that
-leaves is listed here, each limit once, with where it was last
-weighed. A finding of a review or an attack that restates one is no
-finding, unless it shows that the limit's reason no longer holds.
+database changes that. The runner never asks it, and sends nothing that
+would make a second call the same call. What that leaves is listed
+here, each limit once. A finding of a review or an attack that restates
+one is no finding, unless it shows that the limit's reason no longer
+holds.
 
-- **Some rows end as "may have been made", for a person to settle.**
-  `Failure.Exhausted` with its alert is that end, and no design is
-  without it: a service can be out of reach, or in doubt itself, for
-  longer than it keeps a key. How many rows reach it is each queue's
-  `attempts`. At `attempts 1` every lost answer does, though the key
-  would settle most of them: cusoon2's Stripe queues choose that (its
-  DEV-714).
-- **A replay is one more call, and only the key's answer is
-  believed.** `Success` and `Declined` are the service's under the
-  key, and stand. A refused `prepare` and `act`'s `NotMade` speak for
-  the replay alone, so the row ends as `Exhausted` or is tried again
-  (18.3). The price is a replay the service truly refused, told as
-  "may have been made": telling the two apart needs the service to
-  mark a stored answer, and `act` a word to pass the mark on
-  (DEV-1499, DEV-1537).
-- **A doubt is remembered only as a held claim.** A back-off clears
-  `claimed_at`, so the offer after an `Unknown`, or after a replay
-  that backed off, is a first attempt: a refused `prepare` there is a
-  quiet `Declined`, and a `NotMade` fails the row as not made, though
-  the earlier call may have made the write. A queue with `attempts 1`
-  never backs off, and so never reaches it. The mend is a mark on the
-  row, a column of every effect's table (DEV-1500; DEV-1537's Ruling
-  names the form with no column, for `NotMade` alone).
-- **The 20 hours guard an abandoned claim alone, from its newest
-  claim.** Two things get past them, and each can make a write twice
-  that is recorded once, with no alert.
-  - *A worker that dies again*, in an `unlimited` queue, or above
-    `attempts 1`. Each replay starts the 20 hours again, and in an
-    `unlimited` queue a row whose serving kills its worker every time
-    is called at every lease. A bounded queue's row
-    is claimed at most `attempts` plus one times (18.4, DEV-1542), so
-    at `attempts 1` its last call is inside 20 hours of its first
-    claim; above 1 the calls are capped and the hours are not. The
-    mend for both is the column below.
-  - *A back-off*, above `attempts 1`. A row backed off is offered at
-    any age, under a key the service may have dropped: after a runner
-    stopped for a day between two attempts, or, at `attempts
-    unlimited`, with the runner up, where the service gives a stored
-    500 again until it drops the key. The mend is the time of the
-    first request that may be out, kept on the row: the third limit's
-    column, which comes before a queue that sends a key takes more
-    than one attempt (DEV-1500).
-- **A parked row and a lost alert are silent.** A claim older than 20
-  hours, and a row past its `not_after`, whether still claimed or
-  backed off after an `Unknown`, are neither done nor failed (18.4),
-  though the write may have been made: offering the first could write
-  twice, and the second is no longer wanted. The alert is sent once.
-  The row holds what is known, and the application reports such rows,
-  as cusoon2's daily report does for its mail and is to do for its
-  Stripe rows (its DEV-1479; DEV-1494, findings 1 and 4; not taken
-  there: the runner failing a parked row, whose alert goes the same
-  way).
-- **A reset is a person's word that nothing is out.** It makes the
-  row a first attempt under the same key: while the service keeps the
-  key it answers as it first did, a stored error included, and after
-  that the call is a new write. The runner cannot know what the
-  person looked at (cusoon2's DEV-613; DEV-1494's notes).
-- **What a key promises is the service's**: that a repeat is the same
-  call, for how long, and what it stores. Stripe keeps a key for at
-  least 24 hours, which the lease's 20 stay inside, and gives a stored
-  500 again (docs.stripe.com/api/idempotent_requests, read 4 Dec
-  2026); SMTP has no key, and a replayed message is sent twice. A
-  change of the key's text, as a renamed table or a move from another
-  runner, may write the rows in flight again: the migration that
-  makes it fails each row claimed and not recorded, as "may have been
-  made" (DEV-1494, finding 3). It need not where the service refuses
-  a second write whatever key it carries, as a write that spends a
-  single-use token is, and `act` answers that refusal `NotMade`: a
-  row whose request never left is then made, and one whose write was
-  made ends `Exhausted` or `NotMade`, with its alert (18.3). The
-  migration's comment says so, and cites the service (DEV-1545).
-- **A replay sends what `prepare` gives now, not the first request.**
-  The row keeps no copy of that. Where what `prepare` reads has
-  changed since the death, the key goes out with another body or to
-  another endpoint, the service refuses it, and what the first call
-  came to is never learned: the client answers `Unknown`, and the row
-  ends as `Exhausted`, or is tried again and refused again. Sending
-  the first request again from the row was not taken, since where it
-  never left that makes a write no longer wanted, as a charge for an
-  invoice paid since (DEV-1494, question 2; DEV-1499). A `prepare`
-  that builds its request from the row alone never meets this.
+- **At `attempts 1` a lost answer ends the row as "may have been
+  made"**, and so does a worker's death: `Failure.Exhausted`, with an
+  alert, `act` called once. It is the setting for a write that whoever
+  asked can ask for again, as a card saved from a single-use token,
+  which the service takes once: what is left behind is a record at the
+  service that nothing here names.
+- **Above 1 a write may be made twice.** A lost answer or a death is
+  followed by another call, and nothing tells the service that it is
+  the same write. So `attempts` above 1, or `unlimited`, says that a
+  second write costs less than a lost one, as it does for a mail: SMTP
+  knows no repeat. Nor is the doubt remembered: a later `NotMade`, or
+  `prepare`'s refusal, speaks for its own attempt, though an earlier
+  call may have made the write.
+- **A write that must be made once, and be known, is two writes of
+  one effect.** The first makes a thing the service acts on at most
+  once and answers `Act.More` with its id, which `record` keeps on the
+  row; the second has that thing acted on, and on any doubt asks the
+  service for it by that id (18.3).
+- **A lost alert is silent**, and so is a row past its `not_after`
+  (18.4). An alert is sent once. The row holds what is known, and an
+  application that cares reports such rows.
+- **A reset is a person's word that a second write is safe.** It makes
+  the row a first attempt, and the runner cannot know what the person
+  looked at.

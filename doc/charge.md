@@ -1,6 +1,8 @@
 # cusoon2's charge, written in the agreed forms
 
 Proofs left the language with DEV-1040; `doc/gates.md` is the design.
+The key `act` takes here, `EffectKey`, left the language with
+DEV-1558: `act` takes the environment and what `prepare` gave.
 
 DEV-900, 17 Nov 2026. The flow by which a payer on the hosted invoice
 page pays by card, written in the forms of `doc/gates.md`,

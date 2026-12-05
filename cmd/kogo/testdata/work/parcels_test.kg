@@ -61,7 +61,7 @@ fun later(env: DepotEnv, minutes: Long): DepotEnv =
 
 val TRACKED: String = """{"tracking": "T-1"}"""
 
-committing "bookCourier books the courier once under the row's key, and records the tracking" { db, env ->
+committing "bookCourier books the courier once, and records the tracking" { db, env ->
     val id = queued(db, env, "1 High St")
     val courier = standIn(env.courier, listOf(answer(200, TRACKED)))
     val there = env.copy(courier = courier.http)
@@ -69,7 +69,6 @@ committing "bookCourier books the courier once under the row's key, and records 
     assertEquals(Outcome.Idle, serve(db, there, bookCourier).outcome)
     val sent = courier.seen().single()
     assertEquals("POST /v1/bookings", sent.line)
-    assertEquals("parcel_dispatch-$id", sent.header("Idempotency-Key"))
     assertEquals("""{"address":"1 High St","grams":500}""", sent.body)
     assertEquals(Row(0, false, true, false, env.clock.now(), "T-1", null, null), dispatch(db, id))
     assertEquals("booked", status(db, id))
@@ -81,7 +80,7 @@ committing "bookCourier takes an express parcel before one queued beside it" { d
     db.tx { tx -> tx.execute(sql"update parcel_dispatch set express_since = ${env.clock.now()} where id = $express") }
     val courier = standIn(env.courier, listOf(answer(200, TRACKED)))
     serve(db, env.copy(courier = courier.http), bookCourier)
-    assertEquals("parcel_dispatch-$express", courier.seen().single().header("Idempotency-Key"))
+    assertContains(courier.seen().single().body, "2 Low Rd")
     assertNull(dispatch(db, plain).tracking)
 }
 
@@ -122,7 +121,7 @@ committing "bookCourier backs off a minute, then two, and at its third unanswere
     assertNull(alert.recovery)
     assertEquals("update parcel_dispatch set failed = false, attempts = 0, claimed_at = null, last_error = null where id = '$id'", alert.reset)
     assertEquals("We could not book a courier.", dispatch(db, id).failedMessage)
-    assertEquals(listOf("parcel_dispatch-$id", "parcel_dispatch-$id", "parcel_dispatch-$id"), courier.seen().map { it.header("Idempotency-Key") })
+    assertEquals(3, courier.seen().size)
 }
 
 committing "bookCourier backs off a booking that never left, with no stand-in at all, as not made this time" { db, env ->

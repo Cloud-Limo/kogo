@@ -133,7 +133,7 @@ val there = env.copy(courier = courier.http)
 // … the code under test runs with `there` …
 val sent = courier.seen().single()
 assertEquals("POST /v1/bookings", sent.line)
-assertEquals("parcel_dispatch-$id", sent.header("Idempotency-Key"))
+assertEquals("""{"address":"1 High St","grams":500}""", sent.body)
 ```
 
 ```kotlin

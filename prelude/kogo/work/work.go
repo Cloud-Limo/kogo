@@ -27,16 +27,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// EffectKey, Act, Failure, Alert, Outcome, Served and Queue are
+// Act, Failure, Alert, Outcome, Served and Queue are
 // prelude/work.kg's, written here as the emitter would write them.
-
-// An EffectKey is the key of one effect's row, <table>-<id>. Only the
-// runner makes one.
-type EffectKey struct{ text string }
-
-// EffectKey_Text is the key's text, for kogo.http's performOnce to
-// send. Kogo declares no member for it: no program reads the key.
-func EffectKey_Text(this EffectKey) string { return this.text }
 
 type Act[R any] interface{}
 
@@ -139,12 +131,9 @@ type Queue[Env any] struct {
 	pass func(r *Runner[Env]) []Served
 }
 
-// The runner's constants (decisions.md, "A queue's lease is a constant
-// of the runner").
-const (
-	Lease  = 2 * time.Minute // after which a claimed row is taken for abandoned
-	Replay = 20 * time.Hour  // after which an abandoned row is parked, not replayed
-)
+// Lease is how long after its claim a row is taken for abandoned
+// (decisions.md, "A queue's lease is a constant of the runner").
+const Lease = 2 * time.Minute
 
 // backOff gives how long a row waits after its nth attempt gave
 // Act.NotYet or Act.Unknown: 1, 2, 4 and 8 minutes, then every 10.
@@ -517,7 +506,7 @@ type Effect[Env, V, Row, P, R any] struct {
 	Over     func(kogo.Tx, Env) kogo.List[V]                         // nil where the form names none
 	Enter    func(kogo.Tx, Env, V) rt.Unit                           // nil where the form names none
 	Prepare  func(kogo.Tx, Env, Row) kogo.Either[string, P]          // required
-	Act      func(Env, EffectKey, P) Act[R]                          // required
+	Act      func(Env, P) Act[R]                                     // required
 	Record   func(kogo.Tx, Env, Row, R) kogo.Either[string, rt.Unit] // required
 	Failed   func(kogo.Tx, Env, Row, Failure) rt.Unit                // nil where the form names none
 	Recovery func(kogo.Tx, Env, Row, Failure) *string                // nil where the form names none
@@ -542,16 +531,14 @@ func (e Effect[Env, V, Row, P, R]) Queue() Queue[Env] {
 
 // A claimed row: its id as the driver reads it, by which the runner's
 // statements find the row through the table's own index, and as
-// Postgres writes it as text, for the key and the alert; and the
-// claimed_at its claim wrote, by which record's transaction knows the
-// row is still the claim's; and whether it is a replay, claimed before
-// and never recorded, so that its act may have been called.
+// Postgres writes it as text, for the alert; and the claimed_at its
+// claim wrote, by which record's transaction knows the row is still
+// the claim's.
 type claimed struct {
 	id       any
 	text     string
 	attempts int32
 	at       time.Time
-	replay   bool
 }
 
 // held is a row between its transactions.
@@ -563,21 +550,21 @@ type held[Row, P any] struct {
 
 // claim finds the row the queue owes soonest, locked: not done, not
 // failed, not past its not_after, due, and either unclaimed or
-// abandoned within the replay window.
+// abandoned.
 func (e Effect[Env, V, Row, P, R]) claim(t kogo.Tx, now time.Time) (c *claimed) {
 	order := "next_attempt_at, id" // id, so that rows due at one instant have one order
 	if e.Soonest != "" {
 		order = e.Soonest + " nulls last, " + order
 	}
-	return kogo.Tx_QueryOne(t, `select id, id::text as id_text, attempts, claimed_at is not null from `+e.Table+`
+	return kogo.Tx_QueryOne(t, `select id, id::text as id_text, attempts from `+e.Table+`
 		where done_at is null and not failed and (not_after is null or not_after > $1) and next_attempt_at <= $1
-		  and (claimed_at is null or claimed_at <= $2 and claimed_at > $3)
+		  and (claimed_at is null or claimed_at <= $2)
 		order by `+order+` limit 1 for update skip locked`,
 		func(scan kogo.Scan) *claimed {
 			c := &claimed{}
-			scan(&c.id, &c.text, &c.attempts, &c.replay)
+			scan(&c.id, &c.text, &c.attempts)
 			return c
-		}, now, now.Add(-Lease), now.Add(-Replay))
+		}, now, now.Add(-Lease))
 }
 
 func (e Effect[Env, V, Row, P, R]) row(t kogo.Tx, id any) Row {
@@ -635,8 +622,7 @@ func (e Effect[Env, V, Row, P, R]) enter(t kogo.Tx, env Env, v V) {
 
 // apart fails the row c whose transaction round a step panicked with
 // p outside the step's savepoint, in a transaction of its own, with
-// the outcome the step's panic has: out, and for a replay not yet
-// acted on Exhausted. It writes only a row that is still as the
+// the outcome the step's panic has, out. It writes only a row that is still as the
 // failed transaction found it, which still says of claimed_at and its
 // $2, arg, and of attempts and its $3, the count the claim found plus
 // one. Where the connection ended, or there is no row to fail, it
@@ -647,11 +633,10 @@ func (e Effect[Env, V, Row, P, R]) apart(r *Runner[Env], v V, p any, c *claimed,
 	}
 	cause = fmt.Sprintf("%s: %v", cause, p)
 	var why Failure = Failure_Unrecorded{Why: cause}
-	if out == Outcome_NotMade && c.replay {
-		cause, out = "an abandoned claim's replay: "+cause, Outcome_Exhausted
-		why = Failure_Exhausted{Why: cause}
-	} else if out == Outcome_NotMade {
+	if out == Outcome_NotMade {
 		why = Failure_NotMade{Why: cause}
+	} else if out == Outcome_Exhausted {
+		why = Failure_Exhausted{Why: cause}
 	}
 	served := tx(r, false, func(t kogo.Tx) Served {
 		e.enter(t, r.Env, v)
@@ -669,6 +654,10 @@ func (e Effect[Env, V, Row, P, R]) apart(r *Runner[Env], v V, p any, c *claimed,
 	return served
 }
 
+// stopped is the cause of a row whose last attempt's claim was
+// abandoned.
+const stopped = "the worker stopped between the claim and the record: act may have been called"
+
 func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 	now := r.now()
 	// The first transaction: claim, prepare, and mark the row claimed.
@@ -676,38 +665,28 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 	var h *held[Row, P]
 	var out Outcome
 	var alert *Alert
-	var first any // the step's panic, kept past the connection's end that may follow it
+	var first any      // the step's panic, kept past the connection's end that may follow it
+	var abandoned bool // the claim is its last attempt's, abandoned
 	if p := tried(r, func(t kogo.Tx) rt.Unit {
-		c, h, out, alert, first = nil, nil, Outcome_Idle, nil, nil
+		c, h, out, alert, first, abandoned = nil, nil, Outcome_Idle, nil, nil, false
 		e.enter(t, r.Env, v)
 		if c = e.claim(t, now); c == nil {
 			return rt.Unit{}
 		}
-		// An attempt is counted at the claim, a replay's too, before
-		// prepare; the row is marked claimed once prepare has given
-		// what act takes.
+		if abandoned = e.Attempts > 0 && int(c.attempts) >= e.Attempts; abandoned {
+			// Its last attempt's claim, abandoned: an attempt whose
+			// answer is unknown, and the last.
+			out, alert = e.fail(r, t, c, e.row(t, c.id), Failure_Exhausted{Why: stopped}, stopped, Outcome_Exhausted)
+			return rt.Unit{}
+		}
+		// An attempt is counted at the claim, before prepare; the row is
+		// marked claimed once prepare has given what act takes.
 		attempts := int(c.attempts) + 1
 		kogo.Tx_Execute(t, "update "+e.Table+" set attempts = $2 where id = $1", c.id, attempts)
 		row := e.row(t, c.id)
-		if c.replay && e.Attempts > 0 && attempts > e.Attempts+1 {
-			// A bounded queue's row is claimed at most attempts plus
-			// one times: each replay would start the 20 hours again,
-			// under a key the service may have dropped (spec 18.4).
-			cause := "an abandoned claim's replay was abandoned too: act may have been called at each"
-			out, alert = e.fail(r, t, c, row, Failure_Exhausted{Why: cause}, cause, Outcome_Exhausted)
-			return rt.Unit{}
-		}
 		prepared, refused, panicked := step(t, func() kogo.Either[string, P] { return e.Prepare(t, r.Env, row) })
 		first = panicked
-		if c.replay && (panicked != nil || refused != nil) {
-			// What prepare says now says nothing of the first call of
-			// act, whose write may have been made.
-			cause := fmt.Sprintf("an abandoned claim's replay: prepare panicked: %v", panicked)
-			if refused != nil {
-				cause = "an abandoned claim's replay: prepare refused: " + *refused
-			}
-			out, alert = e.fail(r, t, c, row, Failure_Exhausted{Why: cause}, cause, Outcome_Exhausted)
-		} else if panicked != nil {
+		if panicked != nil {
 			cause := fmt.Sprintf("prepare panicked: %v", panicked)
 			out, alert = e.fail(r, t, c, row, Failure_NotMade{Why: cause}, cause, Outcome_NotMade)
 		} else if refused != nil {
@@ -725,6 +704,9 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 		// is: any other claim's outcome changes it, but More's.
 		// c may be nil here: apart tests it before reading it.
 		still := "(claimed_at is null or claimed_at <= $2) and attempts = $3 - 1"
+		if abandoned {
+			return e.apart(r, v, p, c, still, now.Add(-Lease), stopped+", and the transaction that fails it failed", Outcome_Exhausted)
+		}
 		return e.apart(r, v, kept(p, first), c, still, now.Add(-Lease), "prepare's transaction failed", Outcome_NotMade)
 	}
 	if h == nil {
@@ -734,9 +716,7 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 	// Act.Unknown: the write may have been made.
 	var result Act[R]
 	start := time.Now()
-	if p := caught(func() {
-		result = e.Act(r.Env, EffectKey{e.Table[strings.LastIndexByte(e.Table, '.')+1:] + "-" + h.text}, h.prepared)
-	}); p != nil {
+	if p := caught(func() { result = e.Act(r.Env, h.prepared) }); p != nil {
 		result = Act_Unknown{Why: fmt.Sprintf("act panicked: %v", p)}
 	}
 	r.Log.Info("work: act", "queue", e.Name, "id", h.text, "result", fmt.Sprintf("%T", result), "duration", time.Since(start))
@@ -781,13 +761,7 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 			// and the alert's cause: it is what ops read.
 			out, alert = e.fail(r, t, h.claimed, row, Failure_Declined{Why: a.Why, Detail: &a.Detail}, a.Detail, Outcome_Declined)
 		case Act_NotMade:
-			if h.replay {
-				// The abandoned claim's request may have been taken, and
-				// the same key, sent again, gets the service's answer to it.
-				out, alert = e.again(r, t, h, row, now, "an abandoned claim's replay: act not made: "+a.Why)
-			} else {
-				out, alert = e.fail(r, t, h.claimed, row, Failure_NotMade{Why: a.Why}, a.Why, Outcome_NotMade)
-			}
+			out, alert = e.fail(r, t, h.claimed, row, Failure_NotMade{Why: a.Why}, a.Why, Outcome_NotMade)
 		case Act_NotYet:
 			out, alert = e.again(r, t, h, row, now, a.Why)
 		case Act_Unknown:

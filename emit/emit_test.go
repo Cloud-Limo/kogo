@@ -949,6 +949,39 @@ func TestTemplateParts(t *testing.T) {
 	expect(t, [][2]string{{"t.A()", "x"}, {"t.B(1)", "1"}, {"t.C(2)", "n=2"}}, src)
 }
 
+// A when is one Go switch, its subject declared in the switch's own
+// statement, or only read where no branch reads it, and the default
+// that a when covering every case panics in at its cases' depth.
+func TestWhenSwitch(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+enum class E { A, B }
+
+fun named(e: E): String = when (e) {
+    E.A -> "a"
+    E.B -> "b"
+}
+
+fun only(n: Int): Int = when (n) {
+    else -> 1
+}
+
+fun sign(n: Int): String = when {
+    n > 0 -> "pos"
+    else -> "not"
+}
+`
+	_, files, errs := emit(t, "x", src)
+	text := regexp.MustCompile(`(?m)^/\*line [^*]*\*/ *`).ReplaceAllString(string(files["t/kogo.go"]), "")
+	for _, want := range []string{`\n\tswitch t1 := e_; \{\n\tcase `, `\n\tdefault:\n\t\tpanic\(`, `\n\tswitch _ = n_; \{\n\tdefault:\n`, `\n\tswitch \{\n\tcase `} {
+		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
+			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
+		}
+	}
+	expect(t, [][2]string{{"t.Named(t.E_B)", "b"}, {"t.Only(5)", "1"}, {"t.Sign(0)", "not"}}, src)
+}
+
 // The emitted Go names its source by a path relative to itself, and
 // starts each line's code at one column, after the line's directive,
 // indented a tab for each block or closure it is in.

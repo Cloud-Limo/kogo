@@ -319,15 +319,17 @@ func (e *emitter) safe(recv syntax.Expr, d dest, rest func(*operand, check.Type)
 // is a type test, a constant an ==, a range a call. The checker has
 // shown that the branches cover every case where they must.
 func (e *emitter) when(x *syntax.When, d dest) {
-	subject := ""
+	subject, head := "", "switch {"
 	var st check.Type
-	e.open("{")
+	others := slices.ContainsFunc(x.Branches, func(b *syntax.Branch) bool { return b.Conds == nil })
 	if x.Subject != nil {
 		subject, st = e.temp(), e.info.Types[x.Subject]
-		e.w("%s := %s", subject, e.expr(x.Subject))
-		e.hold(subject)
+		head = fmt.Sprintf("switch %s := %s; {", subject, e.expr(x.Subject))
+		if len(x.Branches) == 1 && others { // which nothing reads
+			head = fmt.Sprintf("switch _ = %s; {", e.expr(x.Subject))
+		}
 	}
-	e.open("switch {")
+	e.open("%s", head)
 	done := true // every branch ends what runs, and one is the default
 	for _, b := range x.Branches {
 		back := e.enter(b)
@@ -357,13 +359,11 @@ func (e *emitter) when(x *syntax.When, d dest) {
 		done = done && e.done
 		back()
 	}
-	others := slices.ContainsFunc(x.Branches, func(b *syntax.Branch) bool { return b.Conds == nil })
 	if name := covers(st); name != "" && !others {
-		e.w("default:")
+		e.turn("default:")
 		e.w("panic(%q + %s.ToString(%s))", "when: no branch for "+name+" ", e.rt(), subject)
 		others = true
 	}
-	e.shut("}")
 	e.shut("}")
 	e.done = done && others
 }

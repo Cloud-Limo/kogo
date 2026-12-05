@@ -484,6 +484,22 @@ func TestLayout(t *testing.T) {
 	}
 }
 
+// kogo.time's moment takes a string literal, with no template in it,
+// that Go reads as RFC 3339, and refuses any other at kogo check
+// with a message that shows a text Go reads (prelude/time.kg).
+func TestMoment(t *testing.T) {
+	head := "import kogo.time.Instant\nimport kogo.time.moment\nfun f(text: String): Instant = "
+	shown := `as moment("2025-07-31T14:01:00Z") or moment("2016-05-01T00:00:00+10:00") (prelude/time.kg)`
+	preludeCases(t, [][2]string{
+		{head + `moment("2025-07-31T14:01:00Z")`, ""},
+		{head + `moment("2016-05-01T00:00:00+10:00")`, ""},
+		{head + `moment("2025-02-30T00:00:00Z")`, "t.kg:4:39: moment-text: Go cannot read this as RFC 3339 (day out of range): write a date, a time to the second and an offset, " + shown},
+		{head + `moment(text)`, "t.kg:4:39: moment-literal: moment takes its text as a string literal with no template in it, " + shown},
+		{head + `moment("2025-07-31T14:01Z")`, `t.kg:4:39: moment-text: Go cannot read this as RFC 3339 (cannot read "Z" where it expects ":"): write a date, a time to the second and an offset, ` + shown},
+		{head + `listOf(text).map(::moment).first()`, `t.kg:4:51: moment-literal: ::moment would take its text when the program runs, and moment takes a string literal: call moment("2025-07-31T14:01:00Z") where the instant is wanted (prelude/time.kg)`},
+	})
+}
+
 // toString is Int's, Long's, Double's and Decimal's, as prelude/kogo.kg
 // declares it, and no other built-in type's.
 func TestNumberToString(t *testing.T) {

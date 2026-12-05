@@ -982,6 +982,15 @@ fun sign(n: Int): String = when {
 	expect(t, [][2]string{{"t.Named(t.E_B)", "b"}, {"t.Only(5)", "1"}, {"t.Sign(0)", "not"}}, src)
 }
 
+// An extension fun with no parameters takes its receiver alone.
+func TestLoneReceiver(t *testing.T) {
+	t.Parallel()
+	_, files, errs := emit(t, "x", "package t\n\nfun String.twice(): String = this + this\n\nfun String.with(n: String): String = this + n\n")
+	if text := string(files["t/kogo.go"]); errs != nil || !strings.Contains(text, "func String_Twice(this_ string) string {") || !strings.Contains(text, "func String_With(this_ string, n_ string) string {") {
+		t.Errorf("no receiver alone in:\n%s\n%v", text, errs)
+	}
+}
+
 // The emitted Go names its source by a path relative to itself, and
 // starts each line's code at one column, after the line's directive,
 // indented a tab for each block or closure it is in.

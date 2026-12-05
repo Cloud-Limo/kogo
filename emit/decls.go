@@ -33,12 +33,11 @@ func (e *emitter) declOwn(d syntax.Decl) {
 	case *syntax.FunDecl:
 		f := e.info.Funcs[d]
 		tps, _ := e.typeParams(f.TypeParams)
-		recv := ""
-		if f.Receiver != nil {
-			recv = "this_ " + e.typ(f.Receiver) + ", "
-		}
 		params, defaults := e.params(d, f)
-		e.open("func %s%s(%s%s) %s {", e.names[f], tps, recv, params, e.typ(f.Result))
+		if f.Receiver != nil {
+			params = strings.TrimSuffix("this_ "+e.typ(f.Receiver)+", "+params, ", ")
+		}
+		e.open("func %s%s(%s) %s {", e.names[f], tps, params, e.typ(f.Result))
 		e.body(d, f, defaults)
 	case *syntax.ValDecl:
 		if f := e.info.Funcs[d]; f != nil { // an extension val

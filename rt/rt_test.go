@@ -92,10 +92,11 @@ func TestEqualHandle(t *testing.T) {
 }
 
 // Nor is one written: its Go fields are no text, and may panic or
-// cycle, so a handle behind a type parameter panics in its own words.
+// cycle, so a handle behind a type parameter, or another type with no
+// text, panics in its own words.
 func TestToStringHandle(t *testing.T) {
 	defer func() {
-		if p := recover(); p != "a handle has no text: it is a handle, not a value, so write what it answers, or the other properties" {
+		if p := recover(); p != "a handle has no text: write what it answers, or the other properties" {
 			t.Errorf("the text of a handle panics with %v", p)
 		}
 	}()

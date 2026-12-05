@@ -7819,7 +7819,19 @@ possible". The checker and the emitter do not change.
   exported field, the rule `equal` already uses for a handle, and
   never reads past one. Not taken: a set of pointers seen, as the
   stand-in's walk keeps, which ends a cycle but still prints Go's
-  fields or Go's panic. `MatchResult` and `EffectKey`, external and
-  with no `String`, now panic the same way where they wrote `()`.
+  fields or Go's panic. `==` and the text share that one rule.
+- **The panic says the type has no text, not that it is a handle**
+  (Ruling on the Review, item 1): the rule cannot tell a handle from
+  the prelude's other types with no `String` and no exported field
+  (`MatchResult`, `EffectKey`, `rpc.Row`, `kogo.test`'s `StandIn`,
+  `SmtpStandIn`, `Answer` and `Sent`), whose text was `()` or Go's
+  fields and now panics, as "a MatchResult has no text: write what it
+  answers, or the other properties"; `spec.md` section 3 names them.
+  Not taken: a list beside `handles` that check refuses too, a second
+  list to keep as the prelude grows, for a template no program needs.
+- **`Smtp` joins `handles`** (the Ruling's item 2): `prelude/mail.kg`
+  already calls it one, so `handle-equality`, `handle-text` and
+  `extension-handle` now refuse it as they do every handle.
 - Reopens if a handle gets a text of its own (`Http` has none, by the
-  Ruling on PR 97, item 13).
+  Ruling on PR 97, item 13), or a program needs the text of one of the
+  prelude's types with none.

@@ -8,7 +8,8 @@
 // directive, so that a Go panic's trace names the Kogo file and line,
 // padded so that the code starts at one column, and is indented a tab
 // for each block or closure it is in; except the later lines of a
-// statement's raw string, which hold no code.
+// statement's raw string, which hold no code. A closure whose body is
+// one return is written on one line: see closure.
 package emit
 
 import (
@@ -291,6 +292,23 @@ func (e *emitter) inner(work func()) string {
 	e.depth++
 	defer func() { e.depth-- }()
 	return e.capture(work)
+}
+
+// closure gives a Go function literal from its head, such as func() T,
+// and its body as inner gave it. A body that is one return sits on
+// the head's line, between the directive of its own line and that of
+// the line it sits on, so that each part keeps its trace.
+func (e *emitter) closure(head, body string) string {
+	if line, ok := strings.CutSuffix(body, "\n"); ok && !strings.Contains(line, "\n") {
+		dir, back, code := "", "", strings.TrimLeft(line, "\t")
+		if i := strings.Index(line, "*/") + 2; strings.HasPrefix(line, "/*line ") {
+			dir, back, code = line[:i], fmt.Sprintf("/*line %s:%d*/", e.path, e.line), strings.TrimLeft(line[i:], " \t")
+		}
+		if strings.HasPrefix(code, "return ") {
+			return head + " { " + dir + code + " " + back + "}"
+		}
+	}
+	return head + " {\n" + body + e.dir() + "}"
 }
 
 // capture gives the Go that work writes.

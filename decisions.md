@@ -8056,3 +8056,14 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   taken either: the checker refusing an unread local, which would
   make Kogo stricter than Kotlin. Reopens if a held line is wrongly
   dropped, which `go build` shows as "declared and not used".
+- **A closure whose body is one `return` is written on the line of
+  its call**, `func() T { /*line f:N*/return x /*line f:M*/}`, by a
+  rule of layout applied to every closure the emitter writes: a
+  lambda, the message of `?: error` and `?: raise`, a row's reader
+  and the functions called on the spot. `TestLayout`, which pinned a
+  one-return closure's body on a line of its own two tabs in, now
+  pins a closure of two statements there and the folded form beside
+  it. Not taken: folding only a closure the Kogo wrote on its
+  statement's first line, which keeps lines shorter and lays one form
+  out two ways by where the author broke the line. Reopens if the
+  long lines hurt more than the three-line closures did.

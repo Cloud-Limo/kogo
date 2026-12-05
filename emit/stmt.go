@@ -284,7 +284,7 @@ func (e *emitter) orFail(x *syntax.Binary) (string, check.Type) {
 		defer e.enter(y)()
 		e.w("return %s", fail())
 	})
-	return call + value + ", func() " + given + " {\n" + body + e.dir() + "})", n.Elem
+	return call + value + ", " + e.closure("func() "+given, body) + ")", n.Elem
 }
 
 // safe writes recv?.member toward d. rest gives the Go for the member

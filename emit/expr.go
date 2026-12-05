@@ -137,7 +137,7 @@ func (e *emitter) wrap(x syntax.Expr) string {
 			e.w(`panic("unreachable")`)
 		}
 	})
-	return "func() " + e.typ(t) + " {\n" + body + e.dir() + "}()"
+	return e.closure("func() "+e.typ(t), body) + "()"
 }
 
 // apiValue writes an api list as a test names it, an rpc.ApiList, or
@@ -274,7 +274,7 @@ func (e *emitter) lambda(l *syntax.Lambda) string {
 		e.block(l.Body, dest{ret, "", ft.Result})
 		e.end(ft.Result)
 	})
-	return "func(" + strings.Join(params, ", ") + ") " + e.typ(ft.Result) + " {\n" + body + e.dir() + "}"
+	return e.closure("func("+strings.Join(params, ", ")+") "+e.typ(ft.Result), body)
 }
 
 // plain reports whether Go's == compares values of the type t as
@@ -449,7 +449,7 @@ func (e *emitter) ordered(ops []operand, result check.Type, build func(codes []s
 		}
 		e.w("return %s", build(codes))
 	})
-	return "func() " + e.typ(result) + " {\n" + body + e.dir() + "}()"
+	return e.closure("func() "+e.typ(result), body) + "()"
 }
 
 // callExpr writes a call, traced to its own line when a statement
@@ -620,5 +620,5 @@ func (e *emitter) copied(c *check.Call, recv string, t check.Type) string {
 		}
 		e.w("return %s", tmp)
 	})
-	return "func() " + e.typ(t) + " {\n" + body + e.dir() + "}()"
+	return e.closure("func() "+e.typ(t), body) + "()"
 }

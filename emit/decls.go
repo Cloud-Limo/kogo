@@ -94,11 +94,11 @@ func (e *emitter) body(d *syntax.FunDecl, f *check.Func, defaults func()) {
 	e.shut("}")
 }
 
-// end writes the last statement of a Go function. Go need not agree
-// that every path returns: a function that returns no Unit ends in a
-// panic that is never reached.
+// end writes the last statement of a Go function, unless Go sees that
+// none is reached: a function that returns no Unit ends in a panic
+// that is never reached, such as after a call that never returns.
 func (e *emitter) end(result check.Type) {
-	if strings.HasPrefix(e.last, "return ") {
+	if e.done {
 		return
 	}
 	if builtin(result, "Unit") {

@@ -860,6 +860,42 @@ trace(func() { t.Found(&t.S_A{N: 1}, 2) })
 	}
 }
 
+// A Go function ends in panic("unreachable") only where Go cannot see
+// that no path reaches its end: after a call that never returns, and
+// not after an if, a when or a ?: whose every branch returns.
+func TestUnreachable(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+enum class E { A, B }
+
+fun never(n: Int): Int {
+    if (n > 0) return n
+    error("not positive")
+}
+
+fun sign(n: Int): Int = if (n > 0) 1 else if (n < 0) -1 else 0
+
+fun named(e: E): String = when (e) {
+    E.A -> "a"
+    E.B -> "b"
+}
+
+fun or(s: String?): String = s ?: "none"
+`
+	_, files, errs := emit(t, "x", src)
+	if text := string(files["t/kogo.go"]); errs != nil || strings.Count(text, `panic("unreachable")`) != 1 {
+		t.Errorf("not one panic(\"unreachable\"), after error(...), in:\n%s\n%v", text, errs)
+	}
+	expect(t, [][2]string{
+		{"t.Never(2)", "2"},
+		{"t.Never(0)", "panics: not positive"},
+		{"t.Sign(-5)", "-1"},
+		{"t.Named(t.E_B)", "b"},
+		{"t.Or(nil)", "none"},
+	}, src)
+}
+
 // The emitted Go names its source by a path relative to itself, and
 // starts each line's code at one column, after the line's directive,
 // indented a tab for each block or closure it is in.

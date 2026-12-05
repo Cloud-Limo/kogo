@@ -189,9 +189,12 @@ func (e *emitter) into(x syntax.Expr, d dest) {
 			return
 		}
 		e.block(x.Then, d)
+		done := e.done
 		e.turn("} else {")
 		e.block(x.Else, d)
+		done = done && e.done
 		e.shut("}")
+		e.done = done
 		return
 	case *syntax.When:
 		e.when(x, d)
@@ -239,9 +242,12 @@ func (e *emitter) elvis(x *syntax.Binary, d dest) {
 	} else if d.kind != drop {
 		e.put(d, "(*"+t+")", n.Elem)
 	}
+	done := e.done
 	e.turn("} else {")
 	e.into(x.Y, d)
+	done = done && e.done
 	e.shut("}")
+	e.done = done
 }
 
 // orFail gives x ?: error(message) and x ?: raise(r), x being a T?, as
@@ -300,11 +306,14 @@ func (e *emitter) safe(recv syntax.Expr, d dest, rest func(*operand, check.Type)
 	}
 	code, typ := rest(&operand{code: inner}, it)
 	e.put(d, code, typ)
+	done := e.done
 	if d.kind != drop {
 		e.turn("} else {")
 		e.put(d, "("+e.typ(d.typ)+")(nil)", nil)
 	}
+	done = done && e.done && d.kind != drop
 	e.shut("}")
+	e.done = done
 }
 
 // when writes a when toward d as one Go switch over conditions: an
@@ -320,6 +329,7 @@ func (e *emitter) when(x *syntax.When, d dest) {
 		e.w("_ = %s", subject)
 	}
 	e.open("switch {")
+	done := true // every branch ends what runs, and one is the default
 	for _, b := range x.Branches {
 		back := e.enter(b)
 		e.depth-- // a case and its conditions are at the switch's level
@@ -345,14 +355,18 @@ func (e *emitter) when(x *syntax.When, d dest) {
 		}
 		e.depth++
 		e.block(b.Body, d)
+		done = done && e.done
 		back()
 	}
-	if name := covers(st); name != "" && !slices.ContainsFunc(x.Branches, func(b *syntax.Branch) bool { return b.Conds == nil }) {
+	others := slices.ContainsFunc(x.Branches, func(b *syntax.Branch) bool { return b.Conds == nil })
+	if name := covers(st); name != "" && !others {
 		e.w("default:")
 		e.w("panic(%q + %s.ToString(%s))", "when: no branch for "+name+" ", e.rt(), subject)
+		others = true
 	}
 	e.shut("}")
 	e.shut("}")
+	e.done = done && others
 }
 
 // covers gives the name of the type a when's subject is of when the

@@ -181,7 +181,7 @@ type emitter struct {
 	depth   int         // the blocks and closures the Go at hand is in
 	at      syntax.Node // the statement at hand
 	out     *strings.Builder
-	last    string // the line of Go written last
+	done    bool // the Go written last is what Go calls a terminating statement
 	fn      *scope
 
 	// The Kogo fun being written.
@@ -259,10 +259,12 @@ func (e *emitter) dir() string {
 	return d + strings.Repeat(" ", max(e.width-len(d), 1)) + tabs
 }
 
-// w writes one line of Go.
+// w writes one line of Go. A return or a panic ends what runs; an if
+// or a switch that does so on every path sets done itself.
 func (e *emitter) w(format string, args ...any) {
-	e.last = fmt.Sprintf(format, args...)
-	e.out.WriteString(e.dir() + e.last + "\n")
+	line := fmt.Sprintf(format, args...)
+	e.done = strings.HasPrefix(line, "return ") || strings.HasPrefix(line, "panic(")
+	e.out.WriteString(e.dir() + line + "\n")
 }
 
 // open writes a line that opens a block, and shut one that closes it.

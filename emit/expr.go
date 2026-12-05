@@ -130,7 +130,9 @@ func (e *emitter) wrap(x syntax.Expr) string {
 	t := e.info.Types[x]
 	body := e.inner(func() {
 		e.into(x, dest{ret, "", t})
-		e.w(`panic("unreachable")`)
+		if !e.done {
+			e.w(`panic("unreachable")`)
+		}
 	})
 	return "func() " + e.typ(t) + " {\n" + body + e.dir() + "}()"
 }

@@ -147,11 +147,12 @@ type stage struct {
 	told   kogo.Either[string, rt.Unit]
 	reruns strings.Builder // the SQLSTATE of each transaction run again
 	logged strings.Builder // each error the runner logged
+	panics strings.Builder // the panic each error logged gives as its cause
 }
 
 // logs keeps the code of each transaction the runner ran again, and
-// the message of each error.
-type logs struct{ reruns, errors *strings.Builder }
+// the message of each error and the panic it gives as its cause.
+type logs struct{ reruns, errors, panics *strings.Builder }
 
 func (l logs) Enabled(context.Context, slog.Level) bool { return true }
 func (l logs) WithAttrs([]slog.Attr) slog.Handler       { return l }
@@ -163,6 +164,9 @@ func (l logs) Handle(_ context.Context, r slog.Record) error {
 	r.Attrs(func(a slog.Attr) bool {
 		if a.Key == "code" {
 			l.reruns.WriteString(a.Value.String() + "\n")
+		}
+		if a.Key == "panic" && r.Level == slog.LevelError {
+			l.panics.WriteString(a.Value.String() + "\n")
 		}
 		return true
 	})
@@ -193,7 +197,7 @@ func open(t *testing.T, attempts int, queues ...Queue[env]) *stage {
 		return e.alert()
 	}, queues...)
 	e.Clock = clock(base)
-	s.r = &Runner[env]{Db: kogo.NewDb(ctx, pool), Env: e, List: list, Wait: Sleep, Log: slog.New(logs{&s.reruns, &s.logged})}
+	s.r = &Runner[env]{Db: kogo.NewDb(ctx, pool), Env: e, List: list, Wait: Sleep, Log: slog.New(logs{&s.reruns, &s.logged, &s.panics})}
 	return s
 }
 
@@ -882,6 +886,7 @@ func TestEffect(t *testing.T) {
 			s.want("row", s.row(1), "attempts 0 next +0")
 			s.want("alerts", len(s.alerts), 0)
 			s.want("logged", s.logged.String(), "work: over panicked\nwork: an effect's row could not be served\n")
+			s.want("causes", s.panics.String(), "over has a bug\nenter has a bug\n")
 		}},
 	})
 }

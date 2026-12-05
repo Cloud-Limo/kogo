@@ -638,7 +638,8 @@ func (e Effect[Env, V, Row, P, R]) enter(t kogo.Tx, env Env, v V) {
 // the outcome the step's panic has: out, and for a replay not yet
 // acted on Exhausted. It writes only a row that is still as the
 // failed transaction found it, which still says of claimed_at and its
-// $2, arg. Where the connection ended, or there is no row to fail, it
+// $2, arg, and of attempts and its $3, the count the claim found plus
+// one. Where the connection ended, or there is no row to fail, it
 // panics with p again: the row is left as it was (spec 18.4).
 func (e Effect[Env, V, Row, P, R]) apart(r *Runner[Env], v V, p any, c *claimed, still string, arg any, cause string, out Outcome) Served {
 	if c == nil || kogo.Ended(p) {
@@ -722,7 +723,8 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 	}); p != nil {
 		// The row is still as next found it where its claim's count
 		// is: any other claim's outcome changes it, but More's.
-		still := fmt.Sprintf("(claimed_at is null or claimed_at <= $2) and attempts = %d", c.attempts)
+		// c may be nil here: apart tests it before reading it.
+		still := "(claimed_at is null or claimed_at <= $2) and attempts = $3 - 1"
 		return e.apart(r, v, kept(p, first), c, still, now.Add(-Lease), "prepare's transaction failed", Outcome_NotMade)
 	}
 	if h == nil {

@@ -17,11 +17,14 @@ import (
 	"fmt"
 	"go/scanner"
 	"go/token"
+	"go/types"
 	"maps"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/Cloud-Limo/kogo/check"
 	"github.com/Cloud-Limo/kogo/syntax"
@@ -73,6 +76,11 @@ func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir str
 	e.chains()
 	e.name(bindings)
 	e.name(program)
+	paths := append(slices.Collect(maps.Values(e.bound)), rtPath, preludePath+"kogo/command")
+	for _, f := range program {
+		paths = append(paths, root+"/"+strings.ReplaceAll(f.Package.Name, ".", "/"))
+	}
+	e.aliases = aliases(paths)
 	var pkgs []string
 	files := map[string][]*syntax.File{}
 	for _, f := range program {
@@ -176,6 +184,7 @@ type emitter struct {
 
 	pkg     string            // the Kogo package being written
 	imports map[string]string // the alias of each Go package it imports
+	aliases map[string]string // the alias of each Go package the program may import: see aliases
 	file    *syntax.File
 	path    string      // the file, as a line directive names it
 	width   int         // the width of the directives and their padding
@@ -329,10 +338,48 @@ func (e *emitter) enter(n syntax.Node) func() {
 
 // use gives the alias under which the file imports a Go package.
 func (e *emitter) use(path string) string {
-	if e.imports[path] == "" {
-		e.imports[path] = "p" + strconv.Itoa(len(e.imports)+1)
-	}
+	e.imports[path] = e.aliases[path]
 	return e.imports[path]
+}
+
+// aliases names each Go package by the last element of its path, in
+// lower case, or by its last two joined by _, or more, where another
+// package shares the name or it is reserved: a Go keyword, a name Go
+// predeclares, or one the emitter writes bare, scan, s, x, v or a
+// temporary. So a package has one name in every file of a program,
+// which no top-level name, written in upper case, and no local, with _
+// after it, can meet.
+func aliases(paths []string) map[string]string {
+	out, taken := map[string]string{}, map[string]bool{}
+	paths = slices.Compact(slices.Sorted(slices.Values(paths)))
+	for k := 1; len(paths) > 0; k++ {
+		named := map[string][]string{}
+		for i, p := range paths {
+			parts := strings.Split(strings.ToLower(p), "/")
+			a := strings.Join(parts[max(len(parts)-k, 0):], "_")
+			if k > len(parts) { // two paths spelled alike, a_b/c and a/b_c, or reserved whole
+				a += fmt.Sprintf("%d_%d", k, i)
+			}
+			a = strings.Map(func(r rune) rune {
+				if unicode.IsLetter(r) || unicode.IsDigit(r) {
+					return r
+				}
+				return '_'
+			}, a)
+			named[a] = append(named[a], p)
+		}
+		paths = nil
+		for a, ps := range named {
+			reserved := token.IsKeyword(a) || types.Universe.Lookup(a) != nil || slices.Contains([]string{"scan", "s", "x", "v"}, a) ||
+				regexp.MustCompile(`^(t\d+|\d.*)$`).MatchString(a)
+			if len(ps) == 1 && !reserved && !taken[a] {
+				out[ps[0]], taken[a] = a, true
+			} else {
+				paths = append(paths, ps...)
+			}
+		}
+	}
+	return out
 }
 
 func (e *emitter) rt() string { return e.use(rtPath) }

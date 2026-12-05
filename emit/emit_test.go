@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -988,6 +989,21 @@ func TestLoneReceiver(t *testing.T) {
 	_, files, errs := emit(t, "x", "package t\n\nfun String.twice(): String = this + this\n\nfun String.with(n: String): String = this + n\n")
 	if text := string(files["t/kogo.go"]); errs != nil || !strings.Contains(text, "func String_Twice(this_ string) string {") || !strings.Contains(text, "func String_With(this_ string, n_ string) string {") {
 		t.Errorf("no receiver alone in:\n%s\n%v", text, errs)
+	}
+}
+
+// A Go package is called by the last element of its path, or its last
+// two where another shares it or it is reserved.
+func TestAliases(t *testing.T) {
+	t.Parallel()
+	got := aliases([]string{rtPath, preludePath + "kogo", preludePath + "kogo/time", "x/a/time", "x/a/go", "x/b/string", "x/c/t1", "x/d/scan", "x/Big-Name", "x/a_b/c", "x/a/b_c"})
+	want := map[string]string{rtPath: "rt", preludePath + "kogo": "kogo", preludePath + "kogo/time": "kogo_time", "x/a/time": "a_time", "x/a/go": "a_go",
+		"x/b/string": "b_string", "x/c/t1": "c_t1", "x/d/scan": "d_scan", "x/Big-Name": "big_name", "x/a_b/c": "c", "x/a/b_c": "b_c"}
+	if !maps.Equal(got, want) {
+		t.Errorf("aliases\n got %v\nwant %v", got, want)
+	}
+	if got := aliases([]string{"a_b/c", "a/b_c"}); len(got) != 2 || got["a_b/c"] == got["a/b_c"] {
+		t.Errorf("two paths spelled alike share an alias: %v", got)
 	}
 }
 

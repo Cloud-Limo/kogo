@@ -133,17 +133,13 @@ func equal(a, b reflect.Value) bool {
 		if x, ok := a.Interface().(unordered); ok {
 			return sameKeys(x.Keys(), b.Interface().(unordered).Keys())
 		}
-		held := a.NumField() == 0 || a.Type().Field(0).Tag.Get("kogo") != ""
-		for i := range a.NumField() {
-			if a.Type().Field(i).IsExported() {
-				held = true
-				if !equal(a.Field(i), b.Field(i)) {
-					return false
-				}
-			}
-		}
-		if !held {
+		if a.NumField() > 0 && isHandle(a.Type()) {
 			panic("a " + strings.TrimPrefix(origin(a.Type()), a.Type().PkgPath()+".") + " cannot be compared: Kotlin compares it by identity, not by what it holds")
+		}
+		for i := range a.NumField() {
+			if a.Type().Field(i).IsExported() && !equal(a.Field(i), b.Field(i)) {
+				return false
+			}
 		}
 		return true
 	}
@@ -156,8 +152,23 @@ func isBytes(v reflect.Value) bool {
 	return v.Kind() == reflect.Slice && v.Type().Name() == "ByteArray" && v.Type().PkgPath() == "github.com/Cloud-Limo/kogo/prelude/kogo"
 }
 
+// isHandle reports whether a struct is no value of Kogo's, whose fields
+// neither == nor its text reads: its first field has no kogo tag and
+// none is exported. A handle is one (spec.md 3), and so is a type of
+// the prelude's with no String, as a MatchResult: their Go fields may
+// panic or cycle.
+func isHandle(t reflect.Type) bool {
+	for i := range t.NumField() {
+		if i == 0 && t.Field(0).Tag.Get("kogo") != "" || t.Field(i).IsExported() {
+			return false
+		}
+	}
+	return true
+}
+
 // ToString is x.toString(), and the text of x in a string template,
-// as Kotlin writes it.
+// as Kotlin writes it. It panics at a handle, or another type with no
+// text (spec.md 3), which check refuses where it sees one.
 func ToString(x any) string { return text(reflect.ValueOf(x)) }
 
 func text(v reflect.Value) string {
@@ -190,6 +201,9 @@ func text(v reflect.Value) string {
 		return "[" + strings.Join(parts, ", ") + "]"
 	case reflect.Struct:
 		t := v.Type()
+		if isHandle(t) { // check refuses a handle where it sees one (spec.md 3)
+			panic("a " + strings.TrimPrefix(origin(t), t.PkgPath()+".") + " has no text: write what it answers, or the other properties")
+		}
 		name, object := strings.CutSuffix(t.Field(0).Tag.Get("kogo"), ",object")
 		if object {
 			return name

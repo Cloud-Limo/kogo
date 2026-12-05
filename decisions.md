@@ -7802,3 +7802,36 @@ possible". The checker and the emitter do not change.
 - **The article of DEV-1548's "a Anyone"** was already fixed by
   DEV-1549's `errorf`, which writes "an Anyone"; nothing changes here.
 - Reopens if `kogo ts` writes into subdirectories of `<out>`.
+
+## A handle has no text (DEV-1573), 4 Dec 2026
+
+- **`handle-text` is refused in `functionText`**, so a template and a
+  data class's `toString()` both refuse a handle or a value whose type
+  holds one, through the types `holdsFunc` walks, as `handle-equality`
+  does. Not taken: the template alone, which the issue names, since
+  `toString()` on a data class holding a `Tx` reaches the same walk.
+- **The runtime's walk refuses a handle too.** Behind a type
+  parameter, `fun <T> show(x: T) = "$x"` called with a `Db`, check
+  sees no handle and the walk still reads its Go fields: a `Db` and a
+  `Tx` panic with `reflect: Field index out of bounds`, and a walk
+  into `pgxpool` or `net/http` values could meet a cycle. So `text`
+  panics in its own words at a struct with no `kogo` tag and no
+  exported field, the rule `equal` already uses for a handle, and
+  never reads past one. Not taken: a set of pointers seen, as the
+  stand-in's walk keeps, which ends a cycle but still prints Go's
+  fields or Go's panic. `==` and the text share that one rule.
+- **The panic says the type has no text, not that it is a handle**
+  (Ruling on the Review, item 1): the rule cannot tell a handle from
+  the prelude's other types with no `String` and no exported field
+  (`MatchResult`, `EffectKey`, `rpc.Row`, `kogo.test`'s `StandIn`,
+  `SmtpStandIn`, `Answer` and `Sent`), whose text was `()` or Go's
+  fields and now panics, as "a MatchResult has no text: write what it
+  answers, or the other properties"; `spec.md` section 3 names them.
+  Not taken: a list beside `handles` that check refuses too, a second
+  list to keep as the prelude grows, for a template no program needs.
+- **`Smtp` joins `handles`** (the Ruling's item 2): `prelude/mail.kg`
+  already calls it one, so `handle-equality`, `handle-text` and
+  `extension-handle` now refuse it as they do every handle.
+- Reopens if a handle gets a text of its own (`Http` has none, by the
+  Ruling on PR 97, item 13), or a program needs the text of one of the
+  prelude's types with none.

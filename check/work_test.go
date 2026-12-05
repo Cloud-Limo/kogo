@@ -51,7 +51,6 @@ var workHead = `package kogo.time
 external class Clock
 ---
 package kogo.work
-external class EffectKey
 sealed interface Act<out R> {
     data class Success<R>(val result: R) : Act<R>
     data class Unknown(val why: String) : Act<Nothing>
@@ -66,14 +65,13 @@ action external fun ring()
 import kogo.time.Clock
 import kogo.work.Act
 import kogo.work.Alert
-import kogo.work.EffectKey
 import kogo.work.Failure
 import kogo.work.ring
 import kogo.work.Queue
 data class Env(val n: Int, val clock: Clock)
 data class Row(val id: Uuid, val parcelId: Uuid)
 fun prep(tx: Tx, env: Env, row: Row): Either<String, Int> = either { 1 }
-action fun send(env: Env, key: EffectKey, n: Int): Act<String> {
+action fun send(env: Env, n: Int): Act<String> {
     ring()
     return Act.Success("x")
 }
@@ -137,10 +135,10 @@ func TestWork(t *testing.T) {
 		{with("fun inTx(tx: Tx, alert: Alert): Either<String, Unit> = either { }\n") + plain + job + "work w alertedBy ‸inTx { e, j }\n", "alert", "a work list's alert takes the environment there"},
 		{strings.Replace(head, "val clock: Clock", "val since: Int", 1) + plain + job + "‸" + list, "clock", "holds no Clock"},
 		{strings.Replace(head, "val clock: Clock", "val clock: Clock, val other: Clock", 1) + plain + job + "‸" + list, "clock", "holds 2 Clocks, clock, other"},
-		{with("fun plainSend(env: Env, key: EffectKey, n: Int): Act<String> = Act.Success(\"x\")\n") + effect("attempts 1", "prepare prep", "act ‸plainSend", "record rec") + job + list,
+		{with("fun plainSend(env: Env, n: Int): Act<String> = Act.Success(\"x\")\n") + effect("attempts 1", "prepare prep", "act ‸plainSend", "record rec") + job + list,
 			"step", "an effect's act is an action fun"},
-		{with("action fun other(env: Env, key: EffectKey, n: String): Act<String> {\n    ring()\n    return Act.Success(n)\n}\n") + effect("attempts 1", "prepare prep", "act ‸other", "record rec") + job + list,
-			"step", "other takes a String third, and prepare gives an Int: act takes what prepare gives"},
+		{with("action fun other(env: Env, n: String): Act<String> {\n    ring()\n    return Act.Success(n)\n}\n") + effect("attempts 1", "prepare prep", "act ‸other", "record rec") + job + list,
+			"step", "other takes a String second, and prepare gives an Int: act takes what prepare gives"},
 		{with("fun rec2(tx: Tx, env: Env, row: Row, n: Long): Either<String, Unit> = either { }\n") + effect("attempts 1", "prepare prep", "act send", "record ‸rec2") + job + list,
 			"step", "rec2 takes a Long fourth, and act answers an Act<String>: record takes what act answers"},
 		{with("fun recO(tx: Tx, env: Env, row: Env, s: String): Either<String, Unit> = either { }\n") + effect("attempts 1", "prepare prep", "act send", "record ‸recO") + job + list,
@@ -155,7 +153,7 @@ func TestWork(t *testing.T) {
 		{with("data class HeldRow(val tx: Tx, val id: Uuid)\nfun nextH(tx: Tx, env: Env): HeldRow? = null\nfun goH(tx: Tx, env: Env, row: HeldRow) { }\nfun goneH(tx: Tx, env: Env, row: HeldRow, why: String) { }\n") +
 			plain + "job j {\n    next ‸nextH\n    run goH\n    failed goneH\n}\n" + list, "holds-tx", "nextH answers HeldRow, which holds a transaction, tx, a property of HeldRow: where run panics"},
 		// Nor does prepare hand act its transaction.
-		{with("data class Held(val tx: Tx, val n: Int)\nfun prepH(tx: Tx, env: Env, row: Row): Either<String, Held> = either { Held(tx, 1) }\naction fun sendH(env: Env, key: EffectKey, h: Held): Act<String> {\n    ring()\n    return Act.Success(\"x\")\n}\n") +
+		{with("data class Held(val tx: Tx, val n: Int)\nfun prepH(tx: Tx, env: Env, row: Row): Either<String, Held> = either { Held(tx, 1) }\naction fun sendH(env: Env, h: Held): Act<String> {\n    ring()\n    return Act.Success(\"x\")\n}\n") +
 			effect("attempts 1", "prepare ‸prepH", "act sendH", "record rec") + job + list, "holds-tx", "prepH answers Held, which holds a transaction, tx, a property of Held: the runner commits prepare's transaction"},
 		// act reaches no database: its environment holds no Db.
 		{strings.Replace(head, "data class Env(val n: Int, val clock: Clock)", "data class Handles(val db: Db)\ndata class Env(val handles: Handles, val clock: Clock)", 1) +

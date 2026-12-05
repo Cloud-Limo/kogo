@@ -7,16 +7,15 @@
 // the runner.
 package example.parcels
 
+import kogo.http.Action
 import kogo.http.Http
 import kogo.http.HttpFailure
-import kogo.http.KeyedAction
+import kogo.http.action
 import kogo.http.field
-import kogo.http.keyedAction
 import kogo.io.Console
 import kogo.time.Clock
 import kogo.work.Act
 import kogo.work.Alert
-import kogo.work.EffectKey
 import kogo.work.Failure
 
 data class DepotEnv(val courier: Http, val clock: Clock, val console: Console)
@@ -61,8 +60,10 @@ fun parcelFailed(tx: Tx, env: DepotEnv, parcel: NewParcel, why: String) {
 }
 
 // The effect. Its table holds the runner's columns, and the runner
-// claims a row of it, reads it as the data class the steps take and
-// makes its key. attempts is how many times the runner offers a row.
+// claims a row of it and reads it as the data class the steps take.
+// attempts is how many times the runner offers a row: above 1, a
+// booking whose answer was lost may be made twice, which here costs
+// less than a parcel nobody fetches.
 effect bookCourier on parcel_dispatch {
     soonest   express_since
     attempts  3
@@ -84,14 +85,12 @@ fun prepareBooking(tx: Tx, env: DepotEnv, row: Dispatch): Either<String, Label> 
     label
 }
 
-// A booking is made under the row's key, which the courier reads to
-// refuse the same booking made twice.
-val BOOKINGS: KeyedAction = keyedAction("POST", "/v1/bookings")
+val BOOKINGS: Action = action("POST", "/v1/bookings")
 
 // The one place a worker acts: no Tx and no Db reach it. What a failed
 // call means for the row is said here, case by case.
-action fun book(env: DepotEnv, key: EffectKey, label: Label): Act<String> {
-    val sent = env.courier.performOnce(key, BOOKINGS, listOf(field("address", label.address), field("grams", label.grams.toLong())))
+action fun book(env: DepotEnv, label: Label): Act<String> {
+    val sent = env.courier.perform(BOOKINGS, listOf(field("address", label.address), field("grams", label.grams.toLong())))
     return sent.fold(
         { failure ->
             when (failure) {

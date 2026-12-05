@@ -109,8 +109,9 @@ Agreed subject to this review:
   again at once, once, when reading the answer's head fails other
   than by a timeout, on a new connection as on a kept one. The runner
   sends again after a process death between `act` and `record`. As
-  built (DEV-1482), `performOnce` sends once more when a kept
-  connection fails before any answer, and on no other.
+  built (DEV-1482), a keyed call sent once more when a kept
+  connection failed before any answer, and on no other; DEV-1558 took
+  the key out of Kogo.
 - **The Go already written against the rule that it is handed its
   clock** (`doc/work.md`, "How it is tested"): the handler reads the
   system clock for the request's limit and the pause before a rerun.

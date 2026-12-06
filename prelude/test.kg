@@ -5,8 +5,8 @@
 // refuses is a value (Refusal, spec.md 10.8): tx.refusal gives it or
 // null, and tx.attempt gives it or the count of rows execute would,
 // as Either<Refusal, Int>. Both are the checker's own code, as the
-// five calls of spec.md 10.2 are. kogo.rpc has the types a test file names an api list's row
-// and the list by, Row<E, I, A> and ApiList.
+// five calls of spec.md 10.2 are. kogo.rpc has the types a test file
+// names an api list's row and the list by, Row<E, I, A> and ApiList.
 package kogo.test
 
 import kogo.http.Http

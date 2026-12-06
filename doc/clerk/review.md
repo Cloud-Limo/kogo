@@ -33,8 +33,8 @@ a line>`, then what was cut or kept, or the findings, with the file
 and line to read; then `lin label DEV-NNN ahead`; then launch the Fix,
 or go to Merging when the Review has none. The label holds nothing:
 `lin brief` prints the note for the lead, who backtracks a choice that
-was wrong. Everything else is handed on as this page says: a Review's
-Question, a choice the Handoff leaves open, a `Fixed:` that leaves
+was wrong. Everything else is handed on as `doc/clerk.md` says: a
+Review's Question, a choice the Handoff leaves open, a `Fixed:` that leaves
 something Open, a check that fails, an issue that fits no row. Read
 the three narrowly.
 

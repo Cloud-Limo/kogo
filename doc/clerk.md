@@ -76,7 +76,7 @@ it.
 
 | Part | File |
 | --- | --- |
-| Launching a run, How the next step starts, Starting a local run | `doc/clerk/launch.md` |
+| Launching a run, How the next step starts, Starting a local run: wherever a row or a part starts a run, a Code review, a Fix or an orphan's brief again | `doc/clerk/launch.md` |
 | On a Review | `doc/clerk/review.md` |
 | Merging | `doc/clerk/merge.md` |
 | After a merge | `doc/clerk/after-merge.md` |

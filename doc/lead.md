@@ -449,10 +449,10 @@ DEV-908 (cusoon2-b, 12 min).
 You place a first step, and the step after a Ruling when it should not
 be the clerk's run. Choose async, on paper first or local, and say why
 in a line. Greg may pick another; you start it without waiting for
-him, as `doc/clerk.md` says, and you do not wait for it.
+him, as `doc/clerk/launch.md` says, and you do not wait for it.
 
-Every run is on Opus, at the effort `doc/clerk.md`'s table gives its
-step (high for a Code review, medium for a Pickup or a Fix, as `lin
+Every run is on Opus, at the effort `doc/clerk/launch.md`'s table gives
+its step (high for a Code review, medium for a Pickup or a Fix, as `lin
 local` has them too), and high for a design or a research run. Fable
 only when Greg names it for that run: an older brief or a `Parked:`
 line that says `fable high` is not his naming it.
@@ -492,9 +492,9 @@ line that says `fable high` is not his naming it.
   held, `lin local` refuses, and the issue waits in Todo.
 
 Greg may still say a step's phrase in a Zed session of his own. It
-posts no `Start:`, so the clerk starts the later steps as `doc/clerk.md`
-says for an issue with none; to keep a later step his, label the issue
-`lead` and tell him.
+posts no `Start:`, so the clerk starts the later steps as
+`doc/clerk/launch.md` says for an issue with none; to keep a later step
+his, label the issue `lead` and tell him.
 
 A brief is written with the issue's notes in view, `lin show` first,
 since a run is sent none of them.

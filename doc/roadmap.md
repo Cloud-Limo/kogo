@@ -110,8 +110,8 @@ out until nearer.
   the sitting on DEV-1587), after the emitter's batch and before the
   Kotlin's deletion, then one release Greg cuts from the Mac, then
   DEV-1504. Until it lands cusoon2 commits its emitted Go (19 Nov
-  2026, a), checked by CI re-emitting it as jOOQ's code is. Kogo is to be public under
-  Apache-2.0, its history kept: it has its `LICENSE` (DEV-941, PR 78)
+  2026, a), checked by CI re-emitting it as jOOQ's code is. Kogo is
+  to be public under Apache-2.0, its history kept: it has its `LICENSE` (DEV-941, PR 78)
   and its module is `github.com/Cloud-Limo/kogo` (DEV-942, PR 86),
   which cusoon2 requires (cusoon2 PR 1527). Its runtime is an
   ordinary Go module pinned by commit, and the `kogo` tool is built
@@ -258,11 +258,12 @@ booking notices one queue, `bookingNotice`, and the eleven are what
 | The daemon's queues, eleven, all merged, written clean from DEV-1463's draft and not compared with the Kotlin's (Greg, 2 Dec 2026; `decisions.md`): no side-by-side run, no concurrency test against the Kotlin and no Kotlin-first slice. The Kotlin is where each queue's rules are read, each kept under a test or dropped by name, and each slice translates its queue's tests. Stripe's client and its two queues fold in here. Eight slices in cusoon2, in the order they ran: the frame with `frequently` and `platformDaily` (DEV-1474, cusoon2 PR 1737); `runBatchJob` and `sendPaymentInvite` (DEV-1476, PR 1741); `bookingNotice` (DEV-1475, PR 1748); the sender (DEV-1457, PR 1752); `tenantDaily` with the outbox's report (DEV-1477, PR 1761); Stripe's client and `saveCard` (DEV-1478, PR 1778); the charge and the invoice mails (DEV-1479, PR 1783); the Kotlin's daemon gone (DEV-1480, PR 1794), the port's code complete. In Kogo, before the slice that needed each: the SMTP stand-in (DEV-1481, PR 274), the keyed call (DEV-1482, PR 273), `Act.Declined`'s detail (DEV-1483, PR 279), `soonest` in the table (DEV-1484, PR 278). The daemon's tests the Kotlin lacked: DEV-1491 (cusoon2 PR 1775) | about 715 Kogo + 45 Go / 1,110 (DEV-1463) |
 | Google's client (legacy endpoints) through `kogo.http`, with 70 / 80 in the prelude; 13k's 230 / 120 is built, in table 1, and Directions and Autocomplete beside the booker's slices 9 and 13, merged | about 370 / 180 |
 | The booker's 72 operations, all in Kotlin RPC since GraphQL left cusoon2 (DEV-893's first step, cusoon2 PR 1557), in 17 slices; its one paged list, `bookings`, seeks with a row comparison that passes `kogo check` as written (DEV-1146, "The paged list: facts") | about 3,930 / 2,860, with 225 / 295 in the prelude as DEV-1146 counted it, of which G2's 110 / 150 fell to Postgres's `pickup()` (DEV-1178); all merged |
-| Translating cusoon2's tests into the test form, area by area, one open at a time: merged, the storefront's bookings (DEV-1440, cusoon2 PR 1729, and DEV-1455, PR 1733), the ops site (DEV-1441, PR 1740), auth and session (DEV-1442, PR 1772), the storefront's profile and access (DEV-1443, PR 1784), the pricing (DEV-1444, PR 1793); in review, the schema and row security (DEV-1445, PR 1799); not built, places and journeys (DEV-1446), invoices and payments (DEV-1447), the daemon's and mail's (DEV-1448) | about 4,300 Kogo lines for the 135 files, 3,000 to 6,500, by DEV-1417's table of nine areas; a translated test is 0.62 of its Kotlin; left, about 5,400, by DEV-1593's count of the three areas' 8,800 Kotlin lines at 0.62, which outgrows DEV-1417's whole estimate |
+| Translating cusoon2's tests into the test form, area by area, one open at a time: merged, the storefront's bookings (DEV-1440, cusoon2 PR 1729, and DEV-1455, PR 1733), the ops site (DEV-1441, PR 1740), auth and session (DEV-1442, PR 1772), the storefront's profile and access (DEV-1443, PR 1784), the pricing (DEV-1444, PR 1793); in review, the schema and row security (DEV-1445, PR 1799); not built, places and journeys (DEV-1446), invoices and payments (DEV-1447), the daemon's and mail's (DEV-1448) | about 10,200 Kogo lines (Greg, 2 Dec 2026, DEV-1438: every test is translated unless it is spurious); a translated test is 0.62 of its Kotlin; left, about 5,400, by DEV-1593's count of the three areas' 8,800 Kotlin lines at 0.62 |
 
 #### The order (Greg, 24 Nov 2026)
 
-All of it is merged; what is left is section 4. Three rules, each against a kind of rework:
+All but the tests' translation is merged; what is left is section 4.
+Three rules, each against a kind of rework:
 
 1. **One booker slice is open in cusoon2 at a time**, with at most one
    piece beside it that touches other files (the pricing, Google's
@@ -429,7 +430,7 @@ before launch (Greg, 3 Dec 2026): the supply agreement's text gates
 the first supplier, not the release, and the RCTI is built on a
 placeholder.
 
-## 4. What is left, in order (Greg, 7 Dec 2026)
+### 4. What is left, in order (Greg, 7 Dec 2026)
 
 From Greg's rulings on the Backlog's sort (DEV-1593). No dates: each
 line starts when the one above allows, and the tracks run side by

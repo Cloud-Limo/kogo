@@ -65,3 +65,18 @@ test "counts the drafts it wrote, reading with no lock" { tx, env ->
     draft(tx, "S-2", 100L)
     assertEquals(2L, drafts(tx, "S-%"))
 }
+
+// Row security hides a row rather than refusing the write, so a test
+// of a policy reads the count tx.attempt gives, or its refusal: the
+// pallet table shows a depot its own rows alone (spec.md 10.8).
+test "answers a write with its count, or its refusal" { tx, env ->
+    val id = newId()
+    tx.execute(sql"insert into depot (name) values ('north'), ('south')")
+    tx.execute(sql"select set_config('parcels.depot', 'north', true)")
+    assertEquals(1.right(), tx.attempt(sql"insert into pallet (id, depot) values ($id, 'north')"))
+    assertEquals(1.right(), tx.attempt(sql"select id from pallet where id = $id"))
+    tx.execute(sql"select set_config('parcels.depot', 'south', true)")
+    assertEquals(0.right(), tx.attempt(sql"update pallet set status = 'loaded' where id = $id"))
+    val refused = tx.attempt(sql"insert into pallet (id, depot) values (${newId()}, 'north')")
+    assertEquals("42501", refused.fold({ it.sqlState }, { "accepted" }))
+}

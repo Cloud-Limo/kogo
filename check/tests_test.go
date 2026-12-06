@@ -11,9 +11,11 @@ const kt = "package kogo.test\nexternal class Refusal\nexternal val Refusal.sqlS
 // the file's environment, its sentence its own.
 func TestTests(t *testing.T) {
 	passes(t,
-		// The environment gives env its type, and tx.refusal a Refusal?.
+		// The environment gives env its type, tx.refusal a Refusal? and
 		kt+"test \"a\" { tx, env ->\n    require(env.n > 0) { \"n\" }\n}\n"+
-			"test \"b\" { tx, env ->\n    val r = tx.refusal(sql\"\")\n    require(r?.sqlState == \"23505\") { \"r\" }\n}",
+			"test \"b\" { tx, env ->\n    val r = tx.refusal(sql\"\")\n    require(r?.sqlState == \"23505\") { \"r\" }\n}"+
+			// tx.attempt an Either<Refusal, Int>.
+			"\ntest \"c\" { tx, env ->\n    val n: Int = tx.attempt(sql\"\").fold({ it.sqlState.length }, { it })\n}",
 		// A committing test takes a Db, and a test a SerializableTx,
 		// which a fun that takes a Tx takes; test and committing stay
 		// names in a test file, and the block may end on a value.
@@ -46,6 +48,7 @@ func TestTests(t *testing.T) {
 		{"package kogo.test\nexternal class Refusal\n---\nimport ‸kogo.test.Refusal", "test-import", "package kogo.test is for test files, those named _test.kg"},
 		{"package kogo.test\nfun assertTrue(actual: Boolean) {\n}\n---\nfun f() {\n    ‸assertTrue(true)\n}", "test-only", "assertTrue is a test file's, one named _test.kg"},
 		{"fun f(tx: Tx) {\n    tx.‸refusal(sql\"\")\n}", "test-only", "tx.refusal is a test file's, one named _test.kg"},
+		{"fun f(tx: Tx) {\n    tx.‸attempt(sql\"\")\n}", "test-only", "tx.attempt is a test file's, one named _test.kg"},
 		{"fun f(): Int = ‸g()\n---\n/*test*/fun g(): Int = 1", "not-visible", "g is declared in the test file f2_test.kg, which kogo emit leaves out"},
 		// The runner commits, and a plain test's writes roll back (16.6).
 		{"package kogo.test\nexternal fun serveEach(db: Db, n: Int): Int\n---\n/*test*/import kogo.test.serveEach\nenvironment Env\ndata class Env(val db: Db)\ntest \"a\" { tx, env -> ‸serveEach(env.db, 1) }", "plain-serve",

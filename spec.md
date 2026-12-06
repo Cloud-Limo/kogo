@@ -851,7 +851,7 @@ fun suppliersOf(tx: Tx, operatorId: ID): List<SupplierRow> =
 - A statement that fits on one line may be written `sql"..."`. Neither
   form has escapes.
 - A `sql"""` literal may only appear as the argument of one of the five
-  calls below or, in a test file, of `tx.refusal` (10.8). It is not a `String`, cannot be stored, concatenated or
+  calls below or, in a test file, of `tx.refusal` or `tx.attempt` (10.8). It is not a `String`, cannot be stored, concatenated or
   built at run time. There are no SQL fragments in v0.
 - One statement per literal.
 
@@ -1167,8 +1167,8 @@ fun checkout(db: Db, cart: Cart): Either<OrderError, Order> =
   back to it on a failure. The block is in the raise scope around it,
   as any lambda is.
 - A `Tx` runs select, insert, update, delete and merge alone, by any
-  of the five calls and `tx.refusal`, in a test file too. Any other
-  statement is what Postgres calls a utility statement, as `commit`,
+  of the five calls, `tx.refusal` and `tx.attempt`, in a test file
+  too. Any other statement is what Postgres calls a utility statement, as `commit`,
   `rollback`, `set`, `set local`, `copy`, `lock table` or `discard`,
   and is a compile error, `sql-utility`, named by Postgres's own tag
   for it. `commit` or `rollback` would end the transaction `db.tx`
@@ -1195,6 +1195,7 @@ wants to see the refusal. In a test file, and nowhere else:
 val refusal = tx.refusal(sql"insert into invoice (id, number) values (${newId()}, 'INV-1')")
 assertEquals("23505", refusal?.sqlState)
 assertEquals("invoice_number_key", refusal?.constraint)
+assertEquals(0.right(), tx.attempt(sql"update pallet set status = 'loaded' where id = $id"))
 ```
 
 - `tx.refusal(sql"...")` runs one statement and gives a
@@ -1203,6 +1204,11 @@ assertEquals("invoice_number_key", refusal?.constraint)
   `23505`), `constraint: String?` (the constraint's name, `null` where
   the refusal names none, as a `not null` does not) and
   `message: String`.
+- `tx.attempt(sql"...")` runs one statement as `tx.refusal` does and
+  gives an `Either<Refusal, Int>`: `Left` with that refusal, or
+  `Right` with the count of rows `execute` would give, so a write a
+  policy hides answers `Right(0)` and a `select` the rows it read. It
+  follows every rule below.
 - The statement runs in a savepoint. A refusal rolls back to it, so
   the transaction goes on and holds nothing of the statement; an
   accepted statement's changes stay.
@@ -1213,8 +1219,9 @@ assertEquals("invoice_number_key", refusal?.constraint)
   not rerun: a serialization failure in it fails the test.
 - Row-level security hides rows rather than refusing a statement: an
   update or delete of another tenant's rows is accepted and touches
-  none, so a test asserts that `execute` gives 0. Only a write that
-  breaks a policy's `with check` is refused (`42501`).
+  none, so a test asserts that `tx.attempt` gives `Right(0)`, as
+  `execute` gives 0. Only a write that breaks a policy's `with check`
+  is refused (`42501`).
 - The literal is checked when the test is compiled, as `execute`'s is
   and with its columns discarded: a statement that does not parse or
   type is a compile error, not a `Refusal`.

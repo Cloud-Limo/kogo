@@ -1168,7 +1168,7 @@ func (p *parser) prefix() Expr {
 	return p.postfix(p.primary())
 }
 
-var sqlCalls = map[string]bool{"query": true, "queryOne": true, "querySingle": true, "exists": false, "execute": false, "refusal": false}
+var sqlCalls = map[string]bool{"query": true, "queryOne": true, "querySingle": true, "exists": false, "execute": false, "refusal": false, "attempt": false}
 
 func (p *parser) postfix(x Expr) Expr {
 	for {
@@ -1275,7 +1275,7 @@ func (p *parser) call(fun Expr, pos Pos, typeArgs []Type) Expr {
 		_, hasSQL = c.Args[0].Value.(*SQL)
 	}
 	if hasSQL && typed != (len(typeArgs) == 1) || hasSQL && !typed && typeArgs != nil {
-		p.fail(pos, "sql-placement", "write tx.query<R>, queryOne<R> and querySingle<R> with the row type R, and exists, execute and a test's refusal without one")
+		p.fail(pos, "sql-placement", "write tx.query<R>, queryOne<R> and querySingle<R> with the row type R, and exists, execute and a test's refusal and attempt without one")
 	}
 	if p.at("{") && !p.nl() {
 		if hasSQL {

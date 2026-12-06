@@ -8064,3 +8064,24 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   the application's and stays out of the spec.
 - **Reopens** with a finding that shows a reason recorded in 18.3,
   18.4 or 18.7 gone.
+
+## A test's write answers its count or its refusal (DEV-1591), 6 Dec 2026
+
+- **`tx.attempt(sql"...")` gives `Either<Refusal, Int>`** (Greg, 7 Dec
+  2026; spec.md 10.8), beside `tx.refusal`, which keeps its name, type
+  and meaning. A test of row security asks of one write whether it
+  changed the row, the policy hid it, or it was refused, and
+  `tx.refusal` answers `null` for the first two. Not taken: changing
+  `tx.refusal`'s type, which would move every test written with it.
+- **The count is Postgres's own, the one `execute` gives**: the
+  command tag's rows, so a `select` answers the rows it read, and a
+  count past an `Int` is a panic as `execute`'s is. Not taken: 0 or a
+  compile error for a `select`, a rule of its own where `execute` has
+  none.
+- **`tx.refusal` is built on `tx.attempt`** in `prelude/kogo/db.go`, so
+  the savepoint and the line between a refusal and a stopped statement
+  are written once. Not taken: a second copy of `Tx_Refusal`'s body.
+- **The test uses the `pallet` table** of `testdata/schema.sql`, which
+  has row security already; no table was added.
+- **Reopens** if a test needs what a refused statement would have
+  answered beside its refusal, or a count no command tag carries.

@@ -2,10 +2,11 @@
 // name, and in test files only (spec/16-tests.md). A test is a
 // declaration, test "..." { tx, env -> } or committing "..." { db,
 // env -> }, and no part of this package (16.1). A statement Postgres
-// refuses is a value (Refusal, spec.md 10.8).
-// tx.refusal is the checker's own code, as the five calls of spec.md
-// 10.2 are. kogo.rpc has the types a test file names an api list's row
-// and the list by, Row<E, I, A> and ApiList.
+// refuses is a value (Refusal, spec.md 10.8): tx.refusal gives it or
+// null, and tx.attempt gives it or the count of rows execute would,
+// as Either<Refusal, Int>. Both are the checker's own code, as the
+// five calls of spec.md 10.2 are. kogo.rpc has the types a test file
+// names an api list's row and the list by, Row<E, I, A> and ApiList.
 package kogo.test
 
 import kogo.http.Http

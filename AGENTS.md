@@ -155,10 +155,6 @@ go into `main`; cusoon2's are in Cloud Limo Relaunch and go into
   names. It merges when every one passes and nothing is Open, and
   otherwise hands the PR to the lead. Greg does not review Kogo's PRs
   on GitHub: review is the Code review step.
-- **PR questions.** "PR questions DEV-NNN <PR url> <branch>", which
-  `lin clerk` says for Greg's `PRQ:` on a PR, starts a session that
-  answers his comments there: read Kogo's `doc/pipeline.md`, PR
-  questions, and follow it.
 - **Async runs.** A run has no Linear access and its clone is its
   worktree; Kogo's `doc/pipeline.md` says how one is started.
   Write the step's comment, in full, as the run's `answer.md`, and post

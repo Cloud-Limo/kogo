@@ -116,10 +116,6 @@ four:
   check's last lines, and for `mise run kotlin` what `main` says of
   the same check. When `main` fails the same way, the PR is not the cause.
   Run nothing again to get past it.
-  One that names a comment of Greg's newer than any `PRQ:` of his,
-  or a `PRQ:` with no `PRA:` yet, is a question on a Kogo PR that no
-  PR session has answered: hand on, and the lead has him post a
-  `PRQ:`, or waits for the `PRA:` (`doc/pipeline.md`: PR questions).
   `fail: DEV-NNN is held (lead)`, from the check or from `--held`, is
   the lead's hold, put on while the check ran or the fixes were read,
   and `fail: DEV-NNN's labels could not be read: <why>` is a `--held`

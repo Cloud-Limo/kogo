@@ -1,11 +1,10 @@
 # The pipeline's housekeeping
 
 What only the lead, the clerk, a guide or a session reading with Greg
-acts on: who those sessions are, how work is filed and parked, how
-Greg's questions on a PR are answered, how a run is started. The steps
-every session follows are in `AGENTS.md`, the same in cusoon2's, with
-the `lin` shorthand used here. This file is Kogo's alone and holds for
-both repositories.
+acts on: who those sessions are, how work is filed and parked, how a
+run is started. The steps every session follows are in `AGENTS.md`,
+the same in cusoon2's, with the `lin` shorthand used here. This file
+is Kogo's alone and holds for both repositories.
 
 ## The sessions
 
@@ -85,7 +84,9 @@ of Greg's:
   stands on its own, what was checked and how, and the session's
   lean. It is posted with `lin comment`, then `lin label DEV-NNN
   lead`: a run reads no comment of its issue, so a note without the
-  label reaches nobody.
+  label reaches nobody. A comment of Greg's on a PR holds nothing,
+  its merge included: a doubt about a PR reaches someone only as a
+  `Found:`.
 - It tells Greg the key each time, and he carries nothing to the
   lead.
 
@@ -119,30 +120,6 @@ saying why, not kept.
   are a `Parked: until <keys, or what>; then <what>` line, posted with
   `lin step`. When it names keys alone, the clerk moves the issue to
   Todo once all are Done.
-
-## PR questions
-
-**PR questions.** Greg comments on a PR in Linear's review view,
-on a line, a file or the whole, and then posts a comment that
-begins `PRQ:`, a question of its own or nothing more. `lin clerk`
-starts a fresh headless session, "PR questions DEV-NNN <PR url>
-<branch>" with his comments since the last `PRQ:` under it as JSON,
-in `~/Dev/kogo` or `~/Dev/cusoon2-tasks`, fetched, at opus medium
-$5. It reads `origin/<branch>` with `git show`, the PR and its
-Handoff, and answers each comment: one with `"thread": true` in its
-thread, `gh api repos/Cloud-Limo/<repo>/pulls/<n>/comments/<id>/replies
--f body=<answer>`, any other with `gh pr comment <PR url>`, the
-answer under a quote of it. Each reply begins `PRA:`: one without
-it is read as Greg's at his next `PRQ:`. Where the answer is "this
-should change", it says what would change and its size: the change
-is the lead's Ruling. It changes no code, posts no step's comment,
-starts nothing and waits on no step. When it ends, the poller posts
-`PRA: <PR url> · N answered` on the issue as the application, with
-Linear's review-view address of the PR under it, a note that
-reaches Greg's inbox; one that fails gets a `Failed:` with `lead`.
-`lin merge-check` refuses a Kogo PR with a comment of his newer
-than his newest `PRQ:`, or that `PRQ:` with no `PRA:` after it. A
-comment with no `PRQ:` after it is not read.
 
 ## Starting a run
 

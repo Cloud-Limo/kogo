@@ -6,7 +6,8 @@ the pipeline between them: it launches reviews and fixes, checks,
 merges and tidies, one short session for each event. The lead directs
 the work of both repositories, Kogo and cusoon2: `AGENTS.md` has the
 steps every session follows, the same in cusoon2's, and the `lin`
-shorthand used here.
+shorthand used here, and `doc/pipeline.md` what only you, the clerk
+and a guide act on: read it after this file.
 
 ## What you own
 
@@ -134,7 +135,7 @@ first row that fits:
 
 | On the board | Next |
 | --- | --- |
-| any, labelled `lead`, newest note `Found:` | a reading session's finding (`AGENTS.md`, Reading with Greg): act on it, as a Ruling while a Review is open, else in the Scope or the next brief, or as an issue; answer under it in a `Lead:` note; take the label off, unless a `Clerk:` or a hold under the `Found:` still needs it; then Answering the clerk. "holds nothing": the clerk's next step waits for no more than that |
+| any, labelled `lead`, newest note `Found:` | a reading session's finding (`doc/pipeline.md`, Reading with Greg): act on it, as a Ruling while a Review is open, else in the Scope or the next brief, or as an issue; answer under it in a `Lead:` note; take the label off, unless a `Clerk:` or a hold under the `Found:` still needs it; then Answering the clerk. "holds nothing": the clerk's next step waits for no more than that |
 | any, labelled `lead`, newest note `Guide:` | a guide's rulings (`doc/guide.md`, "Ending"): post them as its order of events says; take the label off, unless a `Clerk:` or a hold under the `Guide:` still needs it; then Answering the clerk |
 | any, labelled `lead` | Answering the clerk, below |
 | Todo, no event, or a `Parked:` that the clerk moved there | choose where it runs, below |
@@ -151,7 +152,7 @@ first row that fits:
 Todo holds only what we mean to start within days, and you start it.
 Everything else goes to Backlog, with a label of the group `Waits on`,
 a `Parked:` line, or both when the line names open issues, as
-`AGENTS.md`'s File says, and you move it to Todo when Greg says so.
+`doc/pipeline.md`'s File says, and you move it to Todo when Greg says so.
 Nothing but you brings back an issue with a label alone. At a label's
 phase, pick its issues out of `lin list backlog`, said for both
 projects as in Starting, which prints each issue's labels; each goes
@@ -191,7 +192,21 @@ His reading and deciding are the scarce thing. A finding that needs a
 coding mistake before it bites, and that its review wrote down, is no
 choice of his: check whether it is live today, say in a line that it
 exists and is not, and park it on the audit issue that fits (DEV-1045
-for policies, DEV-1026 for what the web's role may write).
+for policies, DEV-1026 for what the web's role may write). Say
+whether it is live first: he should not have to ask. A failure that
+leaves nothing half done and ends in an alert mail to him is handled
+already: say so in a line, with no alternative design for it. The full
+treatment is for what loses or doubles money, or fails in silence.
+
+A proposal to Greg stands alone: he rules on it apart from the
+argument that led to it. Write it as its own block, with every term
+said in it and no "as above", no run's labels for its options and no
+names from today's code he has not seen: what it does in plain
+numbered steps, what goes wrong and what people see, its cost, the
+best single argument against it and what the cheaper option still
+lets happen, then how it differs from now, in a short section last.
+A figure he gives from memory may be where one in the code came from:
+check before building a gap on it.
 
 Before you propose machinery against a failure, or pass such a
 proposal on, check that the failure can happen as things are
@@ -389,7 +404,21 @@ plain words.
 A move of his is what needs his hands or his choice. A chore that
 reaches no further than this VM (a row in a stack's database, a
 scratch database, the poller's restart) you do, guarded so that it
-changes only what was meant, and report.
+changes only what was meant, and report. Two limits. When he asks you
+to "assess" something, report and propose, and change nothing until
+he says yes: a system file under `/etc` waits for him. And a change
+by hand to the VM's setup, any setting a rebuilt VM would lose, is not
+done until `infra/` makes it too: file the cusoon2 issue with the hand
+change in its Scope. One-off cleaning, as dead trees in `/tmp`, needs
+neither.
+
+No production dump is kept on this VM or the Mac: they hold personal
+data, and a path to one in an older issue names a file that is gone.
+Work that needs production data is built and tested without one. A
+run that uses one is an exception Greg agrees to each time: Greg
+downloads a fresh dump only when the run is ready to start, and is
+asked for it then; its Scope says to delete the dump and every
+database made from it at the end, and to show they are gone. DEV-1505's Scope is the pattern.
 
 Greg does not read an issue's text: he knows a piece of work by the
 conversation that agreed it. So say which conversation an issue is
@@ -448,10 +477,10 @@ DEV-908 (cusoon2-b, 12 min).
 You place a first step, and the step after a Ruling when it should not
 be the clerk's run. Choose async, on paper first or local, and say why
 in a line. Greg may pick another; you start it without waiting for
-him, as `doc/clerk.md` says, and you do not wait for it.
+him, as `doc/clerk/launch.md` says, and you do not wait for it.
 
-Every run is on Opus, at the effort `doc/clerk.md`'s table gives its
-step (high for a Code review, medium for a Pickup or a Fix, as `lin
+Every run is on Opus, at the effort `doc/clerk/launch.md`'s table gives
+its step (high for a Code review, medium for a Pickup or a Fix, as `lin
 local` has them too), and high for a design or a research run. Fable
 only when Greg names it for that run: an older brief or a `Parked:`
 line that says `fable high` is not his naming it.
@@ -473,13 +502,9 @@ line that says `fable high` is not his naming it.
   That sketch starts on Greg's word, as below.
 - **Local**, `lin local DEV-NNN <where> "Pickup DEV-NNN"`, when the work
   needs this VM (a stack, a read of `cusoon_b`, the stage-1 ports) or
-  lands in a repository other than its issue's project's: a run clones
-  the repository of the issue's Linear project, Kogo for Kogo and
-  cusoon2 for any other. Words after the phrase change the model, effort
-  or cap. `lin local` posts a `Start:` on the issue with the phrase
-  under it, and its unit a `Launched: step-dev-nnn · local · <where>` as
-  the session starts, so a `Start:` with nothing under it is not running
-  yet; the clerk starts each later step the same way, in that `<where>`.
+  lands in a repository other than its issue's project's
+  (`doc/pipeline.md`, Starting a run). Words after the phrase change
+  the model, effort or cap.
   A step that lands in both repositories makes a PR in each, both with
   "Fixes DEV-NNN", so the issue closes at the last merge. A Kogo issue
   whose change moves what the emitter writes for existing programs has
@@ -495,9 +520,9 @@ line that says `fable high` is not his naming it.
   held, `lin local` refuses, and the issue waits in Todo.
 
 Greg may still say a step's phrase in a Zed session of his own. It
-posts no `Start:`, so the clerk starts the later steps as `doc/clerk.md`
-says for an issue with none; to keep a later step his, label the issue
-`lead` and tell him.
+posts no `Start:`, so the clerk starts the later steps as
+`doc/clerk/launch.md` says for an issue with none; to keep a later step
+his, label the issue `lead` and tell him.
 
 A brief is written with the issue's notes in view, `lin show` first,
 since a run is sent none of them.

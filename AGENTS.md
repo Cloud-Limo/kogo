@@ -22,7 +22,6 @@ is building it because he wants to; do not argue whether it is practical.
   Kogo and then continues operator money, with the reasons.
 - `doc/porting.md` is how a port of a Kotlin module stays close to it
   and is checked against it: read it before porting.
-- `prototype/` holds stage 1's throwaway scripts; replace, don't extend.
 
 ## Rules
 
@@ -90,75 +89,33 @@ go into `main`; cusoon2's are in Cloud Limo Relaunch and go into
   `origin/<branch>`. `~/Dev/kogo` stays on `main` for Greg, the lead
   and the clerk: never edit, commit or switch branch there, and never
   work in another issue's worktree.
-- **Lead.** "Lead", said in `~/Dev/kogo`, starts the session Greg
-  talks to: read Kogo's `doc/lead.md` and follow it. It decides, and
-  answers what the clerk hands on; it starts an issue's first step,
-  waits on no run and merges nothing. No other session needs that
-  file.
-- **Clerk.** "Clerk DEV-NNN", said in `~/Dev/kogo`, takes one step of
-  the pipeline for that issue and exits: read Kogo's `doc/clerk.md`
-  and follow it. `lin clerk` says it when an issue's newest event
-  becomes `Handoff:`, `Review:`, `Ruling:` or `Fixed:`, from a run or
-  a session alike, or its PR merges, so no session reports a step
-  back. It starts the Code review and the Fix, checks and tidies.
-  What it cannot settle it hands to the lead: a `Clerk:` comment,
-  which `lin step` posts with the label `lead`. The label wakes a lead
-  whose `lin watch` runs; with none, both wait for Greg's next "Lead".
-  It leaves an issue labelled `lead` alone.
-- **Guide.** "Guide DEV-NNN", said in the repository the design is
-  about, starts a session that takes Greg through a design to his
-  rulings: read Kogo's `doc/guide.md` and follow it. It ends with one
-  comment on the issue for the lead, and posts no step's comment,
-  launches nothing and merges nothing. Greg starts it, since it is a
-  conversation; it reads, or takes a worktree of its own, and holds no
-  stack. No other session needs that file.
+- **Lead, Clerk, Guide.** "Lead" and "Clerk DEV-NNN", said in
+  `~/Dev/kogo`, and "Guide DEV-NNN", said in the repository the design
+  is about, each start the session of that name: read Kogo's
+  `doc/lead.md`, `doc/clerk.md` or `doc/guide.md` and follow it. No
+  other session needs those files. `lin clerk` says "Clerk DEV-NNN" at
+  each step's comment, so no session reports a step back. What each of
+  the three does is in Kogo's `doc/pipeline.md`, with whatever else
+  only they act on: a bullet below that names it says when to read it.
 - **Reading with Greg.** A session Greg starts to be talked through a
   PR, an issue or the code, and that is no step, lead, clerk or guide,
   changes nothing and starts nothing. What comes up that someone must
   act on is not left in the session or in a file: it goes on the
   board on Greg's word, "File that" or "Comment that", or he asks the
-  session to decide which.
-  - "File that": new work, or a question larger than this PR, is an
-    issue, as File says, naming the PR it came from.
-  - "Comment that": anything about an issue that exists (a doubt about
-    its PR, a fact its next step needs, a correction to its Scope) is
-    one comment on that issue. Its first line is `Found: <what, in a
-    line> · holds the PR` or `· holds nothing`; under it, context that
-    stands on its own, what was checked and how, and the session's
-    lean. It is posted with `lin comment`, then `lin label DEV-NNN
-    lead`: a run reads no comment of its issue, so a note without the
-    label reaches nobody.
-  - It tells Greg the key each time, and he carries nothing to the
-    lead.
+  session to decide which. On that word, read Kogo's
+  `doc/pipeline.md`, Reading with Greg, for the form of each.
 - **Search.** Before treating a question about an outside service, or
   one that sounds answered before, as open, run `lin search "<words>"`:
   evidence is in Linear's comments, where no grep finds it.
-- **File.** `lin file --project <project> --state <state> "Title" <
-  desc.md`, into the project of the repository the work lands in, Kogo
-  or Cloud Limo Relaunch, with no milestone, and in Todo if it is to
-  start within days, else in Backlog. The description has four
-  headings: What (one or two sentences, verb first), Why (one or two
-  sentences in plain words; for product work it may end "Without it:
-  <what an op or customer does instead>, about N times a year"), Scope
-  (ending with a Budget in code and test lines and a "Done when" a
-  reviewer can check in one look), Links. Write a file name as a repo
-  path in backticks: Linear turns a bare `audit.sh` into a link. File
-  what you find worth doing; nobody screens issues first.
-  An issue in Backlog says what it waits on with a label, a `Parked:`
-  line, or both when the line names open issues: never a line that only
-  repeats the label. A wait is never "the next change to a file", which
-  nothing brings back. An issue nobody would do is cancelled with a line
-  saying why, not kept.
-  - A phase is a label of the group `Waits on`, put on with `lin label
-    DEV-NNN <label>`: `port` (wanted before the Kotlin is deleted),
-    `launch` (wanted before the switch to the finished system),
-    `"operator money"` (wanted with that work) or `Post-launch` (after
-    the switch). An issue takes one, the last it waits on; the lead goes
-    through a label's issues at its phase.
-  - Named open issues, someone's word, or an event the lead will see,
-    are a `Parked: until <keys, or what>; then <what>` line, posted with
-    `lin step`. When it names keys alone, the clerk moves the issue to
-    Todo once all are Done.
+- **Outside reports.** A report to an outside project, a bug in a
+  library or a service, goes out under Greg's name, and he posts it.
+  A run finds where it goes and whether it is known, and drafts it in
+  a short plain paragraph, as a person would write it, with nothing of
+  ours in it; Greg refines it and sends it by hand. No session posts
+  one.
+- **File.** New work is an issue, filed with `lin file` as Kogo's
+  `doc/pipeline.md`, Filing, says: read it first. File what you find
+  worth doing; nobody screens issues first.
 - **Pickup.** "Pickup DEV-NNN" is `lin pickup DEV-NNN <where>`, with
   `<where>` as Where a step works says: read its output and start
   there, on the branch that output gives.
@@ -204,37 +161,8 @@ go into `main`; cusoon2's are in Cloud Limo Relaunch and go into
   names. It merges when every one passes and nothing is Open, and
   otherwise hands the PR to the lead. Greg does not review Kogo's PRs
   on GitHub: review is the Code review step.
-- **PR questions.** Greg comments on a PR in Linear's review view,
-  on a line, a file or the whole, and then posts a comment that
-  begins `PRQ:`, a question of its own or nothing more. `lin clerk`
-  starts a fresh headless session, "PR questions DEV-NNN <PR url>
-  <branch>" with his comments since the last `PRQ:` under it as JSON,
-  in `~/Dev/kogo` or `~/Dev/cusoon2-tasks`, fetched, at opus medium
-  $5. It reads `origin/<branch>` with `git show`, the PR and its
-  Handoff, and answers each comment: one with `"thread": true` in its
-  thread, `gh api repos/Cloud-Limo/<repo>/pulls/<n>/comments/<id>/replies
-  -f body=<answer>`, any other with `gh pr comment <PR url>`, the
-  answer under a quote of it. Each reply begins `PRA:`: one without
-  it is read as Greg's at his next `PRQ:`. Where the answer is "this
-  should change", it says what would change and its size: the change
-  is the lead's Ruling. It changes no code, posts no step's comment,
-  starts nothing and waits on no step. When it ends, the poller posts
-  `PRA: <PR url> · N answered` on the issue as the application, with
-  Linear's review-view address of the PR under it, a note that
-  reaches Greg's inbox; one that fails gets a `Failed:` with `lead`.
-  `lin merge-check` refuses a Kogo PR with a comment of his newer
-  than his newest `PRQ:`, or that `PRQ:` with no `PRA:` after it. A
-  comment with no `PRQ:` after it is not read.
-- **Async runs.** The lead or the clerk starts one with `lin launch
-  DEV-NNN < brief.md`, the brief's first line `Start: <step> · async ·
-  <directive>`: it posts the `Start:` with the brief under it, then
-  adds the `agent` label; Greg may add or remove the label too. The
-  launcher takes the issue's newest async `Start:` as the brief, so a
-  note posted after it changes nothing. A run has
-  no Linear access and its clone is its worktree. It clones the
-  repository of its issue's project: Kogo for Kogo, cusoon2 for any
-  other. Work that lands in another repository than its issue's
-  project's runs as a local run.
+- **Async runs.** A run has no Linear access and its clone is its
+  worktree; Kogo's `doc/pipeline.md` says how one is started.
   Write the step's comment, in full, as the run's `answer.md`, and post
   it with `agent-step < answer.md`: it refuses a first line that does
   not fit its word, as `lin step` does, and posts on the PR the line
@@ -246,28 +174,10 @@ go into `main`; cusoon2's are in Cloud Limo Relaunch and go into
   A review or fix run leaves its tree clean: whatever is left is
   pushed to the PR's branch. No run merges.
 - **Local runs.** A step that needs this VM, a stack or the other
-  repository runs here as a headless session: the lead or the clerk
-  starts it with `lin local DEV-NNN <where> "<phrase>"`, which returns
-  at once, once it has posted `Start: <step> · local · <where> ·
-  <model> <effort> $<cap>` on the issue with the phrase under it: the
-  clerk starts each later step the way the newest `Start:` ran. Its
-  unit posts `Launched: step-dev-nnn · local · <where>` as the session
-  starts, as the launcher does for an async run, so a `Start:` with
-  nothing under it is a step not yet running. It
-  works in `~/Dev/<where>`, made first when that is a missing issue
-  worktree, with an async run's model and effort, a $25 cap and no
-  time limit, and ends with its step's comment as any
-  session does; one that ends without it is handed to the lead, as a
-  clerk that fails is. It refuses a `<where>` another issue holds: by
-  its newest `Taken` while that issue is In Progress or In Review, by
-  its session running there before that Taken is posted, or by the
-  lead's `Held: <where>` for a walkthrough until `Released: <where>`.
-  `lin local --list` shows each one running, with its minutes and its
-  log.
-- A comment with no PR to hold it stays on the issue in full: a
-  `Start:`, a `Lead:` comment, an answer of Greg's
-  given before a PR exists. A `Clerk:` comment does too, PR or none:
-  the lead reads the issue.
+  repository runs here as a headless session, which `lin local`
+  starts as Kogo's `doc/pipeline.md` says. It ends with its step's
+  comment as any session does; one that ends without it is handed to
+  the lead.
 - Never rebase or force-push a pushed branch: reviews hold its shas.
 - A PR description is three parts and nothing else: one or two
   sentences of what it does, verb first, carrying "Fixes DEV-NNN"; one

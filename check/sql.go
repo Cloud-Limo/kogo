@@ -57,7 +57,7 @@ type Query struct {
 var timeTypes = map[string]bool{"Instant": true, "LocalDate": true, "LocalTime": true, "Duration": true}
 
 // sql checks one of the five calls of spec.md 10.2, or a test's
-// tx.refusal (10.8), and its literal:
+// tx.refusal or tx.attempt (10.8), and its literal:
 // the receiver is a Tx, each parameter's type maps to the type
 // Postgres infers for it, and the columns fill R.
 func (c *checker) sql(e *syntax.Call, lit *syntax.SQL) Type {
@@ -75,12 +75,13 @@ func (c *checker) sql(e *syntax.Call, lit *syntax.SQL) Type {
 		result = tBoolean
 	case "execute":
 		result = tInt
-	case "refusal":
+	case "refusal", "attempt":
 		if p := c.pkgs["kogo.test"]; p != nil && p.types["Refusal"] != nil {
-			result = nullable(&Named{Decl: p.types["Refusal"]})
+			refusal := &Named{Decl: p.types["Refusal"]}
+			result = map[string]Type{"refusal": nullable(refusal), "attempt": &Named{c.prelude("Either"), []Type{refusal, tInt}}}[sel.Name]
 		}
 		if !c.file.IsTest() || result == nil {
-			result = c.errorf(sel, "test-only", "tx.refusal is a test file's, one named _test.kg: here a statement Postgres refuses is a bug, so say an expected conflict in the statement, as on conflict do nothing (spec.md 10.6)")
+			result = c.errorf(sel, "test-only", "tx.%s is a test file's, one named _test.kg: here a statement Postgres refuses is a bug, so say an expected conflict in the statement, as on conflict do nothing (spec.md 10.6)", sel.Name)
 		}
 	default:
 		q.Row = c.typ(e.TypeArgs[0])

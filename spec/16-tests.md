@@ -144,7 +144,8 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
   runner, once, when the test is over. The tests after it run.
 - An expected failure is tested as the value it is: call the fun and
   compare its `Left` (section 9). A statement that Postgres must
-  refuse is seen with `tx.refusal` (10.8).
+  refuse is seen with `tx.refusal`, or with `tx.attempt` beside the
+  count of a write it accepted (10.8).
 - A route of `main`'s, as a webhook's secret and the reading of its
   body, is Go's, and tested in Go, with `net/http/httptest`; the
   operation behind it is a row of an api list, which a test calls

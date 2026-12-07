@@ -2898,7 +2898,8 @@ Each entry: what was decided, why, and what would reopen it.
 
 - **Kogo source does not have to compile under kotlinc, and nothing runs it on the JVM:
   choice (c)** (18 Nov 2026, Greg, in a Zed session over DEV-894's report). When a Kotlin
-  original is deleted, its comparison is kept by recorded answers (below). Strict Kotlin
+  original is deleted, its comparison is kept by recorded answers (below; reversed 7 Dec
+  2026, "The Kotlin goes with no recorded answers" at the end). Strict Kotlin
   syntax was there so that an agent who just wrote Kotlin would not find Kogo doing
   something else; but the lists and a way to mark bindings and actions are needed, and some
   were already unlike Kotlin. A Kogo file is 99% Kotlin and is copied as it is read, so
@@ -5280,7 +5281,8 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   closed; DEV-1219 cancelled), a queue moved on a box, Go dark beside
   the JVM on staging, an area's weeks in production before its Kotlin
   goes. Kept: the comparison, Kotlin first, and the recorded answers
-  (DEV-894), now the only guard against a wrong Go answer at launch.
+  (DEV-894), now the only guard against a wrong Go answer at launch;
+  the recorded answers since reversed (7 Dec 2026, DEV-1543, at the end).
   Not taken: DEV-930 as it stood. Left open for Greg, in the roadmap's
   Open: the frozen formats, the per-queue lock, and what row 20 now
   means. Reopens if users come onto the site before the port is
@@ -8106,3 +8108,82 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   the application's and stays out of the spec.
 - **Reopens** with a finding that shows a reason recorded in 18.3,
   18.4 or 18.7 gone.
+
+## A test's write answers its count or its refusal (DEV-1591), 6 Dec 2026
+
+- **`tx.attempt(sql"...")` gives `Either<Refusal, Int>`** (Greg, 7 Dec
+  2026; spec.md 10.8), beside `tx.refusal`, which keeps its name, type
+  and meaning. A test of row security asks of one write whether it
+  changed the row, the policy hid it, or it was refused, and
+  `tx.refusal` answers `null` for the first two. Not taken: changing
+  `tx.refusal`'s type, which would move every test written with it.
+- **The count is Postgres's own, the one `execute` gives**: the
+  command tag's rows, so a `select` answers the rows it read, and a
+  count past an `Int` is a panic as `execute`'s is. Not taken: 0 or a
+  compile error for a `select`, a rule of its own where `execute` has
+  none.
+- **`tx.refusal` is built on `tx.attempt`** in `prelude/kogo/db.go`, so
+  the savepoint and the line between a refusal and a stopped statement
+  are written once. Not taken: a second copy of `Tx_Refusal`'s body.
+- **The test uses the `pallet` table** of `testdata/schema.sql`, which
+  has row security already; no table was added.
+- **Reopens** if a test needs what a refused statement would have
+  answered beside its refusal, or a count no command tag carries.
+
+## The agents' files split by reader, PR questions cut (DEV-1602), 7 Dec 2026
+
+- **The split is DEV-1600's patch as made**: `doc/pipeline.md` for what
+  only the lead, the clerk, a guide or a reading session acts on, and
+  `doc/clerk.md`'s parts in `doc/clerk/`. Its names and its places are
+  the research run's; no rule was reworded but where the cut and the
+  next two lines needed it. Not taken: rewording while moving.
+- **PR questions is cut whole** (Greg, 7 Dec 2026), over the patch's
+  four lines left in each `AGENTS.md`: the route was never used. A
+  comment of Greg's on a PR now holds nothing, said under the reading
+  session's "Comment that" in `doc/pipeline.md`, where a doubt is
+  raised. Not taken: keeping the merge check's refusal alone.
+- **The clerk's parts table names Launching a run for each run a row
+  or a part starts**: the Handoff row's "start a Code review" and On a
+  Review's "launch a Fix" name no part, and a clerk reading only its
+  part would not find the launch comment. On a Review's "as this page
+  says" now names `doc/clerk.md`. Not taken: editing each row.
+- **Reopens** if a clerk acts on a part it did not read, or Greg asks
+  for a question on a PR's line answered in Linear again.
+
+## The Kotlin goes with no recorded answers (DEV-1543), 7 Dec 2026
+
+- **Record and replay is not built: the decision of 18 Nov 2026 that
+  a deleted original's comparison is kept by recorded answers
+  ("Kotlin compatibility", DEV-894) is reversed** (Greg, 7 Dec 2026,
+  at the sitting on the Backlog's sort, DEV-1593). Every real test of
+  cusoon2's is translated into Kogo's test form (Greg, 2 Dec 2026:
+  every test that is not spurious), the real-data comparison runs
+  twice over a production dump while the Kotlin stands (DEV-1505),
+  and DEV-1601's count of DEV-1381's planted bugs that the Kogo tests
+  catch, with no comparison running, is read before the deletion
+  (DEV-1504). A low count is mended by tests, not by replay. DEV-1454,
+  filed to build the recording, is cancelled on it, and
+  `doc/roadmap.md` drops "the recorded answers before an area's
+  Kotlin is deleted". Not taken: the recording as filed, the
+  Kotlin's answers stored before an area's deletion and replayed
+  against the Go after it.
+- **Reopens** if DEV-1601's count is low and tests cannot raise it,
+  or if a wrong Go answer reaches production that a recorded answer
+  would have caught.
+
+## Five rules move from the lead's memory (DEV-1603), 7 Dec 2026
+
+- **The rule on outside reports is a bullet of the shared Workflow,
+  after Search**, in both repositories' `AGENTS.md`, since any session
+  of either may find a fault to report. Not taken: a line under
+  Rules, which is Kogo's alone.
+- **The limit on `infra/` holds for any setting a rebuilt VM would
+  lose, not for one-off cleaning**, the memory's own reading of
+  Greg's word on DEV-1412. Not taken: every hand change to the VM.
+- **The guide carries the shorter half of each rule it shares with
+  the lead**: drawing a line as a bullet of its pieces, and the
+  proposal standing alone under The form of a choice; the lead's
+  copies add the audit issues and the parts of a proposal. Not taken:
+  one copy with a pointer, since each session reads only its file.
+- **Reopens** if a session misses a rule because it is in the other
+  file, or a report goes out that no person sent.

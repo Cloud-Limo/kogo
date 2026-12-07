@@ -268,31 +268,42 @@ type Refusal struct {
 }
 
 // Tx_Refusal is tx.refusal(sql"..."), a test file's (spec.md 10.8):
-// the statement runs in a savepoint, which a refusal rolls back to, so
-// that the transaction goes on. It gives null when Postgres accepted
-// the statement. A failure that is not Postgres's word on the
-// statement, as a lost connection, is a panic.
+// the refusal Tx_Attempt gives, or null when Postgres accepted the
+// statement.
 func Tx_Refusal(this Tx, sql string, args ...any) *Refusal {
+	if r, ok := Tx_Attempt(this, sql, args...).(Either_Left[Refusal]); ok {
+		return &r.Value
+	}
+	return nil
+}
+
+// Tx_Attempt is tx.attempt(sql"..."), a test file's (spec.md 10.8):
+// the statement runs in a savepoint, which a refusal rolls back to, so
+// that the transaction goes on. It gives the refusal, or the count of
+// rows execute would give when Postgres accepted the statement. A
+// failure that is not Postgres's word on the statement, as a lost
+// connection, is a panic.
+func Tx_Attempt(this Tx, sql string, args ...any) Either[Refusal, int32] {
 	savepoint := must(this.tx.Begin(this.ctx))
-	_, err := savepoint.Exec(this.ctx, sql, bound(args)...)
+	tag, err := savepoint.Exec(this.ctx, sql, bound(args)...)
 	var refused *pgconn.PgError
 	if !errors.As(err, &refused) || stopped(refused.Code) {
 		must(0, err)
 		must(0, savepoint.Commit(this.ctx))
-		return nil
+		return Either_Right[int32]{Value: affected(tag.RowsAffected())}
 	}
 	must(0, savepoint.Rollback(this.ctx))
-	r := &Refusal{SqlState: refused.Code, Message: refused.Message}
+	r := Refusal{SqlState: refused.Code, Message: refused.Message}
 	if refused.ConstraintName != "" {
 		r.Constraint = &refused.ConstraintName
 	}
-	return r
+	return Either_Left[Refusal]{Value: r}
 }
 
 // stopped says whether an SQLSTATE is Postgres stopping a statement
 // rather than refusing it: a lost connection (08), a serialization
 // failure or deadlock (40), resources (53), an operator or a timeout
-// (57), a system error (58, XX). tx.refusal panics on these.
+// (57), a system error (58, XX). tx.attempt panics on these.
 func stopped(code string) bool {
 	return slices.Contains([]string{"08", "40", "53", "57", "58", "XX"}, code[:min(2, len(code))])
 }

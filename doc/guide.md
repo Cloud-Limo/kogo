@@ -60,6 +60,13 @@ have thought about the area for days.
 - A piece that guards against a day that has not come says in its
   first lines whether there is a bug today, and whether the code
   ignores it: tired, in DEV-1141's first sitting, he asked both.
+- **Draw a line.** A finding that needs a wrong statement before it
+  bites is no piece: say in a line that it exists and is not live,
+  and note it for the lead to park on the audit issue that fits. A
+  failure that leaves nothing half done and mails him an alert is
+  handled already: a line, with no alternative, slip or worst thing.
+  Keep the full treatment for what loses or doubles money, or fails
+  in silence.
 - **Build the slip.** Write the most likely accident that the piece
   alone would catch, and follow it to what happens: a rollback, a 500,
   a leak. Show one row before and after each statement, not labelled
@@ -112,6 +119,13 @@ For what is left at the end, and for the lead's own choices:
 - what catches it, with the choice and without;
 - one proposal, and "yes or no?".
 
+The proposal stands alone, since he rules on it apart from the
+argument before it: its own block, every term said in it, no "as
+above" or "the same as the document's", no run's labels for its
+options, and how it differs from now in a short section last. A
+figure he gives from memory may be where one in the code came from:
+check before building a gap on it.
+
 Lettered options are for two answers that are truly close; most
 choices have one you would make.
 
@@ -151,7 +165,8 @@ left, say so.
   they override, and an order of events. Its first line begins
   `Guide:`, a note, posted with `lin comment`, so the clerk starts
   nothing from it, and then `lin label DEV-NNN lead`, so that the lead
-  is rung for it as for a `Found:` (`AGENTS.md`, Reading with Greg).
+  is rung for it as for a `Found:` (`doc/pipeline.md`, Reading with
+  Greg).
 - You post no Ruling, launch no run and merge nothing: those are the
   lead's, the clerk's and Greg's. You commit the short document to the
   PR's branch on his word, and nothing else; if that PR merged during

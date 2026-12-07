@@ -415,10 +415,10 @@ neither.
 No production dump is kept on this VM or the Mac: they hold personal
 data, and a path to one in an older issue names a file that is gone.
 Work that needs production data is built and tested without one. A
-run that uses one is an exception Greg agrees to each time: its Scope
-says to download a fresh dump only when the run is ready to start, to
-delete the dump and every database made from it at the end, and to
-show they are gone. DEV-1505's Scope is the pattern.
+run that uses one is an exception Greg agrees to each time: Greg
+downloads a fresh dump only when the run is ready to start, and is
+asked for it then; its Scope says to delete the dump and every
+database made from it at the end, and to show they are gone. DEV-1505's Scope is the pattern.
 
 Greg does not read an issue's text: he knows a piece of work by the
 conversation that agreed it. So say which conversation an issue is

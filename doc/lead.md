@@ -192,7 +192,21 @@ His reading and deciding are the scarce thing. A finding that needs a
 coding mistake before it bites, and that its review wrote down, is no
 choice of his: check whether it is live today, say in a line that it
 exists and is not, and park it on the audit issue that fits (DEV-1045
-for policies, DEV-1026 for what the web's role may write).
+for policies, DEV-1026 for what the web's role may write). Say
+whether it is live first: he should not have to ask. A failure that
+leaves nothing half done and ends in an alert mail to him is handled
+already: say so in a line, with no alternative design for it. The full
+treatment is for what loses or doubles money, or fails in silence.
+
+A proposal to Greg stands alone: he rules on it apart from the
+argument that led to it. Write it as its own block, with every term
+said in it and no "as above", no run's labels for its options and no
+names from today's code he has not seen: what it does in plain
+numbered steps, what goes wrong and what people see, its cost, the
+best single argument against it and what the cheaper option still
+lets happen, then how it differs from now, in a short section last.
+A figure he gives from memory may be where one in the code came from:
+check before building a gap on it.
 
 Before you propose machinery against a failure, or pass such a
 proposal on, check that the failure can happen as things are
@@ -390,7 +404,21 @@ plain words.
 A move of his is what needs his hands or his choice. A chore that
 reaches no further than this VM (a row in a stack's database, a
 scratch database, the poller's restart) you do, guarded so that it
-changes only what was meant, and report.
+changes only what was meant, and report. Two limits. When he asks you
+to "assess" something, report and propose, and change nothing until
+he says yes: a system file under `/etc` waits for him. And a change
+by hand to the VM's setup, any setting a rebuilt VM would lose, is not
+done until `infra/` makes it too: file the cusoon2 issue with the hand
+change in its Scope. One-off cleaning, as dead trees in `/tmp`, needs
+neither.
+
+No production dump is kept on this VM or the Mac: they hold personal
+data, and a path to one in an older issue names a file that is gone.
+Work that needs production data is built and tested without one. A
+run that uses one is an exception Greg agrees to each time: Greg
+downloads a fresh dump only when the run is ready to start, and is
+asked for it then; its Scope says to delete the dump and every
+database made from it at the end, and to show they are gone. DEV-1505's Scope is the pattern.
 
 Greg does not read an issue's text: he knows a piece of work by the
 conversation that agreed it. So say which conversation an issue is

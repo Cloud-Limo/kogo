@@ -8128,3 +8128,20 @@ DEV-1542 and DEV-1545, whose entries stay as history.
 - **Reopens** if DEV-1601's count is low and tests cannot raise it,
   or if a wrong Go answer reaches production that a recorded answer
   would have caught.
+
+## Five rules move from the lead's memory (DEV-1603), 7 Dec 2026
+
+- **The rule on outside reports is a bullet of the shared Workflow,
+  after Search**, in both repositories' `AGENTS.md`, since any session
+  of either may find a fault to report. Not taken: a line under
+  Rules, which is Kogo's alone.
+- **The limit on `infra/` holds for any setting a rebuilt VM would
+  lose, not for one-off cleaning**, the memory's own reading of
+  Greg's word on DEV-1412. Not taken: every hand change to the VM.
+- **The guide carries the shorter half of each rule it shares with
+  the lead**: drawing a line as a bullet of its pieces, and the
+  proposal standing alone under The form of a choice; the lead's
+  copies add the audit issues and the parts of a proposal. Not taken:
+  one copy with a pointer, since each session reads only its file.
+- **Reopens** if a session misses a rule because it is in the other
+  file, or a report goes out that no person sent.

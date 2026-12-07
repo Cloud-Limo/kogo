@@ -201,7 +201,7 @@ func (c *checker) params(lit *syntax.SQL, q *Query, types []Type) {
 
 // castAfter finds the cast written right after a parameter, and the
 // type it names.
-var castAfter = regexp.MustCompile(`(?i)^::\s*([a-z_][a-z0-9_.]*( precision| varying| with time zone| without time zone)?|"[^"]+")`)
+var castAfter = regexp.MustCompile(`(?i)^::\s*((?:[a-z_][a-z0-9_.]*(?: precision| varying| with time zone| without time zone)?|"[^"]+")(?:\[\])*)`)
 
 // postgresName gives the Postgres type of each Kogo type of spec.md
 // 10.4 that maps to a type of its own.

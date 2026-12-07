@@ -1218,6 +1218,7 @@ external class Instant`,
 			"pass a enum class DebtKind { a, b }, or cast it in the statement from text, as ${kind}::text::Debt_kind"},
 		{"fun f(tx: Tx, n: Int): Int = tx.execute(sql\"‸$n:: double precision: Double\")", "sql-parameter-type", "from integer, as $n::integer::double precision"},
 		{"fun f(tx: Tx, at: String): Int = tx.execute(sql\"‸$at::timestamp with time zone: Instant\")", "sql-parameter-type", "as $at::text::timestamp with time zone"},
+		{"fun f(tx: Tx, s: String): Int = tx.execute(sql\"‸$s::date[]: List<LocalDate>\")", "sql-parameter-type", "as $s::text::date[]"},
 		{"fun f(tx: Tx, ns: List<Int>): Int = tx.execute(sql\"‸$ns::bigint[]: List<Long>\")", "sql-parameter-type", "pass a List<Long>, or cast it in the statement, as $ns::type"},
 		{"fun f(tx: Tx, ids: List<Int>): Int = tx.execute(sql\"‸${ids}: List<Long>\")", "sql-parameter-type", "${ids} is a List<Int>, and Postgres takes a List<Long> there"},
 		// A composite type's fields fill a data class as columns do.

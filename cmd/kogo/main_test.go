@@ -918,6 +918,7 @@ func TestCall(t *testing.T) {
 {"file":"wrong_test.kg","line":25,"column":1,"code":"test-failed","test":"expects a write of a call the check forbade","message":"Expected <withdrawn>, actual <new>.","at":"wrong_test.kg:28"}
 {"file":"wrong_test.kg","line":32,"column":1,"code":"test-failed","test":"leaves a row of the desk out of its table","message":"Expected <[]>, actual <[signIn]>.","at":"wrong_test.kg:39"}
 {"file":"wrong_test.kg","line":43,"column":1,"code":"test-failed","test":"signs in with a name that holds U+0000","message":"signIn would be answered 400 signIn: input.name holds U+0000, which no input or setting may: leave it out","at":"wrong_test.kg:44"}
+{"file":"wrong_test.kg","line":49,"column":1,"code":"test-failed","test":"refuses a book-again and says nothing of the try it counted","message":"the call was refused and wrote clerk.rebooks = 1: a refusal writes nothing, and where this one must, say what it writes: .refused(wrote = listOf(\"clerk.rebooks = 1\"))","at":"wrong_test.kg:51"}
 `
 	if code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)

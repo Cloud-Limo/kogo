@@ -43,3 +43,10 @@ committing "leaves a row of the desk out of its table" { db, env ->
 committing "signs in with a name that holds U+0000" { db, env ->
     call(db, env, page(), desk.signIn, SignInInput("a\u0000b"))
 }
+
+// The sketch's (DEV-1622, form 3): a refusal that wrote, and says
+// nothing of it.
+committing "refuses a book-again and says nothing of the try it counted" { db, env ->
+    val queued = parcelAt(db, "north", "queued")
+    call(db, env, clerk(db, "ann", "north", false), desk.rebook, ParcelRef(queued)).refused()
+}

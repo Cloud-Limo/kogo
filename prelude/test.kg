@@ -120,7 +120,7 @@ sealed interface Called<out A> {
 external fun <E, I, A> call(db: Db, env: E, request: Request, row: Row<E, I, A>, input: I): Called<A>
 
 external fun <A> Called<A>.ok(): A                  // the value, or a failed test that says what was answered
-external fun <A> Called<A>.refused(): String        // the refusal's words, or a failed test
+external fun <A> Called<A>.refused(wrote: List<String> = listOf()): String  // the refusal's words, or a failed test
 external fun <A> Called<A>.cookies(): List<Cookie>  // the cookies an answer set, or a failed test
 
 // The names of the rows of list that the test has not called so far,
@@ -162,3 +162,9 @@ external fun arranged()
 external fun written(): List<String>
 external fun nanos(): Long
 external fun spent(what: String, nanos: Long)
+
+// A SKETCH, never merged (DEV-1622, form 3): the call carries what it
+// wrote. called.wrote() is what the call left, a line each, as wrote
+// gives a block's; called.refused() fails the test where the refused
+// call wrote other than wrote says, nothing where it is left out.
+external fun <A> Called<A>.wrote(): List<String>

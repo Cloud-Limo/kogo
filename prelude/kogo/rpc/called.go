@@ -117,6 +117,9 @@ func CallRow[Env, I, A any](db kogo.Db, env Env, r Request, row Row[Env, I, A], 
 	return called
 }
 
+// Within is r with ctx, as a test's call tags it (DEV-1622's sketch).
+func Within(r Request, ctx context.Context) Request { return Request{r.r.WithContext(ctx)} }
+
 // NewRequest is a request that a test makes: a POST of JSON from
 // address, with no other header and no cookie, as a Handler serves
 // one. Nothing else makes a Request: an operation's is one that a

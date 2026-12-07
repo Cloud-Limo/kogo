@@ -18,11 +18,13 @@ type Called_Ok[A any] struct {
 	_       struct{}              `kogo:"Ok"`
 	Value   A                     `kogo:"value"`
 	Cookies kogo.List[rpc.Cookie] `kogo:"cookies"`
+	w       *window // the sketch's (called.go): where the call's writes are in the record
 }
 
 type Called_Refused struct {
 	_       struct{} `kogo:"Refused"`
 	Message string   `kogo:"message"`
+	w       *window
 }
 
 type Called_Forbidden struct {
@@ -53,17 +55,25 @@ func Call[E, I, A any](db kogo.Db, env E, request rpc.Request, row rpc.Row[E, I,
 	}
 	calls.rows[row.List()][row.Name()] = true
 	calls.Unlock()
+	w := open(row.List() + "." + row.Name())
+	if w != nil && w.tag > 0 {
+		request = rpc.Within(request, kogo.Tagged(w.w.ctx, fmt.Sprint(w.tag)))
+	}
 	c := rpc.CallRow(db, env, request, row, input)
+	w.shut()
 	switch {
 	case c.Status == 403:
 		return Called_Forbidden{Message: c.Words}
 	case c.Refused:
-		return Called_Refused{Message: c.Words}
+		if w != nil {
+			w.refusal = true
+		}
+		return Called_Refused{Message: c.Words, w: w}
 	}
 	if c.Cookies == nil {
 		c.Cookies = kogo.List[rpc.Cookie]{}
 	}
-	return Called_Ok[A]{Value: c.Value, Cookies: c.Cookies}
+	return Called_Ok[A]{Value: c.Value, Cookies: c.Cookies, w: w}
 }
 
 // Uncalled is uncalled(list): the rows of list the test at hand has
@@ -108,10 +118,12 @@ func Called_Cookies[A any](this Called[A]) kogo.List[rpc.Cookie] {
 	panic(answered(this))
 }
 
-// CalledA_Refused_fun is called.refused(): the refusal's words, or a
-// failed test.
-func CalledA_Refused_fun[A any](this Called[A]) string {
+// CalledA_Refused_ListString is called.refused(wrote): the refusal's words,
+// or a failed test, as it is where the call wrote other than wrote
+// says, which is nothing where it is left out (called.go).
+func CalledA_Refused_ListString[A any](this Called[A], wrote *kogo.List[string]) string {
 	if c, ok := this.(Called_Refused); ok {
+		c.w.refused(c.Message, wrote)
 		return c.Message
 	}
 	if c, ok := this.(Called_Ok[A]); ok {

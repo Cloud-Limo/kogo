@@ -67,6 +67,9 @@ func TestHandWritten(t *testing.T) {
 				want = append(want, fmt.Sprintf("%c%s %s", unicode.ToUpper(rune(p.Name[0])), p.Name[1:], p.Name))
 			}
 			for i := 1; i < g.NumField(); i++ {
+				if !g.Field(i).IsExported() { // the runner's own, as a call's window (DEV-1622's sketch)
+					continue
+				}
 				got = append(got, g.Field(i).Name+" "+g.Field(i).Tag.Get("kogo"))
 			}
 			if strings.Join(got, ", ") != strings.Join(want, ", ") {

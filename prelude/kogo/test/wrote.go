@@ -74,6 +74,8 @@ type watch struct {
 	finders  []finder
 	fresh    bool // the copy is as it was made: no statement of the test's has run
 	sentence string
+	file     string // where the test is declared (called.go)
+	line     int
 }
 
 var watching *watch
@@ -461,7 +463,16 @@ func (r *record) mark(w *watch) {
 // row before its first write and after its last. An update that moves
 // the key is a row gone and a row come.
 const folded = `
-	with e as (
+	with e as (`+folding+`
+				and not exists (select from unnest($3::int8[], $4::int8[]) x (lo, hi) where l.n > x.lo and l.n <= x.hi)),`+netted
+
+// foldedCall is folded over the rows one call's transactions wrote,
+// by its tag (called.go).
+const foldedCall = `
+	with e as (`+folding+`
+				and l.call = $3),`+netted
+
+const folding = `
 		select l.n, t.label, t.omit, v.k, v.was, v.now
 		from kogo_test.log l join kogo_test.tables t on t.id = l.tbl,
 			lateral (select
@@ -471,14 +482,36 @@ const folded = `
 					else (select jsonb_agg(l.now -> c order by o) from unnest(t.key) with ordinality u (c, o)) end as kn) k,
 			lateral (values (1, k.ko, l.was, case when k.kn = k.ko then l.now end),
 				(2, k.kn, case when k.kn = k.ko then l.was end, l.now)) v (i, k, was, now)
-		where l.n > $1 and v.k is not null and (v.i = 1 or k.ko is distinct from k.kn)),
+		where v.k is not null and (v.i = 1 or k.ko is distinct from k.kn)
+				and l.n > $1 and l.n <= $2`
+
+const netted = `
 	net as (
 		select label, omit, k, (array_agg(was order by n))[1] as was, (array_agg(now order by n desc))[1] as now, max(n) as n
 		from e group by label, omit, k)
 	select label, (was - omit)::text, (now - omit)::text, n from net`
 
 func (r *record) find(w *watch) []change {
-	rows, err := w.pool.Query(w.ctx, folded, r.n)
+	return r.between(w, r.n, 1<<62, nil)
+}
+
+// between gives each row written past from and up to to, but in the
+// spans left out: the record's fold over a window of its log.
+func (r *record) between(w *watch, from, to int64, aside [][2]int64) []change {
+	lo, hi := []int64{}, []int64{}
+	for _, s := range aside {
+		lo, hi = append(lo, s[0]), append(hi, s[1])
+	}
+	return r.fold(w, folded, from, to, lo, hi)
+}
+
+// ofCall gives each row the call tagged tag wrote (called.go).
+func (r *record) ofCall(w *watch, tag int64) []change {
+	return r.fold(w, foldedCall, 0, 1<<62, tag)
+}
+
+func (r *record) fold(w *watch, sql string, args ...any) []change {
+	rows, err := w.pool.Query(w.ctx, sql, args...)
 	if err != nil {
 		panic(fmt.Sprintf("the runner could not read its record of the test's writes: %v", err))
 	}
@@ -520,7 +553,9 @@ func (c *copies) install(ctx context.Context, name string) {
 	var b strings.Builder
 	b.WriteString("set role " + quote(acting) + "; create schema kogo_test; grant all on schema kogo_test to public; reset role;\n")
 	b.WriteString(`
-		create unlogged table kogo_test.log (n bigint generated always as identity primary key, tbl int not null, was jsonb, now jsonb);
+		create unlogged table kogo_test.log (n bigint generated always as identity primary key, tbl int not null, was jsonb, now jsonb,
+				call int default nullif(current_setting('kogo_test.call', true), '')::int);
+			create index on kogo_test.log (call);
 		create table kogo_test.tables (id int primary key, label text not null, key text[] not null, omit text[] not null);
 		grant select on kogo_test.log, kogo_test.tables to public;
 		create function kogo_test.record() returns trigger language plpgsql security definer set search_path = pg_catalog as $$
@@ -528,6 +563,11 @@ func (c *copies) install(ctx context.Context, name string) {
 			if tg_op = 'INSERT' then
 				insert into kogo_test.log (tbl, now) values (tg_argv[0]::int, to_jsonb(new));
 			elsif tg_op = 'UPDATE' then
+				-- An update that changes no listed column is in no list:
+				-- a column written as it was, or one no list holds.
+				if to_jsonb(old) - tg_argv[1:] = to_jsonb(new) - tg_argv[1:] then
+					return null;
+				end if;
 				insert into kogo_test.log (tbl, was, now) values (tg_argv[0]::int, to_jsonb(old), to_jsonb(new));
 			else
 				insert into kogo_test.log (tbl, was) values (tg_argv[0]::int, to_jsonb(old));
@@ -538,8 +578,12 @@ func (c *copies) install(ctx context.Context, name string) {
 	for _, t := range c.tables(ctx, conn) {
 		fmt.Fprintf(&b, "insert into kogo_test.tables values (%d, %s, %s::text[], %s::text[]);\n", t.id, literal(t.label),
 			literal("{"+strings.Join(t.key, ",")+"}"), literal("{"+strings.Join(t.omit, ",")+"}"))
-		fmt.Fprintf(&b, "create trigger kogo_test_record after insert or update or delete on %s.%s for each row execute function kogo_test.record(%d);\n",
-			quote(t.schema), quote(t.name), t.id)
+		args := fmt.Sprint(t.id)
+		for _, o := range t.omit {
+			args += ", " + literal(o)
+		}
+		fmt.Fprintf(&b, "create trigger kogo_test_record after insert or update or delete on %s.%s for each row execute function kogo_test.record(%s);\n",
+			quote(t.schema), quote(t.name), args)
 	}
 	if _, err := conn.Exec(ctx, b.String()); err != nil {
 		panic(fmt.Sprintf("the runner could not install its record of writes in %s: the role the test main's pool logs in as needs TRIGGER on each table (%v)", name, err))

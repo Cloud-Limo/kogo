@@ -150,6 +150,14 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 				Message: fmt.Sprintf("the test main does not import package %s, so the tests of %s did not run: import it, as _ if need be", f[1], f[0])})
 		}
 	}
+	// The sketch's form 3 (called.go): each operation that wrote and
+	// whose list no test read.
+	for _, f := range unread() {
+		if os.Getenv("KOGO_UNREAD") == "held" {
+			failed++
+			enc.Encode(f)
+		}
+	}
 	c.end(ctx)
 	return failed
 }
@@ -190,8 +198,11 @@ func run[E any](ctx context.Context, db kogo.Db, c *copies, env E, t Placed[E]) 
 		// copy, and in form 2 a test that ends with a write it has not
 		// read fails.
 		watching = newWatch(ctx, c, c.last, t.Test.sentence)
+		watching.file, watching.line = t.File, t.Line
+		opened, tags, made = nil, nil, nil
 		defer func() { watching.close(); watching = nil }()
 		t.Test.commits(own, env)
+		tagged(watching)
 		if recording() && os.Getenv("KOGO_FIND_LOG") != "" { // how many writes the triggers recorded
 			var n int64
 			c.last.QueryRow(ctx, "select count(*) from kogo_test.log").Scan(&n)

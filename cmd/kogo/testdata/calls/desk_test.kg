@@ -17,6 +17,7 @@ import kogo.test.fixedClock
 import kogo.test.request
 import kogo.test.standIn
 import kogo.test.uncalled
+import kogo.test.wrote
 import kogo.time.Duration
 import kogo.time.Instant
 
@@ -248,4 +249,19 @@ committing "moves a depot's waiting pallets to another, or says none waits" { db
     assertEquals("1 moved to south".right(), movePallets(db, env, MoveInput("north", "south")))
     assertEquals("No pallet waits at north.".left(), movePallets(db, env, MoveInput("north", "south")))
     assertEquals(listOf(PalletLine(id, "waiting")), call(db, env, bob, desk.pallets, Unit).ok())
+}
+
+// The sketch's (DEV-1622, form 3): the call says what it left, and a
+// refusal that writes says what it keeps.
+committing "withdraws a parcel, and leaves its status" { db, env ->
+    val ann = clerk(db, "ann", "north", false)
+    val id = parcelAt(db, "north", "queued")
+    assertEquals(listOf("parcel.status = withdrawn"), call(db, env, ann, desk.withdraw, ParcelRef(id)).wrote())
+}
+
+committing "counts a try to book again that it refused" { db, env ->
+    val ann = clerk(db, "ann", "north", false)
+    val queued = parcelAt(db, "north", "queued")
+    assertEquals("There is no failed parcel $queued to book again.",
+        call(db, env, ann, desk.rebook, ParcelRef(queued)).refused(wrote = listOf("clerk.rebooks = 1")))
 }

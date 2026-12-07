@@ -198,9 +198,26 @@ func ReadOnlyTx[A any](db Db, block func(Tx) A) A {
 	return block(Tx{db.ctx, tx})
 }
 
+// Tagged is ctx with a tag that each transaction a Db of it begins
+// sets, as kogo_test.call: a SKETCH, never merged (DEV-1622), by
+// which a test's record knows the call that wrote each row. The tag is
+// the runner's own, digits alone.
+func Tagged(ctx context.Context, tag string) context.Context {
+	return context.WithValue(ctx, tagKey{}, tag)
+}
+
+type tagKey struct{}
+
 // attempt runs block in one transaction. It gives the conflict that
 // ended the transaction where it is to be run again.
 func attempt[A any](db Db, opts pgx.TxOptions, block func(Tx) A) (a A, conflict *pgconn.PgError) {
+	if tag, ok := db.ctx.Value(tagKey{}).(string); ok { // a test's call, DEV-1622's sketch
+		opts.BeginQuery = "begin"
+		if opts.IsoLevel != "" {
+			opts.BeginQuery += " isolation level " + string(opts.IsoLevel)
+		}
+		opts.BeginQuery += "; set local kogo_test.call = '" + tag + "'"
+	}
 	tx := must(db.pool.BeginTx(db.ctx, opts))
 	decimals(tx.Conn().TypeMap())
 	done := false

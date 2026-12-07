@@ -210,6 +210,9 @@ func text(v reflect.Value) string {
 		}
 		var parts []string
 		for i := 1; i < t.NumField(); i++ {
+			if !t.Field(i).IsExported() { // the runner's own, as a call's window (DEV-1622's sketch)
+				continue
+			}
 			parts = append(parts, t.Field(i).Tag.Get("kogo")+"="+text(v.Field(i)))
 		}
 		return name + "(" + strings.Join(parts, ", ") + ")"

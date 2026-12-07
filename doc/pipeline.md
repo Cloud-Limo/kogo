@@ -18,7 +18,9 @@ file.
 the pipeline for that issue and exits: read Kogo's `doc/clerk.md`
 and follow it. `lin clerk`, a poller in this VM, says it, so no
 session reports a step back. It starts the Code review and the Fix,
-checks and tidies.
+checks and tidies. It is handed neither `AGENTS.md` nor the auto
+memory's index, some 7,000 tokens on each of its calls that only the
+steps and the lead act on; `doc/clerk.md` holds the lines it needs.
 What it cannot settle it hands to the lead: a `Clerk:` comment,
 which `lin step` posts with the label `lead`. The label wakes a lead
 whose `lin watch` runs; with none, both wait for Greg's next "Lead".

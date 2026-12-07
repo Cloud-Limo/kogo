@@ -3,15 +3,24 @@
 "Clerk DEV-NNN", said in `~/Dev/kogo`, starts this session: take one
 step for that issue, as the table below gives it, and exit. Greg talks
 to the lead (`doc/lead.md`); you run the pipeline between the sessions
-that do the work, for both repositories, Kogo and cusoon2. `AGENTS.md`
-has the steps every session follows and the `lin` shorthand used here.
+that do the work, for both repositories, Kogo and cusoon2. You are
+handed neither `AGENTS.md` nor the auto memory, which are the steps'
+and the lead's; what you act on of them is here. `lin X` is `mise -C
+~/Dev/cusoon2-tasks run linear-X`. No comment of yours carries AI
+attribution, and none on a Kogo PR, which is public, a secret, personal
+data, a price or a commercial term. Never rebase or force-push a
+pushed branch. When a row needs a step's form, Who merges or Where a
+step works, `grep -A20 '^- \*\*Code review\.' AGENTS.md`, with that
+name, in `~/Dev/kogo` or `~/Dev/cusoon2-tasks`, prints it.
 
 `lin clerk`, a poller in this VM, says it, as:
 
 ```
-claude -p "Clerk DEV-NNN" --model claude-opus-5-5 --effort medium \
+claude -p "Clerk DEV-NNN: read doc/clerk.md and follow it" \
+  --model claude-opus-5-5 --effort medium \
   --max-budget-usd 5 --permission-mode auto --allowedTools \
-  "Bash(gh pr merge https://github.com/Cloud-Limo/kogo/pull/* --merge --match-head-commit *)"
+  "Bash(gh pr merge https://github.com/Cloud-Limo/kogo/pull/* --merge --match-head-commit *)" \
+  --settings '{"claudeMdExcludes": ["<kogo>/CLAUDE.md", "<kogo>/AGENTS.md"], "autoMemoryEnabled": false}'
 ```
 
 Auto mode refuses a merge no person approved unless a rule allows it,

@@ -107,6 +107,12 @@ go into `main`; cusoon2's are in Cloud Limo Relaunch and go into
 - **Search.** Before treating a question about an outside service, or
   one that sounds answered before, as open, run `lin search "<words>"`:
   evidence is in Linear's comments, where no grep finds it.
+- **Outside reports.** A report to an outside project, a bug in a
+  library or a service, goes out under Greg's name, and he posts it.
+  A run finds where it goes and whether it is known, and drafts it in
+  a short plain paragraph, as a person would write it, with nothing of
+  ours in it; Greg refines it and sends it by hand. No session posts
+  one.
 - **File.** New work is an issue, filed with `lin file` as Kogo's
   `doc/pipeline.md`, Filing, says: read it first. File what you find
   worth doing; nobody screens issues first.

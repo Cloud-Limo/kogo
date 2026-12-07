@@ -8128,3 +8128,44 @@ DEV-1542 and DEV-1545, whose entries stay as history.
 - **Reopens** if DEV-1601's count is low and tests cannot raise it,
   or if a wrong Go answer reaches production that a recorded answer
   would have caught.
+
+## Five rules move from the lead's memory (DEV-1603), 7 Dec 2026
+
+- **The rule on outside reports is a bullet of the shared Workflow,
+  after Search**, in both repositories' `AGENTS.md`, since any session
+  of either may find a fault to report. Not taken: a line under
+  Rules, which is Kogo's alone.
+- **The limit on `infra/` holds for any setting a rebuilt VM would
+  lose, not for one-off cleaning**, the memory's own reading of
+  Greg's word on DEV-1412. Not taken: every hand change to the VM.
+- **The guide carries the shorter half of each rule it shares with
+  the lead**: drawing a line as a bullet of its pieces, and the
+  proposal standing alone under The form of a choice; the lead's
+  copies add the audit issues and the parts of a proposal. Not taken:
+  one copy with a pointer, since each session reads only its file.
+- **Reopens** if a session misses a rule because it is in the other
+  file, or a report goes out that no person sent.
+
+## A cast on a parameter is its type: the message says so (DEV-1607), 7 Dec 2026
+
+- **The pass keeps refusing `${day}::date` for a `String` and its
+  message names `${day}::text::date`.** Postgres reads a cast written
+  on a parameter as the parameter's type, not as a conversion: asked
+  to prepare `pickup($1::date)` it says `$1` is a `date`, and
+  `values ($1::debt_kind)` that it is a `debt_kind`, which a `String`
+  does not map to. No single cast says "a text, made a date"; the
+  double cast does, and is what the port wrote. The message now gives
+  the reason when it finds a cast after the parameter, and names the
+  cast from the Kogo type's own Postgres type (`text` for a `String`,
+  `integer` for an `Int`, and so on from 10.4's table) followed by the
+  type Postgres takes, or the one the author wrote. A Kogo type with
+  no type of its own there, a list or an enum, keeps `::type`.
+- Not taken: telling Postgres each parameter's type from its Kogo
+  type when preparing, which would make the one cast convert. It
+  changes what the pass asks Postgres and how the checker and the pass
+  fit (the pass would need the Kogo types before it answers), and
+  every statement's inferred types with it: the lead's call, not this
+  issue's.
+- **Reopens** if authors keep writing the single cast after reading
+  the message, or the parts are reworked so the pass knows the Kogo
+  types.

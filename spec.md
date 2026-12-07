@@ -991,9 +991,12 @@ runs, is passed on and compared with `==` as any other, and a `when`
 over it panics (section 8).
 
 A parameter's Kogo type must map to the type Postgres infers for it. When
-Postgres cannot infer one, cast it: `$active::boolean`. A parameter or a
-result column of a type that is not in the table is a compile error: cast
-it in the statement.
+Postgres cannot infer one, cast it: `$active::boolean`. A cast written
+on a parameter gives Postgres its type and converts nothing, so a
+`String` cast as `${day}::date` is still refused; to convert, cast it
+first to its own type: `${day}::text::date`. A parameter or a result
+column of a type that is not in the table is a compile error: cast it
+in the statement.
 
 A value goes to Postgres and comes back as it is, with these edges.
 Postgres keeps microseconds, so an `Instant`, a `LocalTime` and a

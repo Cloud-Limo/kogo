@@ -1,0 +1,10 @@
+// Package kogo.action: the mark of a call of an action (spec.md 7.1).
+// DEV-1389's sketch: the package is a stand-in, and Greg's to choose.
+package kogo.action
+
+// act runs its block at once and gives its value, as Kotlin's run
+// does. An action is called only in one, a block holds one call of an
+// action and nothing else, and it stands alone: a statement, or the
+// whole value of a val, a return or a result, with only calls on its
+// answer after it. The Go is the call the block holds.
+external fun <A> act(block: () -> A): A

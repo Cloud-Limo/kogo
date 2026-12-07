@@ -1,0 +1,8 @@
+// act without its import: unknown-name, with the import in the message.
+package probe.wrong
+
+import kogo.io.Console
+
+action fun bell(console: Console) {
+    act { console.println("ring") }
+}

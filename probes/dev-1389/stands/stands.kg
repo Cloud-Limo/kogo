@@ -1,0 +1,48 @@
+// How the new rules sit beside the ones that stand: each refusal
+// below is the old rule's alone, with no second error from the block.
+package probe.stands
+
+import kogo.action.act
+import kogo.io.Console
+
+data class Env(val console: Console)
+
+// action-in-tx, and nothing of the block's.
+action fun inTx(db: Db, env: Env): Int =
+    db.tx { tx ->
+        act { env.console.println("in a transaction") }
+        1
+    }
+
+// unmarked-action: the block does not stand in for the word.
+fun plain(env: Env) {
+    act { env.console.println("no word") }
+}
+
+// Passes: an argument may raise, before the action is called.
+action fun raises(env: Env, line: String?): Either<String, Unit> = either {
+    act { env.console.println(line ?: raise("nothing to say")) }
+}
+
+// Passes: an assignment's whole value, as a val's.
+action fun assigned(env: Env): String {
+    var said = ""
+    said = act { say(env, "once") }
+    return said
+}
+
+// act-buried: ?: is no call on its answer.
+action fun elvis(env: Env): String {
+    val said = act { sayOrNot(env) } ?: return "nothing"
+    return said
+}
+
+action fun say(env: Env, line: String): String {
+    act { env.console.println(line) }
+    return line
+}
+
+action fun sayOrNot(env: Env): String? {
+    act { env.console.println("perhaps") }
+    return null
+}

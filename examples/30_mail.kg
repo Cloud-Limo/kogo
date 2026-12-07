@@ -5,6 +5,7 @@
 // kept message, and examples/35_mail_test.kg tests it.
 package example.letters
 
+import kogo.action.act
 import kogo.mail.Address
 import kogo.mail.Attachment
 import kogo.mail.Mail
@@ -31,7 +32,7 @@ fun queued(tx: Tx, id: Uuid): ByteArray? =
 // An action fun, since it calls send, which sends the stored bytes as
 // they are, but their Bcc. A failure says how far the send got.
 action fun delivered(smtp: Smtp, eml: ByteArray): Either<String, Unit> =
-    smtp.send(eml).mapLeft { failure ->
+    act { smtp.send(eml) }.mapLeft { failure ->
         when (failure) {
             is SmtpFailure.NotSent -> "not sent: ${failure.why}"
             is SmtpFailure.Unknown -> "perhaps sent: ${failure.why}"
@@ -51,5 +52,5 @@ data class LetterRef(val id: Uuid)
 // transaction, then sends them with none open.
 action fun sendLetter(db: Db, env: LettersEnv, request: Request, input: LetterRef): Either<String, Unit> = either {
     val eml = db.tx { tx -> queued(tx, input.id) }.bind() ?: raise("There is no letter ${input.id}.")
-    delivered(env.smtp, eml).bind()
+    act { delivered(env.smtp, eml) }.bind()
 }

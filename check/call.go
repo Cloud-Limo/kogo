@@ -854,6 +854,9 @@ func (c *checker) byLambda(left []candidate, typed map[syntax.Expr]Type) []candi
 // gives its type. typed holds the arguments read while choosing.
 func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, typeArgs []syntax.Type, typed map[syntax.Expr]Type, want Type) Type {
 	f, b, params := k.f, k.b, c.handles(k)
+	if isAct(f) {
+		defer c.actBlock(at, where)()
+	}
 	now := func(p *TypeParam, t Type) {
 		if b[p] == nil {
 			b[p] = t
@@ -978,6 +981,10 @@ func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, ty
 		c.demand(where, f.Name, f.vis)
 	}
 	c.acts(where, f)
+	if o, _ := c.owner.(*Func); o != nil && (f.Action || f.file == c.core && f.Name == "tx") {
+		kind := map[bool]string{true: "acts", false: "tx"}[f.Action]
+		c.info.Outside = append(c.info.Outside, Outside{o, kind, f})
+	}
 	if f.file == c.core && f.Name == "tx" {
 		for _, p := range f.TypeParams { // the second form's E, raised, as well as its A
 			who := "this db.tx block answers"

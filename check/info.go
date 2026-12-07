@@ -75,6 +75,18 @@ type Info struct {
 	// Core is the checker's own file, check/core.kg, as these tables
 	// know it: its declarations are package kogo's, with the prelude's.
 	Core *syntax.File
+	// Outside holds each call of an action and each db.tx, in the order
+	// the checker read them, which is the order written: what kogo acts
+	// prints (DEV-1389's sketch).
+	Outside []Outside
+}
+
+// An Outside is one line of a fun's order of things: a call of the
+// action Func, or a transaction opened, in the fun In.
+type Outside struct {
+	In   *Func
+	Kind string // "acts" or "tx"
+	Func *Func
 }
 
 // An Object is what a name refers to: a *Var, a *Func or a *TypeDecl.

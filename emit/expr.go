@@ -12,6 +12,7 @@ import (
 
 // value gives the Go for x as a value of the type want.
 func (e *emitter) value(x syntax.Expr, want check.Type) string {
+	x = e.held(x)
 	if l, ok := x.(*syntax.Literal); ok && l.Kind == "Null" && want != nil {
 		return "(" + e.typ(want) + ")(nil)"
 	}
@@ -25,6 +26,9 @@ func (e *emitter) value(x syntax.Expr, want check.Type) string {
 // What Go writes as a statement is wrapped in a function called on
 // the spot; the checker has refused a jump inside one.
 func (e *emitter) expr(x syntax.Expr) string {
+	if h := e.held(x); h != x {
+		return e.convert(e.expr(h), e.info.Types[h], e.info.Types[x])
+	}
 	switch x := x.(type) {
 	case *syntax.Literal:
 		switch x.Kind {
@@ -98,6 +102,15 @@ func (e *emitter) expr(x syntax.Expr) string {
 	}
 	e.notYet(x, "this expression", "bind it to a val first")
 	return "nil"
+}
+
+// held gives the call an act block holds, which is all the Go of the
+// block (spec.md 7.1), and any other expression as it is.
+func (e *emitter) held(x syntax.Expr) syntax.Expr {
+	if check.IsAct(e.info.Calls[x]) {
+		return check.Held(x)
+	}
+	return x
 }
 
 // digits gives a whole number's digits as Go reads them: Go reads

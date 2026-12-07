@@ -162,3 +162,35 @@ func asks(funs map[string]bool) []string {
 	slices.Sort(names)
 	return names
 }
+
+// Order gives, for each fun that calls an action, its transactions
+// and its actions in the order written, a line each, the funs by
+// package and name (DEV-1389's sketch). It prints no line number, so
+// that an edit elsewhere in a file is no difference here.
+func Order(info *check.Info) []byte {
+	lines := map[*check.Func][]string{}
+	var funs []*check.Func
+	for _, o := range info.Outside {
+		if !o.In.Action {
+			continue
+		}
+		if lines[o.In] == nil {
+			funs = append(funs, o.In)
+		}
+		line := "    tx"
+		if o.Kind == "acts" && o.Func.Receiver != nil { // as it is written: Http.perform
+			line = fmt.Sprintf("    acts  %s.%s", o.Func.Receiver, o.Func.Name)
+		} else if o.Kind == "acts" {
+			line = "    acts  " + strings.TrimPrefix(o.Func.Pkg+"."+o.Func.Name, o.In.Pkg+".")
+		}
+		lines[o.In] = append(lines[o.In], line)
+	}
+	slices.SortFunc(funs, func(a, b *check.Func) int {
+		return cmp.Or(strings.Compare(a.Pkg, b.Pkg), strings.Compare(a.Name, b.Name))
+	})
+	var b strings.Builder
+	for _, f := range funs {
+		fmt.Fprintf(&b, "%s.%s\n%s\n", f.Pkg, f.Name, strings.Join(lines[f], "\n"))
+	}
+	return []byte(b.String())
+}

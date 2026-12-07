@@ -116,6 +116,8 @@ func (c *checker) expr(e syntax.Expr, want Type) Type {
 	defer func(b, bl bool) { c.buried, c.buriedLoop = b, bl }(c.buried, c.buriedLoop)
 	if c.straight != e {
 		c.buried, c.buriedLoop = true, true
+	} else if !c.buried {
+		c.alone = answered(e)
 	}
 	t := c.expr1(e, want)
 	c.info.Types[e] = t

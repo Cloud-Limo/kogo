@@ -5,6 +5,8 @@
 //	kogo emit <dir> <out>   check them and, when they pass, write their Go under out
 //	kogo ts <dir> <out>     check them and, when they pass, write out/<name>.ts for each api list
 //	kogo table <dir> <file> check them and, when they pass, write the table a reviewer reads into file
+//	kogo acts <dir>         check them and, when they pass, print each fun that acts, with its
+//	                        transactions and its actions in the order written (DEV-1389's sketch)
 //	kogo test <dir> <out> <main>
 //	                        check them and, when they pass, write their Go under out with
 //	                        their tests and run the Go main package in the directory main
@@ -76,7 +78,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 2 && args[1] == "-ext" {
 		extDir, args = args[2], append([]string{args[0]}, args[3:]...)
 	}
-	if !(len(args) == 2 && args[0] == "check" || len(args) == 3 && (args[0] == "emit" || args[0] == "ts" || args[0] == "table") || len(args) == 4 && args[0] == "test") {
+	if !(len(args) == 2 && (args[0] == "check" || args[0] == "acts") || len(args) == 3 && (args[0] == "emit" || args[0] == "ts" || args[0] == "table") || len(args) == 4 && args[0] == "test") {
 		fatal.Encode(syntax.Error{Code: "usage", Message: "usage: kogo check <dir>, kogo emit <dir> <out>, kogo ts <dir> <out>, kogo table <dir> <file>, or kogo test <dir> <out> <main>, each with -ext <ext> after its name for an application's binding files"})
 		return 2
 	}
@@ -100,7 +102,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		exts = append(exts, emit.Extension{File: f, Path: path})
 	}
 	files, failedProgram, err := parse(args[1], extDir, out, func(file string) bool {
-		return !strings.HasSuffix(file, "_test.kg") || args[0] != "emit" && args[0] != "ts" && args[0] != "table" // a test file is no part of the program
+		return !strings.HasSuffix(file, "_test.kg") || args[0] != "emit" && args[0] != "ts" && args[0] != "table" && args[0] != "acts" // a test file is no part of the program
 	})
 	failed = failed || failedProgram
 	if err != nil {
@@ -180,6 +182,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(faults) > 0 {
 		return 1
+	}
+	if args[0] == "acts" {
+		stdout.Write(table.Order(info))
+		return 0
 	}
 	if args[0] == "table" {
 		if err := os.WriteFile(args[2], table.Print(info), 0o644); err != nil {

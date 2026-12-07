@@ -34,8 +34,8 @@ type window struct {
 	tag      int64  // where the call's transactions are tagged (KOGO_MARK=tag)
 	wrote    bool   // so tagged: whether the record holds a row of the tag's, found at the test's end
 	from, to int64
-	refusal  bool // the call was refused
-	said     bool // and refused() read it
+	refusal  bool       // the call was refused
+	said     bool       // and refused() read it
 	out      [][2]int64 // spans of the log a stand-in's first block wrote, which are the test's
 }
 

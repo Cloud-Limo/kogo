@@ -463,14 +463,14 @@ func (r *record) mark(w *watch) {
 // row before its first write and after its last. An update that moves
 // the key is a row gone and a row come.
 const folded = `
-	with e as (`+folding+`
-				and not exists (select from unnest($3::int8[], $4::int8[]) x (lo, hi) where l.n > x.lo and l.n <= x.hi)),`+netted
+	with e as (` + folding + `
+				and not exists (select from unnest($3::int8[], $4::int8[]) x (lo, hi) where l.n > x.lo and l.n <= x.hi)),` + netted
 
 // foldedCall is folded over the rows one call's transactions wrote,
 // by its tag (called.go).
 const foldedCall = `
-	with e as (`+folding+`
-				and l.call = $3),`+netted
+	with e as (` + folding + `
+				and l.call = $3),` + netted
 
 const folding = `
 		select l.n, t.label, t.omit, v.k, v.was, v.now

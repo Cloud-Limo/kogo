@@ -18,7 +18,7 @@ type Called_Ok[A any] struct {
 	_       struct{}              `kogo:"Ok"`
 	Value   A                     `kogo:"value"`
 	Cookies kogo.List[rpc.Cookie] `kogo:"cookies"`
-	w       *window // the sketch's (called.go): where the call's writes are in the record
+	w       *window               // the sketch's (called.go): where the call's writes are in the record
 }
 
 type Called_Refused struct {

@@ -147,3 +147,18 @@ external fun request(): Request
 external fun Request.from(clientAddress: String): Request
 external fun Request.with(header: String, value: String): Request
 external fun Request.withCookie(name: String, value: String): Request
+
+// A SKETCH, never merged (DEV-1622): what a write left in a committing
+// test's copy, a line each: "parcel.status = withdrawn" for a column
+// of a row that was there and changed, with its new value, cut at 40
+// characters; "+ parcel_dispatch" for a row that came to a table and
+// "- pallet" for one that left it. Form 1 is wrote(db) { act }, what
+// act left. Form 2 is written(), what the test left since its start,
+// its arranged() or the written() before; arranged() ends the test's
+// set-up; and a committing test that ends with a write it has not read
+// fails. nanos and spent are the sketch's stopwatch.
+external fun wrote(db: Db, act: () -> Unit): List<String>
+external fun arranged()
+external fun written(): List<String>
+external fun nanos(): Long
+external fun spent(what: String, nanos: Long)

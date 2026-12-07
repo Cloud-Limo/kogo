@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -37,6 +38,12 @@ type copies struct {
 	started  bool
 	settings []setting // the template's own settings
 	made     int
+	// The sketch's (wrote.go): the database a copy is made from, the
+	// template or the run's own copy of it with the record's triggers;
+	// the listed tables, read once; and the pool of the newest copy.
+	source string
+	listed []listed
+	last   *pgxpool.Pool
 }
 
 // setting is one of the template's own settings, its value as
@@ -62,7 +69,7 @@ func (c *copies) open(ctx context.Context) (kogo.Db, func() error) {
 	if len(name) > 63 { // Postgres would cut it short, and the sweep would not know it
 		panic(fmt.Sprintf("the copies of template %s are named %s, longer than Postgres's 63 bytes: give the template a shorter name", c.template, name))
 	}
-	if _, err := c.pool.Exec(ctx, "create database "+quote(name)+" template "+quote(c.template)); err != nil {
+	if _, err := c.pool.Exec(ctx, "create database "+quote(name)+" template "+quote(c.source)); err != nil {
 		panic(copyRefused(c.template, err))
 	}
 	if err := c.copySettings(ctx, name); err != nil {
@@ -82,6 +89,7 @@ func (c *copies) open(ctx context.Context) (kogo.Db, func() error) {
 		c.dropCopy(ctx, name)
 		panic(fmt.Sprintf("the copy %s of template %s could not be connected to: %v", name, c.template, err))
 	}
+	c.last = p
 	return kogo.NewDb(ctx, p), func() error {
 		p.Close()
 		return c.dropCopy(ctx, name)
@@ -186,6 +194,29 @@ func (c *copies) start(ctx context.Context) {
 	}
 	if err := rows.Err(); err != nil {
 		panic(err)
+	}
+	rows.Close()
+	// The sketch's record of writes: a copy of the template with a
+	// trigger on each table, made once, which every test's copy is
+	// then made from. It is named as a copy with the count 0, so that
+	// the next run's sweep drops one a killed run left.
+	c.source = c.template
+	if recording() {
+		began := time.Now()
+		own := fmt.Sprintf("%s_%d_0", c.template, os.Getpid())
+		if _, err := c.pool.Exec(ctx, "create database "+quote(own)+" template "+quote(c.template)); err != nil {
+			panic(copyRefused(c.template, err))
+		}
+		c.install(ctx, own)
+		c.source = own
+		spent("record", "install", time.Since(began), "")
+	}
+}
+
+// end drops the run's own template.
+func (c *copies) end(ctx context.Context) {
+	if c.source != "" && c.source != c.template {
+		c.dropCopy(ctx, c.source)
 	}
 }
 

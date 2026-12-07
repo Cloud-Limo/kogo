@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -149,6 +150,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 				Message: fmt.Sprintf("the test main does not import package %s, so the tests of %s did not run: import it, as _ if need be", f[1], f[0])})
 		}
 	}
+	c.end(ctx)
 	return failed
 }
 
@@ -184,7 +186,25 @@ func run[E any](ctx context.Context, db kogo.Db, c *copies, env E, t Placed[E]) 
 	if t.Test.commits != nil {
 		own, drop := c.open(ctx)
 		defer func() { dropped = drop() }()
+		// The sketch's (wrote.go): what the test left is read from its
+		// copy, and in form 2 a test that ends with a write it has not
+		// read fails.
+		watching = newWatch(ctx, c, c.last, t.Test.sentence)
+		defer func() { watching.close(); watching = nil }()
 		t.Test.commits(own, env)
+		if recording() && os.Getenv("KOGO_FIND_LOG") != "" { // how many writes the triggers recorded
+			var n int64
+			c.last.QueryRow(ctx, "select count(*) from kogo_test.log").Scan(&n)
+			spent("record", "rows", time.Duration(n)*time.Microsecond, t.Test.sentence)
+		}
+		if heldMode != "" {
+			left := watching.unsaid()
+			spent("held", fmt.Sprintf("%d unsaid: %s", len(left), strings.Join(left, " | ")), 0, t.Test.sentence)
+			if heldMode == "held" && len(left) > 0 {
+				return &Failure{t.File, t.Line, t.Column, "test-failed", t.Test.sentence,
+					fmt.Sprintf("the test left %d writes it does not say: %s: read them with written(), or end the test's set-up with arranged()", len(left), strings.Join(left, ", ")), ""}
+			}
+		}
 		return nil
 	}
 	kogo.RolledBack(db, func(tx kogo.Tx) { t.Test.body(tx, env) })

@@ -2897,7 +2897,8 @@ Each entry: what was decided, why, and what would reopen it.
 
 - **Kogo source does not have to compile under kotlinc, and nothing runs it on the JVM:
   choice (c)** (18 Nov 2026, Greg, in a Zed session over DEV-894's report). When a Kotlin
-  original is deleted, its comparison is kept by recorded answers (below). Strict Kotlin
+  original is deleted, its comparison is kept by recorded answers (below; reversed 7 Dec
+  2026, "The Kotlin goes with no recorded answers" at the end). Strict Kotlin
   syntax was there so that an agent who just wrote Kotlin would not find Kogo doing
   something else; but the lists and a way to mark bindings and actions are needed, and some
   were already unlike Kotlin. A Kogo file is 99% Kotlin and is copied as it is read, so
@@ -5279,7 +5280,8 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   closed; DEV-1219 cancelled), a queue moved on a box, Go dark beside
   the JVM on staging, an area's weeks in production before its Kotlin
   goes. Kept: the comparison, Kotlin first, and the recorded answers
-  (DEV-894), now the only guard against a wrong Go answer at launch.
+  (DEV-894), now the only guard against a wrong Go answer at launch;
+  the recorded answers since reversed (7 Dec 2026, DEV-1543, at the end).
   Not taken: DEV-930 as it stood. Left open for Greg, in the roadmap's
   Open: the frozen formats, the per-queue lock, and what row 20 now
   means. Reopens if users come onto the site before the port is
@@ -8105,3 +8107,24 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   says" now names `doc/clerk.md`. Not taken: editing each row.
 - **Reopens** if a clerk acts on a part it did not read, or Greg asks
   for a question on a PR's line answered in Linear again.
+
+## The Kotlin goes with no recorded answers (DEV-1543), 7 Dec 2026
+
+- **Record and replay is not built: the decision of 18 Nov 2026 that
+  a deleted original's comparison is kept by recorded answers
+  ("Kotlin compatibility", DEV-894) is reversed** (Greg, 7 Dec 2026,
+  at the sitting on the Backlog's sort, DEV-1593). Every real test of
+  cusoon2's is translated into Kogo's test form (Greg, 2 Dec 2026:
+  every test that is not spurious), the real-data comparison runs
+  twice over a production dump while the Kotlin stands (DEV-1505),
+  and DEV-1601's count of DEV-1381's planted bugs that the Kogo tests
+  catch, with no comparison running, is read before the deletion
+  (DEV-1504). A low count is mended by tests, not by replay. DEV-1454,
+  filed to build the recording, is cancelled on it, and
+  `doc/roadmap.md` drops "the recorded answers before an area's
+  Kotlin is deleted". Not taken: the recording as filed, the
+  Kotlin's answers stored before an area's deletion and replayed
+  against the Go after it.
+- **Reopens** if DEV-1601's count is low and tests cannot raise it,
+  or if a wrong Go answer reaches production that a recorded answer
+  would have caught.

@@ -7,6 +7,7 @@
 // the runner.
 package example.parcels
 
+import kogo.action.act
 import kogo.http.Action
 import kogo.http.Http
 import kogo.http.HttpFailure
@@ -90,7 +91,7 @@ val BOOKINGS: Action = action("POST", "/v1/bookings")
 // The one place a worker acts: no Tx and no Db reach it. What a failed
 // call means for the row is said here, case by case.
 action fun book(env: DepotEnv, label: Label): Act<String> {
-    val sent = env.courier.perform(BOOKINGS, listOf(field("address", label.address), field("grams", label.grams.toLong())))
+    val sent = act { env.courier.perform(BOOKINGS, listOf(field("address", label.address), field("grams", label.grams.toLong()))) }
     return sent.fold(
         { failure ->
             when (failure) {
@@ -132,7 +133,7 @@ fun bookingRecovery(tx: Tx, env: DepotEnv, row: Dispatch, why: Failure): String?
 // The alert: the application's own, after the commit that failed the
 // row. Here it is a line on the console.
 action fun tellTheDesk(env: DepotEnv, alert: Alert): Either<String, Unit> = either {
-    env.console.println("ALERT ${alert.queue} ${alert.row}: ${alert.cause}. ${alert.recovery ?: "No words."}")
+    act { env.console.println("ALERT ${alert.queue} ${alert.row}: ${alert.cause}. ${alert.recovery ?: "No words."}") }
 }
 
 // A queue served for each depot in turn. over lists the values and

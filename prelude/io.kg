@@ -11,3 +11,10 @@ action external fun Console.print(message: String)
 // The next line without its line break; it panics past the end of the
 // input.
 external fun Console.readln(): String
+
+// act runs its block at once and gives its value, as Kotlin's run
+// does. An action is called only in one, a block holds one call of an
+// action and nothing else, and it stands alone: a statement, or the
+// whole value of a val, a return or a result, with only calls on its
+// answer after it. The Go is the call the block holds.
+external fun <A> act(block: () -> A): A

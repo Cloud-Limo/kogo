@@ -4,6 +4,7 @@
 // is the console, whose println is an action of the prelude's.
 package example.action
 
+import kogo.action.act
 import kogo.io.Console
 import kogo.rpc.Request
 
@@ -17,13 +18,13 @@ data class BellEnv(val console: Console)
 // count stays whatever the bell does, and the bell rings once.
 action fun ring(db: Db, env: BellEnv, request: Request, input: Unit): Either<String, Int> = either {
     val count = db.tx { tx -> countLook(tx, request.clientAddress) }.bind()
-    announce(env.console, "ring ${count}")
+    act { announce(env.console, "ring ${count}") }
     count
 }
 
 // An action fun, since it calls println. It takes no Tx.
 action fun announce(console: Console, message: String) {
-    console.println(message)
+    act { console.println(message) }
 }
 
 // An ordinary fun: it may run in a transaction, and calls no action.

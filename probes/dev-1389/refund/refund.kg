@@ -1,0 +1,35 @@
+// DEV-1385's refund with each call of an action in an act block:
+// kogo check passes it, and kogo acts prints its order.
+package probe.refund
+
+import kogo.action.act
+import kogo.http.Action
+import kogo.http.Http
+import kogo.http.action
+import kogo.http.field
+
+data class PayEnv(val http: Http)
+
+val REFUND: Action = action("POST", "/refunds")
+val RECEIPT: Action = action("POST", "/receipts")
+
+action fun refund(db: Db, env: PayEnv, id: Uuid): Either<String, Unit> = either {
+    val amount = db.tx { tx -> owed(tx, id).bind() }.bind()
+    act { sendRefund(env.http, id, amount) }.bind()
+    db.tx { tx -> markRefunded(tx, id).bind() }.bind()
+    val sent = if (amount > 100L) act { sendReceipt(env.http, id) } else Unit.right()
+    sent.bind()
+}
+
+action fun sendRefund(http: Http, id: Uuid, amount: Long): Either<String, Unit> =
+    act { http.perform(REFUND, listOf(field("id", "$id"), field("amount", amount))) }
+        .mapLeft { "$it" }.map { }
+
+action fun sendReceipt(http: Http, id: Uuid): Either<String, Unit> {
+    val answer = act { http.perform(RECEIPT, listOf(field("id", "$id"))) }
+    return answer.mapLeft { "$it" }.map { }
+}
+
+fun owed(tx: Tx, id: Uuid): Either<String, Long> = 250L.right()
+
+fun markRefunded(tx: Tx, id: Uuid): Either<String, Unit> = Unit.right()

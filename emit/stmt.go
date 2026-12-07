@@ -191,6 +191,7 @@ func (e *emitter) loop(head string, body func()) {
 // and a ?. become Go statements whose branches store or return; a
 // jump is a statement whatever d is.
 func (e *emitter) into(x syntax.Expr, d dest) {
+	x = e.held(x)
 	switch x := x.(type) {
 	case *syntax.Jump:
 		e.stored(d) // a local named after it is still declared

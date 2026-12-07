@@ -11,6 +11,7 @@
 
 package example.gates
 
+import kogo.action.act
 import kogo.io.Console
 import kogo.rpc.Request
 
@@ -120,7 +121,7 @@ fun mayPrint(tx: SerializableTx, env: DeskEnv, request: Request): Either<String,
 
 action fun testPrinter(env: DeskEnv, printing: Printing, input: Unit): Either<String, String> = either {
     ensure(env.printer != "") { "No printer is set up." }
-    env.console.println("${env.printer}: a test page for ${printing.address}")
+    act { env.console.println("${env.printer}: a test page for ${printing.address}") }
     env.printer
 }
 

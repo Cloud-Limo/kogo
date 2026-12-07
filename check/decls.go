@@ -141,6 +141,10 @@ type checker struct {
 	inTx       int                       // how many of lambdas are handed a Tx
 	localFuns  map[*syntax.FunDecl]bool  // each local fun, for txCalls
 	txCalled   map[*syntax.Call]bool     // each call txCalls refused outside a trial, refused once in nested blocks
+	inAct      int                       // how many act blocks are around this place
+	straight0  syntax.Expr               // the expression that goes straight, whole
+	actSeen    int                       // the calls of an action read in the act block at hand
+	alone      syntax.Expr               // the expression that goes straight, without the calls on its answer: where an act block stands
 	txScope    *scope                    // the scope of the innermost lambda handed a Tx
 	acting     map[*syntax.Lambda]string // the lambdas that call an action, and not yet seen passed to the prelude: the action's name
 	raiseDepth int                       // how many of lambdas are outside the raise scope

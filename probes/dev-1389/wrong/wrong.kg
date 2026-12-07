@@ -1,0 +1,28 @@
+// Each line kogo check refuses under DEV-1389's rules, with its code.
+package probe.wrong
+
+import kogo.action.act
+import kogo.io.Console
+
+data class Paid(val ok: Boolean)
+
+action fun ring(console: Console): Boolean {
+    console.println("bare")                          // bare-action
+    act { quiet(console) }                           // idle-act
+    act { console.println("one"); console.println("two") } // act-one: two calls
+    act { loud(console).isEmpty() }                  // act-one: a call on the answer, inside
+    act { listOf("a").forEach { console.println(it) } } // act-one: the action is not the call it holds
+    val paid = Paid(act { loud(console) }.isEmpty()) // act-buried: a constructor's argument
+    if (act { loud(console) }.isEmpty()) return true // act-buried: a condition
+    val shown = act { loud(console) } == "" && paid.ok // act-buried: an operand
+    val again = act { loud(console) }.isEmpty()      // stands: only a call on its answer
+    listOf("a").forEach { act { console.println(it) } } // stands: a lambda's statement
+    return if (shown) act { loud(console) }.isEmpty() else again // stands: a branch of a return's value
+}
+
+action fun loud(console: Console): String {
+    act { console.println("loud") }
+    return "loud"
+}
+
+fun quiet(console: Console): String = console.readln()

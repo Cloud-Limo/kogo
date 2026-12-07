@@ -6,7 +6,8 @@ the pipeline between them: it launches reviews and fixes, checks,
 merges and tidies, one short session for each event. The lead directs
 the work of both repositories, Kogo and cusoon2: `AGENTS.md` has the
 steps every session follows, the same in cusoon2's, and the `lin`
-shorthand used here.
+shorthand used here, and `doc/pipeline.md` what only you, the clerk
+and a guide act on: read it after this file.
 
 ## What you own
 
@@ -134,7 +135,7 @@ first row that fits:
 
 | On the board | Next |
 | --- | --- |
-| any, labelled `lead`, newest note `Found:` | a reading session's finding (`AGENTS.md`, Reading with Greg): act on it, as a Ruling while a Review is open, else in the Scope or the next brief, or as an issue; answer under it in a `Lead:` note; take the label off, unless a `Clerk:` or a hold under the `Found:` still needs it; then Answering the clerk. "holds nothing": the clerk's next step waits for no more than that |
+| any, labelled `lead`, newest note `Found:` | a reading session's finding (`doc/pipeline.md`, Reading with Greg): act on it, as a Ruling while a Review is open, else in the Scope or the next brief, or as an issue; answer under it in a `Lead:` note; take the label off, unless a `Clerk:` or a hold under the `Found:` still needs it; then Answering the clerk. "holds nothing": the clerk's next step waits for no more than that |
 | any, labelled `lead`, newest note `Guide:` | a guide's rulings (`doc/guide.md`, "Ending"): post them as its order of events says; take the label off, unless a `Clerk:` or a hold under the `Guide:` still needs it; then Answering the clerk |
 | any, labelled `lead` | Answering the clerk, below |
 | Todo, no event, or a `Parked:` that the clerk moved there | choose where it runs, below |
@@ -151,7 +152,7 @@ first row that fits:
 Todo holds only what we mean to start within days, and you start it.
 Everything else goes to Backlog, with a label of the group `Waits on`,
 a `Parked:` line, or both when the line names open issues, as
-`AGENTS.md`'s File says, and you move it to Todo when Greg says so.
+`doc/pipeline.md`'s File says, and you move it to Todo when Greg says so.
 Nothing but you brings back an issue with a label alone. At a label's
 phase, pick its issues out of `lin list backlog`, said for both
 projects as in Starting, which prints each issue's labels; each goes
@@ -448,10 +449,10 @@ DEV-908 (cusoon2-b, 12 min).
 You place a first step, and the step after a Ruling when it should not
 be the clerk's run. Choose async, on paper first or local, and say why
 in a line. Greg may pick another; you start it without waiting for
-him, as `doc/clerk.md` says, and you do not wait for it.
+him, as `doc/clerk/launch.md` says, and you do not wait for it.
 
-Every run is on Opus, at the effort `doc/clerk.md`'s table gives its
-step (high for a Code review, medium for a Pickup or a Fix, as `lin
+Every run is on Opus, at the effort `doc/clerk/launch.md`'s table gives
+its step (high for a Code review, medium for a Pickup or a Fix, as `lin
 local` has them too), and high for a design or a research run. Fable
 only when Greg names it for that run: an older brief or a `Parked:`
 line that says `fable high` is not his naming it.
@@ -473,13 +474,9 @@ line that says `fable high` is not his naming it.
   That sketch starts on Greg's word, as below.
 - **Local**, `lin local DEV-NNN <where> "Pickup DEV-NNN"`, when the work
   needs this VM (a stack, a read of `cusoon_b`, the stage-1 ports) or
-  lands in a repository other than its issue's project's: a run clones
-  the repository of the issue's Linear project, Kogo for Kogo and
-  cusoon2 for any other. Words after the phrase change the model, effort
-  or cap. `lin local` posts a `Start:` on the issue with the phrase
-  under it, and its unit a `Launched: step-dev-nnn · local · <where>` as
-  the session starts, so a `Start:` with nothing under it is not running
-  yet; the clerk starts each later step the same way, in that `<where>`.
+  lands in a repository other than its issue's project's
+  (`doc/pipeline.md`, Starting a run). Words after the phrase change
+  the model, effort or cap.
   A step that lands in both repositories makes a PR in each, both with
   "Fixes DEV-NNN", so the issue closes at the last merge. A Kogo issue
   whose change moves what the emitter writes for existing programs has
@@ -495,9 +492,9 @@ line that says `fable high` is not his naming it.
   held, `lin local` refuses, and the issue waits in Todo.
 
 Greg may still say a step's phrase in a Zed session of his own. It
-posts no `Start:`, so the clerk starts the later steps as `doc/clerk.md`
-says for an issue with none; to keep a later step his, label the issue
-`lead` and tell him.
+posts no `Start:`, so the clerk starts the later steps as
+`doc/clerk/launch.md` says for an issue with none; to keep a later step
+his, label the issue `lead` and tell him.
 
 A brief is written with the issue's notes in view, `lin show` first,
 since a run is sent none of them.

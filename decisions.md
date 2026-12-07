@@ -8088,6 +8088,26 @@ DEV-1542 and DEV-1545, whose entries stay as history.
 - **Reopens** if a test needs what a refused statement would have
   answered beside its refusal, or a count no command tag carries.
 
+## The agents' files split by reader, PR questions cut (DEV-1602), 7 Dec 2026
+
+- **The split is DEV-1600's patch as made**: `doc/pipeline.md` for what
+  only the lead, the clerk, a guide or a reading session acts on, and
+  `doc/clerk.md`'s parts in `doc/clerk/`. Its names and its places are
+  the research run's; no rule was reworded but where the cut and the
+  next two lines needed it. Not taken: rewording while moving.
+- **PR questions is cut whole** (Greg, 7 Dec 2026), over the patch's
+  four lines left in each `AGENTS.md`: the route was never used. A
+  comment of Greg's on a PR now holds nothing, said under the reading
+  session's "Comment that" in `doc/pipeline.md`, where a doubt is
+  raised. Not taken: keeping the merge check's refusal alone.
+- **The clerk's parts table names Launching a run for each run a row
+  or a part starts**: the Handoff row's "start a Code review" and On a
+  Review's "launch a Fix" name no part, and a clerk reading only its
+  part would not find the launch comment. On a Review's "as this page
+  says" now names `doc/clerk.md`. Not taken: editing each row.
+- **Reopens** if a clerk acts on a part it did not read, or Greg asks
+  for a question on a PR's line answered in Linear again.
+
 ## The Kotlin goes with no recorded answers (DEV-1543), 7 Dec 2026
 
 - **Record and replay is not built: the decision of 18 Nov 2026 that

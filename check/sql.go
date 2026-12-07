@@ -181,10 +181,34 @@ func (c *checker) params(lit *syntax.SQL, q *Query, types []Type) {
 		pt := q.Stmt.Params[j].Type
 		if t := nonNull(types[i]); !is(t, tNothing) && !c.maps(t, pt) {
 			spelt := lit.Text[p.Offset-lit.TextPos.Offset : p.End.Offset-lit.TextPos.Offset]
-			c.errorf(p, "sql-parameter-type", "%s is a %s, and Postgres takes a %s there: pass a %s, or cast it in the statement, as %s::type",
-				spelt, types[i], kogoName(pt), kogoName(pt), spelt)
+			// A cast on a parameter is its type to Postgres, not a
+			// conversion: one casts first to the Kogo type's own.
+			why, to, hint := "", "type", ", as "+spelt+"::type"
+			if cast := castAfter.FindStringSubmatch(lit.Text[p.End.Offset-lit.TextPos.Offset:]); cast != nil {
+				why, to = ", since a cast written on a parameter gives its type", cast[1]
+			} else if name, ok := postgresName[pt.Name]; ok && !pt.List {
+				to = name
+			}
+			if n, ok := t.(*Named); ok && postgresName[n.Decl.Name] != "" && c.maps(t, sqlpass.Type{Name: n.Decl.Name}) {
+				from := postgresName[n.Decl.Name]
+				hint = fmt.Sprintf(" from %s, as %s::%s::%s", from, spelt, from, to)
+			}
+			c.errorf(p, "sql-parameter-type", "%s is a %s, and Postgres takes a %s there%s: pass a %s, or cast it in the statement%s",
+				spelt, types[i], kogoName(pt), why, kogoName(pt), hint)
 		}
 	}
+}
+
+// castAfter finds the cast written right after a parameter, and the
+// type it names.
+var castAfter = regexp.MustCompile(`(?i)^::\s*([a-z_][a-z0-9_.]*( precision| varying| with time zone| without time zone)?|"[^"]+")`)
+
+// postgresName gives the Postgres type of each Kogo type of spec.md
+// 10.4 that maps to a type of its own.
+var postgresName = map[string]string{
+	"Boolean": "boolean", "Int": "integer", "Long": "bigint", "Double": "double precision", "Decimal": "numeric",
+	"String": "text", "Uuid": "uuid", "Instant": "timestamptz", "LocalDate": "date", "LocalTime": "time",
+	"Duration": "interval", "ByteArray": "bytea",
 }
 
 // row matches the columns to R (spec.md 10.3): a data class's

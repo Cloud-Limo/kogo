@@ -1209,7 +1209,16 @@ external class Instant`,
 		{cart + "fun f(tx: Tx, cart: Cart?): Int = tx.execute(sql\"where name = ‸$cart.name\")", "sql-parameter-type", "write ${cart.name} for its property name"},
 		{cart + "fun f(tx: Tx, cart: Cart): Int = tx.execute(sql\"\"\"where id = ‸«$cart.\"id\"\"\"\")", "sql-rejected", "Postgres refused this"},
 		{"fun f(tx: Tx, id: String): Int = tx.execute(sql\"‸$id: Uuid, $id\")", "sql-parameter-type",
-			"$id is a String, and Postgres takes a Uuid there: pass a Uuid, or cast it in the statement, as $id::type"},
+			"$id is a String, and Postgres takes a Uuid there: pass a Uuid, or cast it in the statement from text, as $id::text::uuid"},
+		// A cast on a parameter is its type to Postgres, so the cast
+		// that converts comes second (DEV-1607).
+		{"fun f(tx: Tx, day: String): Int = tx.execute(sql\"‸${day}::date: LocalDate\")", "sql-parameter-type",
+			"${day} is a String, and Postgres takes a LocalDate there, since a cast written on a parameter gives its type: pass a LocalDate, or cast it in the statement from text, as ${day}::text::date"},
+		{"fun f(tx: Tx, kind: String): Int = tx.execute(sql\"‸${kind}::Debt_kind: DebtKind{a b}\")", "sql-parameter-type",
+			"pass a enum class DebtKind { a, b }, or cast it in the statement from text, as ${kind}::text::Debt_kind"},
+		{"fun f(tx: Tx, n: Int): Int = tx.execute(sql\"‸$n:: double precision: Double\")", "sql-parameter-type", "from integer, as $n::integer::double precision"},
+		{"fun f(tx: Tx, at: String): Int = tx.execute(sql\"‸$at::timestamp with time zone: Instant\")", "sql-parameter-type", "as $at::text::timestamp with time zone"},
+		{"fun f(tx: Tx, ns: List<Int>): Int = tx.execute(sql\"‸$ns::bigint[]: List<Long>\")", "sql-parameter-type", "pass a List<Long>, or cast it in the statement, as $ns::type"},
 		{"fun f(tx: Tx, ids: List<Int>): Int = tx.execute(sql\"‸${ids}: List<Long>\")", "sql-parameter-type", "${ids} is a List<Int>, and Postgres takes a List<Long> there"},
 		// A composite type's fields fill a data class as columns do.
 		{"data class B(val id: Uuid, val name: String)\ndata class Row(val business: B)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> business: business(id: Uuid)\")",

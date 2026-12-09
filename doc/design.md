@@ -126,7 +126,9 @@ constraints) is worth typing.
    Go, but line directives map it back to the source, written at the
    start of each line: `/*line ../../src/a.kg:26*/`, padded so that
    the code starts at one column, then indented a tab a level; except
-   the later lines of a statement's raw string, which hold no code.
+   the later lines of a statement's raw string, which hold no code. A
+   closure whose body is one `return` sits on the line it is written
+   in, its body between its own line's directive and that line's.
 6. **Small enough to hold in a prompt.** One way to do each thing; the
    spec replaces training data.
 7. **Precise errors.** Errors are machine-readable (file, line,

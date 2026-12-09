@@ -8,18 +8,23 @@
 // directive, so that a Go panic's trace names the Kogo file and line,
 // padded so that the code starts at one column, and is indented a tab
 // for each block or closure it is in; except the later lines of a
-// statement's raw string, which hold no code.
+// statement's raw string, which hold no code. A closure whose body is
+// one return is written on one line: see closure.
 package emit
 
 import (
 	"cmp"
 	"fmt"
+	"go/scanner"
 	"go/token"
+	"go/types"
 	"maps"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/Cloud-Limo/kogo/check"
 	"github.com/Cloud-Limo/kogo/syntax"
@@ -71,6 +76,11 @@ func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir str
 	e.chains()
 	e.name(bindings)
 	e.name(program)
+	paths := append(slices.Collect(maps.Values(e.bound)), rtPath, preludePath+"kogo/command")
+	for _, f := range program {
+		paths = append(paths, root+"/"+strings.ReplaceAll(f.Package.Name, ".", "/"))
+	}
+	e.aliases = aliases(paths)
 	var pkgs []string
 	files := map[string][]*syntax.File{}
 	for _, f := range program {
@@ -174,6 +184,7 @@ type emitter struct {
 
 	pkg     string            // the Kogo package being written
 	imports map[string]string // the alias of each Go package it imports
+	aliases map[string]string // the alias of each Go package the program may import: see aliases
 	file    *syntax.File
 	path    string      // the file, as a line directive names it
 	width   int         // the width of the directives and their padding
@@ -181,7 +192,7 @@ type emitter struct {
 	depth   int         // the blocks and closures the Go at hand is in
 	at      syntax.Node // the statement at hand
 	out     *strings.Builder
-	last    string // the line of Go written last
+	done    bool // the Go written last is what Go calls a terminating statement
 	fn      *scope
 
 	// The Kogo fun being written.
@@ -213,6 +224,7 @@ type scope struct {
 	names map[any]string
 	used  map[string]bool
 	temps int
+	held  map[string]string // each line of hold's, and its local
 }
 
 type loop struct {
@@ -259,10 +271,12 @@ func (e *emitter) dir() string {
 	return d + strings.Repeat(" ", max(e.width-len(d), 1)) + tabs
 }
 
-// w writes one line of Go.
+// w writes one line of Go. A return or a panic ends what runs; an if
+// or a switch that does so on every path sets done itself.
 func (e *emitter) w(format string, args ...any) {
-	e.last = fmt.Sprintf(format, args...)
-	e.out.WriteString(e.dir() + e.last + "\n")
+	line := fmt.Sprintf(format, args...)
+	e.done = strings.HasPrefix(line, "return ") || strings.HasPrefix(line, "panic(")
+	e.out.WriteString(e.dir() + line + "\n")
 }
 
 // open writes a line that opens a block, and shut one that closes it.
@@ -289,6 +303,23 @@ func (e *emitter) inner(work func()) string {
 	return e.capture(work)
 }
 
+// closure gives a Go function literal from its head, such as func() T,
+// and its body as inner gave it. A body that is one return sits on
+// the head's line, between the directive of its own line and that of
+// the line it sits on, so that each part keeps its trace.
+func (e *emitter) closure(head, body string) string {
+	if line, ok := strings.CutSuffix(body, "\n"); ok && !strings.Contains(line, "\n") {
+		dir, back, code := "", "", strings.TrimLeft(line, "\t")
+		if i := strings.Index(line, "*/") + 2; strings.HasPrefix(line, "/*line ") {
+			dir, back, code = line[:i], fmt.Sprintf("/*line %s:%d*/", e.path, e.line), strings.TrimLeft(line[i:], " \t")
+		}
+		if strings.HasPrefix(code, "return ") {
+			return head + " { " + dir + code + " " + back + "}"
+		}
+	}
+	return head + " {\n" + body + e.dir() + "}"
+}
+
 // capture gives the Go that work writes.
 func (e *emitter) capture(work func()) string {
 	defer func(out *strings.Builder) { e.out = out }(e.out)
@@ -307,10 +338,48 @@ func (e *emitter) enter(n syntax.Node) func() {
 
 // use gives the alias under which the file imports a Go package.
 func (e *emitter) use(path string) string {
-	if e.imports[path] == "" {
-		e.imports[path] = "p" + strconv.Itoa(len(e.imports)+1)
-	}
+	e.imports[path] = e.aliases[path]
 	return e.imports[path]
+}
+
+// aliases names each Go package by the last element of its path, in
+// lower case, or by its last two joined by _, or more, where another
+// package shares the name or it is reserved: a Go keyword, a name Go
+// predeclares, or one the emitter writes bare, scan, s, x, v, f, a
+// widener's a0, a1, ... or a temporary. So a package has one name in every file of a program,
+// which no top-level name, written in upper case, and no local, with _
+// after it, can meet.
+func aliases(paths []string) map[string]string {
+	out, taken := map[string]string{}, map[string]bool{}
+	paths = slices.Compact(slices.Sorted(slices.Values(paths)))
+	for k := 1; len(paths) > 0; k++ {
+		named := map[string][]string{}
+		for i, p := range paths {
+			parts := strings.Split(strings.ToLower(p), "/")
+			a := strings.Join(parts[max(len(parts)-k, 0):], "_")
+			if k > len(parts) { // two paths spelled alike, a_b/c and a/b_c, or reserved whole
+				a += fmt.Sprintf("%d_%d", k, i)
+			}
+			a = strings.Map(func(r rune) rune {
+				if unicode.IsLetter(r) || unicode.IsDigit(r) {
+					return r
+				}
+				return '_'
+			}, a)
+			named[a] = append(named[a], p)
+		}
+		paths = nil
+		for a, ps := range named {
+			reserved := token.IsKeyword(a) || types.Universe.Lookup(a) != nil || slices.Contains([]string{"scan", "s", "x", "v", "f"}, a) ||
+				regexp.MustCompile(`^(t\d+|a\d+|\d.*)$`).MatchString(a)
+			if len(ps) == 1 && !reserved && !taken[a] {
+				out[ps[0]], taken[a] = a, true
+			} else {
+				paths = append(paths, ps...)
+			}
+		}
+	}
+	return out
 }
 
 func (e *emitter) rt() string { return e.use(rtPath) }
@@ -339,6 +408,55 @@ func (e *emitter) local(obj any, name string) string {
 	}
 	e.fn.used[g], e.fn.names[obj] = true, g
 	return g
+}
+
+// hold writes _ = name for a local, since Go refuses one that nothing
+// reads and Kogo allows it; unhold drops the line again where the Go
+// written for the declaration reads the local.
+func (e *emitter) hold(name string) {
+	if e.fn.held == nil {
+		e.fn.held = map[string]string{}
+	}
+	e.w("_ = %s", name)
+	e.fn.held[e.dir()+"_ = "+name+"\n"] = name
+}
+
+// unhold gives a top-level declaration's Go without hold's lines for
+// the locals it reads, as Go reads them: a name is not read where it
+// is declared, by var or :=, stored to, by name = at a statement's
+// start, or held.
+func (e *emitter) unhold(text string) string {
+	held := map[string]bool{}
+	for _, name := range e.fn.held {
+		held[name] = true
+	}
+	var s scanner.Scanner
+	s.Init(token.NewFileSet().AddFile("", -1, len(text)), []byte(text), nil, 0)
+	read := map[string]bool{}
+	// Each token and its text: two before a name, the one before, the
+	// name and the next.
+	var toks [4]token.Token
+	var lits [4]string
+	start := func(t token.Token) bool {
+		return t == token.SEMICOLON || t == token.LBRACE || t == token.COLON || t == token.ILLEGAL
+	}
+	for toks[3] != token.EOF {
+		copy(toks[:], toks[1:])
+		copy(lits[:], lits[1:])
+		_, toks[3], lits[3] = s.Scan()
+		declared := toks[1] == token.VAR || toks[3] == token.DEFINE
+		stored := start(toks[1]) && toks[3] == token.ASSIGN
+		if held[lits[2]] && !declared && !stored && !(lits[0] == "_" && toks[1] == token.ASSIGN && toks[3] == token.SEMICOLON) {
+			read[lits[2]] = true
+		}
+	}
+	var out strings.Builder
+	for _, line := range strings.SplitAfter(text, "\n") {
+		if !read[e.fn.held[line]] {
+			out.WriteString(line)
+		}
+	}
+	return out.String()
 }
 
 func (e *emitter) temp() string {

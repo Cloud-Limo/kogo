@@ -58,7 +58,7 @@ func Call[E, I, A any](db kogo.Db, env E, request rpc.Request, row rpc.Row[E, I,
 	calls.Unlock()
 	w := open(row.List() + "." + row.Name())
 	c := rpc.CallRow(db, env, request, row, input)
-	w.shut()
+	w.shut(c.Status != 403 && !c.Refused)
 	switch {
 	case c.Status == 403:
 		return Called_Forbidden{Message: c.Words}

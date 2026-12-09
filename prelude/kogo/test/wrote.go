@@ -24,8 +24,9 @@ import (
 // list no test read.
 
 // Unread, set by the test main before test.Run, has the run fail,
-// unread-writes, for each operation that wrote in some test and of
-// whose calls no test read what was written (spec/16-tests.md 16.7).
+// unread-writes, for each operation whose calls that answered wrote in
+// some test and of which no test read what was written
+// (spec/16-tests.md 16.7).
 var Unread bool
 
 // The committing test at hand: its copy's pool, and where it is.
@@ -90,8 +91,9 @@ func open(op string) *window {
 	return c
 }
 
-// shut ends it, and puts an operation's write in the ledger.
-func (c *window) shut() {
+// shut ends it, and puts the write of an operation's call that
+// answered in the ledger: a refusal's write is refused()'s to hold.
+func (c *window) shut(answered bool) {
 	if c == nil {
 		return
 	}
@@ -99,7 +101,7 @@ func (c *window) shut() {
 	writes.Lock()
 	defer writes.Unlock()
 	writes.opened = slices.DeleteFunc(writes.opened, func(o *window) bool { return o == c })
-	if c.op == "" || !c.grew() {
+	if c.op == "" || !answered || !c.grew() {
 		return
 	}
 	l := writes.ledger[c.op]

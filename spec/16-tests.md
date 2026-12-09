@@ -390,11 +390,12 @@ committing "withdraw marks the parcel and queues its return" { db, env ->
 - What a stand-in's `first` block writes while the call is out is the
   test's, and in no line of the call's.
 - Where the test main sets `test.Unread = true` before `test.Run`, the
-  run fails at its end, `unread-writes`, for each operation that
-  wrote in some test of the run and of whose calls no test read a
-  list: `wrote()` of a call that answered, giving a line. A refusal's
-  `wrote = ...` does not count. The failure is at the first test the
-  operation wrote in. A queue is not held so.
+  run fails at its end, `unread-writes`, for each operation a call of
+  which answered and wrote in some test of the run, and of whose calls
+  no test read a list: `wrote()` of a call that answered, giving a
+  line. A refusal's write is `refused()`'s to hold, and neither counts
+  nor is counted. The failure is at the first test the operation
+  wrote in. A queue is not held so.
 - The runner records each write as it is made, by a trigger on each
   listed table of a copy of the template it makes once a run, from
   which each test's copy is made, and marks each call's place in that

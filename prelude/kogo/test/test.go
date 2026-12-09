@@ -201,6 +201,7 @@ func run[E any](ctx context.Context, db kogo.Db, c *copies, env E, t Placed[E]) 
 		defer func() {
 			writes.Lock()
 			writes.watching = nil
+			writes.opened = nil // a call that panicked left its window open
 			writes.Unlock()
 		}()
 		t.Test.commits(kogo.NewDb(ctx, pool), env)

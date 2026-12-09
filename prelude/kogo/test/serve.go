@@ -17,7 +17,7 @@ import (
 func Serve[E any](db kogo.Db, env E, queue work.Queue[E]) work.Served {
 	w := open("")
 	served := work.Serve(db, env, queue)
-	w.shut()
+	w.shut(true)
 	if len(served) != 1 {
 		panic(fmt.Sprintf("queue %s is served over %d values in a pass, and serve gives one row's outcome: call serveEach", queue.Name, len(served)))
 	}

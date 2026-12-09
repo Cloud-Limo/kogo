@@ -897,12 +897,12 @@ func TestCall(t *testing.T) {
 	}
 	// With test.Unread, each operation that wrote and whose list no
 	// test read fails the run, at the first test it wrote in: withdraw's
-	// is read, and rebook's refusal's list does not count.
+	// is read, and rebook's refusals neither count as read nor are counted.
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(strings.Replace(main, "test.Unread = false", "test.Unread = true", 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	unread := `{"file":"desk_test.kg","line":143,"column":1,"code":"unread-writes","test":"asks the courier for a parcel's price and keeps it, or keeps nothing","message":"example.parcels.desk.price wrote in 3 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
-{"file":"desk_test.kg","line":169,"column":1,"code":"unread-writes","test":"books a failed parcel again: counts the try, calls the courier, records the booking","message":"example.parcels.desk.rebook wrote in 4 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
+{"file":"desk_test.kg","line":169,"column":1,"code":"unread-writes","test":"books a failed parcel again: counts the try, calls the courier, records the booking","message":"example.parcels.desk.rebook wrote in 2 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
 {"file":"desk_test.kg","line":129,"column":1,"code":"unread-writes","test":"signs a clerk in, whose cookie then passes the gate in the place of another's","message":"example.parcels.desk.signIn wrote in 3 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
 `
 	if code, out := kogo(t, files, dir, dir); code != 1 || out != unread {

@@ -56,7 +56,7 @@ func TestRecord(t *testing.T) {
 					defer func() { recover() }()
 					exec(db, c.sql)
 				}()
-				w.shut()
+				w.shut(true)
 				got[c.what] = strings.Join(w.lines(), ", ")
 			}
 			own = writes.watching.pool.Config().ConnConfig.Database
@@ -84,7 +84,8 @@ func TestRecord(t *testing.T) {
 // call is out, writes as the test. With Unread set, an operation that
 // wrote and whose list no answered call's wrote() read fails the run
 // at the first test it wrote in; a refusal's list does not count, nor
-// a list with no line.
+// a list with no line, and a refusal's write is not ledgered: desk.count
+// wrote only in refusals.
 func TestCallWrote(t *testing.T) {
 	ctx := context.Background()
 	pool, template := recordPool(t)
@@ -99,7 +100,7 @@ func TestCallWrote(t *testing.T) {
 		if op == "desk.aside" {
 			aside(func() { exec(db, "insert into shop values ('first.example')") })
 		}
-		w.shut()
+		w.shut(!refused)
 		if refused {
 			return Called_Refused{w: w, Message: "no"}
 		}
@@ -154,13 +155,36 @@ func TestCallWrote(t *testing.T) {
 		}
 		wantOut := ""
 		if unread {
-			wantOut = `{"file":"calls_test.kg","line":3,"column":1,"code":"unread-writes","test":"says what calls wrote","message":"desk.count wrote in 1 test, this one, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
-{"file":"calls_test.kg","line":3,"column":1,"code":"unread-writes","test":"says what calls wrote","message":"desk.unread wrote in 2 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
+			wantOut = `{"file":"calls_test.kg","line":9,"column":1,"code":"unread-writes","test":"writes again","message":"desk.unread wrote in 1 test, this one, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
 `
 		}
 		if out.String() != wantOut || n != strings.Count(wantOut, "\n") {
 			t.Errorf("Unread %v: %d failed, want %d:\n%s\nwant\n%s", unread, n, strings.Count(wantOut, "\n"), &out, wantOut)
 		}
+	}
+}
+
+// A call that panics leaves no window open past its test: a plain test
+// after it runs a stand-in's first block on its own.
+func TestPanicShutsNoWindow(t *testing.T) {
+	ctx := context.Background()
+	pool, template := recordPool(t)
+	ran := false
+	defer func() { lists = nil; Template = "" }()
+	Template = template
+	Register(List[struct{}]{Name: "panic_test.kg", Tests: []Placed[struct{}]{
+		Committing("panics in a call", "panic_test.kg", 1, 1, func(db kogo.Db, _ struct{}) rt.Unit {
+			open("desk.add")
+			panic("the server answered 500")
+		}),
+		Rolled("runs a first block after it", "panic_test.kg", 5, 1, func(kogo.Tx, struct{}) rt.Unit {
+			aside(func() { ran = true })
+			return rt.Unit{}
+		}),
+	}})
+	var out bytes.Buffer
+	if failed := Run(ctx, pool, &out, struct{}{}); failed != 1 || !ran {
+		t.Errorf("%d failed, want 1; the first block ran: %v\n%s", failed, ran, &out)
 	}
 }
 

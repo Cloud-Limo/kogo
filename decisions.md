@@ -8199,6 +8199,11 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   operation that lists what the call left. Not taken: counting a
   refusal's `wrote = ...`, which let a refusal stand for an operation
   whose other paths no test lists.
+- **Only a call that answered puts its write in the ledger** that
+  `unread-writes` reads (the Ruling on the review of PR 312): a
+  refusal's write is held by `refused()` already, and an operation
+  whose refusals alone write would fail a check no test can clear.
+  Not taken: ledgering every call that wrote, as the issue worded it.
 - **The end's check is behind `test.Unread`**, off where the test main
   does not set it, so a program moves when its tests are written.
   Not taken: holding every program, which fails cusoon2's 30

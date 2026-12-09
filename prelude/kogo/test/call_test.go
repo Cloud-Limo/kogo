@@ -25,6 +25,7 @@ func TestCalledReaders(t *testing.T) {
 		{func() any { return Called_Cookies[int32](forbidden) }, "the call was refused by its list's check: Open the page."},
 		{func() any { return CalledA_Refused_ListString[int32](forbidden, nil) }, "the call was refused by its list's check: Open the page."},
 		{func() any { return CalledA_Refused_ListString[int32](ok, nil) }, "the call was not refused: it answered 7"},
+		{func() any { return CalledA_Refused_ListString[int32](refused, &kogo.List[string]{"+ shop"}) }, plain},
 	} {
 		got := func() (got any) {
 			defer func() {

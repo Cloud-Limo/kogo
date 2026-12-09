@@ -120,8 +120,24 @@ sealed interface Called<out A> {
 external fun <E, I, A> call(db: Db, env: E, request: Request, row: Row<E, I, A>, input: I): Called<A>
 
 external fun <A> Called<A>.ok(): A                  // the value, or a failed test that says what was answered
-external fun <A> Called<A>.refused(): String        // the refusal's words, or a failed test
 external fun <A> Called<A>.cookies(): List<Cookie>  // the cookies an answer set, or a failed test
+
+// The refusal's words, or a failed test: as it is where the refused
+// call left anything in the test's copy, with what it left in the
+// message. A refusal that must write says what, a line each as wrote
+// gives them, and fails where it left anything else.
+external fun <A> Called<A>.refused(wrote: List<String> = listOf()): String
+
+// What a call's own transactions left in a committing test's copy
+// (spec/16-tests.md 16.7), a line each: "parcel.status = withdrawn"
+// for a column of a row that was there and holds another value now,
+// with the value, cut at 40 characters; "+ parcel_dispatch" for a row
+// that came to a table and "- pallet" for one that left it. Changed
+// columns first, by table, column and value, then the rows that came,
+// then those that went. What a stand-in's first block wrote while the
+// call was out is in no line. A call the list's check forbade wrote
+// nothing. Outside a committing test it fails, and says where to call.
+external fun <A> Called<A>.wrote(): List<String>
 
 // The names of the rows of list that the test has not called so far,
 // in the list's order: a table of callers ends with
@@ -138,6 +154,10 @@ external fun uncalled(list: ApiList): List<String>
 // Either called in a plain test's block is refused, plain-serve.
 external fun <E> serve(db: Db, env: E, queue: Queue<E>): Served
 external fun <E> serveEach(db: Db, env: E, queue: Queue<E>): List<Served>
+
+// What a pass of serve left in a committing test's copy, as a call's
+// wrote gives it. A Served that no serve gave, as serveEach's, fails.
+external fun Served.wrote(): List<String>
 
 // Who calls: a request from this machine whose one header is
 // Content-Type: application/json, with no cookie, and one with a

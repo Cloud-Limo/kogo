@@ -1,0 +1,253 @@
+package test
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	"github.com/Cloud-Limo/kogo/prelude/kogo/work"
+)
+
+// What a call, or a pass of a queue, wrote (spec/16-tests.md 16.7),
+// read from the record (record.go). Each call in a committing test
+// marks its window, the log's newest row at its start and at its end:
+// two reads of an index's last entry. Nothing more is read unless the
+// test asks: called.wrote() folds the window, called.refused() fails
+// the test where the window holds a write it does not name, and with
+// Unread set the run's end names each operation that wrote and whose
+// list no test read.
+
+// Unread, set by the test main before test.Run, has the run fail,
+// unread-writes, for each operation that wrote in some test and of
+// whose calls no test read what was written (spec/16-tests.md 16.7).
+var Unread bool
+
+// The committing test at hand: its copy's pool, and where it is.
+type watch struct {
+	ctx          context.Context
+	pool         *pgxpool.Pool
+	sentence     string
+	file         string
+	line, column int
+}
+
+// A window is one call's or one pass's place in the record: the log's
+// newest row before it and after it, less the spans a stand-in's first
+// block wrote while it was out. It is nil outside a committing test.
+type window struct {
+	w        *watch
+	op       string // the operation, list.row; "" for a pass of a queue
+	from, to int64
+	out      [][2]int64
+}
+
+// The state of the run's record: the test at hand, the windows open
+// now, the innermost last, since a first block runs while a call is
+// out and may make one; and the ledger of each operation called.
+var writes = struct {
+	sync.Mutex
+	watching *watch
+	opened   []*window
+	ledger   map[string]*opLedger
+}{ledger: map[string]*opLedger{}}
+
+// An operation's line of the ledger: the tests it wrote in, the first
+// of them, and whether a test read a list of a call of it that
+// answered and wrote.
+type opLedger struct {
+	tests       int
+	first, last *watch
+	read        bool
+}
+
+// at is the record's newest row.
+func (w *watch) at() int64 {
+	var n int64
+	if err := w.pool.QueryRow(w.ctx, "select coalesce(max(n), 0) from kogo_test.log").Scan(&n); err != nil {
+		panic(fmt.Sprintf("the runner could not read its record of the test's writes: %v", err))
+	}
+	return n
+}
+
+// open starts a window, in a committing test.
+func open(op string) *window {
+	writes.Lock()
+	w := writes.watching
+	writes.Unlock()
+	if w == nil {
+		return nil
+	}
+	c := &window{w: w, op: op, from: w.at()}
+	writes.Lock()
+	writes.opened = append(writes.opened, c)
+	writes.Unlock()
+	return c
+}
+
+// shut ends it, and puts an operation's write in the ledger.
+func (c *window) shut() {
+	if c == nil {
+		return
+	}
+	c.to = c.w.at()
+	writes.Lock()
+	defer writes.Unlock()
+	writes.opened = slices.DeleteFunc(writes.opened, func(o *window) bool { return o == c })
+	if c.op == "" || !c.grew() {
+		return
+	}
+	l := writes.ledger[c.op]
+	if l == nil {
+		l = &opLedger{first: c.w}
+		writes.ledger[c.op] = l
+	}
+	if l.last != c.w {
+		l.tests++
+		l.last = c.w
+	}
+}
+
+// aside runs a stand-in's first block, whose writes are the test's and
+// in no open window's list.
+func aside(block func()) {
+	writes.Lock()
+	open := slices.Clone(writes.opened)
+	writes.Unlock()
+	if len(open) == 0 {
+		block()
+		return
+	}
+	from := open[0].w.at()
+	block()
+	to := open[0].w.at()
+	if to > from {
+		writes.Lock()
+		for _, c := range open {
+			c.out = append(c.out, [2]int64{from, to})
+		}
+		writes.Unlock()
+	}
+}
+
+// grew says whether the window's own writes grew the log.
+func (c *window) grew() bool {
+	n := c.to - c.from
+	for _, s := range c.out {
+		n -= s[1] - s[0]
+	}
+	return n > 0
+}
+
+// lines is what the window left, a line each. A window the log did
+// not grow in costs no read.
+func (c *window) lines() kogo.List[string] {
+	if !c.grew() {
+		return kogo.List[string]{}
+	}
+	return lines(between(c.w.ctx, c.w.pool, c.from, c.to, c.out))
+}
+
+// plain is what .wrote() says outside a committing test.
+const plain = "wrote reads what a call left in a committing test's copy, and no call in a committing test gave this answer: make the call in one"
+
+// Called_Wrote is called.wrote(): what the call left in the test's
+// copy, a line each. A list with a line, of a call that answered, is
+// the operation's list read.
+func Called_Wrote[A any](this Called[A]) kogo.List[string] {
+	var c *window
+	switch v := this.(type) {
+	case Called_Ok[A]:
+		c = v.w
+	case Called_Refused:
+		c = v.w
+	case Called_Forbidden: // the list's check reads alone
+		return kogo.List[string]{}
+	}
+	if c == nil {
+		panic(plain)
+	}
+	out := c.lines()
+	if _, ok := this.(Called_Ok[A]); ok && len(out) > 0 {
+		writes.Lock()
+		if l := writes.ledger[c.op]; l != nil {
+			l.read = true
+		}
+		writes.Unlock()
+	}
+	return out
+}
+
+// Served_Wrote is served.wrote(): what a pass of serve left in the
+// test's copy, a line each.
+func Served_Wrote(this work.Served) kogo.List[string] {
+	c, _ := work.Mark(this).(*window)
+	if c == nil {
+		panic("wrote reads what a pass of serve left in a committing test's copy, and no serve in a committing test gave this Served: serve the queue with serve in one")
+	}
+	return c.lines()
+}
+
+// refused holds a refusal to what it says it wrote: nothing, where the
+// test said nothing.
+func (c *window) refused(said *kogo.List[string]) {
+	want := kogo.List[string]{}
+	if said != nil {
+		want = *said
+	}
+	if c == nil {
+		if len(want) > 0 {
+			panic(plain)
+		}
+		return
+	}
+	got := c.lines()
+	if slices.Equal(got, want) {
+		return
+	}
+	if said == nil {
+		panic(fmt.Sprintf("the call was refused and wrote %s: a refusal writes nothing, and where this one must, say what it writes: .refused(wrote = listOf(%s))",
+			strings.Join(got, ", "), quoted(got)))
+	}
+	panic(fmt.Sprintf("the call was refused and wrote [%s], not [%s]", strings.Join(got, ", "), strings.Join(want, ", ")))
+}
+
+func quoted(lines []string) string {
+	q := make([]string, len(lines))
+	for i, l := range lines {
+		q[i] = fmt.Sprintf("%q", l)
+	}
+	return strings.Join(q, ", ")
+}
+
+// unread is the run's end, where the test main set Unread: each
+// operation that wrote in some test of the run and whose list no test
+// read, at the first test it wrote in.
+func unread() []Failure {
+	writes.Lock()
+	defer writes.Unlock()
+	var ops []string
+	for op, l := range writes.ledger {
+		if !l.read {
+			ops = append(ops, op)
+		}
+	}
+	sort.Strings(ops)
+	var out []Failure
+	for _, op := range ops {
+		l := writes.ledger[op]
+		tests := fmt.Sprintf("%d tests, this the first", l.tests)
+		if l.tests == 1 {
+			tests = "1 test, this one"
+		}
+		out = append(out, Failure{File: l.first.file, Line: l.first.line, Column: l.first.column, Code: "unread-writes", Test: l.first.sentence, Message: fmt.Sprintf(
+			"%s wrote in %s, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives",
+			op, tests)})
+	}
+	return out
+}

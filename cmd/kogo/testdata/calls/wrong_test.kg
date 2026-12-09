@@ -43,3 +43,20 @@ committing "leaves a row of the desk out of its table" { db, env ->
 committing "signs in with a name that holds U+0000" { db, env ->
     call(db, env, page(), desk.signIn, SignInInput("a\u0000b"))
 }
+
+// A refusal writes nothing, or what it names (spec/16-tests.md 16.7).
+committing "refuses a book-again and says nothing of the try it counted" { db, env ->
+    val queued = parcelAt(db, "north", "queued")
+    call(db, env, clerk(db, "ann", "north", false), desk.rebook, ParcelRef(queued)).refused()
+}
+
+committing "refuses a book-again and names another write" { db, env ->
+    val queued = parcelAt(db, "north", "queued")
+    call(db, env, clerk(db, "ann", "north", false), desk.rebook, ParcelRef(queued)).refused(wrote = listOf("clerk.rebooks = 2"))
+}
+
+// A Called no call in a committing test gave has no list.
+test "reads what a call wrote outside a committing test" { tx, env ->
+    val refused: Called<String> = Called.Refused("Sign in.")
+    refused.wrote()
+}

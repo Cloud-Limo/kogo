@@ -13,8 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/Cloud-Limo/kogo/prelude/kogo"
 )
 
 // Template names the database a committing test's copy is made from
@@ -37,6 +35,7 @@ type copies struct {
 	started  bool
 	settings []setting // the template's own settings
 	made     int
+	own      string // the run's own copy of the template, with the record (record.go)
 }
 
 // setting is one of the template's own settings, its value as
@@ -46,23 +45,26 @@ type setting struct {
 	key, value string
 }
 
-// open makes the next copy and gives a Db on a pool of its own, as the
-// test main's pool is configured, with its first connection made; and
-// drop, which closes the pool and drops the copy, and gives what went
-// wrong.
-func (c *copies) open(ctx context.Context) (kogo.Db, func() error) {
+// open makes the next copy, from the run's own copy of the template,
+// and gives a Db on a pool of its own, as the test main's pool is
+// configured, with its first connection made; and drop, which closes
+// the pool and drops the copy, and gives what went wrong.
+func (c *copies) open(ctx context.Context) (*pgxpool.Pool, func() error) {
 	if c.template == "" {
 		panic("a committing test runs on a copy of a database template, and the test main names none: set test.Template, before test.Run, to the name of a database that has the schema and that no session is connected to")
 	}
 	if !c.started {
 		c.start(ctx)
 	}
+	if c.own == "" {
+		panic(fmt.Sprintf("the runner could not make its own copy of template %s, which the run's committing tests are copied from: the run's first committing test says why", c.template))
+	}
 	c.made++
 	name := fmt.Sprintf("%s_%d_%d", c.template, os.Getpid(), c.made)
 	if len(name) > 63 { // Postgres would cut it short, and the sweep would not know it
 		panic(fmt.Sprintf("the copies of template %s are named %s, longer than Postgres's 63 bytes: give the template a shorter name", c.template, name))
 	}
-	if _, err := c.pool.Exec(ctx, "create database "+quote(name)+" template "+quote(c.template)); err != nil {
+	if _, err := c.pool.Exec(ctx, "create database "+quote(name)+" template "+quote(c.own)); err != nil {
 		panic(copyRefused(c.template, err))
 	}
 	if err := c.copySettings(ctx, name); err != nil {
@@ -82,9 +84,16 @@ func (c *copies) open(ctx context.Context) (kogo.Db, func() error) {
 		c.dropCopy(ctx, name)
 		panic(fmt.Sprintf("the copy %s of template %s could not be connected to: %v", name, c.template, err))
 	}
-	return kogo.NewDb(ctx, p), func() error {
+	return p, func() error {
 		p.Close()
 		return c.dropCopy(ctx, name)
+	}
+}
+
+// end drops the run's own copy of the template.
+func (c *copies) end(ctx context.Context) {
+	if c.own != "" {
+		c.dropCopy(ctx, c.own)
 	}
 }
 
@@ -187,6 +196,10 @@ func (c *copies) start(ctx context.Context) {
 	if err := rows.Err(); err != nil {
 		panic(err)
 	}
+	rows.Close()
+	own := fmt.Sprintf("%s_%d_0", c.template, os.Getpid())
+	c.record(ctx, own)
+	c.own = own
 }
 
 // copyRefused says what to change where Postgres would not copy the

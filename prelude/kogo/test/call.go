@@ -11,18 +11,21 @@ import (
 // A test's call through a list's row (spec/16-tests.md 16.5).
 
 // Called and its three variants are prelude/test.kg's, written here
-// as the emitter would write them.
+// as the emitter would write them, but that an answer and a refusal
+// carry the call's window of the record (wrote.go) in the field of the
+// name's tag, which the emitter leaves blank: neither == nor a value's
+// text reads it, as neither reads the blank field.
 type Called[A any] interface{}
 
 type Called_Ok[A any] struct {
-	_       struct{}              `kogo:"Ok"`
+	w       *window               `kogo:"Ok"`
 	Value   A                     `kogo:"value"`
 	Cookies kogo.List[rpc.Cookie] `kogo:"cookies"`
 }
 
 type Called_Refused struct {
-	_       struct{} `kogo:"Refused"`
-	Message string   `kogo:"message"`
+	w       *window `kogo:"Refused"`
+	Message string  `kogo:"message"`
 }
 
 type Called_Forbidden struct {
@@ -53,17 +56,19 @@ func Call[E, I, A any](db kogo.Db, env E, request rpc.Request, row rpc.Row[E, I,
 	}
 	calls.rows[row.List()][row.Name()] = true
 	calls.Unlock()
+	w := open(row.List() + "." + row.Name())
 	c := rpc.CallRow(db, env, request, row, input)
+	w.shut()
 	switch {
 	case c.Status == 403:
 		return Called_Forbidden{Message: c.Words}
 	case c.Refused:
-		return Called_Refused{Message: c.Words}
+		return Called_Refused{w: w, Message: c.Words}
 	}
 	if c.Cookies == nil {
 		c.Cookies = kogo.List[rpc.Cookie]{}
 	}
-	return Called_Ok[A]{Value: c.Value, Cookies: c.Cookies}
+	return Called_Ok[A]{w: w, Value: c.Value, Cookies: c.Cookies}
 }
 
 // Uncalled is uncalled(list): the rows of list the test at hand has
@@ -108,10 +113,12 @@ func Called_Cookies[A any](this Called[A]) kogo.List[rpc.Cookie] {
 	panic(answered(this))
 }
 
-// CalledA_Refused_fun is called.refused(): the refusal's words, or a
-// failed test.
-func CalledA_Refused_fun[A any](this Called[A]) string {
+// CalledA_Refused_ListString is called.refused(wrote): the refusal's
+// words, or a failed test, as it is where the refused call left other
+// than wrote says, nothing where it is left out (wrote.go).
+func CalledA_Refused_ListString[A any](this Called[A], wrote *kogo.List[string]) string {
 	if c, ok := this.(Called_Refused); ok {
+		c.w.refused(wrote)
 		return c.Message
 	}
 	if c, ok := this.(Called_Ok[A]); ok {

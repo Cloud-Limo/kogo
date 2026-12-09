@@ -119,11 +119,19 @@ var Outcome_entries = []Outcome{Outcome_Idle, Outcome_Done, Outcome_More, Outcom
 
 // A Served is what serving one row came to, and the alert that the
 // work list's alert is handed for it: nil where nobody is told.
+// The field of its name's tag, which the emitter leaves blank, holds
+// what the test runner marks a test's pass with (Marked): neither ==
+// nor a value's text reads it.
 type Served struct {
-	_       struct{} `kogo:"Served"`
-	Outcome Outcome  `kogo:"outcome"`
-	Alert   *Alert   `kogo:"alert"`
+	mark    any     `kogo:"Served"`
+	Outcome Outcome `kogo:"outcome"`
+	Alert   *Alert  `kogo:"alert"`
 }
+
+// Marked is s carrying m, and Mark what s carries: prelude/kogo/test's,
+// for where a test's pass of serve wrote.
+func Marked(s Served, m any) Served { s.mark = m; return s }
+func Mark(s Served) any             { return s.mark }
 
 // A Queue is one job or effect as the runner serves it.
 type Queue[Env any] struct {

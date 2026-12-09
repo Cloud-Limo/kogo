@@ -12,12 +12,19 @@ import (
 
 // Serve is serve(db, env, queue): one pass of a queue whose pass
 // serves one row.
+// It carries the pass's window of the record, which served.wrote()
+// reads (wrote.go).
 func Serve[E any](db kogo.Db, env E, queue work.Queue[E]) work.Served {
+	w := open("")
 	served := work.Serve(db, env, queue)
+	w.shut()
 	if len(served) != 1 {
 		panic(fmt.Sprintf("queue %s is served over %d values in a pass, and serve gives one row's outcome: call serveEach", queue.Name, len(served)))
 	}
-	return served[0]
+	if w == nil {
+		return served[0]
+	}
+	return work.Marked(served[0], w)
 }
 
 // ServeEach is serveEach(db, env, queue): one pass, a row for each

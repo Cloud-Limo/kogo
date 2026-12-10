@@ -159,8 +159,10 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
   could not run is one object, at its `environment`, with the code
   `no-env`, `not-linked` or `outside` (16.4) and `test` empty; an
   operation or a queue whose writes no test read is one at the first
-  test it wrote in, `unread-writes` (16.7). The exit status is 0 when every
-  test passed, 1 when one failed, 2 when the tests could not be run.
+  test it wrote in, `unread-writes` (16.7); and an operation no call
+  reached is one at its row, `uncalled` (16.5). The exit status is 0
+  when every test passed, 1 when one failed, 2 when the tests could
+  not be run.
 
 ### 16.3 The layout
 
@@ -302,9 +304,18 @@ committing "withdraw keeps nothing of a withdrawal it refused" { db, env ->
   against every caller ends with `assertEquals(listOf<String>(),
   uncalled(list))`, which fails when nothing in the test called an
   operation of the list. The calls are counted for the list,
-  whichever package's code made them. Each cell that writes takes a
-  fresh target: a cell's independence is its author's care, since the
-  test commits.
+  whichever package's code made them, a builder's included. Each cell
+  that writes takes a fresh target: a cell's independence is its
+  author's care, since the test commits.
+- Where the test main sets `test.Unreached = true` before `test.Run`,
+  as it sets `test.Unread` (16.7), the run fails at its end,
+  `uncalled`, for each operation of each api list of the program that
+  no `call` of the run reached through its row, whichever test or
+  helper made it: one failure an operation, at its row, with `test`
+  empty. A call counts however it was answered. `kogo test` hands the
+  runner the rows; a run that asks for the check and was handed none,
+  as one started by other means, fails once, `uncalled`, and says to
+  run it with `kogo test`.
 
 ### 16.6 A queue, served
 

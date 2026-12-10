@@ -141,7 +141,10 @@ external fun <A> Called<A>.wrote(): List<String>
 
 // The names of the rows of list that the test has not called so far,
 // in the list's order: a table of callers ends with
-// assertEquals(listOf(), uncalled(list)).
+// assertEquals(listOf(), uncalled(list)). A builder's call counts.
+// test.Unreached, set by the test main, holds the whole run the same
+// way: it fails for each operation no call reached (spec/16-tests.md
+// 16.5).
 external fun uncalled(list: ApiList): List<String>
 
 // One pass of a queue through the runner's own code (spec/16-tests.md

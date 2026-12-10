@@ -8858,3 +8858,37 @@ the pass only reads which function it chose.
   `ntile`, `lag`, `lead`, `first_value` and the other aggregates over
   a window, which can be null. Reopens with a statement that selects
   one of the first five into a `T` and must name it `"x!"`.
+
+## A session keeps sha256(token), not the token (DEV-1664), 11 Dec 2026
+
+`kogo.text.sha256` is the SHA-256 of a text's UTF-8 as 64 lowercase
+hex digits, and a session's row keeps `sha256(token)` of a token
+`randomString(40)` made: whoever reads the table, from a backup or a
+log, cannot sign in with what they read. Greg ruled yes on DEV-1655's
+answer, whose Decided this is.
+
+- **The name is `sha256`**, Postgres's own, so the same word reads in
+  psql and in Kogo. Not taken: `hashToken`, a second word for one thing.
+- **The result is hex**, what `encode(…, 'hex')` gives, so a session is
+  found from psql. Not taken: base64.
+- **It lives in `kogo.text`, imported by name.** Not taken: beside
+  `randomString` with no import, since section 12's six names that need
+  none are exceptions to "no ambient state" and this is not one; nor in
+  `kogo.password`, whose hash is slow and salted where this one is fast
+  and the same each call, so the row is found by `=`.
+- **The program hashes, not the statement.** Not taken: Postgres's
+  `sha256()` in the SQL, which needs no change to Kogo but keeps the
+  token a parameter, and so in the log.
+- **The column is `token_hash`.**
+- **No HMAC with a server key.** A token that cannot be guessed needs
+  no key, and a key needs keeping.
+- **A session's token is `randomString(40)`, never `newId()`**, in the
+  desk program and `doc/tests.md`: `newId()` promises an id no other
+  call gives, partly the clock, not one that cannot be guessed.
+- **The desk program's test reads the stored column** and sends it as
+  the cookie, since `wrote()` names a new row by its table alone and
+  cannot tell the two shapes apart. Reopens with nothing short of a
+  second way to keep a session.
+- **`spec.md` names `sha256` in its table of what Kotlin writes and
+  Kogo writes instead**, the one place that lists `kogo.text`'s names,
+  beside `plain`.

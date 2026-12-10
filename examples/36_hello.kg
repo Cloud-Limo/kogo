@@ -1,6 +1,7 @@
 package hello
 
 import kogo.rpc.Request
+import kogo.text.sha256
 
 // The list: what a browser may call, and who may call it.
 api reception checkedBy fromOurPage {
@@ -23,11 +24,11 @@ fun fromOurPage(tx: Tx, env: Env, request: Request): Either<String, Unit> = eith
 // The gate finds out who is asking, or refuses. The query fills a
 // Clerk by column name.
 fun signedIn(tx: SerializableTx, env: Env, request: Request): Either<String, Clerk> = either {
-    val token = Uuid.parseOrNull(request.cookie("desk") ?: "") ?: raise("Sign in first.")
+    val token = request.cookie("desk") ?: raise("Sign in first.")
     tx.queryOne<Clerk>(sql"""
         select c.name, c.manager
         from desk_session s join clerk c on c.name = s.clerk
-        where s.token = $token
+        where s.token_hash = ${sha256(token)}
     """) ?: raise("Sign in first.")
 }
 

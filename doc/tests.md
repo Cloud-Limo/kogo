@@ -243,10 +243,10 @@ data class Served(val outcome: Outcome, val alert: Alert?)
 fun page(): Request = request().with("Origin", "https://desk.example")
 
 fun clerk(tx: Tx, name: String, depot: String, manager: Boolean): Request {
-    val token = newId()
+    val token = randomString(40)
     tx.execute(sql"insert into clerk (name, depot, manager) values ($name, $depot, $manager)")
-    tx.execute(sql"insert into desk_session (token, clerk) values ($token, $name)")
-    return page().withCookie("desk", token.toString())
+    tx.execute(sql"insert into desk_session (token_hash, clerk) values (${sha256(token)}, $name)")
+    return page().withCookie("desk", token)
 }
 
 committing "withdraw keeps nothing of a withdrawal it refused" { db, env ->

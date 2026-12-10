@@ -42,3 +42,17 @@ func TestPlain(t *testing.T) {
 		}()
 	}
 }
+
+// A text's hash is what Postgres gives for it, so a row a program
+// keeps by sha256(token) is found from psql the same way.
+func TestSha256(t *testing.T) {
+	for text, want := range map[string]string{
+		"":      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+		"abc":   "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+		"Zoë é": "705cde5975f66cd88430290181c3e7e892d6202143a7427c821ec686e625e0ae",
+	} {
+		if got := Sha256(text); got != want {
+			t.Errorf("Sha256(%q) = %s, want %s", text, got, want)
+		}
+	}
+}

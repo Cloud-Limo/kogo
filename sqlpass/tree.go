@@ -199,9 +199,9 @@ var jsonbCasts = map[int]bool{3556: true, 3449: true, 3450: true, 3451: true, 34
 // notNull reports whether expr, an expression of query q, cannot be
 // null by spec 10.5, and whether it is a table's whole row at all,
 // nulled or not. Nothing nulls a reference to a NOT NULL column or a
-// table's whole row; count, over a window too; exists; a coalesce with an argument that
-// is not null, a constant included; or a cast of any of these, but
-// one from jsonb or by a function of the schema's.
+// table's whole row; count, over a window too; exists; a coalesce
+// with an argument that is not null, a constant included; or a cast
+// of any of these, but one from jsonb or by a function of the schema's.
 // constant is whether a constant that is not null counts, as it does
 // among coalesce's arguments and nowhere else. joins is whether to
 // answer as if no outer join nulled anything: a column not null then,

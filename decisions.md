@@ -8631,3 +8631,26 @@ these were kept against the research run's lean, and each says so.
   calling layer calling the server, by the application's lint. Greg's,
   as the bullets above. Reopens as each check is built into Kogo, which
   moves its row.
+
+## A user is told a field is wrong when the save is refused (DEV-1652), 10 Dec 2026
+
+Greg's ruling of 10 Dec 2026, on the research into the 17 checks in
+cusoon2's pages that copy a rule the server holds, six of which
+silently change what the user typed: a driver who types 35 for 3.5
+hours sees 24, and is paid for 24. It adds to "The browser decides
+no rule" of "The Kogo way revised" (DEV-1644) above.
+
+- **The page checks nothing before a call and changes nothing the
+  user typed; a refusal is shown when the save is refused.** Where the
+  user must know sooner, an answer the page already asks as they go
+  carries the save's refusal, from the same function, as a pickup
+  time's does in cusoon2. Every copy was a rule the server held; a
+  refused save keeps the form and costs one more press; and a field
+  that snaps a value into range hides the slip from the server's own
+  check. Not taken: a check call for each form as the user goes, which
+  costs an operation, a test and a call for each change, and logic in
+  the page for which fields were touched; the server sending its
+  limits for the page to apply, where the page still decides; keeping
+  the copies, each marked. Reopens with a form where being told on
+  saving loses the user real work, and no answer already asked as
+  they go can carry the refusal.

@@ -128,9 +128,13 @@ document.
   Postgres and in Kogo, and never a third time.
 - **The browser decides no rule.** It turns what a field holds into
   the type the call takes, and shows the refusal the server gives.
-  What a caller may do to a thing is said in the server's answer, as
-  `canCancel`, from the same function the operation checks with; the
-  page shows the control or does not, and works out nothing.
+  It checks nothing before a call and changes nothing the user typed:
+  a refusal is shown when the save is refused. Where the user must
+  know sooner, an answer the page already asks as they go carries the
+  save's refusal, from the same function, as a pickup time's does in
+  cusoon2. What a caller may do to a thing is said in the server's
+  answer, as `canCancel`, from the same function the operation checks
+  with; the page shows the control or does not, and works out nothing.
 
 ## Tests
 

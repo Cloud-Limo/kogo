@@ -221,7 +221,7 @@ split, so that each part leaves the tree whole.
 | No row class crosses the wire | the Code review, until DEV-1632 has `kogo check` refuse it |
 | A page calls only what a list serves, with its types | `tsc` |
 | An operation's writes are read by a test | `kogo test`, with `test.Unread` |
-| Every operation is in its list's table of callers | the test, by `uncalled` |
+| Every operation is in its list's table of callers, or named beside it with its reason | the test, by `uncalled` |
 | A limit has a test | the Code review: by the flip script once DEV-1636 builds it, by reading until then |
 | A constraint Postgres refuses is a panic | the language (spec 8) |
 | Every operation is called by some test | `kogo test`, once the check is built |

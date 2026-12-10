@@ -146,8 +146,8 @@ func Run(ctx context.Context, conn *pgx.Conn, dir string, now func() time.Time) 
 		path := filepath.Join(dir, f.name)
 		if was, ok := done[f.name]; ok && was != f.sum {
 			faults = append(faults, Error{File: path, Code: "migrate-edited", Message: fmt.Sprintf("%s was applied with checksum %s and now has %s: an applied migration is never edited, so put it back as it was applied and make the change in a new numbered file", f.name, was, f.sum)})
-		} else if !ok && highestName != "" && before(f.number, highest) {
-			faults = append(faults, Error{File: path, Code: "migrate-order", Message: fmt.Sprintf("%s is numbered below %s, which is applied, so the database would have the two in another order than the files: renumber it above %s", f.name, highestName, highest)})
+		} else if !ok && highestName != "" && (before(f.number, highest) || f.number == highest && f.name < highestName) {
+			faults = append(faults, Error{File: path, Code: "migrate-order", Message: fmt.Sprintf("%s comes before %s, which is applied, so the database would have the two in another order than the files: renumber it above %s", f.name, highestName, highest)})
 		}
 	}
 	var ahead []string

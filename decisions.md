@@ -8698,7 +8698,9 @@ calls below were the build's.
   and is no refusal: a view is removed by a numbered file.
 - **A file's number is its digits before `_`, compared as a number**,
   so `2_x.sql` comes before `010_y.sql`; two files of one number go in
-  the order of their names, and neither is refused. A `.sql` file that
+  the order of their names, and neither is refused, but one not yet
+  applied is refused (`migrate-order`) when its name sorts before an
+  applied one of that number. A `.sql` file that
   is neither numbered nor `views.sql` is refused (`migrate-name`),
   since it would never be applied. Not taken: ordering by name alone,
   where `10_` sorts before `9_`.

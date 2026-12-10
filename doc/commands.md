@@ -70,7 +70,8 @@ It makes no database: its table goes where the connection's
 
 Before it applies anything, it refuses, each a JSON error, exit 1:
 an applied file that was edited (`migrate-edited`), a file numbered
-below one applied (`migrate-order`), a database ahead of the release,
+below one applied, or of its number with a name that sorts before it
+(`migrate-order`), a database ahead of the release,
 which has applied a file `<dir>` lacks (`migrate-ahead`), and a `.sql`
 file that is neither numbered nor `views.sql` (`migrate-name`).
 

@@ -129,6 +129,7 @@ func TestRefusals(t *testing.T) {
 	}{
 		{"edited", map[string]string{"001_a.sql": "create table thing (n bigint);"}, "migrate-edited", "001_a.sql"},
 		{"below", map[string]string{"002_b.sql": "create table between (n int);"}, "migrate-order", "002_b.sql"},
+		{"same", map[string]string{"003_b.sql": "create table between (n int);"}, "migrate-order", "003_b.sql"},
 		{"ahead", map[string]string{"003_c.sql": ""}, "migrate-ahead", "003_c.sql"},
 		{"name", map[string]string{"tables.sql": "create table other (n int);"}, "migrate-name", "tables.sql"},
 	} {

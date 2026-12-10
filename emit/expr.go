@@ -296,24 +296,29 @@ func double(t check.Type) check.Type {
 	return nil
 }
 
-// equals gives a == y, a being Go of the type at. Two values that are
-// each a Double or a Double? are compared by IEEE's ==, as Kotlin
-// compares them, once neither is null. Anything else but two plain
-// values is compared by rt's walk: Go compares a pointer by its
+// equals gives a op y, a being Go of the type at and op == or !=.
+// Two values that are each a Double or a Double? are compared by
+// IEEE's ==, as Kotlin compares them, once neither is null. Two plain
+// values are compared by Go's == or !=, which is its negation.
+// Anything else is compared by rt's walk: Go compares a pointer by its
 // address, and slices not at all.
-func (e *emitter) equals(a string, at check.Type, y syntax.Expr) string {
-	if l, ok := y.(*syntax.Literal); ok && l.Kind == "Null" {
+func (e *emitter) equals(a string, at check.Type, op string, y syntax.Expr) string {
+	if l, ok := y.(*syntax.Literal); ok && l.Kind == "Null" && op == "==" {
 		return e.isNull(a, at)
 	}
 	b, bt := e.expr(y), e.info.Types[y]
-	switch {
-	case plain(at) && e.same(at, bt):
-		return "(" + a + " == " + b + ")"
-	case double(at) != nil && double(bt) != nil:
-		opt := &check.Nullable{Elem: double(at)}
-		return e.rt() + ".EqualDouble(" + e.convert(a, at, opt) + ", " + e.convert(b, bt, opt) + ")"
+	if plain(at) && e.same(at, bt) {
+		return "(" + a + " " + op + " " + b + ")"
 	}
-	return e.rt() + ".Equal(" + a + ", " + b + ")"
+	code := e.rt() + ".Equal(" + a + ", " + b + ")"
+	if double(at) != nil && double(bt) != nil {
+		opt := &check.Nullable{Elem: double(at)}
+		code = e.rt() + ".EqualDouble(" + e.convert(a, at, opt) + ", " + e.convert(b, bt, opt) + ")"
+	}
+	if op == "!=" {
+		code = "(!" + code + ")"
+	}
+	return code
 }
 
 // isNull gives the test that code, of the type t, is null: a T? is
@@ -400,11 +405,7 @@ func (e *emitter) binary(x *syntax.Binary) string {
 		if l, ok := b.(*syntax.Literal); ok && l.Kind == "Null" && x.Op == "!=" {
 			return "(" + e.notNull(e.expr(a), e.info.Types[a]) + ")"
 		}
-		code := e.equals(e.expr(a), e.info.Types[a], b)
-		if x.Op == "!=" {
-			code = "(!" + code + ")"
-		}
-		return code
+		return e.equals(e.expr(a), e.info.Types[a], x.Op, b)
 	case "in":
 		if r, ok := x.Y.(*syntax.Binary); ok && (r.Op == ".." || r.Op == "until") {
 			return e.inRange(e.expr(x.X), r)

@@ -1018,6 +1018,37 @@ fun all(): String = "${set(null)} ${set(1L)} ${or(null)} ${or(2L)} ${safe(null)}
 	expect(t, [][2]string{{"t.All()", "false true 0 2 null 3 true false"}}, src)
 }
 
+// Two plain values are unequal by Go's !=, never the negation of ==;
+// a Double NaN is unequal to itself under both, as in Kotlin. Other
+// values are still asked by rt and negated.
+func TestNotEqual(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+enum class E { A, B }
+
+fun ints(a: Int, b: Int): Boolean = a != b
+fun kinds(a: E, b: E): Boolean = a != b
+fun nan(): Boolean {
+    val x = 0.0 / 0.0
+    return x != x
+}
+fun texts(a: String?, b: String): Boolean = a != b
+fun all(): String = "${ints(1, 1)} ${ints(1, 2)} ${kinds(E.A, E.A)} ${kinds(E.A, E.B)} ${nan()} ${texts("a", "a")} ${texts(null, "a")}"
+`
+	_, files, errs := emit(t, "x", src)
+	text := string(files["t/kogo.go"])
+	for _, want := range []string{`return \(a_ != b_\)\n`, `return \(x_ != x_\)`, `return \(!rt\.Equal\(a_, `} {
+		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
+			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
+		}
+	}
+	if strings.Contains(text, "(!(") {
+		t.Errorf("a plain == negated in:\n%s", text)
+	}
+	expect(t, [][2]string{{"t.All()", "false true false true true false true"}}, src)
+}
+
 // A val whose value is an expression is one line, var x T = v, never
 // x := v, which would give x v's type; so are a destructuring's parts
 // and a for's variable. A val that is an if, a when, a ?: or a ?. is

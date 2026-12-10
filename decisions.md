@@ -8269,7 +8269,7 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   A bare `T`, which may stand for a nullable type, is still asked by
   `!rt.Equal(x, (*rt.Nothing)(nil))`. Not taken here: `a != b` for
   `!(a == b)` between two plain values, which the Scope did not name
-  (9 places in cusoon2's port).
+  (9 places in cusoon2's port); DEV-1570 takes it, below.
 - **A local is declared with its value wherever the emitter writes
   that value as one Go expression**: a dest of its own, `decl`, whose
   store is `var x T = v`, and which each statement form (an `if`, a
@@ -8675,3 +8675,11 @@ no rule" of "The Kogo way revised" (DEV-1644) above.
   the copies, each marked. Reopens with a form where being told on
   saving loses the user real work, and no answer already asked as
   they go can carry the refusal.
+
+## `?:` and `?.` inside an expression as one call, and `a != b` (DEV-1570), 11 Dec 2026
+
+- **Two plain values are unequal by Go's `!=`**, where they were
+  `(!(a == b))`: Go defines `!=` as the negation of `==`, a Double NaN
+  included. Anything `rt` compares stays `(!rt.Equal(…))`. Nine places
+  in cusoon2's port. Not taken: leaving them, the one spelling of
+  `!=` left after DEV-1569.

@@ -2,7 +2,8 @@
 
 What an application in Kogo is made of and how it is changed, so that
 every one reads the same to a person or an agent who has seen another.
-Each rule here is Greg's: ruled on 10 Dec 2026 (DEV-1637), ruled
+Each rule here is Greg's: ruled on 10 Dec 2026 (DEV-1637, revised
+the same day by DEV-1644, after a reading of cusoon2), ruled
 earlier where a date says so, or carried over from cusoon2's
 `AGENTS.md` where it says so. `decisions.md` has what was not taken
 for each. Most are conventions, kept by the Code review; a few are
@@ -18,8 +19,8 @@ document.
 ## The givens
 
 - Postgres holds the data. Kogo, compiled to Go, is the server.
-  TypeScript and React are the browser's side, and the calls between
-  them are typed by `kogo ts` (spec 15.6).
+  TypeScript is the browser's side, and the calls between them are
+  typed by `kogo ts` (spec 15.6).
 - One application owns one database, and the two are coupled on
   purpose. No layer hides the tables from the rules or the rules from
   the tables.
@@ -31,11 +32,20 @@ document.
   the row is the schema's: `NOT NULL`, `UNIQUE`, `CHECK`, a foreign
   key, a generated column. Whatever decides stays in Kogo: a price,
   who may act, what happens next, the words a user reads, anything of
-  time or an outside service.
-- **A table's key is a uuid `id`.** A natural key, as a nickname, is
-  a unique column, so that it can change.
+  time or an outside service. A view and a default decide nothing
+  either: neither holds a length of time, a price or a rate, and
+  neither reads Postgres's clock. Every time in a row is written by
+  the program, from the clock it is handed.
+- **A table's key is what makes a row the only one of its kind.** A
+  thing the application makes, as a booking or a person, has a uuid
+  `id`, and a name it goes by is a `UNIQUE` column, so that it can
+  change. A table that joins two things is keyed by their two ids. A
+  log has no key. Another table points at a row by an `id`, never by
+  a name the application can change.
 - **A column is null where "none" is the truth.** No value stands in
-  for none, as 1900-01-01 for no date.
+  for none: not 1900-01-01 for no date, nor `''` for no text. So a
+  reader's type says whether there may be none, and `kogo check`
+  holds every reader to it.
 - **No trigger, and no function with a branch, without Greg's word.**
   Row-level security is the one exception (`doc/gates.md`, "Postgres
   beneath").
@@ -46,7 +56,11 @@ document.
   with the program stopped. A few seconds down at a deploy is
   accepted, so a migration need not work with the program before it.
   There is no migration back: a bad one is mended by the next, or by
-  restoring.
+  restoring. **Views are kept whole in one file, with the functions
+  they call**, applied again after the numbered files whenever it
+  changes, so that a change shows as the lines that changed. Removing
+  one is a numbered file, as is a change that `CREATE OR REPLACE`
+  refuses.
 - **A migration that production's rows could break is weighed
   against them first.** One habit covers two cases. A migration that
   rewrites data says how its failure was weighed: before it is
@@ -56,8 +70,9 @@ document.
   constraint moved into the schema has its issue say to count
   production's rows against it before it ships (Greg, 7 Dec 2026, for
   cusoon2), since a row that breaks it stops the deploy itself.
-- **A rule moved into the schema is a migration of its own, with a
-  column comment that states the rule.** Carried over from cusoon2.
+- **A rule put on rows that already exist is a migration of its own,
+  with a comment on its column that says the rule in words.** Carried
+  over from cusoon2.
 - **A migration commits with what is written from the schema**: the
   TypeScript of `kogo ts` and, once `kogo schema` is built (DEV-1632),
   `schema.kg`. The application's checks write each again and fail
@@ -75,10 +90,12 @@ document.
 
 ## Types
 
-- **A class named for its table is the whole row, read with `select
-  *`** (spec 10.3). Any other class is named for what it is for and
-  lists its columns: `School` is the row, `FeeLine` a line of a
-  report. Until `kogo schema` writes the row classes (DEV-1632),
+- **The row class is named for its table and is the whole row, read
+  with `select *`** (spec 10.3); `kogo schema` writes it. **An answer
+  is named as the browser thinks of the thing**, which may be the
+  table's own name. A file that holds both imports the row as
+  `BookingRow`. Any other class is named for what it is for and lists
+  its columns. Until `kogo schema` writes the row classes (DEV-1632),
   they are written by hand, and `kogo check` holds a `select *` into
   one to its table: every property filled, every column used.
 - **A row class never crosses the wire.** What the database holds and
@@ -89,13 +106,17 @@ document.
 
 ## Rules
 
-- **A subject's rules and its SQL are in one file.** There is no
-  repository layer and no model apart from the tables. For now: Greg
-  reviews it over time.
+- **A subject's rules and its SQL are in one file**: a statement
+  lives beside the rule that uses it. When a second subject needs the
+  same statement, it moves to a file named for its table, and both
+  call it. Nothing in that file decides. There is no layer of SQL
+  beneath the rules, and no model apart from the tables. For now:
+  Greg reviews it over time.
 - **Plumbing is apart from rules.** Each outside service has one file
-  where its calls are made and their answers read. A function that
-  decides takes values of the application's own: never a `Json`, an
-  `Http` or a `Request`.
+  where its calls are made and their answers read into values of the
+  application's own. Nothing of the service's leaves that file: not
+  its `Json`, its status words nor its HTTP codes. A function that
+  takes an `Http` may call the service, and says so by taking it.
 - **A constraint Postgres refuses is a bug**, and stays a panic (spec
   8, 10.6). It is never the way a user is told.
 - **A constraint on a column a caller sets has its check before the
@@ -105,8 +126,11 @@ document.
   a test that sends the value it refuses. All three come in the PR
   that adds the constraint. So such a rule is written twice, in
   Postgres and in Kogo, and never a third time.
-- **The browser decides no rule.** It shows the refusal the server
-  gives.
+- **The browser decides no rule.** It turns what a field holds into
+  the type the call takes, and shows the refusal the server gives.
+  What a caller may do to a thing is said in the server's answer, as
+  `canCancel`, from the same function the operation checks with; the
+  page shows the control or does not, and works out nothing.
 
 ## Tests
 
@@ -134,7 +158,11 @@ stand on 10 Dec:
    no test read (16.7). A list is read against the rule, line by
    line, never pasted from a failure.
 5. **Each list has one table of every operation against every kind
-   of caller**, ending in `uncalled(list)` (16.5).
+   of caller**, ending in `uncalled(list)` (16.5). An operation open
+   to every caller, or one that reads only the caller's own and takes
+   nothing, may be named beside the table with its reason in place of
+   a row; `uncalled` is held against the table and the names
+   together.
 6. **Each comparison has a test that stands on its limit.** A script
    moves each comparison a PR changed by one and lists those no test
    fails for; each is a test to write, or a line saying why no test
@@ -150,24 +178,31 @@ stand on 10 Dec:
 
 ## Front end
 
-- **One calling layer, written by hand and typed by `kogo ts`**:
-  `call` for a write, `useCall` for a read that asks again. Each call
-  is a `POST` of JSON, with `Content-Type: application/json`, to the
-  operation's name under the list's path (spec 15.5). A 200 holds the
-  `Outcome` of 15.6, `ok` or `refused`; any other status rejects, and
-  the error boundary takes it. cusoon2's `frontend/src/rpc.ts`, about
-  110 lines, is the worked example for those who can read it.
+- **One calling layer, written by hand and typed by `kogo ts`.**
+  Every call to the server goes through it: a `POST` of JSON, with
+  `Content-Type: application/json`, to the operation's name under the
+  list's path (spec 15.5). A 200 holds the `Outcome` of 15.6, `ok` or
+  `refused`; any other status is a failure. It is usually two
+  functions: one makes a call once, and one asks again when its input
+  changes, and so is only for what is harmless to repeat. An outside
+  service's own browser library, as a card field or a map, calls its
+  service directly. cusoon2's `frontend/src/rpc.ts`, about 110 lines,
+  is the worked example for those who can read it.
 - **A call ends one of three ways**: an answer; a refusal, whose
-  words the page shows; or a failure that is not the page's, which
-  goes to the error boundary.
-- **React and Vite, and Playwright for tests.** Nothing joins them
-  without a decision.
+  words the page shows; or a failure that is not the page's. A
+  failure goes to one place the application wires once, which tells
+  the user. A page catches nothing and routes nothing.
+- **A package joins the front end by a decision the application
+  records, with its reason.**
 - **A page is built by hand.** Nothing holds a page to a table's
   columns.
 - **One smoke test an application**: sign in, load a page, make one
-  write, see it. **One Playwright test for each page that writes**:
-  fill it, save, see the result, and see one refusal shown. A page
-  that only reads has none.
+  write, see it. Beyond it, **a page that writes should have one
+  browser test**, as Playwright's: fill it, save, see the result, and
+  see one refusal shown; one test a page, not one a button. This is a
+  lean and not a rule. Browser tests are slow, and the speed of CI
+  comes first: write one where a failure would cost money or go
+  unseen. A page that only reads has none.
 
 ## A change
 
@@ -188,6 +223,11 @@ split, so that each part leaves the tree whole.
 | An operation's writes are read by a test | `kogo test`, with `test.Unread` |
 | Every operation is in its list's table of callers | the test, by `uncalled` |
 | A limit has a test | the Code review: by the flip script once DEV-1636 builds it, by reading until then |
+| A constraint Postgres refuses is a panic | the language (spec 8) |
+| Every operation is called by some test | `kogo test`, once the check is built |
+| No view or default reads Postgres's clock | the application's CI: a query of the catalog |
+| A package is on the recorded list | the application's CI |
+| Only the calling layer calls the server | the application's lint |
 | Everything else here | the Code review |
 
 ## Not yet decided

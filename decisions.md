@@ -8683,3 +8683,18 @@ no rule" of "The Kogo way revised" (DEV-1644) above.
   included. Anything `rt` compares stays `(!rt.Equal(…))`. Nine places
   in cusoon2's port. Not taken: leaving them, the one spelling of
   `!=` left after DEV-1569.
+- **A `?:` inside a larger expression is one call of `rt`**, where it
+  was an eight-line function called on the spot: `rt.Or[T](x, func()
+  T { return y })`, or `rt.OrNull[T]` where the result may be null.
+  The right side stays a function, called only when `x` is null, so
+  nothing is built early; Go reads `x` as the call's first argument
+  and calls the function after, as the `if` did, and a `var` in `x` is
+  still read through `rt.Val`, a call. Where the value goes straight
+  into a `val`, an assignment or a `return`, the `if` stays. A left
+  side wider than the result's type is widened first, by the
+  `rt.Widen` any `T?` used as a wider one gets (none in cusoon2's
+  port). A bare `T`, which may stand for a nullable type, keeps the
+  function called on the spot: it has no pointer to pass. The lead
+  took the costs on 5 Dec 2026: three functions in `rt`, one more `rt`
+  frame in a panic's trace, and longer lines. Not taken: leaving the
+  60 sites in cusoon2's port as they were.

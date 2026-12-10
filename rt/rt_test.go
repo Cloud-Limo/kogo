@@ -186,3 +186,24 @@ func TestByZero(t *testing.T) {
 		t.Errorf("0.0 / 0.0 is %v, want NaN", got)
 	}
 }
+
+// Or and OrNull give the left side when it is not null, and only
+// then leave the right side uncalled.
+func TestOr(t *testing.T) {
+	calls := 0
+	right := func() int32 { calls++; return 2 }
+	if got := Or(Ptr[int32](1), right); got != 1 || calls != 0 {
+		t.Errorf("Or(1, right) = %d with %d calls, want 1 with none", got, calls)
+	}
+	if got := Or(nil, right); got != 2 || calls != 1 {
+		t.Errorf("Or(nil, right) = %d with %d calls, want 2 with one", got, calls)
+	}
+	x, calls := Ptr[int32](1), 0
+	rightNull := func() *int32 { calls++; return nil }
+	if got := OrNull(x, rightNull); got != x || calls != 0 {
+		t.Errorf("OrNull(x, right) = %v with %d calls, want x with none", got, calls)
+	}
+	if got := OrNull(nil, rightNull); got != nil || calls != 1 {
+		t.Errorf("OrNull(nil, right) = %v with %d calls, want nil with one", got, calls)
+	}
+}

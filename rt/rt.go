@@ -38,6 +38,24 @@ func Widen[A, B any](p *A, f func(A) B) *B {
 	return Ptr(f(*p))
 }
 
+// Or gives x ?: y where the result is a T: x's value when x is not
+// null, else y's, which is called only then.
+func Or[T any](x *T, y func() T) T {
+	if x != nil {
+		return *x
+	}
+	return y()
+}
+
+// OrNull gives x ?: y where y may be null: x when it is not null, else
+// y's value, which is called only then.
+func OrNull[T any](x *T, y func() *T) *T {
+	if x != nil {
+		return x
+	}
+	return y()
+}
+
 // Val reads a local var. Go evaluates calls left to right, and not a
 // variable read beside a call that changes it, so the read is a call.
 func Val[T any](x T) T { return x }

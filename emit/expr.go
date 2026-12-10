@@ -130,14 +130,39 @@ func constant(x syntax.Expr) bool {
 // wrap gives x, which Go writes as statements, as an expression: a
 // function called on the spot, whose branches return.
 func (e *emitter) wrap(x syntax.Expr) string {
-	t := e.info.Types[x]
+	return e.thunk(x, e.info.Types[x]) + "()"
+}
+
+// thunk gives a Go function that gives the value of x as a t.
+func (e *emitter) thunk(x syntax.Expr, t check.Type) string {
 	body := e.inner(func() {
 		e.into(x, dest{ret, "", t})
 		if !e.done {
 			e.w(`panic("unreachable")`)
 		}
 	})
-	return e.closure("func() "+e.typ(t), body) + "()"
+	return e.closure("func() "+e.typ(t), body)
+}
+
+// or gives x ?: y inside a larger expression as one call of rt, Or or,
+// where the result may be null, OrNull: y is a function, called only
+// when x is null. Go reads x as the call's first argument and calls
+// the function after, the order of the if that elvis writes. A bare T
+// x, which may stand for a nullable type, keeps that if.
+func (e *emitter) or(x *syntax.Binary) string {
+	xt, t := e.info.Types[x.X], e.info.Types[x]
+	if _, ok := xt.(*check.Nullable); !ok {
+		if _, bare := xt.(*check.TypeParam); bare {
+			return e.wrap(x)
+		}
+		return e.convert(e.expr(x.X), xt, t) // never null, so y is never read
+	}
+	fn, elem := "Or", t
+	if n, ok := t.(*check.Nullable); ok {
+		fn, elem = "OrNull", n.Elem
+	}
+	left := e.convert(e.expr(x.X), xt, &check.Nullable{Elem: elem})
+	return fmt.Sprintf("%s.%s[%s](%s, %s)", e.rt(), fn, e.typ(elem), left, e.thunk(x.Y, t))
 }
 
 // apiValue writes an api list as a test names it, an rpc.ApiList, or
@@ -396,7 +421,7 @@ func (e *emitter) binary(x *syntax.Binary) string {
 		if code, t := e.orFail(x); t != nil {
 			return e.convert(code, t, e.info.Types[x])
 		}
-		return e.wrap(x)
+		return e.or(x)
 	case "==", "!=":
 		a, b := x.X, x.Y
 		if l, ok := a.(*syntax.Literal); ok && l.Kind == "Null" {

@@ -8262,6 +8262,27 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   feels, or if two sessions write at once in a test, where a mark
   takes another's write for the call's.
 
+## A val on one line, and != nil (DEV-1569), 10 Dec 2026
+
+- **A null test of a `T?` that is negated is Go's `!=`**: `x != nil`
+  in an expression, `t1 != nil` in the `if` a `?:` or a `?.` opens.
+  A bare `T`, which may stand for a nullable type, is still asked by
+  `!rt.Equal(x, (*rt.Nothing)(nil))`. Not taken here: `a != b` for
+  `!(a == b)` between two plain values, which the Scope did not name
+  (9 places in cusoon2's port).
+- **A local is declared with its value wherever the emitter writes
+  that value as one Go expression**: a dest of its own, `decl`, whose
+  store is `var x T = v`, and which each statement form (an `if`, a
+  `when`, a `?:` or `?.` that tests, a jump) turns into the
+  declaration and then a store in each branch, as before. So a `?:
+  error` and a `?: raise`, written as one call of the prelude, are
+  one line too (108 in cusoon2's port), and so are a Kogo `var`, a
+  destructuring's temporary and parts, and a `for`'s variable. Not
+  taken: deciding by the Kogo form, every `?:` and `?.` on two lines,
+  which keeps a line that is one call apart from its declaration for
+  no reason Go has. A local `fun` stays declared before it is stored,
+  since its body may call it.
+
 ## A queue is held in `unread-writes` (DEV-1630), 10 Dec 2026
 
 - **A queue is held as an operation is** (Greg, 10 Dec 2026): with

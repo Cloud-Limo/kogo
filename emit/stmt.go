@@ -10,9 +10,10 @@ import (
 )
 
 // A dest is where a value goes: nowhere, out of the Go function as
-// its result, or into a variable. An if, a when, a ?: and a ?. are
-// statements in Go, written toward the dest with each branch storing
-// or returning (doc/design.md, "The emitter").
+// its result, into a variable, or into a local it declares. An if, a
+// when, a ?: and a ?. are statements in Go, written toward the dest
+// with each branch storing or returning (doc/design.md, "The
+// emitter"); toward a local, declared first.
 type dest struct {
 	kind int
 	name string     // of the variable
@@ -23,6 +24,7 @@ const (
 	drop = iota
 	ret
 	set
+	decl
 )
 
 // put sends code, a Go expression of the type from, to d. With no
@@ -35,7 +37,21 @@ func (e *emitter) put(d dest, code string, from check.Type) {
 		e.w("return %s", e.convert(code, from, d.typ))
 	case set:
 		e.w("%s = %s", d.name, e.convert(code, from, d.typ))
+	case decl: // var x T = v is var x T and then x = v, by Go's spec
+		e.w("var %s %s = %s", d.name, e.typ(d.typ), e.convert(code, from, d.typ))
+		e.hold(d.name)
 	}
+}
+
+// stored gives d as a variable each branch of a statement stores to:
+// a local d declares is declared first, held in case nothing reads it.
+func (e *emitter) stored(d dest) dest {
+	if d.kind == decl {
+		e.w("var %s %s", d.name, e.typ(d.typ))
+		e.hold(d.name)
+		d.kind = set
+	}
+	return d
 }
 
 // block writes a block's statements. Its last is its value, sent to
@@ -57,12 +73,10 @@ func (e *emitter) block(b *syntax.Block, d dest) {
 	}
 }
 
-// declare writes a local's declaration, held in case nothing reads it.
-func (e *emitter) declare(v *check.Var) string {
-	name := e.local(v, v.Name)
-	e.w("var %s %s", name, e.typ(v.Type))
-	e.hold(name)
-	return name
+// declare gives the dest that declares a local, named now, before
+// its value names anything.
+func (e *emitter) declare(v *check.Var) dest {
+	return dest{decl, e.local(v, v.Name), v.Type}
 }
 
 // parts declares the names of a destructuring, from the Go value
@@ -76,7 +90,7 @@ func (e *emitter) parts(vars []*check.Var, code string, t check.Type) {
 		if n.Decl.Kind == "data class" {
 			field = export(n.Decl.Props[i].Name)
 		}
-		e.w("%s = %s.%s", e.declare(v), code, field)
+		e.put(e.declare(v), code+"."+field, nil)
 	}
 }
 
@@ -89,11 +103,10 @@ func (e *emitter) stmt(s syntax.Stmt) {
 			// Written toward a variable, as any val's value is, so
 			// that a jump in it is a statement (spec 6).
 			t, vt := e.temp(), e.info.Types[s.Value]
-			e.w("var %s %s", t, e.typ(vt))
-			e.into(s.Value, dest{set, t, vt})
+			e.into(s.Value, dest{decl, t, vt})
 			e.parts(vars, t, vt)
 		} else {
-			e.into(s.Value, dest{set, e.declare(vars[0]), vars[0].Type})
+			e.into(s.Value, e.declare(vars[0]))
 		}
 	case *syntax.FunDecl:
 		f := e.info.Funcs[s]
@@ -133,7 +146,7 @@ func (e *emitter) stmt(s syntax.Stmt) {
 			if s.Destructure != nil {
 				e.parts(vars, item, elem)
 			} else {
-				e.w("%s = %s", e.declare(vars[0]), item)
+				e.put(e.declare(vars[0]), item, nil)
 			}
 			e.block(s.Body, dest{})
 		})
@@ -166,6 +179,7 @@ func (e *emitter) loop(head string, body func()) {
 func (e *emitter) into(x syntax.Expr, d dest) {
 	switch x := x.(type) {
 	case *syntax.Jump:
+		e.stored(d) // a local named after it is still declared
 		switch {
 		case x.Op != "return":
 			l := e.loops[len(e.loops)-1]
@@ -178,6 +192,7 @@ func (e *emitter) into(x syntax.Expr, d dest) {
 		}
 		return
 	case *syntax.If:
+		d = e.stored(d)
 		e.open("if %s {", e.expr(x.Cond))
 		if x.Else == nil { // a statement, whatever d is: its value is Unit
 			e.block(x.Then, dest{})
@@ -196,7 +211,7 @@ func (e *emitter) into(x syntax.Expr, d dest) {
 		e.done = done
 		return
 	case *syntax.When:
-		e.when(x, d)
+		e.when(x, e.stored(d))
 		return
 	case *syntax.Binary:
 		if x.Op == "?:" {
@@ -234,8 +249,9 @@ func (e *emitter) elvis(x *syntax.Binary, d dest) {
 		e.into(x.X, d)
 		return
 	}
+	d = e.stored(d)
 	t := e.temp()
-	e.open("if %s := %s; !%s {", t, e.expr(x.X), e.isNull(t, xt))
+	e.open("if %s := %s; %s {", t, e.expr(x.X), e.notNull(t, xt))
 	if _, null := d.typ.(*check.Nullable); null || !ok {
 		e.put(d, t, xt)
 	} else if d.kind != drop {
@@ -297,8 +313,9 @@ func (e *emitter) safe(recv syntax.Expr, d dest, rest func(*operand, check.Type)
 		e.put(d, code, t)
 		return
 	}
+	d = e.stored(d)
 	t := e.temp()
-	e.open("if %s := %s; !%s {", t, e.expr(recv), e.isNull(t, rt))
+	e.open("if %s := %s; %s {", t, e.expr(recv), e.notNull(t, rt))
 	inner, it := t, rt
 	if ok {
 		inner, it = "(*"+t+")", n.Elem

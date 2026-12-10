@@ -120,7 +120,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 	c := &copies{pool: pool, template: Template}
 	defer c.end(ctx)
 	writes.Lock()
-	writes.ledger = map[string]*opLedger{}
+	writes.ledger = map[held]*opLedger{}
 	writes.Unlock()
 	enc := json.NewEncoder(out)
 	enc.SetEscapeHTML(false)

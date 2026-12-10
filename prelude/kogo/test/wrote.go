@@ -20,13 +20,13 @@ import (
 // two reads of an index's last entry. Nothing more is read unless the
 // test asks: called.wrote() folds the window, called.refused() fails
 // the test where the window holds a write it does not name, and with
-// Unread set the run's end names each operation that wrote and whose
-// list no test read.
+// Unread set the run's end names each operation or queue that wrote
+// and whose list no test read.
 
 // Unread, set by the test main before test.Run, has the run fail,
 // unread-writes, for each operation whose calls that answered wrote in
-// some test and of which no test read what was written
-// (spec/16-tests.md 16.7).
+// some test, and each queue whose passes of serve did, and of which no
+// test read what was written (spec/16-tests.md 16.7).
 var Unread bool
 
 // The committing test at hand: its copy's pool, and where it is.
@@ -43,24 +43,32 @@ type watch struct {
 // block wrote while it was out. It is nil outside a committing test.
 type window struct {
 	w        *watch
-	op       string // the operation, list.row; "" for a pass of a queue
+	held     held // the operation or the queue whose writes these are
 	from, to int64
 	out      [][2]int64
 }
 
 // The state of the run's record: the test at hand, the windows open
 // now, the innermost last, since a first block runs while a call is
-// out and may make one; and the ledger of each operation called.
+// out and may make one; and the ledger of each operation called and
+// each queue served.
 var writes = struct {
 	sync.Mutex
 	watching *watch
 	opened   []*window
-	ledger   map[string]*opLedger
-}{ledger: map[string]*opLedger{}}
+	ledger   map[held]*opLedger
+}{ledger: map[held]*opLedger{}}
 
-// An operation's line of the ledger: the tests it wrote in, the first
-// of them, and whether a test read a list of a call of it that
-// answered and wrote.
+// What a line of the ledger is of: an operation, list.row, or a queue
+// by its name, whose passes of serve are held as an operation's calls.
+type held struct {
+	name  string
+	queue bool
+}
+
+// A line of the ledger: the tests it wrote in, the first of them, and
+// whether a test read a list that wrote, of a call of it that answered
+// or of a pass of it.
 type opLedger struct {
 	tests       int
 	first, last *watch
@@ -77,14 +85,14 @@ func (w *watch) at() int64 {
 }
 
 // open starts a window, in a committing test.
-func open(op string) *window {
+func open(op held) *window {
 	writes.Lock()
 	w := writes.watching
 	writes.Unlock()
 	if w == nil {
 		return nil
 	}
-	c := &window{w: w, op: op, from: w.at()}
+	c := &window{w: w, held: op, from: w.at()}
 	writes.Lock()
 	writes.opened = append(writes.opened, c)
 	writes.Unlock()
@@ -92,7 +100,8 @@ func open(op string) *window {
 }
 
 // shut ends it, and puts the write of an operation's call that
-// answered in the ledger: a refusal's write is refused()'s to hold.
+// answered, or of a pass of a queue's, in the ledger: a refusal's
+// write is refused()'s to hold.
 func (c *window) shut(answered bool) {
 	if c == nil {
 		return
@@ -101,13 +110,13 @@ func (c *window) shut(answered bool) {
 	writes.Lock()
 	defer writes.Unlock()
 	writes.opened = slices.DeleteFunc(writes.opened, func(o *window) bool { return o == c })
-	if c.op == "" || !answered || !c.grew() {
+	if !answered || !c.grew() {
 		return
 	}
-	l := writes.ledger[c.op]
+	l := writes.ledger[c.held]
 	if l == nil {
 		l = &opLedger{first: c.w}
-		writes.ledger[c.op] = l
+		writes.ledger[c.held] = l
 	}
 	if l.last != c.w {
 		l.tests++
@@ -176,23 +185,33 @@ func Called_Wrote[A any](this Called[A]) kogo.List[string] {
 	}
 	out := c.lines()
 	if _, ok := this.(Called_Ok[A]); ok && len(out) > 0 {
-		writes.Lock()
-		if l := writes.ledger[c.op]; l != nil {
-			l.read = true
-		}
-		writes.Unlock()
+		c.read()
 	}
 	return out
 }
 
+// read marks the window's line of the ledger read.
+func (c *window) read() {
+	writes.Lock()
+	if l := writes.ledger[c.held]; l != nil {
+		l.read = true
+	}
+	writes.Unlock()
+}
+
 // Served_Wrote is served.wrote(): what a pass of serve left in the
-// test's copy, a line each.
+// test's copy, a line each. A list with a line is the queue's list
+// read.
 func Served_Wrote(this work.Served) kogo.List[string] {
 	c, _ := work.Mark(this).(*window)
 	if c == nil {
 		panic("wrote reads what a pass of serve left in a committing test's copy, and no serve in a committing test gave this Served: serve the queue with serve in one")
 	}
-	return c.lines()
+	out := c.lines()
+	if len(out) > 0 {
+		c.read()
+	}
+	return out
 }
 
 // refused holds a refusal to what it says it wrote: nothing, where the
@@ -228,18 +247,18 @@ func quoted(lines []string) string {
 }
 
 // unread is the run's end, where the test main set Unread: each
-// operation that wrote in some test of the run and whose list no test
-// read, at the first test it wrote in.
+// operation, then each queue, that wrote in some test of the run and
+// whose list no test read, at the first test it wrote in.
 func unread() []Failure {
 	writes.Lock()
 	defer writes.Unlock()
-	var ops []string
+	var ops []held
 	for op, l := range writes.ledger {
 		if !l.read {
 			ops = append(ops, op)
 		}
 	}
-	sort.Strings(ops)
+	sort.Slice(ops, func(i, j int) bool { return ops[i].name < ops[j].name })
 	var out []Failure
 	for _, op := range ops {
 		l := writes.ledger[op]
@@ -247,9 +266,11 @@ func unread() []Failure {
 		if l.tests == 1 {
 			tests = "1 test, this one"
 		}
-		out = append(out, Failure{File: l.first.file, Line: l.first.line, Column: l.first.column, Code: "unread-writes", Test: l.first.sentence, Message: fmt.Sprintf(
-			"%s wrote in %s, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives",
-			op, tests)})
+		message := fmt.Sprintf("%s wrote in %s, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives", op.name, tests)
+		if op.queue {
+			message = fmt.Sprintf("queue %s wrote in %s, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve gives", op.name, tests)
+		}
+		out = append(out, Failure{File: l.first.file, Line: l.first.line, Column: l.first.column, Code: "unread-writes", Test: l.first.sentence, Message: message})
 	}
 	return out
 }

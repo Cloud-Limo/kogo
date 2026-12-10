@@ -56,7 +56,7 @@ func Call[E, I, A any](db kogo.Db, env E, request rpc.Request, row rpc.Row[E, I,
 	}
 	calls.rows[row.List()][row.Name()] = true
 	calls.Unlock()
-	w := open(row.List() + "." + row.Name())
+	w := open(held{name: row.List() + "." + row.Name()})
 	c := rpc.CallRow(db, env, request, row, input)
 	w.shut(c.Status != 403 && !c.Refused)
 	switch {

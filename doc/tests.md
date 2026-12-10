@@ -335,7 +335,7 @@ Question 2, answered (a), the clock in the environment.
 | A table of callers misses no operation | `uncalled(list)` |
 | No program calls `serve`, `call` or a row as a value | `kogo.test` is a test file's; `test-only` |
 | A refused call wrote nothing, or what it names | the record's triggers; `refused()` reads the call's window |
-| An operation that writes has a test that lists what it left | `unread-writes`, where the test main sets `test.Unread` |
+| An operation or a queue that writes has a test that lists what it left | `unread-writes`, where the test main sets `test.Unread` |
 
 Not held: that a stand-in answers as the real service does, and that
 `now()` in a statement agrees with the test's clock. For the first,

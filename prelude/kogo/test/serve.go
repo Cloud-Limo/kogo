@@ -13,9 +13,9 @@ import (
 // Serve is serve(db, env, queue): one pass of a queue whose pass
 // serves one row.
 // It carries the pass's window of the record, which served.wrote()
-// reads (wrote.go).
+// reads (wrote.go), and its write is ledgered as the queue's.
 func Serve[E any](db kogo.Db, env E, queue work.Queue[E]) work.Served {
-	w := open("")
+	w := open(held{name: queue.Name, queue: true})
 	served := work.Serve(db, env, queue)
 	w.shut(true)
 	if len(served) != 1 {

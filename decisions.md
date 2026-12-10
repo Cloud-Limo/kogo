@@ -8302,3 +8302,205 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   rule.
 - **Reopens** with a list for each of `serveEach`'s rows, which would
   bring those queues under the check.
+
+## The Kogo way: how an application is built (DEV-1637), 10 Dec 2026
+
+Greg's rulings of 10 Dec 2026, in a sitting that began from an example
+he wrote in 2008, a school debating competition's system and six
+changes to it. `doc/way.md` is the result; this is what was weighed.
+
+- **A constraint Postgres refuses stays a panic, and a constraint on
+  a column a caller sets has its `ensure`, its words and a test that
+  sends the bad value, in the migration's PR.** So such a rule is
+  written twice. Not taken: one copy, in Postgres, with words declared
+  on the constraint and `kogo check` refusing a constraint that has
+  none. DEV-1631 counted cusoon2's port: 38 checks restate a
+  constraint and about 12 could go, some 30 lines of 14,133; a bug of
+  the program's would answer politely where 5 of the constraints a
+  caller reaches are also written by the program's own values, the
+  trade DEV-1391 refused for `require`; one constraint carries up to
+  four sentences today; and Postgres reports one violation a
+  statement, check constraints in the order of their names. What the
+  count did find is the other fault, 18 writes where a caller's value
+  meets a constraint nothing checks (DEV-1633). Not taken either: one
+  copy, in Kogo, which gives up the guard against every other writer.
+  Reopens if a forms application shows the `ensure` is often left
+  out: then the check of the catalog, held to check constraints, about
+  140 / 150.
+- **The browser decides no rule.** Not taken: a third copy of a rule
+  in React, so that a user is told before saving. A page stricter
+  than the server blocks a value the server would take, and no log
+  shows it. Reopens if a page is shown to lose users to a refusal
+  that comes only on saving.
+- **A few seconds down at a deploy is accepted**, so migrations are
+  forward only and need not work with the program before them. Not
+  taken: migrations in two steps that an old program survives.
+  Reopens when an application cannot stop.
+- **A class named for its table is the whole row, read with `select
+  *`; any other is named for its purpose and lists its columns.** A
+  convention. Not taken: requiring `select *` wherever a page edits a
+  row, so that a new column fails `kogo check` until the page has it.
+  A report cannot be written so, and a class that grows with its
+  table sends a new column to the browser without anyone deciding to.
+  Reopens if `kogo schema` (DEV-1632) shows the convention is often
+  broken, when it could be checked.
+- **A row class never crosses the wire**: "what we have in our
+  database, and what we define our API to respond with are two
+  different things". Not taken: one class for the row, the wire and
+  the form, the least code, safe only while every column is every
+  caller's to see and to set; and allowing it table by table, where
+  the judgement is made once and the leak comes later with a column.
+  cusoon2 holds to it by inheritance: none of its 29 row classes is
+  among its 161 wire types (read on 10 Dec 2026 at cusoon2
+  04eaf7bfe). `kogo schema` and the check are DEV-1632. Reopens if a
+  plain CRUD application's wire classes are, table after table, its
+  rows column for column.
+- **Nothing holds a page to a table's columns.** A page is built by
+  hand. Not taken: a page whose fields `kogo check` holds to its
+  table's columns, so that a new column fails until the page shows
+  it; most columns are not every page's to show, and a row class may
+  not reach the page. Reopens with the shape of an edit page, once a
+  second application has three.
+- **A migration that needs a person's judgement has no form of its
+  own**: the mapping is SQL read in the PR, or it is two ordinary
+  changes. Not taken: a page of its own for the change, the 2008
+  example's answer. Reopens if an application meets such migrations
+  often enough that the two changes cost more than a form would.
+- **The front end fixes its calling layer, what a page does with each
+  of a call's three ends, and its libraries.** Not taken: fixed page
+  shapes or shared components now, a guess before a second
+  application exists. Reopens when a second application has three
+  list or edit pages.
+- **One smoke test an application and one Playwright test for each
+  page that writes.** Not taken: none beyond types, which cannot see
+  that a button is wired; and a test for each behaviour, which comes
+  with the bugs that ask for one. Reopens if a page's bug reaches
+  users past its one test.
+- **The schema's three rules**, a uuid key, null where none is true,
+  and no trigger or function with a branch without Greg's word, and
+  **plumbing apart from rules**: as cusoon2 has them. A uuid key makes
+  a change of natural key the addition of a unique column, and null
+  ends the stand-in date, two of the 2008 example's six changes. Not
+  taken: a natural key where one exists, as the 2008 example had,
+  which makes its change a migration of every table that points at
+  it; a stand-in value for none; rules in triggers, which a reader of
+  the Kogo cannot see; and a decision written beside the call that
+  fetched its input, which no test can reach without the service.
+  Reopens if an application needs what only a trigger gives, by
+  Greg's word on that trigger.
+- **A migration that production's rows could break is weighed
+  against them first**, one habit for two cases, as the Ruling of 10
+  Dec asked. A data rewrite, Greg: "rather than force it, if we are
+  doing a data rewrite we must consider and record the decision on
+  how we mitigated failure before prod release." So its PR records
+  what was considered and done: a count on production, a check of its
+  own result, a backup, a run on a copy, or why none is needed. Not
+  taken: a run on a copy of production for every such migration, as
+  the first draft had it, which takes personal data out of production
+  each time and is more than most rewrites deserve. A constraint:
+  its issue says to count production's rows against it before it
+  ships, carried over from cusoon2's "Backend" and Greg's word of 7
+  Dec 2026 on DEV-1610's row 8, "count production's rows against each
+  rule before any is written". Not taken: leaving the count to the
+  deploy, which, forward only and with the program stopped, then
+  fails on the first row that breaks the rule. Reopens if a rewrite
+  fails in production with its weighing recorded.
+- **A rule moved into the schema is a migration of its own, with a
+  column comment that states the rule.** Carried over from cusoon2's
+  "Backend" as it stands. Not taken: leaving both to the author.
+  Reopens with `kogo schema` (DEV-1632), if it carries the comment to
+  the reader of the Kogo another way.
+- **A migration commits with what is written from the schema.**
+  Carried over from cusoon2's "Backend", "A migration commits with
+  its regenerated jOOQ sources", which its CI fails without; here the
+  TypeScript of `kogo ts` and, once built, `schema.kg`. Not taken:
+  writing them at build time and committing none, which hides from
+  the PR's reader what a migration changed for the Kogo and the
+  browser. Reopens if what is written grows too large to read in a
+  PR.
+- **Where two PRs take one number, the later renumbers.** Carried over
+  from cusoon2's `AGENTS.md`, Workflow: "Flyway migration version
+  numbers are the main cross-agent merge hazard: check the highest
+  V-number on renew AND in open PRs before claiming one; renumber on
+  rebase if you lose the race." Not taken: migrations named by time,
+  which merge without a clash but apply in an order no PR's reader
+  saw. Reopens if a tool takes the number at merge.
+- **A subject's rules and its SQL are in one file**, with no
+  repository layer and no model apart from the tables. Greg: "fine
+  for now, but to be reviewed over time." Not taken: a layer of
+  SQL beneath the rules, which puts a rule's reads a file away from
+  it and is the Kotlin's shape cusoon2 left. Reopens at his review,
+  or when a second application's files show it strained.
+- **One PR carries the whole of a change.** Greg: "yes, but not to
+  the point of pedantry." So it is the habit, and a change too large
+  to review as one is split so that each part leaves the tree whole.
+  Not taken: a PR for each layer, migration then Kogo then page,
+  where each lands with the others unwritten. Reopens if changes are
+  often split and the habit is a dead letter.
+- **No coverage figure; the measure is bugs planted by hand and
+  counted** (test rule 1). Greg: yes, on 10 Dec. Not taken: a
+  coverage figure, which counts lines run and not rules held.
+  Reopens with mutants the compiler makes.
+- **The seed holds its reference rows and the people its tests act
+  as**, and a test names no row by an id but a reference row of the
+  seed, as cusoon2's rule of 7 Dec (DEV-1610, row 7) has it. Not
+  taken: a seed of reference rows alone, the first draft's, which
+  departs from the rule it says it carries over. Reopens with rule 7
+  in cusoon2.
+- **The test main sets `test.Unread = true` from an application's
+  first test**, with `test.Unlisted` for what no operation decides.
+  Greg: yes. Not taken: leaving it to the author, as cusoon2 had to
+  while hundreds of tests caught up; a new application pays its cost
+  a test at a time. Reopens if a run's time shows it pulls against a
+  fast test run.
+- **The eight rules of what a test checks are cusoon2's, set between
+  1 and 7 Dec 2026 (`doc/tests.md`, DEV-1609, DEV-1610), carried over
+  as they stand**, with the two above. Until the flip script moves to
+  this repo as a script (DEV-1636), rule 6 is held by reading alone
+  in an application begun in Kogo, since cusoon2's is bound to its
+  own tree. Not taken: mutants the compiler makes, put off on 7 Dec;
+  waiting for cusoon2's tests to be measured again before writing
+  the section. Reopens when a ruling on cusoon2's tests (DEV-1614,
+  DEV-1615) changes one of them.
+- **The calling layer's contract is stated from spec 15.5 and 15.6**,
+  with cusoon2's `frontend/src/rpc.ts` as the worked example for
+  those who can read it. Not taken: the pointer alone, which a reader
+  of public Kogo cannot open. Reopens if the layer moves into this
+  repo as code of its own.
+- **Mine, not Greg's**: the table "What holds what", which says only
+  what is built or filed; and what "Not yet decided" lists, where an
+  application's files lie among it, which was sketched and not put to
+  him.
+
+## Each row of `serveEach` has its pass's list (DEV-1634), 10 Dec 2026
+
+- **Each row of `serveEach` carries the window of its value's pass**
+  (Greg, 10 Dec 2026), and that pass is ledgered for the queue as a
+  pass of `serve` is: a queue over values is held by `unread-writes`,
+  and one row's list read giving a line is its list read. This
+  reopens and replaces, in the entries of DEV-1628 and DEV-1630, "a
+  row of `serveEach` carries no window" and "only a pass of `serve`
+  is ledgered". Not taken: the whole pass's list on each row, which
+  reads as the row's.
+- **The window is opened by a hook of `kogo.work`'s `Runner`**, an
+  unexported `each` round each value's pass, in the job's and the
+  effect's, which `work.Serve` takes as a parameter and only
+  `serveEach` hands. The effect's hook is inside its catch and shuts
+  its window with a `defer`, so a pass that panics leaves no window
+  open and the catch reads as before. The runner's transactions are
+  the program's, and a program's runner has `each` nil. Not taken,
+  as larger and more fragile: leaving `kogo.work` alone, either by
+  handing `work.Serve` a `Db` that cuts windows at the transactions a
+  value's pass opens (one or two for a job, as `run` panicked or not,
+  and for an effect as many as the step it stopped at), which reads
+  the runner's shape from outside and breaks with it; or by serving each
+  value with a queue of one value, which needs the form's parts
+  `kogo.work` keeps to itself.
+- **The over's read is in no row's window**: it is a read, and
+  belongs to no value.
+- **`serve` is left as it was**, one window round its whole pass.
+- **The message of `unread-writes` and of a `wrote()` with no list
+  names `serve or serveEach`**. Not taken: a message of its own for a
+  queue over values, which the ledger cannot tell.
+- **Reopens** if a program's runner wants a hook round each value's
+  pass of its own, which would make `each` an exported field.

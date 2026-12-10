@@ -33,7 +33,7 @@ committing "serves a row that was deleted while the call was out" { db, env ->
     serve(db, env.copy(courier = courier.http), bookCourier)
 }
 
-// A Served that no serve gave has no list (spec/16-tests.md 16.7).
+// A Served neither serve nor serveEach gave has no list (spec 16.7).
 committing "reads what a Served it made wrote" { db, env ->
     Served(Outcome.Done, null).wrote()
 }

@@ -1,0 +1,27 @@
+package conduit
+
+import kogo.test.assertEquals
+import kogo.test.call
+
+environment Env
+
+committing "addComment adds the reader's comment, last" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    val bob = signedUp(db, env, "bob")
+    val one = posted(db, env, ann, "One")
+    call(db, env, ann, conduit.addComment, NewComment(one, "First")).ok()
+    val added = call(db, later(env, 1L), bob, conduit.addComment, NewComment(one, "Second"))
+    assertEquals(Comment(added.ok().id, "Second", "December 10, 2026", Profile("bob", null, null, false), true), added.ok())
+    assertEquals(listOf("+ comment"), added.wrote())
+    assertEquals(listOf("First", "Second"), call(db, env, page(env), conduit.comments, Slug(one)).ok().map { it.body })
+    assertEquals("A comment can't be blank.", call(db, env, bob, conduit.addComment, NewComment(one, " ")).refused())
+    assertEquals("There is no article none.", call(db, env, bob, conduit.addComment, NewComment("none", "Hi")).refused())
+}
+
+committing "deleteComment deletes its author's comment" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    val one = posted(db, env, ann, "One")
+    val id = call(db, env, ann, conduit.addComment, NewComment(one, "Gone soon")).ok().id
+    assertEquals(listOf("- comment"), call(db, env, ann, conduit.deleteComment, CommentRef(id)).wrote())
+    assertEquals("There is no such comment.", call(db, env, ann, conduit.deleteComment, CommentRef(id)).refused())
+}

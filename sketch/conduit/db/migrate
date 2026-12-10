@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# STAND-IN for a migrator, which Kogo lacks (HOLE: no migrator).
+# Applies each numbered file of db/migrations not yet applied, in
+# order, each in a transaction with its record, then db/views.sql
+# whole when it exists. Usage: db/migrate <database url>
+set -euo pipefail
+url=${1:?usage: db/migrate <database url>}
+here=$(dirname "$0")
+psql -qX -v ON_ERROR_STOP=1 "$url" -c "create table if not exists migration (file text primary key)"
+for f in "$here"/migrations/[0-9]*.sql; do
+  name=$(basename "$f")
+  done=$(psql -qXAt "$url" -c "select count(*) from migration where file = '$name'")
+  [[ $done == 0 ]] || continue
+  { echo "begin;"; cat "$f"; echo "insert into migration (file) values ('$name');"; echo "commit;"; } |
+    psql -qX -v ON_ERROR_STOP=1 "$url"
+  echo "applied $name"
+done
+if [[ -f $here/views.sql ]]; then psql -qX -v ON_ERROR_STOP=1 "$url" -f "$here/views.sql"; fi

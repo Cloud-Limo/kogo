@@ -1,0 +1,43 @@
+// The article table's statement that more than one subject reads: an
+// article as a list shows it, for a reader or a stranger. Nothing here
+// decides.
+package conduit
+
+import kogo.time.Instant
+
+// An article in a list, as the page shows it.
+data class ArticlePreview(
+    val slug: String,
+    val title: String,
+    val description: String,
+    val tagList: List<String>,
+    val createdAt: String,
+    val author: Profile,
+    val favorited: Boolean,
+    val favoritesCount: Long,
+)
+
+private data class PreviewRow(
+    val slug: String,
+    val title: String,
+    val description: String,
+    val tagList: List<String>,
+    val createdAt: Instant,
+    val author: Profile,
+    val favorited: Boolean,
+    val favoritesCount: Long,
+)
+
+// The articles of ids, newest first.
+fun previews(tx: Tx, reader: Reader?, ids: List<Uuid>): List<ArticlePreview> = tx.query<PreviewRow>(sql"""
+    select a.slug, a.title, a.description, a.created_at,
+        coalesce(array(select t.name from article_tag x join tag t on t.id = x.tag_id
+                       where x.article_id = a.id order by x.position), '{}') as tag_list,
+        p.username as author_username, p.bio as author_bio, p.image as author_image,
+        exists (select from follow f where f.follower_id = ${reader?.id} and f.followee_id = a.author_id) as author_following,
+        exists (select from favorite v where v.person_id = ${reader?.id} and v.article_id = a.id) as favorited,
+        (select count(*) from favorite v where v.article_id = a.id) as "favorites_count!"
+    from article a join person p on p.id = a.author_id
+    where a.id = any($ids)
+    order by a.created_at desc, a.id
+""").map { ArticlePreview(it.slug, it.title, it.description, it.tagList, shown(it.createdAt), it.author, it.favorited, it.favoritesCount) }

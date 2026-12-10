@@ -1,0 +1,44 @@
+// Who is asking. The only file that reads the session's cookie, and
+// the only one that makes a Reader or a Signed.
+package conduit
+
+import kogo.rpc.Cookie
+import kogo.rpc.Request
+import kogo.rpc.SameSite
+import kogo.time.Duration
+import kogo.time.Instant
+
+val SESSION: String = "conduit"
+
+val SESSION_DAYS: Long = 30L
+
+// The person a live session names.
+data class Reader private constructor(val id: Uuid, val username: String)
+
+data class Signed private constructor(val tx: SerializableTx, val reader: Reader)
+
+// A stranger is null.
+fun readerOf(tx: Tx, env: Env, request: Request): Reader? {
+    val token = request.cookie(SESSION) ?: return null
+    return tx.queryOne<Reader>(sql"""
+        select p.id, p.username from session s join person p on p.id = s.person_id
+        where s.token = $token and s.expires_at > ${env.clock.now()}
+    """)
+}
+
+fun signedIn(tx: SerializableTx, env: Env, request: Request): Either<String, Signed> = either {
+    val reader = readerOf(tx, env, request) ?: raise("Sign in first.")
+    Signed(tx, reader)
+}
+
+fun startSession(tx: Tx, env: Env, person: Uuid): Cookie {
+    val token = randomString(40)
+    val ends: Instant = env.clock.now().plus(Duration.ofDays(SESSION_DAYS))
+    tx.execute(sql"insert into session (token, person_id, expires_at) values ($token, $person, $ends)")
+    return Cookie(SESSION, token, "/", SESSION_DAYS * 86400, SameSite.Lax, env.secure, true)
+}
+
+fun endSession(tx: Tx, env: Env, request: Request): Cookie {
+    request.cookie(SESSION)?.let { tx.execute(sql"delete from session where token = $it") }
+    return Cookie(SESSION, "", "/", 0L, SameSite.Lax, env.secure, true)
+}

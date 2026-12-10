@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# The sketch's CI, run from sketch/conduit with the database made by
+# db/fresh. Each step fails the run.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export DATABASE_URL=${DATABASE_URL:-postgres://kogo:kogo@127.0.0.1/conduit_sketch_1641}
+kogo=${KOGO:-kogo}
+
+# The Kogo checks, and the TypeScript the list writes, as committed.
+"$kogo" check server
+"$kogo" ts server web/src/api
+git diff --exit-code -- web/src/api
+
+# No default, and no view that reads the clock (ci/no-clock.sql).
+found=$(psql -qXAt "$DATABASE_URL" -f ci/no-clock.sql)
+[[ -z $found ]] || { echo "$found" >&2; exit 1; }
+
+# Every package of web/package.json is recorded, with its reason, in
+# web/PACKAGES.md, and nothing else is.
+listed=$(sed -n 's/^| `\([^`]*\)` |.*/\1/p' web/PACKAGES.md | sort)
+used=$(node -e 'const p=require("./web/package.json"); console.log(Object.keys({...p.dependencies, ...p.devDependencies}).sort().join("\n"))')
+[[ $listed == "$used" ]] || { diff <(echo "$listed") <(echo "$used") >&2; echo "web/package.json and web/PACKAGES.md differ" >&2; exit 1; }
+
+# Only the calling layer calls the server.
+if grep -rnE "fetch\(|XMLHttpRequest|EventSource|WebSocket|[\"'\`]/api/" web/src --include='*.ts' --include='*.tsx' | grep -v '^web/src/api/call.ts:'; then
+  echo "only web/src/api/call.ts calls the server" >&2; exit 1
+fi
+
+# STAND-IN for the check that every operation is called by some test
+# (doc/way.md; not built): each row of the list is named by a test.
+for op in $(sed -n '/^api conduit/,/^}/s/^    \([a-zA-Z]*\) .*/\1/p' server/app.kg); do
+  grep -q "conduit\.$op\b" server/*_test.kg || { echo "no test calls $op" >&2; exit 1; }
+done
+
+(cd web && npx tsc --noEmit -p .)
+"$kogo" test server out ./cmd/test

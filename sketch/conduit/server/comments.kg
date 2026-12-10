@@ -1,0 +1,53 @@
+// Comments on an article.
+package conduit
+
+import kogo.rpc.Request
+import kogo.time.Instant
+
+// canDelete says whether the reader may delete it.
+data class Comment(val id: Uuid, val body: String, val createdAt: String, val author: Profile, val canDelete: Boolean)
+
+data class NewComment(val slug: String, val body: String)
+
+data class CommentRef(val id: Uuid)
+
+// writer is the comment's author_id: author_ would fill the profile.
+private data class Said(val id: Uuid, val body: String, val createdAt: Instant, val writer: Uuid, val author: Profile)
+
+// Only its author deletes a comment.
+fun mayDelete(reader: Reader?, writer: Uuid): Boolean = reader?.id == writer
+
+private fun said(tx: Tx, reader: Reader?, article: Uuid): List<Comment> = tx.query<Said>(sql"""
+    select c.id, c.body, c.created_at, c.author_id as writer,
+        p.username as author_username, p.bio as author_bio, p.image as author_image,
+        exists (select from follow f where f.follower_id = ${reader?.id} and f.followee_id = p.id) as author_following
+    from comment c join person p on p.id = c.author_id
+    where c.article_id = $article
+    order by c.created_at, c.id
+""").map { Comment(it.id, it.body, shown(it.createdAt), it.author, mayDelete(reader, it.writer)) }
+
+private fun articleOf(tx: Tx, slug: String): Uuid? = tx.queryOne<Uuid>(sql"select id from article where slug = $slug")
+
+fun comments(tx: SerializableTx, env: Env, request: Request, input: Slug): Either<String, List<Comment>> = either {
+    val article = articleOf(tx, input.slug) ?: raise("There is no article ${input.slug}.")
+    said(tx, readerOf(tx, env, request), article)
+}
+
+fun addComment(env: Env, call: Signed, input: NewComment): Either<String, Comment> = either {
+    val article = articleOf(call.tx, input.slug) ?: raise("There is no article ${input.slug}.")
+    ensure(!input.body.isBlank()) { "A comment can't be blank." }
+    val id = newId()
+    call.tx.execute(sql"""
+        insert into comment (id, article_id, author_id, body, created_at)
+        values ($id, $article, ${call.reader.id}, ${input.body}, ${env.clock.now()})
+    """)
+    said(call.tx, call.reader, article).single { it.id == id }
+}
+
+fun deleteComment(env: Env, call: Signed, input: CommentRef): Either<String, Unit> = either {
+    val writer = call.tx.queryOne<Uuid>(sql"select author_id from comment where id = ${input.id}")
+        ?: raise("There is no such comment.")
+    ensure(mayDelete(call.reader, writer)) { "Only its author may delete this comment." }
+    call.tx.execute(sql"delete from comment where id = ${input.id}")
+    Unit
+}

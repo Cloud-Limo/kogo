@@ -1,0 +1,78 @@
+// Signing up, in and out, and a person's own settings.
+package conduit
+
+import kogo.rpc.Reply
+import conduit.schema.Person
+import kogo.rpc.Request
+
+data class SignUp(val username: String, val email: String, val password: String)
+
+data class SignIn(val email: String, val password: String)
+
+// Each field as the settings page holds it: an empty password keeps
+// the one there is, and an empty bio or image is none.
+data class NewSettings(val username: String, val email: String, val password: String, val bio: String, val image: String)
+
+// The signed-in person, as the page shows them.
+data class User(val username: String, val email: String, val bio: String?, val image: String?)
+
+// The schema's check on person.email, in RE2: Postgres's is POSIX
+// (HOLE: one rule in two dialects).
+private val EMAIL: Regex = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+
+private fun userOf(person: Person): User = User(person.username, person.email, person.bio, person.image)
+
+// None, where the person wrote nothing: a column holds null, never ''.
+private fun textOrNull(text: String): String? = text.takeIf { !it.isBlank() }
+
+private fun checkName(username: String, email: String): Either<String, Unit> = either {
+    ensure(!username.isBlank()) { "Username can't be blank." }
+    ensure(!email.isBlank()) { "Email can't be blank." }
+    ensure(EMAIL.matches(email)) { "Email is invalid." }
+}
+
+fun register(tx: Tx, env: Env, request: Request, input: SignUp): Either<String, Reply<User>> = either {
+    checkName(input.username, input.email).bind()
+    ensure(!input.password.isBlank()) { "Password can't be blank." }
+    val person = tx.queryOne<Person>(sql"""
+        insert into person (id, username, email, password_hash, bio, image, created_at)
+        values (${newId()}, ${input.username}, ${input.email}, crypt(${input.password}, gen_salt('bf', 8)), null, null, ${env.clock.now()})
+        on conflict do nothing returning *
+    """) ?: raise(
+        if (tx.exists(sql"select from person where username = ${input.username}")) "That username is taken."
+        else "That email is taken."
+    )
+    Reply(userOf(person), listOf(startSession(tx, env, person.id)))
+}
+
+fun signIn(tx: Tx, env: Env, request: Request, input: SignIn): Either<String, Reply<User>> = either {
+    val person = tx.queryOne<Person>(sql"""
+        select * from person where email = ${input.email} and password_hash = crypt(${input.password}, password_hash)
+    """) ?: raise("That email and password do not match.")
+    Reply(userOf(person), listOf(startSession(tx, env, person.id)))
+}
+
+fun signOut(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Reply<Unit>> = either {
+    Reply(Unit, listOf(endSession(tx, env, request)))
+}
+
+// Who the page is for: null for a stranger.
+fun me(tx: SerializableTx, env: Env, request: Request, input: Unit): Either<String, User?> = either {
+    readerOf(tx, env, request)?.let { userOf(tx.querySingle<Person>(sql"select * from person where id = ${it.id}")) }
+}
+
+fun updateSettings(env: Env, call: Signed, input: NewSettings): Either<String, User> = either {
+    val me = call.reader.id
+    checkName(input.username, input.email).bind()
+    ensure(!call.tx.exists(sql"select from person where username = ${input.username} and id <> $me")) { "That username is taken." }
+    ensure(!call.tx.exists(sql"select from person where email = ${input.email} and id <> $me")) { "That email is taken." }
+    call.tx.execute(sql"""
+        update person set username = ${input.username}, email = ${input.email},
+            bio = ${textOrNull(input.bio)}, image = ${textOrNull(input.image)}
+        where id = $me
+    """)
+    if (!input.password.isBlank()) {
+        call.tx.execute(sql"update person set password_hash = crypt(${input.password}, gen_salt('bf', 8)) where id = $me")
+    }
+    userOf(call.tx.querySingle<Person>(sql"select * from person where id = $me"))
+}

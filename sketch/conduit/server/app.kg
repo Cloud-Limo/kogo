@@ -1,0 +1,46 @@
+// Conduit's one list: every operation a page calls, and who may call
+// it. A stranger calls what is ungated; signedIn finds the reader; an
+// operation on a thing of the reader's own checks authorship itself,
+// with the function whose verdict the thing's answer carries.
+package conduit
+
+import kogo.rpc.Request
+import kogo.time.Clock
+import kogo.time.Instant
+import kogo.time.ZoneId
+import kogo.time.layout
+
+data class Env(val clock: Clock, val origin: String, val secure: Boolean)
+
+api conduit checkedBy fromOurPage {
+    register        ungated
+    signIn          ungated
+    signOut         ungated
+    me              ungated
+    updateSettings  gatedBy signedIn
+    profile         ungated
+    follow          gatedBy signedIn
+    unfollow        gatedBy signedIn
+    articles        ungated
+    feed            gatedBy signedIn
+    article         ungated
+    createArticle   gatedBy signedIn
+    updateArticle   gatedBy signedIn
+    deleteArticle   gatedBy signedIn
+    favorite        gatedBy signedIn
+    unfavorite      gatedBy signedIn
+    comments        ungated
+    addComment      gatedBy signedIn
+    deleteComment   gatedBy signedIn
+    tags            ungated
+}
+
+// Every call comes from Conduit's own page. A page of another site
+// cannot send application/json without asking first (spec 15.5), nor
+// set Origin.
+fun fromOurPage(tx: Tx, env: Env, request: Request): Either<String, Unit> = either {
+    ensure(request.header("Origin") == env.origin) { "Open Conduit's own page." }
+}
+
+// A moment as the pages show it: the day, in UTC (HOLE: whose zone).
+fun shown(at: Instant): String = layout(at.atZone(ZoneId.of("UTC")), "January 2, 2006")

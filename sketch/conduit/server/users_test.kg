@@ -1,0 +1,75 @@
+package conduit
+
+import kogo.test.Called
+import kogo.test.assertEquals
+import kogo.test.call
+
+environment Env
+
+committing "register makes the person and signs them in" { db, env ->
+    val made = call(db, env, page(env), conduit.register, SignUp("ann", "ann@example.com", "pw"))
+    assertEquals(User("ann", "ann@example.com", null, null), made.ok())
+    assertEquals(listOf("+ person", "+ session"), made.wrote())
+    val me = page(env).withCookie("conduit", made.cookies().single().value)
+    assertEquals("ann", call(db, env, me, conduit.me, Unit).ok()?.username)
+}
+
+committing "register refuses a blank field, a malformed email, and a name or email taken" { db, env ->
+    signedUp(db, env, "ann")
+    val blank = { u: String, e: String, p: String -> call(db, env, page(env), conduit.register, SignUp(u, e, p)).refused() }
+    assertEquals("Username can't be blank.", blank(" ", "b@example.com", "pw"))
+    assertEquals("Email can't be blank.", blank("bob", "", "pw"))
+    assertEquals("Email is invalid.", blank("bob", "bob@example", "pw"))
+    assertEquals("Password can't be blank.", blank("bob", "bob@example.com", " "))
+    assertEquals("That username is taken.", blank("ann", "bob@example.com", "pw"))
+    assertEquals("That email is taken.", blank("bob", "ann@example.com", "pw"))
+}
+
+committing "signIn takes the password given at sign-up, and no other" { db, env ->
+    signedUp(db, env, "ann")
+    assertEquals("That email and password do not match.",
+        call(db, env, page(env), conduit.signIn, SignIn("ann@example.com", "secret-bob")).refused())
+    val signed = call(db, env, page(env), conduit.signIn, SignIn("ann@example.com", "secret-ann"))
+    assertEquals("ann", signed.ok().username)
+    assertEquals(listOf("+ session"), signed.wrote())
+}
+
+committing "signOut ends the session, and the cookie then names nobody" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    val out = call(db, env, ann, conduit.signOut, Unit)
+    assertEquals(0L, out.cookies().single().maxAgeSeconds)
+    assertEquals(listOf("- session"), out.wrote())
+    assertEquals(null, call(db, env, ann, conduit.me, Unit).ok())
+}
+
+committing "a session ends after thirty days" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    assertEquals("ann", call(db, later(env, 30L * 24 * 60 - 1), ann, conduit.me, Unit).ok()?.username)
+    assertEquals(null, call(db, later(env, 30L * 24 * 60), ann, conduit.me, Unit).ok())
+}
+
+committing "updateSettings keeps an empty bio and image as none, and an empty password as it was" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    val set = call(db, env, ann, conduit.updateSettings, NewSettings("ann2", "ann2@example.com", "", "I write.", "  "))
+    assertEquals(User("ann2", "ann2@example.com", "I write.", null), set.ok())
+    assertEquals(listOf("person.bio = I write.", "person.email = ann2@example.com", "person.username = ann2"), set.wrote())
+    assertEquals("ann2", call(db, env, page(env), conduit.signIn, SignIn("ann2@example.com", "secret-ann")).ok().username)
+}
+
+committing "updateSettings changes the password" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    call(db, env, ann, conduit.updateSettings, NewSettings("ann", "ann@example.com", "new", "", "")).ok()
+    assertEquals(Called.Refused("That email and password do not match."),
+        call(db, env, page(env), conduit.signIn, SignIn("ann@example.com", "secret-ann")))
+    assertEquals("ann", call(db, env, page(env), conduit.signIn, SignIn("ann@example.com", "new")).ok().username)
+}
+
+committing "updateSettings refuses a blank or taken name or email" { db, env ->
+    signedUp(db, env, "ann")
+    val bob = signedUp(db, env, "bob")
+    val set = { u: String, e: String -> call(db, env, bob, conduit.updateSettings, NewSettings(u, e, "", "", "")).refused() }
+    assertEquals("Username can't be blank.", set("", "bob@example.com"))
+    assertEquals("Email is invalid.", set("bob", "bob"))
+    assertEquals("That username is taken.", set("ann", "bob@example.com"))
+    assertEquals("That email is taken.", set("bob", "ann@example.com"))
+}

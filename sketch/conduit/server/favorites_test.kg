@@ -1,0 +1,21 @@
+package conduit
+
+import kogo.test.assertEquals
+import kogo.test.call
+
+environment Env
+
+committing "favorite counts a reader once, and unfavorite uncounts them" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    val bob = signedUp(db, env, "bob")
+    val one = posted(db, env, ann, "One")
+    val liked = call(db, env, bob, conduit.favorite, Slug(one))
+    assertEquals(true, liked.ok().favorited)
+    assertEquals(listOf("+ favorite"), liked.wrote())
+    assertEquals(1L, call(db, env, bob, conduit.favorite, Slug(one)).ok().favoritesCount)
+    assertEquals(false, call(db, env, ann, conduit.article, Slug(one)).ok().favorited)
+    val unliked = call(db, env, bob, conduit.unfavorite, Slug(one))
+    assertEquals(0L, unliked.ok().favoritesCount)
+    assertEquals(listOf("- favorite"), unliked.wrote())
+    assertEquals("There is no article none.", call(db, env, bob, conduit.favorite, Slug("none")).refused())
+}

@@ -1,0 +1,76 @@
+// Every operation of the list against the three kinds of caller: a
+// stranger, a reader, and the author of the thing it acts on.
+package conduit
+
+import kogo.test.Called
+import kogo.test.assertEquals
+import kogo.test.call
+import kogo.test.request
+import kogo.test.uncalled
+
+environment Env
+
+committing "each operation answers a stranger, a reader and an author as the list says" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    val bob = signedUp(db, env, "bob")
+    val nobody = page(env)
+    val one = posted(db, env, ann, "One")
+    val two = posted(db, env, ann, "Two")
+    val annSaid = call(db, env, ann, conduit.addComment, NewComment(one, "Mine")).ok().id
+    val bobSaid = call(db, env, bob, conduit.addComment, NewComment(one, "Bob's")).ok().id
+    val signIn = "Sign in first."
+    val notAnn = "Only its author may change this article."
+    // updateSettings: a stranger has none; each reader has their own.
+    assertEquals(signIn, call(db, env, nobody, conduit.updateSettings, NewSettings("x", "x@example.com", "", "", "")).refused())
+    assertEquals("bob", call(db, env, bob, conduit.updateSettings, NewSettings("bob", "bob@example.com", "", "", "")).ok().username)
+    // follow and unfollow: a reader's own.
+    assertEquals(signIn, call(db, env, nobody, conduit.follow, Username("ann")).refused())
+    assertEquals(true, call(db, env, bob, conduit.follow, Username("ann")).ok().following)
+    assertEquals(signIn, call(db, env, nobody, conduit.unfollow, Username("ann")).refused())
+    assertEquals(false, call(db, env, bob, conduit.unfollow, Username("ann")).ok().following)
+    // feed: a reader's own.
+    assertEquals(signIn, call(db, env, nobody, conduit.feed, PageNumber(1)).refused())
+    assertEquals(0, call(db, env, bob, conduit.feed, PageNumber(1)).ok().pages)
+    // article: anyone reads it; only its author is told it may edit.
+    assertEquals(false, call(db, env, nobody, conduit.article, Slug(one)).ok().canEdit)
+    assertEquals(false, call(db, env, bob, conduit.article, Slug(one)).ok().canEdit)
+    assertEquals(true, call(db, env, ann, conduit.article, Slug(one)).ok().canEdit)
+    // createArticle: any reader.
+    assertEquals(signIn, call(db, env, nobody, conduit.createArticle, draft("Three", listOf())).refused())
+    assertEquals(true, call(db, env, bob, conduit.createArticle, draft("Bob's", listOf())).ok().canEdit)
+    // updateArticle and deleteArticle: the author alone.
+    assertEquals(signIn, call(db, env, nobody, conduit.updateArticle, Edit(one, draft("One!", listOf()))).refused())
+    assertEquals(notAnn, call(db, env, bob, conduit.updateArticle, Edit(one, draft("One!", listOf()))).refused())
+    assertEquals("One!", call(db, env, ann, conduit.updateArticle, Edit(one, draft("One!", listOf()))).ok().title)
+    assertEquals(signIn, call(db, env, nobody, conduit.deleteArticle, Slug(two)).refused())
+    assertEquals("Only its author may delete this article.", call(db, env, bob, conduit.deleteArticle, Slug(two)).refused())
+    assertEquals(Called.Ok(Unit, listOf()), call(db, env, ann, conduit.deleteArticle, Slug(two)))
+    // favorite and unfavorite: any reader, the author too.
+    val three = posted(db, env, ann, "Three")
+    assertEquals(signIn, call(db, env, nobody, conduit.favorite, Slug(three)).refused())
+    assertEquals(1L, call(db, env, bob, conduit.favorite, Slug(three)).ok().favoritesCount)
+    assertEquals(2L, call(db, env, ann, conduit.favorite, Slug(three)).ok().favoritesCount)
+    assertEquals(signIn, call(db, env, nobody, conduit.unfavorite, Slug(three)).refused())
+    assertEquals(1L, call(db, env, bob, conduit.unfavorite, Slug(three)).ok().favoritesCount)
+    // comments: anyone reads them; only a comment's author is told it may delete it.
+    assertEquals(listOf(false, false), call(db, env, nobody, conduit.comments, Slug(one)).ok().map { it.canDelete })
+    assertEquals(listOf(false, true), call(db, env, bob, conduit.comments, Slug(one)).ok().map { it.canDelete })
+    assertEquals(listOf(true, false), call(db, env, ann, conduit.comments, Slug(one)).ok().map { it.canDelete })
+    // addComment: any reader. deleteComment: the comment's author alone.
+    assertEquals(signIn, call(db, env, nobody, conduit.addComment, NewComment(one, "Hi")).refused())
+    assertEquals(signIn, call(db, env, nobody, conduit.deleteComment, CommentRef(annSaid)).refused())
+    assertEquals("Only its author may delete this comment.", call(db, env, bob, conduit.deleteComment, CommentRef(annSaid)).refused())
+    assertEquals(Called.Ok(Unit, listOf()), call(db, env, bob, conduit.deleteComment, CommentRef(bobSaid)))
+    // Beside the table: register, signIn and signOut are every caller's
+    // (register is called above, by signedUp); me reads only the
+    // caller's own and takes nothing; profile, articles and tags are
+    // open to every caller, and their tests show what each is told.
+    assertEquals(listOf("signIn", "signOut", "me", "profile", "articles", "tags"), uncalled(conduit))
+}
+
+committing "a call from any page but Conduit's own is forbidden, signed in or not" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    val forbidden = Called.Forbidden("Open Conduit's own page.")
+    assertEquals(forbidden, call(db, env, request(), conduit.articles, anyPage(1)))
+    assertEquals(forbidden, call(db, env, ann.with("Origin", "https://elsewhere.example"), conduit.me, Unit))
+}

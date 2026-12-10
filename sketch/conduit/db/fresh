@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# The sketch's database and its tests' template, made again from the
+# migrations: conduit_sketch_1641 and conduit_sketch_1641_template,
+# owned by the role kogo (CLAUDE.md, the tests' role).
+set -euo pipefail
+here=$(dirname "$0")
+db=conduit_sketch_1641
+sudo -n -u postgres psql -qX -v ON_ERROR_STOP=1 <<SQL
+set client_min_messages = warning;
+drop database if exists $db with (force);
+drop database if exists ${db}_template with (force);
+create database $db owner kogo;
+create database ${db}_template owner kogo;
+SQL
+for d in $db ${db}_template; do
+  # pgcrypto is trusted, but its objects go to the owner of the schema
+  sudo -n -u postgres psql -qX -d $d -c "alter schema public owner to kogo"
+  PGPASSWORD=kogo "$here/migrate" "postgres://kogo@127.0.0.1/$d"
+done
+sudo -n -u postgres psql -qX -c "alter database ${db}_template allow_connections false"

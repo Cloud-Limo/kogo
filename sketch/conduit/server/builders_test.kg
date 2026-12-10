@@ -1,0 +1,29 @@
+// The tests' builders. Each person signs up through the page, as a
+// browser would, and a test acts as them with the cookie it was given.
+package conduit
+
+import kogo.rpc.Request
+import kogo.test.call
+import kogo.test.fixedClock
+import kogo.test.request
+import kogo.time.Duration
+
+// A call from Conduit's own page, by a stranger.
+fun page(env: Env): Request = request().with("Origin", env.origin)
+
+// name signs up, as name@example.com with the password "secret-name".
+fun signedUp(db: Db, env: Env, name: String): Request {
+    val cookie = call(db, env, page(env), conduit.register, SignUp(name, "$name@example.com", "secret-$name")).cookies().single()
+    return page(env).withCookie(cookie.name, cookie.value)
+}
+
+fun draft(title: String, tags: List<String>): Draft = Draft(title, "About $title", "All of $title.", tags)
+
+// who posts an article of that title; its slug.
+fun posted(db: Db, env: Env, who: Request, title: String, tags: List<String> = listOf()): String =
+    call(db, env, who, conduit.createArticle, draft(title, tags)).ok().slug
+
+// The environment, minutes after the test main's clock.
+fun later(env: Env, minutes: Long): Env = env.copy(clock = fixedClock(env.clock.now().plus(Duration.ofMinutes(minutes))))
+
+fun anyPage(page: Int): ArticleQuery = ArticleQuery(null, null, null, page)

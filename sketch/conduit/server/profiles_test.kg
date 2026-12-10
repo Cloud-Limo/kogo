@@ -1,0 +1,35 @@
+package conduit
+
+import kogo.test.assertEquals
+import kogo.test.call
+
+environment Env
+
+committing "profile tells a reader whether they follow, and a stranger that nobody does" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    val bob = signedUp(db, env, "bob")
+    call(db, env, bob, conduit.follow, Username("ann")).ok()
+    assertEquals(Profile("ann", null, null, true), call(db, env, bob, conduit.profile, Username("ann")).ok())
+    assertEquals(Profile("ann", null, null, false), call(db, env, page(env), conduit.profile, Username("ann")).ok())
+    assertEquals(Profile("bob", null, null, false), call(db, env, ann, conduit.profile, Username("bob")).ok())
+    assertEquals("There is no one called zed.", call(db, env, ann, conduit.profile, Username("zed")).refused())
+}
+
+committing "follow follows once, and refuses oneself and nobody" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    signedUp(db, env, "bob")
+    val followed = call(db, env, ann, conduit.follow, Username("bob"))
+    assertEquals(listOf("+ follow"), followed.wrote())
+    assertEquals(listOf<String>(), call(db, env, ann, conduit.follow, Username("bob")).wrote())
+    assertEquals("You cannot follow yourself.", call(db, env, ann, conduit.follow, Username("ann")).refused())
+    assertEquals("There is no one called zed.", call(db, env, ann, conduit.follow, Username("zed")).refused())
+}
+
+committing "unfollow ends a follow" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    signedUp(db, env, "bob")
+    call(db, env, ann, conduit.follow, Username("bob")).ok()
+    val ended = call(db, env, ann, conduit.unfollow, Username("bob"))
+    assertEquals(false, ended.ok().following)
+    assertEquals(listOf("- follow"), ended.wrote())
+}

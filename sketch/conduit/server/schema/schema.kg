@@ -1,0 +1,37 @@
+// STAND-IN for kogo schema, which is not built (DEV-1632): each
+// table's row class, written by hand. kogo check holds a select * into
+// one to its table. The join tables have none: nothing reads one whole.
+// A package of its own, so that an answer may take a table's name and
+// a file that holds both imports the row as ArticleRow (doc/way.md).
+package conduit.schema
+
+import kogo.time.Instant
+
+data class Person(
+    val id: Uuid,
+    val username: String,
+    val email: String,
+    val passwordHash: String,
+    val bio: String?,
+    val image: String?,
+    val createdAt: Instant,
+)
+
+data class Article(
+    val id: Uuid,
+    val slug: String,
+    val title: String,
+    val description: String,
+    val body: String,
+    val authorId: Uuid,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+)
+
+data class Comment(
+    val id: Uuid,
+    val articleId: Uuid,
+    val authorId: Uuid,
+    val body: String,
+    val createdAt: Instant,
+)

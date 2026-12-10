@@ -1,0 +1,35 @@
+// A person as others see them, and following.
+package conduit
+
+import kogo.rpc.Request
+
+data class Username(val username: String)
+
+// following is whether the reader follows them; a stranger follows nobody.
+data class Profile(val username: String, val bio: String?, val image: String?, val following: Boolean)
+
+fun profileOf(tx: Tx, reader: Reader?, username: String): Profile? = tx.queryOne<Profile>(sql"""
+    select p.username, p.bio, p.image,
+        exists (select from follow f where f.follower_id = ${reader?.id} and f.followee_id = p.id) as following
+    from person p where p.username = $username
+""")
+
+fun profile(tx: SerializableTx, env: Env, request: Request, input: Username): Either<String, Profile> = either {
+    profileOf(tx, readerOf(tx, env, request), input.username) ?: raise("There is no one called ${input.username}.")
+}
+
+fun follow(env: Env, call: Signed, input: Username): Either<String, Profile> = either {
+    val them = call.tx.queryOne<Uuid>(sql"select id from person where username = ${input.username}")
+        ?: raise("There is no one called ${input.username}.")
+    ensure(them != call.reader.id) { "You cannot follow yourself." }
+    call.tx.execute(sql"insert into follow (follower_id, followee_id) values (${call.reader.id}, $them) on conflict do nothing")
+    profileOf(call.tx, call.reader, input.username) ?: raise("There is no one called ${input.username}.")
+}
+
+fun unfollow(env: Env, call: Signed, input: Username): Either<String, Profile> = either {
+    call.tx.execute(sql"""
+        delete from follow f using person p
+        where f.follower_id = ${call.reader.id} and f.followee_id = p.id and p.username = ${input.username}
+    """)
+    profileOf(call.tx, call.reader, input.username) ?: raise("There is no one called ${input.username}.")
+}

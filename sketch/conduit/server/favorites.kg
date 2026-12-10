@@ -1,0 +1,17 @@
+// A reader's favourite articles.
+package conduit
+
+private fun articleId(call: Signed, slug: String): Uuid? =
+    call.tx.queryOne<Uuid>(sql"select id from article where slug = $slug")
+
+fun favorite(env: Env, call: Signed, input: Slug): Either<String, ArticlePreview> = either {
+    val id = articleId(call, input.slug) ?: raise("There is no article ${input.slug}.")
+    call.tx.execute(sql"insert into favorite (person_id, article_id) values (${call.reader.id}, $id) on conflict do nothing")
+    previews(call.tx, call.reader, listOf(id)).single()
+}
+
+fun unfavorite(env: Env, call: Signed, input: Slug): Either<String, ArticlePreview> = either {
+    val id = articleId(call, input.slug) ?: raise("There is no article ${input.slug}.")
+    call.tx.execute(sql"delete from favorite where person_id = ${call.reader.id} and article_id = $id")
+    previews(call.tx, call.reader, listOf(id)).single()
+}

@@ -1,0 +1,157 @@
+// Articles: the lists, one article, and its author's changes to it.
+package conduit
+
+import conduit.schema.Article as ArticleRow
+import kogo.rpc.Request
+
+val PAGE_SIZE: Int = 10
+
+// Each filter is null where the page sets none; page counts from 1.
+data class ArticleQuery(val tag: String?, val author: String?, val favoritedBy: String?, val page: Int)
+
+data class PageNumber(val page: Int)
+
+data class Articles(val articles: List<ArticlePreview>, val pages: Int)
+
+data class Slug(val slug: String)
+
+data class Draft(val title: String, val description: String, val body: String, val tagList: List<String>)
+
+data class Edit(val slug: String, val draft: Draft)
+
+// One article as its page shows it. canEdit says whether the reader
+// may change or delete it.
+data class Article(
+    val slug: String,
+    val title: String,
+    val description: String,
+    val body: String,
+    val tagList: List<String>,
+    val createdAt: String,
+    val author: Profile,
+    val favorited: Boolean,
+    val favoritesCount: Long,
+    val canEdit: Boolean,
+)
+
+private data class Found(val id: Uuid, val total: Long)
+
+// Only its author changes or deletes an article: the verdict each
+// article's answer carries, and the check of each change.
+fun mayChange(reader: Reader?, article: ArticleRow): Boolean = reader?.id == article.authorId
+
+private fun pages(found: List<Found>): Int =
+    if (found.isEmpty()) 0 else ((found.first().total + PAGE_SIZE - 1) / PAGE_SIZE).toInt()
+
+fun articles(tx: SerializableTx, env: Env, request: Request, input: ArticleQuery): Either<String, Articles> = either {
+    ensure(input.page >= 1) { "There is no page ${input.page}." }
+    val reader = readerOf(tx, env, request)
+    val found = tx.query<Found>(sql"""
+        select a.id, count(*) over () as "total!"
+        from article a join person p on p.id = a.author_id
+        where (${input.tag}::text is null or exists (
+                select from article_tag x join tag t on t.id = x.tag_id where x.article_id = a.id and t.name = ${input.tag}))
+          and (${input.author}::text is null or p.username = ${input.author})
+          and (${input.favoritedBy}::text is null or exists (
+                select from favorite v join person q on q.id = v.person_id
+                where v.article_id = a.id and q.username = ${input.favoritedBy}))
+        order by a.created_at desc, a.id
+        limit ${PAGE_SIZE}::integer offset ${(input.page - 1) * PAGE_SIZE}::integer
+    """)
+    Articles(previews(tx, reader, found.map { it.id }), pages(found))
+}
+
+// The articles of the people the reader follows.
+fun feed(env: Env, call: Signed, input: PageNumber): Either<String, Articles> = either {
+    ensure(input.page >= 1) { "There is no page ${input.page}." }
+    val found = call.tx.query<Found>(sql"""
+        select a.id, count(*) over () as "total!"
+        from article a join follow f on f.followee_id = a.author_id
+        where f.follower_id = ${call.reader.id}
+        order by a.created_at desc, a.id
+        limit ${PAGE_SIZE}::integer offset ${(input.page - 1) * PAGE_SIZE}::integer
+    """)
+    Articles(previews(call.tx, call.reader, found.map { it.id }), pages(found))
+}
+
+private fun whole(tx: Tx, reader: Reader?, row: ArticleRow): Article {
+    val it = previews(tx, reader, listOf(row.id)).single()
+    return Article(it.slug, it.title, it.description, row.body, it.tagList, it.createdAt, it.author,
+        it.favorited, it.favoritesCount, mayChange(reader, row))
+}
+
+private fun bySlug(tx: Tx, slug: String): ArticleRow? =
+    tx.queryOne<ArticleRow>(sql"select * from article where slug = $slug")
+
+fun article(tx: SerializableTx, env: Env, request: Request, input: Slug): Either<String, Article> = either {
+    val row = bySlug(tx, input.slug) ?: raise("There is no article ${input.slug}.")
+    whole(tx, readerOf(tx, env, request), row)
+}
+
+private fun checkDraft(draft: Draft): Either<String, Unit> = either {
+    ensure(!draft.title.isBlank()) { "Title can't be blank." }
+    ensure(!draft.description.isBlank()) { "Description can't be blank." }
+    ensure(!draft.body.isBlank()) { "Body can't be blank." }
+    ensure(draft.tagList.all { !it.isBlank() }) { "A tag can't be blank." }
+}
+
+// The title's words, then the id, which no other article has.
+private fun slugOf(title: String, id: Uuid): String {
+    val words = title.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(60).trim('-')
+    return if (words.isEmpty()) "$id" else "$words-$id"
+}
+
+// The article's tags, in the order given, each once.
+private fun tagArticle(tx: Tx, article: Uuid, tags: List<String>) {
+    tx.execute(sql"delete from article_tag where article_id = $article")
+    var position = 0
+    for (name in tags.distinct()) {
+        tx.execute(sql"insert into tag (id, name) values (${newId()}, $name) on conflict (name) do nothing")
+        tx.execute(sql"""
+            insert into article_tag (article_id, tag_id, position) select $article, id, $position from tag where name = $name
+        """)
+        position += 1
+    }
+}
+
+fun createArticle(env: Env, call: Signed, input: Draft): Either<String, Article> = either {
+    checkDraft(input).bind()
+    val id = newId()
+    val now = env.clock.now()
+    val row = call.tx.querySingle<ArticleRow>(sql"""
+        insert into article (id, slug, title, description, body, author_id, created_at, updated_at)
+        values ($id, ${slugOf(input.title, id)}, ${input.title}, ${input.description}, ${input.body}, ${call.reader.id}, $now, $now)
+        returning *
+    """)
+    tagArticle(call.tx, id, input.tagList)
+    whole(call.tx, call.reader, row)
+}
+
+fun updateArticle(env: Env, call: Signed, input: Edit): Either<String, Article> = either {
+    val old = bySlug(call.tx, input.slug) ?: raise("There is no article ${input.slug}.")
+    ensure(mayChange(call.reader, old)) { "Only its author may change this article." }
+    checkDraft(input.draft).bind()
+    val row = call.tx.querySingle<ArticleRow>(sql"""
+        update article set slug = ${slugOf(input.draft.title, old.id)}, title = ${input.draft.title},
+            description = ${input.draft.description}, body = ${input.draft.body}, updated_at = ${env.clock.now()}
+        where id = ${old.id}
+        returning *
+    """)
+    tagArticle(call.tx, old.id, input.draft.tagList)
+    whole(call.tx, call.reader, row)
+}
+
+fun deleteArticle(env: Env, call: Signed, input: Slug): Either<String, Unit> = either {
+    val old = bySlug(call.tx, input.slug) ?: raise("There is no article ${input.slug}.")
+    ensure(mayChange(call.reader, old)) { "Only its author may delete this article." }
+    call.tx.execute(sql"delete from article where id = ${old.id}")
+    Unit
+}
+
+// The tags most used, for the list's side.
+fun tags(tx: SerializableTx, env: Env, request: Request, input: Unit): Either<String, List<String>> = either {
+    tx.query<String>(sql"""
+        select t.name from tag t join article_tag x on x.tag_id = t.id
+        group by t.name order by count(*) desc, t.name limit 20
+    """)
+}

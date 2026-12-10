@@ -1,0 +1,106 @@
+package conduit
+
+import kogo.test.assertEquals
+import kogo.test.assertTrue
+import kogo.test.call
+
+environment Env
+
+committing "createArticle keeps the article and its tags in the order given, each once" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    val made = call(db, env, ann, conduit.createArticle, draft("Hello, World!", listOf("b", "a", "b")))
+    val article = made.ok()
+    assertTrue(article.slug.startsWith("hello-world-"))
+    assertEquals(listOf("b", "a"), article.tagList)
+    assertEquals("December 10, 2026", article.createdAt)
+    assertEquals(listOf("+ article", "+ article_tag", "+ article_tag", "+ tag", "+ tag"), made.wrote())
+}
+
+committing "createArticle refuses a blank title, description, body or tag" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    val make = { d: Draft -> call(db, env, ann, conduit.createArticle, d).refused() }
+    assertEquals("Title can't be blank.", make(Draft(" ", "d", "b", listOf())))
+    assertEquals("Description can't be blank.", make(Draft("t", "", "b", listOf())))
+    assertEquals("Body can't be blank.", make(Draft("t", "d", "\n", listOf())))
+    assertEquals("A tag can't be blank.", make(Draft("t", "d", "b", listOf("a", " "))))
+}
+
+committing "updateArticle changes the slug with the title, and may remove every tag" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    val one = posted(db, env, ann, "One", listOf("a"))
+    val edited = call(db, later(env, 5L), ann, conduit.updateArticle, Edit(one, Draft("Two", "About One", "All of One.", listOf())))
+    val slug = edited.ok().slug
+    assertTrue(slug.startsWith("two-"))
+    assertEquals(listOf<String>(), edited.ok().tagList)
+    assertEquals(listOf("article.slug = $slug", "article.title = Two",
+        "article.updated_at = 2026-12-10T09:05:00+00:00", "- article_tag"), edited.wrote())
+    assertEquals("There is no article $one.", call(db, env, ann, conduit.article, Slug(one)).refused())
+    assertEquals("Two", call(db, env, ann, conduit.article, Slug(slug)).ok().title)
+}
+
+committing "deleteArticle deletes the article with its tags, favourites and comments" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    val one = posted(db, env, ann, "One", listOf("a"))
+    call(db, env, ann, conduit.favorite, Slug(one)).ok()
+    call(db, env, ann, conduit.addComment, NewComment(one, "Hi")).ok()
+    val gone = call(db, env, ann, conduit.deleteArticle, Slug(one))
+    assertEquals(listOf("- article", "- article_tag", "- comment", "- favorite"), gone.wrote())
+    assertEquals("There is no article $one.", call(db, env, ann, conduit.deleteArticle, Slug(one)).refused())
+}
+
+committing "articles lists the newest first, ten to a page" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    for (i in 1..11) {
+        posted(db, later(env, i.toLong()), ann, "Number $i")
+    }
+    val first = call(db, env, page(env), conduit.articles, anyPage(1)).ok()
+    assertEquals(2, first.pages)
+    assertEquals(10, first.articles.size)
+    assertEquals("Number 11", first.articles.first().title)
+    assertEquals(listOf("Number 1"), call(db, env, page(env), conduit.articles, anyPage(2)).ok().articles.map { it.title })
+    assertEquals(listOf<ArticlePreview>(), call(db, env, page(env), conduit.articles, anyPage(3)).ok().articles)
+    assertEquals("There is no page 0.", call(db, env, page(env), conduit.articles, anyPage(0)).refused())
+}
+
+committing "articles with ten has one page" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    for (i in 1..10) {
+        posted(db, env, ann, "Number $i")
+    }
+    assertEquals(1, call(db, env, page(env), conduit.articles, anyPage(1)).ok().pages)
+}
+
+committing "articles filters by tag, by author and by who favourited" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    val bob = signedUp(db, env, "bob")
+    posted(db, env, ann, "Ann's", listOf("go"))
+    val bobs = posted(db, later(env, 1L), bob, "Bob's", listOf("kotlin", "go"))
+    call(db, env, ann, conduit.favorite, Slug(bobs)).ok()
+    val titles = { q: ArticleQuery -> call(db, env, page(env), conduit.articles, q).ok().articles.map { it.title } }
+    assertEquals(listOf("Bob's", "Ann's"), titles(ArticleQuery("go", null, null, 1)))
+    assertEquals(listOf("Bob's"), titles(ArticleQuery("kotlin", null, null, 1)))
+    assertEquals(listOf("Ann's"), titles(ArticleQuery(null, "ann", null, 1)))
+    assertEquals(listOf("Bob's"), titles(ArticleQuery(null, null, "ann", 1)))
+    assertEquals(listOf<String>(), titles(ArticleQuery("go", "ann", "ann", 1)))
+}
+
+committing "feed lists the articles of those the reader follows" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    val bob = signedUp(db, env, "bob")
+    val cy = signedUp(db, env, "cy")
+    posted(db, env, bob, "Bob's")
+    posted(db, env, cy, "Cy's")
+    call(db, env, ann, conduit.follow, Username("bob")).ok()
+    val feed = call(db, env, ann, conduit.feed, PageNumber(1)).ok()
+    assertEquals(listOf("Bob's"), feed.articles.map { it.title })
+    assertEquals(true, feed.articles.single().author.following)
+}
+
+committing "tags gives the tags in use, the most used first" { db, env ->
+    val ann = signedUp(db, env, "ann")
+    posted(db, env, ann, "One", listOf("b", "a"))
+    val two = posted(db, env, ann, "Two", listOf("a", "c"))
+    call(db, env, ann, conduit.deleteArticle, Slug(two)).ok()
+    posted(db, env, ann, "Three", listOf("a"))
+    assertEquals(listOf("a", "b"), call(db, env, page(env), conduit.tags, Unit).ok())
+}

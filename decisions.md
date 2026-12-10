@@ -8269,7 +8269,7 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   A bare `T`, which may stand for a nullable type, is still asked by
   `!rt.Equal(x, (*rt.Nothing)(nil))`. Not taken here: `a != b` for
   `!(a == b)` between two plain values, which the Scope did not name
-  (9 places in cusoon2's port).
+  (9 places in cusoon2's port); DEV-1570 takes it, below.
 - **A local is declared with its value wherever the emitter writes
   that value as one Go expression**: a dest of its own, `decl`, whose
   store is `var x T = v`, and which each statement form (an `if`, a
@@ -8720,6 +8720,134 @@ comments.
   `golang.org/x/sync` to v0.25.0 and `golang.org/x/text` to v0.44.0
   and adds `golang.org/x/sys` v0.50.0, all older than seven days.
 
+## `?:` and `?.` inside an expression as one call, and `a != b` (DEV-1570), 11 Dec 2026
+
+- **Two plain values are unequal by Go's `!=`**, where they were
+  `(!(a == b))`: Go defines `!=` as the negation of `==`, a Double NaN
+  included. Anything `rt` compares stays `(!rt.Equal(…))`. 11 places
+  on 9 lines in cusoon2's port. Not taken: leaving them, the one
+  spelling of `!=` left after DEV-1569.
+- **A `?:` inside a larger expression is one call of `rt`**, where it
+  was an eight-line function called on the spot: `rt.Or[T](x, func()
+  T { return y })`, or `rt.OrNull[T]` where the result may be null.
+  The right side stays a function, called only when `x` is null, so
+  nothing is built early; Go reads `x` as the call's first argument
+  and calls the function after, as the `if` did, and a `var` in `x` is
+  still read through `rt.Val`, a call. Where the value goes straight
+  into a `val`, an assignment or a `return`, the `if` stays. A left
+  side wider than the result's type is widened first, by the
+  `rt.Widen` any `T?` used as a wider one gets (none in cusoon2's
+  port). A bare `T`, which may stand for a nullable type, keeps the
+  function called on the spot: it has no pointer to pass. The lead
+  took the costs on 5 Dec 2026: three functions in `rt`, one more `rt`
+  frame in a panic's trace, and longer lines. Not taken: leaving the
+  60 sites in cusoon2's port as they were.
+- **A `?.` inside a larger expression is one call too**,
+  `rt.Safe[T, U](x, func(t T) *U { return … })`: the member, and any
+  argument it takes, is a function of the receiver's value, called
+  only when `x` is not null. A bare `T` receiver keeps the function
+  called on the spot, as for `?:`. 179 sites in cusoon2's port, which
+  with `?:`'s 60 are the research's 239; its Go goes from 15,474 lines
+  to 14,008.
+- **A `?:` or `?.` that is the right side of a `?:` inside an
+  expression keeps its `if`**, inside `rt.Or`'s or `rt.OrNull`'s
+  function: that function's body is a `return`, the form kept above,
+  and it reads in order down the page. Written as one expression it
+  would nest an `rt.Safe` inside an `rt.OrNull` on one line, at sites
+  whose lines are already the port's longest. Four sites in cusoon2's
+  port. The lead's ruling on the Review, 11 Dec 2026. Not taken:
+  another path in the emitter for them, about 5 code / 10 tests.
+
+## The Kogo way after the Conduit sketch (DEV-1656), 11 Dec 2026
+
+Greg's rulings of 11 Dec 2026 on the Answer of the Conduit sketch
+(DEV-1641), from the guide's comment of that day; this entry holds
+those whose words wait on nothing being built. It overrides parts of
+"The Kogo way: how an application is built" (DEV-1637) and "The Kogo
+way revised" (DEV-1644) above, as each bullet says; they are left
+unmarked so that this entry merges whole. Greg named one "Reopens",
+on the defaults; the rest stand until he reopens them.
+
+- **No column has a default, for an application begun in Kogo: the
+  program writes every value**, a time from the clock it is handed;
+  a view still decides nothing. One that inherited defaults keeps
+  them; cusoon2's check keeps its form (DEV-1651): the clock in a
+  default or a view, with its exceptions by name. This overrides
+  DEV-1644's "a view and a default decide nothing", which allowed a
+  default that reads no clock and holds no price. Not taken: a
+  default that is a constant, which keeps a migration to one
+  statement and gives up the loud failure of an
+  insert that leaves a column out, since `kogo check` passes such an
+  insert. Its cost: a later migration that adds a required column
+  needs a `drop default` line. Reopens at the first application with
+  tenants (26 of cusoon2's 112 defaults bind the tenant, and 26 of its
+  port's 37 inserts go into a table with that default, at most three
+  of them naming the tenant themselves), or if the `drop default` line
+  proves a nuisance over the two examples.
+- **The checks of the catalog and of the calling layer are the
+  application's CI**, not "lint", and Kogo does not carry them. Not
+  taken: Kogo carrying the three CI checks; the example's 36 lines
+  are what the next application copies.
+- **An `ensure` and its `CHECK` are not twins.** The `CHECK` is the
+  floor, true whoever writes the row; the `ensure` refuses at least as
+  much, and may refuse more; where that is not plain at a glance, the
+  `CHECK` is made plainer. This overrides DEV-1637's "so such a rule
+  is written twice"; "never a third time" stands. And it overrides
+  DEV-1644's "Not taken: `CHECK (col <> '')`, which whitespace beats":
+  the example's optional text columns take `check (btrim(col) <> '')`
+  as their floor, incomplete as it is; cusoon2's columns stay as
+  DEV-1644 left them. Not taken: "a shape a person types is
+  decided, and the schema does not check it", which would put a
+  sound `CHECK` of eleven digits out of line; nor twins, since
+  nothing holds two languages to one
+  rule. The Kogo way says nothing of patterns; spec 12 gains that
+  Postgres's `~` reads one differently again.
+- **A blank optional text is made null by the server**, before it
+  writes, and a blank required one refused; the page sends each field
+  as typed; the example's optional text columns get the floor above.
+- **A list of plain values that belongs to one row is an array column
+  of that row**, as an article's tags. Not taken: a table of tags and
+  a table joining them, 28 lines more over four files in the sketch.
+  The row class's `List<String>` rests on a `CHECK` that no element is
+  null (spec 10.4; DEV-1193's question stays parked).
+- **Where files lie: three fixed points and no names.** The row
+  classes are package `<app>.schema`, a test file sits beside the file
+  it tests, a table's file is under `tables/`. This decides the Kogo
+  way's "Not yet decided" on where files lie. Not taken: the whole
+  layout as a rule, with which cusoon2's names agree nowhere; the
+  example's layout is to be named as the one to copy when it is built.
+- **The Go that `kogo emit` writes is not committed**: each step that
+  compiles it emits first, as ruled for cusoon2 on 6 Dec (DEV-1587).
+  Not taken: committing the example's emitted Go, which the guide
+  proposed before finding that ruling.
+- **Lists of a thing and its detail** select their ids, with `count(*)
+  over ()` for a page's total, and one shared function reads the rows
+  in the ids' order (spec 10.6). Not taken: each list writing its
+  order again in the shared read, which returns a list sorted any
+  other way in the wrong order.
+- **A builder's call counts for `uncalled`**, so test rule 5 claims
+  only what `uncalled` holds: an operation the whole test forgot. That
+  each operation has a row for each kind of caller is read in the
+  Code review. Rule 7: where the application has sign-up, its people
+  are made by a builder that signs up. Not taken: a comment naming
+  what a builder calls; a way to tell `uncalled` "count from here",
+  which a builder called in the middle of the table still fools; a
+  seeded sign-in.
+- **The page learns who is signed in from an answer of the
+  server's**, as `me`, and keeps no session of its own. Not taken:
+  words on a session's shape and on the list's check, which
+  `examples/36_hello.kg` and the note on `randomString` already show;
+  words on a time's zone, which spec 15.4 has; words that a failed
+  call's promise never settles, which would make cusoon2's layer an
+  exception the day after its mend.
+- **Not taken, besides:** a line in the Kogo way on passwords, since
+  most applications have none and `kogo.password`'s file is where its
+  rule is read; "an operation's name is a verb", which misses
+  `signIn`, clashing with its input, and would rename 17 of cusoon2's
+  operations in its pages too (the emitter's `Name_fun` is ruled in
+  its place, and overrides the naming rule of DEV-830 when it is
+  built); a README in the spec in place of the prelude's; pgcrypto as
+  sketched.
 ## kogo migrate (DEV-1659), 10 Dec 2026
 
 Greg's ruling of 11 Dec 2026 on DEV-1641 (section 1, 7; section 3,

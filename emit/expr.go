@@ -60,7 +60,7 @@ func (e *emitter) expr(x syntax.Expr) string {
 		return e.ident(x)
 	case *syntax.Select:
 		if x.Safe {
-			return e.wrap(x)
+			return e.safeCall(x, x.X, func(recv *operand, t check.Type) (string, check.Type) { return e.sel(x, recv, t) })
 		}
 		code, _ := e.sel(x, nil, nil)
 		return code
@@ -81,7 +81,7 @@ func (e *emitter) expr(x syntax.Expr) string {
 		return e.is(e.expr(x.X), e.info.Types[x.X], e.info.Types[x.Type])
 	case *syntax.Call:
 		if sel, ok := x.Fun.(*syntax.Select); ok && sel.Safe {
-			return e.wrap(x)
+			return e.safeCall(x, sel.X, func(recv *operand, t check.Type) (string, check.Type) { return e.callExpr(x, recv, t) })
 		}
 		code, _ := e.callExpr(x, nil, nil)
 		return code
@@ -130,14 +130,65 @@ func constant(x syntax.Expr) bool {
 // wrap gives x, which Go writes as statements, as an expression: a
 // function called on the spot, whose branches return.
 func (e *emitter) wrap(x syntax.Expr) string {
-	t := e.info.Types[x]
+	return e.thunk(x, e.info.Types[x]) + "()"
+}
+
+// thunk gives a Go function that gives the value of x as a t.
+func (e *emitter) thunk(x syntax.Expr, t check.Type) string {
 	body := e.inner(func() {
 		e.into(x, dest{ret, "", t})
 		if !e.done {
 			e.w(`panic("unreachable")`)
 		}
 	})
-	return e.closure("func() "+e.typ(t), body) + "()"
+	return e.closure("func() "+e.typ(t), body)
+}
+
+// or gives x ?: y inside a larger expression as one call of rt, Or or,
+// where the result may be null, OrNull: y is a function, called only
+// when x is null. Go reads x as the call's first argument and calls
+// the function after, the order of the if that elvis writes. A bare T
+// x, which may stand for a nullable type, keeps that if.
+func (e *emitter) or(x *syntax.Binary) string {
+	xt, t := e.info.Types[x.X], e.info.Types[x]
+	if _, ok := xt.(*check.Nullable); !ok {
+		if _, bare := xt.(*check.TypeParam); bare {
+			return e.wrap(x)
+		}
+		return e.convert(e.expr(x.X), xt, t) // never null, so y is never read
+	}
+	fn, elem := "Or", t
+	if n, ok := t.(*check.Nullable); ok {
+		fn, elem = "OrNull", n.Elem
+	}
+	left := e.convert(e.expr(x.X), xt, &check.Nullable{Elem: elem})
+	return fmt.Sprintf("%s.%s[%s](%s, %s)", e.rt(), fn, e.typ(elem), left, e.thunk(x.Y, t))
+}
+
+// safeCall gives x, recv?.member, inside a larger expression as one
+// call of rt.Safe: the member is a function of the receiver, called
+// only when it is not null, after Go has read recv as the call's first
+// argument. rest gives the Go for the member, as safe takes it. A bare
+// T receiver, which may stand for a nullable type, keeps the if that
+// safe writes.
+func (e *emitter) safeCall(x, recv syntax.Expr, rest func(*operand, check.Type) (string, check.Type)) string {
+	rt, t := e.info.Types[recv], e.info.Types[x]
+	n, ok := rt.(*check.Nullable)
+	u, null := t.(*check.Nullable)
+	if !ok || !null {
+		if _, bare := rt.(*check.TypeParam); bare || ok {
+			return e.wrap(x)
+		}
+		code, ct := rest(&operand{x: recv, code: e.expr(recv)}, rt) // never null
+		return e.convert(code, ct, t)
+	}
+	left, p := e.expr(recv), e.temp()
+	body := e.inner(func() {
+		code, ct := rest(&operand{code: p}, n.Elem)
+		e.put(dest{ret, "", t}, code, ct)
+	})
+	member := e.closure("func("+p+" "+e.typ(n.Elem)+") "+e.typ(t), body)
+	return fmt.Sprintf("%s.Safe[%s, %s](%s, %s)", e.rt(), e.typ(n.Elem), e.typ(u.Elem), left, member)
 }
 
 // apiValue writes an api list as a test names it, an rpc.ApiList, or
@@ -296,24 +347,29 @@ func double(t check.Type) check.Type {
 	return nil
 }
 
-// equals gives a == y, a being Go of the type at. Two values that are
-// each a Double or a Double? are compared by IEEE's ==, as Kotlin
-// compares them, once neither is null. Anything else but two plain
-// values is compared by rt's walk: Go compares a pointer by its
+// equals gives a op y, a being Go of the type at and op == or !=.
+// Two values that are each a Double or a Double? are compared by
+// IEEE's ==, as Kotlin compares them, once neither is null. Two plain
+// values are compared by Go's == or !=, which is its negation.
+// Anything else is compared by rt's walk: Go compares a pointer by its
 // address, and slices not at all.
-func (e *emitter) equals(a string, at check.Type, y syntax.Expr) string {
-	if l, ok := y.(*syntax.Literal); ok && l.Kind == "Null" {
+func (e *emitter) equals(a string, at check.Type, op string, y syntax.Expr) string {
+	if l, ok := y.(*syntax.Literal); ok && l.Kind == "Null" && op == "==" {
 		return e.isNull(a, at)
 	}
 	b, bt := e.expr(y), e.info.Types[y]
-	switch {
-	case plain(at) && e.same(at, bt):
-		return "(" + a + " == " + b + ")"
-	case double(at) != nil && double(bt) != nil:
-		opt := &check.Nullable{Elem: double(at)}
-		return e.rt() + ".EqualDouble(" + e.convert(a, at, opt) + ", " + e.convert(b, bt, opt) + ")"
+	if plain(at) && e.same(at, bt) {
+		return "(" + a + " " + op + " " + b + ")"
 	}
-	return e.rt() + ".Equal(" + a + ", " + b + ")"
+	code := e.rt() + ".Equal(" + a + ", " + b + ")"
+	if double(at) != nil && double(bt) != nil {
+		opt := &check.Nullable{Elem: double(at)}
+		code = e.rt() + ".EqualDouble(" + e.convert(a, at, opt) + ", " + e.convert(b, bt, opt) + ")"
+	}
+	if op == "!=" {
+		code = "(!" + code + ")"
+	}
+	return code
 }
 
 // isNull gives the test that code, of the type t, is null: a T? is
@@ -391,7 +447,7 @@ func (e *emitter) binary(x *syntax.Binary) string {
 		if code, t := e.orFail(x); t != nil {
 			return e.convert(code, t, e.info.Types[x])
 		}
-		return e.wrap(x)
+		return e.or(x)
 	case "==", "!=":
 		a, b := x.X, x.Y
 		if l, ok := a.(*syntax.Literal); ok && l.Kind == "Null" {
@@ -400,11 +456,7 @@ func (e *emitter) binary(x *syntax.Binary) string {
 		if l, ok := b.(*syntax.Literal); ok && l.Kind == "Null" && x.Op == "!=" {
 			return "(" + e.notNull(e.expr(a), e.info.Types[a]) + ")"
 		}
-		code := e.equals(e.expr(a), e.info.Types[a], b)
-		if x.Op == "!=" {
-			code = "(!" + code + ")"
-		}
-		return code
+		return e.equals(e.expr(a), e.info.Types[a], x.Op, b)
 	case "in":
 		if r, ok := x.Y.(*syntax.Binary); ok && (r.Op == ".." || r.Op == "until") {
 			return e.inRange(e.expr(x.X), r)

@@ -363,7 +363,7 @@ func (e *emitter) when(x *syntax.When, d dest) {
 			case c.Op == "!in":
 				conds = append(conds, "!"+e.inRange(subject, c.X.(*syntax.Binary)))
 			default:
-				conds = append(conds, e.equals(subject, st, c.X))
+				conds = append(conds, e.equals(subject, st, "==", c.X))
 			}
 		}
 		if conds == nil {

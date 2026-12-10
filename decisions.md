@@ -8281,3 +8281,80 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   rule.
 - **Reopens** with a list for each of `serveEach`'s rows, which would
   bring those queues under the check.
+
+## The Kogo way: how an application is built (DEV-1637), 10 Dec 2026
+
+Greg's rulings of 10 Dec 2026, in a sitting that began from an example
+he wrote in 2008, a school debating competition's system and six
+changes to it. `doc/way.md` is the result; this is what was weighed.
+
+- **A constraint Postgres refuses stays a panic, and a constraint on
+  a column a caller sets has its `ensure`, its words and a test that
+  sends the bad value, in the migration's PR.** So such a rule is
+  written twice. Not taken: one copy, in Postgres, with words declared
+  on the constraint and `kogo check` refusing a constraint that has
+  none. DEV-1631 counted cusoon2's port: 38 checks restate a
+  constraint and about 12 could go, some 30 lines of 14,133; a bug of
+  the program's would answer politely where 5 of the constraints a
+  caller reaches are also written by the program's own values, the
+  trade DEV-1391 refused for `require`; one constraint carries up to
+  four sentences today; and Postgres reports one violation a
+  statement, check constraints in the order of their names. What the
+  count did find is the other fault, 18 writes where a caller's value
+  meets a constraint nothing checks (DEV-1633). Not taken either: one
+  copy, in Kogo, which gives up the guard against every other writer.
+  Reopens if a forms application shows the `ensure` is often left
+  out: then the check of the catalog, held to check constraints, about
+  140 / 150.
+- **The browser decides no rule.** Not taken: a third copy of a rule
+  in React, so that a user is told before saving. A page stricter
+  than the server blocks a value the server would take, and no log
+  shows it.
+- **A few seconds down at a deploy is accepted**, so migrations are
+  forward only and need not work with the program before them. Not
+  taken: migrations in two steps that an old program survives.
+  Reopens when an application cannot stop.
+- **A class named for its table is the whole row, read with `select
+  *`; any other is named for its purpose and lists its columns.** A
+  convention. Not taken: requiring `select *` wherever a page edits a
+  row, so that a new column fails `kogo check` until the page has it.
+  A report cannot be written so, and a class that grows with its
+  table sends a new column to the browser without anyone deciding to.
+- **A row class never crosses the wire**: "what we have in our
+  database, and what we define our API to respond with are two
+  different things". Not taken: one class for the row, the wire and
+  the form, the least code, safe only while every column is every
+  caller's to see and to set; and allowing it table by table, where
+  the judgement is made once and the leak comes later with a column.
+  cusoon2 holds to it by inheritance: none of its 29 row classes is
+  among its 161 wire types (read on 10 Dec 2026 at cusoon2
+  04eaf7bfe). `kogo schema` and the check are DEV-1632.
+- **Nothing holds a page to a table's columns.** A page is built by
+  hand.
+- **A migration that needs a person's judgement has no form of its
+  own**: the mapping is SQL read in the PR, or it is two ordinary
+  changes. Not taken: a page of its own for the change, the 2008
+  example's answer.
+- **The front end fixes its calling layer, what a page does with each
+  of a call's three ends, and its libraries.** Not taken: fixed page
+  shapes or shared components now, a guess before a second
+  application exists.
+- **One smoke test an application and one Playwright test for each
+  page that writes.** Not taken: none beyond types, which cannot see
+  that a button is wired; and a test for each behaviour, which comes
+  with the bugs that ask for one.
+- **The schema's three rules**, a uuid key, null where none is true,
+  and no trigger or function with a branch without Greg's word, and
+  **plumbing apart from rules**: as cusoon2 has them. A uuid key makes
+  a change of natural key the addition of a unique column, and null
+  ends the stand-in date, two of the 2008 example's six changes.
+- **The eight rules of what a test checks are cusoon2's, of 7 Dec
+  2026 (DEV-1609, DEV-1610), carried over as they stand.** The script
+  that flips comparisons moves to this repo as a script (DEV-1636).
+  Not taken: mutants the compiler makes, put off on 7 Dec; waiting
+  for cusoon2's tests to be measured again before writing the
+  section.
+- **Mine, not Greg's**: the table "What holds what", which says only
+  what is built or filed; and what "Not yet decided" lists, where an
+  application's files lie among it, which was sketched and not put to
+  him.

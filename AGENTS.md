@@ -22,6 +22,9 @@ is building it because he wants to; do not argue whether it is practical.
   Kogo and then continues operator money, with the reasons.
 - `doc/porting.md` is how a port of a Kotlin module stays close to it
   and is checked against it: read it before porting.
+- `doc/way.md` is how an application in Kogo is built: its schema,
+  migrations, types, rules, tests and front end. Read it before
+  beginning one, or changing one that was begun in Kogo.
 
 ## Rules
 

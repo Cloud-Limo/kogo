@@ -8675,3 +8675,48 @@ no rule" of "The Kogo way revised" (DEV-1644) above.
   the copies, each marked. Reopens with a form where being told on
   saving loses the user real work, and no answer already asked as
   they go can carry the refusal.
+
+## The run fails for an operation no test called (DEV-1643), 10 Dec 2026
+
+- **A builder's call counts as a call** (Greg's ruling of 11 Dec 2026
+  on the Conduit sketch, DEV-1641, section 1, 12). So the check, like
+  `uncalled`, shows only an operation the whole run forgot, and that
+  each operation has a row for each kind of caller is read in the
+  Code review. It overrides the brief's "the check holds the table and
+  those names together". Not taken: counting only the calls a table
+  makes, which needs a way to mark a table, as "count from here".
+  Reopens with that way.
+- **The test main asks with `test.Unreached = true`**, as it asks
+  `test.Unread`, and names an operation no test need call in
+  `test.Untested`, its full name to the reason, a name with an empty
+  reason sparing nothing. The names reach the runner from the test
+  main, as `test.Unlisted` does. Not taken: a form in a test file
+  beside the table, as `untested(desk.me, "why")`, which is a language
+  change for what a map in the main does; a comment `kogo test` would
+  read. Reopens if an application's names must sit beside its table
+  to stay true.
+- **`kogo test` hands the runner each row of each api list, with its
+  place, in `KOGO_TEST_ROWS`**, as it hands the test files in
+  `KOGO_TEST_FILES`. Not taken: the emitter registering each list at
+  init, which puts a registry in every program, the server's included.
+  Reopens if tests are run without `kogo test`.
+- **The failure is at the operation's row, with `test` empty, and any
+  call counts, a refused or a forbidden one included**, as `uncalled`
+  counts it. Not taken: counting only a call that answered, which
+  would fail an operation whose every test is of a refusal.
+- **A name in `test.Untested` that matches no row is not refused.**
+  Not taken: failing the run for it, about 5 code / 2 tests. Reopens
+  if a renamed operation is found spared under its old name.
+
+## No test form reads a panic, 11 Dec 2026
+
+Greg's ruling of 11 Dec 2026, on the panics tests expect, which
+"`tx.refusal(sql"...")` in place of `assertFails`" (19 Nov 2026) left
+to be decided at translation.
+
+- **No test form reads a panic**, and "Panics stay bugs and are never
+  caught, tests included" stands: a condition an outside service or a
+  caller can cause is a value, tested as one. Not taken: a form
+  reading a call's or a block's panic and its message, about 40 code
+  / 30 tests. Reopens if a panic that is no bug of the program's must
+  be held by a test and cannot be made a value.

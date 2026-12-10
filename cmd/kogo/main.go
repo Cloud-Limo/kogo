@@ -223,7 +223,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 				lists = append(lists, fmt.Sprintf("%s\t%s\t%d\t%d", f.Name, f.Package.Name, f.Env.Line, f.Env.Column))
 			}
 		}
-		tests.Env = append(os.Environ(), "KOGO_TEST_FILES="+strings.Join(lists, "\n"))
+		var rows []string // each row of each api list: file, line, column, list.row
+		for _, f := range files {
+			for _, d := range f.APIs {
+				for _, r := range d.Rows {
+					rows = append(rows, fmt.Sprintf("%s\t%d\t%d\t%s.%s.%s", f.Name, r.Op.Line, r.Op.Column, info.APIs[d].Pkg, d.Name, r.Op.Name))
+				}
+			}
+		}
+		tests.Env = append(os.Environ(), "KOGO_TEST_FILES="+strings.Join(lists, "\n"), "KOGO_TEST_ROWS="+strings.Join(rows, "\n"))
 		var exit *exec.ExitError
 		if err := tests.Run(); errors.As(err, &exit) {
 			return exit.ExitCode()

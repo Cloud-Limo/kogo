@@ -955,6 +955,28 @@ func TestCall(t *testing.T) {
 	if code, out := kogo(t, files, dir, dir); code != 1 || out != unread {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, unread)
 	}
+	// With test.Unreached, every row is called by some test and the
+	// run passes; with a test of one row alone, the run fails for each
+	// other that test.Untested does not name with a reason.
+	reached := strings.Replace(main, "test.Unreached = false", "test.Unreached = true", 1)
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(reached), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
+		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+	}
+	untested := `test.Untested = map[string]string{"example.parcels.desk.withdraw": "why", "example.parcels.desk.price": "why", "example.parcels.desk.recall": "why", "example.parcels.desk.signIn": ""}
+	test.Unreached = true`
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(strings.Replace(main, "test.Unreached = false", untested, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	one := map[string]string{"desk.kg": files["desk.kg"], "front_test.kg": "package example.front\n\nimport example.parcels.DepotEnv\nimport example.parcels.desk\nimport kogo.test.call\nimport kogo.test.request\n\nenvironment DepotEnv\n\ncommitting \"calls one row\" { db, env ->\n    call(db, env, request(), desk.pallets, Unit)\n}\n"}
+	uncalled := `{"file":"desk.kg","line":37,"column":5,"code":"uncalled","test":"","message":"no test calls example.parcels.desk.signIn through its row: call it in a test, or name it in test.Untested with the reason no test need","at":""}
+{"file":"desk.kg","line":38,"column":5,"code":"uncalled","test":"","message":"no test calls example.parcels.desk.rebook through its row: call it in a test, or name it in test.Untested with the reason no test need","at":""}
+`
+	if code, out := kogo(t, one, dir, dir); code != 1 || out != uncalled {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, uncalled)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
 		t.Fatal(err)
 	}

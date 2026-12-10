@@ -338,6 +338,7 @@ Question 2, answered (a), the clock in the environment.
 | No program calls `serve`, `call` or a row as a value | `kogo.test` is a test file's; `test-only` |
 | A refused call wrote nothing, or what it names | the record's triggers; `refused()` reads the call's window |
 | An operation or a queue that writes has a test that lists what it left | `unread-writes`, where the test main sets `test.Unread` |
+| Every operation is called by some test, or named with its reason | `uncalled`, where the test main sets `test.Unreached` |
 
 Not held: that a stand-in answers as the real service does, and that
 `now()` in a statement agrees with the test's clock. For the first,

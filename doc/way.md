@@ -228,7 +228,7 @@ split, so that each part leaves the tree whole.
 | Every operation is in its list's table of callers, or named beside it with its reason | the test, by `uncalled` |
 | A limit has a test | the Code review: by the flip script once DEV-1636 builds it, by reading until then |
 | A constraint Postgres refuses is a panic | the language (spec 8) |
-| Every operation is called by some test | `kogo test`, once the check is built |
+| Every operation is called by some test | `kogo test`, with `test.Unreached` |
 | No view or default reads Postgres's clock | the application's CI: a query of the catalog |
 | A package is on the recorded list | the application's CI |
 | Only the calling layer calls the server | the application's lint |

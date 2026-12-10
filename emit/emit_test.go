@@ -1042,6 +1042,11 @@ fun f(n: Int, s: String?): String {
     }
     return "$m $big $len $sum ${wide is A}"
 }
+
+fun back(n: Int): Int {
+    val z: Int = return n
+    return z
+}
 `
 	_, files, errs := emit(t, "x", src)
 	text := regexp.MustCompile(`(?m)^/\*line [^*]*\*/ *`).ReplaceAllString(string(files["t/kogo.go"]), "")
@@ -1055,7 +1060,7 @@ fun f(n: Int, s: String?): String {
 	if regexp.MustCompile(`_ :=`).MatchString(text) {
 		t.Errorf("a local declared by := in:\n%s", text)
 	}
-	expect(t, [][2]string{{`t.F(3, rt.Ptr("ab"))`, "6 big 2 6 true"}, {"t.F(1, nil)", "2 small null 1 true"}}, src)
+	expect(t, [][2]string{{`t.F(3, rt.Ptr("ab"))`, "6 big 2 6 true"}, {"t.F(1, nil)", "2 small null 1 true"}, {"t.Back(5)", "5"}}, src)
 }
 
 // A Go package is called by the last element of its path, or its last

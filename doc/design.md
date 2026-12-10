@@ -309,12 +309,14 @@ operation that would leave half a surrogate pair leaves U+FFFD.
 the value goes straight into a `val`, an assignment or a `return`, or is
 the result of a function or lambda, the emitter writes a Go `if` or
 `switch` whose branches store or return, a `val` declared just before
-it. A `val` of any other value is one line, `var x T = v`, never
-`x := v`, which would give `x` the type of `v`. Anywhere else it wraps the
-expression in a function called on the spot. A wrapper cannot hold a
-`return`, `break` or `continue` of the Kogo function, so the checker
-refuses one buried in a larger expression. Evaluation stays left to
-right, which Go does not promise for every operand: tests must show it.
+it. Anywhere else it wraps the expression in a function called on the
+spot. A wrapper cannot hold a `return`, `break` or `continue` of the
+Kogo function, so the checker refuses one buried in a larger
+expression. Evaluation stays left to right, which Go does not promise
+for every operand: tests must show it.
+
+A `val` of any other value is one line, `var x T = v`, never `x := v`,
+which would give `x` the type of `v`.
 
 **The prelude's Go** is hand-written in this repo with its own tests:
 `rt` holds what every program needs whatever its prelude (the walk

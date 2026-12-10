@@ -1111,6 +1111,10 @@ of the base type is.
   `on conflict`: test each key with `tx.exists` first, then write
   plainly. A writer that takes the key between the test and the write
   is met by the rerun (10.7).
+- Lists of a thing and its detail, shown the same way: each statement
+  selects its ids, with `count(*) over () as total` for a page's
+  total; one function, shared, reads the rows `where id = any($ids)
+  order by array_position($ids, id)`.
 
 ### 10.7 Transactions
 
@@ -1339,6 +1343,10 @@ and not a promise that it is all:
   | `[a-c&&[b]]` matches | `a]` | false | true: Kotlin's `&&` intersects; Go reads the characters |
   | `(?U)\w` matches | `é` | true | false: Kotlin's Unicode classes; Go's ungreedy flag |
   | replace `$` with `!` | `ab\n` | `ab!\n!` | `ab\n!`: Kotlin's `$` also stands before a final line break |
+
+  Postgres's `~` reads a pattern differently again: U+000B is `\s`
+  in Postgres and not in Go; `é` is `\w` in Postgres, but under the
+  `C` collation, and not in Go; `^[0-9]{11}$` agrees.
 - A `String` never holds half of a surrogate pair: section 3 gives
   the four outcomes of a `Char` made into text, and a cut through a
   pair, as `"😀".take(1)`, leaves U+FFFD where Kotlin's leaves the half.

@@ -1018,6 +1018,130 @@ fun all(): String = "${set(null)} ${set(1L)} ${or(null)} ${or(2L)} ${safe(null)}
 	expect(t, [][2]string{{"t.All()", "false true 0 2 null 3 true false"}}, src)
 }
 
+// Two plain values are unequal by Go's !=, never the negation of ==;
+// a Double NaN is unequal to itself under both, as in Kotlin. Other
+// values are still asked by rt and negated.
+func TestNotEqual(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+enum class E { A, B }
+
+fun ints(a: Int, b: Int): Boolean = a != b
+fun kinds(a: E, b: E): Boolean = a != b
+fun nan(): Boolean {
+    val x = 0.0 / 0.0
+    return x != x
+}
+fun texts(a: String?, b: String): Boolean = a != b
+fun all(): String = "${ints(1, 1)} ${ints(1, 2)} ${kinds(E.A, E.A)} ${kinds(E.A, E.B)} ${nan()} ${texts("a", "a")} ${texts(null, "a")}"
+`
+	_, files, errs := emit(t, "x", src)
+	text := string(files["t/kogo.go"])
+	for _, want := range []string{`return \(a_ != b_\)\n`, `return \(x_ != x_\)`, `return \(!rt\.Equal\(a_, `} {
+		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
+			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
+		}
+	}
+	if strings.Contains(text, "(!(") {
+		t.Errorf("a plain == negated in:\n%s", text)
+	}
+	expect(t, [][2]string{{"t.All()", "false true false true true false true"}}, src)
+}
+
+// x ?: y inside a larger expression is one call of rt.Or, or of
+// rt.OrNull where y may be null, and keeps Kotlin's order: the
+// operands before it, then x, then y only when x is null, then the
+// operands after it; a var read in x after a call that changes it.
+func TestOrCall(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+fun order(): String {
+    var log = ""
+    val note = { s: String -> log += s; s }
+    val maybe = { s: String?, tag: String -> log += tag; s }
+    val r = note("a") + (maybe(null, "b") ?: note("c")) + (maybe("d", "e") ?: note("f")) + note("g")
+    val n = "${maybe(null, "h") ?: maybe(null, "i")}" + "${maybe("j", "k") ?: maybe(null, "l")}"
+    return "$log $r $n"
+}
+
+fun after(): String {
+    var p: String? = null
+    val set = { p = "x"; "s" }
+    return set() + (p ?: "none")
+}
+
+data class Dog(val name: String) : Animal
+sealed interface Animal
+
+fun wider(d: Dog?, a: Animal): String = "${d ?: a}"
+`
+	_, files, errs := emit(t, "x", src)
+	text := regexp.MustCompile(`/\*line [^*]*\*/ *`).ReplaceAllString(string(files["t/kogo.go"]), "")
+	for _, want := range []string{`, rt\.Or\[string\]\(maybe_\(\(\*string\)\(nil\), "b"\), func\(\) string \{ return note_\("c"\) \}\)\)`,
+		`rt\.OrNull\[string\]\(`, `rt\.Or\[string\]\(rt\.Val\(p_\), func\(\) string \{ return "none" \}\)`, `rt\.Or\[Animal\]\(rt\.Widen\(d_, `} {
+		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
+			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
+		}
+	}
+	if strings.Contains(text, "}()") {
+		t.Errorf("a function called on the spot in:\n%s", text)
+	}
+	expect(t, [][2]string{
+		{"t.Order()", "abceghik acdg nullj"},
+		{"t.After()", "sx"},
+		{"t.Wider(nil, t.Dog{Name: \"a\"})", "Dog(name=a)"},
+		{"t.Wider(rt.Ptr(t.Dog{Name: \"d\"}), t.Dog{Name: \"a\"})", "Dog(name=d)"},
+	}, src)
+}
+
+// x?.member inside a larger expression is one call of rt.Safe and
+// keeps Kotlin's order: the operands before it, then x, then the
+// member's arguments only when x is not null, then the operands after
+// it; a var read in x after a call that changes it.
+func TestSafeCall(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+data class Rider(val phone: String?)
+
+fun phoneLength(r: Rider?): Int = (r?.phone?.length ?: 0) + 1
+
+fun order(): String {
+    var log = ""
+    val note = { s: String -> log += s; s }
+    val maybe = { s: String?, tag: String -> log += tag; s }
+    val r = note("a") + "${maybe(null, "b")?.plus(note("c"))}" + "${maybe("d", "e")?.plus(note("f"))}" + note("g")
+    return "$log $r"
+}
+
+fun after(): String {
+    var p: String? = null
+    val set = { p = "x"; "s" }
+    return set() + "${p?.length}"
+}
+`
+	_, files, errs := emit(t, "x", src)
+	text := regexp.MustCompile(`/\*line [^*]*\*/ *`).ReplaceAllString(string(files["t/kogo.go"]), "")
+	for _, want := range []string{`return \(rt\.Or\[int32\]\(rt\.Safe\[string, int32\]\(rt\.Safe\[Rider, string\]\(r_, func\(t\d+ Rider\) \*string \{ return t\d+\.Phone \}\), func\(t\d+ string\) \*int32 \{ return rt\.Ptr\[int32\]\(kogo\.String_Length\(t\d+\)\) \}\), `,
+		`rt\.Safe\[string, int32\]\(rt\.Val\(p_\), func\(`} {
+		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
+			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
+		}
+	}
+	if strings.Contains(text, "}()") {
+		t.Errorf("a function called on the spot in:\n%s", text)
+	}
+	expect(t, [][2]string{
+		{"t.PhoneLength(nil)", "1"},
+		{"t.PhoneLength(rt.Ptr(t.Rider{}))", "1"},
+		{`t.PhoneLength(rt.Ptr(t.Rider{Phone: rt.Ptr("123")}))`, "4"},
+		{"t.Order()", "abefg anulldfg"},
+		{"t.After()", "s1"},
+	}, src)
+}
+
 // A val whose value is an expression is one line, var x T = v, never
 // x := v, which would give x v's type; so are a destructuring's parts
 // and a for's variable. A val that is an if, a when, a ?: or a ?. is

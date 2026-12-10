@@ -158,8 +158,8 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
   the file and line the panic came from. A test file whose tests
   could not run is one object, at its `environment`, with the code
   `no-env`, `not-linked` or `outside` (16.4) and `test` empty; an
-  operation whose writes no test read is one at the first test it
-  wrote in, `unread-writes` (16.7). The exit status is 0 when every
+  operation or a queue whose writes no test read is one at the first
+  test it wrote in, `unread-writes` (16.7). The exit status is 0 when every
   test passed, 1 when one failed, 2 when the tests could not be run.
 
 ### 16.3 The layout
@@ -394,8 +394,12 @@ committing "withdraw marks the parcel and queues its return" { db, env ->
   which answered and wrote in some test of the run, and of whose calls
   no test read a list: `wrote()` of a call that answered, giving a
   line. A refusal's write is `refused()`'s to hold, and neither counts
-  nor is counted. The failure is at the first test the operation
-  wrote in. A queue is not held so.
+  nor is counted. A queue is held as an operation is: it fails for
+  each queue a pass of `serve` of which wrote in some test, and of
+  whose passes no test read a list, `served.wrote()` giving a line. A
+  row of `serveEach`'s has no list, and what it wrote neither counts
+  nor is counted. The failure is at the first test the operation or
+  the queue wrote in.
 - The runner records each write as it is made, by a trigger on each
   listed table of a copy of the template it makes once a run, from
   which each test's copy is made, and marks each call's place in that

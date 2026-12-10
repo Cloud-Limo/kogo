@@ -8261,3 +8261,24 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   (the block form, on this record), if marks cost a run what Greg
   feels, or if two sessions write at once in a test, where a mark
   takes another's write for the call's.
+
+## A queue is held in `unread-writes` (DEV-1630), 10 Dec 2026
+
+- **A queue is held as an operation is** (Greg, 10 Dec 2026): with
+  `test.Unread`, a queue a pass of `serve` of which wrote in some
+  test, and of whose passes no test read `served.wrote()` giving a
+  line, fails the run at the first test it wrote in
+  (spec/16-tests.md 16.7). One pass's list read is enough, as one
+  call's is. Not taken: every pass's list.
+- **Only a pass of `serve` is ledgered**: a row of `serveEach`'s has
+  no list, so what it wrote neither counts nor is counted, as a
+  refusal's write for an operation; a queue no test can clear must
+  not fail. Not taken: ledgering `serveEach`'s passes.
+- **The ledger is keyed by name and kind**, an operation's
+  `list.row` or a queue's name, so a queue and an operation of one
+  name stay two lines; the end names operations, then queues, each by
+  name. A queue's message says `served.wrote()` of a pass of `serve`.
+  Not taken: one name space, where a queue named as an operation's
+  `list.row` would share its line.
+- **Reopens** with a list for each of `serveEach`'s rows, which would
+  bring those queues under the check.

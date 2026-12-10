@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	"github.com/Cloud-Limo/kogo/prelude/kogo/work"
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
@@ -51,7 +52,7 @@ func TestRecord(t *testing.T) {
 		Committing("says what each write left", "wrote_test.kg", 1, 1, func(db kogo.Db, _ struct{}) rt.Unit {
 			exec(db, "insert into account values (1, 'al', 'pat')")
 			for _, c := range cases {
-				w := open("")
+				w := open(held{name: "q", queue: true})
 				func() {
 					defer func() { recover() }()
 					exec(db, c.sql)
@@ -85,7 +86,8 @@ func TestRecord(t *testing.T) {
 // wrote and whose list no answered call's wrote() read fails the run
 // at the first test it wrote in; a refusal's list does not count, nor
 // a list with no line, and a refusal's write is not ledgered: desk.count
-// wrote only in refusals.
+// wrote only in refusals. A queue whose pass wrote is held so too, by
+// served.wrote(): bookCourier's is read and queueParcel's is not.
 func TestCallWrote(t *testing.T) {
 	ctx := context.Background()
 	pool, template := recordPool(t)
@@ -95,7 +97,7 @@ func TestCallWrote(t *testing.T) {
 	// call stands for Call: a window round an act, named for its
 	// operation.
 	call := func(db kogo.Db, op, sql string, refused bool) Called[int32] {
-		w := open(op)
+		w := open(held{name: op})
 		exec(db, sql)
 		if op == "desk.aside" {
 			aside(func() { exec(db, "insert into shop values ('first.example')") })
@@ -105,6 +107,13 @@ func TestCallWrote(t *testing.T) {
 			return Called_Refused{w: w, Message: "no"}
 		}
 		return Called_Ok[int32]{w: w, Value: 1}
+	}
+	// pass stands for Serve: a window round a pass of a queue.
+	pass := func(db kogo.Db, queue, sql string) work.Served {
+		w := open(held{name: queue, queue: true})
+		exec(db, sql)
+		w.shut(true)
+		return work.Marked(work.Served{}, w)
 	}
 	failed := func(f func()) (message string) {
 		defer func() { message = fmt.Sprint(recover()) }()
@@ -131,11 +140,14 @@ func TestCallWrote(t *testing.T) {
 				}),
 				failed(func() { CalledA_Refused_ListString[int32](call(db, "desk.none", "select 1", true), nil) }),
 				strings.Join(Called_Wrote[int32](call(db, "desk.unread", "delete from shop where domain = 'a.example'", true)), ", "),
+				strings.Join(Served_Wrote(pass(db, "bookCourier", "insert into shop values ('g.example')")), ", "),
 			)
 			return rt.Unit{}
 		}),
 		Committing("writes again", "calls_test.kg", 9, 1, func(db kogo.Db, _ struct{}) rt.Unit {
 			call(db, "desk.unread", "insert into shop values ('f.example')", false)
+			pass(db, "queueParcel", "insert into shop values ('h.example')")
+			pass(db, "bookCourier", "insert into shop values ('i.example')")
 			return rt.Unit{}
 		}),
 	}})
@@ -149,13 +161,15 @@ func TestCallWrote(t *testing.T) {
 			"<nil>",
 			"the call was refused and wrote [+ shop, - shop], not [+ shop]",
 			"<nil>",
-			"- shop"}
+			"- shop",
+			"+ shop"}
 		if strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Errorf("Unread %v: got\n%s\nwant\n%s", unread, strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}
 		wantOut := ""
 		if unread {
 			wantOut = `{"file":"calls_test.kg","line":9,"column":1,"code":"unread-writes","test":"writes again","message":"desk.unread wrote in 1 test, this one, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
+{"file":"calls_test.kg","line":9,"column":1,"code":"unread-writes","test":"writes again","message":"queue queueParcel wrote in 1 test, this one, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve gives","at":""}
 `
 		}
 		if out.String() != wantOut || n != strings.Count(wantOut, "\n") {
@@ -174,7 +188,7 @@ func TestPanicShutsNoWindow(t *testing.T) {
 	Template = template
 	Register(List[struct{}]{Name: "panic_test.kg", Tests: []Placed[struct{}]{
 		Committing("panics in a call", "panic_test.kg", 1, 1, func(db kogo.Db, _ struct{}) rt.Unit {
-			open("desk.add")
+			open(held{name: "desk.add"})
 			panic("the server answered 500")
 		}),
 		Rolled("runs a first block after it", "panic_test.kg", 5, 1, func(kogo.Tx, struct{}) rt.Unit {

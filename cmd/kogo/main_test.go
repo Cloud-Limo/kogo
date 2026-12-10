@@ -603,6 +603,27 @@ func TestServe(t *testing.T) {
 	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
 	}
+	// With test.Unread, a queue whose pass of serve wrote and whose
+	// list no test read fails the run, at the first test it wrote in:
+	// bookCourier's is read, and loadPallet, served by serveEach alone,
+	// has no list and is not counted.
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(strings.Replace(main, "test.Unread = false", "test.Unread = true", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	unread := `{"file":"parcels_test.kg","line":153,"column":1,"code":"unread-writes","test":"queueParcel queues a new parcel's dispatch, due at the clock's time","message":"queue queueParcel wrote in 3 tests, this the first, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve gives","at":""}
+`
+	if code, out := kogo(t, files, dir, dir); code != 1 || out != unread {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, unread)
+	}
+	// One test that reads a pass's list is enough.
+	files["listed_test.kg"] = "package example.parcels\n\nimport kogo.test.assertEquals\nimport kogo.test.serve\n\nenvironment DepotEnv\n\ncommitting \"queueParcel says what its pass wrote\" { db, env ->\n    db.tx { tx -> parcel(tx, \"2 High St\") }\n    assertEquals(listOf(\"parcel.status = queued\", \"+ parcel_dispatch\"), serve(db, env, queueParcel).wrote())\n}\n"
+	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
+		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+	}
+	delete(files, "listed_test.kg")
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	files["wrong_test.kg"] = read("wrong_test.kg")
 	code, out := kogo(t, files, dir, dir)
 	want := `{"file":"wrong_test.kg","line":13,"column":1,"code":"test-failed","test":"panics in the block it runs before the stand-in answers","message":"the block run before a stand-in answered POST /v1/bookings failed: querySingle read no row, and reads exactly one: select \"status\" from (select status from parcel where id = $1\n) _","at":"parcels_test.kg:56"}

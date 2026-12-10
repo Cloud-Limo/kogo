@@ -4,7 +4,8 @@
 // machine: a test that serves a queue hands over a stand-in of it,
 // and one that forgets sees a call that was not sent, never a real
 // one. Its limit for a call is short, since a stand-in that says
-// nothing costs a test that long. ROOT stands for the import path of
+// nothing costs a test that long. A queue whose writes no test read
+// fails the run only where TestServe sets test.Unread. ROOT stands for the import path of
 // the directory the Go is written to.
 package main
 
@@ -26,6 +27,7 @@ func main() {
 	ctx := context.Background()
 	pool, drop := testdb.Open(ctx, "../../../testdata/schema.sql")
 	test.Template = testdb.Template()
+	test.Unread = false // TestServe sets it for one run
 	courier, err := khttp.New(khttp.Service{Address: "http://127.0.0.1:1", Encoding: khttp.JSON, MaxAnswer: 1 << 10,
 		Timeout: 300 * time.Millisecond, Log: slog.New(slog.DiscardHandler)})
 	if err != nil {

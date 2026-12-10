@@ -1,0 +1,51 @@
+// Package password is the Go behind Kogo's package kogo.password, in
+// prelude/password.kg.
+package password
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"fmt"
+	"strings"
+
+	"golang.org/x/crypto/argon2"
+)
+
+// Memory, in KiB, and Passes are what Hash spends: argon2id at
+// OWASP's least, 19 MiB and two passes. A test main may lower them
+// before test.Run, as it names test.Template, to 64 and 1; Verify
+// reads them from the hash, so a hash made at either verifies.
+var Memory, Passes uint32 = 19 * 1024, 2
+
+var b64 = base64.RawStdEncoding
+
+// Hash gives the password's argon2id hash in the PHC string format,
+// $argon2id$v=19$m=19456,t=2,p=1$<salt>$<key>, with a new random salt.
+func Hash(password string) string {
+	salt := make([]byte, 16)
+	rand.Read(salt) // never fails (crypto/rand)
+	key := argon2.IDKey([]byte(password), salt, Passes, Memory, 1, 32)
+	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=1$%s$%s", argon2.Version, Memory, Passes, b64.EncodeToString(salt), b64.EncodeToString(key))
+}
+
+// Verify says whether hash is one Hash gave for password. A hash in
+// any other form verifies no password.
+func Verify(password, hash string) bool {
+	parts := strings.Split(hash, "$")
+	var memory, passes uint32
+	var threads uint8
+	if len(parts) != 6 || parts[1] != "argon2id" || parts[2] != fmt.Sprintf("v=%d", argon2.Version) {
+		return false
+	}
+	if n, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &memory, &passes, &threads); n != 3 || err != nil || passes == 0 || threads == 0 || memory > 1<<22 {
+		return false
+	}
+	salt, err1 := b64.DecodeString(parts[4])
+	key, err2 := b64.DecodeString(parts[5])
+	if err1 != nil || err2 != nil || len(key) == 0 {
+		return false
+	}
+	got := argon2.IDKey([]byte(password), salt, passes, memory, threads, uint32(len(key)))
+	return subtle.ConstantTimeCompare(got, key) == 1
+}

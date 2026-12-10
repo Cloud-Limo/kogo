@@ -603,20 +603,46 @@ func TestServe(t *testing.T) {
 	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
 	}
-	// With test.Unread, a queue whose pass of serve wrote and whose
-	// list no test read fails the run, at the first test it wrote in:
-	// bookCourier's is read, and loadPallet, served by serveEach alone,
-	// has no list and is not counted.
+	// With test.Unread, a queue whose pass of serve or serveEach wrote
+	// and whose list no test read fails the run, at the first test it
+	// wrote in: bookCourier's is read, and loadPallet, served by
+	// serveEach alone, is held as it.
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(strings.Replace(main, "test.Unread = false", "test.Unread = true", 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	unread := `{"file":"parcels_test.kg","line":153,"column":1,"code":"unread-writes","test":"queueParcel queues a new parcel's dispatch, due at the clock's time","message":"queue queueParcel wrote in 3 tests, this the first, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve gives","at":""}
+	unread := `{"file":"parcels_test.kg","line":199,"column":1,"code":"unread-writes","test":"loadPallet serves one pallet of each depot in a pass, each seen only from its own depot","message":"queue loadPallet wrote in 2 tests, this the first, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve or serveEach gives","at":""}
+{"file":"parcels_test.kg","line":153,"column":1,"code":"unread-writes","test":"queueParcel queues a new parcel's dispatch, due at the clock's time","message":"queue queueParcel wrote in 3 tests, this the first, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve or serveEach gives","at":""}
 `
 	if code, out := kogo(t, files, dir, dir); code != 1 || out != unread {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, unread)
 	}
-	// One test that reads a pass's list is enough.
-	files["listed_test.kg"] = "package example.parcels\n\nimport kogo.test.assertEquals\nimport kogo.test.serve\n\nenvironment DepotEnv\n\ncommitting \"queueParcel says what its pass wrote\" { db, env ->\n    db.tx { tx -> parcel(tx, \"2 High St\") }\n    assertEquals(listOf(\"parcel.status = queued\", \"+ parcel_dispatch\"), serve(db, env, queueParcel).wrote())\n}\n"
+	// One test that reads a pass's list is enough, and for a queue
+	// over values one row's: each row's list is its value's pass's,
+	// and the row compares as one with no list.
+	files["listed_test.kg"] = `package example.parcels
+
+import kogo.test.assertEquals
+import kogo.test.serve
+import kogo.test.serveEach
+import kogo.work.Outcome
+import kogo.work.Served
+
+environment DepotEnv
+
+committing "queueParcel says what its pass wrote" { db, env ->
+    db.tx { tx -> parcel(tx, "2 High St") }
+    assertEquals(listOf("parcel.status = queued", "+ parcel_dispatch"), serve(db, env, queueParcel).wrote())
+}
+
+committing "loadPallet says what each depot's pass wrote" { db, env ->
+    pallet(db, env, "north")
+    db.tx { tx -> tx.execute(sql"insert into depot (name) values ('south')") }
+    val served = serveEach(db, env, loadPallet)
+    assertEquals(Served(Outcome.Done, null), served.first())
+    assertEquals(listOf("pallet.status = loaded"), served.first().wrote())
+    assertEquals(0, served.last().wrote().size)
+}
+`
 	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
 		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
 	}
@@ -629,7 +655,7 @@ func TestServe(t *testing.T) {
 	want := `{"file":"wrong_test.kg","line":13,"column":1,"code":"test-failed","test":"panics in the block it runs before the stand-in answers","message":"the block run before a stand-in answered POST /v1/bookings failed: querySingle read no row, and reads exactly one: select \"status\" from (select status from parcel where id = $1\n) _","at":"parcels_test.kg:56"}
 {"file":"wrong_test.kg","line":19,"column":1,"code":"test-failed","test":"calls serve, not serveEach, for a queue served over two depots","message":"queue loadPallet is served over 2 values in a pass, and serve gives one row's outcome: call serveEach","at":"wrong_test.kg:22"}
 {"file":"wrong_test.kg","line":25,"column":1,"code":"test-failed","test":"serves a row that was deleted while the call was out","message":"queue bookCourier could not be served: level=ERROR msg=\"work: the row is no longer this claim's, so what act came to is not recorded: another worker claimed it, or it was done, failed or deleted while act was out\" queue=bookCourier id=00000000-0000-0000-0000-0000000000d1 result=work.Act_Success[string]","at":"wrong_test.kg:33"}
-{"file":"wrong_test.kg","line":37,"column":1,"code":"test-failed","test":"reads what a Served it made wrote","message":"wrote reads what a pass of serve left in a committing test's copy, and no serve in a committing test gave this Served: serve the queue with serve in one","at":"wrong_test.kg:38"}
+{"file":"wrong_test.kg","line":37,"column":1,"code":"test-failed","test":"reads what a Served it made wrote","message":"wrote reads what a pass of serve or serveEach left in a committing test's copy, and neither gave this Served in a committing test: serve the queue in one","at":"wrong_test.kg:38"}
 `
 	if code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)

@@ -222,7 +222,9 @@ data class Served(val outcome: Outcome, val alert: Alert?)
   to `serve` must be the queue's.
 - `serve` is for a pass of one row. A queue served `over` several
   values gives a row for each: `serveEach` gives the list, and `serve`
-  fails the test for such a queue and says so.
+  fails the test for such a queue and says so. Each row's `wrote()`
+  is what its value's pass left, so `unread-writes` holds such a
+  queue as it holds one served by `serve`.
 - A test that needs two sessions is written in this kind: a
   transaction held open while the runner, on another connection, is
   served. Three of the Kotlin daemon's 74 tests need it (a locked row

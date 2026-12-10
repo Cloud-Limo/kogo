@@ -1068,7 +1068,8 @@ of the base type is.
   null: a reference to a `NOT NULL` column of a table (not of a
   foreign table, nor of a table that reads a foreign child's rows,
   since Postgres does not enforce a foreign table's `NOT NULL`) or to
-  a table's whole row, `count(...)`, `exists (...)`, a `coalesce(...)`
+  a table's whole row, `count(...)` (over a window too, as
+  `count(*) over ()`), `exists (...)`, a `coalesce(...)`
   with an argument non-null by this rule or a constant other than
   `null`, or a cast of any of these other than from `jsonb` or by a
   function of the schema's; and none of it on the nullable side of an

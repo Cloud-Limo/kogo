@@ -5,7 +5,9 @@
 A command is work that a person or a deploy script runs from the
 command line: the binary runs a fun by name, and reads its flags into
 the properties of the fun's input. Whoever runs the binary on the
-server is trusted, so a command has no `Request` and no gate.
+server is trusted, so a command has no `Request` and no gate. Kogo's
+own commands, `kogo migrate` among them, are not these:
+`doc/commands.md` has them.
 
 ```kotlin
 commands admin {

@@ -16,7 +16,7 @@ import (
 // reads (wrote.go), and its write is ledgered as the queue's.
 func Serve[E any](db kogo.Db, env E, queue work.Queue[E]) work.Served {
 	w := open(held{name: queue.Name, queue: true})
-	served := work.Serve(db, env, queue)
+	served := work.Serve(db, env, queue, nil)
 	w.shut(true)
 	if len(served) != 1 {
 		panic(fmt.Sprintf("queue %s is served over %d values in a pass, and serve gives one row's outcome: call serveEach", queue.Name, len(served)))
@@ -28,7 +28,16 @@ func Serve[E any](db kogo.Db, env E, queue work.Queue[E]) work.Served {
 }
 
 // ServeEach is serveEach(db, env, queue): one pass, a row for each
-// value of the queue's over.
+// value of the queue's over. Each row carries the window of its
+// value's pass, ledgered as the queue's as a pass of serve is.
 func ServeEach[E any](db kogo.Db, env E, queue work.Queue[E]) kogo.List[work.Served] {
-	return work.Serve(db, env, queue)
+	return work.Serve(db, env, queue, func(serve func() work.Served) work.Served {
+		w := open(held{name: queue.Name, queue: true})
+		served := serve()
+		w.shut(true)
+		if w == nil {
+			return served
+		}
+		return work.Marked(served, w)
+	})
 }

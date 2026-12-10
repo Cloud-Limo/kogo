@@ -25,8 +25,8 @@ import (
 
 // Unread, set by the test main before test.Run, has the run fail,
 // unread-writes, for each operation whose calls that answered wrote in
-// some test, and each queue whose passes of serve did, and of which no
-// test read what was written (spec/16-tests.md 16.7).
+// some test, and each queue whose passes of serve or serveEach did,
+// and of which no test read what was written (spec/16-tests.md 16.7).
 var Unread bool
 
 // The committing test at hand: its copy's pool, and where it is.
@@ -60,7 +60,8 @@ var writes = struct {
 }{ledger: map[held]*opLedger{}}
 
 // What a line of the ledger is of: an operation, list.row, or a queue
-// by its name, whose passes of serve are held as an operation's calls.
+// by its name, whose passes of serve and serveEach are held as an
+// operation's calls.
 type held struct {
 	name  string
 	queue bool
@@ -199,13 +200,13 @@ func (c *window) read() {
 	writes.Unlock()
 }
 
-// Served_Wrote is served.wrote(): what a pass of serve left in the
-// test's copy, a line each. A list with a line is the queue's list
+// Served_Wrote is served.wrote(): what a pass of serve, or the pass
+// for a row's value of serveEach, left in the test's copy, a line each. A list with a line is the queue's list
 // read.
 func Served_Wrote(this work.Served) kogo.List[string] {
 	c, _ := work.Mark(this).(*window)
 	if c == nil {
-		panic("wrote reads what a pass of serve left in a committing test's copy, and no serve in a committing test gave this Served: serve the queue with serve in one")
+		panic("wrote reads what a pass of serve or serveEach left in a committing test's copy, and neither gave this Served in a committing test: serve the queue in one")
 	}
 	out := c.lines()
 	if len(out) > 0 {
@@ -268,7 +269,7 @@ func unread() []Failure {
 		}
 		message := fmt.Sprintf("%s wrote in %s, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives", op.name, tests)
 		if op.queue {
-			message = fmt.Sprintf("queue %s wrote in %s, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve gives", op.name, tests)
+			message = fmt.Sprintf("queue %s wrote in %s, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve or serveEach gives", op.name, tests)
 		}
 		out = append(out, Failure{File: l.first.file, Line: l.first.line, Column: l.first.column, Code: "unread-writes", Test: l.first.sentence, Message: message})
 	}

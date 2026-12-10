@@ -344,8 +344,10 @@ committing "bookCourier books the courier once" { db, env ->
   `test` that calls it with its `tx`: that a job's `failed` stops its
   `next` finding the row, say.
 - `served.wrote()` is what a pass of `serve` left, as a call's
-  (16.7). A `Served` that no `serve` gave, a row of `serveEach`'s
-  among them, has no list, and `wrote()` fails the test.
+  (16.7), and on a row of `serveEach`'s what the pass for that row's
+  value of the `over` left. A `Served` that neither gave has no list,
+  and `wrote()` fails the test. The list is in no comparison:
+  `Served(Outcome.Done, null)` equals a row with one.
 
 ### 16.7 What a call left
 
@@ -395,11 +397,10 @@ committing "withdraw marks the parcel and queues its return" { db, env ->
   no test read a list: `wrote()` of a call that answered, giving a
   line. A refusal's write is `refused()`'s to hold, and neither counts
   nor is counted. A queue is held as an operation is: it fails for
-  each queue a pass of `serve` of which wrote in some test, and of
-  whose passes no test read a list, `served.wrote()` giving a line. A
-  row of `serveEach`'s has no list, and what it wrote neither counts
-  nor is counted. The failure is at the first test the operation or
-  the queue wrote in.
+  each queue a pass of `serve` of which, or a row's pass of
+  `serveEach`, wrote in some test, and of whose passes and rows no
+  test read a list, `served.wrote()` giving a line. The failure is at
+  the first test the operation or the queue wrote in.
 - The runner records each write as it is made, by a trigger on each
   listed table of a copy of the template it makes once a run, from
   which each test's copy is made, and marks each call's place in that

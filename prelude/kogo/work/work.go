@@ -188,6 +188,17 @@ type Runner[Env any] struct {
 	// crash stands in, for this package's tests, for a process that
 	// dies between act and record: the row stays claimed.
 	crash bool
+	// each runs each value's pass of a queue: nil but in a test's
+	// serveEach, which marks each row with what its pass wrote.
+	each func(serve func() Served) Served
+}
+
+// one is the pass for one value of a queue's over, through each.
+func (r *Runner[Env]) one(serve func() Served) Served {
+	if r.each == nil {
+		return serve()
+	}
+	return r.each(serve)
 }
 
 // Sleep is the Wait that main hands: the time passes.
@@ -449,7 +460,7 @@ func (j Job[Env, V, Row]) Queue() Queue[Env] {
 		}
 		outs := make([]Served, len(vs))
 		for i, v := range vs {
-			outs[i] = j.serve(r, v)
+			outs[i] = r.one(func() Served { return j.serve(r, v) })
 		}
 		return outs
 	}}
@@ -528,10 +539,13 @@ func (e Effect[Env, V, Row, P, R]) Queue() Queue[Env] {
 		}
 		outs := make([]Served, len(vs))
 		for i, v := range vs {
-			if p := caught(func() { outs[i] = e.serve(r, v) }); p != nil {
-				r.Log.Error("work: an effect's row could not be served", "queue", e.Name, "panic", fmt.Sprint(p))
-				outs[i] = Served{Outcome: Outcome_Broken}
-			}
+			outs[i] = r.one(func() (s Served) {
+				if p := caught(func() { s = e.serve(r, v) }); p != nil {
+					r.Log.Error("work: an effect's row could not be served", "queue", e.Name, "panic", fmt.Sprint(p))
+					s = Served{Outcome: Outcome_Broken}
+				}
+				return s
+			})
 		}
 		return outs
 	}}
@@ -792,10 +806,11 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 
 // Serve is one pass of q on db, as Run's loop serves it, and what
 // each row served came to with its alert, unsent: a committing test's
-// entry, serve and serveEach of kogo.test. It panics where the pass
-// broke, with what the runner logged of it, since a test has no log
-// to read.
-func Serve[Env any](db kogo.Db, env Env, q Queue[Env]) []Served {
+// entry, serve and serveEach of kogo.test. each, where not nil, runs
+// each value's pass, as serveEach's marks its row. It panics where the
+// pass broke, with what the runner logged of it, since a test has no
+// log to read.
+func Serve[Env any](db kogo.Db, env Env, q Queue[Env], each func(serve func() Served) Served) []Served {
 	var log strings.Builder
 	// Its errors alone, with no time, so that a failure reads the same
 	// at each run.
@@ -805,7 +820,7 @@ func Serve[Env any](db kogo.Db, env Env, q Queue[Env]) []Served {
 				return slog.Attr{}
 			}
 			return a
-		}}))}
+		}})), each: each}
 	served := q.pass(r)
 	for _, s := range served {
 		if s.Outcome == Outcome_Broken {

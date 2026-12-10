@@ -221,6 +221,6 @@ create table clerk (
 );
 
 create table desk_session (
-    token uuid primary key,
+    token_hash text primary key,
     clerk text not null references clerk
 );

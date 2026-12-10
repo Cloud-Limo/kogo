@@ -1421,6 +1421,7 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `kotlin.test.*` | `kogo.test.*` |
 | `kotlin.math.*`, `Math.toRadians(d)` | `kogo.math.*`, `d * (PI / 180.0)` |
 | `BigDecimal.valueOf(x).stripTrailingZeros().toPlainString()` | `plain(x)`, from `kogo.text`, not `Decimal` |
+| `MessageDigest.getInstance("SHA-256")` on a token's bytes, written as hex | `sha256(token)`, from `kogo.text`; a password's hash is not this |
 | `Instant.parse("2025-07-31T14:01:00Z")` | `moment("2025-07-31T14:01:00Z")`, a literal Go reads as RFC 3339 (`prelude/time.kg`) |
 | `OffsetDateTime`, `LocalDateTime` | `Instant`, or `ZonedDateTime` with a named zone |
 | jOOQ (`ctx.select...`, records, `.store()`, `into(X::class.java)`) | `sql"""` and a data class |

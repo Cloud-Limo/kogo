@@ -13,6 +13,7 @@ import kogo.rpc.Cookie
 import kogo.rpc.Reply
 import kogo.rpc.Request
 import kogo.rpc.SameSite
+import kogo.text.sha256
 import kogo.time.Clock
 import kogo.time.Duration
 import kogo.time.Instant
@@ -54,7 +55,7 @@ fun atDepot(tx: SerializableTx, env: DepotEnv, request: Request): Either<String,
     val token = request.cookie("desk") ?: raise("Sign in at the desk.")
     val clerk = tx.queryOne<Clerk>(sql"""
         select c.name, c.depot, c.manager from desk_session s join clerk c on c.name = s.clerk
-        where s.token::text = $token
+        where s.token_hash = ${sha256(token)}
     """) ?: raise("Sign in at the desk.")
     enterDepot(tx, env, clerk.depot)
     DeskCall(tx, clerk)
@@ -129,9 +130,9 @@ data class SignInInput(val name: String)
 fun signIn(tx: Tx, env: DepotEnv, request: Request, input: SignInInput): Either<String, Reply<String>> = either {
     val depot = tx.queryOne<String>(sql"select depot from clerk where name = ${input.name}")
         ?: raise("Nobody called ${input.name} works here.")
-    val token = newId()
-    tx.execute(sql"insert into desk_session (token, clerk) values ($token, ${input.name})")
-    Reply(depot, listOf(Cookie("desk", token.toString(), "/", 28800L, SameSite.Lax, true, true)))
+    val token = randomString(40)
+    tx.execute(sql"insert into desk_session (token_hash, clerk) values (${sha256(token)}, ${input.name})")
+    Reply(depot, listOf(Cookie("desk", token, "/", 28800L, SameSite.Lax, true, true)))
 }
 
 // It counts the try in a transaction of its own, which a refusal after

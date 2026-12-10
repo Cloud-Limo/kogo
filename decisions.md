@@ -8269,7 +8269,7 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   A bare `T`, which may stand for a nullable type, is still asked by
   `!rt.Equal(x, (*rt.Nothing)(nil))`. Not taken here: `a != b` for
   `!(a == b)` between two plain values, which the Scope did not name
-  (9 places in cusoon2's port).
+  (9 places in cusoon2's port); DEV-1570 takes it, below.
 - **A local is declared with its value wherever the emitter writes
   that value as one Go expression**: a dest of its own, `decl`, whose
   store is `var x T = v`, and which each statement form (an `if`, a
@@ -8675,6 +8675,44 @@ no rule" of "The Kogo way revised" (DEV-1644) above.
   the copies, each marked. Reopens with a form where being told on
   saving loses the user real work, and no answer already asked as
   they go can carry the refusal.
+
+## `?:` and `?.` inside an expression as one call, and `a != b` (DEV-1570), 11 Dec 2026
+
+- **Two plain values are unequal by Go's `!=`**, where they were
+  `(!(a == b))`: Go defines `!=` as the negation of `==`, a Double NaN
+  included. Anything `rt` compares stays `(!rt.Equal(…))`. 11 places
+  on 9 lines in cusoon2's port. Not taken: leaving them, the one
+  spelling of `!=` left after DEV-1569.
+- **A `?:` inside a larger expression is one call of `rt`**, where it
+  was an eight-line function called on the spot: `rt.Or[T](x, func()
+  T { return y })`, or `rt.OrNull[T]` where the result may be null.
+  The right side stays a function, called only when `x` is null, so
+  nothing is built early; Go reads `x` as the call's first argument
+  and calls the function after, as the `if` did, and a `var` in `x` is
+  still read through `rt.Val`, a call. Where the value goes straight
+  into a `val`, an assignment or a `return`, the `if` stays. A left
+  side wider than the result's type is widened first, by the
+  `rt.Widen` any `T?` used as a wider one gets (none in cusoon2's
+  port). A bare `T`, which may stand for a nullable type, keeps the
+  function called on the spot: it has no pointer to pass. The lead
+  took the costs on 5 Dec 2026: three functions in `rt`, one more `rt`
+  frame in a panic's trace, and longer lines. Not taken: leaving the
+  60 sites in cusoon2's port as they were.
+- **A `?.` inside a larger expression is one call too**,
+  `rt.Safe[T, U](x, func(t T) *U { return … })`: the member, and any
+  argument it takes, is a function of the receiver's value, called
+  only when `x` is not null. A bare `T` receiver keeps the function
+  called on the spot, as for `?:`. 179 sites in cusoon2's port, which
+  with `?:`'s 60 are the research's 239; its Go goes from 15,474 lines
+  to 14,008.
+- **A `?:` or `?.` that is the right side of a `?:` inside an
+  expression keeps its `if`**, inside `rt.Or`'s or `rt.OrNull`'s
+  function: that function's body is a `return`, the form kept above,
+  and it reads in order down the page. Written as one expression it
+  would nest an `rt.Safe` inside an `rt.OrNull` on one line, at sites
+  whose lines are already the port's longest. Four sites in cusoon2's
+  port. The lead's ruling on the Review, 11 Dec 2026. Not taken:
+  another path in the emitter for them, about 5 code / 10 tests.
 
 ## The Kogo way after the Conduit sketch (DEV-1656), 11 Dec 2026
 

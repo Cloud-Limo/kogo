@@ -8,6 +8,7 @@
 //	kogo test <dir> <out> <main>
 //	                        check them and, when they pass, write their Go under out with
 //	                        their tests and run the Go main package in the directory main
+//	kogo migrate <dir>      apply the migrations in dir to the database (package migrate)
 //
 // Each command takes -ext <ext> after its name: the .kg files under
 // ext are the application's own binding files (spec/13-bindings.md), and the Go
@@ -55,14 +56,17 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Cloud-Limo/kogo/check"
 	"github.com/Cloud-Limo/kogo/emit"
+	"github.com/Cloud-Limo/kogo/migrate"
 	"github.com/Cloud-Limo/kogo/prelude"
 	"github.com/Cloud-Limo/kogo/sqlpass"
 	"github.com/Cloud-Limo/kogo/syntax"
 	"github.com/Cloud-Limo/kogo/table"
 	"github.com/Cloud-Limo/kogo/ts"
+	"github.com/jackc/pgx/v5"
 )
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
@@ -76,8 +80,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 2 && args[1] == "-ext" {
 		extDir, args = args[2], append([]string{args[0]}, args[3:]...)
 	}
+	if len(args) == 2 && args[0] == "migrate" {
+		return migrateDir(args[1], out, fatal)
+	}
 	if !(len(args) == 2 && args[0] == "check" || len(args) == 3 && (args[0] == "emit" || args[0] == "ts" || args[0] == "table") || len(args) == 4 && args[0] == "test") {
-		fatal.Encode(syntax.Error{Code: "usage", Message: "usage: kogo check <dir>, kogo emit <dir> <out>, kogo ts <dir> <out>, kogo table <dir> <file>, or kogo test <dir> <out> <main>, each with -ext <ext> after its name for an application's binding files"})
+		fatal.Encode(syntax.Error{Code: "usage", Message: "usage: kogo check <dir>, kogo emit <dir> <out>, kogo ts <dir> <out>, kogo table <dir> <file>, or kogo test <dir> <out> <main>, each with -ext <ext> after its name for an application's binding files, or kogo migrate <dir>"})
 		return 2
 	}
 	pre, err := prelude.Files()
@@ -377,4 +384,28 @@ func parse(dir, skip string, out *json.Encoder, keep func(string) bool) (files [
 		return err
 	})
 	return files, failed, err
+}
+
+// migrateDir applies the migrations in dir to the database
+// $DATABASE_URL names, or the PG* variables when that is unset.
+func migrateDir(dir string, out, fatal *json.Encoder) int {
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		fatal.Encode(syntax.Error{Code: "sql-connect", Message: fmt.Sprintf("no database to migrate, set DATABASE_URL or the PG* variables: %v", err)})
+		return 2
+	}
+	defer conn.Close(ctx)
+	_, faults, err := migrate.Run(ctx, conn, dir, time.Now)
+	for _, f := range faults {
+		out.Encode(f)
+	}
+	if err != nil {
+		fatal.Encode(syntax.Error{File: dir, Code: "migrate", Message: err.Error()})
+		return 2
+	}
+	if len(faults) > 0 {
+		return 1
+	}
+	return 0
 }

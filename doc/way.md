@@ -52,15 +52,16 @@ document.
 
 ## Migrations
 
-- **Numbered SQL files, forward only**, applied in order at a deploy,
-  with the program stopped. A few seconds down at a deploy is
-  accepted, so a migration need not work with the program before it.
-  There is no migration back: a bad one is mended by the next, or by
-  restoring. **Views are kept whole in one file, with the functions
-  they call**, applied again after the numbered files whenever it
-  changes, so that a change shows as the lines that changed. Removing
-  one is a numbered file, as is a change that `CREATE OR REPLACE`
-  refuses.
+- **Numbered SQL files, forward only**, applied in order by `kogo
+  migrate` at a deploy, with the program stopped. A few seconds down at
+  a deploy is accepted, so a migration need not work with the program
+  before it. There is no migration back: a bad one is mended by the
+  next, or by restoring. It refuses an applied file that was edited, a
+  file numbered below one applied, and a database ahead of the release.
+  **Views are kept whole in one file, with the functions they call**,
+  applied again after the numbered files whenever it changes, so that a
+  change shows as the lines that changed. Removing one is a numbered
+  file, as is a change that `CREATE OR REPLACE` refuses.
 - **A migration that production's rows could break is weighed
   against them first.** One habit covers two cases. A migration that
   rewrites data says how its failure was weighed: before it is
@@ -234,6 +235,7 @@ split, so that each part leaves the tree whole.
 | No view or default reads Postgres's clock | the application's CI: a query of the catalog |
 | A package is on the recorded list | the application's CI |
 | Only the calling layer calls the server | the application's lint |
+| An applied migration is never edited | `kogo migrate` |
 | Everything else here | the Code review |
 
 ## Not yet decided

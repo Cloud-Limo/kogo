@@ -8675,3 +8675,40 @@ no rule" of "The Kogo way revised" (DEV-1644) above.
   the copies, each marked. Reopens with a form where being told on
   saving loses the user real work, and no answer already asked as
   they go can carry the refusal.
+
+## kogo migrate (DEV-1659), 10 Dec 2026
+
+Greg's ruling of 11 Dec 2026 on DEV-1641 (section 1, 7; section 3,
+piece 3): Kogo gains a migrator, a Go package and `kogo migrate <dir>`
+over it, with three refusals before anything is applied, a table of
+three plain columns and a checksum as `sha256sum` prints it, so that
+another history adopts it by one SQL file. It makes no database. The
+calls below were the build's.
+
+- **The table is `kogo_migration`, its columns `file`, `checksum` and
+  `applied`**, made where the connection's `search_path` puts it. The
+  prefix keeps it off an application's names, and `when` is a word SQL
+  reserves. Not taken: `schema_migrations`, which other tools' tables
+  of another shape already take; a schema of its own, which the
+  migrator would then make. Reopens if an application wants its table
+  elsewhere than its `search_path`.
+- **The views file is `views.sql` in `<dir>`, recorded in the same
+  table**, its row replaced when its checksum changes. Not taken: a
+  flag naming it, or a table of its own. Removing it applies nothing
+  and is no refusal: a view is removed by a numbered file.
+- **A file's number is its digits before `_`, compared as a number**,
+  so `2_x.sql` comes before `010_y.sql`; two files of one number go in
+  the order of their names, and neither is refused. A `.sql` file that
+  is neither numbered nor `views.sql` is refused (`migrate-name`),
+  since it would never be applied. Not taken: ordering by name alone,
+  where `10_` sorts before `9_`.
+- **The advisory lock's key is `0x6b6f676f`, "kogo" in ASCII**, held
+  for the session while it reads and applies. Not taken: a key from
+  `hashtext`, which Postgres does not promise across versions.
+- **A file Postgres refuses is a JSON error at its line and column**
+  (`migrate-sql`, exit 1); those before it stay applied, as each is its
+  own transaction. On success it prints nothing, as `kogo check` does.
+  Not taken: a line for each file applied.
+- **The spec's commands are spec 17, an application's**: it gains a
+  sentence that Kogo's own, `kogo migrate` among them, are in
+  `doc/commands.md`, which with the README's list has the command.

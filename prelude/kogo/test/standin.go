@@ -156,7 +156,7 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 					s.mu.Unlock()
 				}
 			}()
-			a.first()
+			aside(func() { a.first() }) // its writes are the test's, in no call's list
 		}()
 		// A block that ran past the handle's limit shared the test's
 		// transaction with it, and its answer came too late.

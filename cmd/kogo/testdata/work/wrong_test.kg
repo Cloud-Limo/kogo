@@ -5,6 +5,8 @@ package example.parcels
 import kogo.test.answer
 import kogo.test.serve
 import kogo.test.standIn
+import kogo.work.Outcome
+import kogo.work.Served
 
 environment DepotEnv
 
@@ -29,4 +31,9 @@ committing "serves a row that was deleted while the call was out" { db, env ->
     val courier = standIn(env.courier, listOf(
         answer(200, TRACKED).first { db.tx { tx -> tx.execute(sql"delete from parcel_dispatch where id = $id") } }))
     serve(db, env.copy(courier = courier.http), bookCourier)
+}
+
+// A Served that no serve gave has no list (spec/16-tests.md 16.7).
+committing "reads what a Served it made wrote" { db, env ->
+    Served(Outcome.Done, null).wrote()
 }

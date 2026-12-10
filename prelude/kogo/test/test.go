@@ -118,6 +118,10 @@ type Failure struct {
 func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (failed int) {
 	kogo.CheckPool(pool)
 	c := &copies{pool: pool, template: Template}
+	defer c.end(ctx)
+	writes.Lock()
+	writes.ledger = map[string]*opLedger{}
+	writes.Unlock()
 	enc := json.NewEncoder(out)
 	enc.SetEscapeHTML(false)
 	linked := map[string]bool{}
@@ -147,6 +151,12 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 			failed++
 			enc.Encode(Failure{File: f[0], Line: line, Column: column, Code: "not-linked",
 				Message: fmt.Sprintf("the test main does not import package %s, so the tests of %s did not run: import it, as _ if need be", f[1], f[0])})
+		}
+	}
+	if Unread {
+		for _, f := range unread() {
+			failed++
+			enc.Encode(f)
 		}
 	}
 	return failed
@@ -182,9 +192,19 @@ func run[E any](ctx context.Context, db kogo.Db, c *copies, env E, t Placed[E]) 
 		}
 	}()
 	if t.Test.commits != nil {
-		own, drop := c.open(ctx)
+		pool, drop := c.open(ctx)
 		defer func() { dropped = drop() }()
-		t.Test.commits(own, env)
+		writes.Lock()
+		writes.watching = &watch{ctx, pool, t.Test.sentence, t.File, t.Line, t.Column}
+		writes.opened = nil
+		writes.Unlock()
+		defer func() {
+			writes.Lock()
+			writes.watching = nil
+			writes.opened = nil // a call that panicked left its window open
+			writes.Unlock()
+		}()
+		t.Test.commits(kogo.NewDb(ctx, pool), env)
 		return nil
 	}
 	kogo.RolledBack(db, func(tx kogo.Tx) { t.Test.body(tx, env) })

@@ -65,7 +65,9 @@ committing "bookCourier books the courier once, and records the tracking" { db, 
     val id = queued(db, env, "1 High St")
     val courier = standIn(env.courier, listOf(answer(200, TRACKED)))
     val there = env.copy(courier = courier.http)
-    assertEquals(Served(Outcome.Done, null), serve(db, there, bookCourier))
+    val booked = serve(db, there, bookCourier)
+    assertEquals(Served(Outcome.Done, null), booked)
+    assertEquals(listOf("parcel.status = booked", "parcel_dispatch.done_at = 2026-11-23T09:00:00+00:00", "parcel_dispatch.tracking = T-1"), booked.wrote())
     assertEquals(Outcome.Idle, serve(db, there, bookCourier).outcome)
     val sent = courier.seen().single()
     assertEquals("POST /v1/bookings", sent.line)
@@ -139,6 +141,9 @@ committing "bookCourier says the booking was made and not recorded when the parc
         answer(200, TRACKED).first { db.tx { tx -> tx.execute(sql"update parcel set status = 'withdrawn' where id = $id") } }))
     val served = serve(db, env.copy(courier = courier.http), bookCourier)
     assertEquals(Outcome.Unrecorded, served.outcome)
+    // The block's write to the parcel is the test's, in no line of the pass's.
+    assertEquals(listOf("parcel_dispatch.attempts = 1", "parcel_dispatch.failed = true", "parcel_dispatch.failed_message = We could not book a courier."),
+        served.wrote().take(3))
     assertEquals("Parcel $id was withdrawn while the courier was booked.", served.alert?.cause)
     assertContains(served.alert?.recovery ?: "", "cancel it with them")
     assertNull(dispatch(db, id).tracking)

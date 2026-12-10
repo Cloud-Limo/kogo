@@ -249,3 +249,20 @@ committing "moves a depot's waiting pallets to another, or says none waits" { db
     assertEquals("No pallet waits at north.".left(), movePallets(db, env, MoveInput("north", "south")))
     assertEquals(listOf(PalletLine(id, "waiting")), call(db, env, bob, desk.pallets, Unit).ok())
 }
+
+// What a call wrote (spec/16-tests.md 16.7): the call's own list, and
+// a refusal that must write, which says what.
+committing "withdraws a parcel, and says what it changed" { db, env ->
+    val ann = clerk(db, "ann", "north", false)
+    val id = parcelAt(db, "north", "queued")
+    val withdrawn = call(db, env, ann, desk.withdraw, ParcelRef(id))
+    assertEquals("withdrawn", withdrawn.ok())
+    assertEquals(listOf("parcel.status = withdrawn"), withdrawn.wrote())
+}
+
+committing "counts a try to book again that it refused, and says so" { db, env ->
+    val ann = clerk(db, "ann", "north", false)
+    val queued = parcelAt(db, "north", "queued")
+    assertEquals("There is no failed parcel $queued to book again.",
+        call(db, env, ann, desk.rebook, ParcelRef(queued)).refused(wrote = listOf("clerk.rebooks = 1")))
+}

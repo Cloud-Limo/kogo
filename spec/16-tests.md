@@ -90,6 +90,7 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
   cfg.ConnConfig.RuntimeParams["synchronous_commit"] = "off"
   pool, _ := pgxpool.NewWithConfig(ctx, cfg)
   test.Template = "shop_test_template" // for committing tests
+  test.Unlisted = []string{"session"}  // what no list of a write holds (16.7)
   failed := test.Run(ctx, pool, os.Stdout, shop.Env{Log: logger})
   ```
 
@@ -156,8 +157,10 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
   is one), `test` (its sentence), `message` (the panic's) and `at`,
   the file and line the panic came from. A test file whose tests
   could not run is one object, at its `environment`, with the code
-  `no-env`, `not-linked` or `outside` (16.4) and `test` empty. The exit status is 0 when every test
-  passed, 1 when one failed, 2 when the tests could not be run.
+  `no-env`, `not-linked` or `outside` (16.4) and `test` empty; an
+  operation whose writes no test read is one at the first test it
+  wrote in, `unread-writes` (16.7). The exit status is 0 when every
+  test passed, 1 when one failed, 2 when the tests could not be run.
 
 ### 16.3 The layout
 
@@ -273,9 +276,16 @@ committing "withdraw keeps nothing of a withdrawal it refused" { db, env ->
   cookies a `Reply` set, `Called.Refused(message)` for the gate's or
   the work's refusal, and `Called.Forbidden(message)` for the check's,
   the 403. A test sends a value, never bytes.
-- `called.ok()` is the value, `called.refused()` the refusal's words
-  and `called.cookies()` the cookies an answer set; each fails the
-  test where the call answered otherwise, and says what it answered.
+- `called.ok()` is the value and `called.cookies()` the cookies an
+  answer set; each fails the test where the call answered otherwise,
+  and says what it answered.
+- `called.refused()` is the refusal's words. It fails the test where
+  the call answered otherwise, or where the refused call left anything
+  in the test's copy, with the lines (16.7) in its message. A refusal
+  that must write, a try that stays counted, says what:
+  `called.refused(wrote = listOf("clerk.rebooks = 1"))`, which fails
+  where it left anything else.
+- `called.wrote()` is what the call left (16.7).
 - A panic in a call fails the test at the line that raised it. Any
   other answer than a 200 and the check's 403, as a 400 for an input
   the reader refuses, fails the test and says what a browser would
@@ -333,3 +343,67 @@ committing "bookCourier books the courier once" { db, env ->
 - What a step alone decides is tested as any fun is, in a plain
   `test` that calls it with its `tx`: that a job's `failed` stops its
   `next` finding the row, say.
+- `served.wrote()` is what a pass of `serve` left, as a call's
+  (16.7). A `Served` that no `serve` gave, a row of `serveEach`'s
+  among them, has no list, and `wrote()` fails the test.
+
+### 16.7 What a call left
+
+A committing test of an operation says what a call of it left in the
+database, where the call's answer does not show it.
+
+```kotlin
+committing "withdraw marks the parcel and queues its return" { db, env ->
+    val ann = clerk(db, "ann", "north", true)
+    val withdrawn = call(db, env, ann, desk.withdraw, ParcelRef(booked(db, "north")))
+    assertEquals("withdrawn", withdrawn.ok())
+    assertEquals(listOf("parcel.status = withdrawn", "+ parcel_dispatch"), withdrawn.wrote())
+}
+```
+
+- `called.wrote()` gives what the call's own transactions left in the
+  test's copy, a line each: `parcel.status = withdrawn` for a column
+  of a row that was there and holds another value now, with the new
+  value; `+ parcel_dispatch` for a row that came to a table and
+  `- parcel_dispatch` for one that left it, by the table's name alone.
+  The changed columns come first, by table, column and value, then the
+  rows that came, then those that went, each by table. What a new row
+  holds is in no line: a test that cares reads it. A call the list's
+  check forbade wrote nothing. `called.ok()` reads no list.
+- A value is written as Postgres writes it in JSON, a text bare:
+  `true`, `null`, `1250`, `2040-06-10`. One longer than 40 characters
+  is cut there and ends `…`.
+- The list is what the call left, not each write: a row that came and
+  went is in no line, a column written twice is one line, and a
+  column written with the value it had is in none. A write rolled
+  back left nothing. An update of a row's primary key, or of a row of
+  a table with none, is a row gone and a row come.
+- Every ordinary table is listed, of every schema but Postgres's own,
+  whichever role wrote the row and whether or not the test's role may
+  read it. A table is named bare, and `schema.table` where two schemas
+  have one of its name. A generated column is in no line: the row's
+  other columns decide it.
+- The test main names what else no list holds, in `test.Unlisted`
+  before `test.Run`: a table, `"session"`, or a column,
+  `"place.checked_at"`. It is for what no operation decides: a cache,
+  a stamp a read leaves.
+- What a stand-in's `first` block writes while the call is out is the
+  test's, and in no line of the call's.
+- Where the test main sets `test.Unread = true` before `test.Run`, the
+  run fails at its end, `unread-writes`, for each operation a call of
+  which answered and wrote in some test of the run, and of whose calls
+  no test read a list: `wrote()` of a call that answered, giving a
+  line. A refusal's write is `refused()`'s to hold, and neither counts
+  nor is counted. The failure is at the first test the operation
+  wrote in. A queue is not held so.
+- The runner records each write as it is made, by a trigger on each
+  listed table of a copy of the template it makes once a run, from
+  which each test's copy is made, and marks each call's place in that
+  record. So the role the pool logs in as holds `TRIGGER` on each
+  listed table, as their owner does, and a copy holds a schema
+  `kogo_test`. A `truncate` is not seen, nor a write made with
+  triggers off.
+- In a plain `test` no call has a list: `wrote()` fails the test, and
+  says to make the call in a committing test; `refused()` holds
+  nothing, and `refused(wrote = ...)` with a line fails as `wrote()`
+  does.

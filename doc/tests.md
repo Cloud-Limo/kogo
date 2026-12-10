@@ -266,8 +266,9 @@ sealed interface Called<out A> {
 }
 
 external fun <A> Called<A>.ok(): A                  // the value, or a failed test that says what was answered
-external fun <A> Called<A>.refused(): String        // the refusal's words, or a failed test
 external fun <A> Called<A>.cookies(): List<Cookie>  // the cookies an answer set, or a failed test
+external fun <A> Called<A>.refused(wrote: List<String> = listOf()): String  // the words; fails where it wrote else
+external fun <A> Called<A>.wrote(): List<String>    // what the call left, a line each (spec/16-tests.md 16.7)
 
 external fun request(): Request
 external fun Request.from(clientAddress: String): Request
@@ -333,6 +334,8 @@ Question 2, answered (a), the clock in the environment.
 | A test names no gate but the list's | `call` takes the row |
 | A table of callers misses no operation | `uncalled(list)` |
 | No program calls `serve`, `call` or a row as a value | `kogo.test` is a test file's; `test-only` |
+| A refused call wrote nothing, or what it names | the record's triggers; `refused()` reads the call's window |
+| An operation that writes has a test that lists what it left | `unread-writes`, where the test main sets `test.Unread` |
 
 Not held: that a stand-in answers as the real service does, and that
 `now()` in a statement agrees with the test's clock. For the first,
@@ -367,6 +370,14 @@ review, 4.5). An application whose tests need reference data, a table
 of postcodes or a year of prices, pays a quarter of a second a test,
 80 s for 300; for its files that read and need no commit it would
 reach for the savepoints kept in hand (section 8).
+
+**What a call left** (DEV-1628, spec/16-tests.md 16.7) costs a run
+its own copy of the template with a trigger on each table, 50 to
+110 ms, and the triggers' writes, about 0.3 s over cusoon2's port at
+load 7; then two reads of the log's newest row a call or a pass, 0.3
+to 0.8 s over the port's 2,059 calls and 235 passes (DEV-1622's
+second sketch, under load 2.5 to 4.7). Reading a list costs about a
+millisecond. Greg: "irrelevant".
 
 ## 8. Kept in hand, not built
 

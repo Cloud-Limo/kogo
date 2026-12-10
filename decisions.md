@@ -8211,3 +8211,53 @@ DEV-1542 and DEV-1545, whose entries stay as history.
 - **Reopens** if authors keep writing the single cast after reading
   the message, or the parts are reworked so the pass knows the Kogo
   types.
+
+## A call's answer says what the call wrote (DEV-1628), 10 Dec 2026
+
+- **The list is a call's, and a pass's of `serve`**: `called.wrote()`,
+  `served.wrote()`, and `refused()` holding a refusal to have written
+  nothing, or what `refused(wrote = ...)` names (spec/16-tests.md
+  16.7). Greg's choice of DEV-1622's form 3. Not taken: the block
+  form, `wrote(db) { ... }`, which reaches a fun a test calls itself
+  and is about 100 lines more on the same record; and a test held to
+  say all it left (form 2), which makes every test of something else
+  fail when an operation writes one more column.
+- **A call is marked by two reads of the log's newest row**, and
+  nothing outside `kogo.test` changes. Not taken: a tag on each of the
+  call's transactions, `set local kogo_test.call`, which costs less
+  (0.08 s a run of the port to 0.3 to 0.8 s) but puts a test's hook in
+  `kogo.Db`'s begin and a setting the program's SQL could read.
+- **The window rides in the field of the name's tag**, which the
+  emitter leaves blank (`_ struct{}`): `Called.Ok`, `Called.Refused`
+  and `Served` name it `w` or `mark`. `==` passes over an unexported
+  field, a value's text starts after it, and `prelude_test.go` reads
+  only its tag, so neither `rt` nor that test changes. `Served` is
+  `kogo.work`'s, so it carries `any` and `work.Marked` and `work.Mark`
+  set and read it. Not taken: a field of its own after the
+  properties, which DEV-1622's sketch took and which needed `rt`'s
+  text and `prelude_test.go` taught to pass over it, a loosened check.
+- **Only `wrote()` of a call that answered, giving a line, reads an
+  operation's list** for `unread-writes`: the rule is one test an
+  operation that lists what the call left. Not taken: counting a
+  refusal's `wrote = ...`, which let a refusal stand for an operation
+  whose other paths no test lists.
+- **Only a call that answered puts its write in the ledger** that
+  `unread-writes` reads (the Ruling on the review of PR 312): a
+  refusal's write is held by `refused()` already, and an operation
+  whose refusals alone write would fail a check no test can clear.
+  Not taken: ledgering every call that wrote, as the issue worded it.
+- **The end's check is behind `test.Unread`**, off where the test main
+  does not set it, so a program moves when its tests are written.
+  Not taken: holding every program, which fails cusoon2's 30
+  operations and Kogo's own desk tests the day it lands. It holds
+  operations; a queue's passes are not ledgered.
+- **A row of `serveEach` carries no window**, and its `wrote()` fails:
+  each row is a part of one pass, and the pass's list on each would
+  read as the row's. Not taken: the pass's list on every row.
+- **`refused(wrote = ...)` with a line, outside a committing test,
+  fails** as `wrote()` does there; a bare `refused()` holds nothing,
+  as no record is kept.
+- **Reopens** if a test needs to say what a fun it calls itself wrote
+  (the block form, on this record), if marks cost a run what Greg
+  feels, or if two sessions write at once in a test, where a mark
+  takes another's write for the call's.

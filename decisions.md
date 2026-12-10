@@ -2181,8 +2181,9 @@ Each entry: what was decided, why, and what would reopen it.
   depend on the neighbours.
 - **Inside a body a name is the Kogo name with `_` after it** (`price_`, `this_`): a local,
   a parameter, a local fun and a type parameter, numbered where a declaration has two of
-  one name, so that Go's scopes never decide what a name means. Temporaries are `t1`,
-  imports `p1`. No local can then be a Go keyword (`type`, `func`) or hide a top-level name.
+  one name, so that Go's scopes never decide what a name means. Temporaries are `t1`;
+  an import is its path's last element, `kogo`, `schema`, `rt`, or more of it, `kogo_time`
+  (DEV-1568, below). No local can then be a Go keyword (`type`, `func`) or hide a top-level name.
 - **A property is a Go field, and an interface's val a method `GetName()`**, since Go
   refuses a field and a method of one name; a data class that implements the interface
   gets the method. Kotlin has the same clash between `val label` and `fun getLabel()`;
@@ -8043,6 +8044,47 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   what it tests" still reads true within one file, where it runs.
 - **Reopens** if a failure stops printing the test's file, or tests of
   one operation come to be spread over files whose names do not say it.
+
+## The emitter stops writing what the Go does not need (DEV-1568), 6 Dec 2026
+
+- **`_ = name` is decided from the Go written, by scanning it** once
+  a top-level declaration is written: a local is held where it is
+  declared, and the line goes where Go reads the name anywhere else,
+  which is neither its `var` or `:=`, a store `name =` at a
+  statement's start, nor the held line. This narrows DEV-1085's "a
+  defaulted parameter's local is read once" to "where nothing else
+  reads it". Not taken: noting each read as the emitter writes it,
+  which every path that writes a local's name must then remember; a
+  scan follows Go's rule wherever the name was written from. Not
+  taken either: the checker refusing an unread local, which would
+  make Kogo stricter than Kotlin. Reopens if a held line is wrongly
+  dropped, which `go build` shows as "declared and not used".
+- **A closure whose body is one `return` is written on the line of
+  its call**, `func() T { /*line f:N*/return x /*line f:M*/}`, by a
+  rule of layout applied to every closure the emitter writes: a
+  lambda, the message of `?: error` and `?: raise`, a row's reader
+  and the functions called on the spot. `TestLayout`, which pinned a
+  one-return closure's body on a line of its own two tabs in, now
+  pins a closure of two statements there and the folded form beside
+  it. Not taken: folding only a closure the Kogo wrote on its
+  statement's first line, which keeps lines shorter and lays one form
+  out two ways by where the author broke the line. Reopens if the
+  long lines hurt more than the three-line closures did.
+- **A Go package is called by its path's last element, in lower
+  case, or by its last two joined by `_`, or more, where another
+  package the program may import shares the name or the name is
+  reserved**: a Go keyword, a name Go predeclares, or one the emitter
+  writes bare (`scan`, `s`, `x`, `v`, `f`, a widener's `a0`, a
+  temporary `t1`). The names are settled once for the program, over every package it may import, so
+  `kogo_time` is that in every file, and a file's new import renames
+  none. No top-level name, which begins in upper case, and no local,
+  which ends in `_`, can meet one. Replaces `p1` in order of first
+  use, which named seven packages across cusoon2's port and renumbered
+  a file's imports at each new first use. Not taken: settling them
+  per file, from what that file imports, which gives shorter names
+  (`time` in a file that imports one of the two) but a package two
+  names across files, and renames one when a file gains the other.
+  Reopens if a path's last elements grow long enough to hurt reading.
 
 ## The runner's weighed findings, read in 18.7 (DEV-1574), 6 Dec 2026
 

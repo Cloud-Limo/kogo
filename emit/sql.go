@@ -103,7 +103,7 @@ func (e *emitter) reader(q *check.Query, to check.Type) string {
 		e.w("scan(%s)", strings.Join(dests, ", "))
 		e.w("return %s", e.convert(code, q.Row, to))
 	})
-	return "func(scan " + e.use(preludePath+"kogo") + ".Scan) " + e.typ(to) + " {\n" + body + e.dir() + "}"
+	return e.closure("func(scan "+e.use(preludePath+"kogo")+".Scan) "+e.typ(to), body)
 }
 
 // bare gives T for a T or a T?, and whether it was a T?.

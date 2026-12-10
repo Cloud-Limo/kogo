@@ -57,12 +57,11 @@ func (e *emitter) block(b *syntax.Block, d dest) {
 	}
 }
 
-// declare writes a local's declaration. Go refuses a variable that
-// nothing reads, so each is read once here.
+// declare writes a local's declaration, held in case nothing reads it.
 func (e *emitter) declare(v *check.Var) string {
 	name := e.local(v, v.Name)
 	e.w("var %s %s", name, e.typ(v.Type))
-	e.w("_ = %s", name)
+	e.hold(name)
 	return name
 }
 
@@ -101,7 +100,7 @@ func (e *emitter) stmt(s syntax.Stmt) {
 		name := e.local(f, f.Name)
 		params, defaults := e.params(s, f)
 		e.w("var %s func(%s) %s", name, params, e.typ(f.Result))
-		e.w("_ = %s", name)
+		e.hold(name)
 		e.open("%s = func(%s) %s {", name, params, e.typ(f.Result))
 		e.body(s, f, defaults)
 	case *syntax.Assign:
@@ -189,9 +188,12 @@ func (e *emitter) into(x syntax.Expr, d dest) {
 			return
 		}
 		e.block(x.Then, d)
+		done := e.done
 		e.turn("} else {")
 		e.block(x.Else, d)
+		done = done && e.done
 		e.shut("}")
+		e.done = done
 		return
 	case *syntax.When:
 		e.when(x, d)
@@ -239,9 +241,12 @@ func (e *emitter) elvis(x *syntax.Binary, d dest) {
 	} else if d.kind != drop {
 		e.put(d, "(*"+t+")", n.Elem)
 	}
+	done := e.done
 	e.turn("} else {")
 	e.into(x.Y, d)
+	done = done && e.done
 	e.shut("}")
+	e.done = done
 }
 
 // orFail gives x ?: error(message) and x ?: raise(r), x being a T?, as
@@ -279,7 +284,7 @@ func (e *emitter) orFail(x *syntax.Binary) (string, check.Type) {
 		defer e.enter(y)()
 		e.w("return %s", fail())
 	})
-	return call + value + ", func() " + given + " {\n" + body + e.dir() + "})", n.Elem
+	return call + value + ", " + e.closure("func() "+given, body) + ")", n.Elem
 }
 
 // safe writes recv?.member toward d. rest gives the Go for the member
@@ -300,26 +305,32 @@ func (e *emitter) safe(recv syntax.Expr, d dest, rest func(*operand, check.Type)
 	}
 	code, typ := rest(&operand{code: inner}, it)
 	e.put(d, code, typ)
+	done := e.done
 	if d.kind != drop {
 		e.turn("} else {")
 		e.put(d, "("+e.typ(d.typ)+")(nil)", nil)
 	}
+	done = done && e.done && d.kind != drop
 	e.shut("}")
+	e.done = done
 }
 
 // when writes a when toward d as one Go switch over conditions: an
 // is a type test, a constant an ==, a range a call. The checker has
 // shown that the branches cover every case where they must.
 func (e *emitter) when(x *syntax.When, d dest) {
-	subject := ""
+	subject, head := "", "switch {"
 	var st check.Type
-	e.open("{")
+	others := slices.ContainsFunc(x.Branches, func(b *syntax.Branch) bool { return b.Conds == nil })
 	if x.Subject != nil {
 		subject, st = e.temp(), e.info.Types[x.Subject]
-		e.w("%s := %s", subject, e.expr(x.Subject))
-		e.w("_ = %s", subject)
+		head = fmt.Sprintf("switch %s := %s; {", subject, e.expr(x.Subject))
+		if len(x.Branches) == 1 && others { // which nothing reads
+			head = fmt.Sprintf("switch _ = %s; {", e.expr(x.Subject))
+		}
 	}
-	e.open("switch {")
+	e.open("%s", head)
+	done := true // every branch ends what runs, and one is the default
 	for _, b := range x.Branches {
 		back := e.enter(b)
 		e.depth-- // a case and its conditions are at the switch's level
@@ -345,14 +356,16 @@ func (e *emitter) when(x *syntax.When, d dest) {
 		}
 		e.depth++
 		e.block(b.Body, d)
+		done = done && e.done
 		back()
 	}
-	if name := covers(st); name != "" && !slices.ContainsFunc(x.Branches, func(b *syntax.Branch) bool { return b.Conds == nil }) {
-		e.w("default:")
+	if name := covers(st); name != "" && !others {
+		e.turn("default:")
 		e.w("panic(%q + %s.ToString(%s))", "when: no branch for "+name+" ", e.rt(), subject)
+		others = true
 	}
 	e.shut("}")
-	e.shut("}")
+	e.done = done && others
 }
 
 // covers gives the name of the type a when's subject is of when the

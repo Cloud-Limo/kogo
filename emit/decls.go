@@ -15,18 +15,29 @@ func (e *emitter) decl(d syntax.Decl) {
 	defer e.enter(d)()
 	e.fn = &scope{names: map[any]string{}, used: map[string]bool{"this_": true}}
 	e.this, e.result, e.loops, e.raise = nil, nil, nil, nil
+	e.out.WriteString(e.unhold(e.capture(func() { e.declOwn(d) })))
+	if c, ok := d.(*syntax.ClassDecl); ok {
+		for _, m := range c.Body {
+			if nested, ok := m.(*syntax.ClassDecl); ok {
+				e.decl(nested)
+			}
+		}
+	}
+}
+
+// declOwn writes a top-level declaration but for the types nested in it.
+func (e *emitter) declOwn(d syntax.Decl) {
 	switch d := d.(type) {
 	case *syntax.ClassDecl:
 		e.class(d)
 	case *syntax.FunDecl:
 		f := e.info.Funcs[d]
 		tps, _ := e.typeParams(f.TypeParams)
-		recv := ""
-		if f.Receiver != nil {
-			recv = "this_ " + e.typ(f.Receiver) + ", "
-		}
 		params, defaults := e.params(d, f)
-		e.open("func %s%s(%s%s) %s {", e.names[f], tps, recv, params, e.typ(f.Result))
+		if f.Receiver != nil {
+			params = strings.TrimSuffix("this_ "+e.typ(f.Receiver)+", "+params, ", ")
+		}
+		e.open("func %s%s(%s) %s {", e.names[f], tps, params, e.typ(f.Result))
 		e.body(d, f, defaults)
 	case *syntax.ValDecl:
 		if f := e.info.Funcs[d]; f != nil { // an extension val
@@ -61,7 +72,7 @@ func (e *emitter) params(d *syntax.FunDecl, f *check.Func) (params string, defau
 			if arg, ok := late[i]; ok {
 				name := e.local(v, v.Name)
 				e.w("var %s %s", name, e.typ(v.Type))
-				e.w("_ = %s", name)
+				e.hold(name)
 				e.open("if %s != nil {", arg)
 				e.w("%s = *%s", name, arg)
 				e.turn("} else {")
@@ -94,11 +105,11 @@ func (e *emitter) body(d *syntax.FunDecl, f *check.Func, defaults func()) {
 	e.shut("}")
 }
 
-// end writes the last statement of a Go function. Go need not agree
-// that every path returns: a function that returns no Unit ends in a
-// panic that is never reached.
+// end writes the last statement of a Go function, unless Go sees that
+// none is reached: a function that returns no Unit ends in a panic
+// that is never reached, such as after a call that never returns.
 func (e *emitter) end(result check.Type) {
-	if strings.HasPrefix(e.last, "return ") {
+	if e.done {
 		return
 	}
 	if builtin(result, "Unit") {
@@ -181,11 +192,6 @@ func (e *emitter) class(d *syntax.ClassDecl) {
 			e.open("%s%s(%s) %s {", recv, claim(md, export(m.Name)), params, e.typ(m.Result))
 			e.body(md, m, defaults)
 			back()
-		}
-	}
-	for _, m := range d.Body {
-		if nested, ok := m.(*syntax.ClassDecl); ok {
-			e.decl(nested)
 		}
 	}
 }
@@ -312,7 +318,9 @@ func (e *emitter) tests(f *syntax.File) {
 			defer e.enter(t)()
 			e.fn = &scope{names: map[any]string{}, used: map[string]bool{"this_": true}}
 			e.this, e.result, e.loops, e.raise = nil, nil, nil, nil
-			e.w("func %s%s", e.names[t], strings.TrimPrefix(e.lambda(t.Body), "func"))
+			e.out.WriteString(e.unhold(e.capture(func() {
+				e.w("func %s%s", e.names[t], strings.TrimPrefix(e.lambda(t.Body), "func"))
+			})))
 		}()
 		kind := "Rolled"
 		if t.Committing {

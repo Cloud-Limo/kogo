@@ -9,6 +9,7 @@ bin/kogo emit <dir> <out>
 bin/kogo ts <dir> <out>
 bin/kogo table <dir> <file>
 bin/kogo test <dir> <out> <main>
+bin/kogo migrate <dir>
 ```
 
 Each command takes `-ext <dir>` after its name, as in `bin/kogo check
@@ -54,6 +55,39 @@ transaction that is rolled back, or, for a committing test, on a
 database of its own, and each that failed is one JSON line
 (spec/16-tests.md 16.2); exit 1 when one failed. Give it an `<out>` of its own,
 not the server's: the Go there holds the tests.
+
+`kogo migrate` applies the migrations in `<dir>` to the database
+`DATABASE_URL` names, or the `PG*` variables when it is unset, as
+`doc/way.md`, Migrations, writes them; package `migrate` does it, for a
+program that would rather call it. Each numbered file, `001_what.sql`,
+is applied once, in the order of its number, in a transaction with its
+row in the table `kogo_migration`; then `views.sql`, whole, when it is
+new or its checksum changed. A file Postgres refuses is a JSON error at
+its line and column, exit 1: those before it stay applied, and it and
+those after are not. Two runs at once take turns, by an advisory lock.
+It makes no database: its table goes where the connection's
+`search_path` puts it, and is made when it is not there.
+
+Before it applies anything, it refuses, each a JSON error, exit 1:
+an applied file that was edited (`migrate-edited`), a file numbered
+below one applied, or of its number with a name that sorts before it
+(`migrate-order`), a database ahead of the release,
+which has applied a file `<dir>` lacks (`migrate-ahead`), and a `.sql`
+file that is neither numbered nor `views.sql` (`migrate-name`).
+
+`kogo_migration` is three plain columns: `file`, the file's name;
+`checksum`, the SHA-256 of its bytes as `sha256sum` prints it; and
+`applied`, the time the program applied it. A database migrated by
+another tool adopts `kogo migrate` by one SQL file of its own: make the
+table and insert a row for each file it has applied.
+
+```sql
+create table kogo_migration (
+    file text primary key,
+    checksum text not null,
+    applied timestamptz not null
+);
+```
 
 ## kogo-sql and the test database
 

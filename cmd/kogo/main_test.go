@@ -1438,3 +1438,39 @@ func TestStandIn(t *testing.T) {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
 	}
 }
+
+// kogo migrate applies a directory once to the database DATABASE_URL
+// names, and prints a refusal as a JSON error, exit 1.
+func TestMigrate(t *testing.T) {
+	testDB(t)
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := "migrate_cmd_" + strconv.Itoa(os.Getpid())
+	conn.Exec(ctx, "drop schema if exists "+schema+" cascade; create schema "+schema)
+	defer func() {
+		conn.Exec(ctx, "drop schema "+schema+" cascade")
+		conn.Close(ctx)
+	}()
+	t.Setenv("DATABASE_URL", os.Getenv("DATABASE_URL")+"?search_path="+schema)
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "001_a.sql"), []byte("create table thing (n int);"), 0o644)
+	for range 2 {
+		var stdout, stderr bytes.Buffer
+		if code := run([]string{"migrate", dir}, &stdout, &stderr); code != 0 || stdout.Len()+stderr.Len() > 0 {
+			t.Fatalf("exit %d, %s%s", code, &stdout, &stderr)
+		}
+	}
+	var n int
+	conn.QueryRow(ctx, "select count(*) from "+schema+".kogo_migration").Scan(&n)
+	if n != 1 {
+		t.Fatalf("%d records", n)
+	}
+	os.Remove(filepath.Join(dir, "001_a.sql"))
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"migrate", dir}, &stdout, &stderr); code != 1 || !strings.Contains(stdout.String(), `"code":"migrate-ahead"`) || stderr.Len() > 0 {
+		t.Fatalf("exit %d, %s%s", code, &stdout, &stderr)
+	}
+}

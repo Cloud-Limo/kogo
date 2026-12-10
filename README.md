@@ -188,6 +188,7 @@ bin/kogo emit  <dir> <out>         # Go, one package for each Kogo package
 bin/kogo ts    <dir> <out>         # TypeScript types for each api list
 bin/kogo table <dir> <file>        # the table a reviewer reads
 bin/kogo test  <dir> <out> <main>  # the tests, each in its own transaction
+bin/kogo migrate <dir>             # the migrations in dir, to the database
 ```
 
 It needs Postgres 18 or later: a program with a `sql"""` literal is

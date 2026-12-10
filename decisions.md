@@ -8713,3 +8713,148 @@ no rule" of "The Kogo way revised" (DEV-1644) above.
   whose lines are already the port's longest. Four sites in cusoon2's
   port. The lead's ruling on the Review, 11 Dec 2026. Not taken:
   another path in the emitter for them, about 5 code / 10 tests.
+
+## The Kogo way after the Conduit sketch (DEV-1656), 11 Dec 2026
+
+Greg's rulings of 11 Dec 2026 on the Answer of the Conduit sketch
+(DEV-1641), from the guide's comment of that day; this entry holds
+those whose words wait on nothing being built. It overrides parts of
+"The Kogo way: how an application is built" (DEV-1637) and "The Kogo
+way revised" (DEV-1644) above, as each bullet says; they are left
+unmarked so that this entry merges whole. Greg named one "Reopens",
+on the defaults; the rest stand until he reopens them.
+
+- **No column has a default, for an application begun in Kogo: the
+  program writes every value**, a time from the clock it is handed;
+  a view still decides nothing. One that inherited defaults keeps
+  them; cusoon2's check keeps its form (DEV-1651): the clock in a
+  default or a view, with its exceptions by name. This overrides
+  DEV-1644's "a view and a default decide nothing", which allowed a
+  default that reads no clock and holds no price. Not taken: a
+  default that is a constant, which keeps a migration to one
+  statement and gives up the loud failure of an
+  insert that leaves a column out, since `kogo check` passes such an
+  insert. Its cost: a later migration that adds a required column
+  needs a `drop default` line. Reopens at the first application with
+  tenants (26 of cusoon2's 112 defaults bind the tenant, and 26 of its
+  port's 37 inserts go into a table with that default, at most three
+  of them naming the tenant themselves), or if the `drop default` line
+  proves a nuisance over the two examples.
+- **The checks of the catalog and of the calling layer are the
+  application's CI**, not "lint", and Kogo does not carry them. Not
+  taken: Kogo carrying the three CI checks; the example's 36 lines
+  are what the next application copies.
+- **An `ensure` and its `CHECK` are not twins.** The `CHECK` is the
+  floor, true whoever writes the row; the `ensure` refuses at least as
+  much, and may refuse more; where that is not plain at a glance, the
+  `CHECK` is made plainer. This overrides DEV-1637's "so such a rule
+  is written twice"; "never a third time" stands. And it overrides
+  DEV-1644's "Not taken: `CHECK (col <> '')`, which whitespace beats":
+  the example's optional text columns take `check (btrim(col) <> '')`
+  as their floor, incomplete as it is; cusoon2's columns stay as
+  DEV-1644 left them. Not taken: "a shape a person types is
+  decided, and the schema does not check it", which would put a
+  sound `CHECK` of eleven digits out of line; nor twins, since
+  nothing holds two languages to one
+  rule. The Kogo way says nothing of patterns; spec 12 gains that
+  Postgres's `~` reads one differently again.
+- **A blank optional text is made null by the server**, before it
+  writes, and a blank required one refused; the page sends each field
+  as typed; the example's optional text columns get the floor above.
+- **A list of plain values that belongs to one row is an array column
+  of that row**, as an article's tags. Not taken: a table of tags and
+  a table joining them, 28 lines more over four files in the sketch.
+  The row class's `List<String>` rests on a `CHECK` that no element is
+  null (spec 10.4; DEV-1193's question stays parked).
+- **Where files lie: three fixed points and no names.** The row
+  classes are package `<app>.schema`, a test file sits beside the file
+  it tests, a table's file is under `tables/`. This decides the Kogo
+  way's "Not yet decided" on where files lie. Not taken: the whole
+  layout as a rule, with which cusoon2's names agree nowhere; the
+  example's layout is to be named as the one to copy when it is built.
+- **The Go that `kogo emit` writes is not committed**: each step that
+  compiles it emits first, as ruled for cusoon2 on 6 Dec (DEV-1587).
+  Not taken: committing the example's emitted Go, which the guide
+  proposed before finding that ruling.
+- **Lists of a thing and its detail** select their ids, with `count(*)
+  over ()` for a page's total, and one shared function reads the rows
+  in the ids' order (spec 10.6). Not taken: each list writing its
+  order again in the shared read, which returns a list sorted any
+  other way in the wrong order.
+- **A builder's call counts for `uncalled`**, so test rule 5 claims
+  only what `uncalled` holds: an operation the whole test forgot. That
+  each operation has a row for each kind of caller is read in the
+  Code review. Rule 7: where the application has sign-up, its people
+  are made by a builder that signs up. Not taken: a comment naming
+  what a builder calls; a way to tell `uncalled` "count from here",
+  which a builder called in the middle of the table still fools; a
+  seeded sign-in.
+- **The page learns who is signed in from an answer of the
+  server's**, as `me`, and keeps no session of its own. Not taken:
+  words on a session's shape and on the list's check, which
+  `examples/36_hello.kg` and the note on `randomString` already show;
+  words on a time's zone, which spec 15.4 has; words that a failed
+  call's promise never settles, which would make cusoon2's layer an
+  exception the day after its mend.
+- **Not taken, besides:** a line in the Kogo way on passwords, since
+  most applications have none and `kogo.password`'s file is where its
+  rule is read; "an operation's name is a verb", which misses
+  `signIn`, clashing with its input, and would rename 17 of cusoon2's
+  operations in its pages too (the emitter's `Name_fun` is ruled in
+  its place, and overrides the naming rule of DEV-830 when it is
+  built); a README in the spec in place of the prelude's; pgcrypto as
+  sketched.
+## kogo migrate (DEV-1659), 10 Dec 2026
+
+Greg's ruling of 11 Dec 2026 on DEV-1641 (section 1, 7; section 3,
+piece 3): Kogo gains a migrator, a Go package and `kogo migrate <dir>`
+over it, with three refusals before anything is applied, a table of
+three plain columns and a checksum as `sha256sum` prints it, so that
+another history adopts it by one SQL file. It makes no database. The
+calls below were the build's.
+
+- **The table is `kogo_migration`, its columns `file`, `checksum` and
+  `applied`**, made where the connection's `search_path` puts it. The
+  prefix keeps it off an application's names, and `when` is a word SQL
+  reserves. Not taken: `schema_migrations`, which other tools' tables
+  of another shape already take; a schema of its own, which the
+  migrator would then make. Reopens if an application wants its table
+  elsewhere than its `search_path`.
+- **The views file is `views.sql` in `<dir>`, recorded in the same
+  table**, its row replaced when its checksum changes. Not taken: a
+  flag naming it, or a table of its own. Removing it applies nothing
+  and is no refusal: a view is removed by a numbered file.
+- **A file's number is its digits before `_`, compared as a number**,
+  so `2_x.sql` comes before `010_y.sql`; two files of one number go in
+  the order of their names, and neither is refused, but one not yet
+  applied is refused (`migrate-order`) when its name sorts before an
+  applied one of that number. A `.sql` file that
+  is neither numbered nor `views.sql` is refused (`migrate-name`),
+  since it would never be applied. Not taken: ordering by name alone,
+  where `10_` sorts before `9_`.
+- **The advisory lock's key is `0x6b6f676f`, "kogo" in ASCII**, held
+  for the session while it reads and applies. Not taken: a key from
+  `hashtext`, which Postgres does not promise across versions.
+- **A file Postgres refuses is a JSON error at its line and column**
+  (`migrate-sql`, exit 1); those before it stay applied, as each is its
+  own transaction. On success it prints nothing, as `kogo check` does.
+  Not taken: a line for each file applied.
+- **The spec's commands are spec 17, an application's**: it gains a
+  sentence that Kogo's own, `kogo migrate` among them, are in
+  `doc/commands.md`, which with the README's list has the command.
+
+## A window's count is never null (DEV-1661), 10 Dec 2026
+
+The SQL pass reads `count(*) over (...)` and `count(x) over (...)`
+as it reads `count`: never null. A page of a list selects its total
+as `count(*) over ()`, and needed `"total!"` for it. The case is the
+aggregate's, asked of the window function's oid (pg_catalog's two
+`count`s, 2803 and 2147), so Postgres still resolves the call and
+the pass only reads which function it chose.
+
+- **Only `count`.** Not taken: `row_number`, `rank`, `dense_rank`,
+  `percent_rank` and `cume_dist`, which are never null either, since
+  no program has asked for them and each is a line and a test; and
+  `ntile`, `lag`, `lead`, `first_value` and the other aggregates over
+  a window, which can be null. Reopens with a statement that selects
+  one of the first five into a `T` and must name it `"x!"`.

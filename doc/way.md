@@ -3,11 +3,12 @@
 What an application in Kogo is made of and how it is changed, so that
 every one reads the same to a person or an agent who has seen another.
 Each rule here is Greg's: ruled on 10 Dec 2026 (DEV-1637, revised
-the same day by DEV-1644, after a reading of cusoon2), ruled
-earlier where a date says so, or carried over from cusoon2's
-`AGENTS.md` where it says so. `decisions.md` has what was not taken
-for each. Most are conventions, kept by the Code review; a few are
-checked, and "What holds what" at the end says which.
+the same day by DEV-1644, after a reading of cusoon2) and on 11 Dec
+(the Conduit sketch, DEV-1641), ruled earlier where a date says so,
+or carried over from cusoon2's `AGENTS.md` where it says so.
+`decisions.md` has what was not taken for each. Most are
+conventions, kept by the Code review; a few are checked, and "What
+holds what" at the end says which.
 
 It is a first draft, to be tried three ways: its rules run over
 cusoon2, and two applications built to it. Each may change it.
@@ -24,6 +25,9 @@ document.
 - One application owns one database, and the two are coupled on
   purpose. No layer hides the tables from the rules or the rules from
   the tables.
+- **Where files lie.** The row classes are package `<app>.schema`. A
+  test file sits beside the file it tests. A table's file is under
+  `tables/`.
 
 ## Schema
 
@@ -32,35 +36,41 @@ document.
   the row is the schema's: `NOT NULL`, `UNIQUE`, `CHECK`, a foreign
   key, a generated column. Whatever decides stays in Kogo: a price,
   who may act, what happens next, the words a user reads, anything of
-  time or an outside service. A view and a default decide nothing
-  either: neither holds a length of time, a price or a rate, and
-  neither reads Postgres's clock. Every time in a row is written by
-  the program, from the clock it is handed.
+  time or an outside service. A view decides nothing either: it holds
+  no length of time, price or rate, and does not read Postgres's
+  clock. **No column has a default: the program writes every value**,
+  a time from the clock it is handed. An application that inherited
+  defaults keeps them, each excused by name in its check.
 - **A table's key is what makes a row the only one of its kind.** A
   thing the application makes, as a booking or a person, has a uuid
   `id`, and a name it goes by is a `UNIQUE` column, so that it can
   change. A table that joins two things is keyed by their two ids. A
   log has no key. Another table points at a row by an `id`, never by
-  a name the application can change.
+  a name the application can change. A list of plain values that
+  belongs to one row, as an article's tags, is an array column of
+  that row.
 - **A column is null where "none" is the truth.** No value stands in
   for none: not 1900-01-01 for no date, nor `''` for no text. So a
   reader's type says whether there may be none, and `kogo check`
-  holds every reader to it.
+  holds every reader to it. The page sends each field as typed;
+  before it writes, the server makes a blank optional text null and
+  refuses a blank required one.
 - **No trigger, and no function with a branch, without Greg's word.**
   Row-level security is the one exception (`doc/gates.md`, "Postgres
   beneath").
 
 ## Migrations
 
-- **Numbered SQL files, forward only**, applied in order at a deploy,
-  with the program stopped. A few seconds down at a deploy is
-  accepted, so a migration need not work with the program before it.
-  There is no migration back: a bad one is mended by the next, or by
-  restoring. **Views are kept whole in one file, with the functions
-  they call**, applied again after the numbered files whenever it
-  changes, so that a change shows as the lines that changed. Removing
-  one is a numbered file, as is a change that `CREATE OR REPLACE`
-  refuses.
+- **Numbered SQL files, forward only**, applied in order by `kogo
+  migrate` at a deploy, with the program stopped. A few seconds down at
+  a deploy is accepted, so a migration need not work with the program
+  before it. There is no migration back: a bad one is mended by the
+  next, or by restoring. It refuses an applied file that was edited, a
+  file numbered below one applied, and a database ahead of the release.
+  **Views are kept whole in one file, with the functions they call**,
+  applied again after the numbered files whenever it changes, so that a
+  change shows as the lines that changed. Removing one is a numbered
+  file, as is a change that `CREATE OR REPLACE` refuses.
 - **A migration that production's rows could break is weighed
   against them first.** One habit covers two cases. A migration that
   rewrites data says how its failure was weighed: before it is
@@ -77,7 +87,9 @@ document.
   TypeScript of `kogo ts` and, once `kogo schema` is built (DEV-1632),
   `schema.kg`. The application's checks write each again and fail
   when `git diff` shows a change. Carried over from cusoon2, whose
-  migrations commit with their regenerated jOOQ sources.
+  migrations commit with their regenerated jOOQ sources. The Go that
+  `kogo emit` writes is not committed: each step that compiles it
+  emits first.
 - **Where two PRs take one number, the later renumbers.** A
   migration's number is the main hazard where two agents work at
   once: look at the highest on the main line and in open PRs before
@@ -91,7 +103,8 @@ document.
 ## Types
 
 - **The row class is named for its table and is the whole row, read
-  with `select *`** (spec 10.3); `kogo schema` writes it. **An answer
+  with `select *`** (spec 10.3); `kogo schema` writes it, in package
+  `<app>.schema`. **An answer
   is named as the browser thinks of the thing**, which may be the
   table's own name. A file that holds both imports the row as
   `BookingRow`. Any other class is named for what it is for and lists
@@ -108,7 +121,8 @@ document.
 
 - **A subject's rules and its SQL are in one file**: a statement
   lives beside the rule that uses it. When a second subject needs the
-  same statement, it moves to a file named for its table, and both
+  same statement, it moves to a file named for its table, under
+  `tables/`, and both
   call it. Nothing in that file decides. There is no layer of SQL
   beneath the rules, and no model apart from the tables. For now:
   Greg reviews it over time.
@@ -124,8 +138,12 @@ document.
   key the idiom of spec 10.6, `on conflict do nothing returning *`
   under `queryOne` for an insert and `tx.exists` for an update. It has
   a test that sends the value it refuses. All three come in the PR
-  that adds the constraint. So such a rule is written twice, in
-  Postgres and in Kogo, and never a third time.
+  that adds the constraint. The two are not twins. The `CHECK` is the
+  floor, true whoever writes the row; the `ensure` is what this
+  caller is told: it refuses everything the `CHECK` would, and may
+  refuse more. Where the author cannot see at a glance that it does,
+  the `CHECK` is made plainer until they can. The rule is never
+  written a third time.
 - **The browser decides no rule.** It turns what a field holds into
   the type the call takes, and shows the refusal the server gives.
   It checks nothing before a call and changes nothing the user typed:
@@ -135,6 +153,8 @@ document.
   cusoon2. What a caller may do to a thing is said in the server's
   answer, as `canCancel`, from the same function the operation checks
   with; the page shows the control or does not, and works out nothing.
+  The page learns who is signed in from an answer of the server's, as
+  `me`, and keeps no session of its own.
 
 ## Tests
 
@@ -144,7 +164,8 @@ test, the program's own commits, a stand-in server for each outside
 service. What a test checks is the application's, by the rules Greg
 set for cusoon2 between 1 and 7 Dec 2026, the last of them from the
 review of its tests (DEV-1609, DEV-1610), and carried here as they
-stand on 10 Dec:
+stand on 10 Dec. The last sentences of 5 and 7 are Greg's of 11 Dec
+(DEV-1641), for an application begun in Kogo:
 
 1. **No coverage figure.** The measure is bugs planted by hand and
    counted. This one is Greg's of 10 Dec, for an application begun
@@ -166,7 +187,9 @@ stand on 10 Dec:
    to every caller, or one that reads only the caller's own and takes
    nothing, may be named beside the table with its reason in place of
    a row; `uncalled` is held against the table and the names
-   together.
+   together. A builder's call counts as a call. So `uncalled` shows
+   only an operation the whole test forgot; that each operation has
+   a row for each kind of caller is read in the Code review.
 6. **Each comparison has a test that stands on its limit.** A script
    moves each comparison a PR changed by one and lists those no test
    fails for; each is a test to write, or a line saying why no test
@@ -177,7 +200,8 @@ stand on 10 Dec:
 7. **A test builds its own premise**, with builders, and names no
    row by an id but a reference row of the seed. The seed holds the
    reference rows and the people the tests act as, and nothing a test
-   is about.
+   is about. Where the application has sign-up, its people are made
+   by a builder that signs up, not kept in the seed.
 8. **The clock is fixed unless a test says otherwise.**
 
 ## Front end
@@ -225,19 +249,19 @@ split, so that each part leaves the tree whole.
 | No row class crosses the wire | the Code review, until DEV-1632 has `kogo check` refuse it |
 | A page calls only what a list serves, with its types | `tsc` |
 | An operation's writes are read by a test | `kogo test`, with `test.Unread` |
-| Every operation is in its list's table of callers, or named beside it with its reason | the test, by `uncalled` |
+| Every operation of a list is called in its test, or named beside its table with its reason | the test, by `uncalled` |
+| Each operation has a row in its list's table for each kind of caller | the Code review |
 | A limit has a test | the Code review: by the flip script once DEV-1636 builds it, by reading until then |
 | A constraint Postgres refuses is a panic | the language (spec 8) |
 | Every operation is called by some test | `kogo test`, once the check is built |
-| No view or default reads Postgres's clock | the application's CI: a query of the catalog |
+| No column has a default, and no view reads Postgres's clock | the application's CI: a query of the catalog |
 | A package is on the recorded list | the application's CI |
-| Only the calling layer calls the server | the application's lint |
+| Only the calling layer calls the server | the application's CI |
+| An applied migration is never edited | `kogo migrate` |
 | Everything else here | the Code review |
 
 ## Not yet decided
 
-- **Where an application's files lie**: its migrations, its Kogo, its
-  front end, its `main`.
 - **The shape of a list page and of an edit page.** Written down, as
   pages to copy, once a second application has three of them.
 - **What of Kogo a plain application begins with**, and what brings

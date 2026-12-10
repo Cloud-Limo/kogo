@@ -8335,7 +8335,9 @@ changes to it. `doc/way.md` is the result; this is what was weighed.
 - **A few seconds down at a deploy is accepted**, so migrations are
   forward only and need not work with the program before them. Not
   taken: migrations in two steps that an old program survives.
-  Reopens when an application cannot stop.
+  Reopens when an application cannot stop. *Superseded in part 10
+  Dec 2026 by "The Kogo way revised" (DEV-1644) below: views are kept
+  whole in one file, not in numbered files.*
 - **A class named for its table is the whole row, read with `select
   *`; any other is named for its purpose and lists its columns.** A
   convention. Not taken: requiring `select *` wherever a page edits a
@@ -8343,7 +8345,10 @@ changes to it. `doc/way.md` is the result; this is what was weighed.
   A report cannot be written so, and a class that grows with its
   table sends a new column to the browser without anyone deciding to.
   Reopens if `kogo schema` (DEV-1632) shows the convention is often
-  broken, when it could be checked.
+  broken, when it could be checked. *Superseded in part 10 Dec 2026
+  by "The Kogo way revised" (DEV-1644) below: an answer may share the
+  table's name, and a file that holds both imports the row as
+  `…Row`.*
 - **A row class never crosses the wire**: "what we have in our
   database, and what we define our API to respond with are two
   different things". Not taken: one class for the row, the wire and
@@ -8370,12 +8375,17 @@ changes to it. `doc/way.md` is the result; this is what was weighed.
   of a call's three ends, and its libraries.** Not taken: fixed page
   shapes or shared components now, a guess before a second
   application exists. Reopens when a second application has three
-  list or edit pages.
+  list or edit pages. *Superseded in part 10 Dec 2026 by "The Kogo
+  way revised" (DEV-1644) below: a failure goes to one place the
+  application wires once, not to an error boundary, and no library is
+  named.*
 - **One smoke test an application and one Playwright test for each
   page that writes.** Not taken: none beyond types, which cannot see
   that a button is wired; and a test for each behaviour, which comes
   with the bugs that ask for one. Reopens if a page's bug reaches
-  users past its one test.
+  users past its one test. *Superseded 10 Dec 2026 by "The Kogo way
+  revised" (DEV-1644) below: one browser test a page that writes is a
+  lean, not a rule.*
 - **The schema's three rules**, a uuid key, null where none is true,
   and no trigger or function with a branch without Greg's word, and
   **plumbing apart from rules**: as cusoon2 has them. A uuid key makes
@@ -8387,7 +8397,10 @@ changes to it. `doc/way.md` is the result; this is what was weighed.
   the Kogo cannot see; and a decision written beside the call that
   fetched its input, which no test can reach without the service.
   Reopens if an application needs what only a trigger gives, by
-  Greg's word on that trigger.
+  Greg's word on that trigger. *Superseded in part 10 Dec 2026 by
+  "The Kogo way revised" (DEV-1644) below: a join is keyed by its two
+  ids and a log has none, and plumbing bans neither `Http` nor
+  `Request`.*
 - **A migration that production's rows could break is weighed
   against them first**, one habit for two cases, as the Ruling of 10
   Dec asked. A data rewrite, Greg: "rather than force it, if we are
@@ -8409,7 +8422,9 @@ changes to it. `doc/way.md` is the result; this is what was weighed.
   column comment that states the rule.** Carried over from cusoon2's
   "Backend" as it stands. Not taken: leaving both to the author.
   Reopens with `kogo schema` (DEV-1632), if it carries the comment to
-  the reader of the Kogo another way.
+  the reader of the Kogo another way. *Superseded in part 10 Dec 2026
+  by "The Kogo way revised" (DEV-1644) below: the rule is one put on
+  rows that already exist, not every rule moved into the schema.*
 - **A migration commits with what is written from the schema.**
   Carried over from cusoon2's "Backend", "A migration commits with
   its regenerated jOOQ sources", which its CI fails without; here the
@@ -8430,7 +8445,12 @@ changes to it. `doc/way.md` is the result; this is what was weighed.
   for now, but to be reviewed over time." Not taken: a layer of
   SQL beneath the rules, which puts a rule's reads a file away from
   it and is the Kotlin's shape cusoon2 left. Reopens at his review,
-  or when a second application's files show it strained.
+  or when a second application's files show it strained. *Corrected
+  10 Dec 2026 (DEV-1644): cusoon2 did not leave that shape; it keeps
+  it in `model/`, which waits for Greg's review once the Kotlin is
+  deleted.* *Superseded in part 10 Dec 2026 by "The Kogo way
+  revised" (DEV-1644) below: a statement two subjects need moves to
+  its table's file.*
 - **One PR carries the whole of a change.** Greg: "yes, but not to
   the point of pedantry." So it is the habit, and a change too large
   to review as one is split so that each part leaves the tree whole.
@@ -8504,3 +8524,154 @@ changes to it. `doc/way.md` is the result; this is what was weighed.
   queue over values, which the ledger cannot tell.
 - **Reopens** if a program's runner wants a hook round each value's
   pass of its own, which would make `each` an exported field.
+
+## The Kogo way revised (DEV-1644), 10 Dec 2026
+
+`doc/way.md` was read against cusoon2, the one whole application
+there is, and Greg ruled on what the reading found, rule by rule, on
+10 Dec 2026. This revises the morning's entry, "The Kogo way: how an
+application is built" (DEV-1637) above, where it is marked. Six of
+these were kept against the research run's lean, and each says so.
+
+- **TypeScript is the browser's side**, without React named. Not taken:
+  naming React and Vite as givens, which made a choice of libraries part
+  of what Kogo is (see the libraries, below). Reopens if `kogo ts` comes
+  to need a library's own types to type a call.
+- **A view and a default decide nothing**: neither holds a length of
+  time, a price or a rate, and neither reads Postgres's clock; every
+  time in a row is written by the program, from the clock it is handed.
+  Not taken: a default stamp that no rule reads, which asks a judgement
+  nobody can make on the day the column is added. Reopens if an
+  application needs a time in a row that the program cannot be handed.
+- **A table's key is what makes a row the only one of its kind**: a uuid
+  `id` for a thing the application makes, the two ids for a table that
+  joins two things, none for a log; another table points by an `id`,
+  never by a name the application can change. This overrides the
+  morning's "a table's key is a uuid `id`". Not taken: every table with
+  an `id`, and `kogo schema` refusing one without, since nothing in Kogo
+  would be simpler for it: only the test recorder reads a key, and it
+  takes any shape. Kept against the Answer's lean, which forbade
+  pointing at any natural key: only a name the application can change is
+  forbidden, so another body's code may be a key. Reopens if something
+  in Kogo besides the test recorder comes to read a key, and would be
+  simpler for an `id` on every table.
+- **A column is null where "none" is the truth**, `''` included, so that
+  a reader's type says whether there may be none and `kogo check` holds
+  every reader to it. Kept against the Answer's lean, which would allow
+  an empty optional text: Greg kept null and wrote text in. Not taken:
+  `CHECK (col <> '')`, which whitespace beats. Reopens if a column is
+  found where an empty text and none must be told apart.
+- **Views are kept whole in one file, with the functions they call**,
+  applied again after the numbered files whenever it changes, so that a
+  change shows as the lines that changed; removing one, or a change
+  `CREATE OR REPLACE` refuses, is a numbered file. This overrides the
+  morning's numbered files for everything. Not taken: a view's every
+  change as a numbered file that restates it whole, where the PR's
+  reader cannot see what changed. Reopens if applying the views again
+  after the numbered files is felt at a deploy.
+- **A rule put on rows that already exist is a migration of its own,
+  with a comment on its column that says the rule in words.** Carried
+  over from cusoon2, and narrowed from the morning's "a rule moved into
+  the schema". Kept against the Answer's lean, which would ask such a
+  comment of every `CHECK`. Reopens with `kogo schema` (DEV-1632), if it
+  carries the comment to the reader of the Kogo another way.
+- **The row class is named for its table; an answer is named as the
+  browser thinks of the thing**, which may be the table's own name, and
+  a file that holds both imports the row as `BookingRow`. This overrides
+  the morning's "a class named for its table is the whole row", which
+  kept the table's name from the answer. Not taken: the row always named
+  `…Row`, about 700 lines for the sake of 16 files. Reopens if `kogo
+  schema` (DEV-1632) shows the convention is often broken, when it could
+  be checked.
+- **A subject's rules and its SQL are in one file**, a statement beside
+  the rule that uses it; a statement a second subject needs moves to a
+  file named for its table, which decides nothing, and both call it.
+  This overrides the morning's one file a subject for everything. Not
+  taken, still: a layer of SQL beneath the rules, or a model apart from
+  the tables. Greg reviews it over time. The morning's entry is
+  corrected there: cusoon2 did not leave the Kotlin's shape of a layer
+  beneath; it keeps it in `model/`, and it waits for Greg's review after
+  the Kotlin is deleted. Reopens at his review, or when a second
+  application's files show it strained.
+- **Plumbing is apart from rules**: each outside service has one file
+  where its calls are made and their answers read into values of the
+  application's own, and nothing of the service's leaves it, not its
+  `Json`, its status words nor its HTTP codes. A function that takes an
+  `Http` may call the service, and says so by taking it. Kept against
+  the Answer's lean, which kept the morning's ban on `Http` with four
+  exceptions: the ban is dropped. `Request` leaves the rule, since spec
+  15.2 hands one to a gate. Reopens if a function that takes an `Http`
+  is found deciding a rule that no test can reach without the service.
+- **The browser decides no rule**: it turns a field's text into the
+  call's type and shows the server's refusal, and what a caller may do
+  to a thing comes in the server's answer, as `canCancel`, from the
+  function the operation checks with. The morning's ruling, and its "not
+  a third copy", stand. Kept against the Answer's lean, which would let
+  a page check what the server also checks: the verdict comes from the
+  server. Reopens if a page is shown to lose users to a refusal that
+  comes only on saving.
+- **An operation open to every caller, or one that reads only the
+  caller's own and takes nothing, may be named beside the table of
+  callers with its reason** in place of a row (test rule 5), and
+  `uncalled` is held against the table and the names together. Not
+  taken: forbidding the exempt list, eight rows that catch nothing.
+  Reopens if an operation named beside the table is found broken and
+  called by no test.
+- **One calling layer, through which every call to the server goes**:
+  usually two functions, one that calls once and one that asks again
+  when its input changes, only for what is harmless to repeat; an
+  outside service's own browser library calls its service directly. Not
+  taken: the morning's names for the two, `call` and `useCall`, which
+  are one application's. Reopens if the layer moves into this repo as
+  code of its own.
+- **A failure goes to one place the application wires once**, which
+  tells the user, and a page catches nothing and routes nothing. This
+  overrides the morning's error boundary, which is React's. Not taken:
+  naming the mechanism. Reopens if a page is found that cannot be right
+  without handling a failure of its own.
+- **A package joins the front end by a decision the application records,
+  with its reason.** This overrides the morning's "React and Vite, and
+  Playwright for tests". Not taken: naming a component kit, which the
+  Conduit sketch would break on its first day. Kept against the Answer's
+  lean, which named Mantine, wouter and dayjs: Greg named nothing, React
+  and Vite included. Reopens if two applications' recorded lists agree,
+  so that naming them would spare a third the decision.
+- **One smoke test an application; beyond it, a page that writes should
+  have one browser test**, one a page and not one a button, where a
+  failure would cost money or go unseen. A lean and not a rule: browser
+  tests are slow, and the speed of CI comes first. This overrides the
+  morning's one Playwright test for each page that writes. Not taken:
+  all seven browser tests; or running the slow ones only before a
+  release. Reopens if a bug of a page that writes and has no browser
+  test reaches users.
+- **Five rows join "What holds what"**: a constraint Postgres refuses is
+  a panic, by the language; every operation called by some test, by
+  `kogo test` once DEV-1643 builds the check; no view or default reading
+  Postgres's clock, by a query of the catalog in the application's CI; a
+  package on the recorded list, by the application's CI; only the
+  calling layer calling the server, by the application's lint. Greg's,
+  as the bullets above. Reopens as each check is built into Kogo, which
+  moves its row.
+
+## A user is told a field is wrong when the save is refused (DEV-1652), 10 Dec 2026
+
+Greg's ruling of 10 Dec 2026, on the research into the 17 checks in
+cusoon2's pages that copy a rule the server holds, six of which
+silently change what the user typed: a driver who types 35 for 3.5
+hours sees 24, and is paid for 24. It adds to "The browser decides
+no rule" of "The Kogo way revised" (DEV-1644) above.
+
+- **The page checks nothing before a call and changes nothing the
+  user typed; a refusal is shown when the save is refused.** Where the
+  user must know sooner, an answer the page already asks as they go
+  carries the save's refusal, from the same function, as a pickup
+  time's does in cusoon2. Every copy was a rule the server held; a
+  refused save keeps the form and costs one more press; and a field
+  that snaps a value into range hides the slip from the server's own
+  check. Not taken: a check call for each form as the user goes, which
+  costs an operation, a test and a call for each change, and logic in
+  the page for which fields were touched; the server sending its
+  limits for the page to apply, where the page still decides; keeping
+  the copies, each marked. Reopens with a form where being told on
+  saving loses the user real work, and no answer already asked as
+  they go can carry the refusal.

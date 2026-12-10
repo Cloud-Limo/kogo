@@ -8680,9 +8680,9 @@ no rule" of "The Kogo way revised" (DEV-1644) above.
 
 - **Two plain values are unequal by Go's `!=`**, where they were
   `(!(a == b))`: Go defines `!=` as the negation of `==`, a Double NaN
-  included. Anything `rt` compares stays `(!rt.Equal(…))`. Nine places
-  in cusoon2's port. Not taken: leaving them, the one spelling of
-  `!=` left after DEV-1569.
+  included. Anything `rt` compares stays `(!rt.Equal(…))`. 11 places
+  on 9 lines in cusoon2's port. Not taken: leaving them, the one
+  spelling of `!=` left after DEV-1569.
 - **A `?:` inside a larger expression is one call of `rt`**, where it
   was an eight-line function called on the spot: `rt.Or[T](x, func()
   T { return y })`, or `rt.OrNull[T]` where the result may be null.
@@ -8705,3 +8705,11 @@ no rule" of "The Kogo way revised" (DEV-1644) above.
   called on the spot, as for `?:`. 179 sites in cusoon2's port, which
   with `?:`'s 60 are the research's 239; its Go goes from 15,474 lines
   to 14,008.
+- **A `?:` or `?.` that is the right side of a `?:` inside an
+  expression keeps its `if`**, inside `rt.Or`'s or `rt.OrNull`'s
+  function: that function's body is a `return`, the form kept above,
+  and it reads in order down the page. Written as one expression it
+  would nest an `rt.Safe` inside an `rt.OrNull` on one line, at sites
+  whose lines are already the port's longest. Four sites in cusoon2's
+  port. The lead's ruling on the Review, 11 Dec 2026. Not taken:
+  another path in the emitter for them, about 5 code / 10 tests.

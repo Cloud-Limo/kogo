@@ -313,8 +313,9 @@ it. Anywhere else a `?:` or a `?.` is one call of `rt`: `rt.Or(x,
 func() T { return y })`, or `rt.OrNull` where `y` may be null, and
 `rt.Safe(x, func(t T) *U { return … })`. Go reads `x` as the call's
 first argument, and the function is called only when `x` is null, or
-for `?.` only when it is not. An `if` or a `when` is wrapped in a
-function called on the spot.
+for `?.` only when it is not. A bare `T`, which may stand for a
+nullable type, keeps the function called on the spot. An `if` or a
+`when` is wrapped in a function called on the spot.
 A function cannot hold a `return`, `break` or `continue` of the Kogo
 function, so the checker refuses one buried in a larger expression.
 Evaluation stays left to right, which Go does not promise for every

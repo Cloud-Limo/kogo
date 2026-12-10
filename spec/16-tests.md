@@ -302,8 +302,9 @@ committing "withdraw keeps nothing of a withdrawal it refused" { db, env ->
   against every caller ends with `assertEquals(listOf<String>(),
   uncalled(list))`, which fails when nothing in the test called an
   operation of the list. The calls are counted for the list,
-  whichever package's code made them. Each cell that writes takes a fresh target: a cell's
-  independence is its author's care, since the test commits.
+  whichever package's code made them. Each cell that writes takes a
+  fresh target: a cell's independence is its author's care, since the
+  test commits.
 
 ### 16.6 A queue, served
 

@@ -308,7 +308,9 @@ operation that would leave half a surrogate pair leaves U+FFFD.
 **`if`, `when`, `?:` and `?.` as values.** Go's are statements. Where
 the value goes straight into a `val`, an assignment or a `return`, or is
 the result of a function or lambda, the emitter writes a Go `if` or
-`switch` whose branches store or return. Anywhere else it wraps the
+`switch` whose branches store or return, a `val` declared just before
+it. A `val` of any other value is one line, `var x T = v`, never
+`x := v`, which would give `x` the type of `v`. Anywhere else it wraps the
 expression in a function called on the spot. A wrapper cannot hold a
 `return`, `break` or `continue` of the Kogo function, so the checker
 refuses one buried in a larger expression. Evaluation stays left to

@@ -1018,6 +1018,46 @@ fun all(): String = "${set(null)} ${set(1L)} ${or(null)} ${or(2L)} ${safe(null)}
 	expect(t, [][2]string{{"t.All()", "false true 0 2 null 3 true false"}}, src)
 }
 
+// A val whose value is an expression is one line, var x T = v, never
+// x := v, which would give x v's type; so are a destructuring's parts
+// and a for's variable. A val that is an if, a when, a ?: or a ?. is
+// declared, then stored by each branch.
+func TestValLine(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+sealed interface S
+data class A(val n: Int) : S
+
+fun f(n: Int, s: String?): String {
+    val m = n * 2
+    val unread = m + 1
+    val wide: S = A(m)
+    val big = if (m > 4) "big" else "small"
+    val len = s?.length
+    val (k) = A(n)
+    var sum = 0
+    for (i in 1..k) {
+        sum += i
+    }
+    return "$m $big $len $sum ${wide is A}"
+}
+`
+	_, files, errs := emit(t, "x", src)
+	text := regexp.MustCompile(`(?m)^/\*line [^*]*\*/ *`).ReplaceAllString(string(files["t/kogo.go"]), "")
+	for _, want := range []string{`\tvar m_ int32 = \(n_ \* int32\(2\)\)\n`, `\tvar unread_ int32 = \(m_ \+ int32\(1\)\)\n\t_ = unread_\n`,
+		`\tvar wide_ S = A\{`, `\tvar big_ string\n\tif `, `\tvar len_ \*int32\n\tif t\d+ := s_; t\d+ != nil \{`,
+		`\tvar (t\d+) A = A\{.*\n\tvar k_ int32 = t\d+\.N\n`, `\n\t\tvar i_ int32 = t\d+\n`} {
+		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
+			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
+		}
+	}
+	if regexp.MustCompile(`_ :=`).MatchString(text) {
+		t.Errorf("a local declared by := in:\n%s", text)
+	}
+	expect(t, [][2]string{{`t.F(3, rt.Ptr("ab"))`, "6 big 2 6 true"}, {"t.F(1, nil)", "2 small null 1 true"}}, src)
+}
+
 // A Go package is called by the last element of its path, or its last
 // two where another shares it or it is reserved.
 func TestAliases(t *testing.T) {
@@ -1065,10 +1105,10 @@ func TestLayout(t *testing.T) {
 			inner = line[len(dir):]
 		}
 	}
-	if column == 0 || !strings.HasPrefix(inner, "\t\ty_ = ") {
+	if column == 0 || !strings.HasPrefix(inner, "\t\tvar y_ int32 = ") {
 		t.Errorf("no line in a closure in a fun two tabs in:\n%s", text)
 	}
-	if !strings.Contains(text, "\th_ = func(x_2_ int32) int32 { /*line ../../t1.kg:14*/return (x_2_ * n_) /*line ../../t1.kg:13*/}\n") {
+	if !strings.Contains(text, "\tvar h_ func(int32) int32 = func(x_2_ int32) int32 { /*line ../../t1.kg:14*/return (x_2_ * n_) /*line ../../t1.kg:13*/}\n") {
 		t.Errorf("no closure of one return on one line in:\n%s", text)
 	}
 }

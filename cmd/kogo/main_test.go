@@ -968,7 +968,7 @@ func TestCall(t *testing.T) {
 	two := map[string]string{"desk.kg": files["desk.kg"], "front_test.kg": "package example.front\n\nimport example.parcels.DepotEnv\nimport example.parcels.ParcelRef\nimport example.parcels.desk\nimport kogo.test.call\nimport kogo.test.request\n\nenvironment DepotEnv\n\ncommitting \"calls one row\" { db, env ->\n    call(db, env, request(), desk.pallets, Unit)\n}\n\ncommitting \"calls another\" { db, env ->\n    call(db, env, request(), desk.withdraw, ParcelRef(newId()))\n}\n"}
 	var uncalled string
 	for i, op := range []string{"price", "recall", "signIn", "rebook"} {
-		uncalled += `{"file":"desk.kg","line":` + strconv.Itoa(35+i) + `,"column":5,"code":"uncalled","test":"","message":"no test calls example.parcels.desk.` + op + ` through its row: call it in a test","at":""}` + "\n"
+		uncalled += `{"file":"desk.kg","line":` + strconv.Itoa(36+i) + `,"column":5,"code":"uncalled","test":"","message":"no test calls example.parcels.desk.` + op + ` through its row: call it in a test","at":""}` + "\n"
 	}
 	if code, out := kogo(t, two, dir, dir); code != 1 || out != uncalled {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, uncalled)

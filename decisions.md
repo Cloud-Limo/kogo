@@ -8588,8 +8588,7 @@ these were kept against the research run's lean, and each says so.
   a third copy", stand. Kept against the Answer's lean, which would let
   a page check what the server also checks: the verdict comes from the
   server. Reopens if a page is shown to lose users to a refusal that
-  comes only on saving. *Narrowed 10 Dec 2026 by "A user is told a
-  field is wrong when the save is refused" (DEV-1652) below.*
+  comes only on saving.
 - **An operation open to every caller, or one that reads only the
   caller's own and takes nothing, may be named beside the table of
   callers with its reason** in place of a row (test rule 5), and
@@ -8638,16 +8637,16 @@ these were kept against the research run's lean, and each says so.
 Greg's ruling of 10 Dec 2026, on the research into the 17 checks in
 cusoon2's pages that copy a rule the server holds, six of which
 silently change what the user typed: a driver who types 35 for 3.5
-hours sees 24, and is paid for 24. It narrows "The browser decides
+hours sees 24, and is paid for 24. It adds to "The browser decides
 no rule" of "The Kogo way revised" (DEV-1644) above.
 
 - **The page checks nothing before a call and changes nothing the
   user typed; a refusal is shown when the save is refused.** Where the
   user must know sooner, an answer the page already asks as they go
-  carries the save's refusal, from the same function, as cusoon2's
-  pickup time does. Every copy was a rule the server held; a refused
-  save keeps the form and costs one more press; and a field that
-  snaps a value into range hides the slip from the server's own
+  carries the save's refusal, from the same function, as a pickup
+  time's does in cusoon2. Every copy was a rule the server held; a
+  refused save keeps the form and costs one more press; and a field
+  that snaps a value into range hides the slip from the server's own
   check. Not taken: a check call for each form as the user goes, which
   costs an operation, a test and a call for each change, and logic in
   the page for which fields were touched; the server sending its

@@ -132,9 +132,9 @@ document.
   a refusal is shown when the save is refused. Where the user must
   know sooner, an answer the page already asks as they go carries the
   save's refusal, from the same function, as a pickup time's does in
-  cusoon2. What a caller may do to a thing is said in the server's answer, as
-  `canCancel`, from the same function the operation checks with; the
-  page shows the control or does not, and works out nothing.
+  cusoon2. What a caller may do to a thing is said in the server's
+  answer, as `canCancel`, from the same function the operation checks
+  with; the page shows the control or does not, and works out nothing.
 
 ## Tests
 

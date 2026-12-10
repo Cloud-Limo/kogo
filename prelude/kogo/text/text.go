@@ -3,6 +3,8 @@
 package text
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"math"
 	"strconv"
 
@@ -29,4 +31,12 @@ func Plain(value float64) string {
 		return "0"
 	}
 	return strconv.FormatFloat(value, 'f', -1, 64)
+}
+
+// Sha256 is sha256(text): the SHA-256 of the text's UTF-8, as 64
+// lowercase hex digits, Postgres's
+// encode(sha256(convert_to(text, 'UTF8')), 'hex').
+func Sha256(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
 }

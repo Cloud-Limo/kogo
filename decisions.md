@@ -8720,6 +8720,59 @@ comments.
   `golang.org/x/sync` to v0.25.0 and `golang.org/x/text` to v0.44.0
   and adds `golang.org/x/sys` v0.50.0, all older than seven days.
 
+## The run fails for an operation no test called (DEV-1643), 10 Dec 2026
+
+- **No operation is spared the check, and the test main names none**
+  (the lead's Ruling of 11 Dec 2026 on the Review, item 1). Greg ruled
+  the check on 10 Dec in one sentence, "`kogo test` fails a run for an
+  operation no test called through its row, asked for by the test
+  main as `test.Unread` is", with no exception, and gave cusoon2 a
+  test for each of its five uncalled operations, all five on a list of
+  exemptions. So an operation named beside the table in place of a
+  row (the Kogo way, tests rule 5) is spared its row for each kind of
+  caller, and is still called once somewhere in the run. The check
+  takes nothing but `test.Unreached = true`, as the main sets
+  `test.Unread`. Not taken: `test.Untested`, a map in the test main
+  from an operation's name to its reason, a second list in Go that can
+  drift from the table; `untested(row, reason)`, a name of Kogo's own
+  in the test prelude, which would be Greg's to choose and which
+  nothing needs today. Reopens, as a choice of Greg's, at the first
+  operation an application cannot call from a test.
+- **A builder's call counts as a call** (Greg's ruling of 11 Dec 2026
+  on the Conduit sketch, DEV-1641, section 1, 12), as `uncalled`
+  already counts every call, whichever package's code made it: the
+  check follows the Scope's "as `uncalled` does today" and the ruling.
+  So it shows only an operation the whole run forgot, and that each
+  operation has a row for each kind of caller is held by the table's
+  `uncalled(list)`. Not taken: counting only the calls a table makes,
+  which needs a way to mark a table, as "count from here". Reopens
+  with that way.
+- **`kogo test` hands the runner each row of each api list, with its
+  place, in `KOGO_TEST_ROWS`**, as it hands the test files in
+  `KOGO_TEST_FILES`. A run that asks for the check and was handed no
+  rows fails once, `uncalled`, and says to run it with `kogo test`,
+  so that a check asked for never passes in silence. Not taken: the
+  emitter registering each list at init, which puts a registry in
+  every program, the server's included. Reopens if tests are run
+  without `kogo test`.
+- **The failure is at the operation's row, with `test` empty, and any
+  call counts, a refused or a forbidden one included**, as `uncalled`
+  counts it. Not taken: counting only a call that answered, which
+  would fail an operation whose every test is of a refusal.
+
+## No test form reads a panic, 11 Dec 2026
+
+Greg's ruling of 11 Dec 2026, on the panics tests expect, which
+"`tx.refusal(sql"...")` in place of `assertFails`" (19 Nov 2026) left
+to be decided at translation.
+
+- **No test form reads a panic**, and "Panics stay bugs and are never
+  caught, tests included" stands: a condition an outside service or a
+  caller can cause is a value, tested as one. Not taken: a form
+  reading a call's or a block's panic and its message, about 40 code
+  / 30 tests. Reopens if a panic that is no bug of the program's must
+  be held by a test and cannot be made a value.
+
 ## `?:` and `?.` inside an expression as one call, and `a != b` (DEV-1570), 11 Dec 2026
 
 - **Two plain values are unequal by Go's `!=`**, where they were
@@ -8902,3 +8955,37 @@ the pass only reads which function it chose.
   `ntile`, `lag`, `lead`, `first_value` and the other aggregates over
   a window, which can be null. Reopens with a statement that selects
   one of the first five into a `T` and must name it `"x!"`.
+
+## A session keeps sha256(token), not the token (DEV-1664), 11 Dec 2026
+
+`kogo.text.sha256` is the SHA-256 of a text's UTF-8 as 64 lowercase
+hex digits, and a session's row keeps `sha256(token)` of a token
+`randomString(40)` made: whoever reads the table, from a backup or a
+log, cannot sign in with what they read. Greg ruled yes on DEV-1655's
+answer, whose Decided this is.
+
+- **The name is `sha256`**, Postgres's own, so the same word reads in
+  psql and in Kogo. Not taken: `hashToken`, a second word for one thing.
+- **The result is hex**, what `encode(…, 'hex')` gives, so a session is
+  found from psql. Not taken: base64.
+- **It lives in `kogo.text`, imported by name.** Not taken: beside
+  `randomString` with no import, since section 12's six names that need
+  none are exceptions to "no ambient state" and this is not one; nor in
+  `kogo.password`, whose hash is slow and salted where this one is fast
+  and the same each call, so the row is found by `=`.
+- **The program hashes, not the statement.** Not taken: Postgres's
+  `sha256()` in the SQL, which needs no change to Kogo but keeps the
+  token a parameter, and so in the log.
+- **The column is `token_hash`.**
+- **No HMAC with a server key.** A token that cannot be guessed needs
+  no key, and a key needs keeping.
+- **A session's token is `randomString(40)`, never `newId()`**, in the
+  desk program and `doc/tests.md`: `newId()` promises an id no other
+  call gives, partly the clock, not one that cannot be guessed.
+- **The desk program's test reads the stored column** and sends it as
+  the cookie, since `wrote()` names a new row by its table alone and
+  cannot tell the two shapes apart. Reopens with nothing short of a
+  second way to keep a session.
+- **`spec.md` names `sha256` in its table of what Kotlin writes and
+  Kogo writes instead**, the one place that lists `kogo.text`'s names,
+  beside `plain`.

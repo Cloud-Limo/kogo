@@ -180,8 +180,10 @@ stand on 10 Dec. The last sentences of 5 and 7 are Greg's of 11 Dec
    `refused()` holds. The test main sets `test.Unread = true` from
    the application's first test, and names in `test.Unlisted` what no
    operation decides, so the run fails for an operation whose writes
-   no test read (16.7). A list is read against the rule, line by
-   line, never pasted from a failure.
+   no test read (16.7); and it sets `test.Unreached = true` beside
+   it, so the run fails for an operation no test called through its
+   row (16.5). A list is read against the rule, line by line, never
+   pasted from a failure.
 5. **Each list has one table of every operation against every kind
    of caller**, ending in `uncalled(list)` (16.5). An operation open
    to every caller, or one that reads only the caller's own and takes
@@ -253,7 +255,7 @@ split, so that each part leaves the tree whole.
 | Each operation has a row in its list's table for each kind of caller | the Code review |
 | A limit has a test | the Code review: by the flip script once DEV-1636 builds it, by reading until then |
 | A constraint Postgres refuses is a panic | the language (spec 8) |
-| Every operation is called by some test | `kogo test`, once the check is built |
+| Every operation is called by some test | `kogo test`, with `test.Unreached` |
 | No column has a default, and no view reads Postgres's clock | the application's CI: a query of the catalog |
 | A package is on the recorded list | the application's CI |
 | Only the calling layer calls the server | the application's CI |

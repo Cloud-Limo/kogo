@@ -243,10 +243,10 @@ data class Served(val outcome: Outcome, val alert: Alert?)
 fun page(): Request = request().with("Origin", "https://desk.example")
 
 fun clerk(tx: Tx, name: String, depot: String, manager: Boolean): Request {
-    val token = newId()
+    val token = randomString(40)
     tx.execute(sql"insert into clerk (name, depot, manager) values ($name, $depot, $manager)")
-    tx.execute(sql"insert into desk_session (token, clerk) values ($token, $name)")
-    return page().withCookie("desk", token.toString())
+    tx.execute(sql"insert into desk_session (token_hash, clerk) values (${sha256(token)}, $name)")
+    return page().withCookie("desk", token)
 }
 
 committing "withdraw keeps nothing of a withdrawal it refused" { db, env ->
@@ -338,6 +338,7 @@ Question 2, answered (a), the clock in the environment.
 | No program calls `serve`, `call` or a row as a value | `kogo.test` is a test file's; `test-only` |
 | A refused call wrote nothing, or what it names | the record's triggers; `refused()` reads the call's window |
 | An operation or a queue that writes has a test that lists what it left | `unread-writes`, where the test main sets `test.Unread` |
+| Every operation is called by some test | `uncalled`, where the test main sets `test.Unreached` |
 
 Not held: that a stand-in answers as the real service does, and that
 `now()` in a statement agrees with the test's clock. For the first,

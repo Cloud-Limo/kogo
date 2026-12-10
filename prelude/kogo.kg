@@ -252,7 +252,9 @@ external fun newId(): Uuid
 // bug, and it panics with "randomString's length <n> is negative". A
 // token goes in no message a require, check or error gives, in no
 // operation's refusal and in no endpoint's path, since each may be
-// logged, and is looked up by SQL's =, never read back to compare
-// with ==, except a session's token found by the session's id the
-// request's cookie names, which may be read back and compared.
+// logged. Nor is it stored or a statement's parameter: its row keeps
+// kogo.text's sha256(token) and is looked up by SQL's = on that,
+// never read back to compare with ==, except a session's token found
+// by the session's id the request's cookie names, which may be read
+// back and compared.
 external fun randomString(length: Int): String

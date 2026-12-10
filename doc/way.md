@@ -2,9 +2,11 @@
 
 What an application in Kogo is made of and how it is changed, so that
 every one reads the same to a person or an agent who has seen another.
-Greg ruled on each rule here on 10 Dec 2026 (DEV-1637), or earlier
-where a date says so. Most are conventions, kept by the Code review; a
-few are checked, and "What holds what" at the end says which.
+Each rule here is Greg's: ruled on 10 Dec 2026 (DEV-1637), ruled
+earlier where a date says so, or carried over from cusoon2's
+`AGENTS.md` where it says so. `decisions.md` has what was not taken
+for each. Most are conventions, kept by the Code review; a few are
+checked, and "What holds what" at the end says which.
 
 It is a first draft, to be tried three ways: its rules run over
 cusoon2, and two applications built to it. Each may change it.
@@ -45,13 +47,26 @@ document.
   accepted, so a migration need not work with the program before it.
   There is no migration back: a bad one is mended by the next, or by
   restoring.
-- **A migration that rewrites data is run on a copy of production
-  before it is deployed.**
+- **A migration that production's rows could break is weighed
+  against them first.** One habit covers two cases. A migration that
+  rewrites data says how its failure was weighed: before it is
+  released to production, its PR records what was considered and what
+  was done about it, as a count on production, a check of its own
+  result, a backup, a run on a copy, or why none is needed. A
+  constraint moved into the schema has its issue say to count
+  production's rows against it before it ships (Greg, 7 Dec 2026, for
+  cusoon2), since a row that breaks it stops the deploy itself.
+- **A rule moved into the schema is a migration of its own, with a
+  column comment that states the rule.** Carried over from cusoon2.
 - **A migration commits with what is written from the schema**: the
   TypeScript of `kogo ts` and, once `kogo schema` is built (DEV-1632),
   `schema.kg`. The application's checks write each again and fail
-  when `git diff` shows a change.
-- **Where two PRs take one number, the later renumbers.**
+  when `git diff` shows a change. Carried over from cusoon2, whose
+  migrations commit with their regenerated jOOQ sources.
+- **Where two PRs take one number, the later renumbers.** A
+  migration's number is the main hazard where two agents work at
+  once: look at the highest on the main line and in open PRs before
+  taking one. Carried over from cusoon2.
 - **A migration that needs a person's judgement has no form of its
   own.** Where the rows are few, the mapping is written into the
   migration as SQL and read in the PR. Where they are not, it is two
@@ -63,7 +78,9 @@ document.
 - **A class named for its table is the whole row, read with `select
   *`** (spec 10.3). Any other class is named for what it is for and
   lists its columns: `School` is the row, `FeeLine` a line of a
-  report.
+  report. Until `kogo schema` writes the row classes (DEV-1632),
+  they are written by hand, and `kogo check` holds a `select *` into
+  one to its table: every property filled, every column used.
 - **A row class never crosses the wire.** What the database holds and
   what the API answers are two different things. An operation takes
   and answers classes named for their purpose, so a column added to a
@@ -73,31 +90,37 @@ document.
 ## Rules
 
 - **A subject's rules and its SQL are in one file.** There is no
-  repository layer and no model apart from the tables.
+  repository layer and no model apart from the tables. For now: Greg
+  reviews it over time.
 - **Plumbing is apart from rules.** Each outside service has one file
   where its calls are made and their answers read. A function that
   decides takes values of the application's own: never a `Json`, an
   `Http` or a `Request`.
 - **A constraint Postgres refuses is a bug**, and stays a panic (spec
   8, 10.6). It is never the way a user is told.
-- **A constraint on a column a caller sets has its `ensure`**, with
-  the words the user reads, before the write, and a test that sends
-  the value it refuses. All three come in the PR that adds the
-  constraint. So such a rule is written twice, in Postgres and in
-  Kogo, and never a third time.
+- **A constraint on a column a caller sets has its check before the
+  write**, with the words the user reads: an `ensure`, or for a unique
+  key the idiom of spec 10.6, `on conflict do nothing returning *`
+  under `queryOne` for an insert and `tx.exists` for an update. It has
+  a test that sends the value it refuses. All three come in the PR
+  that adds the constraint. So such a rule is written twice, in
+  Postgres and in Kogo, and never a third time.
 - **The browser decides no rule.** It shows the refusal the server
   gives.
 
 ## Tests
 
-How a test runs is the language's (spec 16): a real Postgres, a copy
-of the database for each committing test, the program's own commits,
-a stand-in server for each outside service. What a test checks is the
-application's, by the rules Greg set for cusoon2 on 7 Dec 2026 from
-the review of its tests (DEV-1609), carried here on 10 Dec:
+How a test runs is the language's (spec 16, and `doc/tests.md` for
+why): a real Postgres, a copy of the database for each committing
+test, the program's own commits, a stand-in server for each outside
+service. What a test checks is the application's, by the rules Greg
+set for cusoon2 between 1 and 7 Dec 2026, the last of them from the
+review of its tests (DEV-1609, DEV-1610), and carried here as they
+stand on 10 Dec:
 
 1. **No coverage figure.** The measure is bugs planted by hand and
-   counted.
+   counted. This one is Greg's of 10 Dec, for an application begun
+   in Kogo.
 2. **A test's sentence says its rule**, and a new test is seen to
    fail without its fix.
 3. **An operation is tested as the server runs it**: through its
@@ -105,25 +128,35 @@ the review of its tests (DEV-1609), carried here on 10 Dec:
 4. **An operation that writes has one test of what it leaves on each
    of its main paths**, `wrote()`, and no more; its other tests keep
    to their own point. A refused call wrote nothing, which
-   `refused()` holds. With `test.Unread` set, the run fails for an
-   operation whose writes no test read (16.7). A list is read against
-   the rule, line by line, never pasted from a failure.
+   `refused()` holds. The test main sets `test.Unread = true` from
+   the application's first test, and names in `test.Unlisted` what no
+   operation decides, so the run fails for an operation whose writes
+   no test read (16.7). A list is read against the rule, line by
+   line, never pasted from a failure.
 5. **Each list has one table of every operation against every kind
    of caller**, ending in `uncalled(list)` (16.5).
 6. **Each comparison has a test that stands on its limit.** A script
    moves each comparison a PR changed by one and lists those no test
-   fails for; each is a test to write, or a line saying why none can
-   stand there. It is cusoon2's `mise run kogo-flips` until DEV-1636
-   moves it here.
+   fails for; each is a test to write, or a line saying why no test
+   can or need stand there. The script is cusoon2's `mise run
+   kogo-flips`, which is bound to cusoon2's tree; until DEV-1636
+   moves it here, nothing but the Code review's reading holds this
+   rule for an application begun in Kogo.
 7. **A test builds its own premise**, with builders, and names no
-   row by an id. The seed holds reference rows alone.
+   row by an id but a reference row of the seed. The seed holds the
+   reference rows and the people the tests act as, and nothing a test
+   is about.
 8. **The clock is fixed unless a test says otherwise.**
 
 ## Front end
 
 - **One calling layer, written by hand and typed by `kogo ts`**:
-  `call` for a write, `useCall` for a read that asks again. cusoon2's
-  `frontend/src/rpc.ts` is the worked example, about 110 lines.
+  `call` for a write, `useCall` for a read that asks again. Each call
+  is a `POST` of JSON, with `Content-Type: application/json`, to the
+  operation's name under the list's path (spec 15.5). A 200 holds the
+  `Outcome` of 15.6, `ok` or `refused`; any other status rejects, and
+  the error boundary takes it. cusoon2's `frontend/src/rpc.ts`, about
+  110 lines, is the worked example for those who can read it.
 - **A call ends one of three ways**: an answer; a refusal, whose
   words the page shows; or a failure that is not the page's, which
   goes to the error boundary.
@@ -140,7 +173,8 @@ the review of its tests (DEV-1609), carried here on 10 Dec:
 
 One PR carries the whole of a change: the migration, what is written
 again from the schema, the Kogo and its tests, the page and its test.
-Nothing lands half of one.
+It is a habit, not a pedantry: a change too large to review as one is
+split, so that each part leaves the tree whole.
 
 ## What holds what
 
@@ -153,7 +187,7 @@ Nothing lands half of one.
 | A page calls only what a list serves, with its types | `tsc` |
 | An operation's writes are read by a test | `kogo test`, with `test.Unread` |
 | Every operation is in its list's table of callers | the test, by `uncalled` |
-| A limit has a test | the Code review, by the flip script |
+| A limit has a test | the Code review: by the flip script once DEV-1636 builds it, by reading until then |
 | Everything else here | the Code review |
 
 ## Not yet decided

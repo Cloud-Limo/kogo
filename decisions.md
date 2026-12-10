@@ -8675,3 +8675,19 @@ no rule" of "The Kogo way revised" (DEV-1644) above.
   the copies, each marked. Reopens with a form where being told on
   saving loses the user real work, and no answer already asked as
   they go can carry the refusal.
+
+## A window's count is never null (DEV-1661), 10 Dec 2026
+
+The SQL pass reads `count(*) over (...)` and `count(x) over (...)`
+as it reads `count`: never null. A page of a list selects its total
+as `count(*) over ()`, and needed `"total!"` for it. The case is the
+aggregate's, asked of the window function's oid (pg_catalog's two
+`count`s, 2803 and 2147), so Postgres still resolves the call and
+the pass only reads which function it chose.
+
+- **Only `count`.** Not taken: `row_number`, `rank`, `dense_rank`,
+  `percent_rank` and `cume_dist`, which are never null either, since
+  no program has asked for them and each is a line and a test; and
+  `ntile`, `lag`, `lead`, `first_value` and the other aggregates over
+  a window, which can be null. Reopens with a statement that selects
+  one of the first five into a `T` and must name it `"x!"`.

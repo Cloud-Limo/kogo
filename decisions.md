@@ -8450,3 +8450,36 @@ changes to it. `doc/way.md` is the result; this is what was weighed.
   what is built or filed; and what "Not yet decided" lists, where an
   application's files lie among it, which was sketched and not put to
   him.
+
+## Each row of `serveEach` has its pass's list (DEV-1634), 10 Dec 2026
+
+- **Each row of `serveEach` carries the window of its value's pass**
+  (Greg, 10 Dec 2026), and that pass is ledgered for the queue as a
+  pass of `serve` is: a queue over values is held by `unread-writes`,
+  and one row's list read giving a line is its list read. This
+  reopens and replaces, in the entries of DEV-1628 and DEV-1630, "a
+  row of `serveEach` carries no window" and "only a pass of `serve`
+  is ledgered". Not taken: the whole pass's list on each row, which
+  reads as the row's.
+- **The window is opened by a hook of `kogo.work`'s `Runner`**, an
+  unexported `each` round each value's pass, in the job's and the
+  effect's, which `work.Serve` takes as a parameter and only
+  `serveEach` hands. The effect's hook is inside its catch and shuts
+  its window with a `defer`, so a pass that panics leaves no window
+  open and the catch reads as before. The runner's transactions are
+  the program's, and a program's runner has `each` nil. Not taken,
+  as larger and more fragile: leaving `kogo.work` alone, either by
+  handing `work.Serve` a `Db` that cuts windows at the transactions a
+  value's pass opens (one or two for a job, as `run` panicked or not,
+  and for an effect as many as the step it stopped at), which reads
+  the runner's shape from outside and breaks with it; or by serving each
+  value with a queue of one value, which needs the form's parts
+  `kogo.work` keeps to itself.
+- **The over's read is in no row's window**: it is a read, and
+  belongs to no value.
+- **`serve` is left as it was**, one window round its whole pass.
+- **The message of `unread-writes` and of a `wrote()` with no list
+  names `serve or serveEach`**. Not taken: a message of its own for a
+  queue over values, which the ledger cannot tell.
+- **Reopens** if a program's runner wants a hook round each value's
+  pass of its own, which would make `each` an exported field.

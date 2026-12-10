@@ -17,6 +17,7 @@ import kogo.test.fixedClock
 import kogo.test.request
 import kogo.test.standIn
 import kogo.test.uncalled
+import kogo.text.sha256
 import kogo.time.Duration
 import kogo.time.Instant
 
@@ -27,13 +28,13 @@ environment DepotEnv
 fun page(): Request = request().with("Origin", "https://desk.example")
 
 fun clerk(db: Db, name: String, depot: String, manager: Boolean): Request {
-    val token = newId()
+    val token = randomString(40)
     db.tx { tx ->
         tx.execute(sql"insert into depot (name) values ($depot) on conflict do nothing")
         tx.execute(sql"insert into clerk (name, depot, manager) values ($name, $depot, $manager)")
-        tx.execute(sql"insert into desk_session (token, clerk) values ($token, $name)")
+        tx.execute(sql"insert into desk_session (token_hash, clerk) values (${sha256(token)}, $name)")
     }
-    return page().withCookie("desk", token.toString())
+    return page().withCookie("desk", token)
 }
 
 // The test's own rows.
@@ -136,6 +137,16 @@ committing "signs a clerk in, whose cookie then passes the gate in the place of 
     val cookie = signedIn.cookies().single()
     assertEquals("desk", cookie.name)
     assertEquals(listOf(PalletLine(north, "waiting")), call(db, env, bob.withCookie("desk", cookie.value), desk.pallets, Unit).ok())
+}
+
+// The row keeps the token's hash: whoever reads the table cannot sign
+// in with what they read.
+committing "keeps a session's hash, which signs nobody in, and not its token" { db, env ->
+    val ann = clerk(db, "ann", "north", false)
+    val stored = db.tx { tx -> tx.querySingle<String>(sql"select token_hash from desk_session") }
+    assertEquals(64, stored.length)
+    assertEquals(Called.Refused("Sign in at the desk."), call(db, env, page().withCookie("desk", stored), desk.pallets, Unit))
+    assertEquals(listOf<PalletLine>(), call(db, env, ann, desk.pallets, Unit).ok())
 }
 
 // An operation that asks outside in its transaction: the courier is a

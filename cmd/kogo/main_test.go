@@ -948,9 +948,9 @@ func TestCall(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(strings.Replace(main, "test.Unread = false", "test.Unread = true", 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	unread := `{"file":"desk_test.kg","line":143,"column":1,"code":"unread-writes","test":"asks the courier for a parcel's price and keeps it, or keeps nothing","message":"example.parcels.desk.price wrote in 3 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
-{"file":"desk_test.kg","line":169,"column":1,"code":"unread-writes","test":"books a failed parcel again: counts the try, calls the courier, records the booking","message":"example.parcels.desk.rebook wrote in 2 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
-{"file":"desk_test.kg","line":129,"column":1,"code":"unread-writes","test":"signs a clerk in, whose cookie then passes the gate in the place of another's","message":"example.parcels.desk.signIn wrote in 3 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
+	unread := `{"file":"desk_test.kg","line":154,"column":1,"code":"unread-writes","test":"asks the courier for a parcel's price and keeps it, or keeps nothing","message":"example.parcels.desk.price wrote in 3 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
+{"file":"desk_test.kg","line":180,"column":1,"code":"unread-writes","test":"books a failed parcel again: counts the try, calls the courier, records the booking","message":"example.parcels.desk.rebook wrote in 2 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
+{"file":"desk_test.kg","line":130,"column":1,"code":"unread-writes","test":"signs a clerk in, whose cookie then passes the gate in the place of another's","message":"example.parcels.desk.signIn wrote in 3 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
 `
 	if code, out := kogo(t, files, dir, dir); code != 1 || out != unread {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, unread)
@@ -979,8 +979,8 @@ func TestCall(t *testing.T) {
 	files["desk.kg"] += "\nfun stray(): Int {\n    val row = desk.pallets\n    val list = desk\n    return 1\n}\n"
 	files["rows_test.kg"] = "package example.parcels\n\nimport kogo.test.call\n\nenvironment DepotEnv\n\ncommitting \"calls a row the list has not\" { db, env ->\n    call(db, env, page(), desk.unload, Unit)\n}\n"
 	code, out := kogo(t, files, dir, dir)
-	if want := `{"file":"desk.kg","line":178,"column":20,"code":"test-only","message":"desk.pallets names a row of api desk and is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
-{"file":"desk.kg","line":179,"column":16,"code":"test-only","message":"api desk is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
+	if want := `{"file":"desk.kg","line":179,"column":20,"code":"test-only","message":"desk.pallets names a row of api desk and is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
+{"file":"desk.kg","line":180,"column":16,"code":"test-only","message":"api desk is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
 {"file":"rows_test.kg","line":8,"column":32,"code":"unknown-name","message":"api desk has no operation unload: its operations are pallets, withdraw, price, recall, signIn, rebook"}
 `; code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
@@ -998,7 +998,7 @@ func TestCall(t *testing.T) {
 	files["wrong_test.kg"] = read("calls/wrong_test.kg")
 	code, out = kogo(t, files, dir, dir)
 	want := `{"file":"wrong_test.kg","line":13,"column":1,"code":"test-failed","test":"reads the answer of a call that was refused","message":"the call was refused: Sign in at the desk.","at":"wrong_test.kg:14"}
-{"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"prices a parcel that weighs nothing","message":"a parcel weighs nothing","at":"desk.kg:99"}
+{"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"prices a parcel that weighs nothing","message":"a parcel weighs nothing","at":"desk.kg:100"}
 {"file":"wrong_test.kg","line":25,"column":1,"code":"test-failed","test":"expects a write of a call the check forbade","message":"Expected <withdrawn>, actual <new>.","at":"wrong_test.kg:28"}
 {"file":"wrong_test.kg","line":32,"column":1,"code":"test-failed","test":"leaves a row of the desk out of its table","message":"Expected <[]>, actual <[signIn]>.","at":"wrong_test.kg:39"}
 {"file":"wrong_test.kg","line":43,"column":1,"code":"test-failed","test":"signs in with a name that holds U+0000","message":"signIn would be answered 400 signIn: input.name holds U+0000, which no input or setting may: leave it out","at":"wrong_test.kg:44"}

@@ -19,3 +19,14 @@ external fun plain(value: Double): String
 // split(delimiter) so that kogo's String_Split keeps its Go name
 // (decisions.md, DEV-1418).
 external fun String.split(regex: Regex): List<String>
+
+// The SHA-256 of text's UTF-8, as 64 lowercase hex digits: what
+// Postgres's encode(sha256(convert_to(text, 'UTF8')), 'hex') gives,
+// and Kotlin would have Java's MessageDigest make. The same text gives
+// the same hash each call, so a row is found by = on it. It is for a
+// token randomString made, which no one can guess: a session keeps
+// sha256(token) and never the token, which only the cookie carries. A
+// password is hashed by kogo.password, never here: a person's password
+// can be guessed, and a hash this fast lets whoever reads it try
+// billions a second.
+external fun sha256(text: String): String

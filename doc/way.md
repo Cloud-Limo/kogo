@@ -3,9 +3,9 @@
 What an application in Kogo is made of and how it is changed, so that
 every one reads the same to a person or an agent who has seen another.
 Each rule here is Greg's: ruled on 10 Dec 2026 (DEV-1637, revised
-the same day by DEV-1644, after a reading of cusoon2, and on 11 Dec
-on the Conduit sketch, DEV-1641), ruled earlier where a date says
-so, or carried over from cusoon2's `AGENTS.md` where it says so.
+the same day by DEV-1644, after a reading of cusoon2) and on 11 Dec
+(the Conduit sketch, DEV-1641), ruled earlier where a date says so,
+or carried over from cusoon2's `AGENTS.md` where it says so.
 `decisions.md` has what was not taken for each. Most are
 conventions, kept by the Code review; a few are checked, and "What
 holds what" at the end says which.
@@ -163,7 +163,8 @@ test, the program's own commits, a stand-in server for each outside
 service. What a test checks is the application's, by the rules Greg
 set for cusoon2 between 1 and 7 Dec 2026, the last of them from the
 review of its tests (DEV-1609, DEV-1610), and carried here as they
-stand on 10 Dec:
+stand on 10 Dec. The last sentences of 5 and 7 are Greg's of 11 Dec
+(DEV-1641), for an application begun in Kogo:
 
 1. **No coverage figure.** The measure is bugs planted by hand and
    counted. This one is Greg's of 10 Dec, for an application begun

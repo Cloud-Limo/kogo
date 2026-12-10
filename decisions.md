@@ -8689,8 +8689,8 @@ on the defaults; the rest stand until he reopens them.
 - **No column has a default, for an application begun in Kogo: the
   program writes every value**, a time from the clock it is handed;
   a view still decides nothing. One that inherited defaults keeps
-  them, each excused by name in its check, as cusoon2's does
-  (DEV-1651). This overrides DEV-1644's "a view and a default decide
+  them; cusoon2's check keeps its form (DEV-1651): the clock in a
+  default or a view, with its exceptions by name. This overrides DEV-1644's "a view and a default decide
   nothing", which allowed a default that reads no clock and holds no
   price. Not taken: a default that is a constant, which keeps a
   migration to one statement and gives up the loud failure of an
@@ -8711,8 +8711,8 @@ on the defaults; the rest stand until he reopens them.
   `CHECK` is made plainer. This overrides DEV-1637's "so such a rule
   is written twice"; "never a third time" stands. And it overrides
   DEV-1644's "Not taken: `CHECK (col <> '')`, which whitespace beats":
-  an optional text column may take `check (btrim(col) <> '')` as its
-  floor, incomplete as it is; cusoon2's columns stay as DEV-1644 left
+  the example's optional text columns take `check (btrim(col) <> '')`
+  as their floor, incomplete as it is; cusoon2's columns stay as DEV-1644 left
   them. Not taken: "a shape a person types is decided, and the schema
   does not check it", which would put a sound `CHECK` of eleven digits
   out of line; nor twins, since nothing holds two languages to one

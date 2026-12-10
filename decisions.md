@@ -8678,35 +8678,43 @@ no rule" of "The Kogo way revised" (DEV-1644) above.
 
 ## The run fails for an operation no test called (DEV-1643), 10 Dec 2026
 
+- **No operation is spared the check, and the test main names none**
+  (the lead's Ruling of 11 Dec 2026 on the Review, item 1). Greg ruled
+  the check on 10 Dec in one sentence, "`kogo test` fails a run for an
+  operation no test called through its row, asked for by the test
+  main as `test.Unread` is", with no exception, and gave cusoon2 a
+  test for each of its five uncalled operations, all five on a list of
+  exemptions. So an operation named beside the table in place of a
+  row (the Kogo way, tests rule 5) is spared its row for each kind of
+  caller, and is still called once somewhere in the run. The check
+  takes nothing but `test.Unreached = true`, as the main sets
+  `test.Unread`. Not taken: `test.Untested`, a map in the test main
+  from an operation's name to its reason, a second list in Go that can
+  drift from the table; `untested(row, reason)`, a name of Kogo's own
+  in the test prelude, which would be Greg's to choose and which
+  nothing needs today. Reopens, as a choice of Greg's, at the first
+  operation an application cannot call from a test.
 - **A builder's call counts as a call** (Greg's ruling of 11 Dec 2026
-  on the Conduit sketch, DEV-1641, section 1, 12). So the check, like
-  `uncalled`, shows only an operation the whole run forgot, and that
-  each operation has a row for each kind of caller is read in the
-  Code review. It overrides the brief's "the check holds the table and
-  those names together". Not taken: counting only the calls a table
-  makes, which needs a way to mark a table, as "count from here".
-  Reopens with that way.
-- **The test main asks with `test.Unreached = true`**, as it asks
-  `test.Unread`, and names an operation no test need call in
-  `test.Untested`, its full name to the reason, a name with an empty
-  reason sparing nothing. The names reach the runner from the test
-  main, as `test.Unlisted` does. Not taken: a form in a test file
-  beside the table, as `untested(desk.me, "why")`, which is a language
-  change for what a map in the main does; a comment `kogo test` would
-  read. Reopens if an application's names must sit beside its table
-  to stay true.
+  on the Conduit sketch, DEV-1641, section 1, 12), as `uncalled`
+  already counts every call, whichever package's code made it: the
+  check follows the Scope's "as `uncalled` does today" and the ruling.
+  So it shows only an operation the whole run forgot, and that each
+  operation has a row for each kind of caller is held by the table's
+  `uncalled(list)`. Not taken: counting only the calls a table makes,
+  which needs a way to mark a table, as "count from here". Reopens
+  with that way.
 - **`kogo test` hands the runner each row of each api list, with its
   place, in `KOGO_TEST_ROWS`**, as it hands the test files in
-  `KOGO_TEST_FILES`. Not taken: the emitter registering each list at
-  init, which puts a registry in every program, the server's included.
-  Reopens if tests are run without `kogo test`.
+  `KOGO_TEST_FILES`. A run that asks for the check and was handed no
+  rows fails once, `uncalled`, and says to run it with `kogo test`,
+  so that a check asked for never passes in silence. Not taken: the
+  emitter registering each list at init, which puts a registry in
+  every program, the server's included. Reopens if tests are run
+  without `kogo test`.
 - **The failure is at the operation's row, with `test` empty, and any
   call counts, a refused or a forbidden one included**, as `uncalled`
   counts it. Not taken: counting only a call that answered, which
   would fail an operation whose every test is of a refusal.
-- **A name in `test.Untested` that matches no row is not refused.**
-  Not taken: failing the run for it, about 5 code / 2 tests. Reopens
-  if a renamed operation is found spared under its old name.
 
 ## No test form reads a panic, 11 Dec 2026
 

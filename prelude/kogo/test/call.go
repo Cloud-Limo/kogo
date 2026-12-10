@@ -93,29 +93,29 @@ func Uncalled(list rpc.ApiList) kogo.List[string] {
 
 // Unreached, set by the test main before test.Run, has the run fail,
 // uncalled, for each operation of each api list that no call of the
-// run reached through its row, but those Untested names. kogo test
-// hands the runner each row, in KOGO_TEST_ROWS (spec/16-tests.md 16.5).
+// run reached through its row. kogo test hands the runner each row, in
+// KOGO_TEST_ROWS; a run without them fails once (spec/16-tests.md 16.5).
 var Unreached bool
 
-// Untested names an operation no test need call, as
-// "example.parcels.desk.me", with the reason why, which is not empty.
-var Untested map[string]string
-
 // unreached is the run's end, where the test main set Unreached: each
-// row no call reached and Untested does not name, at the row.
+// row no call reached, at the row.
 func unreached() []Failure {
+	rows, ok := os.LookupEnv("KOGO_TEST_ROWS")
+	if !ok {
+		return []Failure{{Code: "uncalled", Message: "test.Unreached is set and the runner was handed no rows: run the tests with kogo test, which hands it each row"}}
+	}
 	calls.Lock()
 	defer calls.Unlock()
 	var out []Failure
-	for row := range strings.Lines(os.Getenv("KOGO_TEST_ROWS")) {
+	for row := range strings.Lines(rows) {
 		f := strings.Split(strings.TrimSuffix(row, "\n"), "\t") // file, line, column, list.row
-		if len(f) != 4 || calls.ran[f[3]] || Untested[f[3]] != "" {
+		if len(f) != 4 || calls.ran[f[3]] {
 			continue
 		}
 		line, _ := strconv.Atoi(f[1])
 		column, _ := strconv.Atoi(f[2])
 		out = append(out, Failure{File: f[0], Line: line, Column: column, Code: "uncalled",
-			Message: fmt.Sprintf("no test calls %s through its row: call it in a test, or name it in test.Untested with the reason no test need", f[3])})
+			Message: fmt.Sprintf("no test calls %s through its row: call it in a test", f[3])})
 	}
 	return out
 }

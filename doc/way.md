@@ -159,8 +159,10 @@ stand on 10 Dec:
    `refused()` holds. The test main sets `test.Unread = true` from
    the application's first test, and names in `test.Unlisted` what no
    operation decides, so the run fails for an operation whose writes
-   no test read (16.7). A list is read against the rule, line by
-   line, never pasted from a failure.
+   no test read (16.7); and it sets `test.Unreached = true` beside
+   it, so the run fails for an operation no test called through its
+   row (16.5). A list is read against the rule, line by line, never
+   pasted from a failure.
 5. **Each list has one table of every operation against every kind
    of caller**, ending in `uncalled(list)` (16.5). An operation open
    to every caller, or one that reads only the caller's own and takes

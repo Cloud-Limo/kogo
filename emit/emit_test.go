@@ -992,6 +992,32 @@ func TestLoneReceiver(t *testing.T) {
 	}
 }
 
+// A test that a T? is not null is Go's !=, never the negation of ==;
+// a bare T, which may stand for a nullable type, is still asked by rt.
+func TestNotNil(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+fun set(x: Long?): Boolean = x != null
+fun or(x: Long?): Long = x ?: 0
+fun safe(x: String?): Int? = x?.length
+fun <T> given(v: T): Boolean = v != null
+fun some(): Long? = 4L
+fun all(): String = "${set(null)} ${set(1L)} ${or(null)} ${or(2L)} ${safe(null)} ${safe("abc")} ${given(some())} ${given<Long?>(null)}"
+`
+	_, files, errs := emit(t, "x", src)
+	text := string(files["t/kogo.go"])
+	for _, want := range []string{`return \(x_ != nil\)`, `; t1 != nil \{`, `return \(!rt\.Equal\(v_, `} {
+		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
+			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
+		}
+	}
+	if strings.Contains(text, "== nil)") {
+		t.Errorf("a null test negated in:\n%s", text)
+	}
+	expect(t, [][2]string{{"t.All()", "false true 0 2 null 3 true false"}}, src)
+}
+
 // A Go package is called by the last element of its path, or its last
 // two where another shares it or it is reserved.
 func TestAliases(t *testing.T) {

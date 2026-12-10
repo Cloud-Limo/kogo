@@ -326,6 +326,16 @@ func (e *emitter) isNull(code string, t check.Type) string {
 	return e.rt() + ".Equal(" + code + ", (*" + e.rt() + ".Nothing)(nil))"
 }
 
+// notNull gives the test that code, of the type t, is not null, with
+// no brackets of its own: a T? is not nil, and a bare T is asked as
+// isNull asks it.
+func (e *emitter) notNull(code string, t check.Type) string {
+	if _, ok := t.(*check.Nullable); ok {
+		return code + " != nil"
+	}
+	return "!" + e.isNull(code, t)
+}
+
 // is gives the test that code, of the type t, is the variant v.
 func (e *emitter) is(code string, t, v check.Type) string {
 	if n, ok := t.(*check.Nullable); ok {
@@ -386,6 +396,9 @@ func (e *emitter) binary(x *syntax.Binary) string {
 		a, b := x.X, x.Y
 		if l, ok := a.(*syntax.Literal); ok && l.Kind == "Null" {
 			a, b = b, a
+		}
+		if l, ok := b.(*syntax.Literal); ok && l.Kind == "Null" && x.Op == "!=" {
+			return "(" + e.notNull(e.expr(a), e.info.Types[a]) + ")"
 		}
 		code := e.equals(e.expr(a), e.info.Types[a], b)
 		if x.Op == "!=" {

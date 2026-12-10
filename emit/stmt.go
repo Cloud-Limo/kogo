@@ -235,7 +235,7 @@ func (e *emitter) elvis(x *syntax.Binary, d dest) {
 		return
 	}
 	t := e.temp()
-	e.open("if %s := %s; !%s {", t, e.expr(x.X), e.isNull(t, xt))
+	e.open("if %s := %s; %s {", t, e.expr(x.X), e.notNull(t, xt))
 	if _, null := d.typ.(*check.Nullable); null || !ok {
 		e.put(d, t, xt)
 	} else if d.kind != drop {
@@ -298,7 +298,7 @@ func (e *emitter) safe(recv syntax.Expr, d dest, rest func(*operand, check.Type)
 		return
 	}
 	t := e.temp()
-	e.open("if %s := %s; !%s {", t, e.expr(recv), e.isNull(t, rt))
+	e.open("if %s := %s; %s {", t, e.expr(recv), e.notNull(t, rt))
 	inner, it := t, rt
 	if ok {
 		inner, it = "(*"+t+")", n.Elem

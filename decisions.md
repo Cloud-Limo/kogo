@@ -8698,3 +8698,10 @@ no rule" of "The Kogo way revised" (DEV-1644) above.
   took the costs on 5 Dec 2026: three functions in `rt`, one more `rt`
   frame in a panic's trace, and longer lines. Not taken: leaving the
   60 sites in cusoon2's port as they were.
+- **A `?.` inside a larger expression is one call too**,
+  `rt.Safe[T, U](x, func(t T) *U { return … })`: the member, and any
+  argument it takes, is a function of the receiver's value, called
+  only when `x` is not null. A bare `T` receiver keeps the function
+  called on the spot, as for `?:`. 179 sites in cusoon2's port, which
+  with `?:`'s 60 are the research's 239; its Go goes from 15,474 lines
+  to 14,008.

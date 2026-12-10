@@ -1096,6 +1096,52 @@ fun wider(d: Dog?, a: Animal): String = "${d ?: a}"
 	}, src)
 }
 
+// x?.member inside a larger expression is one call of rt.Safe and
+// keeps Kotlin's order: the operands before it, then x, then the
+// member's arguments only when x is not null, then the operands after
+// it; a var read in x after a call that changes it.
+func TestSafeCall(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+data class Rider(val phone: String?)
+
+fun phoneLength(r: Rider?): Int = (r?.phone?.length ?: 0) + 1
+
+fun order(): String {
+    var log = ""
+    val note = { s: String -> log += s; s }
+    val maybe = { s: String?, tag: String -> log += tag; s }
+    val r = note("a") + "${maybe(null, "b")?.plus(note("c"))}" + "${maybe("d", "e")?.plus(note("f"))}" + note("g")
+    return "$log $r"
+}
+
+fun after(): String {
+    var p: String? = null
+    val set = { p = "x"; "s" }
+    return set() + "${p?.length}"
+}
+`
+	_, files, errs := emit(t, "x", src)
+	text := regexp.MustCompile(`/\*line [^*]*\*/ *`).ReplaceAllString(string(files["t/kogo.go"]), "")
+	for _, want := range []string{`return \(rt\.Or\[int32\]\(rt\.Safe\[string, int32\]\(rt\.Safe\[Rider, string\]\(r_, func\(t\d+ Rider\) \*string \{ return t\d+\.Phone \}\), func\(t\d+ string\) \*int32 \{ return rt\.Ptr\[int32\]\(kogo\.String_Length\(t\d+\)\) \}\), `,
+		`rt\.Safe\[string, int32\]\(rt\.Val\(p_\), func\(`} {
+		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
+			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
+		}
+	}
+	if strings.Contains(text, "}()") {
+		t.Errorf("a function called on the spot in:\n%s", text)
+	}
+	expect(t, [][2]string{
+		{"t.PhoneLength(nil)", "1"},
+		{"t.PhoneLength(rt.Ptr(t.Rider{}))", "1"},
+		{`t.PhoneLength(rt.Ptr(t.Rider{Phone: rt.Ptr("123")}))`, "4"},
+		{"t.Order()", "abefg anulldfg"},
+		{"t.After()", "s1"},
+	}, src)
+}
+
 // A val whose value is an expression is one line, var x T = v, never
 // x := v, which would give x v's type; so are a destructuring's parts
 // and a for's variable. A val that is an if, a when, a ?: or a ?. is

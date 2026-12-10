@@ -207,3 +207,16 @@ func TestOr(t *testing.T) {
 		t.Errorf("OrNull(nil, right) = %v with %d calls, want nil with one", got, calls)
 	}
 }
+
+// Safe calls the member with the receiver's value only when the
+// receiver is not null.
+func TestSafe(t *testing.T) {
+	calls := 0
+	member := func(n int32) *int32 { calls++; return Ptr(n + 1) }
+	if got := Safe(Ptr[int32](1), member); got == nil || *got != 2 || calls != 1 {
+		t.Errorf("Safe(1, member) = %v with %d calls, want 2 with one", got, calls)
+	}
+	if got := Safe(nil, member); got != nil || calls != 1 {
+		t.Errorf("Safe(nil, member) = %v with %d calls, want nil with none more", got, calls)
+	}
+}

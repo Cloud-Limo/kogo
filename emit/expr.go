@@ -60,7 +60,7 @@ func (e *emitter) expr(x syntax.Expr) string {
 		return e.ident(x)
 	case *syntax.Select:
 		if x.Safe {
-			return e.wrap(x)
+			return e.safeCall(x, x.X, func(recv *operand, t check.Type) (string, check.Type) { return e.sel(x, recv, t) })
 		}
 		code, _ := e.sel(x, nil, nil)
 		return code
@@ -81,7 +81,7 @@ func (e *emitter) expr(x syntax.Expr) string {
 		return e.is(e.expr(x.X), e.info.Types[x.X], e.info.Types[x.Type])
 	case *syntax.Call:
 		if sel, ok := x.Fun.(*syntax.Select); ok && sel.Safe {
-			return e.wrap(x)
+			return e.safeCall(x, sel.X, func(recv *operand, t check.Type) (string, check.Type) { return e.callExpr(x, recv, t) })
 		}
 		code, _ := e.callExpr(x, nil, nil)
 		return code
@@ -163,6 +163,32 @@ func (e *emitter) or(x *syntax.Binary) string {
 	}
 	left := e.convert(e.expr(x.X), xt, &check.Nullable{Elem: elem})
 	return fmt.Sprintf("%s.%s[%s](%s, %s)", e.rt(), fn, e.typ(elem), left, e.thunk(x.Y, t))
+}
+
+// safeCall gives x, recv?.member, inside a larger expression as one
+// call of rt.Safe: the member is a function of the receiver, called
+// only when it is not null, after Go has read recv as the call's first
+// argument. rest gives the Go for the member, as safe takes it. A bare
+// T receiver, which may stand for a nullable type, keeps the if that
+// safe writes.
+func (e *emitter) safeCall(x, recv syntax.Expr, rest func(*operand, check.Type) (string, check.Type)) string {
+	rt, t := e.info.Types[recv], e.info.Types[x]
+	n, ok := rt.(*check.Nullable)
+	u, null := t.(*check.Nullable)
+	if !ok || !null {
+		if _, bare := rt.(*check.TypeParam); bare || ok {
+			return e.wrap(x)
+		}
+		code, ct := rest(&operand{x: recv, code: e.expr(recv)}, rt) // never null
+		return e.convert(code, ct, t)
+	}
+	left, p := e.expr(recv), e.temp()
+	body := e.inner(func() {
+		code, ct := rest(&operand{code: p}, n.Elem)
+		e.put(dest{ret, "", t}, code, ct)
+	})
+	member := e.closure("func("+p+" "+e.typ(n.Elem)+") "+e.typ(t), body)
+	return fmt.Sprintf("%s.Safe[%s, %s](%s, %s)", e.rt(), e.typ(n.Elem), e.typ(u.Elem), left, member)
 }
 
 // apiValue writes an api list as a test names it, an rpc.ApiList, or

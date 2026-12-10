@@ -56,6 +56,15 @@ func OrNull[T any](x *T, y func() *T) *T {
 	return y()
 }
 
+// Safe gives x?.member: the member's value, given x's, when x is not
+// null, and else null, without calling member.
+func Safe[T, U any](x *T, member func(T) *U) *U {
+	if x == nil {
+		return nil
+	}
+	return member(*x)
+}
+
 // Val reads a local var. Go evaluates calls left to right, and not a
 // variable read beside a call that changes it, so the read is a call.
 func Val[T any](x T) T { return x }

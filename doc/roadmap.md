@@ -451,8 +451,9 @@ the comparison with the Kotlin.
 2. DEV-1321's check of a booking's state as a generated column, a
    report; then Greg's yes or no, and a yes is built here, before the
    second real-data run.
-3. The emitted Go leaves git (DEV-1588), then Greg cuts one release
-   from the Mac. Beside them, DEV-1596 and DEV-1597 (both in review).
+3. The emitted Go leaves git (DEV-1588, cusoon2 PR 1840: built),
+   then Greg cuts one release from the Mac. Beside them, DEV-1596
+   and DEV-1597 (both in review).
 4. Greg reads DEV-1601's count of the planted bugs the Kogo tests
    catch, and places a fresh production dump; the real-data
    comparison's second run (DEV-1505). The first ran over the dump of

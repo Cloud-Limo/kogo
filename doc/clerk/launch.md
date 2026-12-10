@@ -36,14 +36,13 @@ queues the rest. Then exit: the run's comment starts the next clerk.
   oddity the Handoff names has its entry in the list of findings.
 - A Fix brief for a cusoon2 PR ends: before you push, `git fetch`
   and, if the branch does not hold `origin/renew`, merge it into the
-  branch; for a port's PR, re-emit `kogo/go/out` with `mise run
-  kogo-emit`, run `kogo/run.sh` at the merged head, with `KOGO_OPS`
-  for the PR's operations (the merge check's whole run stands behind
-  the merge), but none for a `fix: kogo/pins` that merged nothing;
-  for a PR that ports none (a migration, a Kogo pin), whole when its
-  fix commits change a case, the port or `kogo/run.sh`, and else none,
-  since the merge check runs it whole in any case; and leave
-  `kogo/go/go.mod` alone unless this brief says otherwise; on a
+  branch; for a port's PR, run `kogo/run.sh` at the merged head,
+  with `KOGO_OPS` for the PR's operations (the merge check's whole run
+  stands behind the merge), but none for a `fix: kogo/pins` that
+  merged nothing; for a PR that ports none (a migration, a Kogo pin),
+  whole when its fix commits change a case, the port or `kogo/run.sh`,
+  and else none, since the merge check runs it whole in any case; and
+  leave `kogo/go/go.mod` alone unless this brief says otherwise; on a
   conflict there or in `kogo/pins`, keep the newer Kogo pin of the
   two, and set a line in `kogo/pins` only for a pinned file whose
   content changed; say in the `Fixed:` which `renew` you merged. A

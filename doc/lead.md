@@ -513,8 +513,9 @@ line that says `fable high` is not his naming it.
   (`KOGO_CASES=none`), which emits with it, and its handoff gives the
   count and kinds of line moved in cusoon2's port, from cusoon2's
   `mise run kogo-emit-diff`. The port takes the change at its next pin
-  move, which runs the comparison whole. A stack's clone is one issue's from Pickup to merge: with both
-  held, `lin local` refuses, and the issue waits in Todo.
+  move, which runs the comparison whole. A stack's clone is one
+  issue's from Pickup to merge: with both held, `lin local` refuses,
+  and the issue waits in Todo.
 
 Greg may still say a step's phrase in a Zed session of his own. It
 posts no `Start:`, so the clerk starts the later steps as

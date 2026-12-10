@@ -157,6 +157,8 @@ external fun <E> serveEach(db: Db, env: E, queue: Queue<E>): List<Served>
 
 // What a pass of serve left in a committing test's copy, as a call's
 // wrote gives it. A Served that no serve gave, as serveEach's, fails.
+// One with a line is its queue's list read, which test.Unread asks of
+// each queue a pass of serve of which wrote (spec/16-tests.md 16.7).
 external fun Served.wrote(): List<String>
 
 // Who calls: a request from this machine whose one header is

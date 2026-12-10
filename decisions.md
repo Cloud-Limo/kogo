@@ -8295,8 +8295,9 @@ DEV-1542 and DEV-1545, whose entries stay as history.
 - **The window is opened by a hook of `kogo.work`'s `Runner`**, an
   unexported `each` round each value's pass, in the job's and the
   effect's, which `work.Serve` takes as a parameter and only
-  `serveEach` hands. The effect's hook is round its catch, so a pass
-  that panics leaves no window open. The runner's transactions are
+  `serveEach` hands. The effect's hook is inside its catch and shuts
+  its window with a `defer`, so a pass that panics leaves no window
+  open and the catch reads as before. The runner's transactions are
   the program's, and a program's runner has `each` nil. Not taken,
   as larger and more fragile: leaving `kogo.work` alone, either by
   handing `work.Serve` a `Db` that cuts windows at the transactions a

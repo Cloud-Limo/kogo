@@ -33,11 +33,10 @@ func Serve[E any](db kogo.Db, env E, queue work.Queue[E]) work.Served {
 func ServeEach[E any](db kogo.Db, env E, queue work.Queue[E]) kogo.List[work.Served] {
 	return work.Serve(db, env, queue, func(serve func() work.Served) work.Served {
 		w := open(held{name: queue.Name, queue: true})
-		served := serve()
-		w.shut(true)
+		defer w.shut(true)
 		if w == nil {
-			return served
+			return serve()
 		}
-		return work.Marked(served, w)
+		return work.Marked(serve(), w)
 	})
 }

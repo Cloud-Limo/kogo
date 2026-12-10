@@ -129,7 +129,7 @@ type Served struct {
 }
 
 // Marked is s carrying m, and Mark what s carries: prelude/kogo/test's,
-// for where a test's pass of serve wrote.
+// for where a test's pass of serve, or a row of serveEach's, wrote.
 func Marked(s Served, m any) Served { s.mark = m; return s }
 func Mark(s Served) any             { return s.mark }
 
@@ -539,13 +539,10 @@ func (e Effect[Env, V, Row, P, R]) Queue() Queue[Env] {
 		}
 		outs := make([]Served, len(vs))
 		for i, v := range vs {
-			outs[i] = r.one(func() (s Served) {
-				if p := caught(func() { s = e.serve(r, v) }); p != nil {
-					r.Log.Error("work: an effect's row could not be served", "queue", e.Name, "panic", fmt.Sprint(p))
-					s = Served{Outcome: Outcome_Broken}
-				}
-				return s
-			})
+			if p := caught(func() { outs[i] = r.one(func() Served { return e.serve(r, v) }) }); p != nil {
+				r.Log.Error("work: an effect's row could not be served", "queue", e.Name, "panic", fmt.Sprint(p))
+				outs[i] = Served{Outcome: Outcome_Broken}
+			}
 		}
 		return outs
 	}}

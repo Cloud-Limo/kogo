@@ -201,8 +201,8 @@ func (c *window) read() {
 }
 
 // Served_Wrote is served.wrote(): what a pass of serve, or the pass
-// for a row's value of serveEach, left in the test's copy, a line each. A list with a line is the queue's list
-// read.
+// for a row's value of serveEach, left in the test's copy, a line
+// each. A list with a line is the queue's list read.
 func Served_Wrote(this work.Served) kogo.List[string] {
 	c, _ := work.Mark(this).(*window)
 	if c == nil {

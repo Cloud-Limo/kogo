@@ -507,16 +507,13 @@ line that says `fable high` is not his naming it.
   the model, effort or cap.
   A step that lands in both repositories makes a PR in each, both with
   "Fixes DEV-NNN", so the issue closes at the last merge. A Kogo issue
-  whose change moves what the emitter writes for existing programs has
-  two PRs from the start, and its Scope says so: the Kogo PR cannot pass
-  its check alone, which runs cusoon2's `kogo/run.sh`, stopped before
-  the cases (`KOGO_CASES=none`), and fails when its emit differs from
-  cusoon2's committed `kogo/go/out`. The cusoon2 PR, a local run in
-  `cusoon2-dev-NNN`, pins the Kogo branch's head and commits the
-  re-emit; its Handoff's first line ends `· and <Kogo PR url> at <sha>`.
-  Greg merges it, then the clerk the Kogo PR. A change that only adds a
-  form, as a new prelude name, moves no existing output and needs one
-  PR. A stack's clone is one issue's from Pickup to merge: with both
+  whose change moves what the emitter writes for existing programs is
+  one Kogo PR, as cusoon2 commits no emitted Go (DEV-1588): its check
+  runs cusoon2's `kogo/run.sh` stopped before the cases
+  (`KOGO_CASES=none`), which emits with it, and its handoff gives the
+  count and kinds of line moved in cusoon2's port, from cusoon2's
+  `mise run kogo-emit-diff`. The port takes the change at its next pin
+  move, which runs the comparison whole. A stack's clone is one issue's from Pickup to merge: with both
   held, `lin local` refuses, and the issue waits in Todo.
 
 Greg may still say a step's phrase in a Zed session of his own. It

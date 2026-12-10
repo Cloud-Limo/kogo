@@ -8275,10 +8275,9 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   refusal's write for an operation; a queue no test can clear must
   not fail. Not taken: ledgering `serveEach`'s passes.
 - **The ledger is keyed by name and kind**, an operation's
-  `list.row` or a queue's name, so a queue and an operation of one
-  name stay two lines; the end names operations, then queues, each by
-  name. A queue's message says `served.wrote()` of a pass of `serve`.
-  Not taken: one name space, where a queue named as an operation's
-  `list.row` would share its line.
+  `list.row` or a queue's name, so that the end can give a queue its
+  own message, which says `served.wrote()` of a pass of `serve`. Not
+  taken: telling a queue by its name having no dot, which hides the
+  rule.
 - **Reopens** with a list for each of `serveEach`'s rows, which would
   bring those queues under the check.

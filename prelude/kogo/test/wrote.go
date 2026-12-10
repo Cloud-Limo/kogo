@@ -100,7 +100,8 @@ func open(op held) *window {
 }
 
 // shut ends it, and puts the write of an operation's call that
-// answered in the ledger: a refusal's write is refused()'s to hold.
+// answered, or of a pass of a queue's, in the ledger: a refusal's
+// write is refused()'s to hold.
 func (c *window) shut(answered bool) {
 	if c == nil {
 		return
@@ -257,12 +258,7 @@ func unread() []Failure {
 			ops = append(ops, op)
 		}
 	}
-	sort.Slice(ops, func(i, j int) bool {
-		if ops[i].queue != ops[j].queue {
-			return ops[j].queue
-		}
-		return ops[i].name < ops[j].name
-	})
+	sort.Slice(ops, func(i, j int) bool { return ops[i].name < ops[j].name })
 	var out []Failure
 	for _, op := range ops {
 		l := writes.ledger[op]

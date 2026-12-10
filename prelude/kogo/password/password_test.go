@@ -21,7 +21,7 @@ func TestHashVerify(t *testing.T) {
 			t.Errorf("%q verifies", p)
 		}
 	}
-	for _, h := range []string{"", "x", a[:len(a)-1] + "A", strings.Replace(a, "argon2id", "argon2i", 1), strings.Replace(a, "v=19", "v=16", 1), strings.Replace(a, "t=2", "t=0", 1), strings.Replace(a, "p=1", "p=0", 1), strings.Replace(a, "m=19456", "m=99999999", 1), a + "$"} {
+	for _, h := range []string{"", "x", a[:len(a)-1] + "A", strings.Replace(a, "argon2id", "argon2i", 1), strings.Replace(a, "v=19", "v=16", 1), strings.Replace(a, "t=2", "t=0", 1), strings.Replace(a, "p=1", "p=0", 1), strings.Replace(a, "m=19456", "m=99999999", 1), strings.Replace(a, "m=19456", "m=65537", 1), strings.Replace(a, "t=2", "t=4294967295", 1), strings.Replace(a, "p=1", "p=1junk", 1), a + "$"} {
 		if Verify("correct horse", h) {
 			t.Errorf("%q verifies", h)
 		}

@@ -16,7 +16,14 @@ import (
 // OWASP's least, 19 MiB and two passes. A test main may lower them
 // before test.Run, as it names test.Template, to 64 and 1; Verify
 // reads them from the hash, so a hash made at either verifies.
+// Verify refuses a hash above maxMemory or maxPasses, so that a row
+// cannot make a sign-in run for minutes or exhaust memory: raising
+// the cost past them raises them too.
 var Memory, Passes uint32 = 19 * 1024, 2
+
+// The most a hash Verify reads may cost: 64 MiB, RFC 9106's second
+// choice, and ten passes, about half a second.
+const maxMemory, maxPasses = 1 << 16, 10
 
 var b64 = base64.RawStdEncoding
 
@@ -38,7 +45,7 @@ func Verify(password, hash string) bool {
 	if len(parts) != 6 || parts[1] != "argon2id" || parts[2] != fmt.Sprintf("v=%d", argon2.Version) {
 		return false
 	}
-	if n, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &memory, &passes, &threads); n != 3 || err != nil || passes == 0 || threads == 0 || memory > 1<<22 {
+	if n, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &memory, &passes, &threads); n != 3 || err != nil || passes == 0 || passes > maxPasses || threads == 0 || memory > maxMemory || parts[3] != fmt.Sprintf("m=%d,t=%d,p=%d", memory, passes, threads) {
 		return false
 	}
 	salt, err1 := b64.DecodeString(parts[4])

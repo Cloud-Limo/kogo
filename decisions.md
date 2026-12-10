@@ -8709,6 +8709,12 @@ comments.
   empty or disabled hash in a row then refuses sign-in rather than
   ending the request. Not taken: a panic, which would show a corrupt
   row sooner but makes `''` a crash.
+- **`verify` refuses a hash above 64 MiB or ten passes**, and one whose
+  parameters carry any text but `m=…,t=…,p=…`: a row of `t=4294967295`
+  would keep a core busy for good, and a few of 4 GiB would end the
+  server, about half a second being the worst at these bounds. Raising
+  the cost past them raises them too. Not taken: no bound but 4 GiB of
+  memory, as at first. Reopens if the cost must pass 64 MiB.
 - **`golang.org/x/crypto` v0.59.0, of 11 Nov 2026**, Kogo's second
   direct dependency: v0.60.0, of 4 Dec, was six days old. It moves
   `golang.org/x/sync` to v0.25.0 and `golang.org/x/text` to v0.44.0

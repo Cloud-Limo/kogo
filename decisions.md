@@ -9548,3 +9548,18 @@ proposal for `doc/way.md`, which changes only on Greg's word:
   `ci/check`, and so the merge check, runs the Kogo tests alone, as
   Conduit's does. Not taken: a `ci/check` that starts the server and
   the pages.
+
+## kogo schema says what it left out (DEV-1694), 11 Dec 2026
+
+- **Each left-out table or enum is a JSON line on stderr**, code
+  `left-out`, with the file and the line of its comment and the
+  comment's words as the message, the form every other line kogo
+  writes on stderr has (rule 4). Not taken: plain text, which a
+  tool reading kogo's stderr as JSON lines would choke on.
+- **The lines are read off the written file's comments**, in
+  `cmd/kogo`, so the file and stderr cannot disagree and package
+  `schema` keeps its API. Not taken: `schema.Write` giving a list of
+  what it left out, a second channel for the same words.
+- **kogo migrate's table is not announced**: DEV-1691 had landed on
+  `main` before this began, and `Write` drops that table with no
+  comment, so no line names it.

@@ -422,7 +422,8 @@ func migrateDir(dir string, out, fatal *json.Encoder) int {
 // for each table of the database $DATABASE_URL names, or the PG*
 // variables when that is unset, and an enum for each of its enums. It
 // refuses a file that kogo schema did not write, by its header, so
-// that a hand-written one is not lost.
+// that a hand-written one is not lost. It says on stderr, left-out,
+// each table and enum the file leaves out, where its comment says why.
 func writeSchema(app, file string, fatal *json.Encoder) int {
 	if !begins(file, check.SchemaHeader) {
 		if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
@@ -452,6 +453,11 @@ func writeSchema(app, file string, fatal *json.Encoder) int {
 	if err != nil {
 		fatal.Encode(syntax.Error{File: file, Code: "schema", Message: err.Error()})
 		return 2
+	}
+	for i, l := range strings.Split(string(text), "\n") { // say what the file's comments leave out
+		if strings.HasPrefix(l, "// The ") && strings.Contains(l, " is left out: ") {
+			fatal.Encode(syntax.Error{File: file, Line: i + 1, Column: 1, Code: "left-out", Message: strings.TrimPrefix(l, "// ")})
+		}
 	}
 	return 0
 }

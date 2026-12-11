@@ -105,9 +105,10 @@ name that is not snake_case. An enum whose label no constant can have
 is left out, and so is a table or an enum whose class would take a
 name the file already gives a type (a written enum's, or one a
 property writes, such as `Duration` or `List`): a comment in the
-class's place says why. Its first line is its header, and two runs over one schema
-write the same bytes, so an application's checks run it again after
-its migrations and fail when `git diff` shows a change. Put the file
+class's place says why, and a line on stderr, `left-out`, gives the
+comment's line and words, while the exit stays 0. Its first line is
+its header, and two runs over one schema write the same bytes, so
+an application's checks run it again after its migrations and fail when `git diff` shows a change. Put the file
 in the program's directory, as `<dir>/schema/schema.kg`; `kogo check`
 knows its data classes by the header and keeps them off the wire
 (spec/15-operations.md 15.4). It refuses, `not-written`, exit 2, to

@@ -459,7 +459,7 @@ func TestLanguage(t *testing.T) {
 		{"t.Boxed()", "7"},
 		{"t.ViaHelper()", "3"},
 		{"t.Sizes()", "intstring"},
-		{`t.Size_Int(1) + t.Size_String("a")`, "intstring"},
+		{`t.Size(1) + t.Size_String("a")`, "intstring"},
 		{"t.Tally_fun(3)", "Tally(n=3)"},
 		{"t.Lone_fun_f1(5)", "Lone(n=5)"},
 		{"t.Factorial(5)", "120"},

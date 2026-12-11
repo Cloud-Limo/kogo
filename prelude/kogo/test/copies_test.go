@@ -52,14 +52,14 @@ func TestCommitting(t *testing.T) {
 
 	var databases, settings []string
 	count := func(db kogo.Db) int64 {
-		return kogo.Db_Tx_Boolean_TxToA(db, nil, func(tx kogo.Tx) int64 {
+		return kogo.Db_Tx(db, nil, func(tx kogo.Tx) int64 {
 			return kogo.Tx_Query(tx, "select count(*) from shop where domain = 'committed'", func(scan kogo.Scan) (n int64) { scan(&n); return n })[0]
 		})
 	}
 	defer func() { lists = nil; Template = "" }()
 	Register(List[struct{}]{Name: "committing_test.kg", Tests: []Placed[struct{}]{
 		Committing("commits a row and reads it back", "committing_test.kg", 1, 1, func(db kogo.Db, _ struct{}) rt.Unit {
-			kogo.Db_Tx_Boolean_TxToA(db, nil, func(tx kogo.Tx) int32 {
+			kogo.Db_Tx(db, nil, func(tx kogo.Tx) int32 {
 				databases = append(databases, kogo.Tx_Query(tx, "select current_database()", func(scan kogo.Scan) (s string) { scan(&s); return s })[0])
 				settings = append(settings, kogo.Tx_Query(tx, `select coalesce(r.rolname, '') || ' ' || array_to_string(setconfig, ' ')
 					from pg_db_role_setting s join pg_database d on d.oid = s.setdatabase left join pg_roles r on r.oid = s.setrole
@@ -81,7 +81,7 @@ func TestCommitting(t *testing.T) {
 		Committing("leaves a session its role may not end", "committing_test.kg", 1, 1, func(db kogo.Db, _ struct{}) rt.Unit {
 			other := cfg.ConnConfig.Copy()
 			other.User, other.Password = "kogo_other", "kogo_other"
-			other.Database = kogo.Db_Tx_Boolean_TxToA(db, nil, func(tx kogo.Tx) string {
+			other.Database = kogo.Db_Tx(db, nil, func(tx kogo.Tx) string {
 				return kogo.Tx_Query(tx, "select current_database()", func(scan kogo.Scan) (s string) { scan(&s); return s })[0]
 			})
 			own := cfg.ConnConfig.Copy()

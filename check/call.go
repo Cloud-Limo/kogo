@@ -814,7 +814,8 @@ func (c *checker) accepts(k candidate, typed map[syntax.Expr]Type) bool {
 
 // byLambda chooses among candidates that differ only in what one
 // lambda returns, as sumOf's do: it reads the lambda once, and what
-// it returns chooses (spec.md 5.2).
+// it returns chooses; of several it fits, the narrowest, as ifEmpty's
+// String before its String? (spec.md 5.2).
 func (c *checker) byLambda(left []candidate, typed map[syntax.Expr]Type) []candidate {
 	var l *syntax.Lambda
 	for _, as := range left[0].placed {
@@ -840,10 +841,21 @@ func (c *checker) byLambda(left []candidate, typed map[syntax.Expr]Type) []candi
 	}
 	got := c.lambda(l, fts[0].Params, nil)
 	typed[l] = got
-	var out []candidate
-	for i, k := range left {
+	var fit []int
+	for i := range left {
 		if fits(got.Result, fts[i].Result) {
-			out = append(out, k)
+			fit = append(fit, i)
+		}
+	}
+	var out []candidate
+	for _, i := range fit { // the narrowest: its result fits every other's
+		if !slices.ContainsFunc(fit, func(j int) bool { return !fits(fts[i].Result, fts[j].Result) }) {
+			out = append(out, left[i])
+		}
+	}
+	if out == nil {
+		for _, i := range fit {
+			out = append(out, left[i])
 		}
 	}
 	return out

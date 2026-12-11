@@ -16,8 +16,9 @@ external fun plain(value: Double): String
 // binding with a receiver is in scope everywhere. It gives the text
 // between matches, with an empty string at either end where a match
 // touches it, and takes no limit. It is declared here and not beside
-// split(delimiter) so that kogo's String_Split keeps its Go name
-// (decisions.md, DEV-1418).
+// split(delimiter), where it was put so that kogo's String_Split kept
+// its Go name (decisions.md, DEV-1418); moving it now would move its
+// own, text.String_Split (DEV-1336).
 external fun String.split(regex: Regex): List<String>
 
 // The SHA-256 of text's UTF-8, as 64 lowercase hex digits: what

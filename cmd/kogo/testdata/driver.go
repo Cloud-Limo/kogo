@@ -64,7 +64,7 @@ insert into session (id, csrf_token, expires_at) values
 `
 
 // in runs f in a transaction of db, as db.tx { } does.
-func in[T any](db kogo.Db, f func(kogo.Tx) T) T { return kogo.Db_Tx_Boolean_TxToA(db, nil, f) }
+func in[T any](db kogo.Db, f func(kogo.Tx) T) T { return kogo.Db_Tx(db, nil, f) }
 
 // show prints a result as Kogo's toString() writes it.
 func show(what string, value any) { fmt.Println(what+":", rt.ToString(value)) }

@@ -26,7 +26,7 @@ func TestRecord(t *testing.T) {
 	ctx := context.Background()
 	pool, template := recordPool(t)
 	exec := func(db kogo.Db, sql string) {
-		kogo.Db_Tx_Boolean_TxToA(db, nil, func(tx kogo.Tx) int32 { return kogo.Tx_Execute(tx, sql) })
+		kogo.Db_Tx(db, nil, func(tx kogo.Tx) int32 { return kogo.Tx_Execute(tx, sql) })
 	}
 	cases := []struct{ what, sql, want string }{
 		{"a row comes", "insert into shop values ('a.example'), ('b.example')", "+ shop, + shop"},
@@ -92,7 +92,7 @@ func TestCallWrote(t *testing.T) {
 	ctx := context.Background()
 	pool, template := recordPool(t)
 	exec := func(db kogo.Db, sql string) {
-		kogo.Db_Tx_Boolean_TxToA(db, nil, func(tx kogo.Tx) int32 { return kogo.Tx_Execute(tx, sql) })
+		kogo.Db_Tx(db, nil, func(tx kogo.Tx) int32 { return kogo.Tx_Execute(tx, sql) })
 	}
 	// call stands for Call: a window round an act, named for its
 	// operation.

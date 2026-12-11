@@ -156,6 +156,9 @@ external fun String.trimEnd(): String
 external fun String.isBlank(): Boolean
 external fun String.isNotBlank(): Boolean
 external fun String.ifEmpty(defaultValue: () -> String): String
+// Kotlin's way to say "empty means none", s.ifEmpty { null }. A lambda
+// that gives a String chooses the form above (spec.md 5.2).
+external fun String.ifEmpty(defaultValue: () -> String?): String?
 external fun String.ifBlank(defaultValue: () -> String): String
 external fun String.startsWith(prefix: String): Boolean
 external fun String.endsWith(suffix: String): Boolean

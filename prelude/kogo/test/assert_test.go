@@ -22,7 +22,7 @@ func TestMessages(t *testing.T) {
 		"Expected value to be not null.":            func() { AssertNotNull[int32](nil, nil) },
 		"the total. Expected value to be not null.": func() { AssertNotNull[int32](nil, said) },
 		"Expected the collection to contain the element.\nCollection <[1, 2]>, element <3>.": func() {
-			AssertContains_ListT_T_StringOrNull([]int32{1, 2}, 3, nil)
+			AssertContains([]int32{1, 2}, 3, nil)
 		},
 		"Expected the char sequence to contain the substring.\nCharSequence <abc>, substring <d>, ignoreCase <false>.": func() {
 			AssertContains_String_String_StringOrNull("abc", "d", nil)
@@ -42,7 +42,7 @@ func TestMessages(t *testing.T) {
 			AssertFalse(false, nil)
 			AssertNull[int32](nil, nil)
 			AssertEquals(int32(7), AssertNotNull(rt.Ptr(int32(7)), nil), nil)
-			AssertContains_ListT_T_StringOrNull([]string{"a"}, "a", nil)
+			AssertContains([]string{"a"}, "a", nil)
 			AssertContains_String_String_StringOrNull("abc", "bc", nil)
 			AssertContentEquals(kogo.ByteArray("ab"), kogo.ByteArray("ab"), nil)
 		},

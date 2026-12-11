@@ -300,12 +300,12 @@ func (h Http) send(e Endpoint, fields kogo.List[Field], again bool) (*Json, *fai
 	return answer, f
 }
 
-// Http_LogRefusal_Lookup_String and its Action twin log a no that a
+// Http_LogRefusal and its Action twin log a no that a
 // service said inside a 2xx, which its client read and raised: the
 // endpoint's method and path, as a failed call is logged, and why,
 // the client's word, cut at 4 KiB. It is no action, as
 // ask's own logging is not.
-func Http_LogRefusal_Lookup_String(this Http, endpoint Lookup, why string) rt.Unit {
+func Http_LogRefusal(this Http, endpoint Lookup, why string) rt.Unit {
 	return this.refused(endpoint.Endpoint, why)
 }
 func Http_LogRefusal_Action_String(this Http, endpoint Action, why string) rt.Unit {

@@ -29,8 +29,8 @@ func TestStringUnits(t *testing.T) {
 	for _, c := range [][2]string{
 		{String_Substring_Int_Int("a😀b", 0, 2), "a�"},
 		{String_Substring_Int_Int("a😀b", 1, 3), "😀"},
-		{String_Substring_Int("a😀b", 2), "�b"},
-		{String_Substring_Int("a😀b", 4), ""},
+		{String_Substring("a😀b", 2), "�b"},
+		{String_Substring("a😀b", 4), ""},
 		{rt.ToString(String_Map("😀", func(c rt.Char) string { return String_Filter("😀", func(d rt.Char) bool { return d == c }) })), "[�, �]"},
 	} {
 		if c[0] != c[1] {
@@ -42,13 +42,13 @@ func TestStringUnits(t *testing.T) {
 			t.Error("a substring past the end does not panic")
 		}
 	}()
-	String_Substring_Int("ab", 3)
+	String_Substring("ab", 3)
 }
 
 // Where Kotlin and Go differ, the prelude follows Kotlin.
 func TestAsKotlin(t *testing.T) {
 	// U+0085 is whitespace to Go and not to Kotlin; U+001F the other way.
-	if got := String_Trim_fun("\u001F  a b\t\n\u0085"); got != "a b\t\n\u0085" {
+	if got := String_Trim("\u001F  a b\t\n\u0085"); got != "a b\t\n\u0085" {
 		t.Errorf("trim gives %q", got)
 	}
 	for _, c := range []struct {
@@ -127,7 +127,7 @@ func TestLists(t *testing.T) {
 	if !slices.Equal(odd, []int64{3, 5}) || !slices.Equal(indexed, []int64{0, 4, 10}) || rt.ToString(pairs) != "[(3, a), (4, b)]" {
 		t.Errorf("filter %v, mapIndexed %v, zip %v", odd, indexed, rt.ToString(pairs))
 	}
-	if List_Sum(xs) != 12 || ListT_SumOf_TToInt(pairs, func(p Pair[int64, string]) int32 { return String_Length(p.Second) }) != 2 {
+	if List_Sum(xs) != 12 || List_SumOf(pairs, func(p Pair[int64, string]) int32 { return String_Length(p.Second) }) != 2 {
 		t.Error("sum or sumOf is wrong")
 	}
 	wide := List_widen(xs, func(x int64) *int64 { return &x })
@@ -287,7 +287,7 @@ func agrees[K any](t *testing.T, mapped bool, keys []K, absent K) {
 		}
 	}
 	if !rt.Equal(List_Distinct(keys), walk) || !rt.Equal(Map_Keys(List_AssociateBy(keys, func(k K) K { return k })).keys, walk) ||
-		!rt.Equal(SetT_Plus_ListT(SetOf(walk[0]), keys).keys, walk) || !rt.Equal(SetT_Minus_T(s, walk[0]).keys, walk[1:]) {
+		!rt.Equal(SetT_Plus_ListT(SetOf(walk[0]), keys).keys, walk) || !rt.Equal(Set_Minus(s, walk[0]).keys, walk[1:]) {
 		t.Errorf("%s: distinct, associateBy, a set's plus or minus keeps other than the walk's %s", rt.ToString(keys), rt.ToString(walk))
 	}
 	if Set_Contains(s, absent) || Map_Get(m, absent) != nil {
@@ -513,6 +513,7 @@ func TestPortCalls(t *testing.T) {
 		{String_Trim_Char("--a-b--", '-'), "a-b"},
 		{String_Trim_Char("😀", 0xD83D) + String_Trim_Char("😀", 0xDE00), "\uFFFD\uFFFD"},
 		{String_IfEmpty("", func() string { return "e" }) + String_IfEmpty("x", func() string { return "e" }), "ex"},
+		{rt.ToString(String_IfEmpty_ToStringOrNull("", func() *string { return nil })) + rt.ToString(String_IfEmpty_ToStringOrNull("x", func() *string { return nil })), "nullx"},
 		{rt.ToString(List_FilterNot(ListOf[int32](1, 2, 3, 4), func(x int32) bool { return x%2 == 0 })), "[1, 3]"},
 		{rt.ToString(Set_Filter(SetOf[int32](3, 1, 2), func(x int32) bool { return x > 1 })) + rt.ToString(Set_ToList(SetOf[int32](2, 1, 2))), "[3, 2][2, 1]"},
 		{rt.ToString(MapOf(Pair[string, int32]{"b", 1}, Pair[string, int32]{"a", 2}, Pair[string, int32]{"b", 3})), "{b=3, a=2}"},
@@ -521,9 +522,9 @@ func TestPortCalls(t *testing.T) {
 		{rt.ToString([]bool{String_IsEmpty(""), String_IsEmpty(" ")}), "[true, false]"},
 		{rt.ToString(List_Minus(ListOf[int32](3, 1, 3, 2, 1), ListOf[int32](1, 4))) + rt.ToString(List_Minus(ListOf[int32](1), nil)), "[3, 3, 2][1]"},
 		{String_FilterNot("1 2\t3", ws) + String_FilterNot("a😀b", func(c rt.Char) bool { return c == 'b' }), "123a😀"},
-		{rt.ToString(ListT_SingleOrNull_fun(EmptyList[int32]())) + rt.ToString(ListT_SingleOrNull_fun(ListOf[int32](1, 2))), "nullnull"},
-		{rt.ToString(ListT_SingleOrNull_fun(ListOf[int32](3))) + rt.ToString(ListT_FirstOrNull_fun(ListOf[int32](4, 5))), "34"},
-		{rt.ToString(ListT_FirstOrNull_fun(EmptyList[int32]())), "null"},
+		{rt.ToString(List_SingleOrNull(EmptyList[int32]())) + rt.ToString(List_SingleOrNull(ListOf[int32](1, 2))), "nullnull"},
+		{rt.ToString(List_SingleOrNull(ListOf[int32](3))) + rt.ToString(List_FirstOrNull(ListOf[int32](4, 5))), "34"},
+		{rt.ToString(List_FirstOrNull(EmptyList[int32]())), "null"},
 		{rt.ToString(List_ToSet(ListOf[int32](2, 1, 2, 3))), "[2, 1, 3]"},
 		{rt.ToString(A_To[int32, string](1, "a")), "(1, a)"},
 		{rt.ToString(Decimal("1.50")) + " " + rt.ToString(Decimal_ToDouble(Decimal("1.50"))), "1.50 1.5"},
@@ -561,7 +562,7 @@ func TestPortCalls(t *testing.T) {
 		t.Error("a Decimal's == is not Java's, which counts the scale")
 	}
 	list := ListOf[int32](1, 2)
-	*ListT_FirstOrNull_fun(list), *ListT_SingleOrNull_fun(list[1:]) = 8, 9
+	*List_FirstOrNull(list), *List_SingleOrNull(list[1:]) = 8, 9
 	*ListT_FirstOrNull_TToBoolean(list, func(x int32) bool { return x == 2 }) = 7
 	if !slices.Equal(list, []int32{1, 2}) {
 		t.Errorf("firstOrNull or singleOrNull gives a pointer into the list, which now holds %v", list)
@@ -572,7 +573,7 @@ func TestPortCalls(t *testing.T) {
 		t.Errorf("forEach saw %v", seen)
 	}
 	seen = nil
-	Set_ForEach(SetT_Plus_T(SetOf[int32](3, 1, 3), 2), func(x int32) rt.Unit { seen = append(seen, x); return rt.Unit{} })
+	Set_ForEach(Set_Plus(SetOf[int32](3, 1, 3), 2), func(x int32) rt.Unit { seen = append(seen, x); return rt.Unit{} })
 	if !slices.Equal(seen, []int32{3, 1, 2}) {
 		t.Errorf("a set's forEach saw %v", seen)
 	}
@@ -664,7 +665,7 @@ func TestPostgres(t *testing.T) {
 // with Kotlin's messages (spec.md section 8).
 func TestListEnds(t *testing.T) {
 	xs, none := ListOf[int32](1, 2, 3), EmptyList[int32]()
-	if List_First(xs) != 1 || List_Last(xs) != 3 || ListT_Single_fun(ListOf[int32](7)) != 7 || List_LastOrNull(none) != nil || *List_LastOrNull(xs) != 3 {
+	if List_First(xs) != 1 || List_Last(xs) != 3 || List_Single(ListOf[int32](7)) != 7 || List_LastOrNull(none) != nil || *List_LastOrNull(xs) != 3 {
 		t.Error("first, last, single or lastOrNull is wrong")
 	}
 	if !slices.Equal(List_Take(xs, 2), []int32{1, 2}) || !slices.Equal(List_Take(xs, 9), xs) || !slices.Equal(List_Drop(xs, 1), []int32{2, 3}) || len(List_Drop(xs, 9)) != 0 {
@@ -691,16 +692,16 @@ func TestListEnds(t *testing.T) {
 		{func() { List_First(none) }, empty},
 		{func() { List_MinBy(none, func(x int32) int32 { return x }) }, empty},
 		{func() { List_Last(none) }, empty},
-		{func() { ListT_Single_fun(none) }, empty},
-		{func() { ListT_Single_fun(xs) }, more},
+		{func() { List_Single(none) }, empty},
+		{func() { List_Single(xs) }, more},
 		{func() { ListT_Single_TToBoolean(xs, func(x int32) bool { return x > 3 }) }, "Collection contains no element matching the predicate."},
 		{func() { ListT_Single_TToBoolean(xs, odd) }, "Collection contains more than one matching element."},
 		{func() { List_Take(xs, -1) }, negative},
 		{func() { List_Drop(xs, -1) }, negative},
 		{func() { String_Substring_Int_Int("abc", 5, 3) }, "Range [5, 3) out of bounds for length 3"},
 		{func() { String_Substring_Int_Int("abc", 2, 1) }, "Range [2, 1) out of bounds for length 3"},
-		{func() { String_Substring_Int("abc", -1) }, "Range [-1, 3) out of bounds for length 3"},
-		{func() { String_Substring_Int("a😀", 4) }, "Range [4, 3) out of bounds for length 3"},
+		{func() { String_Substring("abc", -1) }, "Range [-1, 3) out of bounds for length 3"},
+		{func() { String_Substring("a😀", 4) }, "Range [4, 3) out of bounds for length 3"},
 	} {
 		func() {
 			defer func() {
@@ -737,7 +738,7 @@ func TestPlainTxRerunsDeadlock(t *testing.T) {
 	ctx, pool := testPool(t)
 	db := NewDb(ctx, pool)
 	runs := 0
-	got := Db_Tx_Boolean_TxToA(db, nil, func(Tx) int {
+	got := Db_Tx(db, nil, func(Tx) int {
 		if runs++; runs < 3 {
 			panic(&pgconn.PgError{Code: "40P01"})
 		}
@@ -752,7 +753,7 @@ func TestPlainTxRerunsDeadlock(t *testing.T) {
 			t.Errorf("a serialization failure in a plain db.tx ran it %d times and panicked with %v", runs, p)
 		}
 	}()
-	Db_Tx_Boolean_TxToA(db, nil, func(Tx) rt.Unit {
+	Db_Tx(db, nil, func(Tx) rt.Unit {
 		runs++
 		panic(&pgconn.PgError{Code: "40001"})
 	})
@@ -890,7 +891,7 @@ func TestTxRerunsUniqueOnce(t *testing.T) {
 	ctx, pool := testPool(t)
 	for _, serializable := range []*bool{nil, new(true)} {
 		runs := 0
-		got := Db_Tx_Boolean_TxToA(NewDb(ctx, pool), serializable, func(Tx) int {
+		got := Db_Tx(NewDb(ctx, pool), serializable, func(Tx) int {
 			if runs++; runs == 1 {
 				panic(&pgconn.PgError{Code: "23505"})
 			}

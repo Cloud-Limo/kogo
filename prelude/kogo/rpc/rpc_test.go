@@ -89,7 +89,7 @@ func deadlocked(kogo.Tx, env, Request, rt.Unit) kogo.Either[string, int32] {
 
 // login keeps what its own db.tx inserts, and refuses.
 func login(db kogo.Db, _ env, _ Request, p Person) kogo.Either[string, rt.Unit] {
-	kogo.Db_Tx_Boolean_TxToA(db, nil, func(tx kogo.Tx) rt.Unit { insert(tx, p.Name); return rt.Unit{} })
+	kogo.Db_Tx(db, nil, func(tx kogo.Tx) rt.Unit { insert(tx, p.Name); return rt.Unit{} })
 	return kogo.Either_Left[string]{Value: "secret refusal"}
 }
 
@@ -829,7 +829,7 @@ func TestUniqueRerun(t *testing.T) {
 	}
 	var log bytes.Buffer
 	e := labels{&sync.WaitGroup{}, &atomic.Int32{}, func() {
-		kogo.Db_Tx_Boolean_TxToA(kogo.NewDb(ctx, pool), new(true), func(tx kogo.Tx) int32 {
+		kogo.Db_Tx(kogo.NewDb(ctx, pool), new(true), func(tx kogo.Tx) int32 {
 			return kogo.Tx_Execute(tx, "insert into person (id, name, email) values ($1, 'inserted', 'sought') on conflict do nothing", kogo.NewId())
 		})
 	}}

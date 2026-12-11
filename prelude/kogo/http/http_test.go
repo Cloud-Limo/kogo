@@ -427,7 +427,7 @@ func TestFailures(t *testing.T) {
 // is, with the client's why cut at 4 KiB.
 func TestLogRefusal(t *testing.T) {
 	h, log := serve(t, Service{Query: map[string]string{"key": "secret"}, Headers: map[string]string{"Authorization": "secret"}}, answer(200, "{}"))
-	Http_LogRefusal_Lookup_String(h, look, "REQUEST_DENIED")
+	Http_LogRefusal(h, look, "REQUEST_DENIED")
 	Http_LogRefusal_Action_String(h, post, strings.Repeat("x", 5000))
 	lines := strings.Split(strings.TrimSuffix(log.String(), "\n"), "\n")
 	if len(lines) != 2 || !strings.HasSuffix(lines[0], ` level=WARN msg="kogo.http: refused in a 2xx" method=GET path=/thing why=REQUEST_DENIED`) ||

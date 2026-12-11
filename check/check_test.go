@@ -1191,7 +1191,9 @@ external class Instant`,
 		// No property reads address_line_1 (DEV-1696): the advice is
 		// the name one does, and following it leaves no error.
 		{"data class Row(val id: Uuid)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> id: Uuid, address_line_1: String\")", "sql-column-unused",
-			"column address_line_1 fills no property of Row: select it as address_line1, which a property addressLine1 reads, or leave the column out"},
+			"column address_line_1 fills no property of Row: select it as address_line1 and add a property addressLine1, or leave the column out"},
+		{"data class Row(val id: Uuid)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> id: Uuid, _legal_name: String\")", "sql-column-unused",
+			"column _legal_name fills no property of Row: select it as legal_name and add a property legalName, or leave the column out"},
 		{"data class Row(val id: Uuid, val legalName: String)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> id: Uuid\")", "sql-column-missing",
 			"no column fills Row.legalName: select one named legal_name, with as legal_name if need be"},
 		{"data class T(val id: Uuid, val slug: String)\ndata class Row(val tenant: T?)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> tenant_id: Uuid??\")", "sql-column-missing",
@@ -1273,7 +1275,7 @@ external class Instant`,
 		{"data class B(val id: Uuid)\ndata class Row(val business: B)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> business: business(id: Uuid, legal_name: String)\")",
 			"sql-field-unused", "field legal_name of column business fills no property of B: add a property legalName, or select the columns you want"},
 		{"data class B(val id: Uuid)\ndata class Row(val business: B)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> business: business(id: Uuid, address_line_1: String)\")",
-			"sql-field-unused", "field address_line_1 of column business fills no property of B: rename the field address_line1, which a property addressLine1 reads, or select the columns you want"},
+			"sql-field-unused", "field address_line_1 of column business fills no property of B: rename it to address_line1 and add a property addressLine1, or select the columns you want"},
 		{"data class B(val id: Long)\ndata class Row(val business: B)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> business: business(id: Uuid)\")",
 			"sql-column-type", "field id of column business is a Uuid, and fills B.id, a Long: make that a Uuid"},
 		{"data class A(val cents: Long)\ndata class Row(val total: A)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> total: amount(cents: Long?)\")",
@@ -1308,6 +1310,26 @@ external class Instant`,
 	src := "data class T(val slug: String)\ndata class Row(val id: Uuid, val owner: T)\nfun f(tx: Tx): List<Row> = tx.query<Row>(sql\" -> id: Uuid, slug: String, typo: Int\")"
 	if _, errs := run(t, src); len(errs) != 2 || errs[0].Code != "sql-column-missing" || !strings.HasPrefix(errs[1].Message, "column typo fills no property") {
 		t.Errorf("a missing data class: got %v, want sql-column-missing then typo unused", errs)
+	}
+}
+
+// TestUnreadName checks the advice for a column, or a field, that no
+// property can read, where the property it should fill is there: each
+// error names the alias or the rename, and none says to add the
+// property (DEV-1696).
+func TestUnreadName(t *testing.T) {
+	for _, c := range []struct{ src, want string }{
+		{"data class Row(val addressLine1: String)\nfun f(tx: Tx): List<Row> = tx.query<Row>(sql\" -> address_line_1: String\")",
+			"sql-column-unused: column address_line_1 fills no property of Row: select it as address_line1, which Row.addressLine1 reads, or leave the column out"},
+		{"data class B(val id: Uuid, val addressLine1: String)\ndata class Row(val business: B)\nfun f(tx: Tx): List<Row> = tx.query<Row>(sql\" -> business: business(id: Uuid, address_line_1: String)\")",
+			"sql-field-missing: no field of column business fills B.addressLine1: business has no field address_line1; rename the field address_line_1 to address_line1, which B.addressLine1 reads, or select columns"},
+		{"data class B(val id: Uuid, val addressLine1: String)\ndata class Row(val business: B)\nfun f(tx: Tx): List<Row> = tx.query<Row>(sql\" -> business: business(id: Uuid, address_line_1: String)\")",
+			"sql-field-unused: field address_line_1 of column business fills no property of B: rename it to address_line1, which B.addressLine1 reads, or select the columns you want"},
+	} {
+		_, errs := run(t, c.src)
+		if !slices.ContainsFunc(errs, func(e *syntax.Error) bool { return strings.HasSuffix(e.Error(), c.want) }) {
+			t.Errorf("%s\n got %v\nwant one ending %s", c.src, errs, c.want)
+		}
 	}
 }
 

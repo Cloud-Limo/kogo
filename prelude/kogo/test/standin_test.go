@@ -59,7 +59,7 @@ func TestFirstPastTheLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := StandIn_Http_ListAnswer(like, kogo.List[Answer]{Answer_First(Answer_Int_String(200, "{}"), func() rt.Unit {
+	s := StandIn_Http_ListAnswer(like, kogo.List[Answer]{Answer_First(Answer_fun(200, "{}"), func() rt.Unit {
 		time.Sleep(300 * time.Millisecond)
 		panic("late")
 	})})
@@ -89,13 +89,13 @@ func TestSmtpStandIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	eml := kogo.ByteArray("From: <a@a.example>\r\nTo: <b@a.example>\r\n\r\nhi\r\n")
-	s := StandIn_Smtp_ListAnswer(like, kogo.List[Answer]{Answer_Int_String(250, "ok")})
+	s := StandIn_Smtp_ListAnswer(like, kogo.List[Answer]{Answer_fun(250, "ok")})
 	for _, want := range []string{"Either.Right(kotlin.Unit)", "Either.Left(NotSent(why=the server refused the session at the greeting: 554 no answer is scripted))"} {
 		if got := rt.ToString(kmail.Smtp_Send(SmtpStandIn_Smtp(s), eml)); got != want {
 			t.Errorf("send gave %s, not %s", got, want)
 		}
 	}
-	StandIn_Smtp_ListAnswer(like, kogo.List[Answer]{Answer_Int_String(250, "ok")})
+	StandIn_Smtp_ListAnswer(like, kogo.List[Answer]{Answer_fun(250, "ok")})
 	var got []string
 	for _, f := range endStandIns() {
 		got = append(got, f.message)

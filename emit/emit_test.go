@@ -459,7 +459,9 @@ func TestLanguage(t *testing.T) {
 		{"t.Boxed()", "7"},
 		{"t.ViaHelper()", "3"},
 		{"t.Sizes()", "intstring"},
-		{"t.Tally_Int(3)", "Tally(n=3)"},
+		{`t.Size_Int(1) + t.Size_String("a")`, "intstring"},
+		{"t.Tally_fun(3)", "Tally(n=3)"},
+		{"t.Lone_fun_f1(5)", "Lone(n=5)"},
 		{"t.Factorial(5)", "120"},
 		{"t.Four()", "4"},
 		{"t.Limit", "3"},
@@ -567,6 +569,9 @@ fun boxed(): Int = unbox(Box(7))
 
 private fun helper(): Int = 1
 fun viaHelper(): Int = helper() + other()
+
+private data class Lone(val n: Int)
+private fun lone(n: Int): Lone = Lone(n)
 
 fun size(x: Int): String = "int"
 fun size(x: String): String = "string"
@@ -1817,7 +1822,7 @@ func TestTables(t *testing.T) {
 		{"fmt.Sprint([]string{t.Ops.Operations[0].Name, t.Ops.Operations[1].Name, t.Ops.Operations[2].Name, t.Ops.Operations[3].Name, t.Ops.Operations[4].Name}, t.Ops.Enums, t.Ops.Check != nil)", "[me f held sent rung] [[Alone Shared] [Open Done]] true"},
 		{"fmt.Sprint([]string{t.Other_api.Operations[0].Name}, t.Other_api.Enums)", "[g] [[S M]]"},
 		{"fmt.Sprintf(\"%T\", t.Hooks)[:13]", "rpc.Unserved["},
-		{"fmt.Sprint(t.Other_Int(4), t.Kind_entries_val)", "4 3"},
+		{"fmt.Sprint(t.Other_fun(4), t.Kind_entries_val)", "4 3"},
 	}, tables, theirs)
 	// A row's bool is the kind of transaction its first parameter names.
 	_, files, errs := emit(t, "t", tables, theirs)

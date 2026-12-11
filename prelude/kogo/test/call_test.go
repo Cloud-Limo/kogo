@@ -18,14 +18,14 @@ func TestCalledReaders(t *testing.T) {
 		read func() any
 		want string
 	}{
-		{func() any { return CalledA_Ok_fun[int32](ok) }, "7"},
+		{func() any { return Called_Ok_fun[int32](ok) }, "7"},
 		{func() any { return Called_Cookies[int32](ok)[0].Name }, "desk"},
-		{func() any { return CalledA_Refused_ListString[int32](refused, nil) }, "Sign in."},
-		{func() any { return CalledA_Ok_fun[int32](refused) }, "the call was refused: Sign in."},
+		{func() any { return Called_Refused_fun[int32](refused, nil) }, "Sign in."},
+		{func() any { return Called_Ok_fun[int32](refused) }, "the call was refused: Sign in."},
 		{func() any { return Called_Cookies[int32](forbidden) }, "the call was refused by its list's check: Open the page."},
-		{func() any { return CalledA_Refused_ListString[int32](forbidden, nil) }, "the call was refused by its list's check: Open the page."},
-		{func() any { return CalledA_Refused_ListString[int32](ok, nil) }, "the call was not refused: it answered 7"},
-		{func() any { return CalledA_Refused_ListString[int32](refused, &kogo.List[string]{"+ shop"}) }, plain},
+		{func() any { return Called_Refused_fun[int32](forbidden, nil) }, "the call was refused by its list's check: Open the page."},
+		{func() any { return Called_Refused_fun[int32](ok, nil) }, "the call was not refused: it answered 7"},
+		{func() any { return Called_Refused_fun[int32](refused, &kogo.List[string]{"+ shop"}) }, plain},
 	} {
 		got := func() (got any) {
 			defer func() {

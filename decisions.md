@@ -9198,3 +9198,13 @@ so it looked the same as one that found no test.
   parameter before an element one, with the argument typed against
   each, which is more of `resolve` than this issue's budget (about
   25 code / 5 tests, a guess). Reopens when a program wants it.
+- **One spot of the port's emitted Go moves for the same reason**:
+  `listOf(...) + paragraphs.map { htmlParagraph(it) }` in
+  `communication/email/booking.kg` typed its `map` against the one
+  `plus`'s `List<String?>`; with two left it is typed alone, as
+  `List<String>`, and widened, `kogo.List_widen(..., func(v string)
+  *string { ... })` in 3 lines where `List_Map[string, *string]` was.
+  The Go means the same. Not taken: typing an argument against the
+  `List` form before choosing, which turns a right `xs + x.let { it }`
+  into a mismatch inside the lambda; Kotlin's ranking, above, is the
+  way that restores it.

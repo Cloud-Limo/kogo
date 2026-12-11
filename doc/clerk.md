@@ -20,11 +20,13 @@ claude -p "Clerk DEV-NNN: read doc/clerk.md and follow it" \
   --model claude-opus-5-5 --effort medium \
   --max-budget-usd 5 --permission-mode auto --allowedTools \
   "Bash(gh pr merge https://github.com/Cloud-Limo/kogo/pull/* --merge --match-head-commit *)" \
+  "Bash(gh pr merge https://github.com/Cloud-Limo/kogo-examples/pull/* --merge --match-head-commit *)" \
   --settings '{"claudeMdExcludes": ["<kogo>/CLAUDE.md", "<kogo>/AGENTS.md"], "autoMemoryEnabled": false}'
 ```
 
 Auto mode refuses a merge no person approved unless a rule allows it,
-and this rule allows Kogo's PRs only: a cusoon2 PR stays Greg's.
+and these rules allow the PRs of Kogo and of Cloud-Limo/kogo-examples
+only: a cusoon2 PR stays Greg's.
 
 When it says it, what it runs beside what and what it leaves alone are
 in `doc/pipeline.md`, Clerk: the lead's to know, and nothing you act on.

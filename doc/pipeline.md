@@ -38,7 +38,16 @@ tidy passed, when another open PR into `renew` is at `Ready to merge:`
 or `Checked:`, or an issue has a note under the step that led to
 Merging, as a port's that waits its turn has. So a PR without "Fixes
 DEV-NNN" starts no clerk at its merge, and an issue moved to Done by
-hand starts one, which fits no row and is handed on.
+hand starts one, which fits no row and is handed on. A merge in
+Cloud-Limo/kogo-examples moves no issue, and Linear sees no PR there:
+the clerk that merges an example's PR goes on itself, to the Kogo PR
+the Handoff names with it, or, with none, to After a merge, whose tidy
+moves the issue to Done; the poller's tidy at that Done finds nothing
+left to remove and moves the Backlog's `Parked:` issues. Nor does
+that Kogo PR's merge move the issue to Done: Linear's link to the
+example's PR still says open, so it moves it to In Progress. The
+clerk goes on to After a merge after it too, and the example's tidy
+moves the issue to Done once each PR is merged.
 It pulls `~/Dev/kogo` before it starts a clerk, so `doc/clerk.md` is
 `main`'s, and its first poll records what is there and starts none.
 It runs the clerk for a `Handoff:`, and for a `Review:` that counts a

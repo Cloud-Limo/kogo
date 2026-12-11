@@ -9398,6 +9398,35 @@ so it looked the same as one that found no test.
   entry stays as it was decided, with a line saying DEV-1682 lifted
   the refusal; spec 12's bullet goes, as the promise it made is gone.
 
+## The clerk merges and tidies kogo-examples' PRs (DEV-1687), 12 Dec 2026
+
+- **The clerk that merges an example's PR goes on itself**: to
+  Merging for the Kogo PR the Handoff names with it, or, with none,
+  to After a merge, whose tidy moves the issue to Done. A merge in
+  Cloud-Limo/kogo-examples moves no issue and the poller sees no PR
+  there, so nothing else would start either. Not taken: teaching the
+  poller to watch that repository's PRs, a second watch in
+  `linear-clerk` for what the clerk at hand already knows.
+- **The example's tidy moves the issue to Done once every PR the
+  Handoff names has merged**, with a Kogo PR or without: Linear's
+  link to the example's PR never learns it merged, so Kogo's merge
+  moved DEV-1662 to In Progress, not Done. The clerk that merged
+  Kogo's goes on to After a merge, which tidies both. Not taken:
+  deleting the example PR's Linear attachment at its merge so that
+  Kogo's merge closes the issue, a new mutation that races Linear's
+  own move.
+- **The merge check runs each example's own `ci/check`**, with
+  `kogo` built at the commit the example's `go.mod` pins and one
+  database, `kogo_examples_check`, made again by `db/fresh` each
+  run; every example, not only those the PR changes, as each takes
+  seconds. Not taken: CI for the repository, which the issue left
+  alone.
+- **The tidy deletes the example's branch on origin**, as it does a
+  Kogo branch, since the repository does not delete one at a merge,
+  and removes the clone only when it is clean and holds no commit no
+  remote has. Not taken: leaving the branches for GitHub's setting,
+  which is off.
+
 ## The Kotlin and the comparison out of the docs (DEV-1681), 12 Dec 2026
 
 - **The clerk's and lead's files name `mise run test-kogo` already**,

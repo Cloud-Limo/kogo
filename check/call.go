@@ -413,18 +413,26 @@ func (c *checker) sortKey(e *syntax.Call, call *Call) {
 
 // setOperand refuses a Set's + or - of one element, arg, where that
 // is a List or a Set (spec.md 12): Kotlin reads such an operand as the
-// elements to add or remove, through its Iterable<Any> overload.
+// elements to add or remove, through its Iterable<Any> overload. A
+// List's + of one element is refused so too, with list-operand.
 func (c *checker) setOperand(at syntax.Node, call *Call, arg syntax.Expr) {
 	f := call.Func
-	set, ok := f.Receiver.(*Named)
-	if f.Pkg != "kogo" || !ok || set.Decl != c.prelude("Set") || f.Name != "plus" && f.Name != "minus" || len(f.Params) != 1 {
+	r, ok := f.Receiver.(*Named)
+	if f.Pkg != "kogo" || !ok || f.Name != "plus" && f.Name != "minus" || len(f.Params) != 1 {
+		return
+	}
+	code, what, does := "set-operand", "a Set's + or -", "add or remove"
+	switch {
+	case r.Decl == c.prelude("List") && f.Name == "plus":
+		code, what, does = "list-operand", "a List's +", "add"
+	case r.Decl != c.prelude("Set"):
 		return
 	}
 	if _, one := f.Params[0].Type.(*TypeParam); !one {
 		return
 	}
 	if n, ok := c.info.Types[arg].(*Named); ok && (n.Decl == c.prelude("List") || n.Decl == c.prelude("Set")) {
-		c.errorf(at, "set-operand", "this is a %s, and Kotlin takes a List or a Set after a Set's + or - as the elements to add or remove: write setOf(...) around it to add or remove it whole (spec 12)", n)
+		c.errorf(at, code, "this is a %[1]s, and Kotlin takes a List or a Set after %[2]s as the elements to %[3]s: write %[4]sOf(...) around it to %[3]s it whole (spec 12)", n, what, does, strings.ToLower(r.Decl.Name))
 	}
 }
 
@@ -665,7 +673,11 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 			types = append(types, "a lambda")
 		}
 	}
-	return c.errorf(where, "no-overload", "no %s fits this call with (%s): the candidates are %s", name, strings.Join(types, ", "), sigs(cands))
+	on := ""
+	if rt != nil && !slices.ContainsFunc(cands, func(f *Func) bool { _, ok := c.receives(f, rt, recv != nil); return ok }) {
+		on = fmt.Sprintf(" on a %s", rt) // no candidate takes this receiver: say which it is
+	}
+	return c.errorf(where, "no-overload", "no %s%s fits this call with (%s): the candidates are %s", name, on, strings.Join(types, ", "), sigs(cands))
 }
 
 // receives reports whether f can be called on a receiver of type rt,

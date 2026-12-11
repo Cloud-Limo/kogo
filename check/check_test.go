@@ -270,6 +270,9 @@ func TestNames(t *testing.T) {
 		{"fun f(s: Set<List<Int>>, xs: List<Int>): Set<List<Int>> = s ‸- xs\n---\npackage kogo\nexternal class Set<out T>\nexternal fun <T> Set<T>.minus(element: T): Set<T>\nexternal fun <T> Set<T>.minus(elements: List<T>): Set<T>", "set-operand", "this is a List<Int>, and Kotlin takes a List or a Set after a Set's + or - as the elements to add or remove: write setOf(...) around it to add or remove it whole (spec 12)"},
 		{"fun f(s: Set<Set<Int>>, xs: Set<Int>): Set<Set<Int>> = s.‸plus(xs)\n---\npackage kogo\nexternal class Set<out T>\nexternal fun <T> Set<T>.plus(element: T): Set<T>", "set-operand", "this is a Set<Int>"},
 		{"fun f(s: Set<List<Int>?>, xs: List<Int>): Set<List<Int>?> = s ‸+ xs\n---\npackage kogo\nexternal class Set<out T>\nexternal fun <T> Set<T>.plus(element: T): Set<T>", "set-operand", "this is a List<Int>, and"},
+		{"fun f(xs: List<List<Int>>, ys: List<Int>): List<List<Int>> = xs ‸+ ys\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>", "list-operand", "this is a List<Int>, and Kotlin takes a List or a Set after a List's + as the elements to add: write listOf(...) around it to add it whole (spec 12)"},
+		{"fun f(xs: List<Set<Int>>, s: Set<Int>): List<Set<Int>> = xs.‸plus(s)\n---\npackage kogo\nexternal class Set<out T>", "list-operand", "this is a Set<Int>"},
+		{"fun f(xs: List<Long>): List<Long> = xs + ‸emptyList()\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>", "type-arguments", "nothing settles emptyList's type parameter T: write its type arguments, emptyList<...>"},
 		{"package a\nimport ‸kogo.time.seconds\n---\npackage kogo.time\nexternal class Stamp\nexternal fun Stamp.seconds(): Int", "member-import", "seconds is a member, in scope wherever a value of its receiver's type is: remove this import"},
 		// Section 13: only the prelude declares bindings, and an
 		// external object holds funs.
@@ -508,7 +511,17 @@ func TestNumberToString(t *testing.T) {
 	preludeCases(t, [][2]string{
 		{"fun f(n: Long): String = n.toString()\nfun g(n: Int, d: Double, m: Decimal): String = n.toString() + d.toString() + m.toString()", ""},
 		{"data class P(val a: Int)\nfun f(p: P): String = p.toString() + p.a.toString()", ""},
-		{"fun f(b: Boolean): String = b.toString()", "t.kg:2:31: no-overload: no toString fits this call with (): the candidates are fun Int.toString()"},
+		{"fun f(b: Boolean): String = b.toString()", "t.kg:2:31: no-overload: no toString on a Boolean fits this call with (): the candidates are fun Int.toString()"},
+		{"fun f(b: Boolean): Long = b.toLong()", "t.kg:2:29: no-overload: no toLong on a Boolean fits this call with (): the candidates are fun Int.toLong(): Long; fun Double.toLong(): Long"},
+	})
+}
+
+// A message says "an" before a type whose name begins with a vowel
+// sound, and "a" before the rest (decls.go errorf).
+func TestArticles(t *testing.T) {
+	preludeCases(t, [][2]string{
+		{"import kogo.time.Instant\nfun f(n: Int): Instant = n", "t.kg:3:26: type-mismatch: this is an Int where an Instant is wanted"},
+		{"import kogo.time.Instant\nimport kogo.time.ZonedDateTime\nfun f(z: ZonedDateTime): Instant = z", "t.kg:4:36: type-mismatch: this is a ZonedDateTime where an Instant is wanted"},
 	})
 }
 

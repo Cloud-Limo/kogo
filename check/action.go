@@ -42,11 +42,11 @@ func (c *checker) keepsOut(f *Func, d *syntax.FunDecl) {
 		return
 	}
 	if isTx(f.Receiver) {
-		c.errorf(d, "action-tx", "%s is an action fun on a Tx: an action runs with no transaction open, so take a Db and call the action between its transactions, or move the action out of %s (spec.md 7.1)", f.Name, f.Name)
+		c.errorf(d, "action-tx", "%s is an action fun on a %s: an action runs with no transaction open, so take a Db and call the action between its transactions, or move the action out of %s (spec.md 7.1)", f.Name, nonNull(f.Receiver), f.Name)
 	}
 	for i, p := range f.Params {
 		if isTx(p.Type) {
-			c.errorf(d.Params[i], "action-tx", "%s is an action fun and takes a Tx, %s: an action runs with no transaction open, so take a Db and call the action between its transactions, or move the action out of %s (spec.md 7.1)", f.Name, p.Name, f.Name)
+			c.errorf(d.Params[i], "action-tx", "%s is an action fun and takes a %s, %s: an action runs with no transaction open, so take a Db and call the action between its transactions, or move the action out of %s (spec.md 7.1)", f.Name, nonNull(p.Type), p.Name, f.Name)
 		}
 	}
 }

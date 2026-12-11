@@ -93,10 +93,10 @@ external fun List<Long>.sum(): Long
 external fun <T> List<T>.sumOf(selector: (T) -> Int): Int
 external fun <T> List<T>.sumOf(selector: (T) -> Long): Long
 external fun <T> List<T>.sumOf(selector: (T) -> Double): Double
-// A List's + of a List gives a new List. An element after a List's +
-// is not taken yet: write xs + listOf(x). A List's - of a List gives,
-// in order, each element the second does not hold.
+// A List's + of a List or of one element gives a new List. A List's -
+// of a List gives, in order, each element the second does not hold.
 external fun <T> List<T>.plus(elements: List<T>): List<T>
+external fun <T> List<T>.plus(element: T): List<T>
 external fun <T> List<T>.minus(elements: List<T>): List<T>
 
 external fun <T, R> List<T>.mapNotNull(transform: (T) -> R?): List<R>

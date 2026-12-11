@@ -262,12 +262,13 @@ action external fun Http.perform(endpoint: Action, fields: List<Field>): Either<
 
 external fun Http.withHeader(name: String, value: String): Http   // a new handle with one more header
 
-external fun Json.string(key: String): String?
-external fun Json.long(key: String): Long?
-external fun Json.double(key: String): Double?
-external fun Json.boolean(key: String): Boolean?
-external fun Json.at(key: String): Json?                    // a nested object
-external fun Json.list(key: String): List<Json>?            // an array of objects
+external fun Json.stringOrNull(key: String): String?
+external fun Json.longOrNull(key: String): Long?
+external fun Json.doubleOrNull(key: String): Double?
+external fun Json.booleanOrNull(key: String): Boolean?
+external fun Json.atOrNull(key: String): Json?              // a nested object
+external fun Json.listOrNull(key: String): List<Json>?      // an array of objects
+external fun Json.string(key: String): Either<HttpFailure, String>   // and so each: Unreadable naming the key (DEV-1546)
 
 external fun Json.raw(): String                             // the object as JSON text, untouched
 external fun Json.Companion.parse(text: String): Json?      // JSON text as a Json
@@ -288,8 +289,8 @@ fun timeZone(google: Http, at: LatLng, now: Instant): Either<HttpFailure, ZoneId
     val answer = google.ask(TIME_ZONE, listOf(
         field("location", "${at.lat},${at.lng}"),
         field("timestamp", now.epochSeconds))).bind()
-    ensure(answer.string("status") == "OK") { HttpFailure.Unreadable("the answer's status is not OK") }
-    zoneOf(answer.string("timeZoneId") ?: raise(HttpFailure.Unreadable("the answer has no readable timeZoneId")))
+    ensure(answer.stringOrNull("status") == "OK") { HttpFailure.Unreadable("the answer's status is not OK") }
+    zoneOf(answer.string("timeZoneId").bind())
 }
 ```
 
@@ -314,9 +315,7 @@ fun chargeFields(charge: ChargeFields): List<Field> =
 
 action fun charge(stripe: Http, fields: ChargeFields): Either<HttpFailure, PaymentIntent> = either {
     val intent = stripe.perform(CHARGE, chargeFields(fields)).bind()
-    PaymentIntent(
-        intent.string("id") ?: raise(HttpFailure.Unreadable("the answer has no readable id")),
-        intent.string("status") ?: raise(HttpFailure.Unreadable("the answer has no readable status")))
+    PaymentIntent(intent.string("id").bind(), intent.string("status").bind())
 }
 
 action fun updateCustomerEmail(stripe: Http, id: String, email: String): Either<HttpFailure, Unit> = either {
@@ -579,9 +578,9 @@ fun chargeOf(answer: Either<HttpFailure, PaymentIntent>): Act<PaymentIntent> =
         },
         { intent -> if (intent.status == "succeeded") Act.Success(intent) else Act.Declined(NEEDS_VERIFICATION_MESSAGE, "the intent is ${intent.status}") })   // a 3DS card
 
-fun stripeError(body: Json?): String? = body?.at("error")?.string("type")
+fun stripeError(body: Json?): String? = body?.atOrNull("error")?.stringOrNull("type")
 fun stripeDetail(body: Json?): String =   // Stripe's code and decline code, for ops
-    "card_error ${body?.at("error")?.string("code") ?: "-"} ${body?.at("error")?.string("decline_code") ?: "-"}"
+    "card_error ${body?.atOrNull("error")?.stringOrNull("code") ?: "-"} ${body?.atOrNull("error")?.stringOrNull("decline_code") ?: "-"}"
 ```
 
 The binding sorts a call that gave no answer by how far it got and by

@@ -100,7 +100,7 @@ fun price(env: DepotEnv, call: DeskCall, input: ParcelRef): Either<String, Long>
     check(grams > 0) { "a parcel weighs nothing" }
     val answer = env.courier.ask(RATES, listOf(field("grams", grams.toLong())))
         .mapLeft { failure -> "The courier gave no price: try again." }.bind()
-    val cents = answer.long("cents") ?: raise("The courier gave no price: try again.")
+    val cents = answer.longOrNull("cents") ?: raise("The courier gave no price: try again.")
     call.tx.execute(sql"update parcel set quoted_cents = $cents where id = ${input.id}")
     cents
 }
@@ -150,7 +150,7 @@ action fun rebook(db: Db, env: DepotEnv, request: Request, input: ParcelRef): Ei
     val label = found ?: raise("There is no failed parcel ${input.id} to book again.")
     val sent = env.courier.perform(BOOKINGS, listOf(field("address", label.address), field("grams", label.grams.toLong())))
         .mapLeft { failure -> "The courier did not take it: try again." }.bind()
-    val tracking = sent.string("tracking") ?: raise("The courier's answer has no tracking.")
+    val tracking = sent.stringOrNull("tracking") ?: raise("The courier's answer has no tracking.")
     db.tx { tx -> tx.execute(sql"update parcel set status = 'booked' where id = ${input.id}") }.bind()
     tracking
 }

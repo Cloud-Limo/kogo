@@ -8718,6 +8718,15 @@ comments.
   server, about half a second being the worst at these bounds. Raising
   the cost past them raises them too. Not taken: no bound but 4 GiB of
   memory, as at first. Reopens if the cost must pass 64 MiB.
+- **`verify` refuses a salt or key not in canonical base64** (DEV-1690,
+  the lead's ruling of 12 Dec 2026): it decodes strictly, so a padding
+  bit set in the last character is refused, and refuses a hash holding
+  CR or LF, which Go's decoder skips even when strict. A stored hash
+  then has one text that verifies, the one `hash` wrote, and every
+  hash `hash` writes has zero padding bits. Not taken: the lenient
+  decoder, under which no password is weaker but `verify` answers yes
+  for texts `hash` never gave; strict alone, which leaves a line break
+  anywhere in the hash verifying.
 - **`golang.org/x/crypto` v0.59.0, of 11 Nov 2026**, Kogo's second
   direct dependency: v0.60.0, of 4 Dec, was six days old. It moves
   `golang.org/x/sync` to v0.25.0 and `golang.org/x/text` to v0.44.0

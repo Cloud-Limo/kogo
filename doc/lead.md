@@ -146,7 +146,6 @@ first row that fits:
 | Backlog, a label of `Waits on`, a `Parked:` or an older `Lead:` | Todo, at the label's phase, below, or when Greg says so; the clerk moves one that waited on a merge |
 | In Review, `Checked:` | waits on Cloud CI, then Greg's inbox |
 | any, `Clerk:` or `Failed:`, no label | as the comment says |
-| In Review, `Fixed:` (or a `Ruling:` or `Review:` with nothing to fix), a `wait: behind PR N` note under it | a port's PR waiting its turn: nothing to do, the clerk takes it up after a port's merge. With no port's PR at `Checked:` or `Ready to merge:`, and none on its way there, put "Clerk DEV-NNN", said by hand in `~/Dev/kogo`, in You can do now |
 | In Review, a step's comment that no run or clerk has followed | `lin clerk` has stopped: tell Greg |
 
 Todo holds only what we mean to start within days, and you start it.
@@ -167,8 +166,8 @@ saying why:
 A move of Greg's comes only from Todo, In Progress and In Review, never
 Backlog.
 
-A row of the roadmap that puts Go in front of a user, or deletes
-Kotlin, names the research runs that attack what it rests on, and does
+A row of the roadmap that puts Go in front of a user names the
+research runs that attack what it rests on, and does
 not start until they have answered and every finding of a quietly
 wrong value or outcome is mended or ruled on. Each run starts on
 Greg's word; one he declines does not hold its row.
@@ -213,9 +212,8 @@ proposal on, check that the failure can happen as things are
 deployed, and set a sentence in `spec.md` or the roadmap beside it as
 the other option, with its price. `renew` serves nobody until the
 whole port is done (`doc/roadmap.md`): until launch, a guard for a
-live system, a rollback, staging or Kotlin that drifts gets the
-cheapest answer, which you take and tell him. The comparison of a
-port with its Kotlin is no such guard, and stays.
+live system, a rollback or staging gets the cheapest answer, which you
+take and tell him.
 
 A finding on the runner is checked against DEV-1575, "Runner
 resolutions", and `spec/18-workers.md` 18.7 before it goes to him:
@@ -244,11 +242,9 @@ DEV-1333). The Scope of a port's next slice moves the application's
 pin to Kogo's `main` as it stands when the slice is filed, and names
 the prelude issues merged since the last slice. A Ruling that says
 "later" names the issue whose Scope holds the work. A Scope that asks
-for a slow check (`kogo/run.sh` whole, the backend's suite) says what
-it costs in minutes, as last measured and not as a script's text has
-it, and what it tells that Cloud CI and the merge check do not: a
-slow check of a port's validity is worth its minutes, chosen
-knowingly.
+for a slow check says what it costs in minutes, as last measured and
+not as a script's text has it, and what it tells that Cloud CI and the
+merge check do not.
 
 Kogo is a subset of its three sources of known names, Kotlin's
 standard library, `java.time` and Arrow, never a difference
@@ -279,7 +275,7 @@ open each reply with them as a numbered list, the settled ones and the
 current one marked, and take that one alone.
 
 A choice about the language starts from its use, before the proposal:
-the use case in plain code, what the Kotlin does today, then the
+the use case in plain code, what the code does today, then the
 proposal beside it with what its author must write. When a finding
 changes what an agreed choice costs, reopen the choice before
 refining it: a dislike of his on record is not a ruling. Where a later
@@ -334,11 +330,6 @@ against the code before passing it on.
   run's events. Post it again when one lands under it. `lin wrap
   --draft` reads the line above the command: `Released when <what>:`,
   or `Released now:` when the next lead waits for nothing.
-  Hold no port's PR only to keep it behind another port's: the merge
-  check does that (`wait: behind PR N`, `doc/clerk.md`, Merging). A
-  hold is for an order other than that one, and a PR you hold makes
-  no other wait. Taking the label off one that had its `wait:` starts
-  nothing: the next port's merge takes it up.
 - `Failed: the clerk for DEV-NNN exited N · ...` is the poller's, for a
   step that failed, and no choice. Read its last lines and tell Greg
   the cause. Once the cause is gone, put "Clerk DEV-NNN", said by hand
@@ -486,14 +477,16 @@ only when Greg names it for that run: an older brief or a `Parked:`
 line that says `fable high` is not his naming it.
 
 - **Async** is the default: the issue stands alone and a
-  launch comment can say the rest. `lin launch` exports each other
-  issue the brief or the description names into a document linked
-  as `Reads:`, made only when one is named; the issue's own comments
-  are not sent (`doc/clerk.md`, Launching a run).
+  launch comment can say the rest. `lin launch` exports into a
+  document linked as `Reads:` the issue's own description and
+  comments, then each other issue the brief or the description names;
+  a Code review, Review or Fix gets only those its brief names, and no
+  document when it names none. A key written between backticks is
+  named and not exported (`doc/clerk.md`, Launching a run).
 - **On paper first**, as a `pr` run, when a piece changes the
   form of a port that later pieces will copy, while its answers and
-  rows stay the same: `kogo/run.sh` cannot tell one form from
-  another, so a session coding it settles the design alone. A brief that proposes a
+  rows stay the same: no test tells one form from another, so a
+  session coding it settles the design alone. A brief that proposes a
   rule asks for its count against every instance, not a sample: on
   DEV-1020, a rule on statements would have read 4 of the port's 17.
   A design the roadmap rests on is built as a sketch by a research run
@@ -503,19 +496,24 @@ line that says `fable high` is not his naming it.
 - **Local**, `lin local DEV-NNN <where> "Pickup DEV-NNN"`, when the work
   needs this VM (a stack, a read of `cusoon_b`, the stage-1 ports) or
   lands in a repository other than its issue's project's
-  (`doc/pipeline.md`, Starting a run). Words after the phrase change
-  the model, effort or cap.
+  (`doc/pipeline.md`, Starting a run). A Pickup is coded on this VM
+  only when it needs this VM's data, a stack Greg will walk through,
+  this VM itself, a workflow file to push, or a PR in the other
+  repository, and the brief of a local `Start:` names which in a
+  line; a lead who cannot name one launches async. Until DEV-1685 has merged, one more reason stands and is
+  named the same way: the run must check a Kogo change against
+  cusoon2's port. Words after the phrase change the model, effort or
+  cap.
   A step that lands in both repositories makes a PR in each, both with
   "Fixes DEV-NNN", so the issue closes at the last merge. A Kogo issue
   whose change moves what the emitter writes for existing programs is
   one Kogo PR, as cusoon2 commits no emitted Go (DEV-1588): its check
-  runs cusoon2's `kogo/run.sh` stopped before the cases
-  (`KOGO_CASES=none`), which emits with it, and its handoff gives the
-  count and kinds of line moved in cusoon2's port, from cusoon2's
-  `mise run kogo-emit-diff`. The port takes the change at its next pin
-  move, which runs the comparison whole. A stack's clone is one
-  issue's from Pickup to merge: with both held, `lin local` refuses,
-  and the issue waits in Todo.
+  runs cusoon2's `mise run test-kogo` with it, which emits, and its
+  handoff gives the count and kinds of line moved in cusoon2's port,
+  from cusoon2's `mise run kogo-emit-diff`. The port takes the change
+  at its next pin move. A stack's clone is one issue's from Pickup to
+  merge: with both held, `lin local` refuses, and the issue waits in
+  Todo.
 
 Greg may still say a step's phrase in a Zed session of his own. It
 posts no `Start:`, so the clerk starts the later steps as
@@ -523,7 +521,7 @@ posts no `Start:`, so the clerk starts the later steps as
 his, label the issue `lead` and tell him.
 
 A brief is written with the issue's notes in view, `lin show` first,
-since a run is sent none of them.
+since a review or a fix run is sent none of them.
 
 A port's brief names the form rule (`doc/porting.md`, "Keep the
 Kotlin's shape"), since form is caught before Greg sees it. A brief

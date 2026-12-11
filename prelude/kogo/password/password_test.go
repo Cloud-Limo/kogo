@@ -21,7 +21,14 @@ func TestHashVerify(t *testing.T) {
 			t.Errorf("%q verifies", p)
 		}
 	}
-	for _, h := range []string{"", "x", a[:len(a)-1] + "A", strings.Replace(a, "argon2id", "argon2i", 1), strings.Replace(a, "v=19", "v=16", 1), strings.Replace(a, "t=2", "t=0", 1), strings.Replace(a, "p=1", "p=0", 1), strings.Replace(a, "m=19456", "m=99999999", 1), strings.Replace(a, "m=19456", "m=65537", 1), strings.Replace(a, "t=2", "t=4294967295", 1), strings.Replace(a, "p=1", "p=1junk", 1), a + "$"} {
+	// The key's first character, six whole bits of it, made another.
+	k := strings.LastIndex(a, "$") + 1
+	wrong := a[:k] + map[bool]string{true: "B", false: "A"}[a[k] == 'A'] + a[k+1:]
+	// The same bytes in another text: a padding bit set in the key's
+	// or the salt's last character, or a line break in the key.
+	const enc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	pad := func(i int) string { return a[:i] + string(enc[strings.IndexByte(enc, a[i])|1]) + a[i+1:] }
+	for _, h := range []string{"", "x", wrong, strings.Replace(a, "argon2id", "argon2i", 1), strings.Replace(a, "v=19", "v=16", 1), strings.Replace(a, "t=2", "t=0", 1), strings.Replace(a, "p=1", "p=0", 1), strings.Replace(a, "m=19456", "m=99999999", 1), strings.Replace(a, "m=19456", "m=65537", 1), strings.Replace(a, "t=2", "t=4294967295", 1), strings.Replace(a, "p=1", "p=1junk", 1), a + "$", pad(len(a) - 1), pad(k - 2), a[:len(a)-1] + "\n" + a[len(a)-1:]} {
 		if Verify("correct horse", h) {
 			t.Errorf("%q verifies", h)
 		}

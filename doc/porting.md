@@ -2,7 +2,9 @@
 
 A port aims to behave exactly as its Kotlin did (`doc/design.md`,
 "Ports"); these rules say how that is reached and shown, and what
-happens to a difference.
+happens to a difference. cusoon2's port, their example throughout,
+is finished: its Kotlin and its comparison went with DEV-1504, and the
+rules stand for a port to come.
 
 **Transliterate by default.** Keep the Kotlin's names, order and
 structure wherever Kogo has the construct, so the two read side by side.
@@ -58,7 +60,7 @@ file `assertNotNull(x)` (`prelude/test.kg`). It is no departure to mark
 or list.
 
 **Follow a design where one gives the form.** Where a design gives the
-port a form `kogo/run.sh` cannot see (the list's rows, a gate, a
+port a form the side-by-side run cannot see (the list's rows, a gate, a
 step's signature, where a mark sits: cusoon2's `doc/plans/gates.md`),
 the port follows the design and the Kotlin is not reshaped first
 (`doc/roadmap.md`, "How it moves"). The file that departs says so in
@@ -181,22 +183,17 @@ difference owed.
 
 A newly ported area's cases come from a generated world, beside those
 written by hand, since each set sees bugs the other misses (DEV-1162):
-cusoon2's `go/gen` writes them from a fixed seed on every run, each
-flag the area reads drawn both ways, each list of none, one and two,
-each limit on it and a step either side, and a limit drawn with the
-state that reaches it. `0 differ` does not say the cases reached
-anything, so the handoff gives the reach `go/compare` prints under its
-count: of each operation's generated calls, how many got past its
-door, and of those drawn for a state, how many reached it. Then plant
-one bug or more in the port (a cent off, a dropped `where`, a swapped
-share), all in one run, which may take `KOGO_OPS` for the operations
-planted in, see the comparison exit 1 and name the right case for each,
-and say so in the handoff: rule 6 applied to the comparison itself. The
-handoff's `0 differ` is a whole run's.
-An area with no booking under it, as cusoon2's places, logins,
-suppliers and invites, and email, has nothing for a generated world to
-draw, so its cases are written by hand, each planted bug with a case
-that sees it: a deviation by name, Greg's of 24 Nov 2026 (DEV-1171).
+a generator writes them from a fixed seed on every run, each flag the
+area reads drawn both ways, each list of none, one and two, each limit
+on it and a step either side, and a limit drawn with the state that
+reaches it. `0 differ` does not say the cases reached anything, so the
+handoff gives the reach under its count: of each operation's generated
+calls, how many got past its door, and of those drawn for a state, how
+many reached it. Then plant one bug or more in the port (a cent off, a
+dropped `where`, a swapped share), all in one run, see the comparison
+exit 1 and name the right case for each, and say so in the handoff:
+rule 6 applied to the comparison itself. The handoff's `0 differ` is a
+whole run's.
 
 **Add what the prelude declares.** What the prelude has is what
 `prelude/*.kg` declares, each package's rules in the comments beside its

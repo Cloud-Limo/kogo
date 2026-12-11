@@ -1207,11 +1207,12 @@ func TestAliases(t *testing.T) {
 // starts each line's code at one column, after the line's directive,
 // indented a tab for each block or closure it is in. A closure whose
 // body is one return sits on its line, the body traced to its own,
-// but for a lambda that takes a parameter.
+// but for a lambda that takes a parameter, it included.
 func TestLayout(t *testing.T) {
 	t.Parallel()
 	_, files, errs := emit(t, "x", "package t\n\n\n\n\n\n\nfun f(n: Int): Int {\n    val g = { x: Int ->\n        val y = x + n\n        y\n    }\n"+
-		"    val h = { x: Int ->\n        x * n\n    }\n    val k = {\n        n * 2\n    }\n    return g(2) + h(3) + k()\n}\n")
+		"    val h = { x: Int ->\n        x * n\n    }\n    val k = {\n        n * 2\n    }\n"+
+		"    val m = n.let {\n        it * 2\n    }\n    return g(2) + h(3) + k() + m\n}\n")
 	if errs != nil {
 		t.Fatalf("%v", errs)
 	}
@@ -1243,6 +1244,9 @@ func TestLayout(t *testing.T) {
 	}
 	if !strings.Contains(text, "\tvar k_ func() int32 = func() int32 { /*line ../../t1.kg:17*/return (n_ * int32(2)) /*line ../../t1.kg:16*/}\n") {
 		t.Errorf("no lambda of one return and no parameter on one line in:\n%s", text)
+	}
+	if !strings.Contains(text, "func(it_ int32) int32 {\n/*line ../../t1.kg:20*/ \t\treturn (it_ * int32(2))\n") {
+		t.Errorf("no lambda with it on lines of its own in:\n%s", text)
 	}
 }
 

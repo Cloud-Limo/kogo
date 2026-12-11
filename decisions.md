@@ -9172,6 +9172,51 @@ so it looked the same as one that found no test.
   built, so it has no home to go to: under this rule adding it after
   the `Regex` one moves no name.
 
+## An extension named for a member Kotlin has (DEV-1220)
+
+- **Refused by name, on any signature**: `fun <T> List<T>.indexOf(x: T)`
+  and `fun List<Int>.indexOf(s: String)` both are `extension-member`.
+  Kotlin's rule is by applicability, which Kogo would have to
+  re-implement, and a name its author must change is cheap. Not taken:
+  refusing only a signature a member fits. Reopen when a port needs
+  such a name.
+- **By kind**: an extension fun is refused for a member function of its
+  name, an extension val for a member property. kotlinc 2.4.21 calls
+  the extension for `fun E.ordinal()`, `fun Pair<Int, Int>.first()`,
+  `fun <T> List<T>.size()` and `val <T> List<T>.isEmpty`, and the
+  member for `val E.ordinal`, `val Pair<Int, Int>.first` and
+  `val <T> List<T>.size`. Not taken: by name alone, which refused
+  text with one meaning.
+- **The members are what kotlinc's reflection lists** for List, Set,
+  Map, Pair, Triple, String, Int, Long, Double, Boolean, Char and Enum
+  (every enum class), JVM-only ones included where Kotlin calls them
+  (`List.stream`, `Map.getOrDefault`, `String.chars`). Left out are
+  those Kotlin calls an extension over: each name the JVM's reflection
+  marks "not fully supported by Kotlin compiler" (`String.strip`,
+  `Int.describeConstable`, 20 in all), and by hand `List.reversed`,
+  `getFirst` and `getLast`, and Enum's `clone` and
+  `getDeclaringClass`. `check/members.kt` writes `check/members_gen.go`
+  and says how. Not taken: only the names Kotlin's own declarations
+  list, which reflection does not separate from the JVM's.
+- **`String.isEmpty()` stays refused** as a member function, as the
+  Ruling has it, though kotlinc 2.4.21 calls the extension there (it
+  warns "this extension is shadowed by a member"). Not taken: leaving
+  it out by hand beside `List.reversed`.
+- **`toString`, `equals` and `hashCode` are refused as extension funs
+  on any receiver**, a type parameter included: they are members of
+  every Kotlin type. Not taken: only on the dozen types.
+- **The prelude's own extensions are exempt**: they stand in for the
+  members (`List.size`), and a program's `val List<T>.size` is
+  refused.
+- **The form's file in `kotlin/refused/`** has the extension return
+  `String` where the member returns `Int`, so kotlinc refuses the call
+  that picks its member and `kogo check` the extension. Not taken: a
+  harness line for a file kotlinc accepts.
+- **No member is added to the prelude**: it has `pair.first`,
+  `set.size` and the numbers' `toString()`, and lacks only an enum's
+  `ordinal`, which no program of `examples/` or the tests calls.
+  cusoon2's port's are checked at the merge.
+
 ## The checker's articles and the kinds it names (DEV-953), 11 Dec 2026
 
 - **The article is not changed; `TestArticles` pins it.** `errorf`

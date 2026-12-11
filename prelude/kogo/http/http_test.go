@@ -181,18 +181,18 @@ func TestAnswerPastTheLimit(t *testing.T) {
 
 func TestLongIsExact(t *testing.T) {
 	j := *Json_Parse(`{"big": 9007199254740993, "min": -9223372036854775808, "past": 9223372036854775808, "half": 1.5, "e": 1e3}`)
-	if got := Json_Long(j, "big"); got == nil || *got != 9007199254740993 {
+	if got := Json_LongOrNull(j, "big"); got == nil || *got != 9007199254740993 {
 		t.Errorf("big: %s, want 9007199254740993", rt.ToString(got))
 	}
-	if got := Json_Long(j, "min"); got == nil || *got != -9223372036854775808 {
+	if got := Json_LongOrNull(j, "min"); got == nil || *got != -9223372036854775808 {
 		t.Errorf("min: %s", rt.ToString(got))
 	}
 	for _, key := range []string{"past", "half", "e"} {
-		if got := Json_Long(j, key); got != nil {
+		if got := Json_LongOrNull(j, key); got != nil {
 			t.Errorf("%s: %d, want null", key, *got)
 		}
 	}
-	want(t, "a double", rt.ToString(Json_Double(j, "half"))+" "+rt.ToString(Json_Double(j, "big")), "1.5 9.007199254740992E15")
+	want(t, "a double", rt.ToString(Json_DoubleOrNull(j, "half"))+" "+rt.ToString(Json_DoubleOrNull(j, "big")), "1.5 9.007199254740992E15")
 }
 
 // Each reader gives null for an absent key, a null and another type,
@@ -200,9 +200,9 @@ func TestLongIsExact(t *testing.T) {
 func TestReaders(t *testing.T) {
 	j := *Json_Parse(` {"s": "a\"b", "n": 7, "d": 0.5, "b": true, "o": {"k": "v"}, "l": [{"k": 1}, {}], "null": null, "mixed": [{}, 1], "big": 1e999} `)
 	readers := map[string]func(key string) any{
-		"s": func(k string) any { return Json_String(j, k) }, "n": func(k string) any { return Json_Long(j, k) },
-		"d": func(k string) any { return Json_Double(j, k) }, "b": func(k string) any { return Json_Boolean(j, k) },
-		"o": func(k string) any { return Json_At(j, k) }, "l": func(k string) any { return Json_List(j, k) },
+		"s": func(k string) any { return Json_StringOrNull(j, k) }, "n": func(k string) any { return Json_LongOrNull(j, k) },
+		"d": func(k string) any { return Json_DoubleOrNull(j, k) }, "b": func(k string) any { return Json_BooleanOrNull(j, k) },
+		"o": func(k string) any { return Json_AtOrNull(j, k) }, "l": func(k string) any { return Json_ListOrNull(j, k) },
 	}
 	own := map[string]string{"s": `a"b`, "n": "7", "d": "0.5", "b": "true", "o": `{"k": "v"}`, "l": `[{"k": 1}, {}]`}
 	for name, reader := range readers {
@@ -217,7 +217,7 @@ func TestReaders(t *testing.T) {
 			want(t, name+" of "+key, rt.ToString(reader(key)), "null")
 		}
 	}
-	want(t, "raw", Json_Raw(*Json_At(j, "o")), `{"k": "v"}`)
+	want(t, "raw", Json_Raw(*Json_AtOrNull(j, "o")), `{"k": "v"}`)
 	for _, text := range []string{"", "null", "[]", `"a"`, "{", "{} {}"} {
 		if got := Json_Parse(text); got != nil {
 			t.Errorf("parse(%q) is %s, want null", text, rt.ToString(got))
@@ -225,14 +225,37 @@ func TestReaders(t *testing.T) {
 	}
 }
 
+// Each plain reader gives its OrNull reader's value, or Unreadable
+// naming the key where that gives null, and logs another type as it
+// does.
+func TestPlainReaders(t *testing.T) {
+	h, log := serve(t, Service{}, answer(200, `{"s": "a", "n": 7, "d": 0.5, "b": true, "o": {}, "l": [{}], "t": ["x"]}`))
+	j := Http_Ask(h, look, nil).(kogo.Either_Right[Json]).Value
+	readers := map[string]func(key string) any{
+		"s": func(k string) any { return Json_String(j, k) }, "n": func(k string) any { return Json_Long(j, k) },
+		"d": func(k string) any { return Json_Double(j, k) }, "b": func(k string) any { return Json_Boolean(j, k) },
+		"o": func(k string) any { return Json_At(j, k) }, "l": func(k string) any { return Json_List(j, k) },
+		"t": func(k string) any { return Json_Strings(j, k) },
+	}
+	own := map[string]string{"s": "a", "n": "7", "d": "0.5", "b": "true", "o": "{}", "l": "[{}]", "t": "[x]"}
+	for key, reader := range readers {
+		want(t, key, rt.ToString(reader(key)), "Either.Right("+own[key]+")")
+		want(t, "absent "+key, rt.ToString(reader("no "+key)), "Either.Left(Unreadable(why=the answer has no readable no "+key+"))")
+	}
+	want(t, "another type", rt.ToString(Json_Long(j, "s")), "Either.Left(Unreadable(why=the answer has no readable s))")
+	if !strings.HasSuffix(log.String(), " key=s wanted=Long found=string\n") {
+		t.Errorf("a plain read of another type is not logged:\n%s", log)
+	}
+}
+
 // strings reads an array of strings, and gives null where the key is
 // absent, is not an array, or holds an element that is not a string.
 func TestStrings(t *testing.T) {
 	j := *Json_Parse(`{"types": ["street_address", "", "é"], "none": [], "s": "a", "mixed": ["a", 1], "null": ["a", null]}`)
-	want(t, "types", rt.ToString(Json_Strings(j, "types")), "[street_address, , é]")
-	want(t, "none", rt.ToString(Json_Strings(j, "none")), "[]")
+	want(t, "types", rt.ToString(Json_StringsOrNull(j, "types")), "[street_address, , é]")
+	want(t, "none", rt.ToString(Json_StringsOrNull(j, "none")), "[]")
 	for _, key := range []string{"absent", "s", "mixed", "null"} {
-		want(t, key, rt.ToString(Json_Strings(j, key)), "null")
+		want(t, key, rt.ToString(Json_StringsOrNull(j, key)), "null")
 	}
 }
 
@@ -449,13 +472,13 @@ func TestReadOfAnotherType(t *testing.T) {
 	if !rt.Equal(j, *Json_Parse(text)) || Json_Raw(j) != text {
 		t.Error("an answer is not equal to its text parsed, or its raw() is not its text")
 	}
-	if Json_Long(j, "f") != nil {
+	if Json_LongOrNull(j, "f") != nil {
 		t.Error("long of 1.5 is not null")
 	}
 	line := ` level=WARN msg="kogo.http: read another type" method=GET path=/thing key=n wanted=String found=number`
-	got := []*string{Json_String(j, "n"), Json_String(*Json_At(j, "o"), "n"), Json_String((*Json_List(j, "l"))[0], "n"),
-		Json_String(j, "absent"), Json_String(j, "null"), Json_String(*Json_Parse(text), "n")}
-	if Json_Strings(j, "s") != nil || Json_Strings(*Json_Parse(text), "s") != nil {
+	got := []*string{Json_StringOrNull(j, "n"), Json_StringOrNull(*Json_AtOrNull(j, "o"), "n"), Json_StringOrNull((*Json_ListOrNull(j, "l"))[0], "n"),
+		Json_StringOrNull(j, "absent"), Json_StringOrNull(j, "null"), Json_StringOrNull(*Json_Parse(text), "n")}
+	if Json_StringsOrNull(j, "s") != nil || Json_StringsOrNull(*Json_Parse(text), "s") != nil {
 		t.Error("strings of a number among strings is not null")
 	}
 	for i, g := range got {
@@ -465,7 +488,7 @@ func TestReadOfAnotherType(t *testing.T) {
 	}
 	refused, refusedLog := serve(t, Service{}, answer(422, text))
 	body := Http_Ask(refused, look, nil).(kogo.Either_Left[HttpFailure]).Value.(HttpFailure_Refused).Body
-	if Json_String(*body, "n") != nil || !strings.HasSuffix(refusedLog.String(), line+"\n") {
+	if Json_StringOrNull(*body, "n") != nil || !strings.HasSuffix(refusedLog.String(), line+"\n") {
 		t.Errorf("a read of another type in a 4xx's body is not null and logged:\n%s", refusedLog)
 	}
 	lines := strings.Split(strings.TrimSuffix(log.String(), "\n"), "\n")

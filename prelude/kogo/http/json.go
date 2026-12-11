@@ -102,8 +102,8 @@ func read[T any](j Json, key, wanted string) *T {
 	return &v
 }
 
-func Json_String(this Json, key string) *string { return read[string](this, key, "String") }
-func Json_Boolean(this Json, key string) *bool  { return read[bool](this, key, "Boolean") }
+func Json_StringOrNull(this Json, key string) *string { return read[string](this, key, "String") }
+func Json_BooleanOrNull(this Json, key string) *bool  { return read[bool](this, key, "Boolean") }
 
 // number is a key's value as its digits, when it is a JSON number.
 func number(j Json, key, wanted string) (string, bool) {
@@ -118,11 +118,11 @@ func number(j Json, key, wanted string) (string, bool) {
 	return string(raw), true
 }
 
-// Json_Long is exact: Go reads every JSON number as a float64, which
-// holds no whole number past 2^53 exactly, so the digits are read as
-// they are written. A number with a fraction or an exponent, or past
+// Json_LongOrNull is exact: Go reads every JSON number as a float64,
+// which holds no whole number past 2^53 exactly, so the digits are read
+// as they are written. A number with a fraction or an exponent, or past
 // a Long, is nil, and logged as a number that is not a Long.
-func Json_Long(this Json, key string) *int64 {
+func Json_LongOrNull(this Json, key string) *int64 {
 	if n, ok := number(this, key, "Long"); ok {
 		if v, err := strconv.ParseInt(n, 10, 64); err == nil {
 			return &v
@@ -132,8 +132,9 @@ func Json_Long(this Json, key string) *int64 {
 	return nil
 }
 
-// Json_Double is the nearest Double, and nil for a number past one.
-func Json_Double(this Json, key string) *float64 {
+// Json_DoubleOrNull is the nearest Double, and nil for a number past
+// one.
+func Json_DoubleOrNull(this Json, key string) *float64 {
 	if n, ok := number(this, key, "Double"); ok {
 		if v, err := strconv.ParseFloat(n, 64); err == nil {
 			return &v
@@ -143,8 +144,8 @@ func Json_Double(this Json, key string) *float64 {
 	return nil
 }
 
-// Json_At is a nested object, from the same call as this one.
-func Json_At(this Json, key string) *Json {
+// Json_AtOrNull is a nested object, from the same call as this one.
+func Json_AtOrNull(this Json, key string) *Json {
 	raw := member(this, key)
 	if raw == nil {
 		return nil
@@ -172,9 +173,9 @@ func elements(j Json, key, wanted, of string) *[]json.RawMessage {
 	return raws
 }
 
-// Json_List is an array of objects, and nil when any of its elements
+// Json_ListOrNull is an array of objects, and nil when any of its elements
 // is not one.
-func Json_List(this Json, key string) *kogo.List[Json] {
+func Json_ListOrNull(this Json, key string) *kogo.List[Json] {
 	raws := elements(this, key, "List<Json>", "object")
 	if raws == nil {
 		return nil
@@ -186,9 +187,9 @@ func Json_List(this Json, key string) *kogo.List[Json] {
 	return &list
 }
 
-// Json_Strings is an array of strings, and nil when any of its
+// Json_StringsOrNull is an array of strings, and nil when any of its
 // elements is not one.
-func Json_Strings(this Json, key string) *kogo.List[string] {
+func Json_StringsOrNull(this Json, key string) *kogo.List[string] {
 	raws := elements(this, key, "List<String>", "string")
 	if raws == nil {
 		return nil
@@ -200,4 +201,35 @@ func Json_Strings(this Json, key string) *kogo.List[string] {
 		list = append(list, s)
 	}
 	return &list
+}
+
+// readable is what a plain reader answers, Kotlin's pair of the OrNull
+// one: the value that one found, or Unreadable naming the key.
+func readable[T any](got *T, key string) kogo.Either[HttpFailure, T] {
+	if got == nil {
+		return kogo.Either_Left[HttpFailure]{Value: HttpFailure_Unreadable{Why: "the answer has no readable " + key}}
+	}
+	return kogo.Either_Right[T]{Value: *got}
+}
+
+func Json_String(this Json, key string) kogo.Either[HttpFailure, string] {
+	return readable(Json_StringOrNull(this, key), key)
+}
+func Json_Long(this Json, key string) kogo.Either[HttpFailure, int64] {
+	return readable(Json_LongOrNull(this, key), key)
+}
+func Json_Double(this Json, key string) kogo.Either[HttpFailure, float64] {
+	return readable(Json_DoubleOrNull(this, key), key)
+}
+func Json_Boolean(this Json, key string) kogo.Either[HttpFailure, bool] {
+	return readable(Json_BooleanOrNull(this, key), key)
+}
+func Json_At(this Json, key string) kogo.Either[HttpFailure, Json] {
+	return readable(Json_AtOrNull(this, key), key)
+}
+func Json_List(this Json, key string) kogo.Either[HttpFailure, kogo.List[Json]] {
+	return readable(Json_ListOrNull(this, key), key)
+}
+func Json_Strings(this Json, key string) kogo.Either[HttpFailure, kogo.List[string]] {
+	return readable(Json_StringsOrNull(this, key), key)
 }

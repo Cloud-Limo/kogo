@@ -9398,6 +9398,37 @@ so it looked the same as one that found no test.
   entry stays as it was decided, with a line saying DEV-1682 lifted
   the refusal; spec 12's bullet goes, as the promise it made is gone.
 
+## A Json key that must be there (DEV-1546), 12 Dec 2026
+
+Greg ruled the form on 12 Dec 2026: Kotlin's pair. `Json`'s seven
+readers became `stringOrNull` to `stringsOrNull`, meaning what they
+meant, and the plain names answer `Either<HttpFailure, T>`. Kotlin's
+plain form throws where this one answers an `Either`: a service's
+missing key is a failure the caller handles, not a bug (spec.md 8),
+and `require` and `check` panic. `ensure` fails in place with the
+caller's own failure, a second form; `need`, the lead's first
+proposal, is no one's word. The prelude already pairs `first` with
+`firstOrNull` and `Uuid.parse` with `parseOrNull`.
+
+- **The words are `the answer has no readable <key>`**, the key as
+  written, unquoted: the form every hand-written site of Kogo's used
+  (`examples/29_http.kg`), so a failure read in a log or a row reads
+  the same as before. A key that holds another type gives the same
+  words and still logs as DEV-1423 has it, since the plain reader is
+  its OrNull reader and nothing more. Not taken: words that say why
+  (absent, null, another type), which the log already says for
+  another type and a failure's reader cannot act on; a quoted key,
+  which no existing site wrote.
+- **"The answer" for a nested object too.** A plain reader does not
+  know the path it was read by, and its Json carries none. A client
+  that wants "the card" in its words converts the block once with
+  `mapLeft`. Not taken: carrying the path in `Json`, a field on every
+  value for words alone.
+- **A path, `at("a")?.string("b") ?: raise(...)`, becomes
+  `at("a").bind().string("b").bind()`**, each step naming its own key
+  where it fails. A value changed before the failure
+  (`long(key)?.toInt()`) is `long(key).bind().toInt()`.
+
 ## The clerk merges and tidies kogo-examples' PRs (DEV-1687), 12 Dec 2026
 
 - **The clerk that merges an example's PR goes on itself**: to

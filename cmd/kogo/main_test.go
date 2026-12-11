@@ -1349,7 +1349,7 @@ val QUOTE: Lookup = lookup("GET", "/v1/quotes")
 // What the courier asks for a parcel, and when it was asked.
 fun quote(env: CourierEnv, parcel: String): Either<HttpFailure, String> = either {
     val answer = env.courier.ask(QUOTE, listOf(field("parcel", parcel))).bind()
-    val cents = answer.long("cents") ?: raise(HttpFailure.Unreadable("the answer has no cents"))
+    val cents = answer.long("cents").bind()
     "$cents cents at ${env.clock.now().epochSecond}"
 }
 `

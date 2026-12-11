@@ -23,12 +23,12 @@ fun reserve(item: String): Action = action("POST", "/v1/items/", item, "/reserva
 data class Stock(val item: String, val count: Long)
 
 // A lookup: an ordinary fun, which may run in a transaction. A key
-// that is absent, null or of another type reads as null, and what that
-// means is said here.
+// the service always sends is read by its plain reader, which gives
+// Unreadable naming the key where it is absent, null or of another
+// type; its OrNull reader gives null there instead.
 fun stockOf(depot: Http, item: String): Either<HttpFailure, Stock> = either {
     val answer = depot.ask(STOCK, listOf(field("item", item))).bind()
-    Stock(answer.string("item") ?: raise(HttpFailure.Unreadable("the answer has no readable item")),
-          answer.long("count") ?: raise(HttpFailure.Unreadable("the answer has no readable count")))
+    Stock(answer.string("item").bind(), answer.long("count").bind())
 }
 
 // An action fun, since it calls perform. The shop is not a secret, so
@@ -38,7 +38,7 @@ action fun reserved(depot: Http, shop: String, item: String, count: Long): Eithe
         field("count", count),
         group("for", listOf(field("name", "Ann"), field("gift", true))),
         field("notes", listOf("fragile", "this way up")))).bind()
-    answer.at("reservation")?.string("id") ?: raise(HttpFailure.Unreadable("the answer has no readable reservation"))
+    answer.at("reservation").bind().string("id").bind()
 }
 
 // A no inside a 2xx is the client's to read, and raise in a failure
@@ -53,9 +53,9 @@ sealed interface PriceFailure {
 
 fun priceOf(depot: Http, item: String): Either<PriceFailure, Long> = either {
     val answer = depot.ask(PRICE, listOf(field("item", item))).mapLeft { PriceFailure.Wire(it) }.bind()
-    val status = answer.string("status")
+    val status = answer.stringOrNull("status")
     when (status) {
-        "OK" -> answer.long("cents") ?: raise(PriceFailure.Wire(HttpFailure.Unreadable("the answer has no readable cents")))
+        "OK" -> answer.long("cents").mapLeft { PriceFailure.Wire(it) }.bind()
         else -> {
             depot.logRefusal(PRICE, status ?: "no readable status")
             raise(PriceFailure.Refused(status ?: "no readable status"))
@@ -68,6 +68,6 @@ fun said(failure: HttpFailure): String =
     when (failure) {
         is HttpFailure.NotSent -> "not sent: ${failure.why}"
         is HttpFailure.Unknown -> "unknown: ${failure.why}"
-        is HttpFailure.Refused -> "refused ${failure.status}: ${failure.body?.string("reason")}"
+        is HttpFailure.Refused -> "refused ${failure.status}: ${failure.body?.stringOrNull("reason")}"
         is HttpFailure.Unreadable -> "unreadable: ${failure.why}"
     }

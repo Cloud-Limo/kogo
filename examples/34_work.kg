@@ -98,12 +98,12 @@ action fun book(env: DepotEnv, label: Label): Act<String> {
                 is HttpFailure.Unknown -> Act.Unknown(failure.why)
                 is HttpFailure.Unreadable -> Act.Unknown("the courier booked it, and ${failure.why}")
                 is HttpFailure.Refused ->
-                    if (failure.status == 422) Act.Declined("The courier does not deliver there.", "the courier answered 422: ${failure.body?.string("reason") ?: "no reason"}")
+                    if (failure.status == 422) Act.Declined("The courier does not deliver there.", "the courier answered 422: ${failure.body?.stringOrNull("reason") ?: "no reason"}")
                     else Act.NotMade("the courier answered ${failure.status}")
             }
         },
         { answer ->
-            val tracking = answer.string("tracking")
+            val tracking = answer.stringOrNull("tracking")
             if (tracking == null) Act.Unknown("the courier's answer has no tracking") else Act.Success(tracking)
         })
 }

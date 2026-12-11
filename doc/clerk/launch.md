@@ -44,8 +44,8 @@ queues the rest. Then exit: the run's comment starts the next clerk.
   and else none, since the merge check runs it whole in any case; and
   leave `kogo/go/go.mod` alone unless this brief says otherwise; on a
   conflict there or in `kogo/pins`, keep the newer Kogo pin of the
-  two, and set a line in `kogo/pins` only for a pinned file whose
-  content changed; say in the `Fixed:` which `renew` you merged. A
+  two, or the one this brief names, and set a line in `kogo/pins`
+  only for a pinned file whose content changed; say in the `Fixed:` which `renew` you merged. A
   Kogo PR's Fix needs none: the merge check merges `main` itself.
 - A run clones the repository of its issue's project, Kogo for Kogo
   and cusoon2 for any other. When the PR is in the other one, the

@@ -186,3 +186,32 @@ func mentions(t Type, p *TypeParam) bool {
 	}
 	return false
 }
+
+// overMember refuses an application's extension fun named for a member
+// function Kotlin has on its receiver, or extension val named for a
+// member property, which Kotlin calls over the extension wherever it
+// fits: the text would mean one thing to Kotlin and another to Kogo.
+// toString, equals and hashCode are member functions of every type. The
+// prelude's own extensions are its members' stand-ins, and pass.
+func (c *checker) overMember(at syntax.Node, name string, recv Type, val bool) {
+	if !c.own[c.file] || recv == unknown {
+		return
+	}
+	kind, i := "function", 0
+	if val {
+		kind, i = "property", 1
+	}
+	member := !val && (name == "toString" || name == "equals" || name == "hashCode")
+	if n, ok := recv.(*Named); ok && !member {
+		key := n.Decl.Name
+		if n.Decl.Kind == "enum class" {
+			key = "Enum"
+		} else if n.Decl != builtins[key] && n.Decl != c.prelude(key) {
+			return
+		}
+		member = slices.Contains(kotlinMembers[key][i], name)
+	}
+	if member {
+		c.errorf(at, "extension-member", "%s has a member %s %s in Kotlin, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise", recv, kind, name)
+	}
+}

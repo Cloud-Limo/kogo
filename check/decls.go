@@ -33,6 +33,10 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 	}
 	prelude = append(append([]*syntax.File{core}, prelude...), ext...)
 	files := append(slices.Clip(prelude), program...)
+	own := map[*syntax.File]bool{}
+	for _, f := range append(slices.Clone(ext), program...) {
+		own[f] = true
+	}
 	c := &checker{
 		info: &Info{
 			Types: map[syntax.Node]Type{}, Uses: map[syntax.Node]Object{}, Calls: map[syntax.Node]*Call{},
@@ -40,7 +44,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 			Classes: map[*syntax.ClassDecl]*TypeDecl{}, Fails: map[syntax.Node]Type{}, SQL: map[*syntax.SQL]*Query{}, APIs: map[*syntax.API]*API{}, Queues: map[*syntax.Queue]*Queue{}, Works: map[*syntax.Work]*WorkList{}, Envs: map[*syntax.File]Type{}, Commands: map[*syntax.Commands]*CommandList{}, Core: core,
 		},
 		pkgs: map[string]*pkg{}, members: map[string][]*Func{}, imports: map[*syntax.File]map[string]*pkg{},
-		core: core, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, apiNames: map[string]*syntax.API{}, lists: map[*syntax.File]map[string]*syntax.API{},
+		core: core, own: own, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, apiNames: map[string]*syntax.API{}, lists: map[*syntax.File]map[string]*syntax.API{},
 	}
 	order := map[string]int{}
 	for i, f := range files {
@@ -99,6 +103,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 
 type checker struct {
 	info    *Info
+	own     map[*syntax.File]bool // the application's files, program and bindings
 	errs    []*syntax.Error
 	pkgs    map[string]*pkg
 	members map[string][]*Func // the bindings with a receiver, by name: in scope everywhere
@@ -744,6 +749,7 @@ func (c *checker) getter(f *Func, d *syntax.ValDecl) {
 	c.open(f.TypeParams)
 	defer c.pop()
 	f.Receiver, f.Result = c.typ(d.Receiver), c.declared(d)
+	c.overMember(d, d.Name, f.Receiver, true)
 	f.markers = c.marks(d.Mods)
 	for _, p := range f.TypeParams {
 		if !mentions(f.Receiver, p) {
@@ -784,6 +790,7 @@ func (c *checker) signature(f *Func, d *syntax.FunDecl, owner *TypeDecl) {
 	defer c.pop()
 	if d.Receiver != nil {
 		f.Receiver = c.typ(d.Receiver)
+		c.overMember(d, d.Name, f.Receiver, false)
 	}
 	for _, p := range d.Params {
 		v := &Var{Kind: Param, Name: p.Name, Type: c.typ(p.Type), Decl: p}

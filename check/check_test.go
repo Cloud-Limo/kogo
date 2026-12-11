@@ -1614,6 +1614,17 @@ func TestKotlinRefuses(t *testing.T) {
 		"fun f(x: List<Int>): Int = 1\nfun f(x: List<String>): String = \"2\"",
 		"fun f(x: Int): Boolean = x < (listOf<Int>(1).size)",
 		"private sealed interface S {\n    data class A(val next: S?) : S\n}",
+		// An extension Kotlin has only as an extension.
+		"fun <T> List<T>.last(): T = this.get(0)",
+		"fun Int.contains(x: Int): Boolean = true\nfun Boolean.second(): Int = 1",
+		// A member JVM-only, which Kotlin hides, and a fun named for a
+		// member val or a val for a member fun: Kotlin calls each extension.
+		"fun String.strip(): String = this",
+		"fun Int.describeConstable(): Int = 1",
+		"enum class E { A }\nfun E.ordinal(): Int = 1",
+		"fun Pair<Int, Int>.first(): Int = 1",
+		"fun <T> List<T>.size(): Int = 1",
+		"val <T> List<T>.isEmpty: Boolean\n    get() = true",
 	)
 	rule := "data class Rule(val name: String, val test: (Long) -> Boolean)\n"
 	refused(t, [][3]string{
@@ -1624,5 +1635,15 @@ func TestKotlinRefuses(t *testing.T) {
 		{"fun pick(f: () -> Int): Int = f()\nfun pick(f: () -> String): String = f()\nfun g(): Int = ‸pick { 1 }", "ambiguous-call", "rename one of"},
 		{rule + "fun f(r: Rule): String = r.‸toString()", "function-text", "a Rule in toString() writes a function as Kotlin writes its class and an identity that changes every run, and Rule's property test holds one"},
 		{rule + "fun f(r: Rule?): String = \"rule $‸r\"", "function-text", "a Rule? in a template writes a function as Kotlin writes its class and an identity that changes every run, and Rule's property test holds one"},
+		// An extension named for a member Kotlin has: Kotlin calls the member.
+		{"‸fun <T> List<T>.indexOf(element: T): Int = 0", "extension-member", "List<T> has a member function indexOf in Kotlin, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise"},
+		{"‸val <T> List<T>.size: Int\n    get() = 1", "extension-member", "List<T> has a member property size in Kotlin"},
+		{"enum class E { A }\n‸val E.ordinal: Int\n    get() = 1", "extension-member", "E has a member property ordinal in Kotlin"},
+		{"‸val Pair<Int, Int>.first: Int\n    get() = 1", "extension-member", "Pair<Int, Int> has a member property first in Kotlin"},
+		{"‸fun String.isEmpty(): Boolean = true", "extension-member", "String has a member function isEmpty in Kotlin"},
+		// toString, equals and hashCode are members of every type.
+		{"sealed interface S\n‸fun S.equals(o: S): Boolean = true", "extension-member", "S has a member function equals in Kotlin"},
+		{"data class P(val a: Int)\n‸fun P.toString(): String = \"p\"", "extension-member", "P has a member function toString in Kotlin"},
+		{"‸fun <T> T.hashCode(): Int = 1", "extension-member", "T has a member function hashCode in Kotlin"},
 	})
 }

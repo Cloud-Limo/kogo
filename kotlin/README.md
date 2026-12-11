@@ -55,9 +55,6 @@ must refuse. It needs a JVM and is not part of `go test ./...`.
   refuse it on the line its first line names, `// kotlinc refuses
   line N`, or, where the two place the fault apart, `// kotlinc
   refuses line N, kogo check line M`. A form found later adds a file.
-  The one form kotlinc takes, an extension named for a member Kotlin
-  has, begins `// kotlinc accepts it, kogo check line M`: kotlinc must
-  accept it, and `kogo check` refuse it on line M.
 
 To cover a function, add a branch: the generator reads the names from
 the source. Everything written is under `kotlin/_work`.

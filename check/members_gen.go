@@ -2,19 +2,19 @@
 
 package check
 
-// kotlinMembers are the members of each type, by the type's name in the prelude;
-// Enum is every enum class.
-var kotlinMembers = map[string][]string{
-	"Boolean": {"and", "compareTo", "describeConstable", "equals", "hashCode", "not", "or", "toString", "xor"},
-	"Char":    {"compareTo", "dec", "describeConstable", "equals", "hashCode", "inc", "minus", "plus", "rangeTo", "rangeUntil", "toByte", "toChar", "toDouble", "toFloat", "toInt", "toLong", "toShort", "toString"},
-	"Double":  {"compareTo", "dec", "describeConstable", "div", "equals", "hashCode", "inc", "minus", "plus", "rem", "resolveConstantDesc", "times", "toByte", "toChar", "toDouble", "toFloat", "toInt", "toLong", "toShort", "toString", "unaryMinus", "unaryPlus"},
-	"Enum":    {"compareTo", "describeConstable", "equals", "hashCode", "name", "ordinal", "toString"},
-	"Int":     {"and", "compareTo", "dec", "describeConstable", "div", "equals", "hashCode", "inc", "inv", "minus", "or", "plus", "rangeTo", "rangeUntil", "rem", "resolveConstantDesc", "shl", "shr", "times", "toByte", "toChar", "toDouble", "toFloat", "toInt", "toLong", "toShort", "toString", "unaryMinus", "unaryPlus", "ushr", "xor"},
-	"List":    {"contains", "containsAll", "equals", "forEach", "get", "hashCode", "indexOf", "isEmpty", "iterator", "lastIndexOf", "listIterator", "parallelStream", "reversed", "size", "spliterator", "stream", "subList", "toArray", "toString"},
-	"Long":    {"and", "compareTo", "dec", "describeConstable", "div", "equals", "hashCode", "inc", "inv", "minus", "or", "plus", "rangeTo", "rangeUntil", "rem", "resolveConstantDesc", "shl", "shr", "times", "toByte", "toChar", "toDouble", "toFloat", "toInt", "toLong", "toShort", "toString", "unaryMinus", "unaryPlus", "ushr", "xor"},
-	"Map":     {"containsKey", "containsValue", "entries", "equals", "forEach", "get", "getOrDefault", "hashCode", "isEmpty", "keys", "size", "toString", "values"},
-	"Pair":    {"component1", "component2", "copy", "equals", "first", "hashCode", "second", "toString"},
-	"Set":     {"contains", "containsAll", "equals", "forEach", "hashCode", "isEmpty", "iterator", "parallelStream", "size", "spliterator", "stream", "toArray", "toString"},
-	"String":  {"chars", "codePoints", "compareTo", "describeConstable", "equals", "formatted", "get", "hashCode", "indent", "indexOf", "isEmpty", "length", "plus", "resolveConstantDesc", "splitWithDelimiters", "strip", "stripIndent", "stripLeading", "stripTrailing", "subSequence", "toString", "transform", "translateEscapes"},
-	"Triple":  {"component1", "component2", "component3", "copy", "equals", "first", "hashCode", "second", "third", "toString"},
+// kotlinMembers are the members of each type, by the type's name in the prelude,
+// funs and vals apart; Enum is every enum class.
+var kotlinMembers = map[string][2][]string{
+	"Boolean": {{"and", "compareTo", "equals", "hashCode", "not", "or", "toString", "xor"}, {}},
+	"Char":    {{"compareTo", "dec", "equals", "hashCode", "inc", "minus", "plus", "rangeTo", "rangeUntil", "toByte", "toChar", "toDouble", "toFloat", "toInt", "toLong", "toShort", "toString"}, {}},
+	"Double":  {{"compareTo", "dec", "div", "equals", "hashCode", "inc", "minus", "plus", "rem", "times", "toByte", "toChar", "toDouble", "toFloat", "toInt", "toLong", "toShort", "toString", "unaryMinus", "unaryPlus"}, {}},
+	"Enum":    {{"compareTo", "equals", "hashCode", "toString"}, {"name", "ordinal"}},
+	"Int":     {{"and", "compareTo", "dec", "div", "equals", "hashCode", "inc", "inv", "minus", "or", "plus", "rangeTo", "rangeUntil", "rem", "shl", "shr", "times", "toByte", "toChar", "toDouble", "toFloat", "toInt", "toLong", "toShort", "toString", "unaryMinus", "unaryPlus", "ushr", "xor"}, {}},
+	"List":    {{"contains", "containsAll", "equals", "forEach", "get", "hashCode", "indexOf", "isEmpty", "iterator", "lastIndexOf", "listIterator", "parallelStream", "spliterator", "stream", "subList", "toString"}, {"size"}},
+	"Long":    {{"and", "compareTo", "dec", "div", "equals", "hashCode", "inc", "inv", "minus", "or", "plus", "rangeTo", "rangeUntil", "rem", "shl", "shr", "times", "toByte", "toChar", "toDouble", "toFloat", "toInt", "toLong", "toShort", "toString", "unaryMinus", "unaryPlus", "ushr", "xor"}, {}},
+	"Map":     {{"containsKey", "containsValue", "equals", "forEach", "get", "getOrDefault", "hashCode", "isEmpty", "toString"}, {"entries", "keys", "size", "values"}},
+	"Pair":    {{"component1", "component2", "copy", "equals", "hashCode", "toString"}, {"first", "second"}},
+	"Set":     {{"contains", "containsAll", "equals", "forEach", "hashCode", "isEmpty", "iterator", "parallelStream", "spliterator", "stream", "toString"}, {"size"}},
+	"String":  {{"chars", "codePoints", "compareTo", "equals", "get", "hashCode", "isEmpty", "plus", "subSequence", "toString"}, {"length"}},
+	"Triple":  {{"component1", "component2", "component3", "copy", "equals", "hashCode", "toString"}, {"first", "second", "third"}},
 }

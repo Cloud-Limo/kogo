@@ -9265,7 +9265,7 @@ so it looked the same as one that found no test.
   each, which is more of `resolve` than this issue's budget (about
   25 code / 5 tests, a guess). This refusal is a limit held only until
   DEV-1682 builds that ranking (Ruling, 11 Dec 2026), and the three
-  moved lines below are accepted until then.
+  moved lines below are accepted until then. DEV-1682 lifted it, below.
 - **One spot of the port's emitted Go moves for the same reason**:
   `listOf(...) + paragraphs.map { htmlParagraph(it) }` in
   `communication/email/booking.kg` typed its `map` against the one
@@ -9358,3 +9358,33 @@ so it looked the same as one that found no test.
 - **The file's order**: the header, the package, the imports of
   `kogo.time` it needs, then the enums and then the tables, each by
   name in byte order, so one schema writes the same bytes.
+  way that restores it. DEV-1682 restored it.
+
+## Kotlin's ranking of a List's + (DEV-1682), 12 Dec 2026
+
+- **The rule covers every prelude binding whose forms of one
+  parameter include an element form, a bare `T`**: today a `List`'s
+  `+` and a `Set`'s `+` and `-`, so `s + emptyList()` passes too.
+  The collection forms are tried in the order the prelude declares
+  them, which for a `Set` is `List` before `Set`; no two of them fit
+  one operand, so the order matters to no program. Not taken: this
+  `+` alone, which would leave a `Set`'s the same refusal for no
+  reason; every overloaded binding, the program's own included, which
+  spec 5.2 refuses to rank, as kotlinc ranks such pairs by its own
+  rules the checker does not otherwise follow.
+- **The operand is read against a collection form in a trial that
+  undoes itself when it fails**: its errors, the SQL literals it
+  reached, whether it called an action, and each `Var` it added to
+  `Info.Vars` (the one map the checker appends to: a lambda's `it`
+  read twice was two `Var`s, and the emitter named the first while
+  the body read the second, `return this_`). Then it is read again
+  with no wanted type, as before. Not taken: copying `Info`'s maps
+  for each trial, which costs the size of the program per `+`; or
+  deciding by the operand's form before reading it, which cannot see
+  through a call such as `xs + f()`.
+- **An error inside the operand counts as not fitting**, as
+  `x.let { it }` read as a `List<String?>` fails inside its lambda.
+  Not taken: fits of the type alone, which would keep that error.
+- **DEV-1316's sentences are marked, not deleted**: its decision
+  entry stays as it was decided, with a line saying DEV-1682 lifted
+  the refusal; spec 12's bullet goes, as the promise it made is gone.

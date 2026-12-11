@@ -610,9 +610,12 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 		}
 		left = append(left, candidate{f, b, placed})
 	}
-	// When several are left, the types of the arguments that are not
-	// lambdas choose; when they still do not, what one lambda returns.
+	// When several are left, Kotlin's order may choose; else the types
+	// of the arguments that are not lambdas; else what one lambda returns.
 	typed := map[syntax.Expr]Type{}
+	if k, t, ok := c.ranked(left, args); ok {
+		left, typed[args[0].Value] = []candidate{k}, t
+	}
 	if len(left) > 1 {
 		for _, a := range args {
 			if _, lambda := a.Value.(*syntax.Lambda); !lambda {
@@ -620,8 +623,7 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 			}
 		}
 		left = slices.DeleteFunc(left, func(k candidate) bool { return !c.accepts(k, typed) })
-		prelude := func(k candidate) bool { return k.f.Pkg == "kogo" || strings.HasPrefix(k.f.Pkg, "kogo.") }
-		if len(left) > 1 && !slices.ContainsFunc(left, func(k candidate) bool { return !prelude(k) }) {
+		if len(left) > 1 && !slices.ContainsFunc(left, func(k candidate) bool { return !fromPrelude(k) }) {
 			left = c.byLambda(left, typed) // only the prelude's, as only Kotlin's library (spec.md 5.2)
 		}
 	}
@@ -678,6 +680,52 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 		on = fmt.Sprintf(" on a %s", rt) // no candidate takes this receiver: say which it is
 	}
 	return c.errorf(where, "no-overload", "no %s%s fits this call with (%s): the candidates are %s", name, on, strings.Join(types, ", "), sigs(cands))
+}
+
+func fromPrelude(k candidate) bool { return k.f.Pkg == "kogo" || strings.HasPrefix(k.f.Pkg, "kogo.") }
+
+// ranked takes Kotlin's order where the prelude's forms of one
+// parameter left include an element form, a bare T, as a List's +
+// and a Set's + and - do (spec.md 5.2): the operand is read as each
+// collection form wants it, in the order declared, and the first it
+// fits without an error is taken. A form it does not fit leaves no
+// error behind, and the operand is read again as resolve reads it.
+func (c *checker) ranked(left []candidate, args []*syntax.Arg) (candidate, Type, bool) {
+	elem := func(k candidate) bool { _, ok := k.f.Params[0].Type.(*TypeParam); return ok }
+	other := func(k candidate) bool { return !fromPrelude(k) || len(k.f.Params) != 1 }
+	if len(args) != 1 || !slices.ContainsFunc(left, elem) || slices.ContainsFunc(left, other) {
+		return candidate{}, nil, false
+	} else if _, lambda := args[0].Value.(*syntax.Lambda); lambda {
+		return candidate{}, nil, false
+	}
+	for _, k := range left {
+		want := subst(k.f.Params[0].Type, k.b)
+		if elem(k) || open(want, k.b) {
+			continue
+		}
+		errs, stmts, acted, tried := c.errs, c.stmts[c.owner], c.acted, len(c.tried)
+		c.trials++
+		t := c.expr(args[0].Value, want)
+		c.trials--
+		if len(c.errs) == len(errs) && c.accepts(k, map[syntax.Expr]Type{args[0].Value: t}) {
+			if c.trials == 0 {
+				c.tried = nil
+			}
+			return k, t, true
+		}
+		c.errs, c.acted = errs, acted
+		if len(stmts) < len(c.stmts[c.owner]) {
+			c.stmts[c.owner] = stmts
+		}
+		for i := len(c.tried) - 1; i >= tried; i-- { // the Vars it declared, which a second reading declares again
+			at := c.tried[i]
+			if c.info.Vars[at] = c.info.Vars[at][:len(c.info.Vars[at])-1]; len(c.info.Vars[at]) == 0 {
+				delete(c.info.Vars, at)
+			}
+		}
+		c.tried = c.tried[:tried]
+	}
+	return candidate{}, nil, false
 }
 
 // receives reports whether f can be called on a receiver of type rt,

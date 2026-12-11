@@ -9389,7 +9389,7 @@ so it looked the same as one that found no test.
   entry stays as it was decided, with a line saying DEV-1682 lifted
   the refusal; spec 12's bullet goes, as the promise it made is gone.
 
-## The Kotlin and the comparison out of the instruction files (DEV-1681, 12 Dec 2026)
+## The Kotlin and the comparison out of the docs (DEV-1681), 12 Dec 2026
 
 - **The clerk's and lead's files name `mise run test-kogo` already**,
   as cusoon2 PR 1853 (DEV-1680) leaves the merge check, though that

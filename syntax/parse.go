@@ -23,6 +23,9 @@ func Parse(name string, src []byte) (f *File, err error) {
 	s := newSource(name, string(src))
 	p := &parser{src: s, toks: lex(s, 0, len(src)), f: &File{Name: name, Lines: bytes.Count(src, []byte("\n")) + 1}}
 	p.tok = p.toks[0]
+	if head, _, _ := strings.Cut(string(src), "\n"); strings.HasPrefix(head, "//") {
+		p.f.Head = strings.TrimSuffix(head, "\r")
+	}
 	p.file()
 	return p.f, nil
 }

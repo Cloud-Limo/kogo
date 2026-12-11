@@ -3,7 +3,7 @@ package example
 
 import kogo.time.Instant
 
-// As `kogo schema` writes it:
+// As `kogo schema` writes it, into example.schema; never on the wire:
 data class Business(
     val id: Uuid,
     val slug: String,

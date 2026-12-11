@@ -42,6 +42,7 @@ type Type interface {
 // A File is one source file.
 type File struct {
 	Name    string
+	Head    string        // the first line, where it is a // comment: what wrote the file, as kogo schema
 	OptIn   []*Annotation // the @file:OptIn(...) lines
 	Package *Ident        // a dotted name, as example.ops
 	Imports []*Import

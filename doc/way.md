@@ -56,6 +56,10 @@ document.
   holds every reader to it. The page sends each field as typed;
   before it writes, the server makes a blank optional text null and
   refuses a blank required one.
+- **A column's digits join the word before them**, as `address_line1`
+  and `last4`, never `address_line_1`, which no property names by
+  spec 10.3's rule, so `kogo schema` leaves its table out (Greg, 12
+  Dec 2026).
 - **No trigger, and no function with a branch, without Greg's word.**
   Row-level security is the one exception (`doc/gates.md`, "Postgres
   beneath").

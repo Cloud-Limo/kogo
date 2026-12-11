@@ -153,6 +153,12 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 				Message: fmt.Sprintf("the test main does not import package %s, so the tests of %s did not run: import it, as _ if need be", f[1], f[0])})
 		}
 	}
+	if Unreached {
+		for _, f := range unreached() {
+			failed++
+			enc.Encode(f)
+		}
+	}
 	if Unread {
 		for _, f := range unread() {
 			failed++

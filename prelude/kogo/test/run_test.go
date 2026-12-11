@@ -1,9 +1,11 @@
 package test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -24,4 +26,24 @@ func TestRunChecksPool(t *testing.T) {
 		}
 	}()
 	Run(context.Background(), pool, io.Discard)
+}
+
+// A run that asks for Unreached and was handed no rows, as one not
+// started by kogo test, fails once and says so; handed rows, it fails
+// for each no call reached (spec/16-tests.md 16.5).
+func TestUnreachedWithoutRows(t *testing.T) {
+	pool, template := recordPool(t)
+	defer func() { Template = ""; Unreached = false }()
+	Template = template
+	Unreached = true
+	os.Unsetenv("KOGO_TEST_ROWS")
+	var out bytes.Buffer
+	if n := Run(context.Background(), pool, &out, struct{}{}); n != 1 || !strings.Contains(out.String(), `"code":"uncalled"`) || !strings.Contains(out.String(), "kogo test") {
+		t.Errorf("%d failed, want 1 uncalled that names kogo test:\n%s", n, &out)
+	}
+	t.Setenv("KOGO_TEST_ROWS", "desk.kg\t3\t5\tshop.desk.me")
+	out.Reset()
+	if n := Run(context.Background(), pool, &out, struct{}{}); n != 1 || !strings.Contains(out.String(), `"file":"desk.kg","line":3,"column":5,"code":"uncalled"`) {
+		t.Errorf("%d failed, want 1 uncalled at desk.kg:3:5:\n%s", n, &out)
+	}
 }

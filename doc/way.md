@@ -27,7 +27,8 @@ document.
   the tables.
 - **Where files lie.** The row classes are package `<app>.schema`. A
   test file sits beside the file it tests. A table's file is under
-  `tables/`.
+  `tables/`. For the rest, the Conduit example's layout is the one to
+  copy: `conduit/` of github.com/Cloud-Limo/kogo-examples.
 
 ## Schema
 
@@ -216,8 +217,8 @@ stand on 10 Dec. The last sentences of 5 and 7 are Greg's of 11 Dec
   functions: one makes a call once, and one asks again when its input
   changes, and so is only for what is harmless to repeat. An outside
   service's own browser library, as a card field or a map, calls its
-  service directly. cusoon2's `frontend/src/rpc.ts`, about 110 lines,
-  is the worked example for those who can read it.
+  service directly. The Conduit example's `web/src/api/call.ts`, about
+  60 lines, is the worked example.
 - **A call ends one of three ways**: an answer; a refusal, whose
   words the page shows; or a failure that is not the page's. A
   failure goes to one place the application wires once, which tells

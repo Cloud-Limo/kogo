@@ -9063,6 +9063,33 @@ the emitter mends the name, and no naming rule is put on authors.
   `Called_Refused_fun`. Reopens if a lone fun's `_fun` reads worse
   than its types somewhere a reader meets it.
 
+## The Conduit example (DEV-1662), 11 Dec 2026
+
+Built from the sketch as the `Guide:` comment of 11 Dec 2026 on
+DEV-1641, section 4, in `conduit/` of
+github.com/Cloud-Limo/kogo-examples. What it chose that the guide did
+not:
+
+- **Kogo is a pinned commit**: `go.mod` requires Kogo at a
+  pseudo-version and the README installs `kogo` with `go install
+  …/cmd/kogo@<that commit>`, so a reader needs no clone. Not taken: a
+  `replace` to a checkout beside it, which the sketch had.
+- **The test main takes its template from `DATABASE_URL`**, as
+  `<name>_template`, the pair `db/fresh <name>` makes; it sets
+  `test.Unreached` beside `test.Unread`, so the sketch's search in
+  `ci/check` for a test naming each operation goes. Not taken: a fixed
+  database name.
+- **The suite's one faulty test stays failed**: "should require login
+  to post comment" wants one link to `/login`, and Conduit's template
+  puts a second above the comments, as the keepers' own build does.
+  Not taken: dropping the template's link to pass it. Reopens if the
+  keepers mend the test.
+- **No icon font**: Conduit loads ionicons from a CDN; the example
+  loads nothing from outside, and the comment's delete is a `×`, as
+  the editor's tag already was. Not taken: the CDN.
+- **The MIT notice sits in `web/`**, beside the pages that follow
+  Conduit's templates and `web/public/`, which holds its CSS.
+
 ## prelude/README.md lists the packages (DEV-1658), 11 Dec 2026
 
 From Greg's ruling of 11 Dec 2026 on DEV-1641 (section 1, ruling 1):

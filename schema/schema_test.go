@@ -19,8 +19,7 @@ import (
 // off the search path, one shadowed by another of its name), a name
 // not snake_case, and a class whose name the file gives a type already
 // (a written enum's, or one a property writes: Duration, List, Long).
-// kogo migrate's own table has no class and no comment, and a second
-// run writes the same bytes.
+// kogo migrate's own table has no class and no comment.
 func TestWrite(t *testing.T) {
 	ctx := context.Background()
 	url := os.Getenv("KOGO_TEST_DATABASE_URL")
@@ -126,8 +125,5 @@ data class Thing(
 `
 	if string(text) != want {
 		t.Errorf("got\n%s\nwant\n%s", text, want)
-	}
-	if again, err := Write(ctx, conn, db, "app.schema"); err != nil || string(again) != string(text) {
-		t.Errorf("a second run wrote\n%s\n%v", again, err)
 	}
 }

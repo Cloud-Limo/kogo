@@ -9490,5 +9490,9 @@ proposal, is no one's word. The prelude already pairs `first` with
   none of its code reads. Not taken: a comment as for a table left out
   for its columns. `doc/commands.md` names it with what is left out.
 - **It is left out by its name alone**, wherever the search path finds
-  it: an application's own table of that name is `kogo migrate`'s
-  anyway, which makes it `if not exists`.
+  it: the name is `kogo migrate`'s, as `doc/commands.md` says, so an
+  application's own table of that name, made by another tool, is left
+  out too. One that runs `kogo migrate` could not keep it anyway:
+  `migrate` takes it as its record, or fails to read it. Not taken:
+  matching its columns as well, which would say `migrate`'s table's
+  shape in a second place.

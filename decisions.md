@@ -8676,6 +8676,50 @@ no rule" of "The Kogo way revised" (DEV-1644) above.
   saving loses the user real work, and no answer already asked as
   they go can carry the refusal.
 
+## kogo.password hashes a password in the program (DEV-1657), 10 Dec 2026
+
+Greg's ruling of 11 Dec 2026 on DEV-1641, hole 2: Kogo gains a
+prelude package, `hash` and `verify`, and its rule lives in its file's
+comments.
+
+- **Hashed in the program, never in Postgres.** Postgres writes a
+  statement's parameters to its log with a slow statement: run with
+  `log_min_duration_statement` on, the password was in the log in
+  clear. Not taken: pgcrypto's `crypt()`, as the Conduit sketch had
+  it; a seeded sign-in, which cannot run Conduit's suite, whose tests
+  sign up through the page; a line in the Kogo way, since most
+  applications hold no password and the package's file is where its
+  rule is read. Reopens if Postgres stops logging parameters.
+- **argon2id at OWASP's least, 19 MiB and two passes, one thread**,
+  a 16-byte salt and 32-byte key, stored in the PHC string format
+  (`$argon2id$v=19$m=19456,t=2,p=1$…`), some 25 ms a hash here.
+  `verify` reads the cost from the hash, so raising it later leaves
+  old hashes verifying. Not taken: bcrypt at cost 12, which is
+  `golang.org/x/crypto/bcrypt` and some lines fewer, but takes at most
+  72 bytes of a password and refuses a longer one, a limit a Kogo
+  program cannot check, since its `length` counts UTF-16 units and
+  not UTF-8 bytes. Reopens if a store of bcrypt hashes must be
+  verified.
+- **The test main lowers the cost** with
+  `password.Memory, password.Passes = 64, 1` before `test.Run`, as it
+  names `test.Template`: two Go variables, not a Kogo parameter, since
+  a cost written at each call is a cost someone gets wrong. Not taken:
+  one `Cost` value of two fields, a name more for the same line.
+- **`verify` of a text in another form is false**, not a panic: an
+  empty or disabled hash in a row then refuses sign-in rather than
+  ending the request. Not taken: a panic, which would show a corrupt
+  row sooner but makes `''` a crash.
+- **`verify` refuses a hash above 64 MiB or ten passes**, and one whose
+  parameters carry any text but `m=…,t=…,p=…`: a row of `t=4294967295`
+  would keep a core busy for good, and a few of 4 GiB would end the
+  server, about half a second being the worst at these bounds. Raising
+  the cost past them raises them too. Not taken: no bound but 4 GiB of
+  memory, as at first. Reopens if the cost must pass 64 MiB.
+- **`golang.org/x/crypto` v0.59.0, of 11 Nov 2026**, Kogo's second
+  direct dependency: v0.60.0, of 4 Dec, was six days old. It moves
+  `golang.org/x/sync` to v0.25.0 and `golang.org/x/text` to v0.44.0
+  and adds `golang.org/x/sys` v0.50.0, all older than seven days.
+
 ## The run fails for an operation no test called (DEV-1643), 10 Dec 2026
 
 - **No operation is spared the check, and the test main names none**

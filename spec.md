@@ -23,8 +23,9 @@ each form you write:
 | 17 Commands | `spec/17-commands.md` | a `commands` list |
 | 18 Workers | `spec/18-workers.md` | a `job`, an `effect` and a `work` list |
 
-The library is not here. Section 12 gives the prelude's rules and its
-corners; a package's reference is its file, `prelude/<name>.kg` for
+The library is not here: `prelude/README.md` lists its packages.
+Section 12 gives the prelude's rules and its corners; a package's
+reference is its file, `prelude/<name>.kg` for
 `kogo.<name>`, its declarations and the comments beside them. Read the
 file of each `kogo.` package a file imports.
 

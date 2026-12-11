@@ -166,14 +166,14 @@ func TestCallWrote(t *testing.T) {
 		if strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Errorf("Unread %v: got\n%s\nwant\n%s", unread, strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}
-		wantOut := ""
+		wantOut := "2 tests ran, and all passed\n"
 		if unread {
 			wantOut = `{"file":"calls_test.kg","line":9,"column":1,"code":"unread-writes","test":"writes again","message":"desk.unread wrote in 1 test, this one, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
 {"file":"calls_test.kg","line":9,"column":1,"code":"unread-writes","test":"writes again","message":"queue queueParcel wrote in 1 test, this one, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve or serveEach gives","at":""}
 `
 		}
-		if out.String() != wantOut || n != strings.Count(wantOut, "\n") {
-			t.Errorf("Unread %v: %d failed, want %d:\n%s\nwant\n%s", unread, n, strings.Count(wantOut, "\n"), &out, wantOut)
+		if out.String() != wantOut || n != strings.Count(wantOut, "{") {
+			t.Errorf("Unread %v: %d failed, want %d:\n%s\nwant\n%s", unread, n, strings.Count(wantOut, "{"), &out, wantOut)
 		}
 	}
 }

@@ -443,10 +443,11 @@ translated (DEV-1445 to DEV-1448), beside the emitter's batch in Kogo
 (DEV-1568, DEV-1569, DEV-1570, with DEV-1336 and DEV-1316); a
 booking's state became a generated column (DEV-1321, cusoon2 PR 1808);
 the emitted Go left git (DEV-1588, cusoon2 PR 1840), with DEV-1596 and
-DEV-1597 beside it. The Kogo tests caught all 46 of DEV-1601's planted
-bugs, and the real-data comparison's second run (DEV-1505), over the
-dump of 11 Dec 2026, found none of 289,295 cases differing; the first,
-over the dump of 5 Dec 2026, none of 298,961. Then the Kotlin, jOOQ and
+DEV-1597 beside it. Of DEV-1381's 46 planted bugs, DEV-1601 counted
+23 the Kogo tests caught, and after DEV-1606, DEV-1447 and DEV-1448,
+all 46 (DEV-1504); the real-data comparison's second run (DEV-1505),
+over the dump of 11 Dec 2026, found none of 289,295 cases differing;
+the first, over the dump of 5 Dec 2026, none of 298,961. Then the Kotlin, jOOQ and
 Gradle were deleted (DEV-1504, cusoon2 PR 1851), and with them
 `opsAdminContext`'s four tests and the access matrix's
 `storefrontAdmin` row, written again when the admin pages move. Next

@@ -498,9 +498,9 @@ line that says `fable high` is not his naming it.
   lands in a repository other than its issue's project's
   (`doc/pipeline.md`, Starting a run). A Pickup is coded on this VM
   only when it needs this VM's data, a stack Greg will walk through,
-  this VM itself, or a workflow file to push, and the brief of a local
-  `Start:` names which in a line; a lead who cannot name one launches
-  async. Until DEV-1685 has merged, one more reason stands and is
+  this VM itself, a workflow file to push, or a PR in the other
+  repository, and the brief of a local `Start:` names which in a
+  line; a lead who cannot name one launches async. Until DEV-1685 has merged, one more reason stands and is
   named the same way: the run must check a Kogo change against
   cusoon2's port. Words after the phrase change the model, effort or
   cap.

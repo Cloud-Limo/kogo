@@ -194,9 +194,6 @@ dropped `where`, a swapped share), all in one run, see the comparison
 exit 1 and name the right case for each, and say so in the handoff:
 rule 6 applied to the comparison itself. The handoff's `0 differ` is a
 whole run's.
-An area with nothing for a generated world to draw, as cusoon2's places
-and logins, has its cases written by hand, each planted bug with a case
-that sees it (DEV-1171).
 
 **Add what the prelude declares.** What the prelude has is what
 `prelude/*.kg` declares, each package's rules in the comments beside its

@@ -8,7 +8,12 @@ A part of `doc/clerk.md`: read that first.
 `DEV-NNN` when a line names one. It asks GitHub whether the PR is
 merged, then removes the issue's worktree and its branch, pulls
 `~/Dev/kogo`, and leaves the labels as they are; it can be said twice. On
-`fail:`, which a worktree not clean is, hand on with its lines. On a
+`fail:`, which a worktree not clean is, hand on with its lines. For
+an example's PR, in Cloud-Limo/kogo-examples, it removes the clone
+`~/Dev/kogo-examples-dev-NNN` and the branch on origin, and when the
+Handoff names no Kogo PR, Kogo's worktree the step ran in and its
+branch too, each only when it holds no commit of its own, and moves
+the issue to Done, which a merge there does not. On a
 `hand on:` line, hand on with what follows it: the merged PR changed the
 poller, which runs the old file until the lead restarts it, and a clerk
 that restarted it would stop itself.

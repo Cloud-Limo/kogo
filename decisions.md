@@ -9077,3 +9077,21 @@ a reader finds what the library has in one place.
   declares**, read from the parsed `package` line: a file renamed or
   moved to another package fails too, at no more cost. Not taken:
   checking only that the file names match.
+
+## A passing kogo test ends with its count (DEV-1671), 11 Dec 2026
+
+From the lead's brief of 11 Dec 2026: a passing run printed nothing,
+so it looked the same as one that found no test.
+
+- **`test.Run` prints the line**, after the JSON of none, where the
+  count of tests run is known. Not taken: `cmd/kogo`, which would
+  have to count the tests statically and could not tell one the main
+  did not link; nor the application's test main, which each
+  application would have to write.
+- **Its words:** `12 tests ran, and all passed`, `1 test ran, and
+  passed`, and with none `0 tests ran: none was found`: each begins
+  with the count, so a script can read it with one pattern. Not
+  taken: a JSON line, which a reader of failures would take for one.
+  Reopens if something reads `kogo test`'s output by line; nothing in
+  this repository does, and cusoon2's `kogo/run.sh` and the clerk's
+  merge check read the exit status alone.

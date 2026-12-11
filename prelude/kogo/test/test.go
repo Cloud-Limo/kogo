@@ -65,7 +65,7 @@ type List[E any] struct {
 type registered struct {
 	list    List[struct{}] // the list without its tests: file and place
 	matches func(env any) bool
-	run     func(ctx context.Context, pool *pgxpool.Pool, c *copies, env any, enc *json.Encoder) (failed int)
+	run     func(ctx context.Context, pool *pgxpool.Pool, c *copies, env any, enc *json.Encoder) (ran, failed int)
 }
 
 var lists []registered
@@ -77,14 +77,15 @@ func Register[E any](l List[E]) List[E] {
 	lists = append(lists, registered{
 		List[struct{}]{Name: l.Name, Line: l.Line, Column: l.Column},
 		func(env any) bool { _, ok := env.(E); return ok },
-		func(ctx context.Context, pool *pgxpool.Pool, c *copies, env any, enc *json.Encoder) (failed int) {
+		func(ctx context.Context, pool *pgxpool.Pool, c *copies, env any, enc *json.Encoder) (ran, failed int) {
 			for _, t := range l.Tests {
+				ran++
 				if f := run(ctx, kogo.NewDb(ctx, pool), c, env.(E), t); f != nil {
 					failed++
 					enc.Encode(f)
 				}
 			}
-			return failed
+			return ran, failed
 		},
 	})
 	return l
@@ -108,7 +109,8 @@ type Failure struct {
 // test in a transaction of its own on pool, which is rolled back
 // however the test ends, and a committing test on a copy of Template,
 // made for it and dropped after it (copies.go). It writes each failure
-// to out, one JSON object a line. A file no env is the environment of
+// to out, one JSON object a line, and when none failed one plain line
+// of how many tests ran (ranLine). A file no env is the environment of
 // fails, as does a file whose environment holds a handle to anywhere
 // but this machine (outside), and a file that kogo test named in
 // KOGO_TEST_FILES and the test main does not link. It gives how many
@@ -125,6 +127,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 	enc := json.NewEncoder(out)
 	enc.SetEscapeHTML(false)
 	linked := map[string]bool{}
+	ran := 0
 	for _, l := range lists {
 		linked[l.list.Name] = true
 		i := slices.IndexFunc(envs, l.matches)
@@ -141,7 +144,8 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 			enc.Encode(Failure{File: l.list.Name, Line: l.list.Line, Column: l.list.Column, Code: "outside", Message: where})
 			continue
 		}
-		failed += l.run(ctx, pool, c, envs[i], enc)
+		r, f := l.run(ctx, pool, c, envs[i], enc)
+		ran, failed = ran+r, failed+f
 	}
 	for list := range strings.Lines(os.Getenv("KOGO_TEST_FILES")) {
 		f := strings.Split(strings.TrimSuffix(list, "\n"), "\t") // file, package, line, column
@@ -165,7 +169,22 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 			enc.Encode(f)
 		}
 	}
+	if failed == 0 {
+		fmt.Fprintln(out, ranLine(ran))
+	}
 	return failed
+}
+
+// ranLine is the last line of a run in which no test failed, plain
+// text after the JSON of none: how many tests ran.
+func ranLine(ran int) string {
+	switch ran {
+	case 0:
+		return "0 tests ran: none was found"
+	case 1:
+		return "1 test ran, and passed"
+	}
+	return strconv.Itoa(ran) + " tests ran, and all passed"
 }
 
 // run runs one test. A panic fails it, and only here is one caught:

@@ -21,7 +21,8 @@
 // Go, which makes the environment and the pool and hands them to
 // test.Run of github.com/Cloud-Limo/kogo/prelude/kogo/test.
 // That program's output is test's, one JSON object a line for each
-// test that failed, and so is its exit status, which it makes 1 when a
+// test that failed, or when none did one plain line of how many ran,
+// and so is its exit status, which it makes 1 when a
 // test failed; a main that does not build is 2. Give test an <out> of
 // its own: the Go it writes there holds the tests.
 //

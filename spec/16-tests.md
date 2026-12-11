@@ -160,7 +160,10 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
   `no-env`, `not-linked` or `outside` (16.4) and `test` empty; an
   operation or a queue whose writes no test read is one at the first
   test it wrote in, `unread-writes` (16.7); and an operation no call
-  reached is one at its row, `uncalled` (16.5). The exit status is 0
+  reached is one at its row, `uncalled` (16.5). A run in which none
+  failed prints one plain line, the last, of how many tests ran: `12
+  tests ran, and all passed`, `1 test ran, and passed`, or with no
+  test found `0 tests ran: none was found`. The exit status is 0
   when every test passed, 1 when one failed, 2 when the tests could
   not be run.
 

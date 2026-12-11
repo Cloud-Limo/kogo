@@ -9549,6 +9549,34 @@ proposal for `doc/way.md`, which changes only on Greg's word:
   Conduit's does. Not taken: a `ci/check` that starts the server and
   the pages.
 
+## Advice for a column no property reads (DEV-1696), 11 Dec 2026
+
+- **A column's advice is an alias**, where `Snake(camel(name))` is
+  not the name, as when `_` stands before a digit: `select it as
+  address_line1 and add a property addressLine1`, or `select it as
+  address_line1, which Row.addressLine1 reads` where the class has
+  that property. The property is `camel` of the alias, so `_legal_name`
+  is advised `legalName`, which the alias's own error would advise
+  next. Not taken: advising the property `addressLine_1`, which does
+  read `address_line_1` but names it against the way.
+- **A composite type's field is advised a rename**, `rename it to
+  address_line1`, in the same words, since a field takes no alias,
+  and the error keeps "or select the columns you want" for a type the
+  author does not own. Not taken: advising `addressLine_1`, as above;
+  spelling out `(business).address_line_1 as address_line1`, a longer
+  message for what selecting columns already says.
+- **`sql-field-missing` is mended too**, by the lead's Ruling on PR
+  349: where the class has `addressLine1` and the type the field
+  `address_line_1`, it said to name the property after a field, which
+  gives `addressLine1` again; it now says `rename the field
+  address_line_1 to address_line1, which B.addressLine1 reads`. Both
+  errors come from one check of one statement, and one misleading
+  error beside one right one would still mislead. Not taken: an issue
+  of its own, a whole run of the pipeline for one message; leaving it.
+- **`rename it to` and `rename the field X to`**, not the Review's
+  `rename the field address_line1`, which reads as a field already
+  named `address_line1`.
+
 ## kogo schema says what it left out (DEV-1694), 11 Dec 2026
 
 - **Each left-out table or enum is a JSON line on stderr**, code

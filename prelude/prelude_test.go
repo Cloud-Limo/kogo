@@ -2,6 +2,7 @@ package prelude
 
 import (
 	"fmt"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -79,5 +80,43 @@ func TestHandWritten(t *testing.T) {
 	}
 	for name := range goes {
 		t.Errorf("%s is in no prelude file", name)
+	}
+}
+
+// README.md lists every package, a line for each file: a file with no
+// line, a line with no file, and a line whose package is not the one
+// its file declares each fail here, naming the package.
+func TestReadme(t *testing.T) {
+	text, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]string{} // file to package, as the table says
+	for _, line := range strings.Split(string(text), "\n") {
+		cells := strings.Split(line, "|")
+		if len(cells) < 4 || !strings.HasPrefix(strings.TrimSpace(cells[1]), "`") {
+			continue
+		}
+		pkg := strings.Trim(strings.TrimSpace(cells[1]), "`")
+		file := strings.Trim(strings.TrimSpace(cells[2]), "`")
+		listed[file] = pkg
+	}
+	files, err := Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		file := strings.TrimPrefix(f.Name, "prelude/")
+		pkg, ok := listed[file]
+		switch {
+		case !ok:
+			t.Errorf("package %s, file %s, has no line in README.md", f.Package.Name, file)
+		case pkg != f.Package.Name:
+			t.Errorf("README.md lists %s as package %s; the file declares %s", file, pkg, f.Package.Name)
+		}
+		delete(listed, file)
+	}
+	for file, pkg := range listed {
+		t.Errorf("README.md lists package %s as %s, and there is no such file", pkg, file)
 	}
 }

@@ -9062,3 +9062,18 @@ the emitter mends the name, and no naming rule is put on authors.
   `Regex_fun`, `Triple_fun`, `Answer_fun`, `Called_Ok_fun`,
   `Called_Refused_fun`. Reopens if a lone fun's `_fun` reads worse
   than its types somewhere a reader meets it.
+
+## prelude/README.md lists the packages (DEV-1658), 11 Dec 2026
+
+From Greg's ruling of 11 Dec 2026 on DEV-1641 (section 1, ruling 1):
+a reader finds what the library has in one place.
+
+- **A line for each file, not each package.** `either.kg` declares
+  `package kogo` as `kogo.kg` does, so `kogo` has two lines, each
+  naming its file. Not taken: one line for `kogo` naming both files,
+  which the test would have to read as a list. Reopens if a package
+  grows a third file.
+- **The test also holds each line's package to the one its file
+  declares**, read from the parsed `package` line: a file renamed or
+  moved to another package fails too, at no more cost. Not taken:
+  checking only that the file names match.

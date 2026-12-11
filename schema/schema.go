@@ -122,6 +122,8 @@ func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string)
 	}
 	var body strings.Builder
 	imports := map[string]bool{}
+	// kogo schema reads each "// The <kind> <name> is left out: <why>."
+	// line below back for stderr: both forms stay one line in this shape.
 	for _, e := range entries {
 		if e.r.Kind == "enum" {
 			if e.why != "" {

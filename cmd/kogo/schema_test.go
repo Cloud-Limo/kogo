@@ -13,31 +13,38 @@ import (
 	"github.com/Cloud-Limo/kogo/schema"
 )
 
-// schemaOf runs kogo schema for package app.schema into file, and gives its text.
-func schemaOf(t *testing.T, file string) string {
+// schemaOf runs kogo schema for package app.schema into file, and
+// gives its text and what it said on stderr.
+func schemaOf(t *testing.T, file string) (string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"schema", "app", file}, &stdout, &stderr); code != 0 || stdout.Len()+stderr.Len() > 0 {
+	if code := run([]string{"schema", "app", file}, &stdout, &stderr); code != 0 || stdout.Len() > 0 {
 		t.Fatalf("exit %d, %s%s", code, &stdout, &stderr)
 	}
 	text, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(text)
+	return string(text), stderr.String()
 }
 
 // kogo schema over the test schema writes a file that kogo check
 // passes with a select * read into each class, and a run again
-// writes the same bytes.
+// writes the same bytes. It says on stderr, exiting 0, the one table
+// it leaves out, quote, and why.
 func TestSchemaReads(t *testing.T) {
 	testDB(t)
 	file := filepath.Join(t.TempDir(), "schema.kg")
-	text := schemaOf(t, file)
+	text, said := schemaOf(t, file)
 	for range 5 { // a map's order, read in a run, differs often enough to show
-		if again := schemaOf(t, file); again != text {
+		if again, _ := schemaOf(t, file); again != text {
 			t.Fatalf("a run again wrote\n%s\nthe first\n%s", again, text)
 		}
+	}
+	line := 1 + strings.Count(text[:strings.Index(text, "// The table quote")], "\n")
+	want := fmt.Sprintf(`{"file":%q,"line":%d,"column":1,"code":"left-out","message":"The table quote is left out: its column total has the composite type amount, whose class is the author's to write."}`+"\n", file, line)
+	if said != want {
+		t.Fatalf("said\n%s\nwant\n%s", said, want)
 	}
 	if !strings.HasPrefix(schema.Header, check.SchemaHeader) {
 		t.Fatalf("kogo check knows a written file by %q, and kogo schema begins one with %q", check.SchemaHeader, schema.Header)

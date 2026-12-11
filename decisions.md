@@ -9576,3 +9576,26 @@ proposal for `doc/way.md`, which changes only on Greg's word:
 - **`rename it to` and `rename the field X to`**, not the Review's
   `rename the field address_line1`, which reads as a field already
   named `address_line1`.
+
+## kogo schema says what it left out (DEV-1694), 11 Dec 2026
+
+- **Each left-out table or enum is a JSON line on stderr**, code
+  `left-out`, with the file and the line of its comment and the
+  comment's words as the message, the form every other line kogo
+  writes on stderr has (rule 4). Not taken: plain text, which a
+  tool reading kogo's stderr as JSON lines would choke on.
+- **The lines are read off the written file's comments**, in
+  `cmd/kogo`, so the file and stderr cannot disagree and package
+  `schema` keeps its API. Not taken: `schema.Write` giving a list of
+  what it left out, a second channel for the same words.
+
+## A column's digits join the word before (DEV-1693), 12 Dec 2026
+
+- **The way names the column, and spec 10.3's rule stays** (Greg, 12
+  Dec 2026, ruling 1 of the guide's sitting on DEV-1639):
+  `doc/way.md`, Schema, says a column's digits join the word before
+  them, as `address_line1` and `last4`, since 10.3 maps `addressLine1`
+  to `address_line1`, so only a property against Kotlin's style,
+  `addressLine_1`, names `address_line_1`, and `kogo schema` leaves its
+  table out. Not taken: teaching 10.3's rule to read `_1` as well,
+  which would map `addressLine1` to two columns.

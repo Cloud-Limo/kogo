@@ -425,6 +425,19 @@ fun percent(rate: Double): String = "${plain(rate)}%"
 `)
 }
 
+// A program hashes a password and verifies it; a wrong one does not
+// verify (prelude/password.kg).
+func TestPassword(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{{`t.Check("pw", "pw")`, "true"}, {`t.Check("pw", "pW")`, "false"}}, `package t
+
+import kogo.password.hash
+import kogo.password.verify
+
+fun check(set: String, typed: String): Boolean = verify(typed, hash(set))
+`)
+}
+
 // The rest of sections 3 to 6, each through the Go it becomes.
 func TestLanguage(t *testing.T) {
 	t.Parallel()

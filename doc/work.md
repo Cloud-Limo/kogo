@@ -360,9 +360,10 @@ action fun updateCustomerEmail(stripe: Http, id: String, email: String): Either<
   with one. By the vendors' APIs as remembered, 2 of Stripe's 4 calls
   and about 4 of the identity service's 17 have an id in the path,
   and none has two.
-- **An answer is read by key.** A read gives `null` where the key is
-  absent, is JSON's `null` or holds another type, and what that means
-  is said where it is read. A client function gives an ordinary value
+- **An answer is read by key.** An `OrNull` read gives `null` where
+  the key is absent, is JSON's `null` or holds another type, and what
+  that means is said where it is read; a plain read gives `Unreadable`
+  naming the key there, for a key that must be there. A client function gives an ordinary value
   of the application's, and nothing past it sees JSON or a service's
   names. A mistyped key reads as `null` on every call; a test that
   makes the call finds it.
@@ -423,7 +424,7 @@ an answer. No line of Kogo would have written that second send.
 | Follows up to 10 redirects, a redirected `POST` as a `GET` with no body | No redirect is followed: a 3xx is `Unknown`, whichever call it answers, since a `303` after a `POST` says the service acted |
 | Takes a proxy from `HTTP_PROXY` and its kin in the environment | No proxy unless `main` states one: the environment is ambient state (spec 7) |
 | Reads an answer of any length | An answer past a limit set in `main` is `Unknown`, whatever its status |
-| Reads every JSON number as a `float64` | `Json.long` is exact, and `null` for a number that is not whole or does not fit |
+| Reads every JSON number as a `float64` | `Json.longOrNull` is exact, and `null` for a number that is not whole or does not fit |
 | Adds `Accept-Encoding: gzip` and unpacks the answer | No `Accept-Encoding` is sent: an answer is read as the service wrote it |
 | Sends `User-Agent: Go-http-client/1.1` | None is sent unless `main` states one |
 | Reads up to 10 MiB of an answer's headers | The headers are held to the answer's limit, apart from its body |

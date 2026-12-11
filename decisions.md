@@ -9560,6 +9560,3 @@ proposal for `doc/way.md`, which changes only on Greg's word:
   `cmd/kogo`, so the file and stderr cannot disagree and package
   `schema` keeps its API. Not taken: `schema.Write` giving a list of
   what it left out, a second channel for the same words.
-- **kogo migrate's table is not announced**: DEV-1691 had landed on
-  `main` before this began, and `Write` drops that table with no
-  comment, so no line names it.

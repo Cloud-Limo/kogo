@@ -2167,10 +2167,11 @@ Each entry: what was decided, why, and what would reopen it.
   with a receiver is `Receiver_Name`, the receiver's type without its arguments: an
   extension (`Booking_SupplierPay`), an extension val, a binding (`List_Filter`,
   `String_Length`, `T_Let`) and an object's fun (`ZoneId_Of`). Where two declarations of
-  one package come out the same, each fun among them is spelled in full, its receiver with
-  its type arguments and then each parameter's type (`String_Substring_Int_Int`,
-  `ListT_SumOf_TToLong`, and `Regex_String` for the fun `Regex(pattern)` beside the type);
-  one with no parameters adds `_fun` and a val `_val`; a type keeps its name. Still the
+  one package come out the same, a fun that is the only fun among them adds `_fun`
+  (`Regex_fun` for the fun `Regex(pattern)` beside the type, since DEV-1660 below), and
+  each of two or more funs is spelled in full, its receiver with its type arguments and
+  then each parameter's type (`String_Substring_Int_Int`, `ListT_SumOf_TToLong`); one
+  with no parameters adds `_fun` and a val `_val`; a type keeps its name. Still the
   same is an error, `go-name`. A `private` declaration adds `_f` and its file's number in
   the package, since two files may each have one. cusoon2 has 5 overloaded funs, 5
   overloaded extensions and 8 funs named as a type of their package among 161: the other
@@ -2343,7 +2344,7 @@ Each entry: what was decided, why, and what would reopen it.
 
 - **A raise scope's block is a Go function whose first parameter is the scope's handle**,
   a `kogo.Raise[E]`, and `either` is an ordinary call of the prelude's Go, under the name
-  the naming rule gives it (`Either_RaiseEToA`, beside the type `Either`). The lambdas
+  the naming rule gives it (`Either_fun`, beside the type `Either`, since DEV-1660). The lambdas
   inside capture the handle. `raise`, `ensure`, `ensureNotNull` and `bind` are given the
   handle of the innermost scope they are written in, which is the one the checker read
   them against. Not taken: writing each block inline with its own `defer`, more emitter
@@ -5671,7 +5672,7 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   `Triple_widen`; no `toList`. Not taken: the nested `Pair`.
 - **`Triple(a, b, c)` is an `external fun` named as the type**, as
   `Regex(pattern)` is, since spec 13 lets no Kogo code construct an
-  external class; its Go name is `Triple_A_B_C`, as the emitter
+  external class; its Go name is `Triple_fun` (DEV-1660), as the emitter
   spells it. Not taken: a `data class Triple` in the prelude, which
   could not carry `out` (spec 13 allows it on an external class alone)
   and would print as a data class does, `Triple(first=1, ...)`, where
@@ -8992,3 +8993,28 @@ From Greg's reading of Kogo PR 305 (DEV-1568), 7 Dec 2026.
   narrows the DEV-1568 entry above, "A closure whose body is one
   `return` is written on the line of its call". Reopens if a folded
   lambda without a parameter is found hard to read.
+
+## A lone fun beside a type is Name_fun (DEV-1660), 11 Dec 2026
+
+From Greg's ruling of 11 Dec 2026 on DEV-1641 (section 1, ruling 10):
+the emitter mends the name, and no naming rule is put on authors.
+
+- **A fun that meets other declarations' Go names, and is the only
+  fun among them, is `Name_fun`**, the mark a fun with no parameters
+  already had: `articles` beside `Articles` is `Articles_fun`, where
+  it was `Articles_SerializableTx_Env_Request_ArticleQuery`. Two or
+  more funs of one name are still spelled with their types. The issue
+  named a fun beside a type; taken wider, to a fun beside any
+  declaration that is no fun (a val, which takes `_val`, an api
+  list's table, `_api`), since each of those keeps a mark of its own
+  and the rule then reads "a lone fun takes `_fun`". An extension val
+  is no fun here: it keeps `_val`. Not taken: only a fun beside
+  types, which leaves `Other_Int` beside a type and a table. An
+  operation can never go back to the long form, since a list refuses
+  a name two funs share; another fun does if it gains an overload,
+  which Greg took. A receiver's type arguments go with the types:
+  `called.ok()` is `Called_Ok_fun`, where it was `CalledA_Ok_fun`.
+  The prelude's hand-written Go took the new names: `Either_fun`,
+  `Regex_fun`, `Triple_fun`, `Answer_fun`, `Called_Ok_fun`,
+  `Called_Refused_fun`. Reopens if a lone fun's `_fun` reads worse
+  than its types somewhere a reader meets it.

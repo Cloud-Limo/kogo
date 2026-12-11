@@ -107,9 +107,10 @@ data class Polygon(val name: String, val corners: List<Corner>)
   same declaration made in a program, and a mismatch fails `go build`:
   - A Go name is the Kogo name with its first letter in upper case
     (`area` is `Area`, `polygon.corners` is `Corners`); a type nested
-    in another joins it with `_` (`HttpFailure_NotSent`). A binding
-    file whose names would meet in Go, or that overloads a function,
-    has its names spelled in full by the emitter: name them apart.
+    in another joins it with `_` (`HttpFailure_NotSent`). Where names
+    would meet in Go, a lone function takes `_fun` (`Regex_fun`) and
+    overloads are spelled with their types (`Max_Int_Int`): name them
+    apart where you can.
   - A data class is a struct whose first field is `_ struct{}` tagged
     `kogo:"Name"`, then one field a property, in order, tagged
     `kogo:"property"`, of the Go type `kogo emit` gives that property's

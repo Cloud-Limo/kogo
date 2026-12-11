@@ -107,11 +107,11 @@ func TestAsKotlin(t *testing.T) {
 			t.Errorf("%q.lowercase() is %q, want %q", c.s, got, c.want)
 		}
 	}
-	re := Regex_String("[0-9]{2}|a")
+	re := Regex_fun("[0-9]{2}|a")
 	if !Regex_Matches(re, "12") || Regex_Matches(re, "123") || Regex_Matches(re, "ab") {
 		t.Error("matches is of the whole input")
 	}
-	if m := Regex_Find(Regex_String("(b)|(c)"), "acb"); m == nil || !slices.Equal(MatchResult_GroupValues(*m), []string{"c", "", "c"}) {
+	if m := Regex_Find(Regex_fun("(b)|(c)"), "acb"); m == nil || !slices.Equal(MatchResult_GroupValues(*m), []string{"c", "", "c"}) {
 		t.Errorf("find is %v, want the first match, and \"\" for b's group", m)
 	}
 	if m := Regex_Find(re, "b"); m != nil {
@@ -443,8 +443,8 @@ func TestUuidParseOrNull(t *testing.T) {
 // passes the inner one. The checker keeps a program from writing it,
 // but db.tx's raise scope may run inside another's.
 func TestRaiseScopes(t *testing.T) {
-	got := Either_RaiseEToA(func(outer Raise[string]) string {
-		inner := Either_RaiseEToA(func(Raise[string]) int32 { Raise_Raise(outer, "outer"); return 1 })
+	got := Either_fun(func(outer Raise[string]) string {
+		inner := Either_fun(func(Raise[string]) int32 { Raise_Raise(outer, "outer"); return 1 })
 		return "inner gave " + rt.ToString(inner)
 	})
 	if s := rt.ToString(got); s != "Either.Left(outer)" {
@@ -492,18 +492,18 @@ func TestRegexIsGos(t *testing.T) {
 		{"[a-c&&[b]]", "a]", true},
 		{`(?U)\w`, "é", false},
 	} {
-		if got := Regex_Matches(Regex_String(c.pattern), c.input); got != c.want {
+		if got := Regex_Matches(Regex_fun(c.pattern), c.input); got != c.want {
 			t.Errorf("Regex(%q).matches(%q) is %v, want %v", c.pattern, c.input, got, c.want)
 		}
 	}
-	if got := String_Replace("ab\n", Regex_String("$"), "!"); got != "ab\n!" {
+	if got := String_Replace("ab\n", Regex_fun("$"), "!"); got != "ab\n!" {
 		t.Errorf("replace of $ is %q, want %q", got, "ab\n!")
 	}
 }
 
 // What the stage-1 ports call, each giving what Kotlin 2.4 gives.
 func TestPortCalls(t *testing.T) {
-	re := func(p string) Regex { return Regex_String(p) }
+	re := func(p string) Regex { return Regex_fun(p) }
 	ws := func(c rt.Char) bool { return Char_IsWhitespace(c) }
 	for _, c := range [][2]string{
 		{String_Replace("a1b22", re(`([a-z])(\d+)`), `<$2\$1>`), "<1$1><22$1>"},
@@ -881,7 +881,7 @@ func TestRegexEqual(t *testing.T) {
 			t.Errorf("== on two Regexes panics with %v", p)
 		}
 	}()
-	List_Contains(ListOf(Regex_String("a+")), Regex_String("a+"))
+	List_Contains(ListOf(Regex_fun("a+")), Regex_fun("a+"))
 	t.Error("== on two Regexes answers")
 }
 
@@ -914,10 +914,10 @@ func TestDaemonPdfStripeNames(t *testing.T) {
 		{rt.ToString(Long_CoerceIn(5, 0, 3)) + rt.ToString(Long_CoerceIn(-5, 0, 3)) + rt.ToString(Int_CoerceIn(2, 2, 2)), "302"},
 		{rt.ToString(MinOf(0.0, math.Copysign(0, -1))) + " " + rt.ToString(MinOf(math.Copysign(0, -1), 0.0)) + " " + rt.ToString(MinOf(1, math.NaN())), "-0.0 -0.0 NaN"},
 		{rt.ToString(String_Lines("a\r\nb\rc\n")) + rt.ToString(String_Lines("")) + rt.ToString(String_Lines("\r\r\n\n")), "[a, b, c, ][][, , , ]"},
-		{rt.ToString(Regex_String(`\s+`).Split(" a  b ")) + rt.ToString(Regex_String("a").Split("")) + rt.ToString(Regex_String(",").Split("x")), "[, a, b, ][][x]"},
-		{fmt.Sprint(len(String_Lines("")), len(Regex_String("a").Split(""))), "1 1"},
-		{rt.ToString(Regex_String("b*").Split("abc")), "[, a, c, ]"},
-		{rt.ToString(Regex_String("").Split("😀")), "[, 😀, ]"},
+		{rt.ToString(Regex_fun(`\s+`).Split(" a  b ")) + rt.ToString(Regex_fun("a").Split("")) + rt.ToString(Regex_fun(",").Split("x")), "[, a, b, ][][x]"},
+		{fmt.Sprint(len(String_Lines("")), len(Regex_fun("a").Split(""))), "1 1"},
+		{rt.ToString(Regex_fun("b*").Split("abc")), "[, a, c, ]"},
+		{rt.ToString(Regex_fun("").Split("😀")), "[, 😀, ]"},
 		{Uuid_ToString(*id), "01934f2a-bcde-7f01-89ab-cdef01234567"},
 	} {
 		if c[0] != c[1] {

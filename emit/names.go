@@ -15,8 +15,9 @@ import (
 // name with its first letter in upper case, so that a driver can call
 // it; a nested type joins its outer one with _, and anything with a
 // receiver follows the receiver's type: Booking_SupplierPay. Where
-// two declarations of a package come out the same, each fun among
-// them is spelled in full, with its receiver's type arguments and its
+// two declarations of a package come out the same, a fun that is the
+// only fun among them adds _fun, Articles_fun, and each of two or more
+// funs is spelled in full, with its receiver's type arguments and its
 // parameters' types, each val adds _val and each api list's table
 // _api; a type keeps its name, and so does an enum's entries,
 // Kind_entries. What hand-written Go calls an operation of an
@@ -122,6 +123,7 @@ func (e *emitter) name(files []*syntax.File) {
 		at          syntax.Node
 		file        *syntax.File
 		short, full string
+		private     string // the mark of a private declaration, which ends both
 	}
 	var pkgs []string
 	decls := map[string][]*decl{}
@@ -132,11 +134,11 @@ func (e *emitter) name(files []*syntax.File) {
 			pkgs = append(pkgs, pkg)
 		}
 		add := func(obj any, at syntax.Node, visibility, short, full string) {
+			private := ""
 			if visibility == "private" { // this file's alone: another file may have one of the name
-				private := "_f" + strconv.Itoa(number[pkg])
-				short, full = short+private, full+private
+				private = "_f" + strconv.Itoa(number[pkg])
 			}
-			decls[pkg] = append(decls[pkg], &decl{obj, at, f, short, full})
+			decls[pkg] = append(decls[pkg], &decl{obj, at, f, short + private, full + private, private})
 		}
 		var class func(d *syntax.ClassDecl)
 		class = func(d *syntax.ClassDecl) {
@@ -213,14 +215,19 @@ func (e *emitter) name(files []*syntax.File) {
 		}
 	}
 	for _, pkg := range pkgs {
-		shared := map[string]int{}
+		shared, funs := map[string]int{}, map[string]int{}
 		for _, d := range decls[pkg] {
 			shared[d.short]++
+			if f, ok := d.obj.(*check.Func); ok && f.Kind != check.Getter {
+				funs[d.short]++
+			}
 		}
 		taken := map[string]bool{}
 		for _, d := range decls[pkg] {
 			n := d.short
-			if shared[n] > 1 {
+			if f, ok := d.obj.(*check.Func); ok && f.Kind != check.Getter && shared[n] > 1 && funs[n] == 1 {
+				n = strings.TrimSuffix(n, d.private) + "_fun" + d.private
+			} else if shared[n] > 1 {
 				n = d.full
 			}
 			if taken[n] {

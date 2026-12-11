@@ -34,7 +34,7 @@ type Answer struct {
 	at     string         // an SMTP stand-in's stage, "" for the message's end
 }
 
-func Answer_Int_String(status int32, body string) Answer {
+func Answer_fun(status int32, body string) Answer {
 	return Answer{status: int(status), body: body}
 }
 func Silence() Answer { return Answer{} }

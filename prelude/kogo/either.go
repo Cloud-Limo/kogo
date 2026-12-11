@@ -40,9 +40,9 @@ func (f failure) Error() string {
 	return "kogo: a failure outside its raise scope: " + rt.ToString(f.value)
 }
 
-// Either_RaiseEToA is the core's either: it runs block in a new raise
+// Either_fun is the core's either: it runs block in a new raise
 // scope, and gives its value, or the failure raised on its handle.
-func Either_RaiseEToA[E, A any](block func(Raise[E]) A) (result Either[E, A]) {
+func Either_fun[E, A any](block func(Raise[E]) A) (result Either[E, A]) {
 	r := Raise[E]{&scope{}}
 	defer func() {
 		p := recover()

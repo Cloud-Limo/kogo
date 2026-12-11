@@ -130,15 +130,15 @@ func TestCallWrote(t *testing.T) {
 				strings.Join(Called_Wrote[int32](call(db, "desk.aside", "insert into shop values ('b.example')", false)), ", "),
 				strings.Join(Called_Wrote[int32](call(db, "desk.read", "select 1", false)), ", "),
 				failed(func() {
-					CalledA_Refused_ListString[int32](call(db, "desk.count", "insert into shop values ('c.example')", true), nil)
+					Called_Refused_fun[int32](call(db, "desk.count", "insert into shop values ('c.example')", true), nil)
 				}),
 				failed(func() {
-					CalledA_Refused_ListString[int32](call(db, "desk.count", "insert into shop values ('d.example')", true), &kogo.List[string]{"+ shop"})
+					Called_Refused_fun[int32](call(db, "desk.count", "insert into shop values ('d.example')", true), &kogo.List[string]{"+ shop"})
 				}),
 				failed(func() {
-					CalledA_Refused_ListString[int32](call(db, "desk.count", "update shop set domain = 'e.example' where domain = 'd.example'", true), &kogo.List[string]{"+ shop"})
+					Called_Refused_fun[int32](call(db, "desk.count", "update shop set domain = 'e.example' where domain = 'd.example'", true), &kogo.List[string]{"+ shop"})
 				}),
-				failed(func() { CalledA_Refused_ListString[int32](call(db, "desk.none", "select 1", true), nil) }),
+				failed(func() { Called_Refused_fun[int32](call(db, "desk.none", "select 1", true), nil) }),
 				strings.Join(Called_Wrote[int32](call(db, "desk.unread", "delete from shop where domain = 'a.example'", true)), ", "),
 				strings.Join(Served_Wrote(pass(db, "bookCourier", "insert into shop values ('g.example')")), ", "),
 			)

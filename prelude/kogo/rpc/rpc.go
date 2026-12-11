@@ -145,7 +145,7 @@ type Operation[Env any] struct {
 // rolls back too.
 func Tx[Env, I, A any](name string, serializable bool, f func(kogo.Tx, Env, Request, I) kogo.Either[string, A]) Operation[Env] {
 	return Operation[Env]{name, reflect.TypeFor[I](), func(db kogo.Db, again func(*pgconn.PgError) bool, env Env, r Request, input any) kogo.Either[string, answered] {
-		return kogo.Either_RaiseEToA(func(raise kogo.Raise[string]) answered {
+		return kogo.Either_fun(func(raise kogo.Raise[string]) answered {
 			return kogo.InTx(db, serializable, again, func(tx kogo.Tx) answered {
 				return answer(name, bind[A](f(tx, env, r, input.(I)), raise))
 			})
@@ -170,7 +170,7 @@ func Gated[Env, I, P, A any](name string, serializable bool, gate func(kogo.Tx, 
 	work func(Env, P, I) kogo.Either[string, A]) Operation[Env] {
 	return Operation[Env]{name, reflect.TypeFor[I](), func(db kogo.Db, again func(*pgconn.PgError) bool, env Env, r Request, input any) kogo.Either[string, answered] {
 		in := input.(I)
-		return kogo.Either_RaiseEToA(func(raise kogo.Raise[string]) answered {
+		return kogo.Either_fun(func(raise kogo.Raise[string]) answered {
 			return kogo.InTx(db, serializable, again, func(tx kogo.Tx) answered {
 				given := bind[P](reading(tx, serializable, func() kogo.Either[string, P] { return gate(tx, env, r, in) }), raise)
 				return answer(name, bind[A](work(env, given, in), raise))
@@ -186,7 +186,7 @@ func Gated[Env, I, P, A any](name string, serializable bool, gate func(kogo.Tx, 
 func Outside[Env, I, P, A any](name string, serializable bool, gate func(kogo.Tx, Env, Request, I) kogo.Either[string, P], work func(Env, P, I) kogo.Either[string, A]) Operation[Env] {
 	return Operation[Env]{name, reflect.TypeFor[I](), func(db kogo.Db, again func(*pgconn.PgError) bool, env Env, r Request, input any) kogo.Either[string, answered] {
 		in := input.(I)
-		return kogo.Either_RaiseEToA(func(raise kogo.Raise[string]) answered {
+		return kogo.Either_fun(func(raise kogo.Raise[string]) answered {
 			given := kogo.InTx(db, serializable, again, func(tx kogo.Tx) P {
 				return bind[P](reading(tx, serializable, func() kogo.Either[string, P] { return gate(tx, env, r, in) }), raise)
 			})

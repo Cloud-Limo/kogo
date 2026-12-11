@@ -69,9 +69,9 @@ func (t Triple[A, B, C]) String() string {
 	return "(" + rt.ToString(t.First) + ", " + rt.ToString(t.Second) + ", " + rt.ToString(t.Third) + ")"
 }
 
-// Triple_A_B_C is the fun Triple(first, second, third), named apart
+// Triple_fun is the fun Triple(first, second, third), named apart
 // from the type.
-func Triple_A_B_C[A, B, C any](first A, second B, third C) Triple[A, B, C] {
+func Triple_fun[A, B, C any](first A, second B, third C) Triple[A, B, C] {
 	return Triple[A, B, C]{first, second, third}
 }
 
@@ -988,8 +988,8 @@ type Regex struct {
 
 func (r Regex) String() string { return r.pattern }
 
-// Regex_String is the fun Regex(pattern), named apart from the type.
-func Regex_String(pattern string) Regex {
+// Regex_fun is the fun Regex(pattern), named apart from the type.
+func Regex_fun(pattern string) Regex {
 	return Regex{pattern, regexp.MustCompile(`\A(?:` + pattern + `)\z`), regexp.MustCompile(pattern)}
 }
 

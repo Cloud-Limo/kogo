@@ -131,8 +131,8 @@ func answered(c any) string {
 	return fmt.Sprintf("the call answered %v", c)
 }
 
-// CalledA_Ok_fun is called.ok(): the value, or a failed test.
-func CalledA_Ok_fun[A any](this Called[A]) A {
+// Called_Ok_fun is called.ok(): the value, or a failed test.
+func Called_Ok_fun[A any](this Called[A]) A {
 	if c, ok := this.(Called_Ok[A]); ok {
 		return c.Value
 	}
@@ -148,10 +148,10 @@ func Called_Cookies[A any](this Called[A]) kogo.List[rpc.Cookie] {
 	panic(answered(this))
 }
 
-// CalledA_Refused_ListString is called.refused(wrote): the refusal's
+// Called_Refused_fun is called.refused(wrote): the refusal's
 // words, or a failed test, as it is where the refused call left other
 // than wrote says, nothing where it is left out (wrote.go).
-func CalledA_Refused_ListString[A any](this Called[A], wrote *kogo.List[string]) string {
+func Called_Refused_fun[A any](this Called[A], wrote *kogo.List[string]) string {
 	if c, ok := this.(Called_Refused); ok {
 		c.w.refused(wrote)
 		return c.Message

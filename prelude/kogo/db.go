@@ -226,7 +226,7 @@ func attempt[A any](db Db, opts pgx.TxOptions, block func(Tx) A) (a A, conflict 
 // handle as either's block is, and a failure rolls back and is the
 // Left that db.tx gives.
 func Db_Tx_Boolean_RaiseETxToA[E, A any](this Db, serializable *bool, block func(Raise[E], Tx) A) Either[E, A] {
-	return Either_RaiseEToA(func(r Raise[E]) A {
+	return Either_fun(func(r Raise[E]) A {
 		return Db_Tx_Boolean_TxToA(this, serializable, func(tx Tx) A { return block(r, tx) })
 	})
 }

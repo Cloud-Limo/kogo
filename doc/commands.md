@@ -135,8 +135,9 @@ moves to `<=`, `<`, `>=` or `>`, and `x.isBefore(y)` or
 `x.isAfter(y)`, which becomes `!x.isAfter(y)` or `!x.isBefore(y)`. It
 flips those on the lines the branch changed under `--src`, the
 directory of the `.kg` source, against its merge base with `--base`,
-`origin/main` unless given; or every one of the files named, or under
-`--src` with `--all`. A `_test.kg` file is not flipped.
+`origin/main` unless given; or every one of the files named, which
+lie under `--src`, or under `--src` with `--all`. A `_test.kg` file is
+not flipped.
 
 The test command, after `--`, is run in a copy of `--copy`, the whole
 repository unless given, from the copy of the directory the script is

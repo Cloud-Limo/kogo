@@ -11,7 +11,8 @@ every test passed for (doc/way.md, Tests, rule 6):
     --base <ref>   the ref the branch is compared with: the lines the
                    branch changed under <dir> against its merge base
                    with <ref>, origin/main unless given, are flipped
-    <file>...      every comparison of these files instead
+    <file>...      every comparison of these files, which lie in
+                   <dir>, instead
     --all          every comparison under <dir> instead
     --copy <dir>   the directory of the repository copied for the
                    run, the whole repository unless given; whatever
@@ -145,6 +146,9 @@ for what, rel in (('--src', src), ('--copy', copied), ('this directory', cwd)):
         p.error(f'{what} lies outside the repository {root}')
 if not inside(src, copied) or not inside(cwd, copied):
     p.error(f'--src and the directory the script is run from must lie in --copy, {copied}')
+for f in a.files:
+    if not inside(os.path.relpath(os.path.realpath(f), root), src):
+        p.error(f'{f} lies outside --src, {src}')
 
 todo = chosen(a, src)
 print(f'flips: {len(todo)} comparisons to flip', flush=True)

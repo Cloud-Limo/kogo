@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -46,7 +47,8 @@ func TestFlips(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, requires, _ := strings.Cut(string(mod), "\nrequire")
-	write(t, app, "go.mod", "module flipapp\n\ngo 1.27.4\n\nrequire github.com/Cloud-Limo/kogo v0.0.0\n\n"+
+	goLine := regexp.MustCompile(`(?m)^go .*$`).FindString(string(mod))
+	write(t, app, "go.mod", "module flipapp\n\n"+goLine+"\n\nrequire github.com/Cloud-Limo/kogo v0.0.0\n\n"+
 		"replace github.com/Cloud-Limo/kogo => "+kogoRoot+"\n\nrequire"+requires)
 	copyFile(t, filepath.Join(kogoRoot, "go.sum"), filepath.Join(app, "go.sum"))
 	copyFile(t, "testdata/main.go", filepath.Join(app, "main/main.go"))

@@ -196,7 +196,8 @@ bin/kogo schema <app> <file>       # schema.kg: a data class for each table
 It needs Postgres 18 or later: a program with a `sql"""` literal is
 checked against the database `DATABASE_URL` names. `-ext <dir>` after
 a command's name adds an application's binding files.
-`doc/commands.md` has each command in full.
+`doc/commands.md` has each command in full, and the flip script,
+`flips/flips.py`, which lists the comparisons no test stands on.
 
 ## Where to read
 

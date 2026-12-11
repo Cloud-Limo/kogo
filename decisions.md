@@ -9171,3 +9171,30 @@ so it looked the same as one that found no test.
   `replace(oldValue, newValue)` was taken out of DEV-1357 and never
   built, so it has no home to go to: under this rule adding it after
   the `Regex` one moves no name.
+
+## A List's + of one element (DEV-1316), 11 Dec 2026
+
+- **`List<T>.plus(element: T)` is declared after `plus(elements:
+  List<T>)`**, so under DEV-1336's rule `List_Plus` keeps its Go name
+  and the element form is spelled in full, `kogo.ListT_Plus_T`: no Go
+  already emitted moves, and the issue's rename to `ListT_Plus_ListT`
+  is gone with the rule it came from. Not taken: declaring it first,
+  which would give it `List_Plus` and move every `xs + ys`.
+- **A List's `+` of one element that is a `List` or a `Set` is refused,
+  `list-operand`**, as a Set's is `set-operand` and by the same
+  function: kotlinc 2.4.21 reads `xs + ys` on a `List<List<Long>>`
+  through its `Iterable` overload and refuses it where a
+  `List<List<Long>>` is wanted (`kotlin/refused/list-operand.kg`).
+  `-` has no element form, so it needs none. Not taken: one code for
+  both, whose message would say "a Set" of a List.
+- **`xs + emptyList()` is refused now, `type-arguments`**, as
+  `s + emptyList()` on a `Set` already was: an element fits after `+`
+  too, and the argument is typed before a candidate is chosen, so
+  nothing settles its `T`. kotlinc 2.4.21 ranks the `Iterable` form
+  first and takes it, `[1] + emptyList()` giving `[1]` (run 11 Dec
+  2026). The DEV-1314 entry named this cost and its Ruling bound the
+  form anyway; the port writes no such `+`, and spec 12 says to write
+  `emptyList<Long>()`. Not taken: Kotlin's ranking, a collection
+  parameter before an element one, with the argument typed against
+  each, which is more of `resolve` than this issue's budget (about
+  25 code / 5 tests, a guess). Reopens when a program wants it.

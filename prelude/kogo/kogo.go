@@ -325,6 +325,8 @@ func List_Plus[T any](this, elements List[T]) List[T] {
 	return append(append(make(List[T], 0, len(this)+len(elements)), this...), elements...)
 }
 
+func ListT_Plus_T[T any](this List[T], element T) List[T] { return List_Plus(this, List[T]{element}) }
+
 // List_Minus keeps, in order, each element that elements does not
 // hold, as == has it, as Kotlin's does.
 func List_Minus[T any](this, elements List[T]) List[T] {

@@ -1379,7 +1379,13 @@ and not a promise that it is all:
 - A `Set`'s `+` or `-` of one element that is itself a `List` or a
   `Set` is refused at `kogo check` with `set-operand`: Kotlin takes a
   `List` or a `Set` there as the elements to add or remove, and gives
-  a `Set<Any>`. Write `setOf(x)` to add or remove `x` whole.
+  a `Set<Any>`. Write `setOf(x)` to add or remove `x` whole. So is a
+  `List`'s `+` of one such element, with `list-operand`: write
+  `listOf(x)`.
+- An empty `emptyList()` or `listOf()` after a `List`'s `+`, or a
+  `Set`'s `+` or `-`, needs its type argument, `xs + emptyList<Long>()`:
+  an element fits there too, and Kogo does not rank the two as Kotlin
+  does.
 - `trim(char)` takes one `Char`, where Kotlin's takes any number.
 - `split(delimiter)` takes one `String`, where Kotlin's also takes
   several, a `Char`, `ignoreCase` and `limit`; `split(regex)` takes no

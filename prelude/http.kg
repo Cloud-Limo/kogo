@@ -11,9 +11,9 @@
 // or a number that long or double cannot hold, as "kogo.http: read
 // another type", with the call's method and path, the key, the type
 // wanted and the type found: never the value. The read still gives
-// null. An absent key, JSON's null and every read of a Json.parse value
-// log nothing. A handle's own headers and query fields are never
-// logged.
+// null, or Unreadable. An absent key, JSON's null and every read of a
+// Json.parse value log nothing. A handle's own headers and query fields
+// are never logged.
 package kogo.http
 
 // A handle for one service, made in main with its address, the headers
@@ -108,20 +108,43 @@ external fun Http.logRefusal(endpoint: Action, why: String)
 
 // An answer is one JSON object, read by key: string, long, double,
 // boolean, at (a nested object), list (an array of objects) and strings
-// (an array of strings). A read gives null where the key is absent, is
+// (an array of strings), each in two forms, as Kotlin pairs first with
+// firstOrNull. The OrNull form gives null where the key is absent, is
 // JSON's null or holds another type, an array with one element of
 // another type among them: a string that holds digits is not a number.
+// The plain form is for a key the service always sends: it gives the
+// value, or, where the OrNull form gives null, Unreadable("the answer
+// has no readable <key>"), the key as written. Read with bind() in an
+// either block, a model's field names its key once:
+//
+//   fun cardOf(card: Json): Either<HttpFailure, Card> = either {
+//       Card(brand = card.string("brand").bind(),
+//            expiryYear = card.long("exp_year").bind().toInt(),
+//            cardholderName = card.stringOrNull("name"))
+//   }
+//
+// A client whose failure is its own type converts the block's once, by
+// mapLeft (spec.md 9), not each read. Kotlin's plain form throws, and
+// this one answers an Either: decisions.md, DEV-1546.
+//
 // raw() is the object's text untouched, and Json.parse(text) is null
 // for text that is not one JSON object. A 2xx answer with no body reads
 // as an object with no keys, and a 2xx answer that is anything else
 // than one JSON object is Unreadable.
-external fun Json.string(key: String): String?
-external fun Json.long(key: String): Long?
-external fun Json.double(key: String): Double?
-external fun Json.boolean(key: String): Boolean?
-external fun Json.at(key: String): Json?
-external fun Json.list(key: String): List<Json>?
-external fun Json.strings(key: String): List<String>?
+external fun Json.stringOrNull(key: String): String?
+external fun Json.longOrNull(key: String): Long?
+external fun Json.doubleOrNull(key: String): Double?
+external fun Json.booleanOrNull(key: String): Boolean?
+external fun Json.atOrNull(key: String): Json?
+external fun Json.listOrNull(key: String): List<Json>?
+external fun Json.stringsOrNull(key: String): List<String>?
+external fun Json.string(key: String): Either<HttpFailure, String>
+external fun Json.long(key: String): Either<HttpFailure, Long>
+external fun Json.double(key: String): Either<HttpFailure, Double>
+external fun Json.boolean(key: String): Either<HttpFailure, Boolean>
+external fun Json.at(key: String): Either<HttpFailure, Json>
+external fun Json.list(key: String): Either<HttpFailure, List<Json>>
+external fun Json.strings(key: String): Either<HttpFailure, List<String>>
 external fun Json.raw(): String
 
 external object Json {
@@ -137,7 +160,7 @@ external object Json {
 // Unreadable(why) for a 2xx that is not one JSON object. What a refusal
 // means is the client's to say, and a client raises Unreadable itself
 // for an answer that lacks, or holds in another type, what the service
-// always sends.
+// always sends, as a plain read of a Json does.
 //
 // An HttpFailure says how far a call got and nothing else. It is one
 // call's: a function that makes more than one call gives what the
@@ -150,7 +173,7 @@ external object Json {
 //
 //   private fun asked(google: Http, endpoint: Lookup, fields: List<Field>): Either<GoogleFailure, Json> = either {
 //       val json = google.ask(endpoint, fields).mapLeft { GoogleFailure.Wire(it) }.bind()
-//       val status = json.string("status")
+//       val status = json.stringOrNull("status")
 //       when (status) {
 //           "OK" -> json
 //           "NOT_FOUND" -> raise(GoogleFailure.NotFound)

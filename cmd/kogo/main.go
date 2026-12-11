@@ -424,7 +424,7 @@ func migrateDir(dir string, out, fatal *json.Encoder) int {
 // refuses a file that kogo schema did not write, by its header, so
 // that a hand-written one is not lost.
 func writeSchema(app, file string, fatal *json.Encoder) int {
-	if !begins(file, schema.Header) {
+	if !begins(file, check.SchemaHeader) {
 		if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
 			fatal.Encode(syntax.Error{File: file, Code: "not-written", Message: fmt.Sprintf("%s was not written by kogo schema, which would write over it: remove it, keeping the classes that are no table's in another file, or name another file", file)})
 			return 2

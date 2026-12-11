@@ -47,13 +47,17 @@ var name = regexp.MustCompile(`\A[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*\z`)
 // label is a name an enum's constant can have (spec.md 10.4).
 var label = regexp.MustCompile(`\A[\p{L}_][\p{L}\p{Nd}_]*\z`)
 
+// relation is a table or an enum of the listed query.
+type relation struct{ Kind, Name, Quoted string }
+
 // Write gives the text of package pkg's schema.kg, from the database
 // conn reads and db maps. Its classes and enums stand in the order of
 // their names, so one schema always writes the same bytes. What has no
-// Kogo type is left out, with a comment in its place that says why.
+// Kogo type is left out, with a comment in its place that says why,
+// and so is a table or an enum whose class would take a name the file
+// already gives a type: a written enum's, or one a property writes.
 func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string) ([]byte, error) {
 	rows, _ := conn.Query(ctx, listed)
-	type relation struct{ Kind, Name, Quoted string }
 	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[relation])
 	if err != nil {
 		return nil, err
@@ -61,37 +65,83 @@ func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string)
 	slices.SortFunc(all, func(x, y relation) int {
 		return cmp.Or(strings.Compare(x.Kind, y.Kind), strings.Compare(x.Name, y.Name)) // enums first
 	})
-	var body strings.Builder
-	imports := map[string]bool{}
-	unnamed := map[string]bool{} // by Kogo name, the enums left out
-	for _, r := range all {
+	// First each enum and each table's columns; then the names the
+	// properties write, so that no class is named as one of them.
+	type entry struct {
+		r    relation
+		typ  sqlpass.Type     // an enum's
+		cols []sqlpass.Column // a table's
+		why  string           // why it is left out
+	}
+	entries := make([]entry, len(all))
+	uses := map[string]bool{} // the types a property writes, but an enum
+	for i, r := range all {
+		e := entry{r: r}
 		if r.Kind == "enum" {
 			st, err := db.Check(ctx, "select null::"+r.Quoted+" as v", nil)
 			if err != nil {
 				return nil, err
 			}
-			t := st.Columns[0].Type
-			if bad := slices.DeleteFunc(slices.Clone(t.Labels), named); len(bad) > 0 {
-				unnamed[t.Name] = true
-				fmt.Fprintf(&body, "\n// The enum %s is left out: its label %q is no name a constant can have (spec.md 10.4).\n", r.Name, bad[0])
+			e.typ = st.Columns[0].Type
+			if bad := slices.DeleteFunc(slices.Clone(e.typ.Labels), named); len(bad) > 0 {
+				e.why = fmt.Sprintf("its label %q is no name a constant can have (spec.md 10.4)", bad[0])
+			}
+		} else {
+			cols, why, err := columns(ctx, db, r.Quoted)
+			if err != nil {
+				return nil, err
+			}
+			if why == "" && !name.MatchString(r.Name) {
+				why = "its name is not snake_case, so no class is named for it"
+			}
+			e.cols, e.why = cols, why
+			for _, c := range cols {
+				if c.Type.List {
+					uses["List"] = true
+				}
+				if !c.Type.Enum {
+					uses[c.Type.Name] = true
+				}
+			}
+		}
+		entries[i] = e
+	}
+	written := map[string][]string{} // each enum written, by Kogo name, to its labels
+	for i, e := range entries {
+		if e.r.Kind == "enum" && e.why == "" {
+			if uses[e.typ.Name] {
+				entries[i].why = fmt.Sprintf("its name %s is a type this file's properties write", e.typ.Name)
+			} else {
+				written[e.typ.Name] = e.typ.Labels
+			}
+		}
+	}
+	var body strings.Builder
+	imports := map[string]bool{}
+	for _, e := range entries {
+		if e.r.Kind == "enum" {
+			if e.why != "" {
+				fmt.Fprintf(&body, "\n// The enum %s is left out: %s.\n", e.r.Name, e.why)
 				continue
 			}
-			fmt.Fprintf(&body, "\nenum class %s { %s }\n", t.Name, strings.Join(t.Labels, ", "))
+			fmt.Fprintf(&body, "\nenum class %s { %s }\n", e.typ.Name, strings.Join(e.typ.Labels, ", "))
 			continue
 		}
-		cols, why, err := columns(ctx, db, r.Quoted, unnamed)
-		if err != nil {
-			return nil, err
+		why := e.why
+		for _, c := range e.cols {
+			if why == "" && c.Type.Enum && !slices.Equal(written[c.Type.Name], c.Type.Labels) {
+				why = fmt.Sprintf("its column %s has an enum this file does not write", c.Name)
+			}
 		}
-		if why == "" && !name.MatchString(r.Name) {
-			why = "its name is not snake_case, so no class is named for it"
+		if class := pascal(e.r.Name); why == "" && (uses[class] || written[class] != nil) {
+			why = fmt.Sprintf("its class would be named %s, which this file names already", class)
 		}
 		if why != "" {
-			fmt.Fprintf(&body, "\n// The table %s is left out: %s.\n", r.Name, why)
+			fmt.Fprintf(&body, "\n// The table %s is left out: %s.\n", e.r.Name, why)
 			continue
 		}
-		fmt.Fprintf(&body, "\ndata class %s(\n", pascal(r.Name))
-		for _, c := range cols {
+		fmt.Fprintf(&body, "\ndata class %s(\n", pascal(e.r.Name))
+		for _, c := range e.cols {
 			t := kogo(c.Type)
 			if timeTypes[c.Type.Name] {
 				imports[c.Type.Name] = true
@@ -116,10 +166,9 @@ func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string)
 }
 
 // columns gives the columns of `select *` from the table quoted, or
-// why the table has no data class: a column of no Kogo type, of a
-// composite type or of an enum left out, or one whose name no property
-// has.
-func columns(ctx context.Context, db *sqlpass.Checker, quoted string, unnamed map[string]bool) ([]sqlpass.Column, string, error) {
+// why the table has no data class: a column of no Kogo type or of a
+// composite type, or one whose name no property has.
+func columns(ctx context.Context, db *sqlpass.Checker, quoted string) ([]sqlpass.Column, string, error) {
 	st, err := db.Check(ctx, "select * from "+quoted, nil)
 	var fault *sqlpass.Error
 	if errors.As(err, &fault) {
@@ -135,8 +184,6 @@ func columns(ctx context.Context, db *sqlpass.Checker, quoted string, unnamed ma
 			return nil, fmt.Sprintf("its column %q is not snake_case, or is a keyword, so no property is named for it", c.Name), nil
 		case c.Type.Fields != nil:
 			return nil, fmt.Sprintf("its column %s has the composite type %s, whose class is the author's to write", c.Name, c.Type.Name), nil
-		case c.Type.Enum && unnamed[c.Type.Name]:
-			return nil, fmt.Sprintf("its column %s has an enum left out", c.Name), nil
 		}
 	}
 	return st.Columns, "", nil

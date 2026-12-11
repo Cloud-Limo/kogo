@@ -85,8 +85,9 @@ document.
   with a comment on its column that says the rule in words.** Carried
   over from cusoon2.
 - **A migration commits with what is written from the schema**: the
-  TypeScript of `kogo ts` and the `schema.kg` of `kogo schema`. The application's checks write each again and fail
-  when `git diff` shows a change. Carried over from cusoon2, whose
+  TypeScript of `kogo ts` and the `schema.kg` of `kogo schema`. The
+  application's checks write each again and fail when `git diff`
+  shows a change. Carried over from cusoon2, whose
   migrations commit with their regenerated jOOQ sources. The Go that
   `kogo emit` writes is not committed: each step that compiles it
   emits first.

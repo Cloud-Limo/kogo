@@ -19,7 +19,8 @@ on the PR, and the fix commits against them,
 on unless both hold: the fix commits make every Fix the Review and its
 Rulings left standing, and change no `spec.md` or file under `spec/`
 but as a Fix or a Ruling said; the Fixed has nothing under Open that a
-later Ruling has not answered.
+later Ruling has not answered, but for one that only restates the
+third paragraph's order.
 
 When the read is done, run
 `until [ -e <dir>/done ]; do sleep 5; done; cat <dir>/check` as a
@@ -38,11 +39,15 @@ head you read, say in the `Clerk:` comment what it now holds that the
 Review did not read: the check's merge of the base, or another push.
 
 The check takes the PR and the branch from the newest Handoff,
-its first PR; when the Handoff names two, both carrying "Fixes DEV-NNN"
-so the issue closes at the last merge, a line after all the others
-names the other: check that one only from the `Ready to merge:` row,
-with the PR after `DEV-NNN`, as for the Kogo PR of a `Checked:`'s
-`Waiting on this merge:` line. For a Kogo PR it makes or moves
+its first PR. When that Handoff's first line names a Kogo PR and a
+cusoon2 one, the second after `· and`, the cusoon2 one, pinned to the
+Kogo one's head, merges first: while it is open, check it, its url
+after `DEV-NNN` when it is the second. The fix commits you read stay
+the Review's PR's, but `pass` is held to the checked PR's head, `gh pr
+view <url> --json headRefOid`, and a `fix:` phrase for it gains `, the
+pin on <Kogo PR url>'s head, never on main`. Once it has merged, check the
+Kogo one from the `Ready to merge:` row, with the PR after `DEV-NNN`.
+For a Kogo PR it makes or moves
 `~/Dev/kogo-dev-NNN`, merges `main` into a PR that fell behind and
 pushes it (a clean merge of the base changes nothing the Review read, so
 it is yours though you write no code), runs the tests, `leaks` and,

@@ -10,6 +10,7 @@ bin/kogo ts <dir> <out>
 bin/kogo table <dir> <file>
 bin/kogo test <dir> <out> <main>
 bin/kogo migrate <dir>
+bin/kogo schema <app> <file>
 ```
 
 Each command takes `-ext <dir>` after its name, as in `bin/kogo check
@@ -89,6 +90,24 @@ create table kogo_migration (
     applied timestamptz not null
 );
 ```
+
+`kogo schema` writes into `<file>` the package `<app>.schema` from the
+database `DATABASE_URL` names, or the `PG*` variables when it is
+unset: a data class for each table, its properties the columns in
+the table's order, and an enum class for each enum (spec.md 10.3);
+package `schema` does it. The tables and enums are those a statement
+names without a schema: of two of one name, the one the
+`search_path` finds first, and none of Postgres's own. A view and a
+partition have no class, and nor has a table with a column of no Kogo
+type, of a composite type or of an enum whose label no constant can
+have, or a name that is not snake_case: a comment in the class's place
+says why. Its first line is its header, and two runs over one schema
+write the same bytes, so an application's checks run it again after
+its migrations and fail when `git diff` shows a change. Put the file
+in the program's directory, as `<dir>/schema/schema.kg`; `kogo check`
+knows its data classes by the header and keeps them off the wire
+(spec/15-operations.md 15.4). It refuses, `not-written`, exit 2, to
+write over a file that does not begin with its header.
 
 ## kogo-sql and the test database
 

@@ -85,8 +85,7 @@ document.
   with a comment on its column that says the rule in words.** Carried
   over from cusoon2.
 - **A migration commits with what is written from the schema**: the
-  TypeScript of `kogo ts` and, once `kogo schema` is built (DEV-1632),
-  `schema.kg`. The application's checks write each again and fail
+  TypeScript of `kogo ts` and the `schema.kg` of `kogo schema`. The application's checks write each again and fail
   when `git diff` shows a change. Carried over from cusoon2, whose
   migrations commit with their regenerated jOOQ sources. The Go that
   `kogo emit` writes is not committed: each step that compiles it
@@ -109,14 +108,15 @@ document.
   is named as the browser thinks of the thing**, which may be the
   table's own name. A file that holds both imports the row as
   `BookingRow`. Any other class is named for what it is for and lists
-  its columns. Until `kogo schema` writes the row classes (DEV-1632),
-  they are written by hand, and `kogo check` holds a `select *` into
-  one to its table: every property filled, every column used.
+  its columns. `kogo check` holds a `select *` into a row class to
+  its table: every property filled, every column used.
 - **A row class never crosses the wire.** What the database holds and
   what the API answers are two different things. An operation takes
   and answers classes named for their purpose, so a column added to a
   table reaches no browser, and no browser sets it, until someone
-  writes it into such a class.
+  writes it into such a class. `kogo check` refuses an input or an
+  answer that reaches a data class of the file `kogo schema` wrote
+  (`wire-row`).
 
 ## Rules
 
@@ -248,8 +248,8 @@ split, so that each part leaves the tree whole.
 | --- | --- |
 | SQL fits the schema; a `select *` fills its row class exactly | `kogo check` (spec 10) |
 | The TypeScript is the lists' as they are | CI: `kogo ts`, then `git diff` |
-| `schema.kg` is the tables' as they are | CI, once `kogo schema` is built (DEV-1632) |
-| No row class crosses the wire | the Code review, until DEV-1632 has `kogo check` refuse it |
+| `schema.kg` is the tables' as they are | CI: `kogo schema`, then `git diff` |
+| No row class crosses the wire | `kogo check` (`wire-row`) |
 | A page calls only what a list serves, with its types | `tsc` |
 | An operation's writes are read by a test | `kogo test`, with `test.Unread` |
 | Every operation of a list is called in its test, or named beside its table with its reason | the test, by `uncalled` |

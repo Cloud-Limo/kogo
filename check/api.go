@@ -374,14 +374,16 @@ func wireTime(d *TypeDecl) bool {
 // constructor behind one reached earlier is found. Each walk reads a
 // type once, so a type that holds itself ends.
 func (c *checker) wire(id *syntax.Ident, what string, whole Type, w *reach) {
-	bad := func(t Type, path, why string) {
-		where := "is a " + t.String()
+	place := func(t Type, path string) string {
 		if path != "" {
-			where = "holds " + path + ": " + t.String()
+			return "holds " + path + ": " + t.String()
 		} else if t != whole {
-			where = "holds a " + t.String()
+			return "holds a " + t.String()
 		}
-		c.errorf(id, "wire", "%s's %s %s, %s (spec/15-operations.md 15.4)", id.Name, what, where, why)
+		return "is a " + t.String()
+	}
+	bad := func(t Type, path, why string) {
+		c.errorf(id, "wire", "%s's %s %s, %s (spec/15-operations.md 15.4)", id.Name, what, place(t, path), why)
 	}
 	been := map[*TypeDecl]bool{} // this walk's, for the input's marks
 	var walk func(t Type, path string)
@@ -416,6 +418,8 @@ func (c *checker) wire(id *syntax.Ident, what string, whole Type, w *reach) {
 				wall = "marked @" + d.Ctor.markers[0].Name
 			}
 			bad(t, path, fmt.Sprintf("whose constructor is %s, and no request makes one: take the id or the slug in the input and make the value with the function that checks it", wall))
+		case row(d):
+			c.rowOnWire(id, what, place(t, path), d)
 		case been[d], w.seen[d] && what != "input":
 		default:
 			been[d] = true

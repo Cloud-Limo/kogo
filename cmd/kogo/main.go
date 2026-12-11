@@ -9,6 +9,9 @@
 //	                        check them and, when they pass, write their Go under out with
 //	                        their tests and run the Go main package in the directory main
 //	kogo migrate <dir>      apply the migrations in dir to the database (package migrate)
+//	kogo schema <app> <file>
+//	                        write into file the package <app>.schema of the database's
+//	                        tables and enums (package schema)
 //
 // Each command takes -ext <ext> after its name: the .kg files under
 // ext are the application's own binding files (spec/13-bindings.md), and the Go
@@ -63,6 +66,7 @@ import (
 	"github.com/Cloud-Limo/kogo/emit"
 	"github.com/Cloud-Limo/kogo/migrate"
 	"github.com/Cloud-Limo/kogo/prelude"
+	"github.com/Cloud-Limo/kogo/schema"
 	"github.com/Cloud-Limo/kogo/sqlpass"
 	"github.com/Cloud-Limo/kogo/syntax"
 	"github.com/Cloud-Limo/kogo/table"
@@ -84,8 +88,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 2 && args[0] == "migrate" {
 		return migrateDir(args[1], out, fatal)
 	}
+	if len(args) == 3 && args[0] == "schema" {
+		return writeSchema(args[1], args[2], fatal)
+	}
 	if !(len(args) == 2 && args[0] == "check" || len(args) == 3 && (args[0] == "emit" || args[0] == "ts" || args[0] == "table") || len(args) == 4 && args[0] == "test") {
-		fatal.Encode(syntax.Error{Code: "usage", Message: "usage: kogo check <dir>, kogo emit <dir> <out>, kogo ts <dir> <out>, kogo table <dir> <file>, or kogo test <dir> <out> <main>, each with -ext <ext> after its name for an application's binding files, or kogo migrate <dir>"})
+		fatal.Encode(syntax.Error{Code: "usage", Message: "usage: kogo check <dir>, kogo emit <dir> <out>, kogo ts <dir> <out>, kogo table <dir> <file>, or kogo test <dir> <out> <main>, each with -ext <ext> after its name for an application's binding files, or kogo migrate <dir>, or kogo schema <app> <file>"})
 		return 2
 	}
 	pre, err := prelude.Files()
@@ -407,6 +414,44 @@ func migrateDir(dir string, out, fatal *json.Encoder) int {
 	}
 	if len(faults) > 0 {
 		return 1
+	}
+	return 0
+}
+
+// writeSchema writes into file the package app.schema, a data class
+// for each table of the database $DATABASE_URL names, or the PG*
+// variables when that is unset, and an enum for each of its enums. It
+// refuses a file that kogo schema did not write, by its header, so
+// that a hand-written one is not lost.
+func writeSchema(app, file string, fatal *json.Encoder) int {
+	if !begins(file, schema.Header) {
+		if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
+			fatal.Encode(syntax.Error{File: file, Code: "not-written", Message: fmt.Sprintf("%s was not written by kogo schema, which would write over it: remove it, keeping the classes that are no table's in another file, or name another file", file)})
+			return 2
+		}
+	}
+	ctx := context.Background()
+	url := os.Getenv("DATABASE_URL")
+	conn, err := pgx.Connect(ctx, url)
+	if err == nil {
+		defer conn.Close(ctx)
+	}
+	var db *sqlpass.Checker
+	if err == nil {
+		db, err = sqlpass.Connect(ctx, url)
+	}
+	if err != nil {
+		fatal.Encode(syntax.Error{Code: "sql-connect", Message: fmt.Sprintf("no database to read, set DATABASE_URL or the PG* variables: %v", err)})
+		return 2
+	}
+	defer db.Close(ctx)
+	text, err := schema.Write(ctx, conn, db, app+".schema")
+	if err == nil {
+		err = os.WriteFile(file, text, 0o644)
+	}
+	if err != nil {
+		fatal.Encode(syntax.Error{File: file, Code: "schema", Message: err.Error()})
+		return 2
 	}
 	return 0
 }

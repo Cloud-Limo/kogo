@@ -268,6 +268,12 @@ Inputs and answers are JSON.
   a data class, with an enum that says which case it is.
 - `Unit` stands only as the whole input or the whole answer.
 - A data class on the wire has no type parameters.
+- A table's whole row never crosses the wire: what the database holds
+  and what an operation answers are two things. An input or answer
+  that is or holds a data class of a file `kogo schema` wrote (spec.md
+  10.3), known by the header it begins with, edited since or not, is a
+  compile error, `wire-row`: declare a class named for what it is for,
+  with the columns it sends. An enum of that file may cross.
 - An input that is or holds a data class whose constructor is marked
   (11), private or internal (2) is a compile error, since a caller
   would make what the program lets only its own code make: take the id

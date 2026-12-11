@@ -25,7 +25,10 @@ var Memory, Passes uint32 = 19 * 1024, 2
 // choice, and ten passes, about half a second.
 const maxMemory, maxPasses = 1 << 16, 10
 
-var b64 = base64.RawStdEncoding
+// Strict, so that a salt or key with a padding bit set is refused:
+// Hash writes none, and each hash then has one text. Decoding skips
+// CR and LF even so, and Verify refuses a hash holding either.
+var b64 = base64.RawStdEncoding.Strict()
 
 // Hash gives the password's argon2id hash in the PHC string format,
 // $argon2id$v=19$m=19456,t=2,p=1$<salt>$<key>, with a new random salt.
@@ -42,7 +45,7 @@ func Verify(password, hash string) bool {
 	parts := strings.Split(hash, "$")
 	var memory, passes uint32
 	var threads uint8
-	if len(parts) != 6 || parts[1] != "argon2id" || parts[2] != fmt.Sprintf("v=%d", argon2.Version) {
+	if len(parts) != 6 || strings.ContainsAny(hash, "\r\n") || parts[1] != "argon2id" || parts[2] != fmt.Sprintf("v=%d", argon2.Version) {
 		return false
 	}
 	if n, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &memory, &passes, &threads); n != 3 || err != nil || passes == 0 || passes > maxPasses || threads == 0 || memory > maxMemory || parts[3] != fmt.Sprintf("m=%d,t=%d,p=%d", memory, passes, threads) {

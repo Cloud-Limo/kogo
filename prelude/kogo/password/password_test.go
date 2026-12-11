@@ -26,6 +26,15 @@ func TestHashVerify(t *testing.T) {
 			t.Errorf("%q verifies", h)
 		}
 	}
+	// The same bytes in another text: a padding bit set in the key's
+	// or the salt's last character, or a line break in the key.
+	const enc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	pad := func(i int) string { return a[:i] + string(enc[strings.IndexByte(enc, a[i])|1]) + a[i+1:] }
+	for _, h := range []string{pad(len(a) - 1), pad(strings.LastIndex(a, "$") - 1), a[:len(a)-1] + "\n" + a[len(a)-1:]} {
+		if Verify("correct horse", h) {
+			t.Errorf("%q verifies", h)
+		}
+	}
 }
 
 // The test main's lower cost is faster, and a hash made at either

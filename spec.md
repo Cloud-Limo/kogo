@@ -494,6 +494,16 @@ other's, as Kotlin infers: `s.ifEmpty { "x" }` is a `String` and
 the prelude's alone, as kotlinc chooses so only in its library: the
 program's own pair is ambiguous at such a call.
 
+A second, Kotlin's ranking of a collection before an element: where
+the prelude's forms of one parameter left include an element form,
+whose parameter is a bare `T`, as a `List`'s `+` and a `Set`'s `+` and
+`-` do, the argument is read as each other form wants it, in the order
+the prelude declares them, and the first it fits with no error is
+taken. Only when it fits none is it read on its own, as below. So
+`xs + emptyList()` adds nothing, `ys.map { it }` after a `List<Int?>`'s
+`+` gives a `List<Int?>`, and `ys` after a `List<List<Int>>`'s `+` is
+an element, which section 12 refuses.
+
 Where the receiver, the count and the names leave one candidate, each
 argument is read as that candidate's parameter wants it, so a whole-number literal
 is a `Long` for a `Long` parameter. Where they leave several, each
@@ -1393,11 +1403,6 @@ and not a promise that it is all:
   a `Set<Any>`. Write `setOf(x)` to add or remove `x` whole. So is a
   `List`'s `+` of one such element, with `list-operand`: write
   `listOf(x)`.
-- After a `List`'s `+`, or a `Set`'s `+` or `-`, an `emptyList()` or
-  `listOf()` anywhere in the operand, an `if`'s or a `when`'s branch
-  included, needs its type argument, `xs + emptyList<Long>()`: an
-  element fits there too, so the operand is typed with no type it is
-  wanted as, and Kogo does not yet rank the two forms as Kotlin does.
 - `trim(char)` takes one `Char`, where Kotlin's takes any number.
 - `split(delimiter)` takes one `String`, where Kotlin's also takes
   several, a `Char`, `ignoreCase` and `limit`; `split(regex)` takes no

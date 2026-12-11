@@ -8973,3 +8973,22 @@ cusoon2 PR 1840.
   a PR; an old commit's Go needs that commit's schema to emit again,
   a release's tarball and CI's artifacts aside; a release of a sha
   whose CI run is older than 90 days waits for CI to run on it again.
+
+## An author's lambda keeps its lines (DEV-1595), 11 Dec 2026
+
+From Greg's reading of Kogo PR 305 (DEV-1568), 7 Dec 2026.
+
+- **A lambda that takes a parameter, `it` included, keeps its body on
+  lines of its own** in the Go, however short: its body is the
+  author's logic, and the fold took away the indent that shows where
+  it starts and ends. Every other closure of one `return` stays on its
+  call's line: a lambda that takes none (the message of `ensure`, an
+  `either { … }` block, whose raise handle is no Kogo parameter), the
+  message after `?: error` and `?: raise`, and the member function
+  `?.` calls, which the emitter writes for a form with no lambda in
+  the Kogo. Decided by the Kogo form, never by a line's length. Not
+  taken: unfolding any lambda the author wrote, which also opens an
+  `ensure`'s message, one Kogo line that reads well folded. This
+  narrows the DEV-1568 entry above, "A closure whose body is one
+  `return` is written on the line of its call". Reopens if a folded
+  lambda without a parameter is found hard to read.

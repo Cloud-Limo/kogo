@@ -1206,11 +1206,12 @@ func TestAliases(t *testing.T) {
 // The emitted Go names its source by a path relative to itself, and
 // starts each line's code at one column, after the line's directive,
 // indented a tab for each block or closure it is in. A closure whose
-// body is one return sits on its line, the body traced to its own.
+// body is one return sits on its line, the body traced to its own,
+// but for a lambda that takes a parameter.
 func TestLayout(t *testing.T) {
 	t.Parallel()
 	_, files, errs := emit(t, "x", "package t\n\n\n\n\n\n\nfun f(n: Int): Int {\n    val g = { x: Int ->\n        val y = x + n\n        y\n    }\n"+
-		"    val h = { x: Int ->\n        x * n\n    }\n    return g(2) + h(3)\n}\n")
+		"    val h = { x: Int ->\n        x * n\n    }\n    val k = {\n        n * 2\n    }\n    return g(2) + h(3) + k()\n}\n")
 	if errs != nil {
 		t.Fatalf("%v", errs)
 	}
@@ -1237,8 +1238,11 @@ func TestLayout(t *testing.T) {
 	if column == 0 || !strings.HasPrefix(inner, "\t\tvar y_ int32 = ") {
 		t.Errorf("no line in a closure in a fun two tabs in:\n%s", text)
 	}
-	if !strings.Contains(text, "\tvar h_ func(int32) int32 = func(x_2_ int32) int32 { /*line ../../t1.kg:14*/return (x_2_ * n_) /*line ../../t1.kg:13*/}\n") {
-		t.Errorf("no closure of one return on one line in:\n%s", text)
+	if !strings.Contains(text, "\tvar h_ func(int32) int32 = func(x_2_ int32) int32 {\n/*line ../../t1.kg:14*/ \t\treturn (x_2_ * n_)\n") {
+		t.Errorf("no lambda with a parameter on lines of its own in:\n%s", text)
+	}
+	if !strings.Contains(text, "\tvar k_ func() int32 = func() int32 { /*line ../../t1.kg:17*/return (n_ * int32(2)) /*line ../../t1.kg:16*/}\n") {
+		t.Errorf("no lambda of one return and no parameter on one line in:\n%s", text)
 	}
 }
 

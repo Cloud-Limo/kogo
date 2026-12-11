@@ -128,7 +128,8 @@ constraints) is worth typing.
    the code starts at one column, then indented a tab a level; except
    the later lines of a statement's raw string, which hold no code. A
    closure whose body is one `return` sits on the line it is written
-   in, its body between its own line's directive and that line's.
+   in, its body between its own line's directive and that line's; but
+   a lambda that takes a parameter keeps its body on lines of its own.
 6. **Small enough to hold in a prompt.** One way to do each thing; the
    spec replaces training data.
 7. **Precise errors.** Errors are machine-readable (file, line,

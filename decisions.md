@@ -9600,7 +9600,7 @@ proposal for `doc/way.md`, which changes only on Greg's word:
   table out. Not taken: teaching 10.3's rule to read `_1` as well,
   which would map `addressLine1` to two columns.
 
-## Seven rules move from the lead's memory (DEV-1699), 12 Dec 2026
+## Nine rules move from the lead's memory (DEV-1699), 12 Dec 2026
 
 - **Sizes in lines go in `AGENTS.md`, rule 2**, which every Kogo
   session reads, an async run included. Not taken: `doc/lead.md`

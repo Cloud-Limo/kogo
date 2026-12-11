@@ -382,8 +382,9 @@ gives the exact phrase, label or command and the session to say it
 in, so that he never starts a move too soon. A move that runs long
 says how long, and asks for the least that answers: a week of run
 files pulled on the Mac took him over an hour, unwarned. One move is
-a row too, numbered 1. The table is shown only when it has a row: with nothing
-for him, the first line says so and no empty table follows. A
+a row too, numbered 1. The table is shown only when it has a row:
+with nothing for him, the first line says so and no empty table
+follows. A
 command he pastes cannot sit in a cell, so it goes in a code block of
 its own under the table, a `cd` too, with where to run it and what it
 prints said in the sentence before.

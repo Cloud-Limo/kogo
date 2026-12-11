@@ -119,7 +119,8 @@ An issue in Backlog says what it waits on with a label, a `Parked:`
 line, or both when the line names open issues: never a line that only
 repeats the label. A wait is never "the next change to a file", which
 nothing brings back. An issue nobody would do is cancelled with a line
-saying why, not kept.
+saying why, not kept; a duplicate too, the line naming the original,
+since Linear's Duplicate state needs a relation no `lin` task sets.
 
 - A phase is a label of the group `Waits on`, put on with `lin label
   DEV-NNN <label>`: `port` (wanted before the Kotlin is deleted),

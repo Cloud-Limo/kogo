@@ -379,8 +379,10 @@ is, as "DEV-887 (the data-classes decision)".
 around them: a bold heading on its own line over a table, as below,
 with the columns `#`, Move and How. Each row stands on its own and
 gives the exact phrase, label or command and the session to say it
-in, so that he never starts a move too soon. One move is a row too,
-numbered 1. The table is shown only when it has a row: with nothing
+in, so that he never starts a move too soon. A move that runs long
+says how long, and asks for the least that answers: a week of run
+files pulled on the Mac took him over an hour, unwarned. One move is
+a row too, numbered 1. The table is shown only when it has a row: with nothing
 for him, the first line says so and no empty table follows. A
 command he pastes cannot sit in a cell, so it goes in a code block of
 its own under the table, a `cd` too, with where to run it and what it
@@ -401,7 +403,13 @@ he says yes: a system file under `/etc` waits for him. And a change
 by hand to the VM's setup, any setting a rebuilt VM would lose, is not
 done until `infra/` makes it too: file the cusoon2 issue with the hand
 change in its Scope. One-off cleaning, as dead trees in `/tmp`, needs
-neither.
+neither, but this VM's permission check refuses it, and any chore
+that destroys (emptying a log, dropping a database, `rm` of a tree,
+stopping a unit, discarding uncommitted files in a checkout), until
+Greg has said yes in the session. Look first (its size, what uses it,
+whether it is pushed), put the exact command to him as a row of You
+can do now, and run it whole on his word: retried in pieces, it is
+refused piece by piece.
 
 No production dump is kept on this VM or the Mac: they hold personal
 data, and a path to one in an older issue names a file that is gone.

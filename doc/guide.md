@@ -23,6 +23,11 @@ issue, the comments and the Review if there is one. Then check it
 against the code and the board as they are now: a document is as old
 as the commit it was written from, and one of DEV-1035's eleven
 questions had been settled by a merge the document did not see.
+A ruling can also be filed and not yet built: before the first thing
+you say of what is ruled or what an application does, and before you
+start research of your own, `lin search` the piece's own nouns. On
+DEV-1641 a habit read from cusoon2's tree had been reversed five days
+before, by an issue filed and not yet built.
 
 ## The design, a piece at a time
 
@@ -54,6 +59,10 @@ have thought about the area for days.
   far it reaches, and what it does not hold, as plainly. Say which
   part is new and which the code already has, and its size as code /
   tests.
+- **Say whose premise it is.** Where a piece rests on a research
+  run's lean, say which of its premises were the brief's: both of
+  DEV-1141's runs leaned to savepoints because their brief said to
+  keep the rollback, and he ruled the other way.
 - **The worst thing** about a piece comes with it, unasked, where
   there is one: in DEV-1141's second sitting he asked for the devil's
   advocate three times, and the first answer turned the sitting.
@@ -124,7 +133,10 @@ argument before it: its own block, every term said in it, no "as
 above" or "the same as the document's", no run's labels for its
 options, and how it differs from now in a short section last. A
 figure he gives from memory may be where one in the code came from:
-check before building a gap on it.
+check before building a gap on it. Where it turns on rules of his
+own, say each again in a sentence with its reason, and what each
+option does to it: he weighs them against each other, and cannot
+from a date or a number.
 
 Lettered options are for two answers that are truly close; most
 choices have one you would make.
@@ -140,7 +152,9 @@ left, say so.
 ## The bookkeeping is yours
 
 - Keep the tally of what he ruled, and open the next message with the
-  ruling just made in a line. He should never need to ask.
+  ruling just made in a line; end it with the calls still to come,
+  numbered, so that he can answer by number. He should never need to
+  ask.
 - Keep decision numbers, issue keys and "as answered on" out of what
   you say to him. They are how you check, not how he thinks.
 - Do check. Before each piece, look for an earlier answer it touches.

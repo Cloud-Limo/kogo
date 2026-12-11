@@ -9599,3 +9599,18 @@ proposal for `doc/way.md`, which changes only on Greg's word:
   `addressLine_1`, names `address_line_1`, and `kogo schema` leaves its
   table out. Not taken: teaching 10.3's rule to read `_1` as well,
   which would map `addressLine1` to two columns.
+
+## Seven rules move from the lead's memory (DEV-1699), 12 Dec 2026
+
+- **Sizes in lines go in `AGENTS.md`, rule 2**, which every Kogo
+  session reads, an async run included. Not taken: `doc/lead.md`
+  alone, since a run's Handoff or a research answer gives sizes too.
+- **The tests for a rule of the Kogo way go in `doc/way.md`'s
+  opening**, where any session that changes it reads them. Not taken:
+  `doc/guide.md`, which only a sitting with Greg reads.
+- **The permission check's refusal of cleaning amends `doc/lead.md`'s
+  chores paragraph**, which said one-off cleaning needs no word of
+  Greg's. Not taken: leaving the paragraph, which sends a lead into
+  the refusal each time.
+- **Reopens** if a session misses one of these rules, or Greg finds
+  one does not earn its lines.

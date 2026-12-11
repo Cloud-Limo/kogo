@@ -9,7 +9,8 @@
 // padded so that the code starts at one column, and is indented a tab
 // for each block or closure it is in; except the later lines of a
 // statement's raw string, which hold no code. A closure whose body is
-// one return is written on one line: see closure.
+// one return is written on one line, but for a lambda that takes a
+// parameter: see closure and lambda.
 package emit
 
 import (
@@ -317,6 +318,12 @@ func (e *emitter) closure(head, body string) string {
 			return head + " { " + dir + code + " " + back + "}"
 		}
 	}
+	return e.unfolded(head, body)
+}
+
+// unfolded gives a Go function literal with its body on lines of its
+// own, however short.
+func (e *emitter) unfolded(head, body string) string {
 	return head + " {\n" + body + e.dir() + "}"
 }
 

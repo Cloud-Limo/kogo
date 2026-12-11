@@ -48,7 +48,7 @@ pushes it (a clean merge of the base changes nothing the Review read, so
 it is yours though you write no code), runs the tests, `leaks` and,
 unless the PR changes only `.md` files, `mise run kotlin` and
 cusoon2's `kogo/run.sh` with `KOGO_CASES=none`: the port's Kogo tests,
-emit (a stale one fails), wall and Go builds against this Kogo, and
+emit, wall and Go builds against this Kogo, and
 no case. The comparison with cusoon2's Kotlin runs whole at the cusoon2
 PR that moves the pin (DEV-1408).
 For a cusoon2 PR it makes or moves `~/Dev/cusoon2-dev-NNN`, detached at

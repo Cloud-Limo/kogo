@@ -8989,3 +8989,50 @@ answer, whose Decided this is.
 - **`spec.md` names `sha256` in its table of what Kotlin writes and
   Kogo writes instead**, the one place that lists `kogo.text`'s names,
   beside `plain`.
+
+## cusoon2's emitted Go leaves git (DEV-1588), 11 Dec 2026
+
+From Greg's rulings in the sitting on DEV-1587, 6 Dec 2026; built in
+cusoon2 PR 1840.
+
+- **cusoon2 does not commit `kogo/go/out`.** Every step that compiles
+  it emits it first, with the Kogo `kogo/go/go.mod` pins: the stack,
+  the Go servers, the Go tests, CI's browser job and the release
+  builder. It was committed (19 Nov 2026) only because the release
+  builder had no Postgres to emit on. Not taken: the Go committed but
+  never reviewed; a hash of it committed in its place.
+- **CI keeps its emit and the release builder must match it.** CI sums
+  each file of the emit into one file and keeps both as the artifact
+  `kogo-emit-<tree sha>` for 90 days; the builder emits on a Postgres
+  of its own, migrated by Go's migrate, and stops on another sum or
+  none. The release carries the Go as a tarball in its manifest.
+- **An emitter change is one Kogo PR.** Its handoff gives the count and
+  kinds of line moved in cusoon2's port, from `mise run
+  kogo-emit-diff`; a pin move is two lines of `go.mod` and `go.sum`
+  and runs the comparison whole. This overrides "A Kogo PR's merge
+  check stops short of the Kotlin" (DEV-1408) where it names "the emit
+  against the committed `kogo/go/out`": the short run emits, and
+  nothing compares the emit with a copy.
+- **Given up**: an emitter change's diff is made by a run, not shown by
+  a PR; an old commit's Go needs that commit's schema to emit again,
+  a release's tarball and CI's artifacts aside; a release of a sha
+  whose CI run is older than 90 days waits for CI to run on it again.
+
+## An author's lambda keeps its lines (DEV-1595), 11 Dec 2026
+
+From Greg's reading of Kogo PR 305 (DEV-1568), 7 Dec 2026.
+
+- **A lambda that takes a parameter, `it` included, keeps its body on
+  lines of its own** in the Go, however short: its body is the
+  author's logic, and the fold took away the indent that shows where
+  it starts and ends. Every other closure of one `return` stays on its
+  call's line: a lambda that takes none (the message of `ensure`, an
+  `either { … }` block, whose raise handle is no Kogo parameter), the
+  message after `?: error` and `?: raise`, and the member function
+  `?.` calls, which the emitter writes for a form with no lambda in
+  the Kogo. Decided by the Kogo form, never by a line's length. Not
+  taken: unfolding any lambda the author wrote, which also opens an
+  `ensure`'s message, one Kogo line that reads well folded. This
+  narrows the DEV-1568 entry above, "A closure whose body is one
+  `return` is written on the line of its call". Reopens if a folded
+  lambda without a parameter is found hard to read.

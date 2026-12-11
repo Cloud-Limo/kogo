@@ -294,7 +294,9 @@ func (e *emitter) sel(x *syntax.Select, recv *operand, rt check.Type) (string, c
 	panic("emit: ." + x.Name + " refers to nothing")
 }
 
-// lambda writes a lambda as a Go function value. The block of a raise
+// lambda writes a lambda as a Go function value: one that takes a
+// parameter, it included, on lines of its own, as its author's logic;
+// one that takes none as closure lays it out. The block of a raise
 // scope, whose receiver is Raise<E>, takes the scope's handle first;
 // the lambdas inside it capture the handle.
 func (e *emitter) lambda(l *syntax.Lambda) string {
@@ -325,7 +327,11 @@ func (e *emitter) lambda(l *syntax.Lambda) string {
 		e.block(l.Body, dest{ret, "", ft.Result})
 		e.end(ft.Result)
 	})
-	return e.closure("func("+strings.Join(params, ", ")+") "+e.typ(ft.Result), body)
+	head := "func(" + strings.Join(params, ", ") + ") " + e.typ(ft.Result)
+	if len(ft.Params) > 0 {
+		return e.unfolded(head, body)
+	}
+	return e.closure(head, body)
 }
 
 // plain reports whether Go's == compares values of the type t as

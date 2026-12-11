@@ -67,9 +67,10 @@ out until nearer.
   write and the list's check stay on a `Tx`.
 - **A change to Go cusoon2 has emitted waited for one batch after
   the port was code complete** (Greg, 27 Nov 2026), unless a slice
-  needed it or it mended an emit that was wrong. The batch is now
-  (section 4, step 1), one change open at a time, all of it before
-  the Kotlin is deleted.
+  needed it or it mended an emit that was wrong. The batch was
+  DEV-1568, DEV-1569 and DEV-1570. The rule ended when the emitted
+  Go left git (DEV-1588, cusoon2 PR 1840): its ground was the paired
+  cusoon2 PR and the re-emit, which no longer exist.
 - **Piece by piece in dev and CI, one switch at launch** (DEV-930;
   Greg, 26 Nov 2026): Go serves each ported list beside the JVM, on
   one database, one session table and one config file, in dev, CI and
@@ -106,11 +107,13 @@ out until nearer.
   production gets the finished system. Its Kotlin, pins and dev's
   route to the JVM go in one PR. The daemon's went first, with
   DEV-1480 (cusoon2 PR 1794); the rest goes at once, with DEV-1504.
-- **cusoon2's emitted Go leaves git** (DEV-1588; Greg, 6 Dec 2026, in
-  the sitting on DEV-1587), after the emitter's batch and before the
-  Kotlin's deletion, then one release Greg cuts from the Mac, then
-  DEV-1504. Until it lands cusoon2 commits its emitted Go (19 Nov
-  2026, a), checked by CI re-emitting it as jOOQ's code is. Kogo is
+- **cusoon2's emitted Go left git** (DEV-1588, cusoon2 PR 1840; Greg,
+  6 Dec 2026, in the sitting on DEV-1587), after the emitter's batch
+  and before the Kotlin's deletion; then one release Greg cuts from
+  the Mac, then DEV-1504. Every step that compiles it emits it first,
+  CI keeps its emit and sum, and the release builder emits on its own
+  Postgres and refuses a sum that differs. It had been committed since
+  19 Nov 2026 (a), as jOOQ's code is. Kogo is
   to be public under Apache-2.0, its history kept: it has its `LICENSE` (DEV-941, PR 78)
   and its module is `github.com/Cloud-Limo/kogo` (DEV-942, PR 86),
   which cusoon2 requires (cusoon2 PR 1527). Its runtime is an
@@ -448,8 +451,9 @@ the comparison with the Kotlin.
 2. DEV-1321's check of a booking's state as a generated column, a
    report; then Greg's yes or no, and a yes is built here, before the
    second real-data run.
-3. The emitted Go leaves git (DEV-1588), then Greg cuts one release
-   from the Mac. Beside them, DEV-1596 and DEV-1597 (both in review).
+3. The emitted Go leaves git (DEV-1588, cusoon2 PR 1840: built),
+   then Greg cuts one release from the Mac. Beside them, DEV-1596
+   and DEV-1597 (both in review).
 4. Greg reads DEV-1601's count of the planted bugs the Kogo tests
    catch, and places a fresh production dump; the real-data
    comparison's second run (DEV-1505). The first ran over the dump of

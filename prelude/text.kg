@@ -12,14 +12,6 @@ package kogo.text
 // these as Java does.
 external fun plain(value: Double): String
 
-// Kotlin's split at each match of regex, which needs no import: a
-// binding with a receiver is in scope everywhere. It gives the text
-// between matches, with an empty string at either end where a match
-// touches it, and takes no limit. It is declared here and not beside
-// split(delimiter) so that kogo's String_Split keeps its Go name
-// (decisions.md, DEV-1418).
-external fun String.split(regex: Regex): List<String>
-
 // The SHA-256 of text's UTF-8, as 64 lowercase hex digits: what
 // Postgres's encode(sha256(convert_to(text, 'UTF8')), 'hex') gives,
 // and Kotlin would have Java's MessageDigest make. The same text gives

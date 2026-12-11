@@ -41,6 +41,8 @@ external val String.length: Int
 external fun String.plus(other: String): String
 external fun String.compareTo(other: String): Int
 external fun String.toIntOrNull(): Int?
+external fun String.ifEmpty(defaultValue: () -> String): String
+external fun String.ifEmpty(defaultValue: () -> String?): String?
 external fun Int.toLong(): Long
 external fun Int.toDouble(): Double
 external fun <T, R> T.let(block: (T) -> R): R
@@ -801,6 +803,8 @@ func TestCalls(t *testing.T) {
 		"fun g(a: Int): Int = a\nfun g(b: String): Int = 0\nfun f(): Int = g(b = \"\")",
 		"fun g(a: Long): Long = a\nfun g(a: String): Long = 0\nfun f(): Long = g(1) + g(-1)",
 		"fun f(xs: List<String>): Long = xs.sumOf { it.length } + xs.sumOf { 1L }",
+		// Of the lambda's fits, the narrowest: a String gives a String.
+		"fun f(s: String): Int = s.ifEmpty { \"x\" }.length + (s.ifEmpty { null } ?: \"\").length",
 		// Types of one name in two packages are not the same type.
 		"package a\ndata class Foo(val n: Int)\n---\npackage b\ndata class Foo(val n: Int)\n---\npackage t\nimport a.Foo\nfun g(x: Foo): Int = 1\n---\npackage t\nimport b.Foo\nfun g(x: Foo): Int = 2",
 		"fun g(a: Long, b: Int = 2, c: () -> Int): Long = a + b + c()\nfun f(): Long = g(1) { 3 } + g(1, c = { 3 }) + g(a = 1, b = 2, c = { 3 })",
@@ -843,6 +847,8 @@ func TestCalls(t *testing.T) {
 		// A type that failed to read causes no second error.
 		{"typealias A = ‸Foo\nfun g(a: A): Int = 1\nfun g(b: A): Int = 2", "unknown-name", "Foo"},
 		{"fun f(xs: List<String>): Int = xs.‸sumOf { \"\" }", "no-overload", "no sumOf fits this call with (a lambda giving String)"},
+		{"fun f(xs: List<String>): Long = xs.‸sumOf { error(\"x\") }", "ambiguous-call", "2 declarations of sumOf fit"},
+		{"fun f(s: String): Int = s.ifEmpty { null }.‸length", "nullable", "this String? may be null"},
 		{"fun g(a: Int): Int = a\nfun f(): Int = ‸g(1, 2)", "arguments", "g takes 1 arguments, and 2 are written: it is fun g(a: Int): Int"},
 		{"fun g(a: Int): Int = a\nfun f(): Int = ‸g(b = 1)", "arguments", "g has no parameter named b"},
 		{"fun g(a: Int): Int = a\nfun f(): Int = ‸g(1, a = 2)", "arguments", "g is given a twice"},

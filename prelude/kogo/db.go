@@ -140,13 +140,13 @@ func must[T any](v T, err error) T {
 	return v
 }
 
-// Db_Tx_Boolean_TxToA is db.tx { } where the enclosing fun returns no
+// Db_Tx is db.tx { } where the enclosing fun returns no
 // Either: it commits when block returns and rolls back when block
 // panics, with a failure of a raise scope around it or with a bug.
 // It is at READ COMMITTED, and rerun on a deadlock, and once on a
 // unique violation, as the server's Tx is; db.tx(serializable = true)
 // is at SERIALIZABLE, and rerun on each conflict.
-func Db_Tx_Boolean_TxToA[A any](this Db, serializable *bool, block func(Tx) A) A {
+func Db_Tx[A any](this Db, serializable *bool, block func(Tx) A) A {
 	s := serializable != nil && *serializable
 	return InTx(this, s, func(c *pgconn.PgError) bool { return s || c.Code == "40P01" || c.Code == "23505" }, block)
 }
@@ -227,7 +227,7 @@ func attempt[A any](db Db, opts pgx.TxOptions, block func(Tx) A) (a A, conflict 
 // Left that db.tx gives.
 func Db_Tx_Boolean_RaiseETxToA[E, A any](this Db, serializable *bool, block func(Raise[E], Tx) A) Either[E, A] {
 	return Either_fun(func(r Raise[E]) A {
-		return Db_Tx_Boolean_TxToA(this, serializable, func(tx Tx) A { return block(r, tx) })
+		return Db_Tx(this, serializable, func(tx Tx) A { return block(r, tx) })
 	})
 }
 

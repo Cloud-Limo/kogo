@@ -15,11 +15,14 @@ import (
 // name with its first letter in upper case, so that a driver can call
 // it; a nested type joins its outer one with _, and anything with a
 // receiver follows the receiver's type: Booking_SupplierPay. Where
-// two declarations of a package come out the same, a fun that is the
-// only fun among them adds _fun, Articles_fun, and each of two or more
-// funs is spelled in full, with its receiver's type arguments and its
-// parameters' types, each val adds _val and each api list's table
-// _api; a type keeps its name, and so does an enum's entries,
+// two declarations of a package come out the same: where they are all
+// funs, the first, in the order of files and then of declarations,
+// keeps its name and each later one is spelled in full, with its
+// receiver's type arguments and its parameters' types, so that an
+// overload added later moves no name; otherwise a fun that is the only
+// fun among them adds _fun, Articles_fun, each of two or more funs is
+// spelled in full, each val adds _val and each api list's table _api;
+// a type keeps its name, and so does an enum's entries,
 // Kind_entries. What hand-written Go calls an operation of an
 // unchecked list by is its name with _op, Logout_op, after its list's
 // name where two lists of a package hold the name: Routes_Logout_op.
@@ -222,12 +225,18 @@ func (e *emitter) name(files []*syntax.File) {
 				funs[d.short]++
 			}
 		}
-		taken := map[string]bool{}
+		taken, kept := map[string]bool{}, map[string]bool{}
 		for _, d := range decls[pkg] {
 			n := d.short
-			if f, ok := d.obj.(*check.Func); ok && f.Kind != check.Getter && shared[n] > 1 && funs[n] == 1 {
+			f, fun := d.obj.(*check.Func)
+			fun = fun && f.Kind != check.Getter
+			switch {
+			case shared[n] == 1:
+			case fun && funs[n] == shared[n] && !kept[n]: // the first of funs alone keeps its name
+				kept[n] = true
+			case fun && funs[n] == 1:
 				n = strings.TrimSuffix(n, d.private) + "_fun" + d.private
-			} else if shared[n] > 1 {
+			default:
 				n = d.full
 			}
 			if taken[n] {

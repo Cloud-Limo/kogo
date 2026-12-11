@@ -525,10 +525,10 @@ func ZonedDateTime_Minute(this ZonedDateTime) int32 { return int32(this.local().
 
 func Instant_EpochSecond(this Instant) int64 { return this.Seconds }
 
-// Layout_ZonedDateTime_String, Layout_LocalDate_String and
+// Layout, Layout_LocalDate_String and
 // Layout_LocalTime_String write a value by Go's reference layout, in
 // English; kogo check has read the example (prelude/time.kg).
-func Layout_ZonedDateTime_String(at ZonedDateTime, example string) string {
+func Layout(at ZonedDateTime, example string) string {
 	return at.local().Format(example)
 }
 

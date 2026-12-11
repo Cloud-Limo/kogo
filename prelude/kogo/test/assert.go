@@ -74,7 +74,7 @@ func AssertNotNull[T any](actual *T, message **string) T {
 	return *actual
 }
 
-func AssertContains_ListT_T_StringOrNull[T any](iterable []T, element T, message **string) rt.Unit {
+func AssertContains[T any](iterable []T, element T, message **string) rt.Unit {
 	if !slices.ContainsFunc(iterable, func(x T) bool { return rt.Equal(x, element) }) {
 		panic(said(message, "Expected the collection to contain the element.\nCollection <"+rt.ToString(iterable)+">, element <"+rt.ToString(element)+">."))
 	}

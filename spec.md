@@ -476,7 +476,10 @@ they are in scope everywhere.
 
 One exception: when the candidates left differ only in what one lambda
 parameter returns, as the prelude's `sumOf` does for `Int`, `Long` and
-`Double`, the lambda is read once and what it returns chooses. That is
+`Double`, the lambda is read once and what it returns chooses. Where
+it fits several, the narrowest chooses, the one whose type fits each
+other's, as Kotlin infers: `s.ifEmpty { "x" }` is a `String` and
+`s.ifEmpty { null }` a `String?`. That is
 the prelude's alone, as kotlinc chooses so only in its library: the
 program's own pair is ambiguous at such a call.
 

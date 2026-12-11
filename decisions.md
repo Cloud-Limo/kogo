@@ -2179,7 +2179,8 @@ Each entry: what was decided, why, and what would reopen it.
   one rule with no neighbours to look at and gives `JobWorth_Booking_ListBookingExtraCharge_Boolean`.
   Accepted cost: adding an overload renames the fun it joins, which every Go caller sees
   as a compile error. Reopen if generated callers (the RPC layer) want names that do not
-  depend on the neighbours.
+  depend on the neighbours. *Changed by DEV-1336, 11 Dec 2026: the first of funs alone
+  keeps its name, and that cost is gone.*
 - **Inside a body a name is the Kogo name with `_` after it** (`price_`, `this_`): a local,
   a parameter, a local fun and a type parameter, numbered where a declaration has two of
   one name, so that Go's scopes never decide what a name means. Temporaries are `t1`;
@@ -6309,7 +6310,8 @@ What the issue left to the run:
   `text.String_Split`. Not taken: the rename with a cusoon2 PR that
   re-emits, or a Go name of its own outside the naming rule. Reopens
   when a second overload of `split` is wanted in `kogo` anyway, or the
-  naming rule changes for the prelude.
+  naming rule changes for the prelude. Changed by DEV-1336: the rule
+  changed, and it moved to `prelude/kogo.kg`.
 - **`split(regex)` keeps `replace`'s corner**: Go's `regexp` skips an
   empty match that starts where a match ends, so
   `"abc".split(Regex("b*"))` is `[, a, c, ]` where Kotlin's is
@@ -9122,3 +9124,50 @@ so it looked the same as one that found no test.
   Reopens if something reads `kogo test`'s output by line; nothing in
   this repository does, and cusoon2's `kogo/run.sh` and the clerk's
   merge check read the exit status alone.
+
+## A nullable `ifEmpty` and an overload's Go name (DEV-1336), 11 Dec 2026
+
+- **Of funs that alone share a Go name, the first keeps it and each
+  later one is spelled in full**, first in the order of a package's
+  files and then of their declarations (Greg's lean of 1 Dec 2026,
+  the lead's brief of 11 Dec). DEV-830 gave no reason for renaming the
+  first: it named the rename as an accepted cost, and its one reason,
+  against always spelling the types, still holds and is kept. Its
+  reopening condition, names that do not depend on the neighbours, is
+  met by neither rule. So the reason does not hold, and an overload
+  added later now moves no Go name. What a name now hangs on is order:
+  moving a fun above the one it overloads swaps their names, and Go
+  refuses every caller of the two, as it did an added overload. Where
+  a type, a val or a table shares the name, nothing changes: a lone
+  fun takes `_fun`, two or more are spelled in full.
+  The switch itself moved, once, the first of every existing group:
+  16 of the prelude's Go names (`Db_Tx_Boolean_TxToA` to `Db_Tx`,
+  `String_Trim_fun` to `String_Trim`, `ListT_Single_fun` back to
+  `List_Single`, `Max_Int_Int` to `Max`) and 5 of cusoon2's funs, 92
+  lines of its emitted Go and 4 of its hand-written Go, which a
+  cusoon2 PR carries. Not taken: today's rule, under which this
+  issue's overload alone renames `String_IfEmpty` to
+  `String_IfEmpty_ToString`, and each later overload one more name.
+- **So the nullable form has its own Go name and the present one keeps
+  its own** (the Scope's question): `String_IfEmpty` stays, and
+  `ifEmpty(defaultValue: () -> String?): String?` is
+  `String_IfEmpty_ToStringOrNull`, declared after it.
+- **Where a lambda's result fits several candidates, the narrowest
+  chooses** (spec 5.2): the one whose result type fits every other's,
+  as Kotlin infers `R = String`. Where none is narrowest the call stays
+  `ambiguous-call`. Still the prelude's alone. Not taken: Kotlin's
+  general signature (`where C : R`), which the Scope ruled out.
+- **`ifBlank` gets no nullable form**: it is a declaration and its Go
+  body, more than the one line the Scope allowed, and no port spot
+  needs it.
+- **`split(regex)` moves home, beside `split(delimiter)` in
+  `prelude/kogo.kg`** (the Ruling of 11 Dec 2026): it was in
+  `prelude/text.kg` only so that `String_Split` kept its Go name under
+  the old rule (DEV-1418, above). Under this one `kogo.String_Split`
+  stays, and the move renames only its own, `text.String_Split` to
+  `kogo.String_Split_Regex`, one line of cusoon2's emitted Go. Not
+  taken: a follow-up issue, a second pair of pinned PRs for three
+  prelude lines, or leaving it in `text.kg` beside nothing of its kind.
+  `replace(oldValue, newValue)` was taken out of DEV-1357 and never
+  built, so it has no home to go to: under this rule adding it after
+  the `Regex` one moves no name.

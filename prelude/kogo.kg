@@ -156,6 +156,9 @@ external fun String.trimEnd(): String
 external fun String.isBlank(): Boolean
 external fun String.isNotBlank(): Boolean
 external fun String.ifEmpty(defaultValue: () -> String): String
+// Kotlin's way to say "empty means none", s.ifEmpty { null }. A lambda
+// that gives a String chooses the form above (spec.md 5.2).
+external fun String.ifEmpty(defaultValue: () -> String?): String?
 external fun String.ifBlank(defaultValue: () -> String): String
 external fun String.startsWith(prefix: String): Boolean
 external fun String.endsWith(suffix: String): Boolean
@@ -178,9 +181,11 @@ external fun String.substring(startIndex: Int, endIndex: Int): String
 external fun String.substringAfter(delimiter: String): String
 external fun String.take(n: Int): String
 
-// Kotlin's split at each match of regex is kogo.text's, in text.kg,
-// and needs no import either.
 external fun String.split(delimiter: String): List<String>
+// Kotlin's split at each match of regex. It gives the text between
+// matches, with an empty string at either end where a match touches
+// it, and takes no limit.
+external fun String.split(regex: Regex): List<String>
 // Cut at \r\n, \n and \r, so a line break at the end leaves a last "".
 external fun String.lines(): List<String>
 

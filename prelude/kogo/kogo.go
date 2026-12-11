@@ -160,9 +160,9 @@ func List_Any[T any](this List[T], predicate func(T) bool) bool {
 	return slices.ContainsFunc(this, predicate)
 }
 
-// ListT_FirstOrNull_fun, as every nullable result, is a copy: a
+// List_FirstOrNull, as every nullable result, is a copy: a
 // pointer into the list would hold all of it and could change it.
-func ListT_FirstOrNull_fun[T any](this List[T]) *T {
+func List_FirstOrNull[T any](this List[T]) *T {
 	if len(this) == 0 {
 		return nil
 	}
@@ -178,16 +178,16 @@ func ListT_FirstOrNull_TToBoolean[T any](this List[T], predicate func(T) bool) *
 	return nil
 }
 
-// List_First, List_Last and ListT_Single_fun panic, with Kotlin's
+// List_First, List_Last and List_Single panic, with Kotlin's
 // messages, where their OrNull is null.
-func List_First[T any](this List[T]) T { return orPanic(ListT_FirstOrNull_fun(this), "List is empty.") }
+func List_First[T any](this List[T]) T { return orPanic(List_FirstOrNull(this), "List is empty.") }
 func List_Last[T any](this List[T]) T  { return orPanic(List_LastOrNull(this), "List is empty.") }
 
-func ListT_Single_fun[T any](this List[T]) T {
+func List_Single[T any](this List[T]) T {
 	if len(this) > 1 {
 		panic("List has more than one element.")
 	}
-	return orPanic(ListT_SingleOrNull_fun(this), "List is empty.")
+	return orPanic(List_SingleOrNull(this), "List is empty.")
 }
 
 // ListT_Single_TToBoolean panics with Kotlin's messages where no
@@ -230,9 +230,9 @@ func count(n int32) int {
 	return int(n)
 }
 
-// ListT_SingleOrNull_fun is null for an empty list and for one of two
+// List_SingleOrNull is null for an empty list and for one of two
 // or more elements.
-func ListT_SingleOrNull_fun[T any](this List[T]) *T {
+func List_SingleOrNull[T any](this List[T]) *T {
 	if len(this) != 1 {
 		return nil
 	}
@@ -279,7 +279,7 @@ func List_Zip[T, R any](this List[T], other List[R]) List[Pair[T, R]] {
 
 // A joinToString's separator is ", " when the call gives none, as
 // Kotlin's is.
-func ListString_JoinToString_String(this List[string], separator *string) string {
+func List_JoinToString(this List[string], separator *string) string {
 	return ListT_JoinToString_String_TToString(this, separator, func(s string) string { return s })
 }
 
@@ -295,7 +295,7 @@ func List_Sum(this List[int64]) int64 {
 	return ListT_SumOf_TToLong(this, func(x int64) int64 { return x })
 }
 
-func ListT_SumOf_TToInt[T any](this List[T], selector func(T) int32) int32 {
+func List_SumOf[T any](this List[T], selector func(T) int32) int32 {
 	var sum int32
 	for _, x := range this {
 		sum += selector(x)
@@ -398,7 +398,7 @@ func List_MinOrNull[T any](this List[T]) *T {
 // sortedBy orders them, and panics on an empty list, as Kotlin's
 // throws. As Kotlin's, it calls selector on no lone element.
 func List_MinBy[T, R any](this List[T], selector func(T) R) T {
-	m := orPanic(ListT_FirstOrNull_fun(this), "List is empty.")
+	m := orPanic(List_FirstOrNull(this), "List is empty.")
 	if len(this) == 1 {
 		return m
 	}
@@ -637,7 +637,7 @@ func Set_ToList[T any](this Set[T]) List[T] { return List_Plus(this.keys, nil) }
 // A Set's plus keeps its keys' order and adds each new one after them;
 // its minus keeps the order of those left, as Kotlin's LinkedHashSet.
 // Each builds a new Set: this one's keys may be shared (ordered).
-func SetT_Plus_T[T any](this Set[T], element T) Set[T] {
+func Set_Plus[T any](this Set[T], element T) Set[T] {
 	return SetT_Plus_ListT(this, List[T]{element})
 }
 
@@ -649,7 +649,7 @@ func SetT_Plus_SetT[T any](this Set[T], elements Set[T]) Set[T] {
 	return SetT_Plus_ListT(this, elements.keys)
 }
 
-func SetT_Minus_T[T any](this Set[T], element T) Set[T] { return SetT_Minus_SetT(this, SetOf(element)) }
+func Set_Minus[T any](this Set[T], element T) Set[T] { return SetT_Minus_SetT(this, SetOf(element)) }
 
 func SetT_Minus_ListT[T any](this Set[T], elements List[T]) Set[T] {
 	return SetT_Minus_SetT(this, SetOf(elements...))
@@ -742,8 +742,8 @@ func isWhitespace(r rune) bool {
 	return unicode.Is(unicode.Z, r) || r >= 0x09 && r <= 0x0D || r >= 0x1C && r <= 0x1F
 }
 
-func String_Trim_fun(this string) string { return strings.TrimFunc(this, isWhitespace) }
-func String_TrimEnd(this string) string  { return strings.TrimRightFunc(this, isWhitespace) }
+func String_Trim(this string) string    { return strings.TrimFunc(this, isWhitespace) }
+func String_TrimEnd(this string) string { return strings.TrimRightFunc(this, isWhitespace) }
 
 // String_Trim_Char trims by UTF-16 units, as Kotlin does: a half of
 // a pair trims it, and the other half is left as U+FFFD (spec.md
@@ -768,6 +768,13 @@ func String_IfEmpty(this string, defaultValue func() string) string {
 		return defaultValue()
 	}
 	return this
+}
+
+func String_IfEmpty_ToStringOrNull(this string, defaultValue func() *string) *string {
+	if this == "" {
+		return defaultValue()
+	}
+	return &this
 }
 
 func String_IfBlank(this string, defaultValue func() string) string {
@@ -803,7 +810,7 @@ func String_Lowercase(this string) string {
 	return strings.ToLower(strings.ReplaceAll(this, "İ", "i\u0307"))
 }
 
-func String_Contains_String(this, other string) bool { return strings.Contains(this, other) }
+func String_Contains(this, other string) bool { return strings.Contains(this, other) }
 
 // String_Contains_String_Boolean with ignoreCase looks for other at
 // each character of this, as Kotlin's regionMatches, holding two
@@ -848,7 +855,7 @@ func String_Equals(this string, other *string, ignoreCase bool) bool {
 	}
 	return slices.EqualFunc([]rune(this), []rune(*other), sameLetter)
 }
-func String_Substring_Int(this string, startIndex int32) string {
+func String_Substring(this string, startIndex int32) string {
 	return String_Substring_Int_Int(this, startIndex, String_Length(this))
 }
 
@@ -996,7 +1003,7 @@ func Regex_fun(pattern string) Regex {
 // Split is Kotlin's split(regex) of input: the text before each
 // match, and after the last, an empty string at either end included.
 // As in String_Replace, an empty match that starts where a match ends
-// is skipped. The Go of kogo.text's String.split(regex).
+// is skipped. The Go of String.split(regex).
 func (r Regex) Split(input string) List[string] {
 	out, last := List[string]{}, 0
 	for _, m := range r.re.FindAllStringIndex(input, -1) {
@@ -1004,6 +1011,10 @@ func (r Regex) Split(input string) List[string] {
 	}
 	return append(out, input[last:])
 }
+
+// String_Split_Regex is Kotlin's split(regex), which Regex.Split
+// states.
+func String_Split_Regex(this string, regex Regex) List[string] { return regex.Split(this) }
 
 func Regex_Matches(this Regex, input string) bool { return this.whole.MatchString(input) }
 
@@ -1119,10 +1130,10 @@ func Decimal_ToDouble(this Decimal) float64 {
 
 // max and min are Kotlin's, as Go's are: a NaN wins, and 0.0 is
 // above -0.0.
-func Max_Int_Int(a, b int32) int32           { return max(a, b) }
+func Max(a, b int32) int32                   { return max(a, b) }
 func Max_Long_Long(a, b int64) int64         { return max(a, b) }
 func Max_Double_Double(a, b float64) float64 { return max(a, b) }
-func Min_Int_Int(a, b int32) int32           { return min(a, b) }
+func Min(a, b int32) int32                   { return min(a, b) }
 func Min_Long_Long(a, b int64) int64         { return min(a, b) }
 func Min_Double_Double(a, b float64) float64 { return min(a, b) }
 

@@ -448,6 +448,7 @@ func TestLanguage(t *testing.T) {
 		{"t.Sizes()", "intstring"},
 		{`t.Size_Int(1) + t.Size_String("a")`, "intstring"},
 		{"t.Tally_fun(3)", "Tally(n=3)"},
+		{"t.Lone_fun_f1(5)", "Lone(n=5)"},
 		{"t.Factorial(5)", "120"},
 		{"t.Four()", "4"},
 		{"t.Limit", "3"},
@@ -555,6 +556,9 @@ fun boxed(): Int = unbox(Box(7))
 
 private fun helper(): Int = 1
 fun viaHelper(): Int = helper() + other()
+
+private data class Lone(val n: Int)
+private fun lone(n: Int): Lone = Lone(n)
 
 fun size(x: Int): String = "int"
 fun size(x: String): String = "string"

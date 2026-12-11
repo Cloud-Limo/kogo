@@ -9172,6 +9172,24 @@ so it looked the same as one that found no test.
   built, so it has no home to go to: under this rule adding it after
   the `Regex` one moves no name.
 
+## The checker's articles and the kinds it names (DEV-953), 11 Dec 2026
+
+- **The article is not changed; `TestArticles` pins it.** `errorf`
+  (`check/decls.go`) has written "an" before a type name that begins
+  with A, E, I or O since 496c495 (4 Dec 2026), after PR 80's review
+  found "a Instant", so the issue's message no longer happens. The
+  test holds the issue's pair, "an Instant" and "a ZonedDateTime", as
+  its Done-when asks. Not taken: a second article helper or a change
+  to the rule, for a fault already gone.
+- **action-tx names the receiver's kind too**, as `on a
+  SerializableTx`, where the issue named only the parameter. Not
+  taken: leaving "on a Tx", which is wrong for a `SerializableTx`
+  receiver.
+- **no-overload names the receiver only when no candidate takes it**,
+  as `no toLong on a Boolean fits this call`. Not taken: always naming
+  it, which would also change the message where a candidate does take
+  the receiver (`joinToString` on a `List`).
+
 ## A List's + of one element (DEV-1316), 11 Dec 2026
 
 - **`List<T>.plus(element: T)` is declared after `plus(elements:

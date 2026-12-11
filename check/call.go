@@ -673,7 +673,11 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 			types = append(types, "a lambda")
 		}
 	}
-	return c.errorf(where, "no-overload", "no %s fits this call with (%s): the candidates are %s", name, strings.Join(types, ", "), sigs(cands))
+	on := ""
+	if rt != nil && !slices.ContainsFunc(cands, func(f *Func) bool { _, ok := c.receives(f, rt, recv != nil); return ok }) {
+		on = fmt.Sprintf(" on a %s", rt) // no candidate takes this receiver: say which it is
+	}
+	return c.errorf(where, "no-overload", "no %s%s fits this call with (%s): the candidates are %s", name, on, strings.Join(types, ", "), sigs(cands))
 }
 
 // receives reports whether f can be called on a receiver of type rt,

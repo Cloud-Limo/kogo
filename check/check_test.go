@@ -511,7 +511,17 @@ func TestNumberToString(t *testing.T) {
 	preludeCases(t, [][2]string{
 		{"fun f(n: Long): String = n.toString()\nfun g(n: Int, d: Double, m: Decimal): String = n.toString() + d.toString() + m.toString()", ""},
 		{"data class P(val a: Int)\nfun f(p: P): String = p.toString() + p.a.toString()", ""},
-		{"fun f(b: Boolean): String = b.toString()", "t.kg:2:31: no-overload: no toString fits this call with (): the candidates are fun Int.toString()"},
+		{"fun f(b: Boolean): String = b.toString()", "t.kg:2:31: no-overload: no toString on a Boolean fits this call with (): the candidates are fun Int.toString()"},
+		{"fun f(b: Boolean): Long = b.toLong()", "t.kg:2:29: no-overload: no toLong on a Boolean fits this call with (): the candidates are fun Int.toLong(): Long; fun Double.toLong(): Long"},
+	})
+}
+
+// A message says "an" before a type whose name begins with a vowel
+// sound, and "a" before the rest (decls.go errorf).
+func TestArticles(t *testing.T) {
+	preludeCases(t, [][2]string{
+		{"import kogo.time.Instant\nfun f(n: Int): Instant = n", "t.kg:3:26: type-mismatch: this is an Int where an Instant is wanted"},
+		{"import kogo.time.Instant\nimport kogo.time.ZonedDateTime\nfun f(z: ZonedDateTime): Instant = z", "t.kg:4:36: type-mismatch: this is a ZonedDateTime where an Instant is wanted"},
 	})
 }
 

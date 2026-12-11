@@ -47,3 +47,13 @@ func TestUnreachedWithoutRows(t *testing.T) {
 		t.Errorf("%d failed, want 1 uncalled at desk.kg:3:5:\n%s", n, &out)
 	}
 }
+
+// A passing run's last line counts its tests, a lone one in the
+// singular (spec/16-tests.md 16.2).
+func TestRanLine(t *testing.T) {
+	for ran, want := range []string{"0 tests ran: none was found", "1 test ran, and passed", "2 tests ran, and all passed"} {
+		if got := ranLine(ran); got != want {
+			t.Errorf("ranLine(%d) = %q, want %q", ran, got, want)
+		}
+	}
+}

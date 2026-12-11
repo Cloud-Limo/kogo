@@ -522,8 +522,13 @@ func TestKogoTest(t *testing.T) {
 	}
 	files := examples(t, "22_api.kg", "23_test.kg")
 	text, named = before, text
-	if code, out := test(files); code != 0 || out != "" {
-		t.Errorf("a test main that names no template: exit %d, want 0 and no output\n%s", code, out)
+	if code, out := test(files); code != 0 || out != "6 tests ran, and all passed\n" {
+		t.Errorf("a test main that names no template: exit %d, want 0 and 6 tests ran\n%s", code, out)
+	}
+	// A passing run ends with the count of its tests, and one with no
+	// test file says it found none the same way.
+	if code, out := test(examples(t, "22_api.kg")); code != 0 || out != "0 tests ran: none was found\n" {
+		t.Errorf("a program with no test file: exit %d, want 0 and 0 tests ran\n%s", code, out)
 	}
 	text = named
 	files["failing_test.kg"] = failing
@@ -600,8 +605,8 @@ func TestServe(t *testing.T) {
 	files := examples(t, "34_work.kg")
 	files["parcels_test.kg"] = read("parcels_test.kg")
 	files["sessions_test.kg"] = read("sessions_test.kg")
-	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
-		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+	if code, out := kogo(t, files, dir, dir); code != 0 || out != "13 tests ran, and all passed\n" {
+		t.Errorf("exit %d, want 0 and 13 tests ran\n%s", code, out)
 	}
 	// With test.Unread, a queue whose pass of serve or serveEach wrote
 	// and whose list no test read fails the run, at the first test it
@@ -643,8 +648,8 @@ committing "loadPallet says what each depot's pass wrote" { db, env ->
     assertEquals(0, served.last().wrote().size)
 }
 `
-	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
-		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+	if code, out := kogo(t, files, dir, dir); code != 0 || out != "15 tests ran, and all passed\n" {
+		t.Errorf("exit %d, want 0 and 15 tests ran\n%s", code, out)
 	}
 	delete(files, "listed_test.kg")
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
@@ -939,8 +944,8 @@ func TestCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := map[string]string{"desk.kg": read("calls/desk.kg"), "desk_test.kg": read("calls/desk_test.kg"), "front_test.kg": read("calls/front_test.kg")}
-	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
-		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+	if code, out := kogo(t, files, dir, dir); code != 0 || out != "19 tests ran, and all passed\n" {
+		t.Errorf("exit %d, want 0 and 19 tests ran\n%s", code, out)
 	}
 	// With test.Unread, each operation that wrote and whose list no
 	// test read fails the run, at the first test it wrote in: withdraw's
@@ -962,8 +967,8 @@ func TestCall(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(reached), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
-		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+	if code, out := kogo(t, files, dir, dir); code != 0 || out != "19 tests ran, and all passed\n" {
+		t.Errorf("exit %d, want 0 and 19 tests ran\n%s", code, out)
 	}
 	two := map[string]string{"desk.kg": files["desk.kg"], "front_test.kg": "package example.front\n\nimport example.parcels.DepotEnv\nimport example.parcels.ParcelRef\nimport example.parcels.desk\nimport kogo.test.call\nimport kogo.test.request\n\nenvironment DepotEnv\n\ncommitting \"calls one row\" { db, env ->\n    call(db, env, request(), desk.pallets, Unit)\n}\n\ncommitting \"calls another\" { db, env ->\n    call(db, env, request(), desk.withdraw, ParcelRef(newId()))\n}\n"}
 	var uncalled string
@@ -1440,8 +1445,8 @@ func TestStandIn(t *testing.T) {
 	}
 	files := examples(t, "30_mail.kg", "35_mail_test.kg")
 	files["courier.kg"], files["courier_test.kg"] = courier, courierTests
-	if code, out := kogo(t, files, dir, dir); code != 0 || out != "" {
-		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
+	if code, out := kogo(t, files, dir, dir); code != 0 || out != "9 tests ran, and all passed\n" {
+		t.Errorf("exit %d, want 0 and 9 tests ran\n%s", code, out)
 	}
 	files["wrong_test.kg"] = courierWrong
 	// A test file whose environment reaches past this machine.

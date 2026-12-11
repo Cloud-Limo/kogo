@@ -235,8 +235,15 @@ func (c *checker) row(lit *syntax.SQL, q *Query) {
 				return slices.ContainsFunc(m.Decl.Props, func(p *Var) bool { return Snake(p.Name) == cols[i].Name })
 			})
 			if path == nil && !owned {
-				c.errorf(lit, "sql-column-unused", "column %s fills no property of %s: add a property %s, or leave the column out",
-					cols[i].Name, d, camel(cols[i].Name))
+				name, prop := cols[i].Name, camel(cols[i].Name)
+				if alias := Snake(prop); alias != name {
+					// No property camel gives reads this name: as
+					// address_line_1 does, an _ stands before a digit.
+					c.errorf(lit, "sql-column-unused", "column %s fills no property of %s: select it as %s, which a property %s reads, or leave the column out",
+						name, d, alias, prop)
+				} else {
+					c.errorf(lit, "sql-column-unused", "column %s fills no property of %s: add a property %s, or leave the column out", name, d, prop)
+				}
 			}
 		}
 	case len(cols) > 1:
@@ -466,8 +473,15 @@ func (c *checker) fields(lit *syntax.SQL, col sqlpass.Column, d *Named) {
 	}
 	for j, f := range col.Type.Fields {
 		if !used[j] {
-			c.errorf(lit, "sql-field-unused", "field %s of column %s fills no property of %s: add a property %s, or select the columns you want",
-				f.Name, col.Name, d, camel(f.Name))
+			// A field takes no alias: one no property camel gives reads
+			// is renamed, as the way names such a column.
+			if prop := camel(f.Name); Snake(prop) != f.Name {
+				c.errorf(lit, "sql-field-unused", "field %s of column %s fills no property of %s: rename the field %s, which a property %s reads, or select the columns you want",
+					f.Name, col.Name, d, Snake(prop), prop)
+			} else {
+				c.errorf(lit, "sql-field-unused", "field %s of column %s fills no property of %s: add a property %s, or select the columns you want",
+					f.Name, col.Name, d, prop)
+			}
 		}
 	}
 }

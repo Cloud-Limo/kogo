@@ -1146,6 +1146,8 @@ fun j(tx: Tx): List<String?> = tx.query<String?>(sql" -> abn: String?")
 fun k(tx: Tx): Long = tx.querySingle<Long>(sql" -> n: Long")
 fun m(tx: Tx, id: Uuid): Boolean = tx.exists(sql"$id: Uuid -> v: Void")
 fun n(tx: Tx): Int = tx.execute(sql" -> v: Void")`,
+		// What sql-column-unused advises for address_line_1 (DEV-1696).
+		"data class A(val addressLine1: String)\nfun f(tx: Tx): List<A> = tx.query<A>(sql\" -> address_line1: String\")",
 		// Nested data classes, one on the absent side of an outer join.
 		`data class Tenant(val id: Uuid, val slug: String)
 data class Row(val id: Uuid, val tenant: Tenant?, val owner: Tenant)
@@ -1186,6 +1188,10 @@ external class Instant`,
 	refused(t, [][3]string{
 		{"data class Row(val id: Uuid)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> id: Uuid, legal_name: String\")", "sql-column-unused",
 			"column legal_name fills no property of Row: add a property legalName, or leave the column out"},
+		// No property reads address_line_1 (DEV-1696): the advice is
+		// the name one does, and following it leaves no error.
+		{"data class Row(val id: Uuid)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> id: Uuid, address_line_1: String\")", "sql-column-unused",
+			"column address_line_1 fills no property of Row: select it as address_line1, which a property addressLine1 reads, or leave the column out"},
 		{"data class Row(val id: Uuid, val legalName: String)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> id: Uuid\")", "sql-column-missing",
 			"no column fills Row.legalName: select one named legal_name, with as legal_name if need be"},
 		{"data class T(val id: Uuid, val slug: String)\ndata class Row(val tenant: T?)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> tenant_id: Uuid??\")", "sql-column-missing",
@@ -1266,6 +1272,8 @@ external class Instant`,
 			"sql-field-missing", "no field of column business fills B.name: business has no field name; name the property after one of its fields, or select columns"},
 		{"data class B(val id: Uuid)\ndata class Row(val business: B)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> business: business(id: Uuid, legal_name: String)\")",
 			"sql-field-unused", "field legal_name of column business fills no property of B: add a property legalName, or select the columns you want"},
+		{"data class B(val id: Uuid)\ndata class Row(val business: B)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> business: business(id: Uuid, address_line_1: String)\")",
+			"sql-field-unused", "field address_line_1 of column business fills no property of B: rename the field address_line1, which a property addressLine1 reads, or select the columns you want"},
 		{"data class B(val id: Long)\ndata class Row(val business: B)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> business: business(id: Uuid)\")",
 			"sql-column-type", "field id of column business is a Uuid, and fills B.id, a Long: make that a Uuid"},
 		{"data class A(val cents: Long)\ndata class Row(val total: A)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> total: amount(cents: Long?)\")",

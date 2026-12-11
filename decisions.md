@@ -9548,3 +9548,17 @@ proposal for `doc/way.md`, which changes only on Greg's word:
   `ci/check`, and so the merge check, runs the Kogo tests alone, as
   Conduit's does. Not taken: a `ci/check` that starts the server and
   the pages.
+
+## Advice for a column no property reads (DEV-1696), 11 Dec 2026
+
+- **A column's advice is an alias and the property it fills**:
+  `select it as address_line1, which a property addressLine1 reads`,
+  where `Snake(camel(name))` is not the name, as when `_` stands
+  before a digit. Not taken: advising the property `addressLine_1`,
+  which does read `address_line_1` but names it against the way.
+- **A composite type's field is advised a rename**, `rename the field
+  address_line1`, since a field takes no alias, and the error keeps
+  "or select the columns you want" for a type the author does not
+  own. Not taken: advising `addressLine_1`, as above; spelling out
+  `(business).address_line_1 as address_line1`, a longer message for
+  what selecting columns already says.

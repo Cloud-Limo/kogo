@@ -112,6 +112,8 @@ type checker struct {
 	stmts   map[Object][]reached                // the sql literals in each val's value and each fun's body, for gate.go
 	inputs  map[*Func]*Var                      // the input parameter of each operation's work, ungated fun or gate that reads it
 	unread  map[*Var]bool                       // the local vals that hold an Either and that nothing has read yet
+	trials  int                                 // the trial readings under way (ranked)
+	tried   []syntax.Node                       // during one, each node a Var was added to in info.Vars, once a Var
 
 	// Where the checker is.
 	owner      Object // the val whose value, or the fun whose body, is being read

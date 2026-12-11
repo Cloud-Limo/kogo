@@ -272,7 +272,6 @@ func TestNames(t *testing.T) {
 		{"fun f(s: Set<List<Int>?>, xs: List<Int>): Set<List<Int>?> = s ‸+ xs\n---\npackage kogo\nexternal class Set<out T>\nexternal fun <T> Set<T>.plus(element: T): Set<T>", "set-operand", "this is a List<Int>, and"},
 		{"fun f(xs: List<List<Int>>, ys: List<Int>): List<List<Int>> = xs ‸+ ys\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>", "list-operand", "this is a List<Int>, and Kotlin takes a List or a Set after a List's + as the elements to add: write listOf(...) around it to add it whole (spec 12)"},
 		{"fun f(xs: List<Set<Int>>, s: Set<Int>): List<Set<Int>> = xs.‸plus(s)\n---\npackage kogo\nexternal class Set<out T>", "list-operand", "this is a Set<Int>"},
-		{"fun f(xs: List<Long>): List<Long> = xs + ‸emptyList()\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>", "type-arguments", "nothing settles emptyList's type parameter T: write its type arguments, emptyList<...>"},
 		{"package a\nimport ‸kogo.time.seconds\n---\npackage kogo.time\nexternal class Stamp\nexternal fun Stamp.seconds(): Int", "member-import", "seconds is a member, in scope wherever a value of its receiver's type is: remove this import"},
 		// Section 13: only the prelude declares bindings, and an
 		// external object holds funs.
@@ -793,6 +792,28 @@ func TestNarrowing(t *testing.T) {
 		{"interface I\ndata class D(val n: Int) : I\nfun f(i: I): Boolean = i is ‸D", "is-variant", "is tests for a variant of a sealed interface, and this value is an I"},
 		{"sealed interface S\ndata object A : S\ndata object O\nfun f(s: S): Boolean = s is ‸O", "is-variant", "O is not a variant of S: its variants are A"},
 	})
+}
+
+// Of a List's two forms of +, the collection's is tried first and its
+// operand read as it wants (spec.md 5.2): a widened map is typed as the
+// wanted List, an untyped emptyList() is settled, and an element whose
+// reading against the List failed is read again with one Var a lambda.
+func TestRanked(t *testing.T) {
+	src := "fun f(xs: List<Int?>, ys: List<Int>, x: Int, c: Boolean): List<Int?> = xs + ys.map { it } + x.let { it } + emptyList() + if (c) ys else listOf()\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>"
+	info, errs := run(t, src)
+	if errs != nil {
+		t.Fatalf("%s\n%v", src, errs)
+	}
+	for n, t2 := range info.Types {
+		if c, ok := n.(*syntax.Call); ok && info.Calls[c] != nil && info.Calls[c].Func.Name == "map" && t2.String() != "List<Int?>" {
+			t.Errorf("ys.map { it } is a %s, want a List<Int?>", t2)
+		}
+	}
+	for n, vs := range info.Vars {
+		if _, ok := n.(*syntax.Lambda); ok && len(vs) != 1 {
+			t.Errorf("a lambda at %d:%d declares %d Vars, want 1", n.At().Line, n.At().Column, len(vs))
+		}
+	}
 }
 
 // Section 5: functions, type arguments (5.1) and overloads (5.2).

@@ -60,6 +60,9 @@ func (c *checker) define(at syntax.Node, o Object) {
 func (c *checker) local(at syntax.Node, name string, t Type, mutable bool) {
 	v := &Var{Kind: Local, Name: name, Type: t, Mutable: mutable, Decl: at}
 	c.info.Vars[at] = append(c.info.Vars[at], v)
+	if c.trials > 0 {
+		c.tried = append(c.tried, at)
+	}
 	c.define(at, v)
 }
 

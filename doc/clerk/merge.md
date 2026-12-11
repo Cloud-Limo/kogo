@@ -10,8 +10,7 @@ cusoon2 one, or `gh pr view <url> --json headRefOid` for one in
 Cloud-Limo/kogo-examples: that sha is the head whose fix commits you
 read, in `~/Dev/kogo-examples-dev-NNN` for that one. Then
 start the check with the Bash tool's `run_in_background` and a limit
-of 30 minutes, since for a cusoon2 PR it runs cusoon2's comparison
-whole, about 12 minutes and growing, and note `date -u` as you start it; `<dir>`
+of 30 minutes, and note `date -u` as you start it; `<dir>`
 from `mktemp -d`, with a PR after
 `DEV-NNN` only as the third paragraph says:
 `lin merge-check DEV-NNN > <dir>/check 2>&1; touch <dir>/done`.
@@ -60,10 +59,8 @@ For a Kogo PR it makes or moves
 pushes it (a clean merge of the base changes nothing the Review read, so
 it is yours though you write no code), runs the tests, `leaks` and,
 unless the PR changes only `.md` files, `mise run kotlin` and
-cusoon2's `kogo/run.sh` with `KOGO_CASES=none`: the port's Kogo tests,
-emit, wall and Go builds against this Kogo, and
-no case. The comparison with cusoon2's Kotlin runs whole at the cusoon2
-PR that moves the pin (DEV-1408).
+cusoon2's `mise run test-kogo` with this Kogo as `KOGO`: the port's
+Kogo tests, emit, wall and Go builds against this Kogo (DEV-1408).
 For an example's PR, as that repository has no CI, it makes or moves
 `~/Dev/kogo-examples-dev-NNN`, a clone of its own on the branch,
 merges `main` into a PR that fell behind and pushes it, and runs each
@@ -71,16 +68,10 @@ example's own `ci/check`, with `kogo` built at the commit the
 example's `go.mod` pins and its database made again by `db/fresh`.
 For a cusoon2 PR it makes or moves `~/Dev/cusoon2-dev-NNN`, detached at
 the pushed head, merges `renew` into one that fell behind when the
-merge is clean and either it is no port or `renew` brings only paths
-under `doc/`, `infra/`, `frontend/`, `site/` and `mise-tasks/`
-(`APART` in cusoon2's `mise-tasks/linear-merge-check` is the list:
-change it there and here), and pushes it, then runs that checkout's
-`kogo/drift.sh`, then its `kogo/run.sh`, when the PR touches `kogo/`
-or a file `kogo/pins` names; a pin left behind answers `fix:
-kogo/pins` with the Fix's phrase. It takes a minute or so, about 12
-when it runs cusoon2's comparison, and more when it must run `mise run
-kotlin` on `main` too. Its first line is one of
-four:
+merge is clean, and pushes it, and runs no check: Cloud CI runs the
+port's tests and the rest on the pushed head (DEV-1504). It takes a
+minute or so, a few more with `test-kogo`, and more when it must run
+`mise run kotlin` on `main` too. Its first line is one of three:
 
 - `pass <sha>`. Hand on when `<sha>` is neither the head whose fix
   commits you read nor, when the line under it says it `merged
@@ -124,20 +115,10 @@ four:
   clerk` watches that sha's run; on green it requests Greg's review on
   the PR, which reaches his Linear inbox, and posts `Ready to merge:`
   on the issue as the record; on red, a `Failed:` with `lead`.
-- `fix: <why>`. The base moved and the command could not merge it (a
-  conflict, or a port's cusoon2 PR), or a port's cusoon2 PR left its
-  line of `kogo/pins` behind (`fix: kogo/pins`). Merge nothing and post
-  no `Checked:`. Start the Fix it names the way How the next step
-  starts says; its brief merges the base, tests and pushes, or for `fix:
-  kogo/pins` sets the changed lines and runs no comparison, since
-  `kogo/run.sh` does not read `kogo/pins` and the merge check runs it
-  whole. For a port's PR, the line under it holds the brief's phrase.
-- `wait: behind PR N`. This is a port's cusoon2 PR, and another port's
-  is at `Checked:` or `Ready to merge:`: one is past its check at a
-  time, since each port's merge sends the others to a Fix and a second
-  comparison. One labelled `lead`, or that `renew` has already left to
-  a Fix, makes no other wait. Post that line as a note with `lin
-  comment`, start nothing and exit: After a merge takes it up.
+- `fix: <why>`. The base moved and the command could not merge it: a
+  conflict. Merge nothing and post no `Checked:`. Start the Fix it
+  names the way How the next step starts says; its brief merges the
+  base, tests and pushes.
 - `fail: <what>`. Hand on with that line and the lines under it: a
   check's last lines, and for `mise run kotlin` what `main` says of
   the same check. When `main` fails the same way, the PR is not the cause.
@@ -146,13 +127,3 @@ four:
   the lead's hold, put on while the check ran or the fixes were read,
   and `fail: DEV-NNN's labels could not be read: <why>` is a `--held`
   that could not tell: merge nothing, post no `Checked:`, and hand on.
-
-Say the order on a `Checked:` line when it matters. A port's PR, one
-whose `fix:` would run `kogo/run.sh`, that goes behind `renew` costs a
-Fix round. So list the others open, `gh pr list --base renew`
-in `~/Dev/cusoon2-dev-NNN`, with `gh pr diff N --name-only` for each,
-and count only those with a `Review:` on the PR (`gh pr view N --json
-comments`). When
-exactly one of the two is a port and the other changes a file outside
-`doc/`, `infra/`, `frontend/`, `site/` and `mise-tasks/`, the other's
-line ends ` · merge after PR N`, N the port's.

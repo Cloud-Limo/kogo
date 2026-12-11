@@ -9417,3 +9417,22 @@ so it looked the same as one that found no test.
   and removes the clone only when it is clean and holds no commit no
   remote has. Not taken: leaving the branches for GitHub's setting,
   which is off.
+
+## The Kotlin and the comparison out of the docs (DEV-1681), 12 Dec 2026
+
+- **The clerk's and lead's files name `mise run test-kogo` already**,
+  as cusoon2 PR 1853 (DEV-1680) leaves the merge check, though that
+  PR was still open: the clerk reads the check's verdicts, which the
+  task's name does not change. Not taken: `kogo/run.sh` until it
+  merges, and a second PR after.
+- **A cusoon2 Fix brief asks no test run** after merging `renew`:
+  the merge check runs none for cusoon2 and Cloud CI tests the pushed
+  head before Greg merges (DEV-1504). Not taken: `mise run test-kogo`
+  at the merged head, which repeats CI's.
+- **`doc/porting.md` keeps the side-by-side run as the gate**, for a
+  port to come, and loses cusoon2's tools (`go/gen`, `go/compare`,
+  `KOGO_OPS`, `kogo/run.sh`). Not taken: cutting the comparison's
+  rules, which `doc/design.md`'s "Ports" still promises.
+- **The local Pickup's reasons drop DEV-1684's**: cusoon2 PR 1852 had
+  merged, so only DEV-1685's stands beside the four. Not taken: both,
+  as the lead's note of 11 Dec 2026 wrote them.

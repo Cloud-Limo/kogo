@@ -35,35 +35,35 @@ out until nearer.
 ## How it moves
 
 - **Two steps per area** (DEV-893, 18 Nov 2026): GraphQL to Kotlin RPC
-  in cusoon2, where behaviour may change under the Kotlin's tests;
-  then Kotlin RPC to Kogo, where nothing may change and `kogo/run.sh`
-  compares every answer and row.
+  in cusoon2, where behaviour might change under the Kotlin's tests;
+  then Kotlin RPC to Kogo, where nothing might change and the
+  comparison checked every answer and row.
 - **Kogo is built by the first port** (DEV-914, 19 Nov 2026, "3a"):
   the ops site's 21 operations end to end (20 when decided; cusoon2
   PR 1523 split `driverJobs` in two), building only what they
   need, then the next area. Not taken: every designed piece first;
   the runner first.
-- **Behaviour changes are made in the Kotlin first**, under its tests,
-  and the port then matches them exactly, including one a port finds
-  it needs (`doc/porting.md`, "Mend the Kotlin first").
-- **Where a port leaves the Kotlin** (Greg, 21 Nov 2026): the test is
-  whether `kogo/run.sh` can see the change. Where it can (an answer, a
-  row, what Postgres is asked or holds), the Kotlin goes first, as
-  above: binding the person, the policies, the commands' role and the
-  column grants are of this kind. Where it cannot (the form: the
-  list's rows, a gate, `call.kg`, a step's signature, where a mark
-  sits), the port is written from the design, cusoon2's
-  `doc/plans/gates.md`, and the Kotlin is not reshaped first. So
-  row-level security's slice 4 changes the statement a gate runs in
-  the Kotlin first, and the marks in the port alone; the Kotlin's
-  marks stay until it is deleted.
+- **Behaviour changes were made in the Kotlin first**, under its
+  tests, and the port then matched them exactly, including one a port
+  found it needed (`doc/porting.md`, "Mend the Kotlin first"), until
+  the Kotlin's deletion (DEV-1504).
+- **Where a port left the Kotlin** (Greg, 21 Nov 2026): the test was
+  whether the comparison could see the change. Where it could (an
+  answer, a row, what Postgres is asked or holds), the Kotlin went
+  first, as above: binding the person, the policies, the commands'
+  role and the column grants were of this kind. Where it could not
+  (the form: the list's rows, a gate, `call.kg`, a step's signature,
+  where a mark sits), the port was written from the design, cusoon2's
+  `doc/plans/gates.md`, and the Kotlin was not reshaped first. So
+  row-level security's slice 4 changed the statement a gate runs in
+  the Kotlin first, and the marks in the port alone.
 - **The port is kept in step with Kogo the day Kogo changes**, so that
-  `kogo/run.sh` keeps comparing against `main`: the list in its new
+  the port's tests run against `main`: the list in its new
   form (cusoon2 PR 1529), with a named check (PR 1533) that became the
   Kotlin's whole Origin and CSRF check (DEV-974, PR 1535);
   its operations on `SerializableTx` (PR 1534). The port's rule for a
   transaction's kind: a read with no lock, and whatever calls one,
-  takes a `SerializableTx`, as the Kotlin runs it; a one-statement
+  takes a `SerializableTx`, as the Kotlin ran it; a one-statement
   write and the list's check stay on a `Tx`.
 - **A change to Go cusoon2 has emitted waited for one batch after
   the port was code complete** (Greg, 27 Nov 2026), unless a slice
@@ -72,45 +72,41 @@ out until nearer.
   Go left git (DEV-1588, cusoon2 PR 1840): its ground was the paired
   cusoon2 PR and the re-emit, which no longer exist.
 - **Piece by piece in dev and CI, one switch at launch** (DEV-930;
-  Greg, 26 Nov 2026): Go serves each ported list beside the JVM, on
+  Greg, 26 Nov 2026): Go served each ported list beside the JVM, on
   one database, one session table and one config file, in dev, CI and
-  agent runs only; Vite sends a moved list to `GO_URL` (DEV-1248).
-  `renew` serves nobody until the whole port is done, staging is not
-  stood up before then, and the Kotlin changes only as the port needs
-  (Greg, 26 Nov 2026: "take the path of least resistance" on what
-  guards both serving); then staging and production get the finished
-  system once, with no JVM beside it. The session row, cookies and
-  config file stay alike by what is there, with no freeze ("this
-  looks fine", Greg): `kogo/pins` with `kogo/drift.sh` in CI refuses
-  a Kotlin change the port has not followed, `kogo/run.sh` compares
-  each cookie's fields and session row, and CI's browser job starts
-  both servers on one config file. No per-queue lock is built: it
-  needs a JVM daemon and a Go runner on one queue, which nothing
-  outside a dev stack on mixed branches gives before launch.
+  agent runs only, until DEV-1504 deleted the JVM. `renew` serves
+  nobody until the release, and staging is not stood up before then;
+  then staging and production get the finished system once. While
+  both served, the Kotlin changed only as the port needed (Greg, 26
+  Nov 2026: "take the path of least resistance" on what guards both
+  serving), and the session row, cookies and config file stayed alike
+  by what was there, with no freeze ("this looks fine", Greg): CI
+  refused a Kotlin change the port had not followed, the comparison
+  checked each cookie's fields and session row, and CI's browser job
+  started both servers on one config file. No per-queue lock was
+  built.
   - *Fallen away*: a list moving in its own release, with nginx's
     route travelling with it and a rollback by deploy (cusoon2 PR
     1646, closed unmerged; DEV-1219 cancelled); a queue moved by a
     two-line commit on a box; the Go unit dark beside the JVM as a
     state of staging; both `check-config`s run on a box.
-  - *Kept*: the comparison of every answer and row with the Kotlin,
-    and the Kotlin first for a change `kogo/run.sh` can see, while
-    the Kotlin stands. The recorded answers before an area's Kotlin
-    is deleted (DEV-894) are not built (Greg, 7 Dec 2026; DEV-1454
-    cancelled; `decisions.md`): every real test is translated, the
-    real-data comparison runs twice, and DEV-1601's count of planted
-    bugs the Kogo tests catch is read before the deletion, a low
-    count mended by tests.
-- **An area's Kotlin goes once its Go has proven itself** (19 Nov
-  2026, a): measured where it can be, but mostly time in use, in dev,
-  CI and agent runs, two weeks as a guideline that may be one or
-  four. No area's Go serves production before its Kotlin goes:
-  production gets the finished system. Its Kotlin, pins and dev's
-  route to the JVM go in one PR. The daemon's went first, with
-  DEV-1480 (cusoon2 PR 1794); the rest goes at once, with DEV-1504.
+  - *Kept*, while the Kotlin stood: the comparison of every answer
+    and row with it, and the Kotlin first for a change the comparison
+    could see. The recorded answers before an area's Kotlin was
+    deleted (DEV-894) were not built (Greg, 7 Dec 2026; DEV-1454
+    cancelled; `decisions.md`): every real test was translated, the
+    real-data comparison ran twice, and DEV-1601's count of planted
+    bugs the Kogo tests catch was read before the deletion.
+- **An area's Kotlin went once its Go had proven itself** (19 Nov
+  2026, a): measured where it could be, but mostly time in use, in
+  dev, CI and agent runs. No area's Go served production before its
+  Kotlin went: production gets the finished system. The daemon's went
+  first, with DEV-1480 (cusoon2 PR 1794); the rest, with the pins and
+  dev's route to the JVM, with DEV-1504 (cusoon2 PR 1851).
 - **cusoon2's emitted Go left git** (DEV-1588, cusoon2 PR 1840; Greg,
   6 Dec 2026, in the sitting on DEV-1587), after the emitter's batch
-  and before the Kotlin's deletion; then one release Greg cuts from
-  the Mac, then DEV-1504. Every step that compiles it emits it first,
+  and before the Kotlin's deletion (DEV-1504). Every step that
+  compiles it emits it first,
   CI keeps its emit and sum, and the release builder emits on its own
   Postgres and refuses a sum that differs. It had been committed since
   19 Nov 2026 (a), as jOOQ's code is. Kogo is
@@ -242,8 +238,8 @@ Google's size was measured by an exploration of cusoon2's Kotlin
 (DEV-1049, 21 Nov 2026), and the booker's by slicing it (DEV-1146, 23
 Nov 2026); mail's, the PDFs', the queues' and Stripe's by the
 checker's lists (DEV-1355; DEV-1414 and DEV-1415, 1 Dec 2026); the
-rest are estimates. Every row is built but the tests' translation,
-the last port. **The run sheet is removed, not ported** (Greg, 1
+rest are estimates. Every row is built, the tests' translation
+last. **The run sheet is removed, not ported** (Greg, 1
 Dec 2026: no longer used; cusoon2's DEV-1419, PR 1724, took its queue,
 PDF, email and table out of the Kotlin and the port): mail's slice 4 is
 the four invoice emails alone, the PDFs lose its layout, the
@@ -261,20 +257,20 @@ booking notices one queue, `bookingNotice`, and the eleven are what
 | The daemon's queues, eleven, all merged, written clean from DEV-1463's draft and not compared with the Kotlin's (Greg, 2 Dec 2026; `decisions.md`): no side-by-side run, no concurrency test against the Kotlin and no Kotlin-first slice. The Kotlin is where each queue's rules are read, each kept under a test or dropped by name, and each slice translates its queue's tests. Stripe's client and its two queues fold in here. Eight slices in cusoon2, in the order they ran: the frame with `frequently` and `platformDaily` (DEV-1474, cusoon2 PR 1737); `runBatchJob` and `sendPaymentInvite` (DEV-1476, PR 1741); `bookingNotice` (DEV-1475, PR 1748); the sender (DEV-1457, PR 1752); `tenantDaily` with the outbox's report (DEV-1477, PR 1761); Stripe's client and `saveCard` (DEV-1478, PR 1778); the charge and the invoice mails (DEV-1479, PR 1783); the Kotlin's daemon gone (DEV-1480, PR 1794), the port's code complete. In Kogo, before the slice that needed each: the SMTP stand-in (DEV-1481, PR 274), the keyed call (DEV-1482, PR 273), `Act.Declined`'s detail (DEV-1483, PR 279), `soonest` in the table (DEV-1484, PR 278). The daemon's tests the Kotlin lacked: DEV-1491 (cusoon2 PR 1775) | about 715 Kogo + 45 Go / 1,110 (DEV-1463) |
 | Google's client (legacy endpoints) through `kogo.http`, with 70 / 80 in the prelude; 13k's 230 / 120 is built, in table 1, and Directions and Autocomplete beside the booker's slices 9 and 13, merged | about 370 / 180 |
 | The booker's 72 operations, all in Kotlin RPC since GraphQL left cusoon2 (DEV-893's first step, cusoon2 PR 1557), in 17 slices; its one paged list, `bookings`, seeks with a row comparison that passes `kogo check` as written (DEV-1146, "The paged list: facts") | about 3,930 / 2,860, with 225 / 295 in the prelude as DEV-1146 counted it, of which G2's 110 / 150 fell to Postgres's `pickup()` (DEV-1178); all merged |
-| Translating cusoon2's tests into the test form, area by area, one open at a time: merged, the storefront's bookings (DEV-1440, cusoon2 PR 1729, and DEV-1455, PR 1733), the ops site (DEV-1441, PR 1740), auth and session (DEV-1442, PR 1772), the storefront's profile and access (DEV-1443, PR 1784), the pricing (DEV-1444, PR 1793); in review, the schema and row security (DEV-1445, PR 1799); not built, places and journeys (DEV-1446), invoices and payments (DEV-1447), the daemon's and mail's (DEV-1448) | about 10,200 Kogo lines (Greg, 2 Dec 2026, DEV-1438: every test is translated unless it is spurious); a translated test is 0.62 of its Kotlin; left, about 5,400, by DEV-1593's count of the three areas' 8,800 Kotlin lines at 0.62 |
+| Translating cusoon2's tests into the test form, area by area, one open at a time: merged, the storefront's bookings (DEV-1440, cusoon2 PR 1729, and DEV-1455, PR 1733), the ops site (DEV-1441, PR 1740), auth and session (DEV-1442, PR 1772), the storefront's profile and access (DEV-1443, PR 1784), the pricing (DEV-1444, PR 1793); the schema and row security (DEV-1445, PR 1799); places and journeys (DEV-1446), invoices and payments (DEV-1447), the daemon's and mail's (DEV-1448) | about 10,200 Kogo lines (Greg, 2 Dec 2026, DEV-1438: every test is translated unless it is spurious); a translated test is 0.62 of its Kotlin |
 
 #### The order (Greg, 24 Nov 2026)
 
-All but the tests' translation is merged; what is left is section 4.
-Three rules, each against a kind of rework:
+All of it is merged; what is left is section 4. Three rules held,
+each against a kind of rework:
 
-1. **One booker slice is open in cusoon2 at a time**, with at most one
-   piece beside it that touches other files (the pricing, Google's
-   client, Stripe's client). Every port PR shares `schema.kg`,
-   `kogo/pins` and the comparison's Go, and one that falls behind
-   `renew` costs a Fix round.
-2. **A Kotlin-first change that alters the wire lands before the first
-   slice that meets it.** A small one goes into its slice's own PR.
+1. **One booker slice was open in cusoon2 at a time**, with at most
+   one piece beside it that touched other files (the pricing, Google's
+   client, Stripe's client). Every port PR shared `schema.kg`,
+   `kogo/pins` and the comparison's Go, and one that fell behind
+   `renew` cost a Fix round.
+2. **A Kotlin-first change that altered the wire landed before the
+   first slice that met it.** A small one went into its slice's own PR.
 3. **Kogo's own work lands ahead of the slice that needs it.** The
    clerk merges it, so it runs beside cusoon2's.
 
@@ -304,7 +300,7 @@ In cusoon2, in this order:
    waited on, the last of them the Kotlin's daemon's deletion
    (DEV-1480, 6 Dec 2026), which made the port code complete. The
    tests' translation started after `call` (DEV-1433), beside these,
-   and goes on (section 4).
+   and ended with DEV-1448.
 
 The slices are DEV-1146's, with its later answers applied. Sizes are
 Kogo code / tests; slice 1's code is measured, the rest are the
@@ -369,10 +365,10 @@ What the answers to DEV-1146 changed in the booker's slices:
   whose time is not yet a row ask the function once each.
 - **The two enums Kogo cannot name** (G4) are a cast and a literal in
   the port, a deviation by name in each slice's Decided; renaming them
-  is the cleanup's, after the Kotlin is deleted.
+  is the tidy's (DEV-1333).
 - **`kogo.math` is Go's functions** (Q2): `sin`, `cos`, `asin` and
   their kind give Go's result, arithmetic gives Kotlin's bits, and
-  the pricing's comparison compares the area chosen, never a distance
+  the pricing's comparison compared the area chosen, never a distance
   at full width.
 - **Five gates** (Q3), with six rows under `maybe`: `placeNicknames`,
   `hasPasskey`, `passkeys`, `pastPassengers`, `charges` and
@@ -409,7 +405,7 @@ In Kogo, beside it:
 
 No slice put Go in front of a user, so none waited on a research
 run. The daemon's deletion (DEV-1480) was the first to delete
-Kotlin; the rest goes with DEV-1504. There is one switch-over, the
+Kotlin; the rest went with DEV-1504. There is one switch-over, the
 release, when staging and then production get the finished system;
 the research runs it rests on are section 4's eight.
 
@@ -441,30 +437,23 @@ side. Held lightly: "it will probably be changed again, that is in
 the nature of plans."
 
 **To be fully on Kogo.** "I'd like to be fully on Kogo, with
-confidence, asap" (Greg, 6 Dec 2026): these end the committed Go and
-the comparison with the Kotlin.
-
-1. The tests' areas left, one at a time (DEV-1445 in review, then
-   DEV-1446, DEV-1447, DEV-1448); beside them in Kogo the emitter's
-   batch, one change open at a time: DEV-1568 (in review), DEV-1569,
-   DEV-1570, with DEV-1336 and DEV-1316.
-2. DEV-1321's check of a booking's state as a generated column, a
-   report; then Greg's yes or no, and a yes is built here, before the
-   second real-data run.
-3. The emitted Go leaves git (DEV-1588, cusoon2 PR 1840: built),
-   then Greg cuts one release from the Mac. Beside them, DEV-1596
-   and DEV-1597 (both in review).
-4. Greg reads DEV-1601's count of the planted bugs the Kogo tests
-   catch, and places a fresh production dump; the real-data
-   comparison's second run (DEV-1505). The first ran over the dump of
-   5 Dec 2026, 298,961 cases with none differing, on the comparison
-   DEV-912 hardened (cusoon2 PR 1756).
-5. The Kotlin's deletion (DEV-1504), with jOOQ and Gradle.
-   `opsAdminContext`'s four tests and the access matrix's
-   `storefrontAdmin` row go with it by name, and are written again
-   when the admin pages move. Then the tidy (DEV-1333), the sitting
-   on what the port found in the Kotlin (DEV-1324), and our own login
-   in place of FusionAuth (DEV-1539).
+confidence, asap" (Greg, 6 Dec 2026): done at DEV-1504's merge, which
+ended the comparison with the Kotlin. The tests' areas left were
+translated (DEV-1445 to DEV-1448), beside the emitter's batch in Kogo
+(DEV-1568, DEV-1569, DEV-1570, with DEV-1336 and DEV-1316); a
+booking's state became a generated column (DEV-1321, cusoon2 PR 1808);
+the emitted Go left git (DEV-1588, cusoon2 PR 1840), with DEV-1596 and
+DEV-1597 beside it. Of DEV-1381's 46 planted bugs, DEV-1601 counted
+23 the Kogo tests caught, and after DEV-1606, DEV-1447 and DEV-1448,
+all 46 (DEV-1504); the real-data comparison's second run (DEV-1505),
+over the dump of 11 Dec 2026, found none of 289,295 cases differing;
+the first, over the dump of 5 Dec 2026, none of 298,961. Then the Kotlin, jOOQ and
+Gradle were deleted (DEV-1504, cusoon2 PR 1851), and with them
+`opsAdminContext`'s four tests and the access matrix's
+`storefrontAdmin` row, written again when the admin pages move. Next
+on this track: the tidy (DEV-1333), the sitting on what the port found
+in the Kotlin (DEV-1324), and our own login in place of FusionAuth
+(DEV-1539).
 
 **Card money, on Greg's attended time.**
 

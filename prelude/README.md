@@ -2,7 +2,6 @@
 
 Every package of Kogo's library, a line each. A package's reference is
 its file: its declarations, and its rules in the comments beside them.
-`kogo` needs no import; every other package is imported by name.
 `prelude_test.go` fails when this table and the `*.kg` files disagree.
 
 | Package | File | For |
@@ -13,7 +12,7 @@ its file: its declarations, and its rules in the comments beside them.
 | `kogo.io` | `io.kg` | standard input and output, as the Console effect |
 | `kogo.log` | `log.kg` | the application's own log lines |
 | `kogo.mail` | `mail.kg` | building a message as EML, and sending it by SMTP |
-| `kogo.math` | `math.kg` | Kotlin's kotlin.math functions |
+| `kogo.math` | `math.kg` | Kotlin's kotlin.math names |
 | `kogo.password` | `password.kg` | hashing a password, and checking one against its hash |
 | `kogo.rpc` | `rpc.kg` | what an operation is handed of a request, and answers |
 | `kogo.test` | `test.kg` | what a test file is written with |

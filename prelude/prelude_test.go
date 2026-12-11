@@ -84,21 +84,29 @@ func TestHandWritten(t *testing.T) {
 }
 
 // README.md lists every package, a line for each file: a file with no
-// line, a line with no file, and a line whose package is not the one
-// its file declares each fail here, naming the package.
+// line, a line with no file, a file with two lines, a line whose package
+// is not the one its file declares, and any other line with a | that is
+// not a `package` and `file` row each fail here.
 func TestReadme(t *testing.T) {
 	text, err := os.ReadFile("README.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	listed := map[string]string{} // file to package, as the table says
-	for _, line := range strings.Split(string(text), "\n") {
-		cells := strings.Split(line, "|")
-		if len(cells) < 4 || !strings.HasPrefix(strings.TrimSpace(cells[1]), "`") {
+	for i, line := range strings.Split(string(text), "\n") {
+		cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+		if !strings.Contains(line, "|") || strings.Trim(line, "|- ") == "" || strings.TrimSpace(cells[0]) == "Package" {
+			continue // not a row, or the table's header
+		}
+		if len(cells) < 2 || !strings.HasPrefix(strings.TrimSpace(cells[0]), "`") || !strings.HasPrefix(strings.TrimSpace(cells[1]), "`") {
+			t.Errorf("README.md line %d is a row with no `package` and `file`", i+1)
 			continue
 		}
-		pkg := strings.Trim(strings.TrimSpace(cells[1]), "`")
-		file := strings.Trim(strings.TrimSpace(cells[2]), "`")
+		pkg := strings.Trim(strings.TrimSpace(cells[0]), "`")
+		file := strings.Trim(strings.TrimSpace(cells[1]), "`")
+		if _, ok := listed[file]; ok {
+			t.Errorf("README.md lists %s twice", file)
+		}
 		listed[file] = pkg
 	}
 	files, err := Files()

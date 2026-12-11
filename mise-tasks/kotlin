@@ -40,7 +40,10 @@ go run ./cases diff _work/cases _work/kogo _work/kotlin
 # copy of every file, each copy in a package of its own so no file sees
 # another's names, settles most, in _work/all; a file that call does
 # not refuse on its line gets a call of its own over its bytes as they
-# are (the one call never reaches the JVM backend).
+# are (the one call never reaches the JVM backend). A file whose first
+# line is "// kotlinc accepts it, kogo check line M" is the one kind
+# kotlinc takes: text it reads as another meaning than Kogo does, which
+# kogo check refuses on line M, and kotlinc must still accept.
 refuses() {
     local f=$1 dir head line ours out
     dir=_work/$(basename "$(dirname "$f")")/$(basename "$f" .kg)
@@ -48,7 +51,14 @@ refuses() {
     line=$(sed -n 's|^// kotlinc refuses line \([0-9][0-9]*\)\(, kogo check line [0-9][0-9]*\)\{0,1\}$|\1|p' <<<"$head")
     ours=$(sed -n 's|^// kotlinc refuses line [0-9]*, kogo check line \([0-9][0-9]*\)$|\1|p' <<<"$head")
     out=$(grep -E "^_work/one/$dir/[^:]*:${line:-x}:[0-9]+: error:" _work/all || true)
-    if [[ -z $out ]]; then
+    if accepts=$(sed -n 's|^// kotlinc accepts it, kogo check line \([0-9][0-9]*\)$|\1|p' <<<"$head") && [[ -n $accepts ]]; then
+        ours=$accepts line=$accepts
+        if ! out=$(kotlinc -nowarn "$dir"/*.kt -d "$dir" 2>&1); then
+            echo "$f: kotlinc refuses it, and its first line says it accepts it:" >&2
+            echo "$out" >&2
+            return 1
+        fi
+    elif [[ -z $out ]]; then
         if out=$(kotlinc -nowarn "$dir"/*.kt -d "$dir" 2>&1); then
             echo "$f: kotlinc accepts it, and it must be refused" >&2
             return 1

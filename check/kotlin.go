@@ -186,3 +186,24 @@ func mentions(t Type, p *TypeParam) bool {
 	}
 	return false
 }
+
+// overMember refuses an application's extension named for a member Kotlin
+// has on its receiver, which Kotlin calls over the extension: the text
+// would mean one thing to Kotlin and another to Kogo. The prelude's own
+// extensions are its members' stand-ins, and pass.
+func (c *checker) overMember(at syntax.Node, name string, recv Type) {
+	n, ok := recv.(*Named)
+	if !ok || !c.own[c.file] {
+		return
+	}
+	key := n.Decl.Name
+	switch {
+	case n.Decl.Kind == "enum class":
+		key = "Enum"
+	case n.Decl != builtins[key] && n.Decl != c.prelude(key):
+		return
+	}
+	if slices.Contains(kotlinMembers[key], name) {
+		c.errorf(at, "extension-member", "Kotlin would call %s's own member %s over this extension, so the text means two things: name the extension otherwise", n, name)
+	}
+}

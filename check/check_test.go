@@ -1601,6 +1601,9 @@ func TestKotlinRefuses(t *testing.T) {
 		"fun f(x: List<Int>): Int = 1\nfun f(x: List<String>): String = \"2\"",
 		"fun f(x: Int): Boolean = x < (listOf<Int>(1).size)",
 		"private sealed interface S {\n    data class A(val next: S?) : S\n}",
+		// An extension Kotlin has only as an extension.
+		"fun <T> List<T>.last(): T = this.get(0)",
+		"fun Int.contains(x: Int): Boolean = true\nfun Boolean.second(): Int = 1",
 	)
 	rule := "data class Rule(val name: String, val test: (Long) -> Boolean)\n"
 	refused(t, [][3]string{
@@ -1611,5 +1614,10 @@ func TestKotlinRefuses(t *testing.T) {
 		{"fun pick(f: () -> Int): Int = f()\nfun pick(f: () -> String): String = f()\nfun g(): Int = ‸pick { 1 }", "ambiguous-call", "rename one of"},
 		{rule + "fun f(r: Rule): String = r.‸toString()", "function-text", "a Rule in toString() writes a function as Kotlin writes its class and an identity that changes every run, and Rule's property test holds one"},
 		{rule + "fun f(r: Rule?): String = \"rule $‸r\"", "function-text", "a Rule? in a template writes a function as Kotlin writes its class and an identity that changes every run, and Rule's property test holds one"},
+		// An extension named for a member Kotlin has: Kotlin calls the member.
+		{"‸fun <T> List<T>.indexOf(element: T): Int = 0", "extension-member", "Kotlin would call List<T>'s own member indexOf over this extension"},
+		{"‸val <T> List<T>.isEmpty: Boolean\n    get() = true", "extension-member", "name the extension otherwise"},
+		{"enum class E { A }\n‸fun E.ordinal(): Int = 1", "extension-member", "E's own member ordinal"},
+		{"‸fun Pair<Int, Int>.first(): Int = 1", "extension-member", "Pair<Int, Int>'s own member first"},
 	})
 }

@@ -1,0 +1,7 @@
+// kotlinc accepts it, kogo check line 5
+// An extension named for a member of List: Kotlin calls its own indexOf.
+package refused
+
+fun <T> List<T>.indexOf(element: T): Int = 0
+
+fun at(list: List<Int>): Int = list.indexOf(1)

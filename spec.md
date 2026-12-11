@@ -367,6 +367,11 @@ fun <T> firstOr(items: List<T>, fallback: T): T = items.firstOrNull() ?: fallbac
   the top level. An
   extension's receiver is not nullable, a binding's included (section
   13): `fun String?.f()` does not exist; take the value as a parameter.
+  An extension, a program's or a binding file's, is not named for a
+  member Kotlin has on its receiver (`fun <T> List<T>.indexOf(element:
+  T)`), which Kotlin calls over it: `extension-member`. A name Kotlin
+  has only as an extension, as `List<T>.first()`, is free. The prelude's
+  own stand in for members and are not refused.
 - Every top-level function states its parameter types and its return type.
   The return type may be omitted only for `Unit`. Inference works inside a
   function body only, so a top-level `val` states its type too.

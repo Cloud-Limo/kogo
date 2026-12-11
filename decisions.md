@@ -9171,3 +9171,29 @@ so it looked the same as one that found no test.
   `replace(oldValue, newValue)` was taken out of DEV-1357 and never
   built, so it has no home to go to: under this rule adding it after
   the `Regex` one moves no name.
+
+## An extension named for a member Kotlin has (DEV-1220)
+
+- **Refused by name, on any signature**: `fun <T> List<T>.indexOf(x: T)`
+  and `fun List<Int>.indexOf(s: String)` both are `extension-member`.
+  Kotlin's rule is by applicability, which Kogo would have to
+  re-implement, and a name its author must change is cheap. Not taken:
+  refusing only a signature a member fits. Reopen when a port needs
+  such a name.
+- **The members are what kotlinc's reflection lists** for List, Set,
+  Map, Pair, Triple, String, Int, Long, Double, Boolean, Char and Enum
+  (every enum class), JVM-only ones included (`List.reversed`, `String.indent`),
+  since Kotlin on the JVM calls those too; `getFirst`, `getLast`,
+  `clone` and `getDeclaringClass`, which Kotlin hides, are left out.
+  `check/members.kt` writes `check/members_gen.go` and says how.
+  Not taken: only the names kotlin's own declarations list, which
+  reflection does not separate from the JVM's.
+- **The prelude's own extensions are exempt**: they stand in for the
+  members (`List.size`), and a program's `size` is refused.
+- **The form's file in `kotlin/refused/` is one kotlinc accepts**: the
+  harness gets a first line, `// kotlinc accepts it, kogo check line
+  M`, that keeps kotlinc's acceptance checked. Not taken: no file for the
+  form, or a file whose Kotlin refusal is no refusal.
+- **No member is added to the prelude**: no program of `examples/` or
+  the tests calls one it lacks (all pass). cusoon2's port's are added
+  on the VM that holds it.

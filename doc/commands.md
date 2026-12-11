@@ -97,7 +97,8 @@ unset: a data class for each table, its properties the columns in
 the table's order, and an enum class for each enum (spec.md 10.3);
 package `schema` does it. The tables and enums are those a statement
 names without a schema: of two of one name, the one the
-`search_path` finds first, and none of Postgres's own. A view and a
+`search_path` finds first, none of Postgres's own, and not
+`kogo_migration`, which is `kogo migrate`'s. A view and a
 partition have no class, and nor has a table with a column of no Kogo
 type, of a composite type or of an enum the file does not write, or a
 name that is not snake_case. An enum whose label no constant can have

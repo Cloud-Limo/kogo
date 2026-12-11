@@ -40,6 +40,10 @@ import (
 // Views is the name of the file applied whole after the numbered ones.
 const Views = "views.sql"
 
+// Table is the table in which Migrate keeps its record, where the
+// connection's search_path puts it. Package schema leaves it out.
+const Table = "kogo_migration"
+
 // lockKey is the advisory lock's key: "kogo" in ASCII.
 const lockKey = 0x6b6f676f
 
@@ -115,7 +119,7 @@ func Run(ctx context.Context, conn *pgx.Conn, dir string, now func() time.Time) 
 		return nil, nil, err
 	}
 	defer conn.Exec(context.WithoutCancel(ctx), "select pg_advisory_unlock($1)", lockKey)
-	_, err = conn.Exec(ctx, `create table if not exists kogo_migration (
+	_, err = conn.Exec(ctx, `create table if not exists `+Table+` (
 		file text primary key,
 		checksum text not null,
 		applied timestamptz not null
@@ -123,7 +127,7 @@ func Run(ctx context.Context, conn *pgx.Conn, dir string, now func() time.Time) 
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, _ := conn.Query(ctx, "select file, checksum from kogo_migration")
+	rows, _ := conn.Query(ctx, "select file, checksum from "+Table)
 	done := map[string]string{}
 	var name, sum string
 	if _, err := pgx.ForEachRow(rows, []any{&name, &sum}, func() error { done[name] = sum; return nil }); err != nil {
@@ -193,14 +197,14 @@ func Run(ctx context.Context, conn *pgx.Conn, dir string, now func() time.Time) 
 		if _, ok := done[f.name]; ok {
 			continue
 		}
-		faults, err := apply(f, "insert into kogo_migration (file, checksum, applied) values ($1, $2, $3)")
+		faults, err := apply(f, "insert into "+Table+" (file, checksum, applied) values ($1, $2, $3)")
 		if faults != nil || err != nil {
 			return applied, faults, err
 		}
 		applied = append(applied, f.name)
 	}
 	if views != nil && done[Views] != views.sum {
-		faults, err := apply(*views, `insert into kogo_migration (file, checksum, applied) values ($1, $2, $3)
+		faults, err := apply(*views, `insert into `+Table+` (file, checksum, applied) values ($1, $2, $3)
 			on conflict (file) do update set checksum = excluded.checksum, applied = excluded.applied`)
 		if faults != nil || err != nil {
 			return applied, faults, err

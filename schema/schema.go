@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Cloud-Limo/kogo/migrate"
 	"github.com/Cloud-Limo/kogo/sqlpass"
 	"github.com/Cloud-Limo/kogo/syntax"
 	"github.com/jackc/pgx/v5"
@@ -56,12 +57,15 @@ type relation struct{ Kind, Name, Quoted string }
 // Kogo type is left out, with a comment in its place that says why,
 // and so is a table or an enum whose class would take a name the file
 // already gives a type: a written enum's, or one a property writes.
+// The table in which kogo migrate keeps its record is Kogo's, not the
+// application's, and is left out with no comment.
 func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string) ([]byte, error) {
 	rows, _ := conn.Query(ctx, listed)
 	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[relation])
 	if err != nil {
 		return nil, err
 	}
+	all = slices.DeleteFunc(all, func(r relation) bool { return r.Kind == "table" && r.Name == migrate.Table })
 	slices.SortFunc(all, func(x, y relation) int {
 		return cmp.Or(strings.Compare(x.Kind, y.Kind), strings.Compare(x.Name, y.Name)) // enums first
 	})

@@ -5,7 +5,9 @@ import (
 	"os"
 	"strconv"
 	"testing"
+	"time"
 
+	"github.com/Cloud-Limo/kogo/migrate"
 	"github.com/Cloud-Limo/kogo/sqlpass"
 	"github.com/jackc/pgx/v5"
 )
@@ -17,6 +19,7 @@ import (
 // off the search path, one shadowed by another of its name), a name
 // not snake_case, and a class whose name the file gives a type already
 // (a written enum's, or one a property writes: Duration, List, Long).
+// kogo migrate's own table has no class and no comment.
 func TestWrite(t *testing.T) {
 	ctx := context.Background()
 	url := os.Getenv("KOGO_TEST_DATABASE_URL")
@@ -60,6 +63,9 @@ func TestWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Exec(ctx, "drop schema "+a+", "+b+", "+c+" cascade")
+	if _, faults, err := migrate.Run(ctx, conn, t.TempDir(), time.Now); faults != nil || err != nil {
+		t.Fatal(faults, err)
+	}
 	db, err := sqlpass.Connect(ctx, url)
 	if err != nil {
 		t.Fatal(err)

@@ -94,14 +94,18 @@ four:
   to do. For a Kogo or an example's PR that is `gh pr merge <PR url>
   --merge --match-head-commit <sha>`: run it as it stands, a command of
   its own with no `cd`, `&&` or pipe, since the rule that allows it
-  matches that form alone. A Kogo PR's moves the issue to Done. Then
+  matches that form alone. A Kogo PR's moves the issue to Done, but
+  for one whose Handoff names an example's PR too: Linear never sees
+  that one merge, so it moves the issue to In Progress. Then
   post `Merged: <sha>` with the lines between the first and the `when`
   line, and the sizes against a Budget outgrown, on the PR alone with
   `gh pr comment`: it is a note, and Done says the same on the issue.
   An example's merge moves nothing: after its `Merged:`, go on to
   Merging for the Kogo PR the Handoff names too, or, with none, to
   After a merge (`doc/clerk/after-merge.md`), whose tidy moves the
-  issue to Done. When the merge is refused because the head moved,
+  issue to Done. After that Kogo PR's merge go on to After a merge
+  too, in the same session, as no Done starts a clerk for it. When
+  the merge is refused because the head moved,
   hand on. For a cusoon2 PR, which is Greg's to merge,
   that line is `Checked: <PR url> at <sha>`: post it with `lin step
   DEV-NNN < checked.md`, under it the lines the check prints after it,

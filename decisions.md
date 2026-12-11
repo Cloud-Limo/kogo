@@ -9398,6 +9398,14 @@ so it looked the same as one that found no test.
   there, so nothing else would start either. Not taken: teaching the
   poller to watch that repository's PRs, a second watch in
   `linear-clerk` for what the clerk at hand already knows.
+- **The example's tidy moves the issue to Done once every PR the
+  Handoff names has merged**, with a Kogo PR or without: Linear's
+  link to the example's PR never learns it merged, so Kogo's merge
+  moved DEV-1662 to In Progress, not Done. The clerk that merged
+  Kogo's goes on to After a merge, which tidies both. Not taken:
+  deleting the example PR's Linear attachment at its merge so that
+  Kogo's merge closes the issue, a new mutation that races Linear's
+  own move.
 - **The merge check runs each example's own `ci/check`**, with
   `kogo` built at the commit the example's `go.mod` pins and one
   database, `kogo_examples_check`, made again by `db/fresh` each

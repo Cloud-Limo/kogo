@@ -12,8 +12,9 @@ merged, then removes the issue's worktree and its branch, pulls
 an example's PR, in Cloud-Limo/kogo-examples, it removes the clone
 `~/Dev/kogo-examples-dev-NNN` and the branch on origin, and when the
 Handoff names no Kogo PR, Kogo's worktree the step ran in and its
-branch too, each only when it holds no commit of its own, and moves
-the issue to Done, which a merge there does not. On a
+branch too, each only when it holds no commit of its own; and once
+each other PR the Handoff names has merged, it moves the issue to
+Done, which a merge there does not, nor Kogo's beside it. On a
 `hand on:` line, hand on with what follows it: the merged PR changed the
 poller, which runs the old file until the lead restarts it, and a clerk
 that restarted it would stop itself.

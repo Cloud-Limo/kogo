@@ -9476,3 +9476,19 @@ proposal, is no one's word. The prelude already pairs `first` with
 - **The local Pickup's reasons drop DEV-1684's**: cusoon2 PR 1852 had
   merged, so only DEV-1685's stands beside the four. Not taken: both,
   as the lead's note of 11 Dec 2026 wrote them.
+
+## kogo migrate's table out of kogo schema's file (DEV-1691), 11 Dec 2026
+
+- **The name is `migrate.Table`, and `schema` imports it**: `migrate`
+  needs only pgx, as `schema` does, so `schema` still runs on any
+  database, migrated by `kogo migrate` or not. Not taken: the constant
+  in `schema` for `migrate` to import, which would pull the SQL pass
+  into the migrator; a package of its own for one string.
+- **No comment stands in its place**: the table is Kogo's, not the
+  application's, as Postgres's own are, which have none either; a
+  comment would sit in every migrated application's file for a table
+  none of its code reads. Not taken: a comment as for a table left out
+  for its columns. `doc/commands.md` names it with what is left out.
+- **It is left out by its name alone**, wherever the search path finds
+  it: an application's own table of that name is `kogo migrate`'s
+  anyway, which makes it `if not exists`.

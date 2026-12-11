@@ -9496,3 +9496,55 @@ proposal, is no one's word. The prelude already pairs `first` with
   `migrate` takes it as its record, or fails to read it. Not taken:
   matching its columns as well, which would say `migrate`'s table's
   shape in a second place.
+
+## The DAV example's first version (DEV-1639), 12 Dec 2026
+
+Built in `dav/` of github.com/Cloud-Limo/kogo-examples, the first
+application begun in Kogo, to `doc/way.md` and Conduit's layout. What
+it chose that neither the way, the spec nor the issue said; each is a
+proposal for `doc/way.md`, which changes only on Greg's word:
+
+- **Where it differs from Conduit's layout**: a `run` script beside
+  `ci/check`, which migrates the database `DATABASE_URL` names, builds
+  the server and runs it with the pages, for the issue's one command;
+  the 2008 document in the example's own `doc/`. Not taken: the
+  document at the repository's root, which every example would share.
+- **One `main` serves and runs commands**: `dav addSecretary --email …
+  --password …` runs the list `admin` and exits; with no name it
+  serves. Not taken: a second `main` under `cmd/admin`, a binary more
+  to build for one command.
+- **A secretary is made by a command**, as whoever runs the server is
+  trusted (spec 17), and the tests' builder calls that command's fun
+  and then `signIn`. Not taken: a seeded secretary, whose password
+  hash would sit in a public migration; a sign-up page, which would
+  let anyone be the secretary.
+- **The page sends every field as the text typed**, the team counts
+  and the fee too, and the server reads each, refusing in words what
+  does not read. Not taken: an `Int` and a `Long` on the wire, which
+  would have the browser decide what "2.0" or "$120" means, a rule
+  `doc/way.md` keeps off it.
+- **The fee is whole cents in a `bigint`**, as `examples/00_cents.kg`
+  holds money, read from "120" or "120.50", up to six figures of
+  dollars, and answered as "120.50". Not taken: Postgres's `money`,
+  which reads and writes by the server's locale; `numeric`, as Kogo's
+  `Decimal` has no arithmetic in v0.
+- **A field's length is its `varchar(n)`**, the document's 80 for the
+  name and region, and 60, 40 and 20 for an address line, a suburb
+  and a telephone, which it gave only as a domain. Not taken: `text`
+  with a length `CHECK`, a second way to say what `varchar` says.
+- **Address line 2 and the region may be null**, the region until a
+  school is given one; every other field is required, and a new
+  school's page starts the counts and the fee at 0. Not taken: a
+  required region, which a school entered before the regions are
+  drawn up cannot have.
+- **A name is unique as typed**, neither trimmed nor folded. Not
+  taken: a unique index on `lower(btrim(name))`, which the nickname
+  change, with its check as the secretary types, is the place for.
+- **`ci/check` writes `schema.kg` again and diffs it**, as the way's
+  "What holds what" asks, which Conduit's does not yet do, its row
+  classes having been written by hand before `kogo schema`.
+- **The browser tests are run by hand**, with the server running, and
+  make a secretary of their own each run with the server's binary;
+  `ci/check`, and so the merge check, runs the Kogo tests alone, as
+  Conduit's does. Not taken: a `ci/check` that starts the server and
+  the pages.

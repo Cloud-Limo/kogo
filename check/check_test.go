@@ -847,6 +847,7 @@ func TestCalls(t *testing.T) {
 		// A type that failed to read causes no second error.
 		{"typealias A = ‸Foo\nfun g(a: A): Int = 1\nfun g(b: A): Int = 2", "unknown-name", "Foo"},
 		{"fun f(xs: List<String>): Int = xs.‸sumOf { \"\" }", "no-overload", "no sumOf fits this call with (a lambda giving String)"},
+		{"fun f(xs: List<String>): Long = xs.‸sumOf { error(\"x\") }", "ambiguous-call", "2 declarations of sumOf fit"},
 		{"fun f(s: String): Int = s.ifEmpty { null }.‸length", "nullable", "this String? may be null"},
 		{"fun g(a: Int): Int = a\nfun f(): Int = ‸g(1, 2)", "arguments", "g takes 1 arguments, and 2 are written: it is fun g(a: Int): Int"},
 		{"fun g(a: Int): Int = a\nfun f(): Int = ‸g(b = 1)", "arguments", "g has no parameter named b"},

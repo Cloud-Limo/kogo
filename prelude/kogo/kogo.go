@@ -1003,7 +1003,7 @@ func Regex_fun(pattern string) Regex {
 // Split is Kotlin's split(regex) of input: the text before each
 // match, and after the last, an empty string at either end included.
 // As in String_Replace, an empty match that starts where a match ends
-// is skipped. The Go of kogo.text's String.split(regex).
+// is skipped. The Go of String.split(regex).
 func (r Regex) Split(input string) List[string] {
 	out, last := List[string]{}, 0
 	for _, m := range r.re.FindAllStringIndex(input, -1) {
@@ -1011,6 +1011,10 @@ func (r Regex) Split(input string) List[string] {
 	}
 	return append(out, input[last:])
 }
+
+// String_Split_Regex is Kotlin's split(regex), which Regex.Split
+// states.
+func String_Split_Regex(this string, regex Regex) List[string] { return regex.Split(this) }
 
 func Regex_Matches(this Regex, input string) bool { return this.whole.MatchString(input) }
 

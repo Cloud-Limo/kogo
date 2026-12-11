@@ -6310,7 +6310,8 @@ What the issue left to the run:
   `text.String_Split`. Not taken: the rename with a cusoon2 PR that
   re-emits, or a Go name of its own outside the naming rule. Reopens
   when a second overload of `split` is wanted in `kogo` anyway, or the
-  naming rule changes for the prelude.
+  naming rule changes for the prelude. Changed by DEV-1336: the rule
+  changed, and it moved to `prelude/kogo.kg`.
 - **`split(regex)` keeps `replace`'s corner**: Go's `regexp` skips an
   empty match that starts where a match ends, so
   `"abc".split(Regex("b*"))` is `[, a, c, ]` where Kotlin's is
@@ -9159,9 +9160,14 @@ so it looked the same as one that found no test.
 - **`ifBlank` gets no nullable form**: it is a declaration and its Go
   body, more than the one line the Scope allowed, and no port spot
   needs it.
-- **`split(regex)` stays in `prelude/text.kg`**: moving it beside
-  `split(delimiter)` now moves its own Go name, `text.String_Split` to
-  `String_Split_Regex`, which the brief named for Next step.
+- **`split(regex)` moves home, beside `split(delimiter)` in
+  `prelude/kogo.kg`** (the Ruling of 11 Dec 2026): it was in
+  `prelude/text.kg` only so that `String_Split` kept its Go name under
+  the old rule (DEV-1418, above). Under this one `kogo.String_Split`
+  stays, and the move renames only its own, `text.String_Split` to
+  `kogo.String_Split_Regex`, one line of cusoon2's emitted Go. Not
+  taken: a follow-up issue, a second pair of pinned PRs for three
+  prelude lines, or leaving it in `text.kg` beside nothing of its kind.
   `replace(oldValue, newValue)` was taken out of DEV-1357 and never
   built, so it has no home to go to: under this rule adding it after
   the `Regex` one moves no name.

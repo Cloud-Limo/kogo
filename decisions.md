@@ -9194,10 +9194,15 @@ so it looked the same as one that found no test.
   first and takes it, `[1] + emptyList()` giving `[1]` (run 11 Dec
   2026). The DEV-1314 entry named this cost and its Ruling bound the
   form anyway; the port writes no such `+`, and spec 12 says to write
-  `emptyList<Long>()`. Not taken: Kotlin's ranking, a collection
+  `emptyList<Long>()`. The whole operand is typed so, so an
+  `emptyList()` or `listOf()` anywhere in it is refused, an `if`'s or
+  a `when`'s branch included: `xs + if (c) ys else emptyList()` passed
+  before and is refused now. Not taken: Kotlin's ranking, a collection
   parameter before an element one, with the argument typed against
   each, which is more of `resolve` than this issue's budget (about
-  25 code / 5 tests, a guess). Reopens when a program wants it.
+  25 code / 5 tests, a guess). This refusal is a limit held only until
+  DEV-1682 builds that ranking (Ruling, 11 Dec 2026), and the three
+  moved lines below are accepted until then.
 - **One spot of the port's emitted Go moves for the same reason**:
   `listOf(...) + paragraphs.map { htmlParagraph(it) }` in
   `communication/email/booking.kg` typed its `map` against the one

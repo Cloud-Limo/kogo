@@ -9726,11 +9726,11 @@ on the server by one fun per kind, and is told wrong under the box.
 - **The way's told-as-you-go reopens, narrower, what DEV-1652 did not
   take**, "a check call for each form as the user goes": the page
   asks the box's reader, the fun the save reads it with, when a box
-  is left, and for every box of a form when a Save that stays on the
-  page is pressed. It is one operation for every form and one call
-  when a box is left, not a call at each change, and it needs no
-  logic for which boxes were touched, since a box says nothing until
-  it is left. The rule stays written once, on the server.
+  is left, and for every box of a form when a Save that does not
+  itself reach the server is pressed. It is one operation for every
+  form and one call when a box is left, not a call at each change,
+  and it needs no logic for which boxes were touched, since a box
+  says nothing until it is left. The rule stays written once, on the server.
 - **An operation may refuse with `kogo.rpc.Refused(words, field)`**,
   in the place of words, and the wire's `refused` object gains
   `field`, the key or `null`, always present. Not taken: leaving the

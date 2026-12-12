@@ -165,10 +165,9 @@ document.
   Where the user must know sooner, it asks the box's reader, the fun
   the save reads it with, as the user leaves the box, and for every
   box of a form when a Save that does not itself reach the server is
-  pressed; or an answer the page already asks as they go carries the
-  save's refusal, from the same function, as a pickup time's does in
-  cusoon2. A box says nothing until the user has left it or pressed
-  Save. What is required is the server's answer, and so is what a
+  pressed. Or an answer the page already asks as they go carries the
+  save's refusal, from the same function. A box says nothing until
+  the user has left it or pressed Save. What is required is the server's answer, and so is what a
   caller may do to a thing, as `canCancel`, each from the same
   function the operation checks with; the page marks the box or shows
   the control, and works out nothing.

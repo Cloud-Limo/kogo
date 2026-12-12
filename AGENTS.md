@@ -48,10 +48,11 @@ is building it because he wants to; do not argue whether it is practical.
 5. A change to the language changes `spec.md`, or the `spec/` file of
    the form it touches, in the same commit; a change to a prelude
    package changes its file's comments in the same commit.
-6. Test what the language promises. Check each new test fails without
-   its fix. A change does not loosen a test or a check in order to pass
-   (an assertion, a lint, a CI step), unless the handoff's Decided says
-   so and why.
+6. Test what the language promises. See each new test fail with its
+   fix taken out, never the old test run against the new code, and say
+   how under Verified. A change does not loosen a test or a check in
+   order to pass (an assertion, a lint, a CI step), unless the
+   handoff's Decided says so and why.
 
 ## Workflow
 

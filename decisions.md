@@ -2621,7 +2621,8 @@ Each entry: what was decided, why, and what would reopen it.
 - **`clientAddress` is the host of the connection's address.** Behind a proxy, `main`
   sets the request's `RemoteAddr` from the proxy's header before the handler sees it,
   since only `main` knows which proxy to trust. A header's first value is its value;
-  `header("Host")` is the request's host, which Go keeps out of its headers.
+  `header("Host")` is the request's host, which Go keeps out of its headers,
+  and null when it had none (DEV-1740), not Go's `""`.
 - **Not handled**: the request's `Content-Type`, which belongs with the CSRF checks.
   The body's size is the Handler's `MaxBody` (DEV-1056).
 
@@ -9994,8 +9995,10 @@ writes in, or a Kogo that no longer reruns on a unique violation.
 - **The own origin is made only when there is a `Host`**, with
   `?.let`: Kogo refuses `"https://" + request.header("Host")`, a
   `String?` added to a `String`, where Kotlin writes `"https://null"`.
-  A request with no Host then matches no own origin. Not taken:
-  `?: ""`, whose `"https://"` an Origin could equal.
+  A request with no Host then matches no own origin: Go gives `""`
+  for it, and the prelude answers that null (DEV-1740), so the
+  example's driver refuses such a request whose Origin is `https://`.
+  Not taken: `?: ""`, whose `"https://"` an Origin could equal.
 - **`sameSite` no longer takes the `Tx`**, since it reads no table;
   `fromOurPage` keeps it, for `tokenMatches` and the check's shape.
 - **The `shop` table stays in the test schema**, since `kogo.test`'s

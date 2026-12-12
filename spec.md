@@ -1400,10 +1400,10 @@ and not a promise that it is all:
   an enum or any other time among them, is refused at `kogo check`
   with `sort-key`, and so are `minBy`, `maxByOrNull` and `minByOrNull`
   by a key, and `maxOrNull` and `minOrNull` of a list, of any other
-  type (and of one that may be null, which kotlinc refuses too). The list each sort
-  gives is Kotlin's, equal keys in the order they came; how often and
-  in what order it calls the selector is not, and Kotlin promises
-  neither.
+  type (and of one that may be null, which kotlinc refuses too). The
+  list each sort gives is Kotlin's, equal keys in the order they came;
+  how often and in what order it calls the selector is not, and Kotlin
+  promises neither.
 - A `Set`'s `+` or `-` of one element that is itself a `List` or a
   `Set` is refused at `kogo check` with `set-operand`: Kotlin takes a
   `List` or a `Set` there as the elements to add or remove, and gives

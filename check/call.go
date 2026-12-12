@@ -379,11 +379,12 @@ func layoutPiece(text string) string {
 	return ""
 }
 
-// sortKey refuses the prelude's sortedBy, sortedByDescending,
-// minBy, maxByOrNull and minByOrNull on a key, and maxOrNull and minOrNull on an element, whose type
-// Kogo does not order (spec.md 12), where Kotlin orders any Comparable
-// and refuses the rest at compile time. minBy's keys and the element
-// may not be null, as in Kotlin, where a T? is not Comparable.
+// sortKey refuses the prelude's sortedBy, sortedByDescending, minBy,
+// maxByOrNull and minByOrNull on a key, and maxOrNull and minOrNull on
+// an element, whose type Kogo does not order (spec.md 12), where
+// Kotlin orders any Comparable and refuses the rest at compile time.
+// minBy's, maxByOrNull's and minByOrNull's key and the element may not
+// be null, as in Kotlin, where a T? is not Comparable.
 func (c *checker) sortKey(e *syntax.Call, call *Call) {
 	f := call.Func
 	if f.Pkg != "kogo" || f.Receiver == nil {

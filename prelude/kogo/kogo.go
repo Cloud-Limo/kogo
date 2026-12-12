@@ -450,7 +450,8 @@ func sortBy[T, R any](this List[T], selector func(T) R, sign int) List[T] {
 
 // compare orders two keys of one type: null first, then by Kotlin's
 // compareTo, for a number, a String (by UTF-16 units), a Char, a
-// Boolean or an Instant. Any other key is outside Kogo's subset (spec.md 12).
+// Boolean or an Instant. Any other key is outside Kogo's subset
+// (spec.md 12).
 func compare(a, b reflect.Value) int {
 	if a.Kind() == reflect.Pointer {
 		if a.IsNil() || b.IsNil() {

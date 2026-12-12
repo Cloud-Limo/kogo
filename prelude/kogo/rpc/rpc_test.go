@@ -426,9 +426,30 @@ func TestHandler(t *testing.T) {
 	}
 
 	// The log: a line for each request, with its id and its count of
-	// reruns, and no line for a rerun; a panic under the request's id;
-	// no input, answer or refusal.
-	ids, reruns, readOnly := map[any]string{}, map[string]float64{}, map[string]bool{}
+	// reruns, and no line for a rerun; a panic under the request's id,
+	// each with its whole message and a trace through where it was
+	// raised, in the order of the requests; no input, answer or refusal.
+	// The check that writes panics with Postgres's refusal, and so does
+	// a gate that strays; a cookie HTTP cannot carry or a browser
+	// refuses panics in httpCookie, under answer.
+	readOnly := func(what string) string {
+		return "ERROR: cannot execute " + what + " in a read-only transaction (SQLSTATE 25006)"
+	}
+	cookie := "the answer of signIn sets a cookie "
+	panics := []struct{ message, in string }{
+		{"add panics", "rpc.add("},
+		{readOnly("INSERT"), "rpc.ours("},
+		{readOnly("UPDATE"), "rpc.strays("},
+		{readOnly("SELECT FOR SHARE"), "rpc.strays("},
+		{readOnly("nextval()"), "rpc.strays("},
+		{readOnly("UPDATE"), "rpc.strays("},
+		{cookie + "HTTP cannot carry: http: invalid Cookie.Name", "rpc.httpCookie("},
+		{cookie + "samesite-none that a browser refuses: SameSite None needs secure", "rpc.httpCookie("},
+		{cookie + "__Secure-insecure that a browser refuses: the prefix __Secure- needs secure", "rpc.httpCookie("},
+		{cookie + `__host-insecure that a browser refuses: the prefix __Host- needs secure and the path "/"`, "rpc.httpCookie("},
+		{cookie + `__Host-path that a browser refuses: the prefix __Host- needs secure and the path "/"`, "rpc.httpCookie("},
+	}
+	ids, reruns, panicked := map[any]string{}, map[string]float64{}, 0
 	for _, l := range lines() {
 		switch l["msg"] {
 		case "served":
@@ -442,18 +463,15 @@ func TestHandler(t *testing.T) {
 		case "rerun":
 			t.Errorf("a rerun has a line of its own: %v", l)
 		case "panic":
-			// The check that writes panics with Postgres's refusal,
-			// and so does a gate that strays.
-			if m := l["message"].(string); strings.Contains(m, "in a read-only transaction") {
-				readOnly[strings.Fields(m[strings.Index(m, "cannot execute"):])[2]] = true
-			} else if m != "add panics" && !strings.Contains(m, "cookie") ||
-				m == "add panics" && !strings.Contains(l["trace"].(string), "rpc.add(") {
-				t.Errorf("a panic is logged as %v", l)
+			trace, _ := l["trace"].(string)
+			if panicked >= len(panics) || l["message"] != panics[panicked].message || !strings.Contains(trace, panics[panicked].in) {
+				t.Errorf("panic %d is logged as %v", panicked, l)
 			}
+			panicked++
 		}
 	}
-	if len(readOnly) != 4 || !readOnly["INSERT"] || !readOnly["UPDATE"] || !readOnly["SELECT"] || !readOnly["nextval()"] {
-		t.Errorf("a check that writes, or a gate that writes, locks or counts, is not refused by Postgres: %v", readOnly)
+	if panicked != len(panics) {
+		t.Errorf("%d panics are logged, want %d", panicked, len(panics))
 	}
 	if len(ids) != 56 || strings.Contains(log.String(), "secret") {
 		t.Errorf("the log has %d requests, or holds an input, an answer or a refusal:\n%s", len(ids), log.String())

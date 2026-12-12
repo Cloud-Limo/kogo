@@ -122,8 +122,10 @@ constraints) is worth typing.
    nothing of them either way, so `List<T>` is the author's assertion,
    held by a panic that names the column. `spec.md` 10.4 lists the
    limits.
-5. **Go is a backend, not a source language.** Nobody reads the emitted
-   Go, but line directives map it back to the source, written at the
+5. **Go is a backend, not a source language, and it is read:** of two
+   ways to emit the same behaviour, take the one a reader follows,
+   though it costs emitter lines or a re-emit of the port. Line
+   directives map the emitted Go back to the source, written at the
    start of each line: `/*line ../../src/a.kg:26*/`, padded so that
    the code starts at one column, then indented a tab a level; except
    the later lines of a statement's raw string, which hold no code. A
@@ -253,8 +255,8 @@ and 18 Nov 2026; code already written is not moved (`decisions.md`).
 ## The emitter
 
 The emitter writes Go from a checked program and the checker's facts.
-Nobody reads the Go (principle 5), so where Go's idiom and a simpler
-emitter differ, the simpler emitter wins.
+The Go is read (principle 5), so of two ways to emit the same
+behaviour the one a reader follows wins over a simpler emitter.
 
 **What it produces first.** A library: one Go package per Kogo package,
 called by a hand-written Go driver that compares results with expected

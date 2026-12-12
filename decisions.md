@@ -9999,11 +9999,6 @@ writes in, or a Kogo that no longer reruns on a unique violation.
   for it, and the prelude answers that null (DEV-1740), so the
   example's driver refuses such a request whose Origin is `https://`.
   Not taken: `?: ""`, whose `"https://"` an Origin could equal.
-  Not taken: `?: ""`, whose `"https://"` an Origin could equal. The
-  guard keeps out only a null that does not come today:
-  `header("Host")` gives `""` for a request that had no Host, so the
-  own origin can still be `"https://"`. No browser sends that Origin;
-  the prelude's absent Host becomes null in DEV-1740.
 - **`sameSite` no longer takes the `Tx`**, since it reads no table;
   `fromOurPage` keeps it, for `tokenMatches` and the check's shape.
 - **The `shop` table stays in the test schema**, since `kogo.test`'s

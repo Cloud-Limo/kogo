@@ -617,3 +617,103 @@ func (z ZonedDateTime) with(i int, field string, most, v int32) ZonedDateTime {
 	}
 	return ZonedDateTime{Instant{local - offset, int32(parts[3])}, z.Zone}
 }
+
+// LocalTime_Of, LocalTime_Hour and LocalTime_Minute are java.time's,
+// with its messages out of range.
+func LocalTime_Of(hour, minute int32) LocalTime {
+	if hour < 0 || hour > 23 {
+		panic(fmt.Sprintf("Invalid value for HourOfDay (valid values 0 - 23): %d", hour))
+	}
+	if minute < 0 || minute > 59 {
+		panic(fmt.Sprintf("Invalid value for MinuteOfHour (valid values 0 - 59): %d", minute))
+	}
+	return LocalTime{int64(hour*3600+minute*60) * 1e9}
+}
+
+func LocalTime_Hour(this LocalTime) int32   { return int32(this.NanoOfDay / 3600e9) }
+func LocalTime_Minute(this LocalTime) int32 { return int32(this.NanoOfDay / 60e9 % 60) }
+
+// LocalDate_Parse and LocalTime_Parse read the wire's forms, and panic
+// with the start of java.time's message, which goes on to say why.
+func LocalDate_Parse(text string) LocalDate {
+	d, ok := ReadLocalDate(text)
+	if !ok {
+		panic("Text '" + text + "' could not be parsed")
+	}
+	return d
+}
+
+func LocalTime_Parse(text string) LocalTime {
+	t, ok := ReadLocalTime(text)
+	if !ok {
+		panic("Text '" + text + "' could not be parsed")
+	}
+	return t
+}
+
+// LocalDate_MinusYears is java.time's plusYears of the negation, whose
+// sum wraps as Java's long does, and keeps the day where the month has
+// it, or else takes the month's last.
+func LocalDate_MinusYears(this LocalDate, yearsToSubtract int64) LocalDate {
+	if yearsToSubtract == math.MinInt64 {
+		yearsToSubtract = -math.MaxInt64 // java.time's first step, which panics
+	}
+	y := int64(this.Year) - yearsToSubtract
+	if y < -999999999 || y > 999999999 {
+		panic(fmt.Sprintf("Invalid value for Year (valid values -999999999 - 999999999): %d", y))
+	}
+	return LocalDate{int32(y), this.Month, min(this.Day, monthDays(int32(y), this.Month))}
+}
+
+// LocalDate_WithDayOfMonth panics with java.time's messages on a day
+// the month lacks.
+func LocalDate_WithDayOfMonth(this LocalDate, dayOfMonth int32) LocalDate {
+	if dayOfMonth < 1 || dayOfMonth > 31 {
+		panic(fmt.Sprintf("Invalid value for DayOfMonth (valid values 1 - 28/31): %d", dayOfMonth))
+	}
+	if dayOfMonth > monthDays(this.Year, this.Month) {
+		month := gotime.Month(this.Month).String()
+		if dayOfMonth == 29 {
+			panic(fmt.Sprintf("Invalid date 'February 29' as '%d' is not a leap year", this.Year))
+		}
+		panic(fmt.Sprintf("Invalid date '%s %d'", strings.ToUpper(month), dayOfMonth))
+	}
+	return LocalDate{this.Year, this.Month, dayOfMonth}
+}
+
+// monthDays is the number of days in month of year.
+func monthDays(year, month int32) int32 {
+	return int32(gotime.Date(int(year), gotime.Month(month)+1, 0, 0, 0, 0, 0, gotime.UTC).Day())
+}
+
+// A TemporalAdjuster is one of java.time's two that Kogo has: the
+// next or the previous day of the week, never today.
+type TemporalAdjuster struct {
+	Day  DayOfWeek
+	Next bool
+}
+
+func TemporalAdjusters_Next(dayOfWeek DayOfWeek) TemporalAdjuster {
+	return TemporalAdjuster{dayOfWeek, true}
+}
+
+func TemporalAdjusters_Previous(dayOfWeek DayOfWeek) TemporalAdjuster {
+	return TemporalAdjuster{dayOfWeek, false}
+}
+
+// LocalDate_With moves by java.time's steps, 1 to 7 days, through
+// plusDays and minusDays, so it panics where theirs do.
+func LocalDate_With(this LocalDate, adjuster TemporalAdjuster) LocalDate {
+	diff := int64(DayOfWeek_Value(LocalDate_DayOfWeek(this)) - DayOfWeek_Value(adjuster.Day))
+	if !adjuster.Next {
+		diff = -diff
+	}
+	days := 7 - diff
+	if diff < 0 {
+		days = -diff
+	}
+	if adjuster.Next {
+		return LocalDate_PlusDays(this, days)
+	}
+	return LocalDate_MinusDays(this, days)
+}

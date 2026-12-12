@@ -1425,6 +1425,12 @@ and not a promise that it is all:
 - A `Decimal` writes the digits Postgres sent, where Java's `BigDecimal`
   writes an exponent for a small number: `0.0000001` is `1E-7` in
   Kotlin.
+- `LocalDate.parse` reads a year of four digits, as the wire does, and
+  panics on a signed or longer one, `+12026-01-01`, which `java.time`
+  reads. Its panic and `LocalTime.parse`'s say `Text '…' could not be
+  parsed`, the start of `java.time`'s message, which goes on to say
+  why. `TemporalAdjusters` has `next` and `previous` alone, and
+  `LocalDate.with` takes no other adjuster (`prelude/time.kg`).
 
 ## 14. Not in Kogo
 

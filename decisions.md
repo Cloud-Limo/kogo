@@ -9941,3 +9941,24 @@ words. The example's gate takes a `SerializableTx`
 (`dav/server/session.kg:31`). Reopens with a unique box told on
 leaving whose reader checks in another transaction than the save
 writes in, or a Kogo that no longer reruns on a unique violation.
+
+## LocalTime's parts, the parses and the weekday adjusters are java.time's (DEV-1731), 12 Dec 2026
+
+- **Each name is `java.time`'s, with its meaning there**: `LocalTime`'s
+  `hour`, `minute` and `of`, the two `parse`s, `LocalDate`'s
+  `minusYears`, `withDayOfMonth` and `with`, and `TemporalAdjusters`'
+  `next` and `previous` (the lead, 12 Dec 2026; `doc/design.md`,
+  principle 3, point 4). Reopens if Kogo ever names a prelude function
+  apart from Kotlin's and `java.time`.
+- **`parse` reads with the wire's readers and panics with the start
+  of `java.time`'s message**, `Text '…' could not be parsed`. Not
+  taken: the rest of it, an index where the form breaks or the field
+  out of range, which is a reader of `java.time`'s own for a panic's
+  words. A year outside four digits panics where `java.time` reads it,
+  listed in spec.md 12. Reopens with a program that parses such a year
+  or reads the panic's reason.
+- **A `TemporalAdjuster` is a struct of the day and the direction**,
+  not a Go func, so it compares by value as a Kogo value does. Not
+  taken: a closure, which `==` on it would panic on.
+- Every corner in `TestDateParts` matched Kotlin 2.4 when run with
+  `kotlinc -script`.

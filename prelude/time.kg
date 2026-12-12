@@ -173,3 +173,41 @@ external fun moment(text: String): Instant
 enum class DayOfWeek { MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY }
 
 external val DayOfWeek.value: Int
+
+// A LocalTime's parts, and LocalDate's and LocalTime's own, with
+// java.time's meaning. of, withDayOfMonth and minusYears panic where
+// java.time's throw, with its message: "Invalid value for HourOfDay
+// (valid values 0 - 23): 24", "Invalid date 'FEBRUARY 30'", "Invalid
+// date 'February 29' as '2026' is not a leap year", or "Invalid value
+// for Year" past a LocalDate's years ±999,999,999. minusYears from 29
+// February to a year that has none gives 28 February.
+//
+// parse reads the ISO form alone, 2026-11-15 and 14:30, 14:30:05 or
+// 14:30:05.120, and panics "Text '2026-02-30' could not be parsed" on
+// a text that is none, as java.time's throws (whose message goes on to
+// say why). It is for a text the program wrote: a caller's text is read
+// by the wire (spec/15-operations.md 15.4) or a reader that refuses.
+// A date's year is four digits, as the wire's: a signed or longer one,
+// +12026-01-01, which java.time reads, panics (spec.md 12).
+external object LocalTime {
+    fun of(hour: Int, minute: Int): LocalTime
+    fun parse(text: String): LocalTime
+}
+external object LocalDate {
+    fun parse(text: String): LocalDate
+}
+external val LocalTime.hour: Int
+external val LocalTime.minute: Int
+external fun LocalDate.minusYears(yearsToSubtract: Long): LocalDate
+external fun LocalDate.withDayOfMonth(dayOfMonth: Int): LocalDate
+
+// next and previous are strict, as java.time's: from a Sunday,
+// next(SUNDAY) is seven days on and previous(SUNDAY) seven back. They
+// are the whole of TemporalAdjusters here, and with takes no other
+// adjuster. Each panics past a LocalDate's range, as plusDays does.
+external class TemporalAdjuster
+external object TemporalAdjusters {
+    fun next(dayOfWeek: DayOfWeek): TemporalAdjuster
+    fun previous(dayOfWeek: DayOfWeek): TemporalAdjuster
+}
+external fun LocalDate.with(adjuster: TemporalAdjuster): LocalDate

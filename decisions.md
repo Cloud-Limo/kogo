@@ -9852,3 +9852,19 @@ on the server by one fun per kind, and is told wrong under the box.
   error is it**, with `Error()` its words, in the place of a string
   type of the same name. Nothing in cusoon2's Go names it (read at
   `renew` on 12 Dec 2026).
+
+## The emitted Go is read (DEV-1728), 12 Dec 2026
+
+- **Principle 5 says the emitted Go is read, reversing "Nobody reads
+  the emitted Go"**: of two ways to emit the same behaviour, take the
+  one a reader follows, though it costs emitter lines or a re-emit of
+  the port. Greg, 27 Nov 2026, on DEV-1284 (SQL emitted as Go raw
+  strings): "readability, even in generated code, matters more to me
+  than almost anything else"; his yes to the reword, 12 Dec 2026. It
+  chooses between two emits of the same behaviour that the same checks
+  hold; it does not outrank principle 1. "The emitter" in
+  `doc/design.md` follows it: the emit a reader follows wins over a
+  simpler emitter, where it said the simpler emitter wins. Not taken:
+  leaving the principle as it was, with the preference in the lead's
+  memory, which no Pickup and no Code review reads. Reopens if an
+  emit that reads better would cost a check or a program's speed.

@@ -69,7 +69,7 @@ type relation struct {
 // their names, so one schema always writes the same bytes. What has no
 // Kogo type is left out, with a comment in its place that says why,
 // and so is a table or an enum whose class would take a name the file
-// already gives a type: a written enum's, or one a property writes.
+// already gives a type: a written enum's, or one a property or an alias writes.
 // A domain whose alias would take such a name is left out too, and so
 // is one over a type no alias is written for: an array, a composite
 // type, an enum the file does not write, or one with no Kogo type; its
@@ -106,13 +106,16 @@ func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string)
 		why  string            // why it is left out
 	}
 	entries := make([]entry, len(all))
-	uses := map[string]bool{} // the types a property writes, but an enum
+	uses := map[string]bool{} // the types a property or an alias writes, but an enum
 	for i, r := range all {
 		e := entry{r: r}
 		if r.Kind == "domain" {
 			e.typ, e.why, err = domain(ctx, db, r)
 			if err != nil {
 				return nil, err
+			}
+			if e.why == "" && !e.typ.Enum {
+				uses[e.typ.Name] = true // its alias writes it
 			}
 		} else if r.Kind == "enum" {
 			st, err := db.Check(ctx, "select null::"+r.Quoted+" as v", nil)

@@ -108,7 +108,7 @@ is left out, and so is a domain over an array, a composite type, a
 type of no Kogo type or an enum the file leaves out, whose columns are
 written with its base's type, and a table, an enum or a domain whose
 class or alias would take a name the file already gives a type (a
-written enum's, or one a property writes, such as `Duration` or
+written enum's, or one a property or an alias writes, such as `Duration` or
 `List`): a comment in the
 class's place says why, and a line on stderr, `left-out`, gives the
 comment's line and words, while the exit stays 0. Its first line is

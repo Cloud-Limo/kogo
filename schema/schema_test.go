@@ -24,8 +24,9 @@ import (
 // A domain is a typealias its columns are written with, over its
 // base's type, or is left out where its base is an array, a composite
 // type, no Kogo type or an enum the file does not write, or its alias
-// would be named as a type a property writes; a column of a domain off
-// the search path is its base's type. A domain named as a table is
+// would be named as a type a property or an alias writes (Double, and
+// the table boolean, are left out by aliases' bases that no column
+// has); a column of a domain off the search path is its base's type. A domain named as a table is
 // refused, in words that name both.
 func TestWrite(t *testing.T) {
 	ctx := context.Background()
@@ -71,6 +72,8 @@ func TestWrite(t *testing.T) {
 		create domain `+a+`.tag_list as text[]; create domain `+a+`.pairing as `+a+`.pair;
 		create domain `+a+`.doc as jsonb; create domain `+a+`.local_date as date;
 		create domain `+c+`.far as bigint;
+		create domain `+a+`.flag as boolean; create domain `+a+`.double as float8;
+		create table `+a+`.boolean (x int);
 		create table `+a+`.invoice (amount `+a+`.cents not null, tip `+a+`.cents, at `+a+`.stamp, fit `+a+`.fit, far `+c+`.far)`)
 	if err != nil {
 		t.Fatal(err)
@@ -98,9 +101,13 @@ typealias Cents = Long
 
 // The domain doc is left out: column "v" has the Postgres type jsonb, which has no Kogo type.
 
+// The domain double is left out: its name Double is a type this file's properties write.
+
 // The domain feeling is left out: its base is the enum Mood, which this file does not write.
 
 typealias Fit = Size
+
+typealias Flag = Boolean
 
 // The domain local_date is left out: its name LocalDate is a type this file's properties write.
 
@@ -119,6 +126,8 @@ enum class Colour { red }
 enum class Size { small, large }
 
 // The table Odd is left out: its name is not snake_case, so no class is named for it.
+
+// The table boolean is left out: its class would be named Boolean, which this file names already.
 
 // The table colour is left out: its class would be named Colour, which this file names already.
 

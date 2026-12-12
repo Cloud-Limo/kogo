@@ -67,6 +67,7 @@ func (c *checker) commandLists(program []*syntax.File) {
 				}
 				if t := fn.Params[1].Type; envOf == nil {
 					l.Env, envOf = t, id
+					c.keptEnv(id, t)
 				} else if !same(t, l.Env) {
 					c.errorf(id, "command", "%s takes the environment %s, and %s takes %s: the commands of one list take one environment type (spec/17-commands.md)", id.Name, t, envOf.Name, l.Env)
 				}

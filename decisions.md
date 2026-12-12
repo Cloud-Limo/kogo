@@ -10123,3 +10123,80 @@ a test main.
   default makes needless.
 
 Reopens when the JVM or Go is moved to another Unicode.
+
+## kogo.table: Table, Pile and Cell, and the word change (DEV-1746), 12 Dec 2026
+
+Greg's calls of 13 Dec 2026, on DEV-1669, copied as the lead wrote them:
+
+- **The word for a write to a table is `change`, and it does not
+  spread.** It is written in the prelude's binding file alone, on a
+  binding that writes a table (`put`, `add`); a fun that calls one
+  carries no word, since the table's type in its signature, or a type
+  that holds one, is the mark. Nearly every fun of a checker records a
+  fact, and a spreading word would sit on all of them. In a block
+  handed a `Tx`, a table from outside the block may be read and not
+  handed to anything else, as a value or inside one: the block may run
+  again, as for `var-in-tx`. Not taken: `action`, which spreads and
+  takes no `Tx`; `mutating`; a viral `change fun`.
+- **No marker for files that use tables; a table is refused in a
+  top-level `val` and in an environment.** The author is an agent,
+  whom a line does not slow; the reader has the import and the type in
+  each signature. Greg's reason for the rule: "specifically because of
+  'Go ends the process on that'": a table that outlives one request is
+  one Go map written by two requests at once. Not taken: the marker
+  `Tables` on every binding of `kogo.table`.
+- **A one-slot `Cell<T>` joins them**, `cell(value)`, `get()` and
+  `set(value)`, under the same rules. "It's the perfect design for
+  this: you cannot hide that you are using it!" Not taken: no `Cell`,
+  the parser's place threaded through each answer or kept in a one-key
+  table.
+
+The Pickup's own:
+
+- **The error codes are `change-word`, `table-in-tx`, `table-kept`
+  and `table-key`**; `==`, text and extensions reuse
+  `handle-equality`, `handle-text` and `extension-handle`, by adding
+  the three to the checker's list of handles. Not taken: codes of
+  their own for those three, which say what the existing ones say.
+- **A number as a key is an `Int` or a `Long`.** A `Double`'s NaN is
+  never found in a Go map, where Kotlin's boxed equals finds it, and
+  `-0.0` and `0.0` are one key in Go and two in Kotlin. A `Decimal`
+  would agree with Kotlin (its Go is its text, and `BigDecimal.equals`
+  also tells `1.0` from `1.00`), but no caller needs one: DEV-1669
+  keys by the parser's `Int`s. The Ruling on the Review confirmed
+  this. Not taken: every number, which the sketch's "a number" could
+  mean.
+- **`table-in-tx` asks for a binding of `kogo.table` not marked
+  `change`**, with the handle, or a property read on the way to it, as
+  its receiver, and whose answer holds no handle or is read so in turn;
+  a property of what holds one that holds none is read freely. A fun
+  of the program's own on a `Table`, or any other binding (`first`,
+  `forEach`, a `Map`'s `[]`) on a value that holds one, is refused
+  there, since it may write or hand the handle on; so is a call on an
+  unwritten `this` that holds one, but for such a read. Not taken:
+  following calls, which the call ruled out.
+- **A local `fun` or a lambda made outside the block that writes a
+  handle, called in it, is not refused**, as `var-in-tx` does not
+  refuse one that assigns a `var` (10.7). The Ruling on the Review
+  left the gap to both rules at once, which is Greg's choice. Not
+  taken: refusing such a call for handles alone.
+- **`table-key` checks the type of every call**, and a Table in its
+  type arguments, so a generic fun that makes a `Table<K, V>` is
+  checked where it is called with a key. Not taken: checking
+  `table()` alone, which let a data class key through to a Go panic.
+- **`table-kept` is checked on every environment**: an api list's,
+  a commands list's, a work list's and a test file's; a queue's is
+  its work list's alert's, so it is not checked again.
+  Not taken: the server's alone, since a worker's runner and a test
+  main run requests at once too.
+- **A `Cell` of a handle is allowed**, and is a value that holds one:
+  every rule above follows it in. Not taken: refusing it, which no
+  call asked for.
+- **The Go keeps keys as `any`**, since a Kogo type parameter is `any`
+  in Go and a Go map's key must be comparable; the checker lets in
+  only keys Go hashes. Each handle holds a pointer, so a copy is the
+  one handle. A `Table` keeps its keys in the order first put, as
+  Kotlin's `mutableMapOf`, so `toMap()` is ordered as `Map` is.
+
+Reopens if the lexer and parser of DEV-1669 need a key of another
+type, or find a read in a `Tx` block refused that is safe.

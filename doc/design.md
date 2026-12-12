@@ -382,9 +382,10 @@ for it, a Go library serves the table, and the application's own Go
 starts it.
 
 **The checker** holds the list's rules: each fun's four parameters and
-its `Either<String, A>`, one environment type for a list, and every
-input and answer a wire type. It hands the emitter each list with its
-operations, and whether each takes a `Tx` or a `Db`.
+its `Either<String, A>` or `Either<Refused, A>`, one environment type
+for a list, and every input and answer a wire type. It hands the
+emitter each list with its operations, and whether each takes a `Tx`
+or a `Db`.
 
 **The table.** For each list the emitter writes one Go value in the
 list's package: each operation's name on the wire, its kind, and its

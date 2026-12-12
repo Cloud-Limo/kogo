@@ -275,7 +275,7 @@ On the wire: open, failed as not made, and refused.
 ```
 {"type": "ok", "value": {"id": "0193a1f2-...", "isComplete": false, "isFailed": false, "failedMessage": null}}
 {"type": "ok", "value": {"id": "0193a1f2-...", "isComplete": false, "isFailed": true, "failedMessage": "Payment could not be processed. Your card has not been charged. ..."}}
-{"type": "refused", "message": "This payment is not available"}
+{"type": "refused", "message": "This payment is not available", "field": null}
 ```
 
 - **The gate is the whole read**: the charge's id is the bearer's

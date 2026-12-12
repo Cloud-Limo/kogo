@@ -40,10 +40,16 @@ type Op struct {
 	Gate         *Func // nil for an ungated operation
 	Given        Type  // what the gate answers and the work takes
 	Input        Type  // Unit for none
-	Answer       Type  // the A of its Either<String, A>, or of an ungated one's Reply<A>
+	Answer       Type  // the A of its Either<String, A> or Either<Refused, A>, or of an ungated one's Reply<A>
 	// What the work reaches, and the gate, for the printed table
 	// (spec/15-operations.md 15.8). Set once the program has no error.
 	Reached, GateReached Reached
+}
+
+// isRefused reports whether t is kogo.rpc's Refused.
+func isRefused(t Type) bool {
+	d := named(t)
+	return d != nil && d.Pkg == "kogo.rpc" && d.Name == "Refused"
 }
 
 // reply gives A where t is kogo.rpc's Reply<A>, and nil otherwise.
@@ -65,9 +71,9 @@ type role struct {
 
 var (
 	ungatedRole = &role{"operation", "an ungated operation", []string{"handle", "env", "request", ""},
-		"tx: Tx, env: Env, request: Request, input: Input), with a Db for the Tx to open its own transactions and Unit for no input; work that takes what a gate answers names the gate in its row, with gatedBy", "Either<String, A>"}
+		"tx: Tx, env: Env, request: Request, input: Input), with a Db for the Tx to open its own transactions and Unit for no input; work that takes what a gate answers names the gate in its row, with gatedBy", "Either<String, A> or Either<Refused, A>"}
 	workRole = &role{"operation", "gated work", []string{"env", "", ""},
-		"env: Env, call: Call, input: Input), with what its gate answers for the Call and Unit for no input: the gate has read the Request, and its answer is all the work is handed", "Either<String, A>"}
+		"env: Env, call: Call, input: Input), with what its gate answers for the Call and Unit for no input: the gate has read the Request, and its answer is all the work is handed", "Either<String, A> or Either<Refused, A>"}
 	gateRole = &role{"gate", "a gate", []string{"tx", "env", "request"},
 		"tx: Tx, env: Env, request: Request), and its operation's input fourth where it reads it", "Either<String, Call>"}
 	inputGateRole = &role{"gate", "a gate", []string{"tx", "env", "request", ""}, gateRole.as, gateRole.gives}
@@ -214,8 +220,8 @@ func named(t Type) *TypeDecl {
 // shaped finds the one fun that an api list names at id and checks
 // that it has the shape of r, but for a gate's fourth parameter and
 // what a check gives, which the list fits. It gives the fun
-// and the A of its Either<String, A>, or nil where it reports an
-// error.
+// and the A of its Either<String, A>, or of an operation's
+// Either<Refused, A>, or nil where it reports an error.
 func (c *checker) shaped(id *syntax.Ident, r *role) (*Func, Type) {
 	var fs []*Func
 	for _, f := range c.funcs(id.Name) {
@@ -279,7 +285,7 @@ func (c *checker) shaped(id *syntax.Ident, r *role) (*Func, Type) {
 	}
 	var gives Type = unknown
 	fd := f.Decl.(*syntax.FunDecl)
-	if e := c.either(f.Result); e != nil && is(e, tString) {
+	if e := c.either(f.Result); e != nil && (is(e, tString) || r.code == "operation" && isRefused(e)) {
 		gives = f.Result.(*Named).Args[1]
 	} else if fd.Result == nil && fd.Expr != nil {
 		bad("does not state its return type: %s returns %s, so write it, fun %s(...): %s", r.what, r.gives, id.Name, r.gives)

@@ -263,7 +263,7 @@ external fun <E, I, A> call(db: Db, env: E, request: Request, row: Row<E, I, A>,
 
 sealed interface Called<out A> {
     data class Ok<A>(val value: A, val cookies: List<Cookie>) : Called<A>
-    data class Refused(val message: String) : Called<Nothing>     // the gate's or the work's no
+    data class Refused(val message: String, val field: String? = null) : Called<Nothing> // the gate's or the work's no
     data class Forbidden(val message: String) : Called<Nothing>   // the list's check's no, a 403
 }
 

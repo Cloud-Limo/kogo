@@ -59,9 +59,10 @@ document.
 - **A column is null where "none" is the truth.** No value stands in
   for none: not 1900-01-01 for no date, nor `''` for no text. So a
   reader's type says whether there may be none, and `kogo check`
-  holds every reader to it. The page sends each field as typed;
-  before it writes, the server makes a blank optional text null and
-  refuses a blank required one.
+  holds every reader to it. A typed box crosses the wire as a
+  `String`, whatever it holds, and the server reads it with its
+  kind's reader, which makes a blank optional box null and refuses a
+  blank required one.
 - **A column's digits join the word before them**, as `address_line1`
   and `last4`, never `address_line_1`. A read fills the property
   `addressLine1` from the column `address_line1` (spec 10.3). So only
@@ -158,15 +159,18 @@ document.
   refuse more. Where the author cannot see at a glance that it does,
   the `CHECK` is made plainer until they can. The rule is never
   written a third time.
-- **The browser decides no rule.** It turns what a field holds into
-  the type the call takes, and shows the refusal the server gives.
-  It checks nothing before a call and changes nothing the user typed:
-  a refusal is shown when the save is refused. Where the user must
-  know sooner, an answer the page already asks as they go carries the
-  save's refusal, from the same function, as a pickup time's does in
-  cusoon2. What a caller may do to a thing is said in the server's
-  answer, as `canCancel`, from the same function the operation checks
-  with; the page shows the control or does not, and works out nothing.
+- **The browser decides no rule.** It sends what a typed box holds
+  as text, and shows the refusal the server gives beside the box it
+  names. It checks nothing itself and changes nothing the user typed.
+  Where the user must know sooner, it asks the box's reader, the fun
+  the save reads it with, as the user leaves the box, and for every
+  box of a form when a Save that does not itself reach the server is
+  pressed. Or an answer the page already asks as they go carries the
+  save's refusal, from the same function. A box says nothing until
+  the user has left it or pressed Save. What is required is the server's answer, and so is what a
+  caller may do to a thing, as `canCancel`, each from the same
+  function the operation checks with; the page marks the box or shows
+  the control, and works out nothing.
   The page learns who is signed in from an answer of the server's, as
   `me`, and keeps no session of its own.
 

@@ -284,7 +284,8 @@ func TestNames(t *testing.T) {
 		{"package a\nimport c.P\nfun f(): P = ‸P(1)\n---\npackage c\ndata class P internal constructor(val n: Int)", "not-visible", "P's constructor is internal to package c"},
 		// copy builds a value as the constructor does, and needs what it needs.
 		{"package a\nimport c.P\nimport c.make\nfun f(): P = make().‸copy(n = 2)\n---\npackage c\ndata class P internal constructor(val n: Int)\nfun make(): P = P(1)", "not-visible", "P's constructor is internal to package c"},
-		{"data class P(val n: Int)\n‸typealias P = Int", "duplicate", "package t already declares P: rename one"},
+		{"data class P(val n: Int)\n‸typealias P = Int", "duplicate", "package t already declares P at f1.kg:2: rename one"},
+		{"typealias Cents = Long\n---\npackage t\n\n‸typealias Cents = Long", "duplicate", "package t already declares Cents at f1.kg:2: rename one"},
 		{"val n: Int = 1\n---\npackage t\n‸val n: Int = 2", "duplicate", "already declares n"},
 		{"data class Area(val n: Int)\n---\npackage t\n‸private data class Area(val code: String)", "duplicate", "already declares Area"},
 		{"private val n: Int = 1\n---\npackage t\n‸val n: Int = 2", "duplicate", "already declares n"},

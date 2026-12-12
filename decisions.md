@@ -9707,3 +9707,63 @@ Greg's rulings:
   review shared one misreading of the issue; a test written to show
   its change that passes with the change taken out; or a loosened
   assertion that let a defect through.
+
+## TestHandler holds each panic to its message and trace (DEV-1702), 12 Dec 2026
+
+- **The panics are a list, matched in the order they are logged,
+  with a count of them.** The requests that panic run one after
+  another and each is logged before its `ServeHTTP` returns, so the
+  order is fixed; a list catches a panic missing, added or logged
+  twice. Not taken: a set, which misses a duplicate. Reopens if
+  requests that panic come to run concurrently.
+- **Postgres's read-only refusals are held to its whole English
+  text**, `ERROR: cannot execute X in a read-only transaction
+  (SQLSTATE 25006)`, as the brief asks of each panic. Not taken:
+  reading the verb out of a substring, the old test's way, which also
+  needed English. Reopens if a test's Postgres runs with a
+  non-English `lc_messages`, which only a superuser can set.
+- **The check's refusal must hold `rpc.ours(` in its trace, not
+  `rpc.insert(`.** `insert` is on the traces of `add` and `signIn`
+  too; `ours` is the check itself. Not taken: `rpc.insert(`.
+- **A trace is matched by the function it holds, not the frame that
+  raised the panic**, as `rpc.add(` was: a panic raised one call
+  deeper still passes. Not taken: parsing `debug.Stack` for the
+  raising frame, lines the budget had not got. Reopens if a panic
+  moved into a callee is ever let through wrongly.
+
+## kogo schema writes a domain as a typealias (DEV-1707), 12 Dec 2026
+
+- **A domain over an enum is an alias of the enum the file writes**,
+  `typealias Fit = Size`, and is left out with a comment when the
+  file leaves the enum out. Its base maps to that enum (spec.md 10.4)
+  like any other base, so the one rule covers it. Not taken: writing
+  its columns with the enum and no alias, which drops the domain's
+  name as the issue's `Long` did.
+- **A domain over an array is left out too**, though `List<String>`
+  has a Kogo type, as the issue's Scope said; so is one over a
+  composite type or a type of no Kogo type, and one whose alias would
+  take a name a property writes, as an enum is. Their columns keep
+  their base's type. Reopens when an application wants a list's
+  domain named.
+- **A written alias has no comment.** A written data class has none
+  either: its name is the table's in PascalCase, which reads back to
+  the raw name, and only one left out gets a comment, which names it
+  raw. Not taken: a comment above each alias with the domain's raw
+  name, one line each that no table has.
+- **A column is matched to its domain by the domain's oid**, read
+  from `pg_attribute`, since Postgres describes a column of a domain
+  by its base type and sqlpass cannot tell one. A column of a domain
+  off the search path, which the file has no alias for, keeps its
+  base's type.
+- **A domain named as a table is refused, exit 2, code `schema`**,
+  with both schema-qualified names. Postgres refuses the two in one
+  schema, so the clash is across two schemas on the search path; a
+  domain and an enum of one name cannot both be visible, but the
+  check covers them alike. Not taken: leaving one out with a comment,
+  as an enum whose name a property writes is, since either choice
+  would silently drop a type an author named.
+- **`kogo check`'s duplicate declaration names the first one's file
+  and line**, `package t already declares Cents at schema.kg:7`, so a
+  hand-written alias beside the written one is found from either.
+- **The header says "tables, enums and domains"**, so every written
+  file changes on its first line once written again.

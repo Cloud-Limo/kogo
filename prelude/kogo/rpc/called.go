@@ -84,7 +84,8 @@ type Called[A any] struct {
 // answered 500 for is panicked again, so that it fails the test where
 // it was raised; any status but 200 and the check's 403 is a panic
 // that says what a browser would have been answered, and what the
-// server logged of it as a warning or an error.
+// server logged of it as a warning or an error. A refusal that names a
+// key the input has not is a panic too, which says so (key.go).
 func CallRow[Env, I, A any](db kogo.Db, env Env, r Request, row Row[Env, I, A], input I) Called[A] {
 	var log bytes.Buffer
 	h := newServer(row.check, row.ops, row.enums, db, env, slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelWarn})))
@@ -104,6 +105,11 @@ func CallRow[Env, I, A any](db kogo.Db, env Env, r Request, row Row[Env, I, A], 
 			said += ": " + logged
 		}
 		panic(said)
+	case res.refused && res.field != nil:
+		if fault := keyFault(row.name, reflect.ValueOf(input), *res.field); fault != "" {
+			panic(fault)
+		}
+		fallthrough
 	case res.refused:
 		return Called[A]{Status: res.status, Refused: true, Words: res.text, Field: res.field}
 	}

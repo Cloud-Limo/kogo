@@ -31,8 +31,9 @@ data class Reply<A>(val answer: A, val cookies: List<Cookie>)
 // answer Either<Refused, A> in the place of Either<String, A>. field is
 // the key as the wire reader names one in a 400, after "input.", as
 // "extraCharges[1].amount", or null for none; the refusal crosses the
-// wire with it, and a page shows the words beside that box. Nothing
-// checks that the input has the key: a test of the refusal does.
+// wire with it, and a page shows the words beside that box. The
+// server does not check that the input has the key; a test's call does,
+// and fails where it has not (spec/16-tests.md 16.5).
 data class Refused(val words: String, val field: String?)
 
 // A row of an api list, as the value its name is in a test file,

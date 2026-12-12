@@ -9870,6 +9870,7 @@ on the server by one fun per kind, and is told wrong under the box.
   `field` against the input's type, which a key built with an index,
   `"extraCharges[$i].amount"`, defeats. Reopens if a misnamed field
   ships past its test.
+  *Narrowed by DEV-1741 below: a test's call checks the key.*
 - **`Called.Refused` gains `field`, which defaults to null**, so a
   test that wrote `Called.Refused("words")` still holds the refusal
   to naming no box. Not taken: no default, which changes every such
@@ -10007,3 +10008,33 @@ writes in, or a Kogo that no longer reruns on a unique violation.
   read, as "a host that only begins with ours" fails with
   `startsWith`. Not taken: another site's Origin that begins with
   ours, which tests the first case twice.
+
+## A test's call checks the key a refusal names (DEV-1741), 12 Dec 2026
+
+Greg's yes of 12 Dec 2026 to DEV-1724's proposal, after a misnamed
+key in cusoon2 (PR 1878) passed the test written beside it.
+
+- **DEV-1709's "`field` is the author's text, not checked against the
+  input's type" narrows**: when a test's call is refused with a key,
+  `CallRow` checks the key against the input, as sent, and a key that
+  is no path of it fails the test. It stays the author's text and no
+  form fills it; the server, the wire and `kogo check` are as they
+  were. Not taken: checking in the server, which costs every refusal a
+  walk of the input for no one to read.
+- **A list that is not there, being null, lets any index pass**, and
+  so does a null data class on the way, whose type is still walked: a
+  test cannot hold a key to a list it did not send. Not taken: failing
+  such a key, which a refusal about a missing list would trip on.
+- **The path offered is of the key's last name, with `[n]` for each
+  index**, offered where exactly one property of that name is
+  reachable, a data class within itself walked once; for a fault at
+  an index too, since one message says what to change. Not taken:
+  `[$i]`, Kotlin's template, which is no key; `[0]`, which reads as
+  the one meant.
+- **A failing key panics in `CallRow`, as any answer but 200 or the
+  check's 403 does**, so it fails the test at its call, before an
+  assertion. Not taken: a field on `Called`, which a test would have
+  to read.
+
+Reopens if a key that is a path of the right input names the wrong
+box past a test, or with a null key that should name one.

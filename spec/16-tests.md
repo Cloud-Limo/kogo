@@ -281,7 +281,14 @@ committing "withdraw keeps nothing of a withdrawal it refused" { db, env ->
   cookies a `Reply` set, `Called.Refused(message, field)` for the
   gate's or the work's refusal, with the key a `Refused` named or null
   (15.2), which a test leaves out where it is null, and `Called.Forbidden(message)` for the check's,
-  the 403. A test sends a value, never bytes.
+  the 403. A test sends a value, never bytes. A refusal's key must be
+  a path of the input, as the wire reader names one: each name a
+  property of the type reached, each `[n]` after a list and within it
+  where the list is there. Any other fails the test, as
+  `bookingDriverUpdate refused naming hours, a key
+  BookingDriverUpdateInput has not: name the box by its path in the
+  input, as driverUpdate.hours`, the path given where one property
+  alone has the key's last name. A key that names the wrong box passes.
 - `called.ok()` is the value and `called.cookies()` the cookies an
   answer set; each fails the test where the call answered otherwise,
   and says what it answered.

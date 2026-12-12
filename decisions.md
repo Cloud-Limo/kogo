@@ -1261,14 +1261,50 @@ Each entry: what was decided, why, and what would reopen it.
   4. An application's Go names a list, an environment and the settings, and never a fun
      (12 Dec 2026, Greg, from a reading of cusoon2's Go: Kogo decides and Go hosts;
      DEV-1717, `doc/way.md`, "Go"). It mirrors spec 13's "a program's code never names a
-     Go symbol". A reviewer holds it until DEV-1719's sizing of a wall that would hold it
-     by construction says otherwise. A list's name brings its operations: a route calls
-     one by its `_op` value, with an input built by the emitter's chain (`doc/gates.md`).
-     Two kinds of name stand under it: a `val` Kogo declares, which `main` reads to make
-     a handle or the environment (in cusoon2, `stripeVersion`, as `doc/main.md` drew it,
-     and `pricingRegistry`); and a fun named by a Go test. Not taken: refusing
-     those too, which would have Kogo read the two values where it uses them, not
-     through `main`, and leave a Go test only the list's runner to call through.
+     Go symbol". A list's name brings its operations: a route calls one by its `_op`
+     value, with an input built by the emitter's chain (`doc/gates.md`). A `val` Kogo
+     declares, which `main` reads to make a handle or the environment (in cusoon2,
+     `stripeVersion`, as `doc/main.md` drew it, and `pricingRegistry`), stands under it,
+     marked `@ForHost`. A Go test names no fun: it goes through a list, or the prelude.
+  - **The wall** (12 Dec 2026, Greg, on DEV-1719's sizing; DEV-1733). The compiler
+    holds rule 4: `kogo emit` writes the program under `<out>/internal/`, and one
+    package at `<out>` of what Go may name (spec 13.2; `doc/design.md`, "The emitter"),
+    so Go outside `<out>` that names a fun stops at `use of internal package`. What it
+    protects is the gates: Go that calls a fun with a `Db` of its own goes around the
+    list's check in silence. So `rpc.Table`'s fields are unexported too, and a `work`
+    or `commands` list's environment has a chain, as an `api` list's has. It still lets
+    through the pool, a fun reached as a method of a value Go holds, an environment
+    written as a literal, and Go placed in `<out>` by hand: those stay a reviewer's.
+    Not taken: a `kogo vet` over the application's Go, about as many lines, which needs
+    the same mark and is a step outside `go build`, so `go run`, an editor and `go test`
+    accept the breach; one Go package for the program with its funs unexported, which
+    undoes DEV-1568's names and moves every emitted file; a reviewer alone, which let
+    the one breach so far compile and pass its review. Reopen if a breach through what
+    it still lets through is found in practice.
+  - **The mark is `@ForHost`** (Greg, 12 Dec 2026): `@ForHost const val stripeVersion`,
+    in the way's own words, "Kogo decides, Go hosts". It names no Go, as spec 13 asks of
+    a program's code. Not taken: `@Hosted`, the sizing's placeholder, which reads as
+    though the value were what is hosted. It is no marker (spec 11), and goes on a
+    top-level `val` that is neither private, which is one file's, nor external, which
+    is Go's already (`for-host`).
+  - **The facade names each test file's environment when tests are emitted**
+    (DEV-1733), beside the blank imports that link them: a test main outside `<out>`
+    builds an environment that no list has, as Kogo's stand-in tests do, only so. Not
+    taken: test mains inside `<out>`, which then may name any fun. The lead kept it
+    when the Review asked, 12 Dec 2026.
+  - **A `@ForHost` val's type holds no function** (DEV-1733's Review): the walk goes
+    through a nullable, a type's arguments and a data class's properties, and stops at
+    an interface, whose methods are among what the wall still lets through. Not taken:
+    walking an interface's implementations too, which a value's type does not name.
+  - **Two names that would meet in the facade are refused** (`go-name`), as two
+    packages' environments both called `Env`. Not taken: the facade's names prefixed
+    by their package, `ops_OpsEnv`, which every application's Go would read for a clash
+    that a rename settles once. Reopen if a program needs two of a name.
+  - **A Go test of an action alert calls `work.List.Alert`** (DEV-1733, for cusoon2's
+    `opsAlert`): the alert the list was made with, as the runner calls it. Not taken:
+    driving a runner over a row made to fail, which needs the database and a queue's
+    failure for one send; dropping the test, which leaves the send untested, since no
+    Kogo test may call an action.
   - **Why.** Two rules were written and disagreed on pure application code. "Go holds what
     another application of this shape would need unchanged" (`doc/work.md`, "Hand-written
     Go") put a route's translation and a PDF's layout in Kogo; the entry above, that the
@@ -2203,7 +2239,9 @@ Each entry: what was decided, why, and what would reopen it.
   a property `getLabel` beside it is refused (`go-name`), since the struct would then not
   implement the interface.
 - **Layout.** `kogo emit <dir> <out>` writes one Go file for each Kogo package, `a.b`'s at
-  `<out>/a/b/kogo.go` in Go package `b`, and nothing else. The import path of `<out>` is
+  `<out>/internal/a/b/kogo.go` in Go package `b`, and the facade at `<out>/kogo.go`, in
+  the package named for `<out>`'s last element, and nothing else (DEV-1733, "Where Kogo
+  ends and Go begins"). The import path of `<out>` is
   read from the `go.mod` above it, and the Go imports `github.com/Cloud-Limo/kogo/rt` and
   `.../prelude/...`, so a program's module requires this one. Not taken: copying the
   runtime into `<out>`, which would free a program from this repo and is about 40 lines.
@@ -2621,7 +2659,8 @@ Each entry: what was decided, why, and what would reopen it.
 - **`clientAddress` is the host of the connection's address.** Behind a proxy, `main`
   sets the request's `RemoteAddr` from the proxy's header before the handler sees it,
   since only `main` knows which proxy to trust. A header's first value is its value;
-  `header("Host")` is the request's host, which Go keeps out of its headers.
+  `header("Host")` is the request's host, which Go keeps out of its headers,
+  and null when it had none (DEV-1740), not Go's `""`.
 - **Not handled**: the request's `Content-Type`, which belongs with the CSRF checks.
   The body's size is the Handler's `MaxBody` (DEV-1056).
 
@@ -9995,11 +10034,10 @@ writes in, or a Kogo that no longer reruns on a unique violation.
 - **The own origin is made only when there is a `Host`**, with
   `?.let`: Kogo refuses `"https://" + request.header("Host")`, a
   `String?` added to a `String`, where Kotlin writes `"https://null"`.
-  Not taken: `?: ""`, whose `"https://"` an Origin could equal. The
-  guard keeps out only a null that does not come today:
-  `header("Host")` gives `""` for a request that had no Host, so the
-  own origin can still be `"https://"`. No browser sends that Origin;
-  the prelude's absent Host becomes null in DEV-1740.
+  A request with no Host then matches no own origin: Go gives `""`
+  for it, and the prelude answers that null (DEV-1740), so the
+  example's driver refuses such a request whose Origin is `https://`.
+  Not taken: `?: ""`, whose `"https://"` an Origin could equal.
 - **`sameSite` no longer takes the `Tx`**, since it reads no table;
   `fromOurPage` keeps it, for `tokenMatches` and the check's shape.
 - **The `shop` table stays in the test schema**, since `kogo.test`'s

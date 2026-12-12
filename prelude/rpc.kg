@@ -12,6 +12,8 @@ package kogo.rpc
 // with kogo.test's request() (spec/16-tests.md 16.5).
 external class Request
 
+// Host is read from the request line or the header, and is null when
+// neither gave one, as any absent header is.
 external fun Request.header(name: String): String?
 external fun Request.cookie(name: String): String?
 external val Request.clientAddress: String

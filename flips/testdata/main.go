@@ -6,7 +6,7 @@ import (
 	"context"
 	"os"
 
-	_ "flipapp/out/example/limit"
+	_ "flipapp/out" // links every test file
 	"github.com/Cloud-Limo/kogo/prelude/kogo/test"
 	"github.com/Cloud-Limo/kogo/rt"
 	"github.com/jackc/pgx/v5/pgxpool"

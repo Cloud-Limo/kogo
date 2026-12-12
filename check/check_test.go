@@ -1387,6 +1387,40 @@ func TestMarkers(t *testing.T) {
 	})
 }
 
+// @ForHost goes on a top-level val that Go may be given, and nowhere
+// else (spec/13-bindings.md 13.2); beside a marker it is no marker.
+func TestForHost(t *testing.T) {
+	passes(t,
+		"package a\n@ForHost const val version: String = \"v1\"\n@ForHost\nval limit: Int = 2",
+		"package a\n@RequiresOptIn\nannotation class M\n@ForHost @M\nval limit: Int = 2\n---\n@file:OptIn(M::class)\npackage b\nimport a.M\nimport a.limit\nfun g(): Int = limit",
+	)
+	only := "@ForHost goes only on a top-level val, which the application's Go reads: put the value in one, @ForHost val name: Type = ..., or take @ForHost off"
+	refused(t, [][3]string{
+		{"‸@ForHost\nfun f(): Int = 1", "for-host", only},
+		{"‸@ForHost\ndata class X(val n: Int)", "for-host", only},
+		{"data class X ‸@ForHost constructor(val n: Int)", "for-host", only},
+		{"data class X(@property:‸ForHost val n: Int)", "for-host", only},
+		{"interface I {\n    ‸@ForHost val n: Int\n}", "for-host", only},
+		{"‸@ForHost\nval Int.twice: Int get() = this * 2", "for-host", only},
+		{"‸@ForHost\nprivate val n: Int = 1", "for-host", "@ForHost hands n to the application's Go, and a private val is its file's alone: take private off, or @ForHost"},
+		{"package kogo\n‸@ForHost external val n: Int", "for-host", "n is external, Go's own already: take @ForHost off"},
+		{"‸@RequiresOptIn\nannotation class ForHost", "marker", "ForHost is Kogo's own annotation (spec/13-bindings.md 13.2): name the marker otherwise"},
+	})
+	// A val whose type holds a function hands Go a fun to call.
+	fun := "its type holds a function, which Go could call with a Db of its own: hand Go a value, not a fun, or take @ForHost off"
+	refused(t, [][3]string{
+		{"‸@ForHost\nval f: (Int) -> Int = { n -> n }", "for-host", "@ForHost hands f to the application's Go, and " + fun},
+		{"‸@ForHost\nval f: ((Int) -> Int)? = null", "for-host", fun},
+		{"‸@ForHost\nval fs: List<(Int) -> Int> = listOf()", "for-host", fun},
+		{"data class Box(val n: Int, val inner: Inner?)\ndata class Inner(val f: (Int) -> Int)\n‸@ForHost\nval b: Box = Box(1, null)", "for-host", fun},
+		{"data class Box<T>(val t: T)\n‸@ForHost\nval b: Box<(Int) -> Int> = Box { n: Int -> n }", "for-host", fun},
+	})
+	passes(t,
+		"data class Tree(val n: Int, val kids: List<Tree>)\n@ForHost\nval t: Tree = Tree(1, listOf())",
+		"interface Regime {\n    fun rate(n: Int): Int\n}\ndata class R(val r: Regime?)\n@ForHost\nval r: R = R(null)",
+	)
+}
+
 // The guarantee a marked constructor makes (spec.md 11): each way of
 // making a value of the data class, refused in a file without the
 // opt-in, and with it the ones the opt-in allows. A new way of making

@@ -34,13 +34,17 @@ import (
 type Request struct{ r *http.Request }
 
 // Request_Header matches the header's name whatever its case, and
-// gives its first value. Go keeps Host out of the headers. A value
+// gives its first value. Go keeps Host out of the headers, and gives
+// "" for a request with none, which this answers nil. A value
 // that is not UTF-8 ends the request: it panics with a notText, which
 // run answers 400 and does not log.
 func Request_Header(this Request, name string) *string {
 	v := this.r.Header.Values(name)
 	if strings.EqualFold(name, "Host") {
-		v = []string{this.r.Host}
+		v = nil
+		if this.r.Host != "" {
+			v = []string{this.r.Host}
+		}
 	}
 	if len(v) == 0 {
 		return nil
@@ -300,11 +304,16 @@ func SetCookies(w http.ResponseWriter, cookies kogo.List[Cookie]) {
 // A Table is what the emitter writes for an api list that names its
 // check: the check, its operations and the entries (Name_entries) of
 // each enum they reach. NewHandler needs those of each enum an input
-// reaches, and panics without them.
+// reaches, and panics without them. Its fields are unexported, so the
+// check is no fun an application's Go can call (doc/way.md, "Go").
 type Table[Env any] struct {
-	Check      func(kogo.Tx, Env, Request) kogo.Either[string, rt.Unit]
-	Operations []Operation[Env]
-	Enums      []any
+	check      func(kogo.Tx, Env, Request) kogo.Either[string, rt.Unit]
+	operations []Operation[Env]
+	enums      []any
+}
+
+func NewTable[Env any](check func(kogo.Tx, Env, Request) kogo.Either[string, rt.Unit], operations []Operation[Env], enums []any) Table[Env] {
+	return Table[Env]{check, operations, enums}
 }
 
 // An Unserved is what the emitter writes for an unchecked list. No
@@ -355,10 +364,10 @@ type server[Env any] struct {
 // or lacks an enum's entries that an input reaches, or on a pool
 // kogo.CheckPool refuses.
 func NewHandler[Env any](t Table[Env], pool *pgxpool.Pool, env Env, log *slog.Logger) *Handler[Env] {
-	if t.Check == nil {
+	if t.check == nil {
 		panic("the table has no check: a list that a browser calls names one, api name checkedBy check")
 	}
-	return &Handler[Env]{newServer(t.Check, t.Operations, t.Enums, pooled(pool), env, log), 64 << 10}
+	return &Handler[Env]{newServer(t.check, t.operations, t.enums, pooled(pool), env, log), 64 << 10}
 }
 
 // pooled is the Db of a server over pool, which it checks.

@@ -7,9 +7,12 @@ cd "$(dirname "$0")/../kotlin"
 rm -rf _work && mkdir _work
 go run ./cases gen builtins > _work/cases
 
+# The driver calls the built-ins behind the wall (spec 13.2), so it is
+# built inside the emitted tree, as a command of its own.
 go run ../cmd/kogo emit builtins _work
-go build -tags kotlin -o _work/driver ./driver
-rm -r _work/builtins # built in: gofmt -l . stays clean
+mkdir -p _work/cmd/driver && cp driver/main.go _work/cmd/driver/
+go build -tags kotlin -o _work/driver ./_work/cmd/driver
+rm -r _work/kogo.go _work/internal _work/cmd # built in: gofmt -l . stays clean
 _work/driver < _work/cases > _work/kogo
 
 # Either is Arrow's: its jar, fetched once and checked.

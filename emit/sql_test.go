@@ -476,7 +476,7 @@ fun bom(db: Db): String = db.tx { tx -> tx.querySingle<String>(sql"""select 'a` 
 	if errs != nil {
 		t.Fatalf("%v", errs)
 	}
-	text := string(files["t/kogo.go"])
+	text := string(files["internal/t/kogo.go"])
 	for _, want := range []string{"Tx_QuerySingle(tx_, `select \"s!\" from (select 'a\\nb\nc' || E'\\\\'", `Tx_QuerySingle(tx_, "select \"s!\" from (select 'a` + "`" + `b'`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %s in:\n%s", want, text)

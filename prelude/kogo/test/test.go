@@ -154,7 +154,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 			column, _ := strconv.Atoi(f[3])
 			failed++
 			enc.Encode(Failure{File: f[0], Line: line, Column: column, Code: "not-linked",
-				Message: fmt.Sprintf("the test main does not import package %s, so the tests of %s did not run: import it, as _ if need be", f[1], f[0])})
+				Message: fmt.Sprintf("the test main does not link package %s, so the tests of %s did not run: import the package kogo test writes at its <out>, which links every test file", f[1], f[0])})
 		}
 	}
 	if Unreached {

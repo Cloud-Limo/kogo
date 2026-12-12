@@ -74,8 +74,9 @@ func emit(t *testing.T, root string, sources ...string) (*emitter, map[string][]
 
 // build writes Go files under a new directory of this package, which
 // lies in the module that holds rt and the prelude's Go, and runs
-// them as a program. In main.go ROOT stands for the directory's
-// import path. It gives what the program prints, with its panic's
+// them as a program, main.go's, which it writes to cmd/, since the
+// facade's kogo.go is the directory's own package. In main.go ROOT
+// stands for the directory's import path. It gives what the program prints, with its panic's
 // trace when it ends in one, then its exit status when not 0, as go
 // run gave it; or why it does not build. The build is apart from the
 // run, so that what go says about the build, such as the modules it
@@ -89,6 +90,9 @@ func build(t *testing.T, files func(root string) map[string][]byte) string {
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	root := "github.com/Cloud-Limo/kogo/emit/" + filepath.Base(dir)
 	for name, text := range files(root) {
+		if name == "main.go" {
+			name = "cmd/main.go"
+		}
 		path := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -98,7 +102,7 @@ func build(t *testing.T, files func(root string) map[string][]byte) string {
 		}
 	}
 	prog := filepath.Join(dir, "prog")
-	if out, err := exec.Command("go", "build", "-o", prog, "./"+dir).CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-o", prog, "./"+dir+"/cmd").CombinedOutput(); err != nil {
 		return string(out)
 	}
 	out, err := exec.Command(prog).CombinedOutput()
@@ -119,7 +123,7 @@ func run(t *testing.T, more, setup string, calls []string, sources ...string) []
 		if errs != nil {
 			t.Fatalf("%v", errs)
 		}
-		driver := "package main\nimport (\n\"fmt\"\n\"strings\"\n\"github.com/Cloud-Limo/kogo/rt\"\n\"ROOT/t\"\n)\n" + more + `
+		driver := "package main\nimport (\n\"fmt\"\n\"strings\"\n\"github.com/Cloud-Limo/kogo/rt\"\n\"ROOT/internal/t\"\n)\n" + more + `
 func show(value func() any) {
 defer func() {
 if p := recover(); p != nil {
@@ -288,7 +292,7 @@ fun across(x: Double, y: Double, z: Double): Double {
 		files["main.go"] = []byte(`package main
 import (
 "fmt"
-"ROOT/t"
+"ROOT/internal/t"
 )
 //go:noinline
 func x() float64 { return 1 + 1.0/(1<<30) }
@@ -844,7 +848,7 @@ func TestLine(t *testing.T) {
 		if errs != nil {
 			t.Fatalf("%v", errs)
 		}
-		if text := string(files["t/kogo.go"]); strings.Count(text, ".RequireNotNull[") != 3 || strings.Contains(text, "unreachable") {
+		if text := string(files["internal/t/kogo.go"]); strings.Count(text, ".RequireNotNull[") != 3 || strings.Contains(text, "unreachable") {
 			t.Errorf("x ?: error(...) is not one call in:\n%s", text)
 		}
 		files["main.go"] = []byte(`package main
@@ -852,7 +856,7 @@ import (
 "os"
 "runtime/debug"
 "github.com/Cloud-Limo/kogo/prelude/kogo"
-"ROOT/t"
+"ROOT/internal/t"
 )
 func trace(f func()) {
 defer func() { recover(); os.Stdout.Write(debug.Stack()) }()
@@ -903,7 +907,7 @@ fun named(e: E): String = when (e) {
 fun or(s: String?): String = s ?: "none"
 `
 	_, files, errs := emit(t, "x", src)
-	if text := string(files["t/kogo.go"]); errs != nil || strings.Count(text, `panic("unreachable")`) != 1 {
+	if text := string(files["internal/t/kogo.go"]); errs != nil || strings.Count(text, `panic("unreachable")`) != 1 {
 		t.Errorf("not one panic(\"unreachable\"), after error(...), in:\n%s\n%v", text, errs)
 	}
 	expect(t, [][2]string{
@@ -942,7 +946,7 @@ fun read(n: Int, m: Int = 2): Int {
 }
 `
 	_, files, errs := emit(t, "x", src)
-	text := string(files["t/kogo.go"])
+	text := string(files["internal/t/kogo.go"])
 	var held []string
 	for _, m := range regexp.MustCompile(`(?m)\t_ = (\w+)$`).FindAllStringSubmatch(text, -1) {
 		held = append(held, m[1])
@@ -959,7 +963,7 @@ func TestTemplateParts(t *testing.T) {
 	t.Parallel()
 	const src = "package t\n\nfun a(): String = \"x\"\n\nfun b(n: Int): String = \"$n\"\n\nfun c(n: Int): String = \"n=$n\"\n"
 	_, files, errs := emit(t, "x", src)
-	text := string(files["t/kogo.go"])
+	text := string(files["internal/t/kogo.go"])
 	for _, want := range []string{`\treturn "x"\n`, `\treturn \w+\.ToString\(n_\)\n`, `\treturn \("n=" \+ \w+\.ToString\(n_\)\)\n`} {
 		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
 			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
@@ -992,7 +996,7 @@ fun sign(n: Int): String = when {
 }
 `
 	_, files, errs := emit(t, "x", src)
-	text := regexp.MustCompile(`(?m)^/\*line [^*]*\*/ *`).ReplaceAllString(string(files["t/kogo.go"]), "")
+	text := regexp.MustCompile(`(?m)^/\*line [^*]*\*/ *`).ReplaceAllString(string(files["internal/t/kogo.go"]), "")
 	for _, want := range []string{`\n\tswitch t1 := e_; \{\n\tcase `, `\n\tdefault:\n\t\tpanic\(`, `\n\tswitch _ = n_; \{\n\tdefault:\n`, `\n\tswitch \{\n\tcase `} {
 		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
 			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
@@ -1005,7 +1009,7 @@ fun sign(n: Int): String = when {
 func TestLoneReceiver(t *testing.T) {
 	t.Parallel()
 	_, files, errs := emit(t, "x", "package t\n\nfun String.twice(): String = this + this\n\nfun String.with(n: String): String = this + n\n")
-	if text := string(files["t/kogo.go"]); errs != nil || !strings.Contains(text, "func String_Twice(this_ string) string {") || !strings.Contains(text, "func String_With(this_ string, n_ string) string {") {
+	if text := string(files["internal/t/kogo.go"]); errs != nil || !strings.Contains(text, "func String_Twice(this_ string) string {") || !strings.Contains(text, "func String_With(this_ string, n_ string) string {") {
 		t.Errorf("no receiver alone in:\n%s\n%v", text, errs)
 	}
 }
@@ -1024,7 +1028,7 @@ fun some(): Long? = 4L
 fun all(): String = "${set(null)} ${set(1L)} ${or(null)} ${or(2L)} ${safe(null)} ${safe("abc")} ${given(some())} ${given<Long?>(null)}"
 `
 	_, files, errs := emit(t, "x", src)
-	text := string(files["t/kogo.go"])
+	text := string(files["internal/t/kogo.go"])
 	for _, want := range []string{`return \(x_ != nil\)`, `; t1 != nil \{`, `return \(!rt\.Equal\(v_, `} {
 		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
 			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
@@ -1055,7 +1059,7 @@ fun texts(a: String?, b: String): Boolean = a != b
 fun all(): String = "${ints(1, 1)} ${ints(1, 2)} ${kinds(E.A, E.A)} ${kinds(E.A, E.B)} ${nan()} ${texts("a", "a")} ${texts(null, "a")}"
 `
 	_, files, errs := emit(t, "x", src)
-	text := string(files["t/kogo.go"])
+	text := string(files["internal/t/kogo.go"])
 	for _, want := range []string{`return \(a_ != b_\)\n`, `return \(x_ != x_\)`, `return \(!rt\.Equal\(a_, `} {
 		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
 			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
@@ -1096,7 +1100,7 @@ sealed interface Animal
 fun wider(d: Dog?, a: Animal): String = "${d ?: a}"
 `
 	_, files, errs := emit(t, "x", src)
-	text := regexp.MustCompile(`/\*line [^*]*\*/ *`).ReplaceAllString(string(files["t/kogo.go"]), "")
+	text := regexp.MustCompile(`/\*line [^*]*\*/ *`).ReplaceAllString(string(files["internal/t/kogo.go"]), "")
 	for _, want := range []string{`, rt\.Or\[string\]\(maybe_\(\(\*string\)\(nil\), "b"\), func\(\) string \{ return note_\("c"\) \}\)\)`,
 		`rt\.OrNull\[string\]\(`, `rt\.Or\[string\]\(rt\.Val\(p_\), func\(\) string \{ return "none" \}\)`, `rt\.Or\[Animal\]\(rt\.Widen\(d_, `} {
 		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
@@ -1141,7 +1145,7 @@ fun after(): String {
 }
 `
 	_, files, errs := emit(t, "x", src)
-	text := regexp.MustCompile(`/\*line [^*]*\*/ *`).ReplaceAllString(string(files["t/kogo.go"]), "")
+	text := regexp.MustCompile(`/\*line [^*]*\*/ *`).ReplaceAllString(string(files["internal/t/kogo.go"]), "")
 	for _, want := range []string{`return \(rt\.Or\[int32\]\(rt\.Safe\[string, int32\]\(rt\.Safe\[Rider, string\]\(r_, func\(t\d+ Rider\) \*string \{ return t\d+\.Phone \}\), func\(t\d+ string\) \*int32 \{ return rt\.Ptr\[int32\]\(kogo\.String_Length\(t\d+\)\) \}\), `,
 		`rt\.Safe\[string, int32\]\(rt\.Val\(p_\), func\(`} {
 		if errs != nil || !regexp.MustCompile(want).MatchString(text) {
@@ -1191,7 +1195,7 @@ fun back(n: Int): Int {
 }
 `
 	_, files, errs := emit(t, "x", src)
-	text := regexp.MustCompile(`(?m)^/\*line [^*]*\*/ *`).ReplaceAllString(string(files["t/kogo.go"]), "")
+	text := regexp.MustCompile(`(?m)^/\*line [^*]*\*/ *`).ReplaceAllString(string(files["internal/t/kogo.go"]), "")
 	for _, want := range []string{`\tvar m_ int32 = \(n_ \* int32\(2\)\)\n`, `\tvar unread_ int32 = \(m_ \+ int32\(1\)\)\n\t_ = unread_\n`,
 		`\tvar wide_ S = A\{`, `\tvar big_ string\n\tif `, `\tvar len_ \*int32\n\tif t\d+ := s_; t\d+ != nil \{`,
 		`\tvar (t\d+) A = A\{.*\n\tvar k_ int32 = t\d+\.N\n`, `\n\t\tvar i_ int32 = t\d+\n`} {
@@ -1234,13 +1238,13 @@ func TestLayout(t *testing.T) {
 	if errs != nil {
 		t.Fatalf("%v", errs)
 	}
-	text := string(files["t/kogo.go"])
+	text := string(files["internal/t/kogo.go"])
 	if cwd := must(os.Getwd()); strings.Contains(text, cwd) {
 		t.Errorf("an absolute path, %s, in:\n%s", cwd, text)
 	}
 	column, inner := 0, ""
 	for _, line := range strings.Split(text, "\n") {
-		dir := regexp.MustCompile(`^/\*line \.\./\.\./t1\.kg:\d+\*/ +`).FindString(line)
+		dir := regexp.MustCompile(`^/\*line \.\./\.\./\.\./t1\.kg:\d+\*/ +`).FindString(line)
 		if dir == "" {
 			continue
 		}
@@ -1257,13 +1261,13 @@ func TestLayout(t *testing.T) {
 	if column == 0 || !strings.HasPrefix(inner, "\t\tvar y_ int32 = ") {
 		t.Errorf("no line in a closure in a fun two tabs in:\n%s", text)
 	}
-	if !strings.Contains(text, "\tvar h_ func(int32) int32 = func(x_2_ int32) int32 {\n/*line ../../t1.kg:14*/ \t\treturn (x_2_ * n_)\n") {
+	if !strings.Contains(text, "\tvar h_ func(int32) int32 = func(x_2_ int32) int32 {\n/*line ../../../t1.kg:14*/ \t\treturn (x_2_ * n_)\n") {
 		t.Errorf("no lambda with a parameter on lines of its own in:\n%s", text)
 	}
-	if !strings.Contains(text, "\tvar k_ func() int32 = func() int32 { /*line ../../t1.kg:17*/return (n_ * int32(2)) /*line ../../t1.kg:16*/}\n") {
+	if !strings.Contains(text, "\tvar k_ func() int32 = func() int32 { /*line ../../../t1.kg:17*/return (n_ * int32(2)) /*line ../../../t1.kg:16*/}\n") {
 		t.Errorf("no lambda of one return and no parameter on one line in:\n%s", text)
 	}
-	if !strings.Contains(text, "func(it_ int32) int32 {\n/*line ../../t1.kg:20*/ \t\treturn (it_ * int32(2))\n") {
+	if !strings.Contains(text, "func(it_ int32) int32 {\n/*line ../../../t1.kg:20*/ \t\treturn (it_ * int32(2))\n") {
 		t.Errorf("no lambda with it on lines of its own in:\n%s", text)
 	}
 }
@@ -1352,7 +1356,7 @@ fun block(p: Int?): Either<String, Int> = either {
 }
 `
 	_, files, errs := emit(t, "x", src)
-	if text := string(files["t/kogo.go"]); errs != nil || strings.Count(text, ".Raise_EnsureNotNull[") != 4 || strings.Count(text, ".Raise_Raise[") != 1 {
+	if text := string(files["internal/t/kogo.go"]); errs != nil || strings.Count(text, ".Raise_EnsureNotNull[") != 4 || strings.Count(text, ".Raise_Raise[") != 1 {
 		t.Errorf("x ?: raise(...) is not one call in:\n%s\n%v", text, errs)
 	}
 	expect(t, [][2]string{
@@ -1379,7 +1383,7 @@ func TestBugInScope(t *testing.T) {
 import (
 "fmt"
 "runtime/debug"
-"ROOT/t"
+"ROOT/internal/t"
 )
 func main() {
 defer func() { fmt.Printf("recovered %q\n%s", recover(), debug.Stack()) }()
@@ -1945,9 +1949,9 @@ func TestPrelude(t *testing.T) {
 // and a val named as an enum's entries takes _val.
 func TestTables(t *testing.T) {
 	t.Parallel()
-	expect(t, [][2]string{
-		{"fmt.Sprint([]string{t.Ops.Operations[0].Name, t.Ops.Operations[1].Name, t.Ops.Operations[2].Name, t.Ops.Operations[3].Name, t.Ops.Operations[4].Name}, t.Ops.Enums, t.Ops.Check != nil)", "[me f held sent rung] [[Alone Shared] [Open Done]] true"},
-		{"fmt.Sprint([]string{t.Other_api.Operations[0].Name}, t.Other_api.Enums)", "[g] [[S M]]"},
+	expectWith(t, "import \"reflect\"\nimport \"github.com/Cloud-Limo/kogo/prelude/kogo/rpc\"\n", "", [][2]string{
+		{"fmt.Sprint(rpc.TableList(t.Ops, \"\").Rows, reflect.ValueOf(t.Ops).FieldByName(\"enums\"), !reflect.ValueOf(t.Ops).FieldByName(\"check\").IsNil())", "[me f held sent rung] [[Alone Shared] [Open Done]] true"},
+		{"fmt.Sprint(rpc.TableList(t.Other_api, \"\").Rows, reflect.ValueOf(t.Other_api).FieldByName(\"enums\"))", "[g] [[S M]]"},
 		{"fmt.Sprintf(\"%T\", t.Hooks)[:13]", "rpc.Unserved["},
 		{"fmt.Sprint(t.Other_fun(4), t.Kind_entries_val)", "4 3"},
 	}, tables, theirs)
@@ -1995,10 +1999,10 @@ fun f(db: Db, env: Env, request: Request, input: Ask): Either<String, State> = e
 
 const theirs = `package u
 import kogo.rpc.Request
-data class Env(val s: String)
+data class Their(val s: String)
 enum class Size { S, M }
-fun theirs(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { }
-fun g(tx: Tx, env: Env, request: Request, input: List<Size?>): Either<String, Unit> = either { }
+fun theirs(tx: Tx, env: Their, request: Request): Either<String, Unit> = either { }
+fun g(tx: Tx, env: Their, request: Request, input: List<Size?>): Either<String, Unit> = either { }
 `
 
 // What an application's hand-written main needs of the emitted Go
@@ -2032,7 +2036,8 @@ func TestHandWrittenMain(t *testing.T) {
 		{"a property renamed in Kogo", "(type t.Note_needsRecipient has no field or method To)", nil, strings.ReplaceAll(routes, "to", "recipient")},
 		{"an input of another type", "does not match inferred type", []string{"rpc.Call(calls, r, t.Note_op, in)", "rpc.Call(calls, r, t.Note_op, env)"}, routes},
 		{"calls served to a browser", "cannot convert calls", []string{"in))", "in))\n\tfmt.Println((*rpc.Handler[t.Env])(calls))"}, routes},
-		{"a checked list's operation", "undefined: t.Note_op", []string{"(t.Routes,", "(rpc.NewUnserved(t.Routes.Operations, t.Routes.Enums),"}, strings.Replace(routes, "unchecked", "checkedBy allow", 1) + "fun allow(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { }\n"},
+		{"a checked list's operation", "undefined: t.Note_op", []string{"(t.Routes,", "(rpc.NewUnserved(nil, nil),"}, strings.Replace(routes, "unchecked", "checkedBy allow", 1) + "fun allow(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { }\n"},
+		{"a checked list's check", "t.Routes.Check undefined", []string{"(t.Routes,", "(rpc.NewUnserved(nil, nil),", "in))", "in))\n\tt.Routes.Check(nil, env, nil)"}, strings.Replace(routes, "unchecked", "checkedBy allow", 1) + "fun allow(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { }\n"},
 	} {
 		t.Run(c.what, func(t *testing.T) {
 			t.Parallel()
@@ -2054,7 +2059,7 @@ func TestIdsHandedOver(t *testing.T) {
 		files["main.go"] = []byte(`package main
 import (
 	"fmt"
-	"ROOT/t"
+	"ROOT/internal/t"
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
 )
 func main() {
@@ -2090,7 +2095,7 @@ import (
 	"net/http/httptest"
 	"os"
 
-	"ROOT/t"
+	t "ROOT"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/rpc"
 )
 

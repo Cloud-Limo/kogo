@@ -27,15 +27,19 @@ a link to one is followed. A program with a `sql"""` literal is checked
 against the database `DATABASE_URL` names, as below.
 
 `kogo emit` checks them and then writes one Go package for each Kogo
-package, `a.b`'s at `<out>/a/b/kogo.go`; `<out>` lies in a Go module that
-requires this one. The Go names its sources by paths relative to itself,
+package, `a.b`'s at `<out>/internal/a/b/kogo.go`, and beside them
+`<out>/kogo.go`, the one package your Go outside `<out>` may import: the
+program's lists, the types their environments reach with their chains,
+and the `val`s marked `@ForHost` (spec 13.2). `<out>` lies in a Go
+module that requires this one. The Go names its sources by paths relative to itself,
 so a panic's trace names the Kogo file and line on any machine. Move
 `<out>` or the sources relative to each other and traces name a path
 that is not there, with the line still right; emit again.
 `kogo emit` refuses, writing nothing, when `<out>` holds a `kogo.go` it
 wrote for a package the program no longer has, as after a rename: remove
-that file or emit into another directory. Every other file in `<out>`,
-such as your own `main.go`, is left alone.
+that file or emit into another directory. Every other file in `<out>` is
+left alone; your own `main.go` lies outside it, since `<out>` is the
+facade's package and Go would refuse it there.
 
 `kogo ts` checks them and then writes `<out>/<name>.ts` for each `api`
 list: its wire types and an interface of its operations (spec/15-operations.md 15.6).

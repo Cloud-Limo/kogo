@@ -78,9 +78,11 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
   pool and the environments, and hands over its id maker if it has
   one (section 7), as the server's main does, and hands the pool and
   environments to the runner, `test.Run`. The runner runs every test
-  file the main links in, each with the environment of its type; a
-  file with no environment of its type, or in a package the main does
-  not import, fails with code `no-env` or `not-linked`.
+  file the main links in, each with the environment of its type. The
+  main imports the one package at `<out>` (13.2), which names each
+  test file's environment and links every test file; a file with no
+  environment of its type, or one the main does not link, fails with
+  code `no-env` or `not-linked`.
 
   ```go
   cfg, _ := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))

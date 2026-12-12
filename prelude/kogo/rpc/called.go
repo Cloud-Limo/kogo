@@ -32,7 +32,7 @@ type Row[Env, I, A any] struct {
 
 // TableRow is the row name of the checked list t, named list.
 func TableRow[I, A, Env any](t Table[Env], list, name string) Row[Env, I, A] {
-	return Row[Env, I, A]{t.Check, t.Operations, t.Enums, list, name}
+	return Row[Env, I, A]{t.check, t.operations, t.enums, list, name}
 }
 
 // UnservedRow is the row name of the unchecked list u, named list.
@@ -54,7 +54,7 @@ type ApiList struct {
 
 // TableList and UnservedList are the ApiList of a checked list and of
 // an unchecked one.
-func TableList[Env any](t Table[Env], list string) ApiList { return apiList(list, t.Operations) }
+func TableList[Env any](t Table[Env], list string) ApiList { return apiList(list, t.operations) }
 func UnservedList[Env any](u Unserved[Env], list string) ApiList {
 	return apiList(list, u.operations)
 }

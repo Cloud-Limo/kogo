@@ -131,3 +131,49 @@ data class Polygon(val name: String, val corners: List<Corner>)
 
   The surest way to write them is to emit the same declarations from
   a program's package and copy them.
+
+### 13.2 What an application's Go may name
+
+Kogo decides and Go hosts. An application's Go hands Kogo its tools
+and serves the lists Kogo declares; it never calls a fun of the
+program, which could be handed a `Db` of Go's own and so go around a
+list's check. `kogo emit` writes the program's packages under Go's
+`<out>/internal/`, which Go lets no package outside `<out>` import,
+and beside them one package at `<out>`: what Go may name.
+
+- each `api`, `commands` and `work` list, by its name;
+- each `_op` value of an `unchecked` list (15.7);
+- each data class and enum that a list's environment or an
+  `unchecked` operation's input reaches, under its own name, with its
+  chain where Go builds one;
+- each top-level `val` marked `@ForHost`;
+- when `kogo test` emits, each test file's environment and what it
+  reaches, and every package that holds tests, so that a test main
+  that imports this one package links them all.
+
+```kotlin
+@ForHost const val stripeVersion: String = "2026-02-25.clover"
+```
+
+```go
+import app "ledger/out"
+
+rpc.NewHandler(app.OpsApi, pool, env, log)
+stripe := khttp.Service{Headers: map[string]string{"Stripe-Version": app.StripeVersion}}
+```
+
+- `@ForHost` goes on a top-level `val` that is neither private nor
+  external, and on nothing else (`for-host`). The `val`'s type holds
+  no function, through a nullable, a type's arguments or a data
+  class's properties, since Go could call one with a `Db` of its own
+  (`for-host`). It is no marker (section 11): it demands nothing of a
+  file that reads the `val`, and no marker is named `ForHost`
+  (`marker`).
+- Two names that would meet in that package, as two packages'
+  environments both called `Env`, are refused (`go-name`): rename
+  one.
+- What it does not hold: the pool, which `main` opens and could query;
+  a fun reached as a method of a value Go holds; an environment
+  written as a struct literal with a property left out, where its
+  chain would not compile; Go placed inside `<out>` by hand. Those
+  stay a reviewer's.

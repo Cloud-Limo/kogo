@@ -1,6 +1,10 @@
 package check
 
-import "github.com/Cloud-Limo/kogo/syntax"
+import (
+	"slices"
+
+	"github.com/Cloud-Limo/kogo/syntax"
+)
 
 // Markers (spec.md section 11). A marker is declared @RequiresOptIn
 // annotation class Name; a fun, a val or a constructor that carries
@@ -8,6 +12,9 @@ import "github.com/Cloud-Limo/kogo/syntax"
 // @file:OptIn(Name::class).
 
 func (c *checker) declareMarker(d *syntax.ClassDecl, name string, v vis, taken func(string) bool) {
+	if d.Name == ForHost {
+		c.errorf(d, "marker", "ForHost is Kogo's own annotation (spec/13-bindings.md 13.2): name the marker otherwise")
+	}
 	if len(d.Mods.Annotations) != 1 || d.Mods.Annotations[0].Name != "RequiresOptIn" {
 		c.errorf(d, "marker", "a marker is declared with @RequiresOptIn and nothing else: @RequiresOptIn annotation class %s", d.Name)
 	}
@@ -18,12 +25,22 @@ func (c *checker) declareMarker(d *syntax.ClassDecl, name string, v vis, taken f
 	}
 }
 
+// ForHost is the annotation that puts a top-level val in the package
+// an application's Go may name (spec/13-bindings.md 13.2). It is no
+// marker, and the emitter reads it.
+const ForHost = "ForHost"
+
 // marks reads the markers a declaration carries; a binding's @go is
-// the emitter's to read.
+// the emitter's to read. A top-level val's @ForHost is taken off
+// before: see hosts.
 func (c *checker) marks(m syntax.Modifiers) []*TypeDecl {
 	var out []*TypeDecl
 	for _, a := range m.Annotations {
 		if a.Name == "go" {
+			continue
+		}
+		if a.Name == ForHost {
+			c.forHostOnlyOnVal(a)
 			continue
 		}
 		if d := c.marker(a, a.Name); d != nil {
@@ -80,4 +97,60 @@ func (c *checker) demand(at syntax.Node, name string, v vis) {
 func (c *checker) builds(at syntax.Node, d *TypeDecl) {
 	c.see(at, d.Name+"'s constructor", d.Ctor.vis)
 	c.demand(at, d.Name, d.Ctor.vis)
+}
+
+func (c *checker) forHostOnlyOnVal(a *syntax.Annotation) {
+	c.errorf(a, "for-host", "@ForHost goes only on a top-level val, which the application's Go reads: put the value in one, @ForHost val name: Type = ..., or take @ForHost off")
+}
+
+// hosts gives a top-level val's modifiers without its @ForHost, which
+// it refuses on a val that Go cannot be given: a private one, and an
+// external one, which is Go's already.
+func (c *checker) hosts(d *syntax.ValDecl) syntax.Modifiers {
+	m := d.Mods
+	m.Annotations = nil
+	for _, a := range d.Mods.Annotations {
+		switch {
+		case a.Name != ForHost:
+			m.Annotations = append(m.Annotations, a)
+		case d.Mods.Visibility == "private":
+			c.errorf(a, "for-host", "@ForHost hands %s to the application's Go, and a private val is its file's alone: take private off, or @ForHost", d.Name)
+		case d.Mods.External:
+			c.errorf(a, "for-host", "%s is external, Go's own already: take @ForHost off", d.Name)
+		}
+	}
+	return m
+}
+
+// hostsNoFun refuses @ForHost on a val whose type holds a function,
+// through a nullable, a type's arguments and a data class's
+// properties: Go could call it with a Db of its own, around a list's
+// check. It stops at an interface, whose methods stay a reviewer's
+// (spec/13-bindings.md 13.2). It runs once every class is read.
+func (c *checker) hostsNoFun(d *syntax.ValDecl, t Type) {
+	i := slices.IndexFunc(d.Mods.Annotations, func(a *syntax.Annotation) bool { return a.Name == ForHost })
+	if i < 0 || d.Mods.Visibility == "private" || d.Mods.External {
+		return
+	}
+	seen := map[*TypeDecl]bool{}
+	var fun func(t Type) bool
+	fun = func(t Type) bool {
+		switch t := nonNull(t).(type) {
+		case *FuncType:
+			return true
+		case *Named:
+			if slices.ContainsFunc(t.Args, fun) {
+				return true
+			}
+			if t.Decl.Kind != "data class" || t.Decl.Ctor == nil || seen[t.Decl] {
+				return false
+			}
+			seen[t.Decl] = true
+			return slices.ContainsFunc(t.Decl.Ctor.Params, func(p *Var) bool { return fun(p.Type) })
+		}
+		return false
+	}
+	if fun(t) {
+		c.errorf(d.Mods.Annotations[i], "for-host", "@ForHost hands %s to the application's Go, and its type holds a function, which Go could call with a Db of its own: hand Go a value, not a fun, or take @ForHost off", d.Name)
+	}
 }

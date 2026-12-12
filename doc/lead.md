@@ -384,10 +384,9 @@ says how long, and asks for the least that answers: a week of run
 files pulled on the Mac took him over an hour, unwarned. One move is
 a row too, numbered 1. The table is shown only when it has a row:
 with nothing for him, the first line says so and no empty table
-follows. A
-command he pastes cannot sit in a cell, so it goes in a code block of
-its own under the table, a `cd` too, with where to run it and what it
-prints said in the sentence before.
+follows. A command he pastes cannot sit in a cell, so it goes in a
+code block of its own under the table, a `cd` too, with where to run
+it and what it prints said in the sentence before.
 
 Greg answers with the numbers of the moves he did, `1` or `1 3`, and
 with a question's letter, `b`; both can come in one reply, `1 b`. The
@@ -403,8 +402,8 @@ to "assess" something, report and propose, and change nothing until
 he says yes: a system file under `/etc` waits for him. And a change
 by hand to the VM's setup, any setting a rebuilt VM would lose, is not
 done until `infra/` makes it too: file the cusoon2 issue with the hand
-change in its Scope. One-off cleaning, as dead trees in `/tmp`, needs
-neither, but this VM's permission check refuses it, and any chore
+change in its Scope. One-off cleaning, as dead trees in `/tmp`, is
+yours too, but this VM's permission check refuses it, and any chore
 that destroys (emptying a log, dropping a database, `rm` of a tree,
 stopping a unit, discarding uncommitted files in a checkout), until
 Greg has said yes in the session. Look first (its size, what uses it,

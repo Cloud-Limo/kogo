@@ -3,7 +3,9 @@
 // Command driver is the Go driver of the check against Kotlin
 // (kotlin/README.md): it reads one case a line, runs it in the Go
 // emitted from the shared source and prints its result, or the panic's
-// message. The tag keeps it out of ./..., where that Go does not exist.
+// message. mise-tasks/kotlin builds a copy inside that Go's tree, the
+// only place its internal/ is seen from. The tag keeps it out of ./...,
+// where that Go does not exist.
 package main
 
 import (
@@ -14,7 +16,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Cloud-Limo/kogo/kotlin/_work/builtins"
+	"github.com/Cloud-Limo/kogo/kotlin/_work/internal/builtins"
 )
 
 func main() {

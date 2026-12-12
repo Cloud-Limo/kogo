@@ -267,6 +267,20 @@ database). Examples 01 and 02 are cusoon2's pay and discount arithmetic,
 so the first side-by-side run with the Kotlin original can follow the
 first slice. Emitted names must be ones a driver can call.
 
+**Layout.** `kogo emit` writes each Kogo package under Go's
+`<out>/internal/`, `a.b`'s at `<out>/internal/a/b/kogo.go`, and one
+package at `<out>` itself, the facade, which is all that Go outside
+`<out>` may import: Go refuses the rest as `use of internal package`.
+The facade names each list, each `_op` of an `unchecked` list, each
+data class and enum that a list's environment or an `unchecked` input
+reaches, with its chain, each top-level `val` marked `@ForHost`, and,
+when tests are emitted, each test file's environment and a blank
+import of each package that holds tests. So Go may name what Kogo
+hands it to host, and no fun: a fun called with a `Db` of Go's own
+would go around its list's check (`decisions.md`, "Where Kogo ends and
+Go begins"). Go placed inside `<out>` may still import the rest, as
+the emitter's own tests do.
+
 **Values.**
 
 | Kogo | Go |

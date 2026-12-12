@@ -14,8 +14,7 @@ import (
 	"os"
 	"time"
 
-	_ "ROOT/example/front"
-	"ROOT/example/parcels"
+	app "ROOT"
 	"github.com/Cloud-Limo/kogo/internal/testdb"
 	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/test"
@@ -34,7 +33,7 @@ func main() {
 		panic(err)
 	}
 	nine := ktime.Instant{Seconds: 1795424400} // 2026-11-23T09:00:00Z
-	failed := test.Run(ctx, pool, os.Stdout, parcels.DepotEnv{Courier: courier, Clock: ktime.FixedClock(nine)})
+	failed := test.Run(ctx, pool, os.Stdout, app.DepotEnv{Courier: courier, Clock: ktime.FixedClock(nine)})
 	drop()
 	if failed > 0 {
 		os.Exit(1)

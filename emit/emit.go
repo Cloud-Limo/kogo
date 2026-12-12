@@ -39,9 +39,11 @@ const (
 )
 
 // Emit gives the Go for a checked program: one file for each Kogo
-// package, a.b's at a/b/kogo.go under the directory whose import path
-// is root and whose path is out: the line directives name each source
-// relative to the directory of the file. It gives errors and no files
+// package, a.b's at internal/a/b/kogo.go under the directory whose
+// import path is root and whose path is out, and beside internal/ the
+// facade, kogo.go, the one package Go outside out may import: see
+// facade. The line directives name each source relative to the
+// directory of the file. It gives errors and no files
 // when the program holds what is not emitted yet, or two declarations
 // that Go cannot tell apart.
 func Emit(info *check.Info, prelude, program []*syntax.File, root, out string, ext ...Extension) (map[string][]byte, []*syntax.Error) {
@@ -79,7 +81,7 @@ func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir str
 	e.name(program)
 	paths := append(slices.Collect(maps.Values(e.bound)), rtPath, preludePath+"kogo/command")
 	for _, f := range program {
-		paths = append(paths, root+"/"+strings.ReplaceAll(f.Package.Name, ".", "/"))
+		paths = append(paths, root+"/internal/"+strings.ReplaceAll(f.Package.Name, ".", "/"))
 	}
 	e.aliases = aliases(paths)
 	var pkgs []string
@@ -102,7 +104,7 @@ func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir str
 		paths := map[*syntax.File]string{}
 		for _, f := range files[pkg] {
 			abs, _ := filepath.Abs(f.Name)
-			rel, _ := filepath.Rel(filepath.Join(outDir, dir), abs)
+			rel, _ := filepath.Rel(filepath.Join(outDir, "internal", dir), abs)
 			paths[f] = filepath.ToSlash(rel)
 			e.width = max(e.width, len(fmt.Sprintf("/*line %s:%d*/ ", paths[f], f.Lines)))
 		}
@@ -138,8 +140,9 @@ func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir str
 		for _, path := range slices.Sorted(maps.Keys(e.imports)) {
 			fmt.Fprintf(&head, "import %s %q\n", e.imports[path], path)
 		}
-		out[dir+"/kogo.go"] = []byte(head.String() + "\n" + body)
+		out["internal/"+dir+"/kogo.go"] = []byte(head.String() + "\n" + body)
 	}
+	out["kogo.go"] = e.facade(program)
 	// A T? whose T is itself nullable would be two pointers in Go. A
 	// T given to a fun that uses its own as T? is used so.
 	for changed := true; changed; {
@@ -172,7 +175,7 @@ func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir str
 
 type emitter struct {
 	info     *check.Info
-	root     string // the import path of the directory written to
+	root     string // the import path of the directory written to, the facade's
 	errs     []*syntax.Error
 	names    map[any]string            // the Go name of each top-level type, fun, val, enum constant, enum's entries and api table
 	bound    map[string]string         // the Kogo packages that Go implements, the prelude's and the extensions', and its import path
@@ -401,7 +404,7 @@ func (e *emitter) qualify(pkg, name string) string {
 	case e.bound[pkg] != "":
 		return e.use(e.bound[pkg]) + "." + name
 	}
-	return e.use(e.root+"/"+dir) + "." + name
+	return e.use(e.root+"/internal/"+dir) + "." + name
 }
 
 // local gives a Go name to a local, a parameter, a local fun or a

@@ -212,7 +212,7 @@ func levelWork(_ env, l string, _ rt.Unit) kogo.Either[string, string] {
 	return kogo.Either_Right[string]{Value: l}
 }
 
-var table = Table[env]{Check: ours, Operations: []Operation[env]{
+var table = Table[env]{check: ours, operations: []Operation[env]{
 	Tx("add", true, add), Tx("race", true, race), Tx("deadlocked", true, deadlocked), Tx("deadlockedPlain", false, deadlocked),
 	Db("login", login), Db("who", who), Tx("signIn", true, signIn),
 	Gated("held", true, gate, work), Gated("heldRace", true, raceGate, raceWork), Outside("rung", true, gate, act),
@@ -878,7 +878,7 @@ func TestUniqueRerun(t *testing.T) {
 			return kogo.Tx_Execute(tx, "insert into person (id, name, email) values ($1, 'inserted', 'sought') on conflict do nothing", kogo.NewId())
 		})
 	}}
-	h := NewHandler(Table[labels]{Check: func(kogo.Tx, labels, Request) kogo.Either[string, rt.Unit] { return kogo.Either_Right[rt.Unit]{} }, Operations: []Operation[labels]{Tx("take", false, take), Tx("rename", true, rename), Tx("clash", true, clash)}},
+	h := NewHandler(Table[labels]{check: func(kogo.Tx, labels, Request) kogo.Either[string, rt.Unit] { return kogo.Either_Right[rt.Unit]{} }, operations: []Operation[labels]{Tx("take", false, take), Tx("rename", true, rename), Tx("clash", true, clash)}},
 		pool, e, slog.New(slog.NewJSONHandler(&log, nil)))
 	post := func(name, body string) string {
 		w := httptest.NewRecorder()

@@ -285,8 +285,22 @@ settings, and never a fun**, as a program's code never names a Go
 symbol (spec 13). A list's name brings its operations: a route calls
 one by its `_op` value, with an input built by the emitter's chain
 (`doc/gates.md`). A `val` Kogo declares, which `main` reads to make a
-handle or the environment, may be named; a Go test may name a fun.
-Nothing checks it yet: the Code review holds it.
+handle or the environment, is marked `@ForHost` and may be named.
+
+The compiler holds the rule. `kogo emit` writes the program under
+`<out>/internal/` and one package at `<out>` of what Go may name
+(spec 13.2), so `main`, its Go tests and the test main import that
+package alone, and Go that names a fun stops at `use of internal
+package`. A Go test reaches what it tests through a list, as a route
+does, or through the prelude. What the wall still lets through stays
+the Code review's:
+
+- the pool, which `main` opens and could query;
+- a Kogo fun reached as a method of a value Go holds, as a member fun
+  of a type in a `@ForHost` `val`;
+- an environment written as a struct literal, where a property left
+  out is its zero value: build it by its chain, never `app.Env{}`;
+- Go placed inside `<out>` by hand.
 
 When you reach for Go, it is one of these:
 

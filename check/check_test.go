@@ -1387,6 +1387,25 @@ func TestMarkers(t *testing.T) {
 	})
 }
 
+// @ForHost goes on a top-level val that Go may be given, and nowhere
+// else (spec/13-bindings.md 13.2); beside a marker it is no marker.
+func TestForHost(t *testing.T) {
+	passes(t,
+		"package a\n@ForHost const val version: String = \"v1\"\n@ForHost\nval limit: Int = 2",
+		"package a\n@RequiresOptIn\nannotation class M\n@ForHost @M\nval limit: Int = 2\n---\n@file:OptIn(M::class)\npackage b\nimport a.M\nimport a.limit\nfun g(): Int = limit",
+	)
+	only := "@ForHost goes only on a top-level val, which the application's Go reads: put the value in one, @ForHost val name: Type = ..., or take @ForHost off"
+	refused(t, [][3]string{
+		{"‸@ForHost\nfun f(): Int = 1", "for-host", only},
+		{"‸@ForHost\ndata class X(val n: Int)", "for-host", only},
+		{"data class X ‸@ForHost constructor(val n: Int)", "for-host", only},
+		{"data class X(@property:‸ForHost val n: Int)", "for-host", only},
+		{"interface I {\n    ‸@ForHost val n: Int\n}", "for-host", only},
+		{"‸@ForHost\nval Int.twice: Int get() = this * 2", "for-host", only},
+		{"‸@ForHost\nprivate val n: Int = 1", "for-host", "@ForHost hands n to the application's Go, and a private val is its file's alone: take private off, or @ForHost"},
+	})
+}
+
 // The guarantee a marked constructor makes (spec.md 11): each way of
 // making a value of the data class, refused in a file without the
 // opt-in, and with it the ones the opt-in allows. A new way of making

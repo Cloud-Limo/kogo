@@ -225,7 +225,8 @@ func (e *emitter) chain(td *check.TypeDecl, name, tps, args string) {
 }
 
 // chains marks the data classes that hand-written Go builds: each
-// list's environment and each data class an operation's input reaches.
+// list's environment, an api's, a work's or a commands', and each
+// data class an operation's input reaches.
 func (e *emitter) chains() {
 	var reach func(t check.Type)
 	reach = func(t check.Type) {
@@ -249,6 +250,12 @@ func (e *emitter) chains() {
 		for _, op := range a.Ops {
 			reach(op.Input)
 		}
+	}
+	for _, l := range e.info.Works {
+		reach(l.Env)
+	}
+	for _, l := range e.info.Commands {
+		reach(l.Env)
 	}
 }
 
@@ -303,7 +310,7 @@ func (e *emitter) table(d *syntax.API) {
 		e.w("var %s = %s(%s)", e.names[d], rpc("NewUnserved"), rows)
 		return
 	}
-	e.w("var %s = %s[%s]{%s, %s}", e.names[d], rpc("Table"), env, fun(a.Check), rows)
+	e.w("var %s = %s[%s](%s, %s)", e.names[d], rpc("NewTable"), env, fun(a.Check), rows)
 }
 
 // tests writes each test of a test file as a Go function, and the

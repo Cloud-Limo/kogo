@@ -174,6 +174,13 @@ func NewList[Env, E any](name string, alert func(Env, Alert) kogo.Either[E, rt.U
 	}, queues}
 }
 
+// Alert runs the list's alert as the runner does for a row that failed
+// for good, and gives its Left when it failed: what an application's
+// Go test of an alert calls, since an alert that is an action fun is
+// no Kogo test's to call, and the fun is behind the wall
+// (spec/13-bindings.md 13.2).
+func (l List[Env]) Alert(env Env, a Alert) (failure any, failed bool) { return l.alert(env, a) }
+
 // A Runner serves a list's queues. It is handed what it reaches the
 // world through: Db opens its transactions, Env holds the one Clock it
 // reads the time from, Wait is how its loops wait, and Log is main's.

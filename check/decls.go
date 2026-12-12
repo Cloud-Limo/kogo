@@ -490,7 +490,9 @@ func (c *checker) declare(d syntax.Decl, outer string) {
 			return
 		}
 		for _, a := range d.Mods.Annotations {
-			if a.Name != "go" {
+			if a.Name == ForHost {
+				c.forHostOnlyOnVal(a)
+			} else if a.Name != "go" {
 				c.errorf(a, "marker", "a marker goes on a fun, a val or a constructor, not a type: data class %s @%s constructor(...)", d.Name, a.Name)
 			}
 		}
@@ -556,7 +558,7 @@ func (c *checker) declare(d syntax.Decl, outer string) {
 				}
 			}
 			c.later(&c.sigs, func() {
-				g.markers = c.marks(d.Mods)
+				g.markers = c.marks(c.hosts(d))
 				g.Type = c.declared(d)
 				c.exposed(d, g.vis, g.Type)
 				c.later(&c.bodies, func() {

@@ -18,12 +18,22 @@ func (c *checker) declareMarker(d *syntax.ClassDecl, name string, v vis, taken f
 	}
 }
 
+// ForHost is the annotation that puts a top-level val in the package
+// an application's Go may name (spec/13-bindings.md 13.2). It is no
+// marker, and the emitter reads it.
+const ForHost = "ForHost"
+
 // marks reads the markers a declaration carries; a binding's @go is
-// the emitter's to read.
+// the emitter's to read. A top-level val's @ForHost is taken off
+// before: see hosts.
 func (c *checker) marks(m syntax.Modifiers) []*TypeDecl {
 	var out []*TypeDecl
 	for _, a := range m.Annotations {
 		if a.Name == "go" {
+			continue
+		}
+		if a.Name == ForHost {
+			c.forHostOnlyOnVal(a)
 			continue
 		}
 		if d := c.marker(a, a.Name); d != nil {
@@ -80,4 +90,27 @@ func (c *checker) demand(at syntax.Node, name string, v vis) {
 func (c *checker) builds(at syntax.Node, d *TypeDecl) {
 	c.see(at, d.Name+"'s constructor", d.Ctor.vis)
 	c.demand(at, d.Name, d.Ctor.vis)
+}
+
+func (c *checker) forHostOnlyOnVal(a *syntax.Annotation) {
+	c.errorf(a, "for-host", "@ForHost goes only on a top-level val, which the application's Go reads: put the value in one, @ForHost val name: Type = ..., or take @ForHost off")
+}
+
+// hosts gives a top-level val's modifiers without its @ForHost, which
+// it refuses on a val that Go cannot be given: a private one, and an
+// external one, which is Go's already.
+func (c *checker) hosts(d *syntax.ValDecl) syntax.Modifiers {
+	m := d.Mods
+	m.Annotations = nil
+	for _, a := range d.Mods.Annotations {
+		switch {
+		case a.Name != ForHost:
+			m.Annotations = append(m.Annotations, a)
+		case d.Mods.Visibility == "private":
+			c.errorf(a, "for-host", "@ForHost hands %s to the application's Go, and a private val is its file's alone: take private off, or @ForHost", d.Name)
+		case d.Mods.External:
+			c.errorf(a, "for-host", "%s is external, Go's own already: take @ForHost off", d.Name)
+		}
+	}
+	return m
 }

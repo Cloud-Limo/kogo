@@ -12,8 +12,7 @@ import (
 	"os"
 	"time"
 
-	"ROOT/example/courier"
-	"ROOT/example/letters"
+	app "ROOT"
 	"github.com/Cloud-Limo/kogo/internal/testdb"
 	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"
 	kmail "github.com/Cloud-Limo/kogo/prelude/kogo/mail"
@@ -41,9 +40,9 @@ func main() {
 	pool, drop := testdb.Open(ctx, "../../../testdata/schema.sql")
 	test.Template = testdb.Template() // for examples/35_mail_test.kg's committing tests
 	failed := test.Run(ctx, pool, os.Stdout,
-		courier.CourierEnv{Courier: handle("http://127.0.0.1:1"), Clock: ktime.SystemClock()},
-		courier.FarEnv{Courier: &courier.Far{Http: handle("https://courier.example")}},
-		letters.LettersEnv{Smtp: smtp})
+		app.CourierEnv{Courier: handle("http://127.0.0.1:1"), Clock: ktime.SystemClock()},
+		app.FarEnv{Courier: &app.Far{Http: handle("https://courier.example")}},
+		app.LettersEnv{Smtp: smtp})
 	drop()
 	if failed > 0 {
 		os.Exit(1)

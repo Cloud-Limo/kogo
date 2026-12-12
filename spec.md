@@ -17,7 +17,7 @@ each form you write:
 | Section | File | For whoever writes |
 | -- | -- | -- |
 | 1 to 12, 14 | `spec.md` | any Kogo |
-| 13 Bindings, 13.1 an application's extensions | `spec/13-bindings.md` | a binding, or an extension |
+| 13 Bindings, 13.1 an application's extensions, 13.2 what an application's Go may name | `spec/13-bindings.md` | a binding, an extension, or Go that names the program |
 | 15 Operations | `spec/15-operations.md` | an `api` list and its operations |
 | 16 Tests | `spec/16-tests.md` | a test file's tests and their environment |
 | 17 Commands | `spec/17-commands.md` | a `commands` list |
@@ -1302,7 +1302,8 @@ where the file opts in (15.4). Only the file's opt-in counts: marking the functi
 that makes the use does not stand in for it, as it does in Kotlin, and
 the file that declares a marked function opts in to use it too. A type
 carries no marker; mark its constructor. Markers do nothing at run time.
-No other annotation exists.
+No other annotation exists but `@ForHost`, which is no marker: it
+hands a top-level `val` to the application's Go (13.2).
 
 ## 12. Prelude
 

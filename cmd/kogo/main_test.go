@@ -110,13 +110,14 @@ func TestEmittedGoRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	driver = bytes.ReplaceAll(driver, []byte("ROOT"), []byte("github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir)))
-	if err := os.WriteFile(filepath.Join(dir, "main.go"), driver, 0o644); err != nil {
+	os.Mkdir(filepath.Join(dir, "cmd"), 0o755) // inside the directory written to, so that it may name a fun
+	if err := os.WriteFile(filepath.Join(dir, "cmd", "main.go"), driver, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	// Built apart from the run: what go says about the build, such as
 	// the modules it downloads, is not the program's output.
 	prog := filepath.Join(dir, "prog")
-	if out, err := exec.Command("go", "build", "-o", prog, "./"+dir).CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-o", prog, "./"+dir+"/cmd").CombinedOutput(); err != nil {
 		t.Fatalf("the emitted Go does not build: %v\n%s", err, out)
 	}
 	out, err := exec.Command(prog).CombinedOutput()
@@ -392,16 +393,16 @@ func TestEmitRefusesStale(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, out := range []string{dir, link} {
-		stale := filepath.Join(out, "app", "old", "kogo.go")
+		stale := filepath.Join(out, "internal", "app", "old", "kogo.go")
 		want := `{"file":"` + stale + `","line":0,"column":0,"code":"stale-output","message":"` + stale + ` was written by kogo emit for a package this program no longer has, and the Go under ` + out + ` would build it beside the new: remove it, or emit into another directory"}
 `
 		code, got, fatal := emit("app.new", out)
-		if _, err := os.Stat(filepath.Join(dir, "app", "new")); code != 2 || got != "" || fatal != want || !os.IsNotExist(err) {
+		if _, err := os.Stat(filepath.Join(dir, "internal", "app", "new")); code != 2 || got != "" || fatal != want || !os.IsNotExist(err) {
 			t.Errorf("after a rename, into %s: exit %d, want 2, with app/new written: %v\n got %s%s\nwant %s", out, code, err == nil, got, fatal, want)
 		}
 	}
 	// The refusal removed nothing.
-	if err := os.Remove(filepath.Join(dir, "app", "old", "kogo.go")); err != nil {
+	if err := os.Remove(filepath.Join(dir, "internal", "app", "old", "kogo.go")); err != nil {
 		t.Fatal(err)
 	}
 	if code, out, fatal := emit("app.new", dir); code != 0 || out != "" || fatal != "" {
@@ -508,7 +509,7 @@ func TestKogoTest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := strings.ReplaceAll(string(main), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir))
+	text := strings.ReplaceAll(string(main), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir)+"/out")
 	named := "\ttest.Template = testdb.Template()\n"
 	if !strings.Contains(text, named) {
 		t.Fatalf("testdata/testmain.go names no template with %q", named)
@@ -518,7 +519,7 @@ func TestKogoTest(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		return kogo(t, files, dir, dir)
+		return kogo(t, files, filepath.Join(dir, "out"), dir)
 	}
 	files := examples(t, "22_api.kg", "23_test.kg")
 	text, named = before, text
@@ -534,16 +535,16 @@ func TestKogoTest(t *testing.T) {
 	files["failing_test.kg"] = failing
 	files["committing_test.kg"] = committing
 	// A test file whose environment the main gives none of, and one in
-	// a package the main does not import.
+	// a package of its own, which the facade links as it does any.
 	files["unit_test.kg"] = "package example.ops\n\nenvironment Unit\n\ntest \"runs\" { tx, env -> }\n"
 	files["lone_test.kg"] = "package example.lone\n\nenvironment Unit\n\ntest \"runs\" { tx, env -> }\n"
 	code, out := test(files)
-	want := `{"file":"committing_test.kg","line":17,"column":1,"code":"test-failed","test":"sees none of the drafts the test before it committed","message":"the drafts. Expected <4>, actual <2>.","at":"committing_test.kg:18"}
+	want := `{"file":"lone_test.kg","line":3,"column":1,"code":"no-env","test":"","message":"the test main gives test.Run no environment of the type that the tests of lone_test.kg take: pass one","at":""}
+{"file":"committing_test.kg","line":17,"column":1,"code":"test-failed","test":"sees none of the drafts the test before it committed","message":"the drafts. Expected <4>, actual <2>.","at":"committing_test.kg:18"}
 {"file":"failing_test.kg","line":8,"column":1,"code":"test-failed","test":"adds one and one","message":"the sum. Expected <3>, actual <2>.","at":"failing_test.kg:10"}
 {"file":"failing_test.kg","line":13,"column":1,"code":"test-failed","test":"writes one number twice","message":"ERROR: duplicate key value violates unique constraint \"invoice_number_key\" (SQLSTATE 23505)","at":"23_test.kg:15"}
 {"file":"failing_test.kg","line":18,"column":1,"code":"test-failed","test":"is stopped, not refused","message":"ERROR: canceling statement due to statement timeout (SQLSTATE 57014)","at":"failing_test.kg:20"}
 {"file":"unit_test.kg","line":3,"column":1,"code":"no-env","test":"","message":"the test main gives test.Run no environment of the type that the tests of unit_test.kg take: pass one","at":""}
-{"file":"lone_test.kg","line":3,"column":1,"code":"not-linked","test":"","message":"the test main does not import package example.lone, so the tests of lone_test.kg did not run: import it, as _ if need be","at":""}
 `
 	if code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
@@ -571,12 +572,21 @@ func TestKogoTest(t *testing.T) {
 		t.Errorf("after kogo test the copies %v stand (%v), want none", copies, err)
 	}
 	delete(files, "lone_test.kg") // its package's Go is stale once emit leaves it out
-	os.RemoveAll(filepath.Join(dir, "example/lone"))
-	if code, out := kogo(t, files, dir); code != 0 || out != "" {
+	os.RemoveAll(filepath.Join(dir, "out/internal/example/lone"))
+	if code, out := kogo(t, files, filepath.Join(dir, "out")); code != 0 || out != "" {
 		t.Fatalf("exit %d, want 0\n%s", code, out)
 	}
-	if text, err := os.ReadFile(filepath.Join(dir, "example/ops/kogo.go")); err != nil || bytes.Contains(text, []byte("t23_test")) {
+	if text, err := os.ReadFile(filepath.Join(dir, "out/internal/example/ops/kogo.go")); err != nil || bytes.Contains(text, []byte("t23_test")) {
 		t.Errorf("kogo emit wrote the tests of a _test.kg file, or nothing: %v", err)
+	}
+	// A main that does not import the facade links no test file.
+	unlinked := strings.NewReplacer("\tapp \"github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir)+"/out\"\n", "", "app.OpsEnv{", "struct{ MaxLooks int; Log any }{").Replace(text)
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(unlinked), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := kogo(t, examples(t, "22_api.kg", "23_test.kg"), filepath.Join(dir, "out"), dir); code != 1 || out != `{"file":"23_test.kg","line":12,"column":1,"code":"not-linked","test":"","message":"the test main does not link package example.ops, so the tests of 23_test.kg did not run: import the package kogo test writes at its <out>, which links every test file","at":""}
+` {
+		t.Errorf("a main without the facade: exit %d, want 1 and not-linked\n%s", code, out)
 	}
 }
 
@@ -598,14 +608,14 @@ func TestServe(t *testing.T) {
 		}
 		return string(text)
 	}
-	main := strings.ReplaceAll(read("main.go"), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir))
+	main := strings.ReplaceAll(read("main.go"), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir)+"/out")
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	files := examples(t, "34_work.kg")
 	files["parcels_test.kg"] = read("parcels_test.kg")
 	files["sessions_test.kg"] = read("sessions_test.kg")
-	if code, out := kogo(t, files, dir, dir); code != 0 || out != "13 tests ran, and all passed\n" {
+	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "13 tests ran, and all passed\n" {
 		t.Errorf("exit %d, want 0 and 13 tests ran\n%s", code, out)
 	}
 	// With test.Unread, a queue whose pass of serve or serveEach wrote
@@ -618,7 +628,7 @@ func TestServe(t *testing.T) {
 	unread := `{"file":"parcels_test.kg","line":199,"column":1,"code":"unread-writes","test":"loadPallet serves one pallet of each depot in a pass, each seen only from its own depot","message":"queue loadPallet wrote in 2 tests, this the first, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve or serveEach gives","at":""}
 {"file":"parcels_test.kg","line":153,"column":1,"code":"unread-writes","test":"queueParcel queues a new parcel's dispatch, due at the clock's time","message":"queue queueParcel wrote in 3 tests, this the first, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve or serveEach gives","at":""}
 `
-	if code, out := kogo(t, files, dir, dir); code != 1 || out != unread {
+	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 1 || out != unread {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, unread)
 	}
 	// One test that reads a pass's list is enough, and for a queue
@@ -648,7 +658,7 @@ committing "loadPallet says what each depot's pass wrote" { db, env ->
     assertEquals(0, served.last().wrote().size)
 }
 `
-	if code, out := kogo(t, files, dir, dir); code != 0 || out != "15 tests ran, and all passed\n" {
+	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "15 tests ran, and all passed\n" {
 		t.Errorf("exit %d, want 0 and 15 tests ran\n%s", code, out)
 	}
 	delete(files, "listed_test.kg")
@@ -656,7 +666,7 @@ committing "loadPallet says what each depot's pass wrote" { db, env ->
 		t.Fatal(err)
 	}
 	files["wrong_test.kg"] = read("wrong_test.kg")
-	code, out := kogo(t, files, dir, dir)
+	code, out := kogo(t, files, filepath.Join(dir, "out"), dir)
 	want := `{"file":"wrong_test.kg","line":13,"column":1,"code":"test-failed","test":"panics in the block it runs before the stand-in answers","message":"the block run before a stand-in answered POST /v1/bookings failed: querySingle read no row, and reads exactly one: select \"status\" from (select status from parcel where id = $1\n) _","at":"parcels_test.kg:56"}
 {"file":"wrong_test.kg","line":19,"column":1,"code":"test-failed","test":"calls serve, not serveEach, for a queue served over two depots","message":"queue loadPallet is served over 2 values in a pass, and serve gives one row's outcome: call serveEach","at":"wrong_test.kg:22"}
 {"file":"wrong_test.kg","line":25,"column":1,"code":"test-failed","test":"serves a row that was deleted while the call was out","message":"queue bookCourier could not be served: level=ERROR msg=\"work: the row is no longer this claim's, so what act came to is not recorded: another worker claimed it, or it was done, failed or deleted while act was out\" queue=bookCourier id=00000000-0000-0000-0000-0000000000d1 result=work.Act_Success[string]","at":"wrong_test.kg:33"}
@@ -939,12 +949,12 @@ func TestCall(t *testing.T) {
 		}
 		return string(text)
 	}
-	main := strings.ReplaceAll(read("callmain.go"), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir))
+	main := strings.ReplaceAll(read("callmain.go"), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir)+"/out")
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	files := map[string]string{"desk.kg": read("calls/desk.kg"), "desk_test.kg": read("calls/desk_test.kg"), "front_test.kg": read("calls/front_test.kg")}
-	if code, out := kogo(t, files, dir, dir); code != 0 || out != "19 tests ran, and all passed\n" {
+	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "19 tests ran, and all passed\n" {
 		t.Errorf("exit %d, want 0 and 19 tests ran\n%s", code, out)
 	}
 	// With test.Unread, each operation that wrote and whose list no
@@ -957,7 +967,7 @@ func TestCall(t *testing.T) {
 {"file":"desk_test.kg","line":180,"column":1,"code":"unread-writes","test":"books a failed parcel again: counts the try, calls the courier, records the booking","message":"example.parcels.desk.rebook wrote in 2 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
 {"file":"desk_test.kg","line":130,"column":1,"code":"unread-writes","test":"signs a clerk in, whose cookie then passes the gate in the place of another's","message":"example.parcels.desk.signIn wrote in 3 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
 `
-	if code, out := kogo(t, files, dir, dir); code != 1 || out != unread {
+	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 1 || out != unread {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, unread)
 	}
 	// With test.Unreached, every row is called by some test and the
@@ -967,7 +977,7 @@ func TestCall(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(reached), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := kogo(t, files, dir, dir); code != 0 || out != "19 tests ran, and all passed\n" {
+	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "19 tests ran, and all passed\n" {
 		t.Errorf("exit %d, want 0 and 19 tests ran\n%s", code, out)
 	}
 	two := map[string]string{"desk.kg": files["desk.kg"], "front_test.kg": "package example.front\n\nimport example.parcels.DepotEnv\nimport example.parcels.ParcelRef\nimport example.parcels.desk\nimport kogo.test.call\nimport kogo.test.request\n\nenvironment DepotEnv\n\ncommitting \"calls one row\" { db, env ->\n    call(db, env, request(), desk.pallets, Unit)\n}\n\ncommitting \"calls another\" { db, env ->\n    call(db, env, request(), desk.withdraw, ParcelRef(newId()))\n}\n"}
@@ -975,7 +985,7 @@ func TestCall(t *testing.T) {
 	for i, op := range []string{"price", "recall", "signIn", "rebook"} {
 		uncalled += `{"file":"desk.kg","line":` + strconv.Itoa(37+i) + `,"column":5,"code":"uncalled","test":"","message":"no test calls example.parcels.desk.` + op + ` through its row: call it in a test","at":""}` + "\n"
 	}
-	if code, out := kogo(t, two, dir, dir); code != 1 || out != uncalled {
+	if code, out := kogo(t, two, filepath.Join(dir, "out"), dir); code != 1 || out != uncalled {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, uncalled)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
@@ -983,7 +993,7 @@ func TestCall(t *testing.T) {
 	}
 	files["desk.kg"] += "\nfun stray(): Int {\n    val row = desk.pallets\n    val list = desk\n    return 1\n}\n"
 	files["rows_test.kg"] = "package example.parcels\n\nimport kogo.test.call\n\nenvironment DepotEnv\n\ncommitting \"calls a row the list has not\" { db, env ->\n    call(db, env, page(), desk.unload, Unit)\n}\n"
-	code, out := kogo(t, files, dir, dir)
+	code, out := kogo(t, files, filepath.Join(dir, "out"), dir)
 	if want := `{"file":"desk.kg","line":181,"column":20,"code":"test-only","message":"desk.pallets names a row of api desk and is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
 {"file":"desk.kg","line":182,"column":16,"code":"test-only","message":"api desk is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
 {"file":"rows_test.kg","line":8,"column":32,"code":"unknown-name","message":"api desk has no operation unload: its operations are pallets, withdraw, price, recall, signIn, rebook"}
@@ -1001,7 +1011,7 @@ func TestCall(t *testing.T) {
 		t.Errorf("exit %d, want 0 and no output\n%s", code, out)
 	}
 	files["wrong_test.kg"] = read("calls/wrong_test.kg")
-	code, out = kogo(t, files, dir, dir)
+	code, out = kogo(t, files, filepath.Join(dir, "out"), dir)
 	want := `{"file":"wrong_test.kg","line":13,"column":1,"code":"test-failed","test":"reads the answer of a call that was refused","message":"the call was refused: Sign in at the desk.","at":"wrong_test.kg:14"}
 {"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"prices a parcel that weighs nothing","message":"a parcel weighs nothing","at":"desk.kg:101"}
 {"file":"wrong_test.kg","line":25,"column":1,"code":"test-failed","test":"expects a write of a call the check forbade","message":"Expected <withdrawn>, actual <new>.","at":"wrong_test.kg:28"}
@@ -1439,19 +1449,27 @@ func TestStandIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := strings.ReplaceAll(string(main), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir))
-	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(text), 0o644); err != nil {
+	text := strings.ReplaceAll(string(main), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir)+"/out")
+	// FarEnv is in the facade only once far_test.kg, below, takes it.
+	far := "\t\tapp.FarEnv{Courier: &app.Far{Http: handle(\"https://courier.example\")}},\n"
+	if !strings.Contains(text, far) {
+		t.Fatalf("testdata/standinmain.go gives no %q", far)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(strings.Replace(text, far, "", 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	files := examples(t, "30_mail.kg", "35_mail_test.kg")
 	files["courier.kg"], files["courier_test.kg"] = courier, courierTests
-	if code, out := kogo(t, files, dir, dir); code != 0 || out != "9 tests ran, and all passed\n" {
+	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "9 tests ran, and all passed\n" {
 		t.Errorf("exit %d, want 0 and 9 tests ran\n%s", code, out)
 	}
 	files["wrong_test.kg"] = courierWrong
 	// A test file whose environment reaches past this machine.
 	files["far_test.kg"] = "package example.courier\n\nenvironment FarEnv\n\ntest \"never runs\" { tx, env -> }\n"
-	code, out := kogo(t, files, dir, dir)
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out := kogo(t, files, filepath.Join(dir, "out"), dir)
 	want := `{"file":"far_test.kg","line":3,"column":1,"code":"outside","test":"","message":"the environment of the tests of far_test.kg holds a handle to https://courier.example: a test's handles reach this machine alone, so give the test main's environment an address on localhost, and a test a stand-in","at":""}
 {"file":"wrong_test.kg","line":11,"column":1,"code":"test-failed","test":"asks once more than the script","message":"Expected <quoted>, actual <failed>.; a stand-in was sent GET /v1/quotes?parcel=p-2 after its last scripted answer: script an answer for it, or find why the code asked","at":"wrong_test.kg:14"}
 {"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"asks once less than the script","message":"a stand-in was asked for 1 of the 2 answers scripted for it: script fewer, or find why the code did not ask","at":"wrong_test.kg:18"}

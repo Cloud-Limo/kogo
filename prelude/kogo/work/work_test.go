@@ -1308,3 +1308,20 @@ func (s *stage) lossy() *pgxpool.Pool {
 	s.t.Cleanup(p.Close)
 	return p
 }
+
+// List.Alert runs the alert the list was made with, and gives its
+// Left as a failure.
+func TestListAlert(t *testing.T) {
+	list := NewList("depot", func(e string, a Alert) kogo.Either[string, rt.Unit] {
+		if a.Row == "bad" {
+			return kogo.Either_Left[string]{Value: e + " " + a.Queue}
+		}
+		return kogo.Either_Right[rt.Unit]{}
+	})
+	if failure, failed := list.Alert("to", Alert{Queue: "q", Row: "bad"}); !failed || failure != "to q" {
+		t.Errorf("a Left gives %v, %t", failure, failed)
+	}
+	if failure, failed := list.Alert("to", Alert{Queue: "q", Row: "good"}); failed {
+		t.Errorf("a Right gives %v, %t", failure, failed)
+	}
+}

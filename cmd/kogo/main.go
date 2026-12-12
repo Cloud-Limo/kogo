@@ -38,7 +38,9 @@
 // none.
 //
 // emit writes one Go package for each Kogo package, a.b's at
-// <out>/a/b/kogo.go. The Go imports github.com/Cloud-Limo/kogo/rt and
+// <out>/internal/a/b/kogo.go, and <out>/kogo.go, the one package Go
+// outside <out> may import (spec/13-bindings.md 13.2). The Go imports
+// github.com/Cloud-Limo/kogo/rt and
 // github.com/Cloud-Limo/kogo/prelude/..., and its own packages by the
 // import path of <out>, which is read from the go.mod above it: so
 // <out> lies in a Go module that requires this one. emit refuses,

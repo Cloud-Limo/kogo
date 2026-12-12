@@ -2,25 +2,10 @@
 // and passes, each type imported by name (import kogo.table.Table): a
 // Table of keys to values, a Pile of elements in the order added, and
 // a Cell of one value. Kogo's own names, not Kotlin's MutableMap and
-// MutableList, whose meaning Kogo would have to match.
-//
-// The rules (spec.md 7.2): each is a handle, as a Db is, and Go owns
-// it. Two names may hold one, so a call, a copy and a kept value each
-// see a later write. A binding that writes one carries the word change,
-// written here alone; a fun that calls one carries no word: the
-// handle's type in its signature, or a type that holds one, is the
-// mark. A handle has no == and no text, nor has a value that holds one
-// (spec.md 14), and no extension takes or gives one (spec/13-bindings.md).
-// In a block handed a Tx, a handle from outside the block is read by
-// a binding not marked change and handed to nothing else, as a value
-// or inside one (table-in-tx): the block may run again, and a write is
-// not undone. A handle is made in a fun and passed: it is refused as a
-// top-level val's value and as a property of an environment, or inside
-// a value either holds (table-kept). Its Go takes no lock, and Go's map
-// is not safe for two goroutines that write it at once: the runtime
-// ends the process with "fatal error: concurrent map writes" when it
-// sees them, a check it makes at best, and otherwise the map is
-// quietly wrong. A table that outlived one request would be that map.
+// MutableList, whose meaning Kogo would have to match. Go owns each,
+// and two names may hold one, so a call, a copy and a kept value each
+// see a later write. The word change, the handles' rules and why a
+// handle is not kept are spec.md 7.2.
 package kogo.table
 
 // A Table's key is a String, an Int, a Long, a Uuid or an enum, a value

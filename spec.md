@@ -693,7 +693,11 @@ kept value each see a later write.
   value from outside that holds one, is read by a binding not marked
   `change` (`t[k]`, `toMap()`, `get()`) and handed to nothing else, as
   a value or inside one (`table-in-tx`): the block may roll back or run
-  again, as for `var-in-tx` (10.7).
+  again, as for `var-in-tx` (10.7). A read whose answer holds a handle
+  is read so in turn, and a call on an unwritten `this` that holds one
+  is such a read or refused. A local `fun` or a lambda made outside
+  the block that writes the handle, called in the block, is not
+  refused, as for a `var`.
 - A handle is made in a fun: it is refused as a top-level `val`'s
   value and as a property of an environment, or inside a value either
   holds (`table-kept`). Such a handle would outlive one request, and

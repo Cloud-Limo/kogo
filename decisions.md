@@ -10129,17 +10129,34 @@ The Pickup's own:
   the three to the checker's list of handles. Not taken: codes of
   their own for those three, which say what the existing ones say.
 - **A number as a key is an `Int` or a `Long`.** A `Double`'s NaN is
-  never found in a Go map, where Kotlin's boxed equals finds it, and a
-  `Decimal` is its text in Go, so `1.0` and `1.00` would be two keys.
-  Not taken: every number, which the sketch's "a number" could mean.
-- **`table-in-tx` asks for a binding of the prelude's not marked
+  never found in a Go map, where Kotlin's boxed equals finds it, and
+  `-0.0` and `0.0` are one key in Go and two in Kotlin. A `Decimal`
+  would agree with Kotlin (its Go is its text, and `BigDecimal.equals`
+  also tells `1.0` from `1.00`), but no caller needs one: DEV-1669
+  keys by the parser's `Int`s. The Ruling on the Review confirmed
+  this. Not taken: every number, which the sketch's "a number" could
+  mean.
+- **`table-in-tx` asks for a binding of `kogo.table` not marked
   `change`**, with the handle, or a property read on the way to it, as
-  its receiver; a property of what holds one that holds none is read
-  freely. A fun of the program's own on a `Table` is refused there,
-  since it may write. Not taken: following calls, which the call ruled
-  out.
+  its receiver, and whose answer holds no handle or is read so in turn;
+  a property of what holds one that holds none is read freely. A fun
+  of the program's own on a `Table`, or any other binding (`first`,
+  `forEach`, a `Map`'s `[]`) on a value that holds one, is refused
+  there, since it may write or hand the handle on; so is a call on an
+  unwritten `this` that holds one, but for such a read. Not taken:
+  following calls, which the call ruled out.
+- **A local `fun` or a lambda made outside the block that writes a
+  handle, called in it, is not refused**, as `var-in-tx` does not
+  refuse one that assigns a `var` (10.7). The Ruling on the Review
+  left the gap to both rules at once, which is Greg's choice. Not
+  taken: refusing such a call for handles alone.
+- **`table-key` checks the type of every call**, and a Table in its
+  type arguments, so a generic fun that makes a `Table<K, V>` is
+  checked where it is called with a key. Not taken: checking
+  `table()` alone, which let a data class key through to a Go panic.
 - **`table-kept` is checked on every environment**: an api list's,
-  a commands list's, a work list's and a queue's, and a test file's.
+  a commands list's, a work list's and a test file's; a queue's is
+  its work list's alert's, so it is not checked again.
   Not taken: the server's alone, since a worker's runner and a test
   main run requests at once too.
 - **A `Cell` of a handle is allowed**, and is a value that holds one:

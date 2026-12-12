@@ -1071,22 +1071,10 @@ func Char_DigitToInt(this rt.Char) int32 {
 
 func Char_IsWhitespace(this rt.Char) bool { return isWhitespace(rune(this)) }
 
-// Char_IsLetter is Java 21's Character.isLetter, Unicode 15.0: Go's
-// unicode.L but for the letters later versions added to the BMP.
-// Char_IsDigit is Java 21's isDigit, Unicode's Nd, which Go's agrees
-// with on every UTF-16 unit. TestCharTables pins Go's version.
-func Char_IsLetter(this rt.Char) bool {
-	return unicode.IsLetter(rune(this)) && !slices.Contains(newerLetters, uint16(this))
-}
-
+// Char_IsDigit is Java 21's isDigit, Unicode's Nd, which Go's table
+// agrees with on every UTF-16 unit, as isWhitespace's and digitToInt's
+// do. TestCharTables pins Go's Unicode version for all three.
 func Char_IsDigit(this rt.Char) bool { return unicode.IsDigit(rune(this)) }
-
-// newerLetters are the UTF-16 units Go's unicode.L, Unicode 17.0, has
-// as letters and Java 21's isLetter does not.
-var newerLetters = []uint16{
-	0x088F, 0x0C5C, 0x0CDC, 0x1C89, 0x1C8A, 0xA7CB, 0xA7CC, 0xA7CD,
-	0xA7CE, 0xA7CF, 0xA7D2, 0xA7D4, 0xA7DA, 0xA7DB, 0xA7DC, 0xA7F1,
-}
 
 func Char_Code(this rt.Char) int32 { return int32(this) }
 

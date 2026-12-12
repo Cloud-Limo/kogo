@@ -10096,17 +10096,27 @@ a test main.
 
 ## Text by character, and fromCodePoint (DEV-1747), 12 Dec 2026
 
-- **`isLetter` is Java 21's, not Go's table as it stands.** Go 1.27's
-  `unicode` is Unicode 17.0 and the pinned JVM's (temurin 21) is 15.0;
-  run over all 65536 UTF-16 units, `isDigit` agrees and `isLetter`
-  differs on sixteen letters added since, which `newerLetters` in
-  `prelude/kogo` takes out. `TestCharTables` fails on a Go of another
-  Unicode, and the check against Kotlin holds four of them. Not taken:
-  leaving `isLetter` out, which the lexer needs, or Go's answer as it
-  is, which would be a corner spec.md 12 must list.
+- **A letter is `unicodeLetter(code: Int): Boolean` in `kogo.text`,
+  Go's `unicode.IsLetter`, and not Kotlin's `Char.isLetter`** (Greg,
+  13 Dec 2026, the Ruling on the Review's question 1). Go 1.27's
+  `unicode` is Unicode 17.0 and the pinned JVM's (temurin 21) 15.0;
+  over all 65536 UTF-16 units `isLetter` differs on sixteen letters
+  added since, as U+A7CB. `doc/design.md` 3.4 keeps a known name for a
+  rule the same on every JDK, and a letter table is not one. It takes
+  a code point, as `fromCodePoint` does, so a lexer accepts a letter
+  past U+FFFF as Kogo's Go lexer does; a `Char` is passed as `c.code`.
+  Not taken: (a) Java 21's table frozen under Kotlin's name, the
+  sixteen taken out of Go's, which every Go bump re-derives; (c) Go's
+  table under Kotlin's name, a different answer from Kotlin's.
+- **`isDigit`, `isWhitespace` and `digitToInt` stay Kotlin's**: each
+  agrees with Java 21 on every UTF-16 unit, and `TestCharTables` pins
+  Go's Unicode version so that a bump compares all three again.
 - **`fromCodePoint` is null for a half of a pair**, where Java's
-  `Character.toString(codePoint)` writes the half: a `String` holds
-  none (spec.md 3). Not taken: U+FFFD, which hides a bad escape.
+  `Character.toString(codePoint)` writes the half and throws only
+  below zero and past 0x10FFFF: a `String` holds no half (spec.md 3).
+  Kotlin's common library has no such function, and its JVM
+  `String(codePoints, offset, length)` takes an `IntArray`, which Kogo
+  lacks. Not taken: U+FFFD, which hides a bad escape.
 - **`indexOf` takes `startIndex` with its default, as one overload per
   needle**, `Char` first; neither takes `ignoreCase`, which the lexer
   does not need. Not taken: overloads without `startIndex`, which the

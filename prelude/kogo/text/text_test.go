@@ -75,3 +75,20 @@ func TestFromCodePoint(t *testing.T) {
 		}
 	}
 }
+
+// unicodeLetter is Go's table: a letter Java 21 lacks is one, so is a
+// letter past U+FFFF, and a digit, a half of a pair or no code point
+// is not.
+func TestUnicodeLetter(t *testing.T) {
+	for _, c := range []struct {
+		code int32
+		want bool
+	}{
+		{'a', true}, {'ǅ', true}, {'中', true}, {0xA7CB, true}, {0x1D400, true},
+		{'7', false}, {'_', false}, {'Ⅻ', false}, {0xD835, false}, {-1, false}, {0x110000, false},
+	} {
+		if got := UnicodeLetter(c.code); got != c.want {
+			t.Errorf("unicodeLetter(%U) = %v, want %v", c.code, got, c.want)
+		}
+	}
+}

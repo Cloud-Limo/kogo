@@ -966,30 +966,23 @@ func TestTextByChar(t *testing.T) {
 	}
 }
 
-// isLetter and isDigit are Java 21's, Unicode 15.0. Go's tables are
-// 17.0 and agree with Java's on every UTF-16 unit but newerLetters, a
-// list found by running both over all 65536: a Go of another Unicode
-// fails here, and the list is found again before this test changes.
+// isDigit, isWhitespace and digitToInt read Go's Unicode 17.0 tables,
+// which agree with Java 21's, 15.0, on every UTF-16 unit, as found by
+// running both over all 65536: a Go of another Unicode fails here, and
+// the three are compared with Java 21's again before this test changes.
 func TestCharTables(t *testing.T) {
 	if unicode.Version != "17.0.0" {
-		t.Fatalf("Go's Unicode is %s: compare isLetter and isDigit with Java 21's again", unicode.Version)
+		t.Fatalf("Go's Unicode is %s: compare isDigit, isWhitespace and digitToInt with Java 21's again", unicode.Version)
 	}
 	for _, c := range []struct {
-		c             rt.Char
-		letter, digit bool
+		c     rt.Char
+		digit bool
 	}{
-		{'a', true, false}, {'Z', true, false}, {'é', true, false}, {'ǅ', true, false}, {'中', true, false},
-		{'7', false, true}, {'٣', false, true}, {'_', false, false}, {' ', false, false},
-		{'Ⅻ', false, false}, {'²', false, false}, {0xD83D, false, false}, {0xDE00, false, false},
-		{0xA7CB, false, false}, {0x1C89, false, false}, {0xA7CA, true, false},
+		{'7', true}, {'٣', true}, {'a', false}, {'_', false}, {' ', false},
+		{'Ⅻ', false}, {'²', false}, {0xD83D, false}, {0xDE00, false},
 	} {
-		if Char_IsLetter(c.c) != c.letter || Char_IsDigit(c.c) != c.digit {
-			t.Errorf("%U: isLetter %v, isDigit %v; want %v, %v", rune(c.c), Char_IsLetter(c.c), Char_IsDigit(c.c), c.letter, c.digit)
-		}
-	}
-	for _, u := range newerLetters {
-		if !unicode.IsLetter(rune(u)) {
-			t.Errorf("%U is no letter to Go: drop it from newerLetters", rune(u))
+		if Char_IsDigit(c.c) != c.digit {
+			t.Errorf("%U: isDigit %v, want %v", rune(c.c), Char_IsDigit(c.c), c.digit)
 		}
 	}
 }

@@ -48,3 +48,7 @@ func FromCodePoint(code int32) *string {
 	s := string(rune(code))
 	return &s
 }
+
+// UnicodeLetter is unicodeLetter(code): Go's unicode.IsLetter, which
+// is false for a half of a pair and for no code point at all.
+func UnicodeLetter(code int32) bool { return unicode.IsLetter(rune(code)) }

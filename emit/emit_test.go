@@ -1273,9 +1273,9 @@ func TestLayout(t *testing.T) {
 }
 
 // A lexer reads its source by UTF-16 unit: text[i], indexOf and
-// startsWith from an offset, isLetter and isDigit, and code, with
-// Kotlin's answers, and turns an escape's code point into text with
-// kogo.text's fromCodePoint.
+// startsWith from an offset, isDigit and code, with Kotlin's answers,
+// a letter by kogo.text's unicodeLetter, and turns an escape's code
+// point into text with fromCodePoint.
 func TestTextByChar(t *testing.T) {
 	t.Parallel()
 	expect(t, [][2]string{
@@ -1283,6 +1283,7 @@ func TestTextByChar(t *testing.T) {
 		{`t.NameEnd("1ab", 0)`, "0"},
 		{`t.NameEnd("x é٣_😀", 0)`, "1"},
 		{`t.NameEnd("x é٣_😀", 2)`, "5"},
+		{`t.NameEnd("ꟋA", 0)`, "2"},
 		{`t.CommentEnd("a // b\nc", 2)`, "6"},
 		{`t.CommentEnd("a // b", 2)`, "6"},
 		{`t.CommentEnd("a /* b */ c", 2)`, "9"},
@@ -1296,10 +1297,11 @@ func TestTextByChar(t *testing.T) {
 	}, `package t
 
 import kogo.text.fromCodePoint
+import kogo.text.unicodeLetter
 
 fun nameEnd(text: String, start: Int): Int {
     var off = start
-    while (off < text.length && (text[off].isLetter() || text[off] == '_' || off > start && text[off].isDigit())) {
+    while (off < text.length && (unicodeLetter(text[off].code) || text[off] == '_' || off > start && text[off].isDigit())) {
         off += 1
     }
     return off

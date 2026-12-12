@@ -9984,3 +9984,26 @@ writes in, or a Kogo that no longer reruns on a unique violation.
   it. Not taken: `handle-equality`, since an adjuster is no handle of
   the environment's, or a code of its own, a code and a row for one
   type. Reopens with a second prelude type that is a function in Kotlin.
+
+## The origin example checks the request's own host (DEV-1738), 12 Dec 2026
+
+- **`isSecure` is the example's, reading `X-Forwarded-Proto`**, as
+  cusoon2's `app.kg` writes it: `request.header` already reads it.
+  Not taken: a name in `kogo.rpc`, which the brief kept out. Reopens
+  with a second application that writes it.
+- **The own origin is made only when there is a `Host`**, with
+  `?.let`: Kogo refuses `"https://" + request.header("Host")`, a
+  `String?` added to a `String`, where Kotlin writes `"https://null"`.
+  Not taken: `?: ""`, whose `"https://"` an Origin could equal. The
+  guard keeps out only a null that does not come today:
+  `header("Host")` gives `""` for a request that had no Host, so the
+  own origin can still be `"https://"`. No browser sends that Origin;
+  the prelude's absent Host becomes null in DEV-1740.
+- **`sameSite` no longer takes the `Tx`**, since it reads no table;
+  `fromOurPage` keeps it, for `tokenMatches` and the check's shape.
+- **The `shop` table stays in the test schema**, since `kogo.test`'s
+  own tests write to it. The driver puts another shop's domain in it,
+  so that "another shop's page" fails against the old check's table
+  read, as "a host that only begins with ours" fails with
+  `startsWith`. Not taken: another site's Origin that begins with
+  ours, which tests the first case twice.

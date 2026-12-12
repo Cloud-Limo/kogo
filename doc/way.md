@@ -182,9 +182,10 @@ test, the program's own commits, a stand-in server for each outside
 service. What a test checks is the application's, by the rules Greg
 set for cusoon2 between 1 and 7 Dec 2026, the last of them from the
 review of its tests (DEV-1609, DEV-1610), and carried here as they
-stand on 10 Dec. The last sentences of 5 and 7 are Greg's of 11 Dec
-(DEV-1641), for an application begun in Kogo; the end of 2 and the
-queues of 4 are of 12 Dec (DEV-1705):
+stand on 10 Dec. The last sentence of 5 and the last but one of 7
+are Greg's of 11 Dec (DEV-1641), for an application begun in Kogo;
+the end of 2 and the queues of 4 are of 12 Dec (DEV-1705), and the
+last of 7 of 12 Dec (DEV-1639):
 
 1. **No coverage figure.** The measure is bugs planted by hand and
    counted. This one is Greg's of 10 Dec, for an application begun

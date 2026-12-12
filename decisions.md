@@ -9654,6 +9654,60 @@ proposal for `doc/way.md`, which changes only on Greg's word:
   schema and this module's `internal/testdb`, which a copy outside the
   module cannot import.
 
+## Who writes a change's tests is not where defects come from (DEV-1705), 12 Dec 2026
+
+The session that writes a change writes its tests, and another
+session of the same kind reads both at the Code review. Whether
+defects come from that was asked three times in three weeks, each
+time with a run, and each time the answer was no:
+
+- **A test held back from the author** (DEV-1189, 9 Dec 2026). Of 49
+  defects that got past their author and their review in cusoon2 and
+  Kogo from 17 Nov to 9 Dec, a test written apart, from the issue
+  alone, would have caught 3. Most of the rest failed in a way no
+  issue named: a time zone, an outside service, a killed connection.
+  Research runs that attack merged code found 29 of the 49.
+- **cusoon2's tests beside best practice** (DEV-1609, 7 Dec 2026).
+  The gap was in what a test checks, not in who writes or reads it:
+  64 of the port's 101 comparisons could move by one with every test
+  passing. DEV-1610 lists what each of its 20 matters became: a test
+  on each limit, what a write leaves, builders, a fixed clock, which
+  are `doc/way.md`'s Tests. Counted again on 11 Dec, before the Kotlin
+  went, the planted bugs were 46 of 46 caught, from 23 of 46 on 7 Dec.
+- **Kogo's tests run without their code** (DEV-1698, 12 Dec 2026). Of
+  174 tests in 30 merged PRs, none written to show its change misses
+  it; the 30 that pass without their code do so for sound reasons, as
+  a test that follows a count of examples. One assertion in 202 PRs
+  was loosened without leave (PR 89; mended by DEV-1702). 27 of 30
+  Handoffs say the tests were seen to fail first; one, PR 100's, ran
+  the old test against the new code.
+
+Greg's rulings:
+
+- **No test held back from the author** (12 Dec 2026). Parked on
+  10 Dec until the Kotlin went, since its comparison was the port's
+  one held-back check; weighed again with it gone, 46 of 46 caught
+  and DEV-1698 in, and closed. Not taken:
+  DEV-1189's four forms, a run that writes acceptance tests from the
+  issue, a test of the Code review's own, a set kept out of the
+  author's brief, and more comparisons like the Kotlin's. The Kotlin's
+  comparison, the port's one held-back check, went with DEV-1504; the
+  practice of `doc/way.md`'s Tests stands in its place.
+- **No second model's Code review, for now** (12 Dec 2026).
+- **No standing replay of a PR's tests without its code** (12 Dec
+  2026). It would stop about one PR in three for a hand to sort tests
+  that pass for sound reasons.
+- **What came of it is the practice, written down**: `doc/way.md`'s
+  Tests, and rule 6's "with its fix taken out", which PR 100 got
+  wrong. Kept here, with the pipeline's other reasons, so that a
+  session asking the question finds the answer. Not taken: cusoon2's
+  `doc/plans/linear-workflow.md`, which only cusoon2's sessions read.
+- **Reopens** on evidence of a new kind, not on the question asked
+  again: a defect that reached a main line because its tests and its
+  review shared one misreading of the issue; a test written to show
+  its change that passes with the change taken out; or a loosened
+  assertion that let a defect through.
+
 ## TestHandler holds each panic to its message and trace (DEV-1702), 12 Dec 2026
 
 - **The panics are a list, matched in the order they are logged,

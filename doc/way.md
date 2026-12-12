@@ -179,25 +179,27 @@ service. What a test checks is the application's, by the rules Greg
 set for cusoon2 between 1 and 7 Dec 2026, the last of them from the
 review of its tests (DEV-1609, DEV-1610), and carried here as they
 stand on 10 Dec. The last sentences of 5 and 7 are Greg's of 11 Dec
-(DEV-1641), for an application begun in Kogo:
+(DEV-1641), for an application begun in Kogo; the end of 2 and the
+queues of 4 are of 12 Dec (DEV-1705):
 
 1. **No coverage figure.** The measure is bugs planted by hand and
    counted. This one is Greg's of 10 Dec, for an application begun
    in Kogo.
 2. **A test's sentence says its rule**, and a new test is seen to
-   fail without its fix.
+   fail with its fix taken out: the test against the code as it was,
+   never the old test against the new code.
 3. **An operation is tested as the server runs it**: through its
    list's row, in a committing test (16.5).
-4. **An operation that writes has one test of what it leaves on each
-   of its main paths**, `wrote()`, and no more; its other tests keep
-   to their own point. A refused call wrote nothing, which
-   `refused()` holds. The test main sets `test.Unread = true` from
-   the application's first test, and names in `test.Unlisted` what no
-   operation decides, so the run fails for an operation whose writes
-   no test read (16.7); and it sets `test.Unreached = true` beside
-   it, so the run fails for an operation no test called through its
-   row (16.5). A list is read against the rule, line by line, never
-   pasted from a failure.
+4. **An operation or a queue that writes has one test of what it
+   leaves on each of its main paths**, `wrote()`, and no more; its
+   other tests keep to their own point. A refused call wrote nothing,
+   which `refused()` holds. The test main sets `test.Unread = true`
+   from the application's first test, and names in `test.Unlisted`
+   what no operation decides, so the run fails for an operation or a
+   queue whose writes no test read (16.7); and it sets
+   `test.Unreached = true` beside it, so the run fails for an
+   operation no test called through its row (16.5). A list is read
+   against the rule, line by line, never pasted from a failure.
 5. **Each list has one table of every operation against every kind
    of caller**, ending in `uncalled(list)` (16.5). An operation open
    to every caller, or one that reads only the caller's own and takes
@@ -262,10 +264,12 @@ split, so that each part leaves the tree whole.
 | `schema.kg` is the tables' as they are | CI: `kogo schema`, then `git diff` |
 | No row class crosses the wire | `kogo check` (`wire-row`) |
 | A page calls only what a list serves, with its types | `tsc` |
-| An operation's writes are read by a test | `kogo test`, with `test.Unread` |
+| An operation's or a queue's writes are read by a test | `kogo test`, with `test.Unread` |
+| A refused call wrote nothing | the test, by `refused()` |
 | Every operation of a list is called in its test, or named beside its table with its reason | the test, by `uncalled` |
 | Each operation has a row in its list's table for each kind of caller | the Code review |
 | A limit has a test | the Code review, by the flip script, `flips/flips.py` |
+| A new test fails with its fix taken out | its author, who says how; measured, not checked (`decisions.md`, DEV-1705) |
 | A constraint Postgres refuses is a panic | the language (spec 8) |
 | Every operation is called by some test | `kogo test`, with `test.Unreached` |
 | No column has a default, and no view reads Postgres's clock | the application's CI: a query of the catalog |

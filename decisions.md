@@ -10093,3 +10093,21 @@ box past a test, or with a null key that should name one.
 
 Reopens if a test file's environment is ever built by Go other than
 a test main.
+
+## randomDigits beside randomString (DEV-1750), 12 Dec 2026
+
+- **A byte of 250 or more is drawn again**, as `randomString` draws
+  again past 248, so each digit is 25 of 250 bytes; a byte modulo 10
+  would make 0 to 5 a twenty-fifth likelier than 6 to 9. Not taken:
+  Go's `rand.Int(rand.Reader, 10)`, even too but a big integer a
+  digit, as `randomString` declined it.
+- **No stand-in and no maker for it**, as `randomString` has none: a
+  test learns a code from the letter that carried it, as it learns a
+  token from the cookie. Not taken: a `kogo.MakeIdsWith`-like hook to
+  fix the digits, which no test needs yet and which `randomString`'s
+  own entry above leaves to a test that needs a fixed token.
+- **Its panic names it**, "randomDigits's length <n> is negative",
+  not `randomString`'s message, so a stack trace's line says which.
+
+Reopens with `randomString`'s entry: a program that needs another
+alphabet, random numbers or bytes, or a test that needs fixed digits.

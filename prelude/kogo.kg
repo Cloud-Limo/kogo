@@ -272,3 +272,18 @@ external fun newId(): Uuid
 // by the session's id the request's cookie names, which may be read
 // back and compared.
 external fun randomString(length: Int): String
+// Secrets in digits. Kogo's own, and needs no import. Gives length
+// characters, each drawn evenly from the 10 decimal digits by the same
+// source as randomString, so it cannot be guessed: an emailed login
+// code. A leading zero is a digit like any other: randomDigits(6) may
+// be "004217". Zero gives ""; a negative length is a bug, and it panics
+// with "randomDigits's length <n> is negative". A code goes in no
+// message a require, check or error gives, in no operation's refusal
+// and in no endpoint's path, since each may be logged. Nor is it stored
+// or a statement's parameter: its row keeps kogo.text's sha256(code)
+// and is looked up by SQL's = on that, never read back to compare with
+// ==. A short code's hash is no shield, since a million guesses at
+// sha256 take a moment: what keeps it is that it ends soon and allows
+// few tries. Neither it nor randomString has a stand-in or a maker a
+// test hands over: a test learns a code from the letter that carried it.
+external fun randomDigits(length: Int): String

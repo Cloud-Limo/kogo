@@ -415,6 +415,43 @@ func TestRandomString(t *testing.T) {
 	RandomString(-1)
 }
 
+// randomDigits gives its length in decimal digits, each of the 10
+// within 6 deviations of n/10 over 4,000,000 draws, a leading zero
+// among them, and panics on a negative length (prelude/kogo.kg). A
+// byte taken modulo 10 makes 6 to 9 about 9,400 draws short of
+// 400,000, and a rejection bound of 249 or 251 for 250 moves 9 or 0
+// about 14,000, against 6 deviations of 3,600.
+func TestRandomDigits(t *testing.T) {
+	if s := RandomDigits(0); s != "" {
+		t.Errorf("randomDigits(0) = %q", s)
+	}
+	seen, n, lead := map[rune]int{}, 4000000.0, false
+	for range 200000 {
+		s := RandomDigits(20)
+		if len(s) != 20 || strings.Trim(s, "0123456789") != "" {
+			t.Fatalf("randomDigits(20) = %q", s)
+		}
+		lead = lead || s[0] == '0'
+		for _, c := range s {
+			seen[c]++
+		}
+	}
+	for _, c := range "0123456789" {
+		if math.Abs(float64(seen[c])-n/10) > 6*math.Sqrt(n/10*9/10) {
+			t.Errorf("%c drawn %d of %.0f", c, seen[c], n)
+		}
+	}
+	if !lead {
+		t.Error("no draw began with 0")
+	}
+	defer func() {
+		if r := recover(); r != "randomDigits's length -1 is negative" {
+			t.Errorf("randomDigits(-1) panics with %v", r)
+		}
+	}()
+	RandomDigits(-1)
+}
+
 // Uuid.parseOrNull reads what a template writes, hex of either case, and
 // nothing else: anything else is null, never a panic (prelude/kogo.kg).
 func TestUuidParseOrNull(t *testing.T) {

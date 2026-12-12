@@ -1366,3 +1366,19 @@ func RandomString(length int32) string {
 	}
 	return string(out)
 }
+
+// RandomDigits gives length decimal digits from the same source, each
+// as likely as any other: a byte of 250 or more, past 25 times the 10,
+// is drawn again, not folded.
+func RandomDigits(length int32) string {
+	if length < 0 {
+		panic("randomDigits's length " + strconv.Itoa(int(length)) + " is negative")
+	}
+	out, b := make([]byte, 0, length), make([]byte, 1)
+	for len(out) < int(length) {
+		if rand.Read(b); b[0] < 250 {
+			out = append(out, '0'+b[0]%10)
+		}
+	}
+	return string(out)
+}

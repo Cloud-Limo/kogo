@@ -9653,3 +9653,26 @@ proposal for `doc/way.md`, which changes only on Greg's word:
   cache. Not taken: an example of `examples/`, whose tests need the
   schema and this module's `internal/testdb`, which a copy outside the
   module cannot import.
+
+## TestHandler holds each panic to its message and trace (DEV-1702), 12 Dec 2026
+
+- **The panics are a list, matched in the order they are logged,
+  with a count of them.** The requests that panic run one after
+  another and each is logged before its `ServeHTTP` returns, so the
+  order is fixed; a list catches a panic missing, added or logged
+  twice. Not taken: a set, which misses a duplicate. Reopens if
+  requests that panic come to run concurrently.
+- **Postgres's read-only refusals are held to its whole English
+  text**, `ERROR: cannot execute X in a read-only transaction
+  (SQLSTATE 25006)`, as the brief asks of each panic. Not taken:
+  reading the verb out of a substring, the old test's way, which also
+  needed English. Reopens if a test's Postgres runs with a
+  non-English `lc_messages`, which only a superuser can set.
+- **The check's refusal must hold `rpc.ours(` in its trace, not
+  `rpc.insert(`.** `insert` is on the traces of `add` and `signIn`
+  too; `ours` is the check itself. Not taken: `rpc.insert(`.
+- **A trace is matched by the function it holds, not the frame that
+  raised the panic**, as `rpc.add(` was: a panic raised one call
+  deeper still passes. Not taken: parsing `debug.Stack` for the
+  raising frame, lines the budget had not got. Reopens if a panic
+  moved into a callee is ever let through wrongly.

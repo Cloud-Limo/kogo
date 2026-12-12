@@ -22,3 +22,24 @@ external fun plain(value: Double): String
 // can be guessed, and a hash this fast lets whoever reads it try
 // billions a second.
 external fun sha256(text: String): String
+
+// The text of one code point: fromCodePoint(0x1F600) is "😀", a
+// String of length 2. Null where the code is no character: a half of
+// a surrogate pair (0xD800 to 0xDFFF), below zero or past 0x10FFFF,
+// since a String never holds half of a pair (spec.md section 3). It is
+// how a lexer turns an escape such as \uXXXX into text, which a Char
+// cannot become (char-text). Kogo's own: Kotlin's common library has
+// no function from a code point to text, and its JVM String(codePoints,
+// offset, length) takes an IntArray, which Kogo lacks. Java's
+// Character.toString(codePoint) throws below zero and past 0x10FFFF,
+// and writes the half of a pair where this is null.
+external fun fromCodePoint(code: Int): String?
+
+// Whether the code point is a letter, of Unicode's Lu, Ll, Lt, Lm or
+// Lo, by Go's table, as Kogo's Go lexer reads a name; false for a code
+// that is no character. A Char is passed as c.code, and a letter past
+// U+FFFF is one too. Kogo's own and not Kotlin's isLetter: a known
+// name is kept for a rule the same on every JDK (doc/design.md,
+// principle 3), and a letter table moves with the JDK's Unicode, so
+// Go's answers some characters Java 21's does not, as U+A7CB.
+external fun unicodeLetter(code: Int): Boolean

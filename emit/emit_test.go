@@ -1272,6 +1272,58 @@ func TestLayout(t *testing.T) {
 	}
 }
 
+// A lexer reads its source by UTF-16 unit: text[i], indexOf and
+// startsWith from an offset, isDigit and code, with Kotlin's answers,
+// a letter by kogo.text's unicodeLetter, and turns an escape's code
+// point into text with fromCodePoint.
+func TestTextByChar(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{
+		{`t.NameEnd("ab1 c", 0)`, "3"},
+		{`t.NameEnd("1ab", 0)`, "0"},
+		{`t.NameEnd("x é٣_😀", 0)`, "1"},
+		{`t.NameEnd("x é٣_😀", 2)`, "5"},
+		{`t.NameEnd("ꟋA", 0)`, "2"},
+		{`t.CommentEnd("a // b\nc", 2)`, "6"},
+		{`t.CommentEnd("a // b", 2)`, "6"},
+		{`t.CommentEnd("a /* b */ c", 2)`, "9"},
+		{`t.CommentEnd("a b", 2)`, "2"},
+		{`t.Codes("a😀\n")`, "[97, 55357, 56832, 10]"},
+		{`t.Escape(0x1F600)`, "😀 2"},
+		{`t.Escape(0xD83D)`, "null"},
+		{`t.Escape(0x41)`, "A 1"},
+		{`t.Escape(0x110000)`, "null"},
+		{`t.Escape(-1)`, "null"},
+	}, `package t
+
+import kogo.text.fromCodePoint
+import kogo.text.unicodeLetter
+
+fun nameEnd(text: String, start: Int): Int {
+    var off = start
+    while (off < text.length && (unicodeLetter(text[off].code) || text[off] == '_' || off > start && text[off].isDigit())) {
+        off += 1
+    }
+    return off
+}
+
+// The offset after a comment at start, or start where there is none.
+fun commentEnd(text: String, start: Int): Int =
+    if (text.startsWith("//", start)) {
+        val i = text.indexOf('\n', start)
+        if (i >= 0) i else text.length
+    } else if (text.startsWith("/*", start)) {
+        text.indexOf("*/", start) + 2
+    } else {
+        start
+    }
+
+fun codes(text: String): List<Int> = text.map { it.code }
+
+fun escape(code: Int): String? = fromCodePoint(code)?.let { "$it ${it.length}" }
+`)
+}
+
 // A failure (spec.md 9) is recovered by its own raise scope: raised in
 // a lambda, through the prelude's Go that calls the lambda, and not by
 // a scope inside it. That a failure passes a scope it is raised inside
@@ -1924,7 +1976,7 @@ func TestPrelude(t *testing.T) {
 		// Counted apart from the trees: each declaration begins a line.
 		declared := 0
 		for _, name := range must(filepath.Glob("../prelude/*.kg")) {
-			declared += len(regexp.MustCompile(`(?m)^((action )?external (class|fun|val)|    fun) `).FindAll(must(os.ReadFile(name)), -1))
+			declared += len(regexp.MustCompile(`(?m)^(((action|change) )?external (class|fun|val)|    fun) `).FindAll(must(os.ReadFile(name)), -1))
 		}
 		if n != declared || n == 0 {
 			t.Errorf("%d declarations of the prelude are used, and it has %d", n, declared)
@@ -2157,6 +2209,57 @@ fun counted(n: Int): Int {
     var said = 0
     when (n) { 1 -> said = 1; 2 -> said = 2 }
     return said
+}
+`)
+}
+
+// A program makes, writes and reads each of kogo.table's three, and a
+// copy of a handle is the one handle (prelude/table.kg).
+func TestTable(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{{"t.Tally()", "{a=3, b=1}"}, {"t.Order()", "[b, a, b]"}, {"t.Count()", "3"}, {"t.Missing()", "true"}}, `package t
+
+import kogo.table.Table
+import kogo.table.table
+import kogo.table.Pile
+import kogo.table.pile
+import kogo.table.Cell
+import kogo.table.cell
+
+data class Kept(val counts: Table<String, Int>)
+
+fun add(kept: Kept, key: String) {
+    kept.counts.put(key, (kept.counts[key] ?: 0) + 1)
+}
+
+fun tally(): Map<String, Int> {
+    val kept = Kept(table())
+    add(kept, "a")
+    add(kept, "b")
+    add(kept.copy(), "a")
+    val shown = kept.counts.toMap()
+    add(kept, "a")
+    return if (shown["a"] == 2) kept.counts.toMap() else shown
+}
+
+fun order(): List<String> {
+    val p: Pile<String> = pile()
+    p.add("b")
+    p.add("a")
+    val shown = p.toList()
+    p.add("b")
+    return if (shown.size == 2) p.toList() else shown
+}
+
+fun count(): Int {
+    val c = cell(0)
+    listOf("x", "y", "z").forEach { c.set(c.get() + 1) }
+    return c.get()
+}
+
+fun missing(): Boolean {
+    val t = table<Int, String>()
+    return t[1] == null
 }
 `)
 }

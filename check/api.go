@@ -113,6 +113,7 @@ func (c *checker) apis(program []*syntax.File) {
 			env := func(id *syntax.Ident, f *Func, r *role) {
 				if t := f.Params[slices.Index(r.kinds, "env")].Type; envOf == nil {
 					a.Env, envOf = t, id
+					c.keptEnv(id, t)
 				} else if !same(t, a.Env) {
 					c.errorf(id, r.code, "%s takes the environment %s, and %s takes %s: the funs of one list take one environment type (spec/15-operations.md 15.2)", id.Name, t, envOf.Name, a.Env)
 				}

@@ -756,6 +756,16 @@ func String_Length(this string) int32 {
 
 func String_Plus(this, other string) string { return this + other }
 
+// String_Get is text[i], the UTF-16 unit at index; an index outside
+// the text panics with Kotlin's message, Java's charAt's.
+func String_Get(this string, index int32) rt.Char {
+	u := units(this)
+	if uint32(index) >= uint32(len(u)) {
+		panic("Index " + strconv.Itoa(int(index)) + " out of bounds for length " + strconv.Itoa(len(u)))
+	}
+	return rt.Char(u[index])
+}
+
 // Kotlin's whitespace is Unicode's separators and the ASCII controls
 // that Java counts, which differs from Go's unicode.IsSpace.
 func isWhitespace(r rune) bool {
@@ -806,6 +816,44 @@ func String_IfBlank(this string, defaultValue func() string) string {
 
 func String_StartsWith(this, prefix string) bool { return strings.HasPrefix(this, prefix) }
 func String_EndsWith(this, suffix string) bool   { return strings.HasSuffix(this, suffix) }
+
+// String_StartsWith_String_Int is Java's startsWith(prefix, toffset),
+// in UTF-16 units: false for an offset below zero or too near the end.
+func String_StartsWith_String_Int(this, prefix string, startIndex int32) bool {
+	u, p := units(this), units(prefix)
+	return startIndex >= 0 && int(startIndex) <= len(u)-len(p) && slices.Equal(u[startIndex:int(startIndex)+len(p)], p)
+}
+
+// String_IndexOf is Java's indexOf(ch, fromIndex), in UTF-16 units: a
+// startIndex below zero is 0, and a half of a pair is found in it.
+func String_IndexOf(this string, char rt.Char, startIndex *int32) int32 {
+	u := units(this)
+	from := fromIndex(startIndex, len(u))
+	if i := slices.Index(u[from:], uint16(char)); i >= 0 {
+		return int32(from + i)
+	}
+	return -1
+}
+
+// String_IndexOf_String_Int is Java's indexOf(str, fromIndex), in
+// UTF-16 units: "" is found at startIndex, or at the end past it.
+func String_IndexOf_String_Int(this, other string, startIndex *int32) int32 {
+	u, o := units(this), units(other)
+	for i := fromIndex(startIndex, len(u)); i+len(o) <= len(u); i++ {
+		if slices.Equal(u[i:i+len(o)], o) {
+			return int32(i)
+		}
+	}
+	return -1
+}
+
+// fromIndex is startIndex, 0 when left out, held within 0 and n.
+func fromIndex(startIndex *int32, n int) int {
+	if startIndex == nil {
+		return 0
+	}
+	return min(max(int(*startIndex), 0), n)
+}
 
 // String_Filter keeps the UTF-16 units that predicate takes.
 func String_Filter(this string, predicate func(rt.Char) bool) string {
@@ -1022,6 +1070,13 @@ func Char_DigitToInt(this rt.Char) int32 {
 }
 
 func Char_IsWhitespace(this rt.Char) bool { return isWhitespace(rune(this)) }
+
+// Char_IsDigit is Java 21's isDigit, Unicode's Nd, which Go's table
+// agrees with on every UTF-16 unit, as isWhitespace's and digitToInt's
+// do. TestCharTables pins Go's Unicode version for all three.
+func Char_IsDigit(this rt.Char) bool { return unicode.IsDigit(rune(this)) }
+
+func Char_Code(this rt.Char) int32 { return int32(this) }
 
 // A Regex is RE2, as Go's is. Kotlin compares two by identity, so its
 // fields are unexported and rt's == panics on one.

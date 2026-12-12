@@ -1287,6 +1287,38 @@ func TestNoDatabase(t *testing.T) {
 	}
 }
 
+// An application's binding file takes and gives no table, and writes
+// no change (spec.md 7.2, spec/13-bindings.md).
+func TestExtensionTable(t *testing.T) {
+	ext, err := os.MkdirTemp(".", "ext") // inside the module, which names its Go
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(ext)
+	binding := `package app.ext
+
+import kogo.table.Table
+
+@RequiresOptIn
+annotation class Extension
+
+@Extension external fun rows(t: Table<Int, Int>): Long
+@Extension change external fun keep(n: Int): Long
+`
+	if err := os.WriteFile(filepath.Join(ext, "ext.kg"), []byte(binding), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, out := kogoExt(t, ext, map[string]string{"app.kg": "package app\n"})
+	for _, code := range []string{`"line":8,"column":21,"code":"extension-handle"`, `"line":9,"column":28,"code":"change-word"`} {
+		if !strings.Contains(out, code) {
+			t.Errorf("no %s in\n%s", code, out)
+		}
+	}
+	if n := strings.Count(out, "\n"); n != 2 {
+		t.Errorf("%d errors, want 2\n%s", n, out)
+	}
+}
+
 // An application's binding file declares marked, pure functions alone,
 // and a file calls one only when it opts in (spec/13-bindings.md).
 func TestExtensionRefused(t *testing.T) {

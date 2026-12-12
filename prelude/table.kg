@@ -1,0 +1,31 @@
+// Package kogo.table: state that changes, as three handles a fun makes
+// and passes, each type imported by name (import kogo.table.Table): a
+// Table of keys to values, a Pile of elements in the order added, and
+// a Cell of one value. Kogo's own names, not Kotlin's MutableMap and
+// MutableList, whose meaning Kogo would have to match. Go owns each,
+// and two names may hold one, so a call, a copy and a kept value each
+// see a later write. The word change, the handles' rules and why a
+// handle is not kept are spec.md 7.2.
+package kogo.table
+
+// A Table's key is a String, an Int, a Long, a Uuid or an enum, a value
+// Go's map hashes as Kotlin's equals compares it (table-key); its
+// entries keep the order their keys were first put, as Kotlin's
+// mutableMapOf does.
+external class Table<K, V>
+external fun <K, V> table(): Table<K, V>
+external fun <K, V> Table<K, V>.get(key: K): V?        // t[k]
+// A copy: a value from here on, which a later put does not change.
+external fun <K, V> Table<K, V>.toMap(): Map<K, V>
+change external fun <K, V> Table<K, V>.put(key: K, value: V)
+
+external class Pile<T>
+external fun <T> pile(): Pile<T>
+// A copy, as toMap is.
+external fun <T> Pile<T>.toList(): List<T>
+change external fun <T> Pile<T>.add(element: T)
+
+external class Cell<T>
+external fun <T> cell(value: T): Cell<T>
+external fun <T> Cell<T>.get(): T
+change external fun <T> Cell<T>.set(value: T)

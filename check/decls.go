@@ -134,6 +134,7 @@ type checker struct {
 	lambdas    []*syntax.Lambda          // the lambdas around this place
 	acted      bool                      // the fun at hand has called an action
 	inTx       int                       // how many of lambdas are handed a Tx
+	txNames    []*syntax.Ident           // names of tables from outside the innermost of them: txTables
 	txScope    *scope                    // the scope of the innermost lambda handed a Tx
 	acting     map[*syntax.Lambda]string // the lambdas that call an action, and not yet seen passed to the prelude: the action's name
 	raiseDepth int                       // how many of lambdas are outside the raise scope
@@ -527,7 +528,10 @@ func (c *checker) declare(d syntax.Decl, outer string) {
 		c.later(&c.sigs, func() { c.aliased(a) })
 	case *syntax.FunDecl:
 		v.visibility = d.Mods.Visibility
-		f := &Func{Kind: Fun, Name: d.Name, External: d.Mods.External, Action: d.Mods.Calls == "action", Decl: d, vis: v}
+		f := &Func{Kind: Fun, Name: d.Name, External: d.Mods.External, Action: d.Mods.Calls == "action", Change: d.Mods.Calls == "change", Decl: d, vis: v}
+		if f.Change && (!d.Mods.External || c.pkg.name != "kogo" && !strings.HasPrefix(c.pkg.name, "kogo.")) {
+			c.errorf(d, "change-word", "change is written in the prelude's binding file alone, on a binding that writes a Table, a Pile or a Cell (spec.md 7.2): remove it; a fun that writes one says so by the handle's type in its signature")
+		}
 		c.addFunc(f, d.Receiver != nil)
 		c.later(&c.sigs, func() {
 			f.markers = c.marks(d.Mods)
@@ -563,6 +567,7 @@ func (c *checker) declare(d syntax.Decl, outer string) {
 				c.exposed(d, g.vis, g.Type)
 				c.later(&c.bodies, func() {
 					c.hostsNoFun(d, g.Type)
+					c.keptTable(d, g.Type, "the top-level val "+d.Name)
 					c.owner = g
 					if d.Value != nil {
 						c.value(d.Value, g.Type)

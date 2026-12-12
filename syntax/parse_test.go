@@ -174,6 +174,8 @@ func TestDeclarations(t *testing.T) {
 		// The kind and external go in either order.
 		{"external action fun Bell.ring()\naction external fun Bell.ring()",
 			`[(FunDecl (Modifiers External action) (NamedType Bell) ring) (FunDecl (Modifiers External action) (NamedType Bell) ring)]`},
+		{"change external fun Bell.ring()",
+			`[(FunDecl (Modifiers External change) (NamedType Bell) ring)]`},
 	}, func(t *testing.T, src string) string { return show(parse(t, src).Decls) })
 
 	f, err := Parse("t.kg", []byte("@file:OptIn(A::class, b.B::class)\n\npackage x.y\n\nimport a.b.C\nimport d.e as F\n"))

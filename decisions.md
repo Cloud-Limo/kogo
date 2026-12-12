@@ -10108,6 +10108,12 @@ a test main.
   own entry above leaves to a test that needs a fixed token.
 - **Its panic names it**, "randomDigits's length <n> is negative",
   not `randomString`'s message, so a stack trace's line says which.
+- **A code may wait in an outbox** (Ruling on PR #373): it may go in
+  the letter sent to the person it is for, and that letter may be
+  stored until sent, since DEV-1539 sends it through `enqueueMail`;
+  the row a login checks keeps `sha256(code)`. Not taken: keeping
+  `randomString`'s rule, which would send the code outside the outbox
+  and lose "sent if and only if the caller commits".
 
 Reopens with `randomString`'s entry: a program that needs another
 alphabet, random numbers or bytes, or a test that needs fixed digits.

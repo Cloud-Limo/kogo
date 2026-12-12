@@ -22,3 +22,13 @@ external fun plain(value: Double): String
 // can be guessed, and a hash this fast lets whoever reads it try
 // billions a second.
 external fun sha256(text: String): String
+
+// The text of one code point: fromCodePoint(0x1F600) is "😀", a
+// String of length 2. Null where the code is no character: a half of
+// a surrogate pair (0xD800 to 0xDFFF), below zero or past 0x10FFFF,
+// since a String never holds half of a pair (spec.md section 3). It is
+// how a lexer turns an escape such as \uXXXX into text, which a Char
+// cannot become (char-text). Kogo's own: Kotlin has no function from a
+// code point to text, and Java's Character.toString(codePoint) throws
+// where this is null and writes a half where Kogo cannot.
+external fun fromCodePoint(code: Int): String?

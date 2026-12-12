@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"math"
 	"strconv"
+	"unicode"
 
 	"github.com/Cloud-Limo/kogo/rt"
 )
@@ -35,4 +36,15 @@ func Plain(value float64) string {
 func Sha256(text string) string {
 	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:])
+}
+
+// FromCodePoint is fromCodePoint(code): the text of one code point,
+// or nil where code is a half of a surrogate pair, below zero or past
+// 0x10FFFF, which no String holds.
+func FromCodePoint(code int32) *string {
+	if code < 0 || code > unicode.MaxRune || code >= 0xD800 && code <= 0xDFFF {
+		return nil
+	}
+	s := string(rune(code))
+	return &s
 }

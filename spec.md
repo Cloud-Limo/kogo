@@ -1352,7 +1352,7 @@ An operator is the function section 6 names, and an enum's `valueOf`
 is the language's (section 3.3).
 
 **Approved for a port and not built yet**: `containsMatchIn`,
-`isDigit`, `sorted`, `uppercase`, a `Map`'s `values` and a `String`'s
+`sorted`, `uppercase`, a `Map`'s `values` and a `String`'s
 `replace(oldValue, newValue)`. Each is Kotlin's, with Kotlin's meaning,
 and goes into `prelude/kogo.kg` when a program first needs it
 (`doc/porting.md`, "Add what the prelude declares").

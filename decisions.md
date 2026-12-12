@@ -10093,3 +10093,23 @@ box past a test, or with a null key that should name one.
 
 Reopens if a test file's environment is ever built by Go other than
 a test main.
+
+## Text by character, and fromCodePoint (DEV-1747), 12 Dec 2026
+
+- **`isLetter` is Java 21's, not Go's table as it stands.** Go 1.27's
+  `unicode` is Unicode 17.0 and the pinned JVM's (temurin 21) is 15.0;
+  run over all 65536 UTF-16 units, `isDigit` agrees and `isLetter`
+  differs on sixteen letters added since, which `newerLetters` in
+  `prelude/kogo` takes out. `TestCharTables` fails on a Go of another
+  Unicode, and the check against Kotlin holds four of them. Not taken:
+  leaving `isLetter` out, which the lexer needs, or Go's answer as it
+  is, which would be a corner spec.md 12 must list.
+- **`fromCodePoint` is null for a half of a pair**, where Java's
+  `Character.toString(codePoint)` writes the half: a `String` holds
+  none (spec.md 3). Not taken: U+FFFD, which hides a bad escape.
+- **`indexOf` takes `startIndex` with its default, as one overload per
+  needle**, `Char` first; neither takes `ignoreCase`, which the lexer
+  does not need. Not taken: overloads without `startIndex`, which the
+  default makes needless.
+
+Reopens when the JVM or Go is moved to another Unicode.

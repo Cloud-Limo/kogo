@@ -29,6 +29,10 @@ fun strings(f: String, s: String, t: String, n: Int, m: Int): String? = when (f)
     "substring" -> s.substring(n, m)
     "stringMap" -> "${s.map { c -> s.filter { it == c } }} ${s.map { it.isWhitespace() }}"
     "digitToInt" -> "${s.map { it.digitToInt() }}"
+    "stringGet" -> "${s[n].code} ${s[s.length - 1].isLetter()}"
+    "indexOf" -> "${s.indexOf(t, n)} ${s.indexOf(t)} ${(s + t).indexOf(t, m)} ${t.map { s.indexOf(it, n) }} ${s.map { (t + s).indexOf(it) }}"
+    "startsWithAt" -> "${s.startsWith(t, n)} ${(s + t).startsWith(t, s.length)} ${(s + t).startsWith(t, m)} ${(t + s).startsWith(s, t.length - n)}"
+    "charClass" -> "${s.map { it.isLetter() }} ${s.map { it.isDigit() }} ${s.map { it.code }} ${"\u088F\u0C5C\uA7CB\uA7F1\uA7CA".map { it.isLetter() }}"
     "matches" -> "${Regex("[a-z ]*").matches(s)} ${Regex("a|.b").matches(s)}"
     "replace" -> (s + "bc").replace(Regex("(b+)|(?<c>c)"), t)
     "regexFind" -> "${Regex("(b+)|(?<c>c)").find(s + "bc")?.groupValues} ${Regex("[a-c]+(x)?").find(s)?.groupValues} ${Regex("([0-9])|(a)").find(t)?.groupValues} ${Regex("x").find(t + s)?.groupValues?.size}"

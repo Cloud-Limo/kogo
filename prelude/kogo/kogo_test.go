@@ -938,3 +938,58 @@ func TestDaemonPdfStripeNames(t *testing.T) {
 		}()
 	}
 }
+
+// A String is read by UTF-16 unit, with Java's answers: indexOf and
+// startsWith from an offset, a half of a pair found inside it, and
+// text[i]'s message for an index outside the text.
+func TestTextByChar(t *testing.T) {
+	from := func(n int32) *int32 { return &n }
+	for _, c := range [][2]string{
+		{rt.ToString([]int32{Char_Code(String_Get("a😀b", 0)), Char_Code(String_Get("a😀b", 1)), Char_Code(String_Get("a😀b", 3))}), "[97, 55357, 98]"},
+		{rt.ToString([]int32{String_IndexOf_String_Int("abc", "", from(5)), String_IndexOf_String_Int("abc", "", from(-2)), String_IndexOf_String_Int("a😀b", "b", from(1)), String_IndexOf_String_Int("abcabc", "bc", nil), String_IndexOf_String_Int("abcabc", "bc", from(2)), String_IndexOf_String_Int("ab", "abc", nil)}), "[3, 0, 3, 1, 4, -1]"},
+		{rt.ToString([]int32{String_IndexOf("a😀b", 0xDE00, from(0)), String_IndexOf("abc", 'c', from(-5)), String_IndexOf("abc", 'a', from(1)), String_IndexOf("abc", 'a', from(9)), String_IndexOf("", 'a', nil)}), "[2, 2, -1, -1, -1]"},
+		{rt.ToString([]bool{String_StartsWith_String_Int("abc", "", 3), String_StartsWith_String_Int("abc", "", 4), String_StartsWith_String_Int("abc", "a", -1), String_StartsWith_String_Int("a😀b", "b", 3), String_StartsWith_String_Int("a😀b", "😀", 1), String_StartsWith_String_Int("abc", "bcd", 1)}), "[true, false, false, true, true, false]"},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("got %q, want %q", c[0], c[1])
+		}
+	}
+	for _, i := range []int32{4, -1} {
+		func() {
+			defer func() {
+				if want := fmt.Sprintf("Index %d out of bounds for length 4", i); recover() != want {
+					t.Errorf("text[%d] does not panic with %s", i, want)
+				}
+			}()
+			String_Get("a😀b", i)
+		}()
+	}
+}
+
+// isLetter and isDigit are Java 21's, Unicode 15.0. Go's tables are
+// 17.0 and agree with Java's on every UTF-16 unit but newerLetters, a
+// list found by running both over all 65536: a Go of another Unicode
+// fails here, and the list is found again before this test changes.
+func TestCharTables(t *testing.T) {
+	if unicode.Version != "17.0.0" {
+		t.Fatalf("Go's Unicode is %s: compare isLetter and isDigit with Java 21's again", unicode.Version)
+	}
+	for _, c := range []struct {
+		c             rt.Char
+		letter, digit bool
+	}{
+		{'a', true, false}, {'Z', true, false}, {'é', true, false}, {'ǅ', true, false}, {'中', true, false},
+		{'7', false, true}, {'٣', false, true}, {'_', false, false}, {' ', false, false},
+		{'Ⅻ', false, false}, {'²', false, false}, {0xD83D, false, false}, {0xDE00, false, false},
+		{0xA7CB, false, false}, {0x1C89, false, false}, {0xA7CA, true, false},
+	} {
+		if Char_IsLetter(c.c) != c.letter || Char_IsDigit(c.c) != c.digit {
+			t.Errorf("%U: isLetter %v, isDigit %v; want %v, %v", rune(c.c), Char_IsLetter(c.c), Char_IsDigit(c.c), c.letter, c.digit)
+		}
+	}
+	for _, u := range newerLetters {
+		if !unicode.IsLetter(rune(u)) {
+			t.Errorf("%U is no letter to Go: drop it from newerLetters", rune(u))
+		}
+	}
+}

@@ -153,6 +153,11 @@ external val <A, B, C> Triple<A, B, C>.second: B
 external val <A, B, C> Triple<A, B, C>.third: C
 
 external val String.length: Int
+// text[i] is the UTF-16 unit at i, so of "😀" text[0] is half of the
+// pair (spec.md section 3); an index outside the text is a bug, and
+// panics with Kotlin's message, Index 3 out of bounds for length 3.
+external fun String.get(index: Int): Char                   // text[i]
+
 external fun String.plus(other: String): String
 external fun String.trim(): String
 external fun String.trim(char: Char): String
@@ -165,6 +170,15 @@ external fun String.ifEmpty(defaultValue: () -> String): String
 external fun String.ifEmpty(defaultValue: () -> String?): String?
 external fun String.ifBlank(defaultValue: () -> String): String
 external fun String.startsWith(prefix: String): Boolean
+// Whether prefix stands at startIndex, counted in UTF-16 units; false
+// where startIndex is below zero or leaves no room for prefix.
+external fun String.startsWith(prefix: String, startIndex: Int): Boolean
+// The UTF-16 index of the first char or string at or after startIndex,
+// or -1. A startIndex below zero searches from 0; one past the end
+// finds only "", at the end. A half of a pair is found inside it.
+external fun String.indexOf(char: Char, startIndex: Int = 0): Int
+external fun String.indexOf(string: String, startIndex: Int = 0): Int
+
 external fun String.endsWith(suffix: String): Boolean
 external fun String.replace(regex: Regex, replacement: String): String
 external fun String.filter(predicate: (Char) -> Boolean): String
@@ -204,6 +218,12 @@ external fun String.toDoubleOrNull(): Double?
 external fun <R> String.map(transform: (Char) -> R): List<R>
 external fun Char.digitToInt(): Int
 external fun Char.isWhitespace(): Boolean
+// Java 21's tables, Unicode 15.0, as Kotlin's on the JVM Kogo is
+// checked against: a letter is of the categories Lu, Ll, Lt, Lm and
+// Lo, a digit of Nd, and a half of a pair is neither.
+external fun Char.isLetter(): Boolean
+external fun Char.isDigit(): Boolean
+external val Char.code: Int
 
 external fun Regex(pattern: String): Regex
 external fun Regex.matches(input: String): Boolean

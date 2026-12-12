@@ -20,6 +20,13 @@ import (
 // not snake_case, and a class whose name the file gives a type already
 // (a written enum's, or one a property writes: Duration, List, Long).
 // kogo migrate's own table has no class and no comment.
+//
+// A domain is a typealias its columns are written with, over its
+// base's type, or is left out where its base is an array, a composite
+// type, no Kogo type or an enum the file does not write, or its alias
+// would be named as a type a property writes; a column of a domain off
+// the search path is its base's type. A domain named as a table is
+// refused, in words that name both.
 func TestWrite(t *testing.T) {
 	ctx := context.Background()
 	url := os.Getenv("KOGO_TEST_DATABASE_URL")
@@ -58,7 +65,13 @@ func TestWrite(t *testing.T) {
 		create table `+a+`.list (x int);
 		create type `+a+`.long as enum ('x');
 		create type `+a+`.colour as enum ('red');
-		create table `+b+`.colour (x int)`)
+		create table `+b+`.colour (x int);
+		create domain `+a+`.cents as bigint; create domain `+a+`.stamp as timestamptz;
+		create domain `+a+`.fit as `+a+`.size; create domain `+a+`.feeling as `+a+`.mood;
+		create domain `+a+`.tag_list as text[]; create domain `+a+`.pairing as `+a+`.pair;
+		create domain `+a+`.doc as jsonb; create domain `+a+`.local_date as date;
+		create domain `+c+`.far as bigint;
+		create table `+a+`.invoice (amount `+a+`.cents not null, tip `+a+`.cents, at `+a+`.stamp, fit `+a+`.fit, far `+c+`.far)`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +91,24 @@ func TestWrite(t *testing.T) {
 	want := Header + `
 package app.schema
 
+import kogo.time.Instant
 import kogo.time.LocalDate
+
+typealias Cents = Long
+
+// The domain doc is left out: column "v" has the Postgres type jsonb, which has no Kogo type.
+
+// The domain feeling is left out: its base is the enum Mood, which this file does not write.
+
+typealias Fit = Size
+
+// The domain local_date is left out: its name LocalDate is a type this file's properties write.
+
+// The domain pairing is left out: its base is the composite type pair, whose class is the author's to write.
+
+typealias Stamp = Instant
+
+// The domain tag_list is left out: its base is the array List<String>, which no alias is written for.
 
 enum class Colour { red }
 
@@ -97,6 +127,14 @@ enum class Size { small, large }
 // The table hidden_state is left out: its column s has an enum this file does not write.
 
 // The table holder is left out: its column m has an enum this file does not write.
+
+data class Invoice(
+    val amount: Cents,
+    val tip: Cents?,
+    val at: Stamp?,
+    val fit: Fit?,
+    val far: Long?,
+)
 
 // The table list is left out: its class would be named List, which this file names already.
 
@@ -125,5 +163,12 @@ data class Thing(
 `
 	if string(text) != want {
 		t.Errorf("got\n%s\nwant\n%s", text, want)
+	}
+	if _, err := conn.Exec(ctx, "create domain "+a+".only_b as int"); err != nil {
+		t.Fatal(err)
+	}
+	clash := "the domain " + a + ".only_b and the table " + b + ".only_b would both be named OnlyB: rename one"
+	if _, err := Write(ctx, conn, db, "app.schema"); err == nil || err.Error() != clash {
+		t.Errorf("got %v, want %s", err, clash)
 	}
 }

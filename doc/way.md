@@ -182,9 +182,10 @@ test, the program's own commits, a stand-in server for each outside
 service. What a test checks is the application's, by the rules Greg
 set for cusoon2 between 1 and 7 Dec 2026, the last of them from the
 review of its tests (DEV-1609, DEV-1610), and carried here as they
-stand on 10 Dec. The last sentences of 5 and 7 are Greg's of 11 Dec
-(DEV-1641), for an application begun in Kogo; the end of 2 and the
-queues of 4 are of 12 Dec (DEV-1705):
+stand on 10 Dec. The last sentence of 5 and the last but one of 7
+are Greg's of 11 Dec (DEV-1641), for an application begun in Kogo;
+the end of 2 and the queues of 4 are of 12 Dec (DEV-1705), and the
+last of 7 of 12 Dec (DEV-1639):
 
 1. **No coverage figure.** The measure is bugs planted by hand and
    counted. This one is Greg's of 10 Dec, for an application begun
@@ -221,7 +222,9 @@ queues of 4 are of 12 Dec (DEV-1705):
    row by an id but a reference row of the seed. The seed holds the
    reference rows and the people the tests act as, and nothing a test
    is about. Where the application has sign-up, its people are made
-   by a builder that signs up, not kept in the seed.
+   by a builder that signs up, not kept in the seed. Where it has no
+   sign-up, its people are made by the command an operator makes them
+   with, which a builder calls.
 8. **The clock is fixed unless a test says otherwise.**
 
 ## Front end
@@ -251,6 +254,10 @@ queues of 4 are of 12 Dec (DEV-1705):
   lean and not a rule. Browser tests are slow, and the speed of CI
   comes first: write one where a failure would cost money or go
   unseen. A page that only reads has none.
+- **The application's CI runs every browser test it has.** The one
+  exception is a test that needs an outside service's real answer, as
+  a card charged in its sandbox: it runs by a task of its own, and its
+  first lines say why.
 
 ## A change
 

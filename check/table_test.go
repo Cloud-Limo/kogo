@@ -33,6 +33,7 @@ func TestTables(t *testing.T) {
 		{head + "fun Cell<Int>.bump(): Int = 1\nfun f(db: Db, c: Cell<Int>): Int = db.tx { tx -> ‸c.bump() }" + pkg, "table-in-tx", "c is from outside"},
 		{head + "‸val shared: Table<String, Int> = table()" + pkg, "table-kept", "the top-level val shared is a Table<String, Int>: it outlives one request"},
 		{head + "fun f(): Int = 1\n---\n/*test*/" + head + "‸environment Env\ndata class Env(val seen: Pile<String>)\ntest \"a\" { tx, env -> }" + pkg, "table-kept", "this environment is an Env, and Env's property seen holds a Pile: it outlives one request"},
+		{"package kogo.rpc\nexternal class Request\n---\n" + head + "import kogo.rpc.Request\ndata class Env(val seen: Cell<Int>)\nfun me(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either { }\napi ops unchecked { ‸me ungated }" + pkg, "table-kept", "this environment is an Env, and Env's property seen holds a Cell"},
 		{head + "data class P(val n: Int)\nfun f(): Table<P, Int> = table‸()" + pkg, "table-key", "a Table's key is a String, an Int, a Long, a Uuid or an enum, and P is none"},
 		{head + "fun f(a: Cell<Int>, b: Cell<Int>): Boolean = a ‸== b" + pkg, "handle-equality", "== compares a Cell<Int>, which Kotlin compares by identity"},
 		{head + "fun f(t: Table<Int, Int>): String = \"${‸t}\"" + pkg, "handle-text", "a Table is a handle, not a value"},

@@ -278,15 +278,17 @@ only these:
 A fourth, Go calling a Kogo fun by its emitted name, is what the rule
 refuses. **An application's Go names a list, an environment and the
 settings, and never a fun**, as a program's code never names a Go
-symbol (spec 13). A value `main` hands on as a tool, as a registry of
-prices or an API's version, may be named; a Go test may name a fun.
+symbol (spec 13). A list's name brings its operations: a route calls
+one by its `_op` value, with an input built by the emitter's chain
+(`doc/gates.md`). A `val` Kogo declares, which `main` reads to make a
+handle or the environment, may be named; a Go test may name a fun.
 Nothing checks it yet: the Code review holds it.
 
 When you reach for Go, it is one of these:
 
 | You need | How |
 | --- | --- |
-| A pure computation, or a Go library | An extension with its binding file (spec 13.1) |
+| A pure computation, of your own or a Go library's | An extension with its binding file (spec 13.1) |
 | A new outside service | A handle made in `main`, with its address, credential and timeout; the call is Kogo's (`doc/main.md`, [2]) |
 | A request that is no browser's call: a webhook, a redirect | A route in `main` that translates, then calls an operation of an `unchecked` list through `rpc.Call` (`doc/gates.md`, "Routes that are not operations") |
 | A value of configuration | A setting, Kogo's, unless it is a secret or makes a handle, which is a key of Go's |
@@ -321,7 +323,6 @@ split, so that each part leaves the tree whole.
 | A package is on the recorded list | the application's CI |
 | Only the calling layer calls the server | the application's CI |
 | An applied migration is never edited | `kogo migrate` |
-| An application's Go names no Kogo fun | the Code review |
 | Everything else here | the Code review |
 
 ## Not yet decided

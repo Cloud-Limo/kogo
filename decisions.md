@@ -1262,11 +1262,13 @@ Each entry: what was decided, why, and what would reopen it.
      (12 Dec 2026, Greg, from a reading of cusoon2's Go: Kogo decides and Go hosts;
      DEV-1717, `doc/way.md`, "Go"). It mirrors spec 13's "a program's code never names a
      Go symbol". A reviewer holds it until DEV-1719's sizing of a wall that would hold it
-     by construction says otherwise. Two kinds of name stand under it: a value `main`
-     hands on as a tool, which in cusoon2 is `stripeVersion` (as `doc/main.md` drew it)
-     and `pricingRegistry`; and a fun named by a Go test. Not taken: refusing those too,
-     which would move the two values into the environment's making in Kogo and leave a
-     test only the list's runner to call through.
+     by construction says otherwise. A list's name brings its operations: a route calls
+     one by its `_op` value, with an input built by the emitter's chain (`doc/gates.md`).
+     Two kinds of name stand under it: a `val` Kogo declares, which `main` reads to make
+     a handle or the environment (in cusoon2, `stripeVersion`, as `doc/main.md` drew it,
+     and `pricingRegistry`); and a fun named by a Go test. Not taken: refusing
+     those too, which would have Kogo read the two values where it uses them, not
+     through `main`, and leave a Go test only the list's runner to call through.
   - **Why.** Two rules were written and disagreed on pure application code. "Go holds what
     another application of this shape would need unchanged" (`doc/work.md`, "Hand-written
     Go") put a route's translation and a PDF's layout in Kogo; the entry above, that the

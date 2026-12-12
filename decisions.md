@@ -9868,3 +9868,47 @@ on the server by one fun per kind, and is told wrong under the box.
   leaving the principle as it was, with the preference in the lead's
   memory, which no Pickup and no Code review reads. Reopens if an
   emit that reads better would cost a check or a program's speed.
+
+## The nickname's choices are the DAV example's (DEV-1725), 12 Dec 2026
+
+Greg's rulings 1 and 3 of the guide's sitting on DEV-1714, 12 Dec
+2026. The Decided 1 to 9 of the nickname's Handoff
+(Cloud-Limo/kogo-examples PR 5, merged at `a214190`) stand as
+built. They are the DAV example's choices, not the way's.
+
+1. **A reader that reads a row**: `readNickname` takes the `Tx` and
+   the school's id, null for a new one, gated by `signedIn`. Not
+   taken: one `readField(kind, text)` over an enum of kinds, which
+   pays off only at a second box told on leaving.
+2. **The unique check before both writes is the reader's
+   `tx.exists`**; the insert keeps `on conflict (name)` for the name
+   alone. Not taken: a bare `on conflict do nothing`, which cannot say
+   which key clashed.
+3. **Every refusal of a save names its box**, keys `school.<key>`
+   with the page removing the prefix. Not taken: naming the nickname
+   alone; flattening `ChangedSchool`.
+4. **Every text field is kept trimmed** but the postcode, which still
+   refuses " 3101". Not taken: trimming the nickname alone; no trim.
+5. **A nickname is unique as typed**; the find ignores case. Not
+   taken: a unique index on `lower(nickname)`.
+6. **The migration is `not null` with an empty mapping**, and fails
+   on a table that holds a school. Not taken: a nullable column, a
+   page to fill it, then `not null`; a nickname made from the name.
+7. **The find is a list of links under a find box**, asked at each
+   keystroke by prefix in any case, with no limit. Not taken: a
+   `<datalist>`; a limit.
+8. **The server sorts the list** by an enum `SchoolOrder`, the
+   choice held in the page's state. Not taken: sorting in the
+   browser, by JavaScript's rules rather than Postgres's collation.
+9. **Typing clears a box's words**, as cusoon2's `TypedField`. The
+   Handoff names nothing not taken.
+
+Ruling 3 is the sentence that ends `doc/way.md`'s bullet on a
+column's check before the write. Why it holds: an operation's
+transaction, at either level, is run again once on a unique
+violation (15.3; `db.tx` too, 10.7), so the second of two saves at
+once meets the reader's `tx.exists` on its rerun and is refused in
+words. The example's gate takes a `SerializableTx`
+(`dav/server/session.kg:31`). Reopens with a unique box told on
+leaving whose reader checks in another transaction than the save
+writes in, or a Kogo that no longer reruns on a unique violation.

@@ -274,8 +274,8 @@ package at `<out>` itself, the facade, which is all that Go outside
 The facade names each list, each `_op` of an `unchecked` list, each
 data class and enum that a list's environment or an `unchecked` input
 reaches, with its chain, each top-level `val` marked `@ForHost`, and,
-when tests are emitted, each test file's environment and a blank
-import of each package that holds tests. So Go may name what Kogo
+when tests are emitted, each test file's environment and what it
+reaches, with its chain, and a blank import of each package that holds tests. So Go may name what Kogo
 hands it to host, and no fun: a fun called with a `Db` of Go's own
 would go around its list's check (`decisions.md`, "Where Kogo ends and
 Go begins"). Go placed inside `<out>` may still import the rest, as
@@ -362,8 +362,8 @@ in the class's order, each returning a type that has only the next
 step (`DeliveryFailure_needsRcpt`: new emitted names, which the
 naming rule takes in), the last returning the class. A property left
 out, misplaced or misnamed does not compile. It is written for each
-list's environment and each data class an input reaches; the
-emitter's own Go keeps the keyed literal (`decisions.md`, 18 Nov
+list's environment and each data class an input reaches, and,
+when `kogo test` emits, each test file's environment; the emitter's own Go keeps the keyed literal (`decisions.md`, 18 Nov
 2026).
 
 **The request's context** is held by the `Tx` and `Db` handles. Section

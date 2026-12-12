@@ -15,6 +15,9 @@ but `sameSite` and `liveSession`. `fromOurPage` and `tokenMatches` are
 the names of the session that answered Q6, not decided: cusoon2's to
 name. The cookie is read with Kotlin's `Uuid.parseOrNull`, not the
 `toUuidOrNull` this document first invented (`decisions.md`, DEV-964).
+Since 3 Dec 2026 the Origin must be the request's own host or one of
+the settings' extras, compared with `==`, not the table read below
+(DEV-1333; `examples/27_origin.kg`; `decisions.md`, DEV-1738).
 
 ## What the Kotlin does
 
@@ -98,32 +101,31 @@ token's (Q6).
 ```kotlin
 // cusoon.gate, beside the gates: the list's check
 fun fromOurPage(tx: Tx, env: Env, request: Request): Either<String, Unit> = either {
-    sameSite(env, request).bind()
+    sameSite(tx, env, request).bind()
     tokenMatches(tx, request).bind()
 }
 
-fun sameSite(env: Env, request: Request): Either<String, Unit> = either {
+fun sameSite(tx: Tx, env: Env, request: Request): Either<String, Unit> = either {
     val site = request.header("Sec-Fetch-Site")
     ensure(site == null || site == "same-origin" || site == "none") { "Invalid origin" }
-    val origin = request.header("Origin")
-    val own = request.header("Host")?.let { (if (isSecure(request)) "https://" else "http://") + it }
-    ensure(origin == null || origin == own || origin in env.settings.extraAllowedOrigins) { "Invalid origin" }
+    val origin = request.header("Origin")?.let { if (it.endsWith("/")) it.substring(0, it.length - 1) else it }
+    ensure(origin == null || isOurOrigin(tx, env.settings, origin)) { "Invalid origin" }
 }
+
+fun isOurOrigin(tx: Tx, settings: Settings, origin: String): Boolean =
+    origin in settings.extraAllowedOrigins || origin == settings.opsOrigin ||
+        tx.exists(sql"select 1 from tenant where domain = $origin")
 ```
 
-`sameSite` is (2) line by line, but for `null`, which it refuses
-whatever `Sec-Fetch-Site` says (Q5): it has no line for it, and `null`
-is neither the request's own origin nor an extra. It differs from (3):
-ours is the request's own host, with the scheme nginx gives in
-`X-Forwarded-Proto`, or one of the settings' extras, each compared
-with `==`. It reads no table, no `opsOrigin` and trims no `/` (Greg,
-3 Dec 2026, from the cookie audit, DEV-980 finding 2, for cusoon2 in
-DEV-1333 and for `examples/27_origin.kg` in DEV-1738): an Origin
-checked by its beginning lets through a host that only begins with
-ours, as `https://shop.example.evil.net`, and one checked against the
-table lets another tenant's page post to this one. nginx sends `Host` lower-cased with
-no port; dev's vite rewrites `Host`, so dev's settings list its
-origins among the extras.
+`sameSite` is (2) and (3) line by line but for `null`, which it
+refuses whatever `Sec-Fetch-Site` says (Q5): it has no line for it,
+and `null` falls to the last test, where it is no setting's origin and
+no tenant's domain. It also differs once in its handle: the Kotlin
+opens its connection only for the third test, and this is handed a
+transaction whatever the request (Q1). An ops page's request, matched
+by `opsOrigin`, and a request with no Origin and no session then cost
+a transaction they do not use; a tenant's page reaches the table in
+both.
 
 `tokenMatches` is (4): it reads the session's row by the cookie's id,
 whatever its tenant and whether or not it has expired, and compares
@@ -236,7 +238,8 @@ two it was is in the response alone.
 **`main`.** No line of `doc/main.md`'s file changes: `handler` takes
 an `rpc.Table[app.Env]` and `NewCalls` takes `routes.Routes` as
 written there, `routes.Routes` now made by `rpc.NewUnserved`, and
-`extraAllowedOrigins` is already a property of `Settings`.
+`opsOrigin` and `extraAllowedOrigins` are already properties of
+`Settings`.
 
 ## Part by part
 
@@ -252,8 +255,8 @@ check` or Go's compiler), at **start**, at **use**, or **never**.
 | | a line added that passes `null` | never: PR 1473's hole, on a Safari from 16.4 to about 17.x, which sends `none` with no referrer (Q5) |
 | | a request with no Origin refused | use: curl and every test that is no browser get the refusal |
 | | Origin not looked at when the site is `same-origin` | never |
-| | `startsWith` or `contains` in the place of `==` | never: a host that only begins with ours, as `https://shop.example.evil.net`, posts as the visitor |
-| | the scheme taken from the request, not `X-Forwarded-Proto` | use: behind nginx every page of the site is refused |
+| | the table left out, or `opsOrigin` | use: every tenant's page, or the ops site, is refused |
+| | a statement that writes | use: Postgres refuses it, a 500 on every request that the extras and `opsOrigin` miss (Q2, a) |
 | The check | `tokenMatches` left out of it | never: every operation of the list has the Origin check alone |
 | | a list that names `sameSite` alone, or another check | never: a reviewer's, on the list's first line (Q6) |
 | `tokenMatches` | a missing header taken as a match | never: a forged request sends none, so the token checks nothing |

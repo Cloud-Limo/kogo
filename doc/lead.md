@@ -502,7 +502,7 @@ line that says `fable high` is not his naming it.
   twelve gaps, and its row moved from 750 / 600 to about 1,050 / 960.
   That sketch starts on Greg's word, as below.
 - **Local**, `lin local DEV-NNN <where> "Pickup DEV-NNN"`, when the work
-  needs this VM (a stack, a read of `cusoon_b`, the stage-1 ports) or
+  needs this VM (a stack, a read of `cusoon_b`) or
   lands in a repository other than its issue's project's
   (`doc/pipeline.md`, Starting a run). A Pickup is coded on this VM
   only when it needs this VM's data, a stack Greg will walk through,
@@ -558,6 +558,11 @@ and prints `Walkthrough: <address>`. `lin local` refuses that clone to
 any other issue until it is released. Give Greg the address as a row
 of You can do now. On his word, `lin local --release <clone>` stops
 the servers and posts `Released: <clone>`.
+Start none while the issue's newest event is a `Fixed:` with no
+`Checked:` after it: the poller starts the clerk on a `Fixed:` only
+while it is the newest event, and the `Held:` buries it, as on
+DEV-1697 on 12 Dec 2026, 01:37 to 01:52 UTC. Wait for the clerk's
+`Checked:` or `Clerk:`.
 
 ## Ending
 

@@ -68,11 +68,13 @@ func apiList[Env any](list string, ops []Operation[Env]) ApiList {
 }
 
 // A Called is how a test's call ended: at 200 an answer with its
-// cookies, or a refusal in Words; at 403 the check's Words.
+// cookies, or a refusal in Words about the input's key Field or none;
+// at 403 the check's Words.
 type Called[A any] struct {
 	Status  int
 	Refused bool
 	Words   string
+	Field   *string
 	Value   A
 	Cookies kogo.List[Cookie]
 }
@@ -103,7 +105,7 @@ func CallRow[Env, I, A any](db kogo.Db, env Env, r Request, row Row[Env, I, A], 
 		}
 		panic(said)
 	case res.refused:
-		return Called[A]{Status: res.status, Refused: true, Words: res.text}
+		return Called[A]{Status: res.status, Refused: true, Words: res.text, Field: res.field}
 	}
 	called := Called[A]{Status: res.status}
 	if reply, ok := res.answer.value.(interface {

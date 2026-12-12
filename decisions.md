@@ -8678,6 +8678,8 @@ no rule" of "The Kogo way revised" (DEV-1644) above.
   the copies, each marked. Reopens with a form where being told on
   saving loses the user real work, and no answer already asked as
   they go can carry the refusal.
+  *Reopened in part 12 Dec 2026 by "A refusal names its box, and a
+  box is told when it is left" (DEV-1709) below.*
 
 ## kogo.password hashes a password in the program (DEV-1657), 10 Dec 2026
 
@@ -9713,3 +9715,44 @@ proposal for `doc/way.md`, which changes only on Greg's word:
   hand-written alias beside the written one is found from either.
 - **The header says "tables, enums and domains"**, so every written
   file changes on its first line once written again.
+
+## A refusal names its box, and a box is told when it is left (DEV-1709), 12 Dec 2026
+
+Greg's ruling of 12 Dec 2026 on DEV-1695's proposal, taken in full
+after he walked a trial of it through on seven kinds of box in
+cusoon2 (DEV-1697): each typed box crosses the wire as text, is read
+on the server by one fun per kind, and is told wrong under the box.
+
+- **The way's told-as-you-go reopens, narrower, what DEV-1652 did not
+  take**, "a check call for each form as the user goes": the page
+  asks the box's reader, the fun the save reads it with, when a box
+  is left, and for every box of a form when a Save that stays on the
+  page is pressed. It is one operation for every form and one call
+  when a box is left, not a call at each change, and it needs no
+  logic for which boxes were touched, since a box says nothing until
+  it is left. The rule stays written once, on the server.
+- **An operation may refuse with `kogo.rpc.Refused(words, field)`**,
+  in the place of words, and the wire's `refused` object gains
+  `field`, the key or `null`, always present. Not taken: leaving the
+  key out when it names none, `field?: string`, a second form every
+  page would test for; a list of refusals, one per box, which the
+  save's `either` cannot gather, as it stops at its first, and which
+  matters less once each box is told when it is left.
+- **Only an operation names a box: ungated, or gated work.** A gate
+  and a check refuse in words. A gate decides who may call and on
+  what, not what a box holds, and a check is a 403. Reopens with a
+  gate that reads its input and must refuse one box of it.
+- **`field` is the author's text, not checked against the input's
+  type.** The page matches it against the box's own key; a test of
+  the refusal holds it. Not taken: `kogo check` reading a literal
+  `field` against the input's type, which a key built with an index,
+  `"extraCharges[$i].amount"`, defeats. Reopens if a misnamed field
+  ships past its test.
+- **`Called.Refused` gains `field`, which defaults to null**, so a
+  test that wrote `Called.Refused("words")` still holds the refusal
+  to naming no box. Not taken: no default, which changes every such
+  test for nothing.
+- **In Go, `rpc.Refused` is the prelude's data class, and `Call`'s
+  error is it**, with `Error()` its words, in the place of a string
+  type of the same name. Nothing in cusoon2's Go names it (read at
+  `renew` on 12 Dec 2026).

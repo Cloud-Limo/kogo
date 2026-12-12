@@ -131,7 +131,7 @@ committing "signs a clerk in, whose cookie then passes the gate in the place of 
     clerk(db, "ann", "north", false)
     val bob = clerk(db, "bob", "south", false)
     val north = pallet(db, env, "north")
-    assertEquals("Nobody called zed works here.", call(db, env, page(), desk.signIn, SignInInput("zed")).refused())
+    assertEquals(Called.Refused("Nobody called zed works here.", "name"), call(db, env, page(), desk.signIn, SignInInput("zed")))
     val signedIn = call(db, env, page(), desk.signIn, SignInInput("ann"))
     assertEquals("north", signedIn.ok())
     val cookie = signedIn.cookies().single()

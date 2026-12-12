@@ -33,8 +33,25 @@ func TestOperations(t *testing.T) {
 		rpc("import kogo.time.LocalDate\nimport kogo.time.LocalTime\n")+"api ops unchecked { f ungated }\ndata class At(val day: LocalDate, val clock: LocalTime?, val days: List<LocalDate>)\n"+op("At", "LocalTime")+
 			"\n---\npackage kogo.time\nexternal class LocalDate\nexternal class LocalTime",
 	)
+	// An operation, ungated or gated work, may refuse with a Refused,
+	// which names the input's key; a gate and a check refuse in words.
+	named := strings.Replace(rpc(), "external class Request\n", "external class Request\ndata class Refused(val words: String, val field: String?)\n", 1)
+	named = strings.Replace(named, "import kogo.rpc.Request\n", "import kogo.rpc.Request\nimport kogo.rpc.Refused\n", 1)
+	gated := "data class P(val n: Int)\nfun g(tx: Tx, env: Env, request: Request): Either<String, P> = either { P(1) }\n" +
+		"fun w(env: Env, p: P, input: Ask): Either<Refused, Unit> = either { raise(Refused(\"Say who.\", \"who\")) }\ndata class Ask(val who: String)\n"
+	passes(t,
+		named+"api ops unchecked { f ungated, w gatedBy g }\n"+gated+
+			"fun f(db: Db, env: Env, request: Request, input: Ask): Either<Refused, Unit> = either { ensure(input.who != \"\") { Refused(\"Say who.\", null) } }",
+	)
 	time := "\n---\npackage kogo.time\nexternal class Instant\nexternal class Duration"
 	refused(t, [][3]string{
+		{named + "api ops unchecked { w gatedBy ‸h }\n" + gated + "fun h(tx: Tx, env: Env, request: Request): Either<Refused, P> = either { P(1) }",
+			"gate", "h returns Either<Refused, P>: a gate returns Either<String, Call>"},
+		{named + "fun c(tx: Tx, env: Env, request: Request): Either<Refused, Unit> = either { }\napi ops checkedBy ‸c { me ungated }",
+			"check-shape", "c returns Either<Refused, Unit>: a list's check returns Either<String, Unit>"},
+		// Only kogo.rpc's Refused: another of the name is any other type.
+		{rpc() + "data class Refused(val words: String)\nfun f(tx: Tx, env: Env, request: Request, input: Unit): Either<Refused, Unit> = either { }\napi ops unchecked { ‸f ungated }",
+			"operation", "f returns Either<Refused, Unit>: an ungated operation returns Either<String, A> or Either<Refused, A>"},
 		{rpc() + "api ops unchecked { ‸nope ungated }", "unknown-name", "nothing named nope"},
 		// The name on the wire is the fun's own, so the list writes it.
 		{"package kogo.rpc\nexternal class Request\n---\npackage a\nimport b.me as other\napi ops unchecked { ‸other ungated }\n---\npackage b\nimport kogo.rpc.Request\ndata class E(val n: Int)\nfun me(db: Db, env: E, request: Request, input: Unit): Either<String, Unit> = either { }",

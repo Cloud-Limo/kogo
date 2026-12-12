@@ -70,6 +70,17 @@ func add(tx kogo.Tx, _ env, _ Request, p Person) kogo.Either[string, string] {
 	return kogo.Either_Right[string]{Value: "secret answer"}
 }
 
+// named refuses after it inserts, naming the input's key, or none
+// where its input is nameless.
+func named(tx kogo.Tx, _ env, _ Request, p Person) kogo.Either[Refused, string] {
+	insert(tx, p.Name)
+	field := "name"
+	if strings.HasSuffix(p.Name, "nameless") {
+		return kogo.Either_Left[Refused]{Value: Refused{Words: "secret named"}}
+	}
+	return kogo.Either_Left[Refused]{Value: Refused{Words: "secret named", Field: &field}}
+}
+
 // race counts its rows and inserts one, its first two attempts each
 // waiting until both have counted, so that they conflict. A rerun may
 // conflict again with the other's attempt.
@@ -153,6 +164,10 @@ func work(e env, h Held, p Person) kogo.Either[string, string] {
 	return add(h.tx, e, Request{}, p)
 }
 
+func namedWork(e env, h Held, p Person) kogo.Either[Refused, string] {
+	return named(h.tx, e, Request{}, p)
+}
+
 // act is work that is an action fun: no transaction is open.
 func act(_ env, h Held, p Person) kogo.Either[string, string] {
 	if !ended(h.tx) || strings.HasPrefix(p.Name, "refused") {
@@ -208,6 +223,7 @@ var table = Table[env]{Check: ours, Operations: []Operation[env]{
 	Gated("straysPlain", false, strays, bound),
 	Tx("waits", false, waits), Tx("cut", false, cut), Tx("crashed", false, crashed),
 	Db("unanswered", unanswered(true)), Db("unansweredThenBug", unanswered(false)),
+	Tx("named", true, named), Gated("heldNamed", true, gate, namedWork),
 }}
 
 // unanswered calls a service that is not there and panics with the
@@ -292,15 +308,19 @@ func TestHandler(t *testing.T) {
 	}
 	for _, c := range []struct{ method, name, body, want string }{
 		{"POST", "add", `{"name":"answers"}`, `200 {"type":"ok","value":"secret answer"}`},
-		{"POST", "add", `{"name":"refused"}`, `200 {"type":"refused","message":"secret refusal"}`},
+		{"POST", "add", `{"name":"refused"}`, `200 {"type":"refused","message":"secret refusal","field":null}`},
 		{"POST", "add", `{"name":"panics"}`, `500 request `},
+		// A Refused crosses with the key it names, or null.
+		{"POST", "named", `{"name":"refused named"}`, `200 {"type":"refused","message":"secret named","field":"name"}`},
+		{"POST", "named", `{"name":"refused nameless"}`, `200 {"type":"refused","message":"secret named","field":null}`},
+		{"POST", "heldNamed", `{"name":"refused held named"}`, `200 {"type":"refused","message":"secret named","field":"name"}`},
 		{"POST", "add", `{"name":"secret","more":1}`, `400 add: input.more is not a key of Person`},
 		// Postgres's text holds no U+0000, so the reader refuses it.
 		{"POST", "add", `{"name":"a\u0000secret"}`, `400 add: input.name holds U+0000, which no input or setting may: leave it out`},
 		// Nor bytes that are not UTF-8, which Go's decoder reads as U+FFFD.
 		{"POST", "add", "{\"name\":\"caf\xe9 secret\"}", `400 add: the input is not UTF-8: send its text as UTF-8`},
 		{"POST", "add", `{"name":"asecret"}`, `200 {"type":"ok","value":"secret answer"}`},
-		{"POST", "login", `{"name":"kept"}`, `200 {"type":"refused","message":"secret refusal"}`},
+		{"POST", "login", `{"name":"kept"}`, `200 {"type":"refused","message":"secret refusal","field":null}`},
 		{"POST", "who", `not read`, `200 {"type":"ok","value":{"header":"me","cookie":"crumb","missing":null,"host":"example.com","address":"192.0.2.1"}}`},
 		{"POST", "nothing", `{}`, `404 `},
 		{"GET", "add", ``, `405 `},
@@ -321,11 +341,11 @@ func TestHandler(t *testing.T) {
 		{"POST text/plain", "nothing", `{}`, `404 `},
 		{"GET text/plain", "add", ``, `405 `},
 		{"POST", "held", `{"name":"held"}`, `200 {"type":"ok","value":"secret answer"}`},
-		{"POST", "held", `{"name":"nobody held"}`, `200 {"type":"refused","message":"secret gate"}`},
-		{"POST", "held", `{"name":"refused held"}`, `200 {"type":"refused","message":"secret refusal"}`},
+		{"POST", "held", `{"name":"nobody held"}`, `200 {"type":"refused","message":"secret gate","field":null}`},
+		{"POST", "held", `{"name":"refused held"}`, `200 {"type":"refused","message":"secret refusal","field":null}`},
 		{"POST", "rung", `{"name":"rung"}`, `200 {"type":"ok","value":"secret answer"}`},
-		{"POST", "rung", `{"name":"nobody rung"}`, `200 {"type":"refused","message":"secret gate"}`},
-		{"POST", "rung", `{"name":"refused rung"}`, `200 {"type":"refused","message":"secret refusal"}`},
+		{"POST", "rung", `{"name":"nobody rung"}`, `200 {"type":"refused","message":"secret gate","field":null}`},
+		{"POST", "rung", `{"name":"refused rung"}`, `200 {"type":"refused","message":"secret refusal","field":null}`},
 		// Each row opens the kind of transaction it says.
 		{"POST", "plain", ``, `200 {"type":"ok","value":"read committed"}`},
 		{"POST", "serializable", ``, `200 {"type":"ok","value":"serializable"}`},
@@ -369,11 +389,11 @@ func TestHandler(t *testing.T) {
 			t.Errorf("signIn %q answers %d, keeps %d rows and sets %v", name, status, rows(name), cookies)
 		}
 	}
-	if rows("answers") != 1 || rows("refused") != 0 || rows("panics") != 0 || rows("kept") != 1 {
+	if rows("answers") != 1 || rows("refused") != 0 || rows("panics") != 0 || rows("kept") != 1 || rows("refused named") != 0 {
 		t.Error("an answer does not commit, or a refusal or a panic does not roll back, or a Db operation's db.tx does not stay")
 	}
 	// A gated row: the gate and the work are one transaction, and the
-	// gate runs once: 3 runs for held. The gate of work that is an
+	// gate runs once: 3 runs for held, 1 for heldNamed. The gate of work that is an
 	// action fun runs once, in a transaction that commits unless the
 	// gate refuses: 3 runs for rung, and their transactions, by id,
 	// commit for rung and refused rung.
@@ -391,8 +411,8 @@ func TestHandler(t *testing.T) {
 			t.Errorf("the gate's transaction of %q is %q, want %q: the gate of an action fun commits before the work", name, got, want)
 		}
 	}
-	if n := h.env.gates.Swap(0); n != 6 {
-		t.Errorf("the gate ran %d times, want 6", n)
+	if n := h.env.gates.Swap(0); n != 7 {
+		t.Errorf("the gate ran %d times, want 7", n)
 	}
 	h.Limit = 50 * time.Millisecond
 	for _, name := range []string{"deadlocked", "deadlockedPlain"} {
@@ -473,7 +493,7 @@ func TestHandler(t *testing.T) {
 	if panicked != len(panics) {
 		t.Errorf("%d panics are logged, want %d", panicked, len(panics))
 	}
-	if len(ids) != 56 || strings.Contains(log.String(), "secret") {
+	if len(ids) != 59 || strings.Contains(log.String(), "secret") {
 		t.Errorf("the log has %d requests, or holds an input, an answer or a refusal:\n%s", len(ids), log.String())
 	}
 	// Each rerun pauses first, so a request that conflicts every time
@@ -509,7 +529,7 @@ func TestCall(t *testing.T) {
 	defer drop()
 	var log bytes.Buffer
 	e := env{&sync.WaitGroup{}, &atomic.Int32{}, &atomic.Int32{}, &sync.Map{}}
-	unserved := NewUnserved([]Operation[env]{Tx("add", true, add), Tx("signIn", true, signIn), Db("who", who), Db("feel", feel), Tx("deadlocked", true, deadlocked)}, []any{Mood_entries})
+	unserved := NewUnserved([]Operation[env]{Tx("add", true, add), Tx("named", true, named), Tx("signIn", true, signIn), Db("who", who), Db("feel", feel), Tx("deadlocked", true, deadlocked)}, []any{Mood_entries})
 	calls := NewCalls(unserved, pool, e, slog.New(slog.NewJSONHandler(&log, nil)))
 	if _, mounts := any(calls).(http.Handler); mounts {
 		t.Error("a Calls is an http.Handler")
@@ -518,7 +538,9 @@ func TestCall(t *testing.T) {
 	r.Header.Set("X-Who", "me")
 	addOp := NewOp[env, Person, string]("add")
 	show := func(a any, err error) string {
-		if _, refused := err.(Refused); refused {
+		if r, refused := err.(Refused); refused && r.Field != nil {
+			return fmt.Sprint("refused at ", *r.Field, ": ", err)
+		} else if refused {
 			return fmt.Sprint("refused: ", err)
 		}
 		return strings.TrimSuffix(fmt.Sprint(a, " ", err), " <nil>")
@@ -531,6 +553,7 @@ func TestCall(t *testing.T) {
 		{show(Call(calls, r, addOp, Person{Name: "called"})), "secret answer"},
 		{show(Call(calls, r, addOp, Person{Name: "refused call"})), "refused: secret refusal"},
 		{show(Call(calls, r, addOp, Person{Name: "panics call"}))[:12], " 500 request"},
+		{show(Call(calls, r, NewOp[env, Person, string]("named"), Person{Name: "named call"})), "refused at name: secret named"},
 		{show(Call(calls, r, addOp, Person{Name: "a\x00called"})), " 400 add: input.name holds U+0000, which no input or setting may: leave it out"},
 		{show(Call(calls, r, NewOp[env, rt.Unit, int32]("nothing"), rt.Unit{})), "0 404 "},
 		{show(Call(calls, r, NewOp[env, Felt, int32]("feel"), Felt{Moods: []*Mood{&cross, nil}})), "2"},
@@ -562,7 +585,7 @@ func TestCall(t *testing.T) {
 	if f, _ := err.(Failed); f.Status != 503 {
 		t.Errorf("deadlocked fails with %#v, want a Failed of 503", err)
 	}
-	if got, want := strings.Join(served, ","), "who ok,signIn ok,add ok,add refused,add 500,add 400,nothing 404,feel ok,feel 400,deadlocked 503"; got != want {
+	if got, want := strings.Join(served, ","), "who ok,signIn ok,add ok,add refused,add 500,named refused,add 400,nothing 404,feel ok,feel 400,deadlocked 503"; got != want {
 		t.Errorf("served %s, want %s", got, want)
 	}
 	// SetCookies writes what a browser's call would have set.
@@ -875,11 +898,11 @@ func TestUniqueRerun(t *testing.T) {
 		reruns += n
 	}
 	if got := strings.Join(answers, " | "); !strings.Contains(got, `200 {"type":"ok","value":"took"}`) ||
-		!strings.Contains(got, `200 {"type":"refused","message":"taken"}`) || reruns != 1 {
+		!strings.Contains(got, `200 {"type":"refused","message":"taken","field":null}`) || reruns != 1 {
 		t.Errorf("two takes of one label at READ COMMITTED answer %s, with %v reruns", got, reruns)
 	}
 	e.attempts.Store(0)
-	if got := post("rename", `{"name":"sought"}`); got != `200 {"type":"refused","message":"taken"}` {
+	if got := post("rename", `{"name":"sought"}`); got != `200 {"type":"refused","message":"taken","field":null}` {
 		t.Errorf("a rename at SERIALIZABLE that lost its label to an insert answers %s", got)
 	}
 	e.attempts.Store(0)

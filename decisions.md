@@ -9684,7 +9684,10 @@ time with a run, and each time the answer was no:
 
 Greg's rulings:
 
-- **No test held back from the author** (10 Dec 2026). Not taken:
+- **No test held back from the author** (12 Dec 2026). Parked on
+  10 Dec until the Kotlin went, since its comparison was the port's
+  one held-back check; weighed again with it gone, 46 of 46 caught
+  and DEV-1698 in, and closed. Not taken:
   DEV-1189's four forms, a run that writes acceptance tests from the
   issue, a test of the Code review's own, a set kept out of the
   author's brief, and more comparisons like the Kotlin's. The Kotlin's

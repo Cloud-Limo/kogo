@@ -1151,14 +1151,15 @@ func (c *checker) funcEquality(at syntax.Node, op string, x, y Type) {
 	for _, t := range []Type{x, y} {
 		where := holdsFunc(t, nil, map[*TypeDecl]bool{})
 		if where == "" {
-			// Nor is a ByteArray, a Regex, a MatchResult or a handle, which
-			// Kotlin compares by identity; a handle's name is under kogo,
-			// after its package.
+			// Nor is a ByteArray, a Regex, a MatchResult, a TemporalAdjuster
+			// (a function in java.time) or a handle, which Kotlin compares
+			// by identity; a handle's name is under kogo, after its package.
 			handle := "what it holds: compare the other properties, or what the handle answers"
 			ids := [][3]string{
 				{"ByteArray", "bytes", "its bytes: compare the other properties, or what the bytes were made from"},
 				{"Regex", "regex", "its pattern: compare the patterns, as strings"},
 				{"MatchResult", "regex", "its groupValues: compare those"},
+				{"time.TemporalAdjuster", "function", "the DayOfWeek it was made from: compare those"},
 			}
 			for _, h := range handles {
 				ids = append(ids, [3]string{h, "handle", handle})

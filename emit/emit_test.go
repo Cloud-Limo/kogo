@@ -1568,6 +1568,8 @@ func TestDateParts(t *testing.T) {
 		{`t.Around("2026-12-12", 0)`, "2026-12-14 2026-12-11"},
 		{`t.Around("2026-12-31", -999997973)`, "panics: Invalid value for Year (valid values -999999999 - 999999999): 1000000000"},
 		{`t.Around("2026-01-01", 1000002025)`, "panics: Invalid value for EpochDay (valid values -365243219162 - 365241780471): -365243219165"},
+		{`t.Same()`, "panics: a TemporalAdjuster cannot be compared: Kotlin compares it by identity, not by what it holds"},
+		{`t.Text()`, "panics: a TemporalAdjuster has no text: write what it answers, or the other properties"},
 	}, `package t
 
 import kogo.time.DayOfWeek
@@ -1602,6 +1604,16 @@ fun around(text: String, years: Long): String {
     val day = LocalDate.parse(text).minusYears(years)
     return "${day.with(TemporalAdjusters.next(DayOfWeek.MONDAY))} ${day.with(TemporalAdjusters.previous(DayOfWeek.FRIDAY))}"
 }
+
+// Behind a type parameter check cannot see the adjuster, so == and the
+// text panic at run time.
+fun <T> equal(a: T, b: T): Boolean = a == b
+
+fun same(): Boolean = equal(TemporalAdjusters.next(DayOfWeek.SUNDAY), TemporalAdjusters.next(DayOfWeek.SUNDAY))
+
+fun <T> textOf(a: T): String = "$a"
+
+fun text(): String = textOf(TemporalAdjusters.previous(DayOfWeek.SUNDAY))
 `)
 }
 

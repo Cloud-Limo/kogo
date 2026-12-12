@@ -687,10 +687,12 @@ func monthDays(year, month int32) int32 {
 }
 
 // A TemporalAdjuster is one of java.time's two that Kogo has: the
-// next or the previous day of the week, never today.
+// next or the previous day of the week, never today. Its fields are
+// unexported, so == and its text panic (rt's isHandle): Kotlin compares
+// an adjuster by identity and writes no text of its own.
 type TemporalAdjuster struct {
-	Day  DayOfWeek
-	Next bool
+	day  DayOfWeek
+	next bool
 }
 
 func TemporalAdjusters_Next(dayOfWeek DayOfWeek) TemporalAdjuster {
@@ -704,15 +706,15 @@ func TemporalAdjusters_Previous(dayOfWeek DayOfWeek) TemporalAdjuster {
 // LocalDate_With moves by java.time's steps, 1 to 7 days, through
 // plusDays and minusDays, so it panics where theirs do.
 func LocalDate_With(this LocalDate, adjuster TemporalAdjuster) LocalDate {
-	diff := int64(DayOfWeek_Value(LocalDate_DayOfWeek(this)) - DayOfWeek_Value(adjuster.Day))
-	if !adjuster.Next {
+	diff := int64(DayOfWeek_Value(LocalDate_DayOfWeek(this)) - DayOfWeek_Value(adjuster.day))
+	if !adjuster.next {
 		diff = -diff
 	}
 	days := 7 - diff
 	if diff < 0 {
 		days = -diff
 	}
-	if adjuster.Next {
+	if adjuster.next {
 		return LocalDate_PlusDays(this, days)
 	}
 	return LocalDate_MinusDays(this, days)

@@ -5,10 +5,13 @@
 // There is no default zone: every conversion names its zone.
 //
 // ofEpochSecond, ofSeconds, ofDays, ofHours, ofMinutes, plus, minus,
-// atZone, plusDays, minusDays, plusSeconds and ZoneId.of panic where
-// java.time's throw, with its message: "Instant exceeds minimum or
-// maximum instant", "long overflow", "Invalid value for EpochDay" past
-// a LocalDate's years ±999,999,999, or "Unknown time-zone ID: X".
+// atZone, plusDays, minusDays, plusSeconds, ZoneId.of, LocalTime.of,
+// minusYears, withDayOfMonth and with panic where java.time's throw,
+// with its message: "Instant exceeds minimum or maximum instant",
+// "long overflow", "Invalid value for EpochDay" or "Invalid value for
+// Year" past a LocalDate's years ±999,999,999, "Invalid value for
+// HourOfDay (valid values 0 - 23): 24", "Invalid date 'FEBRUARY 30'",
+// or "Unknown time-zone ID: X".
 package kogo.time
 
 // The environment holds a Clock; a test hands one that says a fixed
@@ -174,13 +177,7 @@ enum class DayOfWeek { MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, S
 
 external val DayOfWeek.value: Int
 
-// A LocalTime's parts, and LocalDate's and LocalTime's own, with
-// java.time's meaning. of, withDayOfMonth and minusYears panic where
-// java.time's throw, with its message: "Invalid value for HourOfDay
-// (valid values 0 - 23): 24", "Invalid date 'FEBRUARY 30'", "Invalid
-// date 'February 29' as '2026' is not a leap year", or "Invalid value
-// for Year" past a LocalDate's years ±999,999,999. minusYears from 29
-// February to a year that has none gives 28 February.
+// minusYears from 29 February to a year that has none gives 28 February.
 //
 // parse reads the ISO form alone, 2026-11-15 and 14:30, 14:30:05 or
 // 14:30:05.120, and panics "Text '2026-02-30' could not be parsed" on
@@ -205,6 +202,8 @@ external fun LocalDate.withDayOfMonth(dayOfMonth: Int): LocalDate
 // next(SUNDAY) is seven days on and previous(SUNDAY) seven back. They
 // are the whole of TemporalAdjusters here, and with takes no other
 // adjuster. Each panics past a LocalDate's range, as plusDays does.
+// An adjuster is a function in java.time, compared by identity: == on
+// one is an error (spec.md 3), and it has no text.
 external class TemporalAdjuster
 external object TemporalAdjusters {
     fun next(dayOfWeek: DayOfWeek): TemporalAdjuster

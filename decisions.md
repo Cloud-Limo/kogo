@@ -9957,8 +9957,15 @@ writes in, or a Kogo that no longer reruns on a unique violation.
   words. A year outside four digits panics where `java.time` reads it,
   listed in spec.md 12. Reopens with a program that parses such a year
   or reads the panic's reason.
-- **A `TemporalAdjuster` is a struct of the day and the direction**,
-  not a Go func, so it compares by value as a Kogo value does. Not
-  taken: a closure, which `==` on it would panic on.
-- Every corner in `TestDateParts` matched Kotlin 2.4 when run with
-  `kotlinc -script`.
+- **A `TemporalAdjuster` is compared and written as Kotlin's is not:**
+  `==` on one is an error where check sees it and panics where it does
+  not, and its text panics, as a `MatchResult`'s (spec.md 3). Kotlin
+  makes a new lambda at each `next(SUNDAY)`, so two are never equal
+  and its text is a class and an identity. Its Go is a struct of the
+  day and the direction with unexported fields, which rt takes for a
+  handle. Not taken: by value, which Kotlin's identity contradicts.
+- **The refusal's code is `function-equality`**, since a `java.time`
+  adjuster is a functional interface, and the row in spec.md 14 names
+  it. Not taken: `handle-equality`, since an adjuster is no handle of
+  the environment's, or a code of its own, a code and a row for one
+  type. Reopens with a second prelude type that is a function in Kotlin.

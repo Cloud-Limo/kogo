@@ -162,10 +162,13 @@ rpc.NewHandler(app.OpsApi, pool, env, log)
 stripe := khttp.Service{Headers: map[string]string{"Stripe-Version": app.StripeVersion}}
 ```
 
-- `@ForHost` goes on a top-level `val` that is not private, and on
-  nothing else (`for-host`). It is no marker (section 11): it demands
-  nothing of a file that reads the `val`, and its name is spelled as
-  Kotlin would let an application declare it.
+- `@ForHost` goes on a top-level `val` that is neither private nor
+  external, and on nothing else (`for-host`). The `val`'s type holds
+  no function, through a nullable, a type's arguments or a data
+  class's properties, since Go could call one with a `Db` of its own
+  (`for-host`). It is no marker (section 11): it demands nothing of a
+  file that reads the `val`, and no marker is named `ForHost`
+  (`marker`).
 - Two names that would meet in that package, as two packages'
   environments both called `Env`, are refused (`go-name`): rename
   one.

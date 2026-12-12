@@ -1403,7 +1403,22 @@ func TestForHost(t *testing.T) {
 		{"interface I {\n    ‸@ForHost val n: Int\n}", "for-host", only},
 		{"‸@ForHost\nval Int.twice: Int get() = this * 2", "for-host", only},
 		{"‸@ForHost\nprivate val n: Int = 1", "for-host", "@ForHost hands n to the application's Go, and a private val is its file's alone: take private off, or @ForHost"},
+		{"package kogo\n‸@ForHost external val n: Int", "for-host", "n is external, Go's own already: take @ForHost off"},
+		{"‸@RequiresOptIn\nannotation class ForHost", "marker", "ForHost is Kogo's own annotation (spec/13-bindings.md 13.2): name the marker otherwise"},
 	})
+	// A val whose type holds a function hands Go a fun to call.
+	fun := "its type holds a function, which Go could call with a Db of its own: hand Go a value, not a fun, or take @ForHost off"
+	refused(t, [][3]string{
+		{"‸@ForHost\nval f: (Int) -> Int = { n -> n }", "for-host", "@ForHost hands f to the application's Go, and " + fun},
+		{"‸@ForHost\nval f: ((Int) -> Int)? = null", "for-host", fun},
+		{"‸@ForHost\nval fs: List<(Int) -> Int> = listOf()", "for-host", fun},
+		{"data class Box(val n: Int, val inner: Inner?)\ndata class Inner(val f: (Int) -> Int)\n‸@ForHost\nval b: Box = Box(1, null)", "for-host", fun},
+		{"data class Box<T>(val t: T)\n‸@ForHost\nval b: Box<(Int) -> Int> = Box { n: Int -> n }", "for-host", fun},
+	})
+	passes(t,
+		"data class Tree(val n: Int, val kids: List<Tree>)\n@ForHost\nval t: Tree = Tree(1, listOf())",
+		"interface Regime {\n    fun rate(n: Int): Int\n}\ndata class R(val r: Regime?)\n@ForHost\nval r: R = R(null)",
+	)
 }
 
 // The guarantee a marked constructor makes (spec.md 11): each way of

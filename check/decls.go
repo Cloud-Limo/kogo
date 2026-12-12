@@ -562,6 +562,7 @@ func (c *checker) declare(d syntax.Decl, outer string) {
 				g.Type = c.declared(d)
 				c.exposed(d, g.vis, g.Type)
 				c.later(&c.bodies, func() {
+					c.hostsNoFun(d, g.Type)
 					c.owner = g
 					if d.Value != nil {
 						c.value(d.Value, g.Type)

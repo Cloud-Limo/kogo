@@ -1290,7 +1290,12 @@ Each entry: what was decided, why, and what would reopen it.
   - **The facade names each test file's environment when tests are emitted**
     (DEV-1733), beside the blank imports that link them: a test main outside `<out>`
     builds an environment that no list has, as Kogo's stand-in tests do, only so. Not
-    taken: test mains inside `<out>`, which then may name any fun.
+    taken: test mains inside `<out>`, which then may name any fun. The lead kept it
+    when the Review asked, 12 Dec 2026.
+  - **A `@ForHost` val's type holds no function** (DEV-1733's Review): the walk goes
+    through a nullable, a type's arguments and a data class's properties, and stops at
+    an interface, whose methods are among what the wall still lets through. Not taken:
+    walking an interface's implementations too, which a value's type does not name.
   - **Two names that would meet in the facade are refused** (`go-name`), as two
     packages' environments both called `Env`. Not taken: the facade's names prefixed
     by their package, `ops_OpsEnv`, which every application's Go would read for a clash

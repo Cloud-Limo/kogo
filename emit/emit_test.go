@@ -1272,6 +1272,58 @@ func TestLayout(t *testing.T) {
 	}
 }
 
+// A lexer reads its source by UTF-16 unit: text[i], indexOf and
+// startsWith from an offset, isDigit and code, with Kotlin's answers,
+// a letter by kogo.text's unicodeLetter, and turns an escape's code
+// point into text with fromCodePoint.
+func TestTextByChar(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{
+		{`t.NameEnd("ab1 c", 0)`, "3"},
+		{`t.NameEnd("1ab", 0)`, "0"},
+		{`t.NameEnd("x é٣_😀", 0)`, "1"},
+		{`t.NameEnd("x é٣_😀", 2)`, "5"},
+		{`t.NameEnd("ꟋA", 0)`, "2"},
+		{`t.CommentEnd("a // b\nc", 2)`, "6"},
+		{`t.CommentEnd("a // b", 2)`, "6"},
+		{`t.CommentEnd("a /* b */ c", 2)`, "9"},
+		{`t.CommentEnd("a b", 2)`, "2"},
+		{`t.Codes("a😀\n")`, "[97, 55357, 56832, 10]"},
+		{`t.Escape(0x1F600)`, "😀 2"},
+		{`t.Escape(0xD83D)`, "null"},
+		{`t.Escape(0x41)`, "A 1"},
+		{`t.Escape(0x110000)`, "null"},
+		{`t.Escape(-1)`, "null"},
+	}, `package t
+
+import kogo.text.fromCodePoint
+import kogo.text.unicodeLetter
+
+fun nameEnd(text: String, start: Int): Int {
+    var off = start
+    while (off < text.length && (unicodeLetter(text[off].code) || text[off] == '_' || off > start && text[off].isDigit())) {
+        off += 1
+    }
+    return off
+}
+
+// The offset after a comment at start, or start where there is none.
+fun commentEnd(text: String, start: Int): Int =
+    if (text.startsWith("//", start)) {
+        val i = text.indexOf('\n', start)
+        if (i >= 0) i else text.length
+    } else if (text.startsWith("/*", start)) {
+        text.indexOf("*/", start) + 2
+    } else {
+        start
+    }
+
+fun codes(text: String): List<Int> = text.map { it.code }
+
+fun escape(code: Int): String? = fromCodePoint(code)?.let { "$it ${it.length}" }
+`)
+}
+
 // A failure (spec.md 9) is recovered by its own raise scope: raised in
 // a lambda, through the prelude's Go that calls the lambda, and not by
 // a scope inside it. That a failure passes a scope it is raised inside

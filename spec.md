@@ -1383,7 +1383,7 @@ An operator is the function section 6 names, and an enum's `valueOf`
 is the language's (section 3.3).
 
 **Approved for a port and not built yet**: `containsMatchIn`,
-`isDigit`, `sorted`, `uppercase`, a `Map`'s `values` and a `String`'s
+`sorted`, `uppercase`, a `Map`'s `values` and a `String`'s
 `replace(oldValue, newValue)`. Each is Kotlin's, with Kotlin's meaning,
 and goes into `prelude/kogo.kg` when a program first needs it
 (`doc/porting.md`, "Add what the prelude declares").
@@ -1495,6 +1495,7 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `kotlin.math.*`, `Math.toRadians(d)` | `kogo.math.*`, `d * (PI / 180.0)` |
 | `BigDecimal.valueOf(x).stripTrailingZeros().toPlainString()` | `plain(x)`, from `kogo.text`, not `Decimal` |
 | `MessageDigest.getInstance("SHA-256")` on a token's bytes, written as hex | `sha256(token)`, from `kogo.text`; a password's hash is not this |
+| `c.isLetter()`, whose table moves with the JDK's Unicode | `unicodeLetter(c.code)`, from `kogo.text`, Go's table: it answers some letters Java 21's does not, as U+A7CB |
 | `Instant.parse("2025-07-31T14:01:00Z")` | `moment("2025-07-31T14:01:00Z")`, a literal Go reads as RFC 3339 (`prelude/time.kg`) |
 | `OffsetDateTime`, `LocalDateTime` | `Instant`, or `ZonedDateTime` with a named zone |
 | jOOQ (`ctx.select...`, records, `.store()`, `into(X::class.java)`) | `sql"""` and a data class |

@@ -11,7 +11,7 @@
 //	kogo migrate <dir>      apply the migrations in dir to the database (package migrate)
 //	kogo schema <app> <file>
 //	                        write into file the package <app>.schema of the database's
-//	                        tables and enums (package schema)
+//	                        tables, enums and domains (package schema)
 //
 // Each command takes -ext <ext> after its name: the .kg files under
 // ext are the application's own binding files (spec/13-bindings.md), and the Go

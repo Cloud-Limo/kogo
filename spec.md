@@ -972,8 +972,10 @@ column.
 - `select t.*` is allowed when the data class has exactly the table's
   columns. `kogo schema <app> <file>` writes `schema.kg`, package
   `<app>.schema`, with one such data class per table, named for it in
-  PascalCase, and one enum per Postgres enum, each by the mapping of
-  10.4 (`doc/commands.md` says which it leaves out). It is ordinary
+  PascalCase, one enum per Postgres enum, and one typealias per
+  domain, `typealias Cents = Long`, which its columns are written
+  with, each by the mapping of 10.4 (`doc/commands.md` says which it
+  leaves out). It is ordinary
   source, checked in, and written again after each migration; its
   first line says what wrote it, and a data class of a file that
   begins so is a table's row, which never crosses the wire

@@ -464,10 +464,22 @@ func self(d *TypeDecl) *Named {
 func (c *checker) declare(d syntax.Decl, outer string) {
 	v := vis{Pkg: c.pkg.name, file: c.file}
 	taken := func(name string) bool {
-		if c.pkg.types[name] == nil && c.pkg.aliases[name] == nil && c.pkg.vals[name] == nil {
+		var first syntax.Node // the declaration before, and its file
+		var in *syntax.File
+		if t := c.pkg.types[name]; t != nil && t.Decl != nil {
+			first, in = t.Decl, t.file
+		} else if a := c.pkg.aliases[name]; a != nil {
+			first, in = a.decl, a.file
+		} else if v := c.pkg.vals[name]; v != nil && v.Decl != nil {
+			first, in = v.Decl, v.file
+		} else if t == nil && a == nil && v == nil {
 			return false
 		}
-		c.errorf(d, "duplicate", "package %s already declares %s: rename one", c.pkg.name, name)
+		at := ""
+		if first != nil && in != nil {
+			at = fmt.Sprintf(" at %s:%d", in.Name, first.At().Line)
+		}
+		c.errorf(d, "duplicate", "package %s already declares %s%s: rename one", c.pkg.name, name, at)
 		return true
 	}
 	switch d := d.(type) {

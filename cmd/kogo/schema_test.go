@@ -31,7 +31,8 @@ func schemaOf(t *testing.T, file string) (string, string) {
 // kogo schema over the test schema writes a file that kogo check
 // passes with a select * read into each class, and a run again
 // writes the same bytes. It says on stderr, exiting 0, the one table
-// it leaves out, quote, and why.
+// and the two domains it leaves out, and why; the other domains are
+// aliases, which a select * reads through.
 func TestSchemaReads(t *testing.T) {
 	testDB(t)
 	file := filepath.Join(t.TempDir(), "schema.kg")
@@ -41,8 +42,15 @@ func TestSchemaReads(t *testing.T) {
 			t.Fatalf("a run again wrote\n%s\nthe first\n%s", again, text)
 		}
 	}
-	line := 1 + strings.Count(text[:strings.Index(text, "// The table quote")], "\n")
-	want := fmt.Sprintf(`{"file":%q,"line":%d,"column":1,"code":"left-out","message":"The table quote is left out: its column total has the composite type amount, whose class is the author's to write."}`+"\n", file, line)
+	want := ""
+	for _, left := range []string{
+		"The domain d_amount is left out: its base is the composite type amount, whose class is the author's to write.",
+		"The domain d_tags is left out: its base is the array List<String>, which no alias is written for.",
+		"The table quote is left out: its column total has the composite type amount, whose class is the author's to write.",
+	} {
+		line := 1 + strings.Count(text[:strings.Index(text, "// "+left)], "\n")
+		want += fmt.Sprintf(`{"file":%q,"line":%d,"column":1,"code":"left-out","message":%q}`+"\n", file, line, left)
+	}
 	if said != want {
 		t.Fatalf("said\n%s\nwant\n%s", said, want)
 	}

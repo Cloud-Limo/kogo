@@ -10076,3 +10076,20 @@ key in cusoon2 (PR 1878) passed the test written beside it.
 
 Reopens if a key that is a path of the right input names the wrong
 box past a test, or with a null key that should name one.
+
+## A test file's environment has its chain (DEV-1745), 12 Dec 2026
+
+- **`chains()` reaches every environment in `info.Envs`**, which the
+  checker fills only for a test file that holds tests, and `kogo
+  emit` leaves test files out: so no program's emitted Go moves, and
+  `kogo test` gives a test-only environment, and each data class it
+  reaches, its `Env_()` chain. Not taken: a flag on the emitter for
+  `kogo test`, which says again what `info.Envs` says.
+- **The test is `cmd/kogo`'s, by its test mains**: `standinmain.go`
+  builds `CourierEnv` and `FarEnv`, both a test file's alone, by their
+  chains, and does not build without the change. Not taken: a case
+  in `emit`'s own tests, whose helper names each file `tN.kg`, never
+  a test file.
+
+Reopens if a test file's environment is ever built by Go other than
+a test main.

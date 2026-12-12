@@ -42,6 +42,7 @@ fun note(db: Db, env: Env, request: Request, input: Note): Either<String, String
     either { "${env.settings.origin} ${input.to}" }
 @ForHost const val version: String = "v1"
 val hidden: String = "h"
+fun twice(n: Int): Int = n * 2
 `
 
 // The facade names each list, an unchecked list's _op, what an
@@ -110,7 +111,7 @@ import (
 	"fmt"
 	"ROOT/internal/t"
 )
-func main() { fmt.Println(t.Hidden) }
+func main() { fmt.Println(t.Twice(2)) }
 `, "use of internal package"},
 	} {
 		t.Run(c.what, func(t *testing.T) {

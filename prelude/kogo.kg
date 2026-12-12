@@ -156,6 +156,8 @@ external val String.length: Int
 // text[i] is the UTF-16 unit at i, so of "😀" text[0] is half of the
 // pair (spec.md section 3); an index outside the text is a bug, and
 // panics with Kotlin's message, Index 3 out of bounds for length 3.
+// It costs the same at any index: a text of 256 bytes or more is
+// counted in units once, and kept while it is read (decisions.md).
 external fun String.get(index: Int): Char                   // text[i]
 
 external fun String.plus(other: String): String

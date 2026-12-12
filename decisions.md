@@ -10224,3 +10224,35 @@ The Pickup's own:
 
 Reopens if the lexer and parser of DEV-1669 need a key of another
 type, or find a read in a `Tx` block refused that is safe.
+
+## A long String keeps its UTF-16 units (DEV-1749), 12 Dec 2026
+
+- **A text of 256 bytes or more keeps its units in a cache of 16
+  slots**, so `text[i]`, `length`, `indexOf(…, startIndex)`,
+  `startsWith(prefix, startIndex)`, `substring` and every other call
+  that counts UTF-16 units convert it once and not at each call. The
+  Review's loop of DEV-1747, `length` and `text[off]` over every
+  index, went from 0.39 s on 10 KB and 9.9 s on 50 KB to 0.2 ms and
+  1 ms, and 7 to 8 ms on 500 KB, ASCII or not. Measured against: an
+  all-ASCII text read in place, checked at each call, which is still
+  quadratic (2.5 s on 50 KB) and helps no other text; and a
+  remembered place walked forward, linear too but about twice as
+  slow (17 ms on 500 KB), costing an allocation at each call and a
+  walk from the start for a read backwards, and needing each
+  function rewritten. Not taken: either.
+- **Two requests reading at once.** An entry never changes once
+  stored and is swapped in whole, atomically, so readers share it
+  with no lock. A slot is chosen by the text's length, and an entry
+  holds its text, so its memory is not reused while the entry is
+  there; a hit is the same text, compared with `==`, which is one
+  pointer compare when it is. Two texts read at once in one slot push
+  each other out, and each call then converts as before: slower,
+  never a different answer. Not taken: a lock, or a slot by the
+  text's address, which needs `unsafe`.
+- **The cost that lasts**: up to 16 recent long texts and their units,
+  two bytes each, stay alive until pushed out. Under 256 bytes
+  nothing is kept, and `length` only reads the cache, so a text
+  whose length alone is asked is never kept.
+
+Reopens if a program holds many long texts it reads by index at
+once, or if a `String` in emitted Go becomes other than a Go string.

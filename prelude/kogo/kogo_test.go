@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"unicode"
+	"unicode/utf16"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -1001,6 +1002,50 @@ func TestTextByChar(t *testing.T) {
 			String_Get("a😀b", i)
 		}()
 	}
+}
+
+// A long text read by index is converted once, so a loop over 500 KB
+// takes milliseconds where it took hours, and each answer is still
+// Kotlin's, for a character past U+FFFF in the middle and for two
+// texts of one length, which share a slot, read at once.
+func TestLongTextByIndex(t *testing.T) {
+	text := strings.Repeat("ab é ", 100_000) + "😀" + strings.Repeat("x", 300)
+	start, n := time.Now(), int32(0)
+	for off := int32(0); off < String_Length(text); off++ {
+		if String_Get(text, off) == 'é' {
+			n++
+		}
+		if time.Since(start) > time.Second {
+			t.Fatalf("text[%d] reached after %v: a loop by index is not linear", off, time.Since(start))
+		}
+	}
+	if n != 100_000 {
+		t.Errorf("found %d é, want 100000", n)
+	}
+	var wg sync.WaitGroup
+	for _, c := range []struct {
+		s, sub   string
+		n, at    int32
+		startsAt bool
+	}{{"a😀" + strings.Repeat("b", 301), "😀", 304, 2, true}, {strings.Repeat("c", 300) + "ééé", "cc", 303, -1, false}} {
+		wg.Go(func() {
+			u := utf16.Encode([]rune(c.s))
+			for range 200 {
+				for i, want := range u {
+					if got := String_Get(c.s, int32(i)); got != rt.Char(want) {
+						t.Errorf("%q[%d] = %x, want %x", c.sub, i, got, want)
+						return
+					}
+				}
+				if String_Length(c.s) != c.n || String_IndexOf(c.s, 0xDE00, nil) != c.at ||
+					String_StartsWith_String_Int(c.s, "b", 3) != c.startsAt || String_Substring_Int_Int(c.s, 1, 3) != c.sub {
+					t.Errorf("%q: length, indexOf, startsWith or substring differ", c.sub)
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
 }
 
 // isDigit, isWhitespace and digitToInt read Go's Unicode 17.0 tables,

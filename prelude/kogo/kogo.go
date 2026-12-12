@@ -742,9 +742,41 @@ func Map_Get[K, V any](this Map[K, V], key K) *V {
 // A String is a Go string counted as Kotlin counts it, in UTF-16
 // units (spec.md section 3). An operation that would leave half of a
 // surrogate pair leaves U+FFFD, which utf16.Decode writes for one.
-func units(s string) []uint16 { return utf16.Encode([]rune(s)) }
+//
+// A text of cachedFrom bytes or more keeps its units in unitCache, so
+// that a loop reading it by index converts it once and not at each
+// step (decisions.md, DEV-1749). An entry never changes once stored
+// and its slot is chosen by the text's length; two texts read at once
+// in one slot push each other out, which costs a conversion each call
+// as before and changes no answer. Its units are only ever read.
+func units(s string) []uint16 {
+	if len(s) < cachedFrom {
+		return utf16.Encode([]rune(s))
+	}
+	slot := &unitCache[uint64(len(s))*0x9E3779B97F4A7C15>>60]
+	if e := slot.Load(); e != nil && e.text == s {
+		return e.units
+	}
+	u := utf16.Encode([]rune(s))
+	slot.Store(&textUnits{s, u})
+	return u
+}
+
+const cachedFrom = 256
+
+var unitCache [16]atomic.Pointer[textUnits]
+
+type textUnits struct {
+	text  string
+	units []uint16
+}
 
 func String_Length(this string) int32 {
+	if len(this) >= cachedFrom {
+		if e := unitCache[uint64(len(this))*0x9E3779B97F4A7C15>>60].Load(); e != nil && e.text == this {
+			return int32(len(e.units))
+		}
+	}
 	n := int32(0)
 	for _, r := range this {
 		if n++; r >= 0x10000 {

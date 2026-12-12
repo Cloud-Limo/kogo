@@ -9956,3 +9956,31 @@ words. The example's gate takes a `SerializableTx`
 (`dav/server/session.kg:31`). Reopens with a unique box told on
 leaving whose reader checks in another transaction than the save
 writes in, or a Kogo that no longer reruns on a unique violation.
+
+## LocalTime's parts, the parses and the weekday adjusters are java.time's (DEV-1731), 12 Dec 2026
+
+- **Each name is `java.time`'s, with its meaning there**: `LocalTime`'s
+  `hour`, `minute` and `of`, the two `parse`s, `LocalDate`'s
+  `minusYears`, `withDayOfMonth` and `with`, and `TemporalAdjusters`'
+  `next` and `previous` (the lead, 12 Dec 2026; `doc/design.md`,
+  principle 3, point 4). Reopens if Kogo ever names a prelude function
+  apart from Kotlin's and `java.time`.
+- **`parse` reads with the wire's readers and panics with the start
+  of `java.time`'s message**, `Text '…' could not be parsed`. Not
+  taken: the rest of it, an index where the form breaks or the field
+  out of range, which is a reader of `java.time`'s own for a panic's
+  words. A year outside four digits panics where `java.time` reads it,
+  listed in spec.md 12. Reopens with a program that parses such a year
+  or reads the panic's reason.
+- **A `TemporalAdjuster` is compared and written as Kotlin's is not:**
+  `==` on one is an error where check sees it and panics where it does
+  not, and its text panics, as a `MatchResult`'s (spec.md 3). Kotlin
+  makes a new lambda at each `next(SUNDAY)`, so two are never equal
+  and its text is a class and an identity. Its Go is a struct of the
+  day and the direction with unexported fields, which rt takes for a
+  handle. Not taken: by value, which Kotlin's identity contradicts.
+- **The refusal's code is `function-equality`**, since a `java.time`
+  adjuster is a functional interface, and the row in spec.md 14 names
+  it. Not taken: `handle-equality`, since an adjuster is no handle of
+  the environment's, or a code of its own, a code and a row for one
+  type. Reopens with a second prelude type that is a function in Kotlin.

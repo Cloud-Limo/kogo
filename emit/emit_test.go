@@ -1529,6 +1529,94 @@ fun start(second: Long): String {
 `)
 }
 
+// LocalTime's parts, the parses, minusYears, withDayOfMonth and the
+// weekday adjusters give what java.time gives, each value and message
+// Kotlin 2.4's (prelude/time.kg). 2026-12-13 is a Sunday.
+func TestDateParts(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{
+		{`t.Of(9, 5)`, "09:05 9 5"},
+		{`t.Of(23, 59)`, "23:59 23 59"},
+		{`t.Of(24, 0)`, "panics: Invalid value for HourOfDay (valid values 0 - 23): 24"},
+		{`t.Of(-1, 0)`, "panics: Invalid value for HourOfDay (valid values 0 - 23): -1"},
+		{`t.Of(10, 60)`, "panics: Invalid value for MinuteOfHour (valid values 0 - 59): 60"},
+		{`t.Time("13:45:30.120")`, "13:45:30.120 13 45"},
+		{`t.Time("13:45:30.")`, "13:45:30 13 45"},
+		{`t.Time("24:00")`, "panics: Text '24:00' could not be parsed"},
+		{`t.Time("1:45")`, "panics: Text '1:45' could not be parsed"},
+		{`t.Date("2024-02-29")`, "2024-02-29"},
+		{`t.Date("0000-01-01")`, "0000-01-01"},
+		{`t.Date("2026-02-29")`, "panics: Text '2026-02-29' could not be parsed"},
+		{`t.Date("2026-2-3")`, "panics: Text '2026-2-3' could not be parsed"},
+		{`t.Date("2026-01-01T00:00")`, "panics: Text '2026-01-01T00:00' could not be parsed"},
+		{`t.MinusYears("2024-02-29", 1)`, "2023-02-28"},
+		{`t.MinusYears("2024-02-29", 4)`, "2020-02-29"},
+		{`t.MinusYears("2026-11-15", -3)`, "2029-11-15"},
+		{`t.MinusYears("2026-11-15", 1000002025)`, "-999999999-11-15"},
+		{`t.MinusYears("2026-11-15", 1000002026)`, "panics: Invalid value for Year (valid values -999999999 - 999999999): -1000000000"},
+		{`t.MinusYears("2026-11-15", -9223372036854775808)`, "panics: Invalid value for Year (valid values -999999999 - 999999999): -9223372036854773783"},
+		{`t.MinusYears("2026-11-15", 9223372036854775807)`, "panics: Invalid value for Year (valid values -999999999 - 999999999): -9223372036854773781"},
+		{`t.FirstTwoYearsBack("2026-11-15")`, "2024-11-01"},
+		{`t.WithDay("2024-02-15", 29)`, "2024-02-29"},
+		{`t.WithDay("2026-02-15", 29)`, "panics: Invalid date 'February 29' as '2026' is not a leap year"},
+		{`t.WithDay("2026-02-15", 30)`, "panics: Invalid date 'FEBRUARY 30'"},
+		{`t.WithDay("2026-04-15", 31)`, "panics: Invalid date 'APRIL 31'"},
+		{`t.WithDay("2026-04-15", 32)`, "panics: Invalid value for DayOfMonth (valid values 1 - 28/31): 32"},
+		{`t.WithDay("2026-04-15", 0)`, "panics: Invalid value for DayOfMonth (valid values 1 - 28/31): 0"},
+		{`t.Sundays("2026-12-13")`, "2026-12-20 2026-12-06"},
+		{`t.Sundays("2026-12-12")`, "2026-12-13 2026-12-06"},
+		{`t.Around("2026-12-12", 0)`, "2026-12-14 2026-12-11"},
+		{`t.Around("2026-12-31", -999997973)`, "panics: Invalid value for Year (valid values -999999999 - 999999999): 1000000000"},
+		{`t.Around("2026-01-01", 1000002025)`, "panics: Invalid value for EpochDay (valid values -365243219162 - 365241780471): -365243219165"},
+		{`t.Same()`, "panics: a TemporalAdjuster cannot be compared: Kotlin compares it by identity, not by what it holds"},
+		{`t.Text()`, "panics: a TemporalAdjuster has no text: write what it answers, or the other properties"},
+	}, `package t
+
+import kogo.time.DayOfWeek
+import kogo.time.LocalDate
+import kogo.time.LocalTime
+import kogo.time.TemporalAdjusters
+
+fun of(hour: Int, minute: Int): String {
+    val at = LocalTime.of(hour, minute)
+    return "$at ${at.hour} ${at.minute}"
+}
+
+fun time(text: String): String {
+    val at = LocalTime.parse(text)
+    return "$at ${at.hour} ${at.minute}"
+}
+
+fun date(text: String): LocalDate = LocalDate.parse(text)
+
+fun minusYears(text: String, years: Long): LocalDate = LocalDate.parse(text).minusYears(years)
+
+fun firstTwoYearsBack(text: String): LocalDate = LocalDate.parse(text).minusYears(2L).withDayOfMonth(1)
+
+fun withDay(text: String, day: Int): LocalDate = LocalDate.parse(text).withDayOfMonth(day)
+
+fun sundays(text: String): String {
+    val day = LocalDate.parse(text)
+    return "${day.with(TemporalAdjusters.next(DayOfWeek.SUNDAY))} ${day.with(TemporalAdjusters.previous(DayOfWeek.SUNDAY))}"
+}
+
+fun around(text: String, years: Long): String {
+    val day = LocalDate.parse(text).minusYears(years)
+    return "${day.with(TemporalAdjusters.next(DayOfWeek.MONDAY))} ${day.with(TemporalAdjusters.previous(DayOfWeek.FRIDAY))}"
+}
+
+// Behind a type parameter check cannot see the adjuster, so == and the
+// text panic at run time.
+fun <T> equal(a: T, b: T): Boolean = a == b
+
+fun same(): Boolean = equal(TemporalAdjusters.next(DayOfWeek.SUNDAY), TemporalAdjusters.next(DayOfWeek.SUNDAY))
+
+fun <T> textOf(a: T): String = "$a"
+
+fun text(): String = textOf(TemporalAdjusters.previous(DayOfWeek.SUNDAY))
+`)
+}
+
 // kogo.time's moment gives the instant its RFC 3339 text names, in UTC
 // or at an offset (prelude/time.kg).
 func TestMoment(t *testing.T) {

@@ -155,18 +155,19 @@ its two sides must fit where the other's type is wanted (section 5.1),
 `?` aside, so `x == null` passes and `Int == Long` and `String == Int`
 are errors.
 A handle of the prelude's (`Db`, `Tx`, `SerializableTx`, `Http`,
-`Console`, `Log`, `Clock`, `Request`, `Raise`, `Smtp`), a `Regex` and a
-`MatchResult` are the exception: Kotlin compares each by identity, so `==` on one, or on a
-value whose type holds one, is an error where check sees it
-(`handle-equality`, `regex-equality`), as for a `ByteArray` below, and
+`Console`, `Log`, `Clock`, `Request`, `Raise`, `Smtp`), a `Regex`, a
+`MatchResult` and a `TemporalAdjuster` are the exception: Kotlin
+compares each by identity, so `==` on one, or on a value whose type
+holds one, is an error where check sees it (`handle-equality`,
+`regex-equality`, `function-equality`), as for a `ByteArray` below, and
 panics where it does not (section 14). A handle has no text: in a
 template or `toString()`, a handle or a value whose type holds one is
 an error (`handle-text`), and panics where check does not see it,
 behind a type parameter: write what the handle answers, or the other
 properties. The prelude's other types with no text of their own
-(`MatchResult`, `rpc.Row`, and `kogo.test`'s `StandIn`,
-`SmtpStandIn`, `Answer` and `Sent`) panic too, at run time alone,
-saying the type has no text.
+(`MatchResult`, `TemporalAdjuster`, `rpc.Row`, and `kogo.test`'s
+`StandIn`, `SmtpStandIn`, `Answer` and `Sent`) panic too, at run time
+alone, saying the type has no text.
 
 A value that holds a function is not compared, though Kotlin compares
 functions by reference. `==` and `!=` are an error where either side's
@@ -1414,17 +1415,23 @@ and not a promise that it is all:
 - `split(delimiter)` takes one `String`, where Kotlin's also takes
   several, a `Char`, `ignoreCase` and `limit`; `split(regex)` takes no
   `limit`.
-- A bug's message is Kotlin's but for these three. Kotlin words an index
+- A bug's message is Kotlin's but for these four. Kotlin words an index
   outside a list by the list's class, so `emptyList<Int>()[0]` is
   `Empty list doesn't contain element at index 0.` there and `Index 0
   out of bounds for length 0` here, as for every list; a `replace`
-  whose text names no group says so in Kogo's words; and `minBy` of an
+  whose text names no group says so in Kogo's words; `minBy` of an
   empty list says `List is empty.`, where Kotlin's exception has no
-  message.
+  message; and `LocalDate.parse` and `LocalTime.parse` say `Text '…'
+  could not be parsed`, the start of `java.time`'s message, which goes
+  on to say why.
 - `sin`, `cos` and `asin` (`kogo.math`) are Go's.
 - A `Decimal` writes the digits Postgres sent, where Java's `BigDecimal`
   writes an exponent for a small number: `0.0000001` is `1E-7` in
   Kotlin.
+- `LocalDate.parse` reads a year of four digits, as the wire does, and
+  panics on a signed or longer one, `+12026-01-01`, which `java.time`
+  reads. `TemporalAdjusters` has `next` and `previous` alone, and
+  `LocalDate.with` takes no other adjuster (`prelude/time.kg`).
 
 ## 14. Not in Kogo
 
@@ -1475,7 +1482,7 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `val n = 3000000000`, a `Long` | `3000000000L` |
 | a top-level `val` that reads one below it through a function | declare the one it reads above it |
 | two files whose top-level `val`s use each other's files | move the `val`s into one file, or make one a fun |
-| `==` on a value that holds a function, as `rule == rule` | compare the other properties |
+| `==` on a value that holds a function, as `rule == rule`, or a `TemporalAdjuster` (`function-equality`) | compare the other properties, or the `DayOfWeek` the adjuster was made from |
 | two funs of one name imported from two packages | `import ... as` on one |
 | an import of a name the file's own package declares | `import ... as`, or rename one |
 | a call to a fun after a local of its name, as `val job = job(id)` then `job(2)` | name the local otherwise (section 6) |

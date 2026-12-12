@@ -5,10 +5,13 @@
 // There is no default zone: every conversion names its zone.
 //
 // ofEpochSecond, ofSeconds, ofDays, ofHours, ofMinutes, plus, minus,
-// atZone, plusDays, minusDays, plusSeconds and ZoneId.of panic where
-// java.time's throw, with its message: "Instant exceeds minimum or
-// maximum instant", "long overflow", "Invalid value for EpochDay" past
-// a LocalDate's years ±999,999,999, or "Unknown time-zone ID: X".
+// atZone, plusDays, minusDays, plusSeconds, ZoneId.of, LocalTime.of,
+// minusYears, withDayOfMonth and with panic where java.time's throw,
+// with its message: "Instant exceeds minimum or maximum instant",
+// "long overflow", "Invalid value for EpochDay" or "Invalid value for
+// Year" past a LocalDate's years ±999,999,999, "Invalid value for
+// HourOfDay (valid values 0 - 23): 24", "Invalid date 'FEBRUARY 30'",
+// or "Unknown time-zone ID: X".
 package kogo.time
 
 // The environment holds a Clock; a test hands one that says a fixed
@@ -173,3 +176,37 @@ external fun moment(text: String): Instant
 enum class DayOfWeek { MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY }
 
 external val DayOfWeek.value: Int
+
+// minusYears from 29 February to a year that has none gives 28 February.
+//
+// parse reads the ISO form alone, 2026-11-15 and 14:30, 14:30:05 or
+// 14:30:05.120, and panics "Text '2026-02-30' could not be parsed" on
+// a text that is none, as java.time's throws (whose message goes on to
+// say why). It is for a text the program wrote: a caller's text is read
+// by the wire (spec/15-operations.md 15.4) or a reader that refuses.
+// A date's year is four digits, as the wire's: a signed or longer one,
+// +12026-01-01, which java.time reads, panics (spec.md 12).
+external object LocalTime {
+    fun of(hour: Int, minute: Int): LocalTime
+    fun parse(text: String): LocalTime
+}
+external object LocalDate {
+    fun parse(text: String): LocalDate
+}
+external val LocalTime.hour: Int
+external val LocalTime.minute: Int
+external fun LocalDate.minusYears(yearsToSubtract: Long): LocalDate
+external fun LocalDate.withDayOfMonth(dayOfMonth: Int): LocalDate
+
+// next and previous are strict, as java.time's: from a Sunday,
+// next(SUNDAY) is seven days on and previous(SUNDAY) seven back. They
+// are the whole of TemporalAdjusters here, and with takes no other
+// adjuster. Each panics past a LocalDate's range, as plusDays does.
+// An adjuster is a function in java.time, compared by identity: == on
+// one is an error (spec.md 3), and it has no text.
+external class TemporalAdjuster
+external object TemporalAdjusters {
+    fun next(dayOfWeek: DayOfWeek): TemporalAdjuster
+    fun previous(dayOfWeek: DayOfWeek): TemporalAdjuster
+}
+external fun LocalDate.with(adjuster: TemporalAdjuster): LocalDate

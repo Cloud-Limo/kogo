@@ -665,6 +665,8 @@ func TestFunctionEquality(t *testing.T) {
 		{rule + "fun f(a: Rule?, b: Rule): Boolean = a ‸== b", "function-equality", "compares a Rule?, and Rule's property test"},
 		{rule + "fun f(a: Pair<String, Rule>, b: Pair<String, Rule>): Boolean = a ‸== b", "function-equality", "Rule's property test"},
 		{"data class N(val next: N?, val f: () -> Unit)\nfun f(a: N): Boolean = a ‸== a", "function-equality", "N's property f"},
+		// java.time's adjuster is a function, so Kotlin compares it by identity.
+		{"import kogo.time.TemporalAdjuster\nfun f(a: TemporalAdjuster, b: TemporalAdjuster): Boolean = a ‸== b\n---\npackage kogo.time\nexternal class TemporalAdjuster", "function-equality", "== compares a TemporalAdjuster, which Kotlin compares by identity, not by the DayOfWeek it was made from: compare those"},
 	})
 }
 

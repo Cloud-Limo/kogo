@@ -125,9 +125,9 @@ constraints) is worth typing.
 5. **Go is a backend, not a source language, and it is read:** of two
    ways to emit the same behaviour, take the one a reader follows,
    though it costs emitter lines or a re-emit of the port. Line
-   directives map it back to the source, written at the start of each
-   line: `/*line ../../src/a.kg:26*/`, padded so that the code starts
-   at one column, then indented a tab a level; except
+   directives map the emitted Go back to the source, written at the
+   start of each line: `/*line ../../src/a.kg:26*/`, padded so that
+   the code starts at one column, then indented a tab a level; except
    the later lines of a statement's raw string, which hold no code. A
    closure whose body is one `return` sits on the line it is written
    in, its body between its own line's directive and that line's; but

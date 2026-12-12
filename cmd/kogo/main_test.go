@@ -247,17 +247,20 @@ sign out: 200 ["session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"] {"
 sign out refused: 200 [] {"type":"refused","message":"You are not signed in.","field":null}
 no browser: 200 {"type":"ok","value":"nobody"}
 a shop's page: 200 {"type":"ok","value":"nobody"}
-the admin's page, typed in: 200 {"type":"ok","value":"nobody"}
-an extra origin, with a slash: 200 {"type":"ok","value":"nobody"}
+a shop's page, typed in: 200 {"type":"ok","value":"nobody"}
+an extra origin: 200 {"type":"ok","value":"nobody"}
 an old browser on a shop's page: 200 {"type":"ok","value":"nobody"}
 another of the site's hosts: 403 Invalid origin
 another site: 403 Invalid origin
 same-origin, from an origin not ours: 403 Invalid origin
 an origin not ours: 403 Invalid origin
 a prefix of ours: 403 Invalid origin
+a host that only begins with ours: 403 Invalid origin
+another shop's page: 403 Invalid origin
 null: 403 Invalid origin
 null, same-origin: 403 Invalid origin
 null, none: 403 Invalid origin
+no Host, its Origin the scheme alone: 403 Invalid origin
 a session with its token: 200 {"type":"ok","value":"session 00000000-0000-0000-0000-00000000000a"}
 a session with no token: 403 Invalid CSRF token
 a session with another's token: 403 Invalid CSRF token

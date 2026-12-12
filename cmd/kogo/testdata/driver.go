@@ -57,7 +57,7 @@ insert into supply_agreement (operator_id, supplier_id, driver_share_percent) va
 insert into invoice (id, number, total_cents, status) values
     ('00000000-0000-0000-0000-000000000005', 'INV-1', 1000, 'paid'),
     ('00000000-0000-0000-0000-000000000006', 'INV-2', null, 'sent');
-insert into shop (domain) values ('https://shop.example');
+insert into shop (domain) values ('https://other-shop.example'); -- a check reading it would pass that page
 insert into session (id, csrf_token, expires_at) values
     ('00000000-0000-0000-0000-00000000000a', 'live token', '2027-01-01 00:00:00+00'),
     ('00000000-0000-0000-0000-00000000000b', 'old token', '2026-01-01 00:00:00+00');
@@ -337,15 +337,17 @@ func main() {
 	cookies("sign out refused", "signOut", "", "")
 
 	// 27 and 28: a list's check of the Origin and the session's
-	// token, each request with the headers named: Sec-Fetch-Site,
-	// Origin, the session's cookie and X-CSRF-Token, "" for none.
+	// token, each request to https://shop.example, as the proxy says
+	// it, with the headers named: Sec-Fetch-Site, Origin, the
+	// session's cookie and X-CSRF-Token, "" for none.
 	h3 := rpc.NewHandler(origin.Counter, pool, origin.CounterEnv{Clock: clock, Settings: origin.Settings{
-		AdminOrigin: "https://admin.example", ExtraAllowedOrigins: kogo.ListOf("http://localhost:5173")}}, slog.New(slog.DiscardHandler))
-	op := "whoAmI"
+		ExtraAllowedOrigins: kogo.ListOf("http://localhost:5173")}}, slog.New(slog.DiscardHandler))
+	op, host := "whoAmI", "shop.example"
 	from := func(what, site, from, sid, token string) {
 		w, r := httptest.NewRecorder(), httptest.NewRequest("POST", "/"+op, nil)
+		r.Host = host
 		r.Header.Set("Content-Type", "application/json")
-		for name, value := range map[string]string{"Sec-Fetch-Site": site, "Origin": from, "Cookie": sid, "X-CSRF-Token": token} {
+		for name, value := range map[string]string{"X-Forwarded-Proto": "https", "Sec-Fetch-Site": site, "Origin": from, "Cookie": sid, "X-CSRF-Token": token} {
 			if value != "" {
 				r.Header.Set(name, value)
 			}
@@ -356,17 +358,22 @@ func main() {
 	const live, old = "SID=00000000-0000-0000-0000-00000000000a", "SID=00000000-0000-0000-0000-00000000000b"
 	from("no browser", "", "", "", "")
 	from("a shop's page", "same-origin", "https://shop.example", "", "")
-	from("the admin's page, typed in", "none", "https://admin.example", "", "")
-	from("an extra origin, with a slash", "", "http://localhost:5173/", "", "")
+	from("a shop's page, typed in", "none", "https://shop.example", "", "")
+	from("an extra origin", "", "http://localhost:5173", "", "")
 	from("an old browser on a shop's page", "", "https://shop.example", "", "")
 	from("another of the site's hosts", "same-site", "https://shop.example", "", "")
 	from("another site", "cross-site", "https://shop.example", "", "")
 	from("same-origin, from an origin not ours", "same-origin", "https://other.example", "", "")
 	from("an origin not ours", "", "https://other.example", "", "")
 	from("a prefix of ours", "", "https://shop.exampl", "", "")
+	from("a host that only begins with ours", "", "https://shop.example.evil.net", "", "")
+	from("another shop's page", "", "https://other-shop.example", "", "")
 	from("null", "", "null", "", "")
 	from("null, same-origin", "same-origin", "null", "", "")
 	from("null, none", "none", "null", "", "")
+	host = "" // as HTTP/1.0 may send it
+	from("no Host, its Origin the scheme alone", "", "https://", "", "")
+	host = "shop.example"
 	from("a session with its token", "same-origin", "https://shop.example", live, "live token")
 	from("a session with no token", "same-origin", "https://shop.example", live, "")
 	from("a session with another's token", "same-origin", "https://shop.example", live, "old token")

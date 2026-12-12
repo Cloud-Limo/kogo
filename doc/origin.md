@@ -15,6 +15,9 @@ but `sameSite` and `liveSession`. `fromOurPage` and `tokenMatches` are
 the names of the session that answered Q6, not decided: cusoon2's to
 name. The cookie is read with Kotlin's `Uuid.parseOrNull`, not the
 `toUuidOrNull` this document first invented (`decisions.md`, DEV-964).
+Since 3 Dec 2026 the Origin must be the request's own host or one of
+the settings' extras, compared with `==`, not the table read below
+(DEV-1333; `examples/27_origin.kg`; `decisions.md`, DEV-1738).
 
 ## What the Kotlin does
 

@@ -121,8 +121,8 @@ create table letter (
     draft bytea
 );
 
--- The domains whose pages may call, and their visitors' sessions
--- (examples/27_origin.kg, examples/28_session.kg).
+-- A shop's domains (prelude/kogo/test's tests), and its visitors'
+-- sessions (examples/28_session.kg).
 create table shop (
     domain text primary key
 );

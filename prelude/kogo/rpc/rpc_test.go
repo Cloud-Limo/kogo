@@ -548,6 +548,9 @@ func TestCall(t *testing.T) {
 	cross, wild := Mood("Cross"), Mood("Wild")
 	who, err := Call(calls, r, NewOp[env, rt.Unit, Who]("who"), rt.Unit{})
 	reply, replyErr := Call(calls, r, NewOp[env, Person, Reply[string]]("signIn"), Person{Name: "called-in"})
+	hostless := r.Clone(ctx)
+	hostless.Host = ""
+	nobody, _ := Call(calls, hostless, NewOp[env, rt.Unit, Who]("who"), rt.Unit{})
 	calls.Limit = 100 * time.Millisecond
 	for i, c := range [][2]string{
 		{show(Call(calls, r, addOp, Person{Name: "called"})), "secret answer"},
@@ -560,6 +563,7 @@ func TestCall(t *testing.T) {
 		{show(Call(calls, r, NewOp[env, Felt, int32]("feel"), Felt{Moods: []*Mood{&cross, &wild}})), "0 400 feel: input.moods[1] is not one of Calm, Cross"},
 		{show(Call(calls, r, NewOp[env, rt.Unit, int32]("deadlocked"), rt.Unit{}))[:12], "0 503 reques"},
 		{fmt.Sprint(*who.Header, who.Address, err), "me192.0.2.1<nil>"},
+		{fmt.Sprint(*who.Host, " ", nobody.Host), "example.com <nil>"},
 		{fmt.Sprint(reply.Answer, len(reply.Cookies), replyErr), "in1 <nil>"},
 	} {
 		if c[0] != c[1] {
@@ -585,7 +589,7 @@ func TestCall(t *testing.T) {
 	if f, _ := err.(Failed); f.Status != 503 {
 		t.Errorf("deadlocked fails with %#v, want a Failed of 503", err)
 	}
-	if got, want := strings.Join(served, ","), "who ok,signIn ok,add ok,add refused,add 500,named refused,add 400,nothing 404,feel ok,feel 400,deadlocked 503"; got != want {
+	if got, want := strings.Join(served, ","), "who ok,signIn ok,who ok,add ok,add refused,add 500,named refused,add 400,nothing 404,feel ok,feel 400,deadlocked 503"; got != want {
 		t.Errorf("served %s, want %s", got, want)
 	}
 	// SetCookies writes what a browser's call would have set.

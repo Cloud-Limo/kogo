@@ -2659,7 +2659,8 @@ Each entry: what was decided, why, and what would reopen it.
 - **`clientAddress` is the host of the connection's address.** Behind a proxy, `main`
   sets the request's `RemoteAddr` from the proxy's header before the handler sees it,
   since only `main` knows which proxy to trust. A header's first value is its value;
-  `header("Host")` is the request's host, which Go keeps out of its headers.
+  `header("Host")` is the request's host, which Go keeps out of its headers,
+  and null when it had none (DEV-1740), not Go's `""`.
 - **Not handled**: the request's `Content-Type`, which belongs with the CSRF checks.
   The body's size is the Handler's `MaxBody` (DEV-1056).
 
@@ -10022,3 +10023,25 @@ writes in, or a Kogo that no longer reruns on a unique violation.
   it. Not taken: `handle-equality`, since an adjuster is no handle of
   the environment's, or a code of its own, a code and a row for one
   type. Reopens with a second prelude type that is a function in Kotlin.
+
+## The origin example checks the request's own host (DEV-1738), 12 Dec 2026
+
+- **`isSecure` is the example's, reading `X-Forwarded-Proto`**, as
+  cusoon2's `app.kg` writes it: `request.header` already reads it.
+  Not taken: a name in `kogo.rpc`, which the brief kept out. Reopens
+  with a second application that writes it.
+- **The own origin is made only when there is a `Host`**, with
+  `?.let`: Kogo refuses `"https://" + request.header("Host")`, a
+  `String?` added to a `String`, where Kotlin writes `"https://null"`.
+  A request with no Host then matches no own origin: Go gives `""`
+  for it, and the prelude answers that null (DEV-1740), so the
+  example's driver refuses such a request whose Origin is `https://`.
+  Not taken: `?: ""`, whose `"https://"` an Origin could equal.
+- **`sameSite` no longer takes the `Tx`**, since it reads no table;
+  `fromOurPage` keeps it, for `tokenMatches` and the check's shape.
+- **The `shop` table stays in the test schema**, since `kogo.test`'s
+  own tests write to it. The driver puts another shop's domain in it,
+  so that "another shop's page" fails against the old check's table
+  read, as "a host that only begins with ours" fails with
+  `startsWith`. Not taken: another site's Origin that begins with
+  ours, which tests the first case twice.

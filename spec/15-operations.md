@@ -445,7 +445,7 @@ states it, and the test named holds it, by its package:
 | Reading the input | match a key in any case, skip an unknown key, read a number as a `float64` | The strict reader of 15.4: 400. A key given twice is read, the last counting, as Go and `JSON.parse` do | `rpc.TestStrict`, `rpc.TestHandler` |
 | Writing a string | escape `<`, `>`, `&`, U+2028 and U+2029 | As Kotlin writes it (15.4) | `rpc.TestQuote` |
 | A header's value | give its bytes | One the program reads that is not UTF-8 is 400, naming the header | `rpc.TestLimits` |
-| `Host` | keep it out of the headers | `request.header("Host")` gives it | `rpc.TestHandler` |
+| `Host` | keep it out of the headers, `""` when the request had none | `request.header("Host")` gives it, `null` when the request had none | `rpc.TestHandler`, `rpc.TestCall` |
 | A cookie | drop one HTTP cannot carry, with a line in its own log; write no `Max-Age` for 0 | A panic, as for one a browser drops; `maxAgeSeconds` of 0 or less ends the cookie, `Max-Age=0` | `rpc.TestHandler`, `cmd/kogo.TestEmittedGoRuns` |
 
 Where the driver, pgx, or its pool would decide, the database handle

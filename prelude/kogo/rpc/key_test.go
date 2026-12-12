@@ -52,7 +52,11 @@ func TestCallChecksKey(t *testing.T) {
 		{Trip{Key: key("hours"), Leg: &Leg{}}, fault("hours") + ", as leg.hours"},
 		{Trip{Key: key("key[0]")}, fault("key[0]") + ", as key"},
 		{Trip{Key: key("stops[2].mobile"), Stops: two}, fault("stops[2].mobile")},
-		{Trip{Key: key("leg.stops[x]"), Leg: &Leg{}}, fault("leg.stops[x]")}, // two lists are named stops,
+		{Trip{Key: key("leg.stops[x]"), Leg: &Leg{}}, fault("leg.stops[x]")}, // two lists are named stops, so no path is offered.
+		{Trip{Key: key("stops[-1]"), Stops: two}, fault("stops[-1]")},
+		{Trip{Key: key("stops[01]"), Stops: two}, fault("stops[01]")},
+		{Trip{Key: key("stops[1"), Stops: two}, fault("stops[1")},
+		{Trip{Key: key("stops[1]xmobile"), Stops: two}, fault("stops[1]xmobile")},
 		{Trip{Key: key("leg.")}, fault("leg.")},
 	} {
 		got := func() (got any) {

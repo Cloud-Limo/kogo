@@ -57,7 +57,7 @@ insert into supply_agreement (operator_id, supplier_id, driver_share_percent) va
 insert into invoice (id, number, total_cents, status) values
     ('00000000-0000-0000-0000-000000000005', 'INV-1', 1000, 'paid'),
     ('00000000-0000-0000-0000-000000000006', 'INV-2', null, 'sent');
-insert into shop (domain) values ('https://other-shop.example'); -- no check reads it
+insert into shop (domain) values ('https://other-shop.example'); -- a check reading it would pass that page
 insert into session (id, csrf_token, expires_at) values
     ('00000000-0000-0000-0000-00000000000a', 'live token', '2027-01-01 00:00:00+00'),
     ('00000000-0000-0000-0000-00000000000b', 'old token', '2026-01-01 00:00:00+00');
@@ -367,7 +367,7 @@ func main() {
 	from("an origin not ours", "", "https://other.example", "", "")
 	from("a prefix of ours", "", "https://shop.exampl", "", "")
 	from("a host that only begins with ours", "", "https://shop.example.evil.net", "", "")
-	from("another shop's page", "same-origin", "https://other-shop.example", "", "")
+	from("another shop's page", "", "https://other-shop.example", "", "")
 	from("null", "", "null", "", "")
 	from("null, same-origin", "same-origin", "null", "", "")
 	from("null, none", "none", "null", "", "")

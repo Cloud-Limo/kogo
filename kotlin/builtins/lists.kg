@@ -26,6 +26,7 @@ fun lists(f: String, xs: List<Long>, ys: List<Long>, n: Int, m: Int): String? = 
     "filterNot" -> "${xs.filterNot { it > n }} ${(xs + ys).toSet().filter { it % 2L == 0L }} ${(ys + xs).toSet().toList()}"
     "mapOf" -> "${mapOf(n to xs, m to ys, n to ys)} ${mapOf<Long, Int>().size} ${mapOf(1 to n)[m]}"
     "minBy" -> if (xs.isEmpty()) "" else "${xs.minBy { it % 3L }} ${xs.minBy { -it }} ${xs.mapIndexed { i, x -> x / 2L to i }.minBy { it.first }.second}"
+    "maxByOrNull" -> "${xs.maxByOrNull { it % 3L }} ${xs.minByOrNull { -it }} ${xs.mapIndexed { i, x -> x / 2L to i }.maxByOrNull { it.first }?.second} ${xs.mapIndexed { i, x -> x / 2L to i }.minByOrNull { it.first }?.second} ${listOf<Long>().maxByOrNull { it }} ${(xs + ys).maxByOrNull { it.toDouble() / n.toLong().toDouble() }} ${(xs + ys).minByOrNull { it.toDouble() / m.toLong().toDouble() }}"
     "map" -> "${xs.map { it * m }}"
     "mapIndexed" -> "${xs.mapIndexed { i, x -> x - i }}"
     "zip" -> "${xs.zip(ys)}"

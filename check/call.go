@@ -379,11 +379,12 @@ func layoutPiece(text string) string {
 	return ""
 }
 
-// sortKey refuses the prelude's sortedBy, sortedByDescending and
-// minBy on a key, and maxOrNull and minOrNull on an element, whose type
-// Kogo does not order (spec.md 12), where Kotlin orders any Comparable
-// and refuses the rest at compile time. minBy's key and the element
-// may not be null, as in Kotlin, where a T? is not Comparable.
+// sortKey refuses the prelude's sortedBy, sortedByDescending, minBy,
+// maxByOrNull and minByOrNull on a key, and maxOrNull and minOrNull on
+// an element, whose type Kogo does not order (spec.md 12), where
+// Kotlin orders any Comparable and refuses the rest at compile time.
+// minBy's, maxByOrNull's and minByOrNull's key and the element may not
+// be null, as in Kotlin, where a T? is not Comparable.
 func (c *checker) sortKey(e *syntax.Call, call *Call) {
 	f := call.Func
 	if f.Pkg != "kogo" || f.Receiver == nil {
@@ -395,7 +396,7 @@ func (c *checker) sortKey(e *syntax.Call, call *Call) {
 	switch {
 	case (f.Name == "sortedBy" || f.Name == "sortedByDescending") && len(call.TypeArgs) == 2 && len(e.Args) == 1:
 		k, at = nonNull(call.TypeArgs[1]), e.Args[0].Value
-	case f.Name == "minBy" && len(call.TypeArgs) == 2 && len(e.Args) == 1:
+	case (f.Name == "minBy" || f.Name == "maxByOrNull" || f.Name == "minByOrNull") && len(call.TypeArgs) == 2 && len(e.Args) == 1:
 		k, at, may = call.TypeArgs[1], e.Args[0].Value, ""
 		if _, ok := k.(*Nullable); ok {
 			fix = "give it a default with ?:"
@@ -408,7 +409,10 @@ func (c *checker) sortKey(e *syntax.Call, call *Call) {
 	if k == unknown || is(k, tInt) || is(k, tLong) || is(k, tDouble) || is(k, tString) || is(k, tChar) || is(k, tBoolean) {
 		return
 	}
-	c.errorf(at, "sort-key", "this %[1]s is a %[2]s, and %[3]s %[4]s an Int, a Long, a Double, a String, a Char or a Boolean%[5]s: "+fix+" (spec 12)", what, k, f.Name, orders, may)
+	if d := named(k); d != nil && d.Pkg == "kogo.time" && d.Name == "Instant" {
+		return
+	}
+	c.errorf(at, "sort-key", "this %[1]s is a %[2]s, and %[3]s %[4]s an Int, a Long, a Double, a String, a Char, a Boolean or an Instant%[5]s: "+fix+" (spec 12)", what, k, f.Name, orders, may)
 }
 
 // setOperand refuses a Set's + or - of one element, arg, where that

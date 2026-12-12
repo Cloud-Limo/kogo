@@ -4350,6 +4350,21 @@ Greg's ruling, 22 Nov 2026: a regex is a language of its own.
   first seen in production. The run-time panic stays behind the check. Not taken: an
   overload for each key type, as `sumOf` has, about 10 declarations with their Go; or
   the panic alone. Reopen when a port sorts by an enum or a time.
+  - **An `Instant` key joins the list** (lead, 12 Dec 2026, DEV-1732): cusoon2's
+    pricing picks the latest regime in force, Kotlin's `maxByOrNull { it.effectiveFrom() }`.
+    It orders as `Instant.compareTo`, which `<` already means, through the same `compare`,
+    for every fun that orders as `sortedBy` does. Not taken: an enum key, which no port has
+    asked for and stays refused; `LocalDate` or another time. Reopen when a port sorts by
+    one of those.
+  - **`maxByOrNull` and `minByOrNull` are Kotlin's** (DEV-1732, 12 Dec 2026): the
+    Scope's meaning, the first element of the greatest or least key and `null` for an
+    empty list; the loop and the nullable key are the pickup's. `minBy` is `minByOrNull`
+    that panics on `null`, so the three share one loop. Their keys are `minBy`'s, not null
+    (`sort-key`), as Kotlin's `R : Comparable<R>`. `mise run kotlin`'s `maxByOrNull` and
+    `sortInstant` cases are where the order is checked against kotlinc, the first of
+    equal keys and an empty list among them. Not taken: a second loop beside `minBy`'s;
+    a nullable key, as `sortedBy` takes; `maxBy`, which no port has asked for. Reopen
+    when a Kotlin module ported needs it.
 - **`sortedBy` calls its selector as Go's stable sort asks** (lead, 24 Nov 2026,
   DEV-1157): the list it gives is Kotlin's, and the number and order of the calls are
   not (DEV-1143 found 166 of 250 inputs differ, through a selector that logs). Kotlin's

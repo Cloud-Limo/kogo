@@ -158,7 +158,11 @@ document.
   caller is told: it refuses everything the `CHECK` would, and may
   refuse more. Where the author cannot see at a glance that it does,
   the `CHECK` is made plainer until they can. The rule is never
-  written a third time.
+  written a third time. Where the box is told as the user leaves it,
+  its reader holds the check, a `tx.exists`, and the save reads the
+  box with it before an insert and an update alike. Two saves at once
+  end in Postgres's refusal, on which the server calls the operation
+  again, once, and the reader refuses in words.
 - **The browser decides no rule.** It sends what a typed box holds
   as text, and shows the refusal the server gives beside the box it
   names. It checks nothing itself and changes nothing the user typed.

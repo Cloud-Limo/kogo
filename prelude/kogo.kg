@@ -105,6 +105,10 @@ external fun <T, R> List<T>.flatMap(transform: (T) -> List<R>): List<R>
 external fun <T> List<T>.maxOrNull(): T?
 external fun <T> List<T>.minOrNull(): T?
 external fun <T, R> List<T>.minBy(selector: (T) -> R): T             // an empty list panics
+// maxByOrNull and minByOrNull give the first element of the greatest
+// or least key, ordered as sortedBy orders, and null for an empty list.
+external fun <T, R> List<T>.maxByOrNull(selector: (T) -> R): T?
+external fun <T, R> List<T>.minByOrNull(selector: (T) -> R): T?
 external fun <T, R> List<T>.sortedBy(selector: (T) -> R): List<T>
 external fun <T, R> List<T>.sortedByDescending(selector: (T) -> R): List<T>
 external fun <T> List<T>.distinct(): List<T>

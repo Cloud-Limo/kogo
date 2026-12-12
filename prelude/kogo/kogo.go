@@ -30,6 +30,7 @@ import (
 	"unicode"
 	"unicode/utf16"
 
+	ktime "github.com/Cloud-Limo/kogo/prelude/kogo/time"
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
@@ -400,17 +401,31 @@ func List_MinOrNull[T any](this List[T]) *T {
 // sortedBy orders them, and panics on an empty list, as Kotlin's
 // throws. As Kotlin's, it calls selector on no lone element.
 func List_MinBy[T, R any](this List[T], selector func(T) R) T {
-	m := orPanic(List_FirstOrNull(this), "List is empty.")
-	if len(this) == 1 {
-		return m
+	return orPanic(List_MinByOrNull(this, selector), "List is empty.")
+}
+
+// List_MaxByOrNull and List_MinByOrNull are the first element of the
+// greatest or least key, ordered as sortedBy orders them, or nil for
+// an empty list. As Kotlin's, they call selector on no lone element.
+func List_MaxByOrNull[T, R any](this List[T], selector func(T) R) *T {
+	return by(this, selector, 1)
+}
+
+func List_MinByOrNull[T, R any](this List[T], selector func(T) R) *T {
+	return by(this, selector, -1)
+}
+
+func by[T, R any](this List[T], selector func(T) R, sign int) *T {
+	if len(this) < 2 {
+		return List_FirstOrNull(this)
 	}
-	k := reflect.ValueOf(selector(m))
+	m, k := this[0], reflect.ValueOf(selector(this[0]))
 	for _, x := range this[1:] {
-		if y := reflect.ValueOf(selector(x)); compare(k, y) > 0 {
+		if y := reflect.ValueOf(selector(x)); sign*compare(k, y) < 0 {
 			m, k = x, y
 		}
 	}
-	return m
+	return rt.Ptr(m)
 }
 
 // List_SortedBy is stable, and orders keys as Kotlin's compareValues
@@ -434,8 +449,8 @@ func sortBy[T, R any](this List[T], selector func(T) R, sign int) List[T] {
 }
 
 // compare orders two keys of one type: null first, then by Kotlin's
-// compareTo, for a number, a String (by UTF-16 units), a Char or a
-// Boolean. Any other key is outside Kogo's subset (spec.md 12).
+// compareTo, for a number, a String (by UTF-16 units), a Char, a
+// Boolean or an Instant. Any other key is outside Kogo's subset (spec.md 12).
 func compare(a, b reflect.Value) int {
 	if a.Kind() == reflect.Pointer {
 		if a.IsNil() || b.IsNil() {
@@ -452,6 +467,8 @@ func compare(a, b reflect.Value) int {
 		return cmp.Compare(boolInt(a.Bool()), boolInt(b.Bool()))
 	case reflect.TypeFor[string]():
 		return slices.Compare(units(a.String()), units(b.String()))
+	case reflect.TypeFor[ktime.Instant]():
+		return int(ktime.Instant_CompareTo(a.Interface().(ktime.Instant), b.Interface().(ktime.Instant)))
 	case reflect.TypeFor[float64](): // NaN last and -0.0 before 0.0, as Java's
 		x, y := a.Float(), b.Float()
 		if x != x || y != y {
@@ -459,7 +476,7 @@ func compare(a, b reflect.Value) int {
 		}
 		return cmp.Or(cmp.Compare(x, y), cmp.Compare(boolInt(math.Signbit(y)), boolInt(math.Signbit(x))))
 	}
-	panic("sortedBy, sortedByDescending and maxOrNull order by an Int, a Long, a Double, a String, a Char or a Boolean, or one of these that may be null (spec 12)")
+	panic("sortedBy, sortedByDescending and maxOrNull order by an Int, a Long, a Double, a String, a Char, a Boolean or an Instant, or one of these that may be null (spec 12)")
 }
 
 func boolInt(b bool) int {

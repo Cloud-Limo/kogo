@@ -1650,6 +1650,28 @@ fun fail(left: Boolean): Int {
 `)
 }
 
+// A sort by an Instant orders as Kotlin's Instant.compareTo, equal
+// keys in the order they came; each result is what Kotlin 2.4 gives.
+func TestSortByInstant(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{
+		{`t.Order()`, "[b, f, e, d, a, c] [a, c, d, e, b, f] a b b 1970-01-01T00:00:05.000000002Z null [e, b, f, d, a, c]"},
+	}, `package t
+
+import kogo.time.Instant
+
+data class R(val name: String, val from: Instant)
+
+fun order(): String {
+    val rs = listOf(R("a", Instant.ofEpochSecond(5L, 2L)), R("b", Instant.ofEpochSecond(-1L, 999999999L)), R("c", Instant.ofEpochSecond(5L, 2L)),
+        R("d", Instant.ofEpochSecond(5L, 1L)), R("e", Instant.ofEpochSecond(0L, 0L)), R("f", Instant.ofEpochSecond(-1L, 999999999L)))
+    return "${rs.sortedBy { it.from }.map { it.name }} ${rs.sortedByDescending { it.from }.map { it.name }} ${rs.maxByOrNull { it.from }?.name} " +
+        "${rs.minByOrNull { it.from }?.name} ${rs.minBy { it.from }.name} ${rs.map { it.from }.maxOrNull()} ${listOf<R>().maxByOrNull { it.from }} " +
+        "${rs.sortedBy { if (it.name == "e") null else it.from }.map { it.name }}"
+}
+`)
+}
+
 // split, padStart, toIntOrNull and toLongOrNull, checked, emitted and run.
 func TestSplitPadParse(t *testing.T) {
 	t.Parallel()

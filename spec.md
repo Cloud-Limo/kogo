@@ -1395,12 +1395,12 @@ and not a promise that it is all:
   apart. The text is read as Kotlin reads it: `$1` and `${name}`
   are groups, and a backslash takes the next character as it is.
 - `sortedBy` and `sortedByDescending` order by an `Int`, a `Long`, a
-  `Double`, a `String`, a `Char` or a `Boolean`, or one of these that
-  may be null, as Kotlin does. A key of any other type, an enum or a
-  time among them, is refused at `kogo check` with `sort-key`, and so
-  are `minBy` by a key, and `maxOrNull` and `minOrNull` of a list, of
-  any other type (and of one that may be null, which kotlinc refuses
-  too). The list each sort
+  `Double`, a `String`, a `Char`, a `Boolean` or an `Instant`, or one
+  of these that may be null, as Kotlin does. A key of any other type,
+  an enum or any other time among them, is refused at `kogo check`
+  with `sort-key`, and so are `minBy`, `maxByOrNull` and `minByOrNull`
+  by a key, and `maxOrNull` and `minOrNull` of a list, of any other
+  type (and of one that may be null, which kotlinc refuses too). The list each sort
   gives is Kotlin's, equal keys in the order they came; how often and
   in what order it calls the selector is not, and Kotlin promises
   neither.

@@ -583,7 +583,7 @@ func TestKogoTest(t *testing.T) {
 		t.Errorf("kogo emit wrote the tests of a _test.kg file, or nothing: %v", err)
 	}
 	// A main that does not import the facade links no test file.
-	unlinked := strings.NewReplacer("\tapp \"github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir)+"/out\"\n", "", "app.OpsEnv{", "struct{ MaxLooks int; Log any }{").Replace(text)
+	unlinked := strings.NewReplacer("\tapp \"github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir)+"/out\"\n", "", "app.OpsEnv_().MaxLooks(2).Log(", "(").Replace(text)
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(unlinked), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -1454,7 +1454,7 @@ func TestStandIn(t *testing.T) {
 	}
 	text := strings.ReplaceAll(string(main), "ROOT", "github.com/Cloud-Limo/kogo/cmd/kogo/"+filepath.Base(dir)+"/out")
 	// FarEnv is in the facade only once far_test.kg, below, takes it.
-	far := "\t\tapp.FarEnv{Courier: &app.Far{Http: handle(\"https://courier.example\")}},\n"
+	far := "\t\tapp.FarEnv_().Courier(new(app.Far_().Http(handle(\"https://courier.example\")))),\n"
 	if !strings.Contains(text, far) {
 		t.Fatalf("testdata/standinmain.go gives no %q", far)
 	}

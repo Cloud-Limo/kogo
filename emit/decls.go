@@ -225,8 +225,9 @@ func (e *emitter) chain(td *check.TypeDecl, name, tps, args string) {
 }
 
 // chains marks the data classes that hand-written Go builds: each
-// list's environment, an api's, a work's or a commands', and each
-// data class an operation's input reaches.
+// list's environment, an api's, a work's or a commands', each test
+// file's, which kogo test alone emits, and each data class an
+// operation's input reaches.
 func (e *emitter) chains() {
 	var reach func(t check.Type)
 	reach = func(t check.Type) {
@@ -256,6 +257,9 @@ func (e *emitter) chains() {
 	}
 	for _, l := range e.info.Commands {
 		reach(l.Env)
+	}
+	for _, t := range e.info.Envs {
+		reach(t)
 	}
 }
 

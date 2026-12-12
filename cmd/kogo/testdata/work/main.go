@@ -34,7 +34,7 @@ func main() {
 		panic(err)
 	}
 	nine := ktime.Instant{Seconds: 1795424400} // 2026-11-23T09:00:00Z
-	failed := test.Run(ctx, pool, os.Stdout, app.DepotEnv{Courier: courier, Clock: ktime.FixedClock(nine), Console: io.NewConsole(os.Stdin, os.Stdout)})
+	failed := test.Run(ctx, pool, os.Stdout, app.DepotEnv_().Courier(courier).Clock(ktime.FixedClock(nine)).Console(io.NewConsole(os.Stdin, os.Stdout)))
 	drop()
 	if failed > 0 {
 		os.Exit(1)

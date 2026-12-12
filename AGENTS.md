@@ -84,6 +84,10 @@ below can run in Zed, as an async run or as a local run, in any mix.
 So whatever a later step needs is on the issue, the PR or the pushed
 branch, never only in a session or a worktree.
 
+A time said to Greg or written in a comment is Sydney's, as
+`2026-12-12 21:00`, and carries no zone; a time in UTC is always
+marked `UTC` or ends in `Z`.
+
 One lead, started in `~/Dev/kogo`, directs the work of both
 repositories. Kogo's issues are in the Linear project Kogo and its PRs
 go into `main`; cusoon2's are in Cloud Limo Relaunch and go into

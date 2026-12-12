@@ -93,7 +93,7 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
   pool, _ := pgxpool.NewWithConfig(ctx, cfg)
   test.Template = "shop_test_template" // for committing tests
   test.Unlisted = []string{"session"}  // what no list of a write holds (16.7)
-  failed := test.Run(ctx, pool, os.Stdout, shop.Env{Log: logger})
+  failed := test.Run(ctx, pool, os.Stdout, shop.Env_().Log(logger))
   ```
 
 - The main names the template of committing tests in

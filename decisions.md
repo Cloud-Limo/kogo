@@ -9857,9 +9857,8 @@ on the server by one fun per kind, and is told wrong under the box.
 
 Greg's rulings 1 and 3 of the guide's sitting on DEV-1714, 12 Dec
 2026. The Decided 1 to 9 of the nickname's Handoff
-(Cloud-Limo/kogo-examples PR 5, merged at `a214190`) stand as built. They are the
-DAV example's choices, not the way's, and the way gains none of them
-but the second, as the sentence below.
+(Cloud-Limo/kogo-examples PR 5, merged at `a214190`) stand as
+built. They are the DAV example's choices, not the way's.
 
 1. **A reader that reads a row**: `readNickname` takes the `Tx` and
    the school's id, null for a new one, gated by `signedIn`. Not
@@ -9872,8 +9871,8 @@ but the second, as the sentence below.
 3. **Every refusal of a save names its box**, keys `school.<key>`
    with the page removing the prefix. Not taken: naming the nickname
    alone; flattening `ChangedSchool`.
-4. **Every text field is kept trimmed**, the postcode as before. Not
-   taken: trimming the nickname alone; no trim.
+4. **Every text field is kept trimmed** but the postcode, which still
+   refuses " 3101". Not taken: trimming the nickname alone; no trim.
 5. **A nickname is unique as typed**; the find ignores case. Not
    taken: a unique index on `lower(nickname)`.
 6. **The migration is `not null` with an empty mapping**, and fails
@@ -9886,18 +9885,14 @@ but the second, as the sentence below.
    choice held in the page's state. Not taken: sorting in the
    browser, by JavaScript's rules rather than Postgres's collation.
 9. **Typing clears a box's words**, as cusoon2's `TypedField`. The
-   Handoff names nothing not taken; the other way is words that stay
-   until the box is next left.
+   Handoff names nothing not taken.
 
-Ruling 3 adds to `doc/way.md`, Rules, at the end of the bullet on a
-column's check before the write: where the box is told as the user leaves it, its reader holds the
-check, a `tx.exists`, and the save reads the box with it before an
-insert and an update alike. It adds a case and leaves the idiom
-standing for a box not told on leaving. Why it holds: a
-`SerializableTx` operation is run again once on a unique violation
-(`spec/15-operations.md`, 15.3), and the example's gate takes a
-`SerializableTx` (`dav/server/session.kg:31`), so the second of two
-saves at once meets the reader's `tx.exists` on its rerun and is
-refused in words. Not taken: leaving it to the next builder of a
-unique box told on leaving. Reopens with a unique box told on leaving
-whose save is not serializable.
+Ruling 3 is the sentence that ends `doc/way.md`'s bullet on a
+column's check before the write. Why it holds: an operation's
+transaction, at either level, is run again once on a unique
+violation (15.3; `db.tx` too, 10.7), so the second of two saves at
+once meets the reader's `tx.exists` on its rerun and is refused in
+words. The example's gate takes a `SerializableTx`
+(`dav/server/session.kg:31`). Reopens with a unique box told on
+leaving whose reader checks in another transaction than the save
+writes in, or a Kogo that no longer reruns on a unique violation.

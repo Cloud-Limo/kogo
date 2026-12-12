@@ -36,7 +36,11 @@ is building it because he wants to; do not argue whether it is practical.
    terms go anywhere, PR comments included. `mise run leaks` looks
    for secrets.
 2. Refuse features the task does not need. Every line costs, tests
-   included; give sizes (code / tests) with any proposal.
+   included; give sizes (code / tests) with any proposal, in lines
+   and never in days: agents write all of Kogo, and a guess in days
+   assumes a person. Where time matters, give the pace the git log
+   shows, and name apart what that pace does not shrink: Greg's
+   calls, and a cost that lasts after the work lands.
 3. Each component (SQL pass, parser, checker, emitter) is a separate Go
    package with its own tests, usable without the others.
 4. Errors are machine-readable (file, line, column, code, message) and

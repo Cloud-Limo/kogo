@@ -12,6 +12,12 @@ holds what" at the end says which.
 
 It is a first draft, to be tried three ways: its rules run over
 cusoon2, and two applications built to it. Each may change it.
+A rule earns its place by Greg's tests: every application meets it,
+and no spec section, prelude comment or example already shows it (if
+one does, no words); it states the general choice, not one instance,
+and what it makes simpler; where cusoon2's habit is sound it
+describes that habit rather than making cusoon2 an exception; and it
+points into no file of cusoon2's, which a public reader cannot open.
 
 cusoon2 is the worked example throughout. It got its shape from the
 Kotlin it was ported from; an application begun in Kogo has only this

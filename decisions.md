@@ -9713,3 +9713,43 @@ proposal for `doc/way.md`, which changes only on Greg's word:
   hand-written alias beside the written one is found from either.
 - **The header says "tables, enums and domains"**, so every written
   file changes on its first line once written again.
+
+## The DAV build's open choices, ruled (DEV-1712), 12 Dec 2026
+
+Greg's rulings 4 to 8 of the guide's second sitting on DEV-1639, 12
+Dec 2026. They settle the DAV build's Decided 1, 2, 8 and 9, which
+the entry "The DAV example's first version (DEV-1639)" above gives as
+proposals: those four are now ruled, and its other lines stand as
+that sitting's rulings 1 to 3 left them. Ruling 3's sentences for the
+way wait on the five-box trial (DEV-1695) and are not written here.
+
+- **One binary serves and runs commands** (ruling 4, the build's
+  Decided 1): with no command it serves, and it runs a command of
+  `admin` by name, as cusoon2's does, though cusoon2 needs the word
+  `web` to serve. `run` is the DAV issue's one command and Conduit
+  gets none; the 2008 document stays in `dav/doc/`. Not taken: a
+  second `main` in `cmd/admin`.
+- **With no sign-up, people are made by a command** (ruling 5, the
+  build's Decided 2 and Gotcha 4), and a test's builder calls that
+  command's fun; no person or password hash goes in a migration.
+  `doc/way.md`, Tests, rule 7 says so. Not taken: a seeded person,
+  which ships a known password with every migrated database; a
+  sign-up page.
+- **A password given as a flag stays** (ruling 6, the build's Gotcha
+  3): shell history and `ps` show it only to the trusted operator on
+  that machine, and cusoon2 has no command that takes a secret. A
+  command property read from stdin or a prompt (spec 17) is parked on
+  an audit issue. Not taken: building that now, for one example.
+- **Conduit catches up with `kogo schema`** (ruling 7, Conduit's half
+  of the build's Decided 8): its Kogo pin moves to `main`, `kogo
+  schema` writes its `schema.kg`, and `ci/check` writes it again and
+  diffs it, as DAV's does. Not taken: leaving Conduit's row classes
+  hand-written. The work is kogo-examples'.
+- **CI runs every browser test the application has** (ruling 8, the
+  build's Decided 9), but one that needs an outside service's real
+  answer, as a card charged in its sandbox, which runs by a task of
+  its own whose first lines say why. `doc/way.md`, Front end, says
+  so, after the lean on how many to write. cusoon2's CI runs 25 of
+  its 27 Playwright files: one needs Stripe's sandbox and one is a
+  diagnostic that asserts nothing. Not taken: browser tests run by
+  hand, with the server started apart, as the DAV build had them.

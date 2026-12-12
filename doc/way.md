@@ -215,7 +215,9 @@ stand on 10 Dec. The last sentences of 5 and 7 are Greg's of 11 Dec
    row by an id but a reference row of the seed. The seed holds the
    reference rows and the people the tests act as, and nothing a test
    is about. Where the application has sign-up, its people are made
-   by a builder that signs up, not kept in the seed.
+   by a builder that signs up, not kept in the seed. Where it has no
+   sign-up, its people are made by the command an operator makes them
+   with, which a builder calls.
 8. **The clock is fixed unless a test says otherwise.**
 
 ## Front end
@@ -245,6 +247,10 @@ stand on 10 Dec. The last sentences of 5 and 7 are Greg's of 11 Dec
   lean and not a rule. Browser tests are slow, and the speed of CI
   comes first: write one where a failure would cost money or go
   unseen. A page that only reads has none.
+- **The application's CI runs every browser test it has.** The one
+  exception is a test that needs an outside service's real answer, as
+  a card charged in its sandbox: it runs by a task of its own, and its
+  first lines say why.
 
 ## A change
 

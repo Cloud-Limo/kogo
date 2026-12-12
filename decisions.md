@@ -10224,3 +10224,29 @@ The Pickup's own:
 
 Reopens if the lexer and parser of DEV-1669 need a key of another
 type, or find a read in a `Tx` block refused that is safe.
+
+## A local fun a Tx block calls is held to its rules (DEV-1754), 12 Dec 2026
+
+`var-in-tx` and `table-in-tx` read only the block's text, so a local
+fun or a kept lambda the block called could assign a `var` or write a
+table from outside it. The checker now reads, at each call in the
+block, the body of a local fun, or of a lambda written as a `val`'s
+value outside the block, and of each such one that body calls.
+
+- **The two codes are reused**, the error at the call naming the fun,
+  the chain of calls and the `var` or table. Not taken: a code of its
+  own, since the fix is the one the rule already says.
+- **A local fun made in the block is read too**: its body is checked
+  outside the block's rules today, as one made outside it is. Not
+  taken: reading only funs made outside the block, as the issue's
+  words have it, which would leave the same hole one line lower.
+- **A fun's body is read whole**, a lambda or a local fun in it too,
+  whether or not it runs: as the block's own text is read. Not taken:
+  following only what the fun calls.
+- **A kept lambda is a `val` whose value is a lambda written there**.
+  A `val` given a function by a call, like a parameter, is not seen
+  into. Not taken: following a function through calls, which wants
+  an effect system the issue rules out.
+
+Reopens if a port needs to count a block's reruns, as a test of
+cusoon2's does, and the parameter's hole is not the way it should.

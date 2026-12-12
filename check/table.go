@@ -2,6 +2,7 @@ package check
 
 import (
 	"reflect"
+	"slices"
 
 	"github.com/Cloud-Limo/kogo/syntax"
 )
@@ -102,6 +103,22 @@ func (c *checker) txTables(body *syntax.Block, names []*syntax.Ident) {
 	if len(names) == 0 && thisHolds == "" {
 		return
 	}
+	ok := c.tableReads(body, thisHolds, func(at syntax.Node, call *Call) {
+		c.errorf(at, "table-in-tx", "%s is called on this, which is from outside this block, which holds a Tx, and is a %s%s: a transaction may roll back or run again and a write is not undone, so read it here by a binding not marked change, hand it to nothing, and write it after the block with what the block answers (spec.md 7.2)", call.Func.Name, this, held)
+	})
+	for _, e := range names {
+		if !ok[e] {
+			t := c.info.Types[e]
+			_, held := c.holdsTable(t)
+			c.errorf(e, "table-in-tx", "%s is from outside this block, which holds a Tx, and is a %s%s: a transaction may roll back or run again and a write is not undone, so read it here by a binding not marked change, hand it to nothing, and write it after the block with what the block answers (spec.md 7.2)", e.Name, t, held)
+		}
+	}
+}
+
+// tableReads marks each node of body read as txTables allows, and hands
+// refused each call on an unwritten this that holds a handle, as
+// thisHolds says, that is no such read.
+func (c *checker) tableReads(body syntax.Node, thisHolds string, refused func(syntax.Node, *Call)) map[syntax.Node]bool {
 	ok, callee := map[syntax.Node]bool{}, map[syntax.Node]bool{}
 	walk(reflect.ValueOf(body), func(n syntax.Node) { // a parent before its children
 		call := c.info.Calls[n]
@@ -113,7 +130,7 @@ func (c *checker) txTables(body *syntax.Block, names []*syntax.Ident) {
 			if cl, isCall := n.(*syntax.Call); isCall {
 				at = cl.Fun
 			}
-			c.errorf(at, "table-in-tx", "%s is called on this, which is from outside this block, which holds a Tx, and is a %s%s: a transaction may roll back or run again and a write is not undone, so read it here by a binding not marked change, hand it to nothing, and write it after the block with what the block answers (spec.md 7.2)", call.Func.Name, this, held)
+			refused(at, call)
 		}
 		switch n := n.(type) {
 		case *syntax.Call:
@@ -126,11 +143,106 @@ func (c *checker) txTables(body *syntax.Block, names []*syntax.Ident) {
 			}
 		}
 	})
-	for _, e := range names {
-		if !ok[e] {
-			t := c.info.Types[e]
-			_, held := c.holdsTable(t)
-			c.errorf(e, "table-in-tx", "%s is from outside this block, which holds a Tx, and is a %s%s: a transaction may roll back or run again and a write is not undone, so read it here by a binding not marked change, hand it to nothing, and write it after the block with what the block answers (spec.md 7.2)", e.Name, t, held)
+	return ok
+}
+
+// txCalls refuses a call, in body, a block handed a Tx, of a local fun
+// or a lambda kept in a val made outside the block, whose body, or that
+// of one it calls so, does what var-in-tx or table-in-tx refuse written
+// in the block. A function handed in as a parameter is not seen into.
+func (c *checker) txCalls(body *syntax.Block) {
+	block := nodes(body)
+	walk(reflect.ValueOf(body), func(n syntax.Node) {
+		if cl, isCall := n.(*syntax.Call); isCall && !c.txCalled[cl] {
+			if name, d := c.callee(cl, block); d != nil {
+				if code, what := c.txBreach(d, block, nil); code != "" {
+					c.txCalled[cl] = true
+					c.errorf(cl.Fun, code, "%s %s, which holds a Tx: a transaction may roll back or run again and %s is not undone, so answer the value from the block and assign or write it after (spec.md 10.7)", name, what, map[string]string{"var-in-tx": "the assignment", "table-in-tx": "a write"}[code])
+				}
+			}
+		}
+	})
+}
+
+// callee gives the name and declaration of the local fun, or the lambda
+// kept in a val and made outside block, that cl calls; or nil.
+func (c *checker) callee(cl *syntax.Call, block map[syntax.Node]bool) (string, syntax.Node) {
+	if call := c.info.Calls[cl]; call != nil && call.Func != nil {
+		if d, ok := call.Func.Decl.(*syntax.FunDecl); ok && c.localFuns[d] {
+			return d.Name, d
+		}
+		return "", nil
+	}
+	id, _ := cl.Fun.(*syntax.Ident)
+	if v, ok := c.info.Uses[id].(*Var); ok && id != nil && v.Kind == Local {
+		if d, ok := v.Decl.(*syntax.ValDecl); ok && !d.Var {
+			if l, ok := d.Value.(*syntax.Lambda); ok && !block[l] {
+				return id.Name, l
+			}
 		}
 	}
+	return "", nil
+}
+
+// txBreach gives the code and what for the error when d, a local fun or a
+// kept lambda called in block, or one it calls, assigns a var or uses a
+// handle declared outside block and outside each of them other than as
+// table-in-tx allows; chain holds the nodes of those that call d.
+func (c *checker) txBreach(d syntax.Node, block map[syntax.Node]bool, chain []map[syntax.Node]bool) (code, what string) {
+	for _, own := range chain {
+		if own[d] {
+			return "", "" // d is in one that calls it, which reads it whole
+		}
+	}
+	chain = append(chain, nodes(d))
+	outside := func(decl syntax.Node) bool {
+		return !block[decl] && !slices.ContainsFunc(chain, func(m map[syntax.Node]bool) bool { return m[decl] })
+	}
+	var names []*syntax.Ident
+	walk(reflect.ValueOf(d), func(n syntax.Node) {
+		if code != "" {
+			return
+		}
+		switch n := n.(type) {
+		case *syntax.Assign:
+			if v, ok := c.info.Uses[n.Target].(*Var); ok && v.Kind == Local && v.Mutable && outside(v.Decl) {
+				code, what = "var-in-tx", "assigns "+v.Name+", a var declared outside this block"
+			}
+		case *syntax.Ident:
+			if v, ok := c.info.Uses[n].(*Var); ok && outside(v.Decl) {
+				if name, _ := c.holdsTable(c.info.Types[n]); name != "" {
+					names = append(names, n)
+				}
+			}
+		case *syntax.Call:
+			if name, inner := c.callee(n, block); inner != nil {
+				if code, what = c.txBreach(inner, block, chain); code != "" {
+					what = "calls " + name + ", which " + what
+				}
+			}
+		}
+	})
+	if code != "" {
+		return code, what
+	}
+	this := c.this()
+	thisHolds, _ := c.holdsTable(this)
+	ok := c.tableReads(d, thisHolds, func(_ syntax.Node, call *Call) {
+		if code == "" {
+			code, what = "table-in-tx", "calls "+call.Func.Name+" on this, a "+this.String()+" from outside this block, not to read it"
+		}
+	})
+	for _, e := range names {
+		if !ok[e] && code == "" {
+			code, what = "table-in-tx", "writes or hands on "+e.Name+", a "+c.info.Types[e].String()+" from outside this block"
+		}
+	}
+	return code, what
+}
+
+// nodes gives the set of the nodes in n, n with them.
+func nodes(n syntax.Node) map[syntax.Node]bool {
+	set := map[syntax.Node]bool{}
+	walk(reflect.ValueOf(n), func(n syntax.Node) { set[n] = true })
+	return set
 }

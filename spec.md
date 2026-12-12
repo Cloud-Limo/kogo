@@ -695,9 +695,9 @@ kept value each see a later write.
   a value or inside one (`table-in-tx`): the block may roll back or run
   again, as for `var-in-tx` (10.7). A read whose answer holds a handle
   is read so in turn, and a call on an unwritten `this` that holds one
-  is such a read or refused. A local `fun` or a lambda made outside
-  the block that writes the handle, called in the block, is not
-  refused, as for a `var`.
+  is such a read or refused. A local `fun` or a kept lambda that the
+  block calls is held to this rule, and a function handed in as a
+  parameter is not seen into, as for a `var`.
 - A handle is made in a fun: it is refused as a top-level `val`'s
   value and as a property of an environment, or inside a value either
   holds (`table-kept`). Such a handle would outlive one request, and
@@ -1215,10 +1215,13 @@ fun checkout(db: Db, cart: Cart): Either<OrderError, Order> =
   rerun starts from what the last run left and a rollback leaves the
   `var` as assigned: the block answers the value and the line after
   it assigns it. A `var` of the block's own is assigned freely. A
-  local `fun` or a lambda made outside the block that assigns the
-  `var`, called in the block, is not refused, nor is a `var` of the
-  block assigned in `tx.atomically { }`, whose block is not handed a
-  `Tx`: it keeps its value when the savepoint rolls back.
+  local `fun`, or a lambda kept in a `val`, that the block calls is
+  held to the same rules, and one that it calls: the call is refused
+  where its body does what the block may not. A function handed in
+  as a parameter is not seen into, and its call is not refused, nor
+  is a `var` of the block assigned in `tx.atomically { }`, whose
+  block is not handed a `Tx`: it keeps its value when the savepoint
+  rolls back.
 - The transaction ends with the block, so the block answers or raises
   nothing that holds one (`tx-escapes`, 15.7): not the `Tx`, and not a
   value with one in a property. It answers the facts the lines after

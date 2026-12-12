@@ -558,11 +558,14 @@ and prints `Walkthrough: <address>`. `lin local` refuses that clone to
 any other issue until it is released. Give Greg the address as a row
 of You can do now. On his word, `lin local --release <clone>` stops
 the servers and posts `Released: <clone>`.
-Start none while the issue's newest event is a `Fixed:` with no
-`Checked:` after it: the poller starts the clerk on a `Fixed:` only
-while it is the newest event, and the `Held:` buries it, as on
-DEV-1697 on 12 Dec 2026, 01:37 to 01:52 UTC. Wait for the clerk's
-`Checked:` or `Clerk:`.
+
+Start no walkthrough while the issue's newest event is one the poller
+starts the clerk on (`Handoff:`, `Review:`, `Ruling:`, `Fixed:`): the
+poller starts the clerk on it, and the clerk acts on it, only while
+it is the newest event, and the `Held:` buries it, as it buried a
+`Fixed:` on DEV-1697 on 12 Dec 2026, 01:37 to 01:52 UTC. Wait for the
+next event: the clerk's `Checked:` or `Clerk:`, the `Start:` of a
+step it launches, or the poller's `Failed:`.
 
 ## Ending
 

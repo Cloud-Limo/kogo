@@ -17,6 +17,10 @@ func TestTables(t *testing.T) {
 	pkg := "\n---\npackage " + decls
 	head := "import kogo.table.Table\nimport kogo.table.table\nimport kogo.table.Cell\nimport kogo.table.cell\nimport kogo.table.Pile\nimport kogo.table.pile\n"
 	kept := "data class Kept(val name: String, val counts: Table<String, Int>)\n"
+	tx := func(params, line string) string {
+		return head + kept + "fun f(db: Db, " + params + "): Int = db.tx { tx ->\n    " + line + "\n    1\n}" + pkg
+	}
+	work := strings.Replace(strings.Replace(workHead, "data class Env(val n: Int, ", "data class Env(val n: Int, val seen: Pile<Int>, ", 1), "import kogo.work.Queue\n", "import kogo.work.Queue\n"+head, 1)
 	passes(t,
 		head+kept+"fun f(k: Kept): Int {\n    val p: Pile<Kept> = pile()\n    p.add(k)\n    val c = cell(k)\n    c.set(Kept(\"b\", table()))\n    k.counts.put(\"a\", 1)\n    return p.toList().size + (k.counts[\"a\"] ?: 0)\n}"+pkg,
 		// In a block handed a Tx, a handle from outside is read by a
@@ -31,10 +35,22 @@ func TestTables(t *testing.T) {
 		{head + kept + "fun g(k: Kept): Int = 1\nfun f(db: Db, k: Kept): Int = db.tx { tx -> g(‸k) }" + pkg, "table-in-tx", "k is from outside this block, which holds a Tx, and is a Kept, and Kept's property counts holds a Table"},
 		{head + kept + "fun f(db: Db, k: Kept): Int = db.tx { tx ->\n    ‸k.counts.put(\"a\", 1)\n    1\n}" + pkg, "table-in-tx", "hand it to nothing, and write it after the block"},
 		{head + "fun Cell<Int>.bump(): Int = 1\nfun f(db: Db, c: Cell<Int>): Int = db.tx { tx -> ‸c.bump() }" + pkg, "table-in-tx", "c is from outside"},
+		// What a read answers that holds a handle is read so in turn, and
+		// a handle inside a List or a Map is handed on by its reads.
+		{tx("c: Cell<Table<String, Int>>", "‸c.get().put(\"a\", 1)"), "table-in-tx", "c is from outside this block"},
+		{tx("t: Table<Int, Pile<Int>>", "‸t[1]?.add(2)"), "table-in-tx", "t is from outside this block"},
+		{tx("ks: List<Kept>", "‸ks.first().counts.put(\"a\", 1)"), "table-in-tx", "ks is from outside this block, which holds a Tx, and is a List<Kept>"},
+		{tx("m: Map<String, Table<String, Int>>", "‸m[\"x\"]?.put(\"a\", 1)"), "table-in-tx", "m is from outside this block"},
+		// An unwritten this, as a property's owner or as a receiver.
+		{head + kept + "fun Kept.c(db: Db): Int = db.tx { tx ->\n    ‸counts.put(\"a\", 1)\n    1\n}" + pkg, "table-in-tx", "counts is from outside this block"},
+		{head + "fun Table<String, Int>.b(db: Db): Int = db.tx { tx ->\n    ‸put(\"a\", 1)\n    1\n}" + pkg, "table-in-tx", "put is called on this, which is from outside this block, which holds a Tx, and is a Table<String, Int>"},
 		{head + "‸val shared: Table<String, Int> = table()" + pkg, "table-kept", "the top-level val shared is a Table<String, Int>: it outlives one request"},
 		{head + "fun f(): Int = 1\n---\n/*test*/" + head + "‸environment Env\ndata class Env(val seen: Pile<String>)\ntest \"a\" { tx, env -> }" + pkg, "table-kept", "this environment is an Env, and Env's property seen holds a Pile: it outlives one request"},
 		{"package kogo.rpc\nexternal class Request\n---\n" + head + "import kogo.rpc.Request\ndata class Env(val seen: Cell<Int>)\nfun me(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either { }\napi ops unchecked { ‸me ungated }" + pkg, "table-kept", "this environment is an Env, and Env's property seen holds a Cell"},
 		{head + "data class P(val n: Int)\nfun f(): Table<P, Int> = table‸()" + pkg, "table-key", "a Table's key is a String, an Int, a Long, a Uuid or an enum, and P is none"},
+		{head + "data class P(val xs: List<Int>)\nfun <K> mk(): Table<K, Int> = table()\nfun f() { mk‸<P>().put(P(listOf(1)), 1) }" + pkg, "table-key", "and P is none"},
+		{strings.Replace(cmd("Unit"), "data class Env(val n: Int)", head+"data class Env(val n: Int, val seen: Table<String, Int>)", 1) + "commands admin { ‸none }" + pkg, "table-kept", "Env's property seen holds a Table"},
+		{work + "job j {\n    next next\n    run go\n    failed gone\n}\nwork w alertedBy ‸tell { j }\n" + pkg, "table-kept", "Env's property seen holds a Pile"},
 		{head + "fun f(a: Cell<Int>, b: Cell<Int>): Boolean = a ‸== b" + pkg, "handle-equality", "== compares a Cell<Int>, which Kotlin compares by identity"},
 		{head + "fun f(t: Table<Int, Int>): String = \"${‸t}\"" + pkg, "handle-text", "a Table is a handle, not a value"},
 	})

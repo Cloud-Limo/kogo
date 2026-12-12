@@ -404,7 +404,6 @@ func (c *checker) queue(d *syntax.Queue) *Queue {
 	env := func(id *syntax.Ident, f *Func, at int) {
 		if t := f.Params[at].Type; q.Env == nil {
 			q.Env = t
-			c.keptEnv(id, t)
 		} else if !same(t, q.Env) {
 			c.errorf(id, "step", "%s takes the environment %s, and %s %s's other funs take %s: the funs of one queue take one environment type", id.Name, t, kind, d.Name, q.Env)
 		}

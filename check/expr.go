@@ -125,9 +125,7 @@ func (c *checker) expr(e syntax.Expr, want Type) Type {
 	c.read(c.info.Uses[e])
 	if call := c.info.Calls[e]; call != nil && call.Func != nil {
 		c.read(call.Func)
-		if call.Func.Pkg == "kogo.table" && call.Func.Name == "table" {
-			c.tableKey(e, t)
-		}
+		c.tableKey(e, t)
 		if call.Func.Kind == Method {
 			c.readOverride(call)
 		}

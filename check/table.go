@@ -38,22 +38,35 @@ func (c *checker) keptTable(at syntax.Node, t Type, what string) {
 	}
 }
 
-// tableKey refuses a Table whose key Go's map would not hash as
-// Kotlin's equals compares it.
+// tableKey refuses a Table, in t or in its type arguments, whose key
+// Go's map would not hash as Kotlin's equals compares it. A call's type
+// is checked, so a generic fun's Table is checked where it is called.
 func (c *checker) tableKey(at syntax.Node, t Type) {
-	n, ok := t.(*Named)
-	if !ok || len(n.Args) != 2 || n.Decl != c.pkgs["kogo.table"].types["Table"] {
-		return
-	}
-	switch k := n.Args[0].(type) {
+	switch t := t.(type) {
+	case *Nullable:
+		c.tableKey(at, t.Elem)
+	case *FuncType:
+		for _, p := range t.Params {
+			c.tableKey(at, p)
+		}
+		c.tableKey(at, t.Result)
 	case *Named:
-		if k.Decl.Kind == "enum class" || k.Decl == c.prelude("Uuid") || k.Decl.Kind == "builtin" && (k.Decl.Name == "String" || k.Decl.Name == "Int" || k.Decl.Name == "Long") {
+		for _, a := range t.Args {
+			c.tableKey(at, a)
+		}
+		if p := c.pkgs["kogo.table"]; len(t.Args) != 2 || p == nil || t.Decl != p.types["Table"] {
 			return
 		}
-	case *TypeParam:
-		return // the fun that names K is called with one, and checked there
+		switch k := t.Args[0].(type) {
+		case *Named:
+			if k.Decl.Kind == "enum class" || k.Decl == c.prelude("Uuid") || k.Decl.Kind == "builtin" && (k.Decl.Name == "String" || k.Decl.Name == "Int" || k.Decl.Name == "Long") {
+				return
+			}
+		case *TypeParam:
+			return // the fun's caller names K, and its call is checked
+		}
+		c.errorf(at, "table-key", "a Table's key is a String, an Int, a Long, a Uuid or an enum, and %s is none (spec.md 7.2): key it by one, such as a number given to each", t.Args[0])
 	}
-	c.errorf(at, "table-key", "a Table's key is a String, an Int, a Long, a Uuid or an enum, and %s is none (prelude/table.kg): key it by one, such as a number given to each", n.Args[0])
 }
 
 // txHandle notes a name read in a block handed a Tx that is, or holds,
@@ -66,18 +79,41 @@ func (c *checker) txHandle(e *syntax.Ident, t Type) {
 	}
 }
 
+// tableRead tells whether call, at n, is a binding of kogo.table not
+// marked change whose answer holds no handle: a read that lets nothing
+// out. One whose answer holds a handle is a read only if what it
+// answers is read so in turn, as ok says.
+func (c *checker) tableRead(call *Call, n syntax.Node, ok map[syntax.Node]bool) bool {
+	if call == nil || call.Func == nil || call.Func.Pkg != "kogo.table" || call.Func.Change {
+		return false
+	}
+	name, _ := c.holdsTable(c.info.Types[n])
+	return name == "" || ok[n]
+}
+
 // txTables refuses each name txHandle noted in body, a block handed a
-// Tx, but where it is read by a binding not marked change: its
-// receiver, or a property read on the way there, or a property whose
-// value holds no handle.
+// Tx, but where it is read by a binding of kogo.table not marked
+// change: its receiver, or a property read on the way there, or a
+// property whose value holds no handle. A call on an unwritten this
+// that holds a handle is refused but for such a read.
 func (c *checker) txTables(body *syntax.Block, names []*syntax.Ident) {
-	if len(names) == 0 {
+	this := c.this()
+	thisHolds, held := c.holdsTable(this)
+	if len(names) == 0 && thisHolds == "" {
 		return
 	}
 	ok, callee := map[syntax.Node]bool{}, map[syntax.Node]bool{}
 	walk(reflect.ValueOf(body), func(n syntax.Node) { // a parent before its children
-		if call := c.info.Calls[n]; call != nil && call.Receiver != nil && call.Func != nil && call.Func.External && !call.Func.Change {
+		call := c.info.Calls[n]
+		if call != nil && call.Receiver != nil && c.tableRead(call, n, ok) {
 			ok[call.Receiver] = true
+		}
+		if call != nil && call.Receiver == nil && call.Func != nil && call.Func.Receiver != nil && named(nonNull(call.Func.Receiver)) != c.prelude("Raise") && thisHolds != "" && !c.tableRead(call, n, ok) {
+			at := n
+			if cl, isCall := n.(*syntax.Call); isCall {
+				at = cl.Fun
+			}
+			c.errorf(at, "table-in-tx", "%s is called on this, which is from outside this block, which holds a Tx, and is a %s%s: a transaction may roll back or run again and a write is not undone, so read it here by a binding not marked change, hand it to nothing, and write it after the block with what the block answers (spec.md 7.2)", call.Func.Name, this, held)
 		}
 		switch n := n.(type) {
 		case *syntax.Call:

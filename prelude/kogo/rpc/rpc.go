@@ -34,13 +34,17 @@ import (
 type Request struct{ r *http.Request }
 
 // Request_Header matches the header's name whatever its case, and
-// gives its first value. Go keeps Host out of the headers. A value
+// gives its first value. Go keeps Host out of the headers, and gives
+// "" for a request with none, which this answers nil. A value
 // that is not UTF-8 ends the request: it panics with a notText, which
 // run answers 400 and does not log.
 func Request_Header(this Request, name string) *string {
 	v := this.r.Header.Values(name)
 	if strings.EqualFold(name, "Host") {
-		v = []string{this.r.Host}
+		v = nil
+		if this.r.Host != "" {
+			v = []string{this.r.Host}
+		}
 	}
 	if len(v) == 0 {
 		return nil

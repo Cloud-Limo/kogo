@@ -259,6 +259,7 @@ another shop's page: 403 Invalid origin
 null: 403 Invalid origin
 null, same-origin: 403 Invalid origin
 null, none: 403 Invalid origin
+no Host, its Origin the scheme alone: 403 Invalid origin
 a session with its token: 200 {"type":"ok","value":"session 00000000-0000-0000-0000-00000000000a"}
 a session with no token: 403 Invalid CSRF token
 a session with another's token: 403 Invalid CSRF token

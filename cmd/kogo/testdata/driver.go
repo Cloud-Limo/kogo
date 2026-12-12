@@ -342,10 +342,10 @@ func main() {
 	// session's cookie and X-CSRF-Token, "" for none.
 	h3 := rpc.NewHandler(origin.Counter, pool, origin.CounterEnv{Clock: clock, Settings: origin.Settings{
 		ExtraAllowedOrigins: kogo.ListOf("http://localhost:5173")}}, slog.New(slog.DiscardHandler))
-	op := "whoAmI"
+	op, host := "whoAmI", "shop.example"
 	from := func(what, site, from, sid, token string) {
 		w, r := httptest.NewRecorder(), httptest.NewRequest("POST", "/"+op, nil)
-		r.Host = "shop.example"
+		r.Host = host
 		r.Header.Set("Content-Type", "application/json")
 		for name, value := range map[string]string{"X-Forwarded-Proto": "https", "Sec-Fetch-Site": site, "Origin": from, "Cookie": sid, "X-CSRF-Token": token} {
 			if value != "" {
@@ -371,6 +371,9 @@ func main() {
 	from("null", "", "null", "", "")
 	from("null, same-origin", "same-origin", "null", "", "")
 	from("null, none", "none", "null", "", "")
+	host = "" // as HTTP/1.0 may send it
+	from("no Host, its Origin the scheme alone", "", "https://", "", "")
+	host = "shop.example"
 	from("a session with its token", "same-origin", "https://shop.example", live, "live token")
 	from("a session with no token", "same-origin", "https://shop.example", live, "")
 	from("a session with another's token", "same-origin", "https://shop.example", live, "old token")

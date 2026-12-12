@@ -942,6 +942,36 @@ func String_ToLongOrNull(this string) *int64 {
 	return nil
 }
 
+// String_ToDoubleOrNull reads what Java's Double.valueOf reads, as
+// Kotlin's toDoubleOrNull does: the text must match double, and then
+// Go's ParseFloat gives the same nearest double, ±Infinity past the
+// largest and 0 below the smallest, as Java does.
+func String_ToDoubleOrNull(this string) *float64 {
+	m := double.FindStringSubmatch(this)
+	if m == nil {
+		return nil
+	}
+	var v float64
+	switch m[2] {
+	case "NaN":
+		v = math.NaN()
+	case "Infinity":
+		v = math.Inf(1)
+		if m[1] == "-" {
+			v = math.Inf(-1)
+		}
+	default:
+		v, _ = strconv.ParseFloat(m[1]+m[3], 64)
+	}
+	return &v
+}
+
+// double is Java's Double.valueOf grammar: control characters and
+// spaces at either end, a sign, then NaN, Infinity, or a decimal or a
+// hex number (whose binary exponent is not optional) with an optional
+// f, F, d or D.
+var double = regexp.MustCompile(`^[\x00-\x20]*([+-]?)(NaN|Infinity|((?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|0[xX](?:[0-9a-fA-F]+\.?|[0-9a-fA-F]*\.[0-9a-fA-F]+)[pP][+-]?[0-9]+)[fFdD]?)[\x00-\x20]*$`)
+
 // whole reads a whole number as Kotlin's toIntOrNull does: an
 // optional + or - and then decimal digits alone, any of Unicode's,
 // within bits. Blank, a sign alone and one out of range are not one.

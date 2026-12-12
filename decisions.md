@@ -9852,3 +9852,21 @@ on the server by one fun per kind, and is told wrong under the box.
   error is it**, with `Error()` its words, in the place of a string
   type of the same name. Nothing in cusoon2's Go names it (read at
   `renew` on 12 Dec 2026).
+
+## String.toDoubleOrNull is Kotlin's, read by Java's grammar (DEV-1721), 12 Dec 2026
+
+- **The name is Kotlin's `toDoubleOrNull`, with Kotlin's (JVM)
+  meaning** (the lead, 12 Dec 2026; `doc/design.md`, principle 3,
+  point 4). Reopens if Kogo ever names a prelude function apart from
+  Kotlin's standard library.
+- **The text is screened by Java's `Double.valueOf` grammar, written
+  as one regexp, and only then given to Go's `strconv.ParseFloat`**,
+  which gives the same nearest double; its range error is dropped, as
+  Java gives Infinity and 0 there too. Kotlin's own JVM code screens
+  with a regexp of the same grammar. Not taken: `ParseFloat` alone
+  with its extras (`inf`, `infinity` in any case, `_` between digits)
+  refused by hand and Java's (the suffix, the whitespace) added by
+  hand, which is more cases to get wrong for no fewer lines. Every
+  corner the brief names matched Kotlin 2.4.21 when run, so nothing
+  enters spec.md 12. Reopens with a text on which Kotlin and Kogo are
+  seen to differ.

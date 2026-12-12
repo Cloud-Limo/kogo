@@ -9614,3 +9614,42 @@ proposal for `doc/way.md`, which changes only on Greg's word:
   the refusal each time.
 - **Reopens** if a session misses one of these rules, or Greg finds
   one does not earn its lines.
+
+## The flip script moves into Kogo (DEV-1636), 12 Dec 2026
+
+- **It stays Python, at `flips/flips.py`**, cusoon2's
+  `mise-tasks/kogo-flips` with what was bound to cusoon2 taken out,
+  in a directory of its own beside a Go test of it, and is run as
+  `python3 <kogo>/flips/flips.py`, `<kogo>` a checkout or the module
+  an application requires. Not taken: a mise task of Kogo's, which
+  runs only from Kogo's own checkout; a command of `kogo`'s, which
+  Greg ruled out on 10 Dec 2026 (the script lives in the repo, not
+  the compiler); a rewrite in Go, the budget's "moved and not
+  written". Reopens if an application can reach neither a checkout
+  nor Python.
+- **What cusoon2's fixed is three arguments**: `--src`, the `.kg`
+  source; `--base`, `origin/main` unless given, Kogo's own main line;
+  and the test command after `--`, run in the copy as given. Not
+  taken: a config file, for three values.
+- **The script makes no database.** cusoon2's made one from its
+  config's roles, migrated it and loaded its fixtures, all of it that
+  application's; here the caller makes it once and passes it to the
+  test command, so cusoon2's task becomes a script that makes its
+  database and calls this one. Not taken: a hook to set up a
+  database per flip, a minute's work a flip spent again.
+- **`--copy` names the directory copied, the whole repository unless
+  given; what lies beside it, or beside a directory above it, is
+  linked**, as cusoon2 copied `kogo/` and linked `backend/`, so a
+  large repository is not copied whole. The test command runs from
+  the copy of the directory the script is run from, which must lie in
+  `--copy`, so that the flipped source is the one it reads.
+- **A flip is named by its path from the repository's root**, not from
+  the source directory as cusoon2's were from `kogo/port`: one form
+  whatever `--src` is.
+- **The test is an application of its own**, a module in a git
+  repository the test makes, with one comparison, which is listed
+  with no test on its limit and not once a test stands on it: about
+  10 s, most of it building the application in the run's own Go
+  cache. Not taken: an example of `examples/`, whose tests need the
+  schema and this module's `internal/testdb`, which a copy outside the
+  module cannot import.

@@ -209,10 +209,8 @@ stand on 10 Dec. The last sentences of 5 and 7 are Greg's of 11 Dec
 6. **Each comparison has a test that stands on its limit.** A script
    moves each comparison a PR changed by one and lists those no test
    fails for; each is a test to write, or a line saying why no test
-   can or need stand there. The script is cusoon2's `mise run
-   kogo-flips`, which is bound to cusoon2's tree; until DEV-1636
-   moves it here, nothing but the Code review's reading holds this
-   rule for an application begun in Kogo.
+   can or need stand there. The script is Kogo's `flips/flips.py`
+   (`doc/commands.md`, Flips), which the Code review runs.
 7. **A test builds its own premise**, with builders, and names no
    row by an id but a reference row of the seed. The seed holds the
    reference rows and the people the tests act as, and nothing a test
@@ -267,7 +265,7 @@ split, so that each part leaves the tree whole.
 | An operation's writes are read by a test | `kogo test`, with `test.Unread` |
 | Every operation of a list is called in its test, or named beside its table with its reason | the test, by `uncalled` |
 | Each operation has a row in its list's table for each kind of caller | the Code review |
-| A limit has a test | the Code review: by the flip script once DEV-1636 builds it, by reading until then |
+| A limit has a test | the Code review, by the flip script, `flips/flips.py` |
 | A constraint Postgres refuses is a panic | the language (spec 8) |
 | Every operation is called by some test | `kogo test`, with `test.Unreached` |
 | No column has a default, and no view reads Postgres's clock | the application's CI: a query of the catalog |

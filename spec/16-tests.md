@@ -278,8 +278,9 @@ committing "withdraw keeps nothing of a withdrawal it refused" { db, env ->
   the row, the work, and the commit, or the rollback of a refusal. A
   conflict is run again as the server runs it (15.3). It gives a
   `Called<A>`: `Called.Ok(value, cookies)` for an answer, with the
-  cookies a `Reply` set, `Called.Refused(message)` for the gate's or
-  the work's refusal, and `Called.Forbidden(message)` for the check's,
+  cookies a `Reply` set, `Called.Refused(message, field)` for the
+  gate's or the work's refusal, with the key a `Refused` named or null
+  (15.2), which a test leaves out where it is null, and `Called.Forbidden(message)` for the check's,
   the 403. A test sends a value, never bytes.
 - `called.ok()` is the value and `called.cookies()` the cookies an
   answer set; each fails the test where the call answered otherwise,

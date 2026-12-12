@@ -26,6 +26,15 @@ data class Cookie(val name: String, val value: String, val path: String, val max
 // one Set-Cookie header, and a refusal sets none.
 data class Reply<A>(val answer: A, val cookies: List<Cookie>)
 
+// An operation's refusal that names the key of the input it is about
+// (spec/15-operations.md 15.2): an ungated operation or gated work may
+// answer Either<Refused, A> in the place of Either<String, A>. field is
+// the key as the wire reader names one in a 400, after "input.", as
+// "extraCharges[1].amount", or null for none; the refusal crosses the
+// wire with it, and a page shows the words beside that box. Nothing
+// checks that the input has the key: a test of the refusal does.
+data class Refused(val words: String, val field: String?)
+
 // A row of an api list, as the value its name is in a test file,
 // desk.withdraw (spec/16-tests.md 16.5): the list's check, the row's gate and
 // its work, with the environment, the input and the answer they take

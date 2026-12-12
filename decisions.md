@@ -8678,6 +8678,8 @@ no rule" of "The Kogo way revised" (DEV-1644) above.
   the copies, each marked. Reopens with a form where being told on
   saving loses the user real work, and no answer already asked as
   they go can carry the refusal.
+  *Reopened in part 12 Dec 2026 by "A refusal names its box, and a
+  box is told when it is left" (DEV-1709) below.*
 
 ## kogo.password hashes a password in the program (DEV-1657), 10 Dec 2026
 
@@ -9654,6 +9656,60 @@ proposal for `doc/way.md`, which changes only on Greg's word:
   schema and this module's `internal/testdb`, which a copy outside the
   module cannot import.
 
+## Who writes a change's tests is not where defects come from (DEV-1705), 12 Dec 2026
+
+The session that writes a change writes its tests, and another
+session of the same kind reads both at the Code review. Whether
+defects come from that was asked three times in three weeks, each
+time with a run, and each time the answer was no:
+
+- **A test held back from the author** (DEV-1189, 9 Dec 2026). Of 49
+  defects that got past their author and their review in cusoon2 and
+  Kogo from 17 Nov to 9 Dec, a test written apart, from the issue
+  alone, would have caught 3. Most of the rest failed in a way no
+  issue named: a time zone, an outside service, a killed connection.
+  Research runs that attack merged code found 29 of the 49.
+- **cusoon2's tests beside best practice** (DEV-1609, 7 Dec 2026).
+  The gap was in what a test checks, not in who writes or reads it:
+  64 of the port's 101 comparisons could move by one with every test
+  passing. DEV-1610 lists what each of its 20 matters became: a test
+  on each limit, what a write leaves, builders, a fixed clock, which
+  are `doc/way.md`'s Tests. Counted again on 11 Dec, before the Kotlin
+  went, the planted bugs were 46 of 46 caught, from 23 of 46 on 7 Dec.
+- **Kogo's tests run without their code** (DEV-1698, 12 Dec 2026). Of
+  174 tests in 30 merged PRs, none written to show its change misses
+  it; the 30 that pass without their code do so for sound reasons, as
+  a test that follows a count of examples. One assertion in 202 PRs
+  was loosened without leave (PR 89; mended by DEV-1702). 27 of 30
+  Handoffs say the tests were seen to fail first; one, PR 100's, ran
+  the old test against the new code.
+
+Greg's rulings:
+
+- **No test held back from the author** (12 Dec 2026). Parked on
+  10 Dec until the Kotlin went, since its comparison was the port's
+  one held-back check; weighed again with it gone, 46 of 46 caught
+  and DEV-1698 in, and closed. Not taken:
+  DEV-1189's four forms, a run that writes acceptance tests from the
+  issue, a test of the Code review's own, a set kept out of the
+  author's brief, and more comparisons like the Kotlin's. The Kotlin's
+  comparison, the port's one held-back check, went with DEV-1504; the
+  practice of `doc/way.md`'s Tests stands in its place.
+- **No second model's Code review, for now** (12 Dec 2026).
+- **No standing replay of a PR's tests without its code** (12 Dec
+  2026). It would stop about one PR in three for a hand to sort tests
+  that pass for sound reasons.
+- **What came of it is the practice, written down**: `doc/way.md`'s
+  Tests, and rule 6's "with its fix taken out", which PR 100 got
+  wrong. Kept here, with the pipeline's other reasons, so that a
+  session asking the question finds the answer. Not taken: cusoon2's
+  `doc/plans/linear-workflow.md`, which only cusoon2's sessions read.
+- **Reopens** on evidence of a new kind, not on the question asked
+  again: a defect that reached a main line because its tests and its
+  review shared one misreading of the issue; a test written to show
+  its change that passes with the change taken out; or a loosened
+  assertion that let a defect through.
+
 ## TestHandler holds each panic to its message and trace (DEV-1702), 12 Dec 2026
 
 - **The panics are a list, matched in the order they are logged,
@@ -9753,3 +9809,43 @@ way wait on the five-box trial (DEV-1695) and are not written here.
   its 27 Playwright files: one needs Stripe's sandbox and one is a
   diagnostic that asserts nothing. Not taken: browser tests run by
   hand, with the server started apart, as the DAV build had them.
+## A refusal names its box, and a box is told when it is left (DEV-1709), 12 Dec 2026
+
+Greg's ruling of 12 Dec 2026 on DEV-1695's proposal, taken in full
+after he walked a trial of it through on seven kinds of box in
+cusoon2 (DEV-1697): each typed box crosses the wire as text, is read
+on the server by one fun per kind, and is told wrong under the box.
+
+- **The way's told-as-you-go reopens, narrower, what DEV-1652 did not
+  take**, "a check call for each form as the user goes": the page
+  asks the box's reader, the fun the save reads it with, when a box
+  is left, and for every box of a form when a Save that does not
+  itself reach the server is pressed. It is one operation for every
+  form and one call when a box is left, not a call at each change,
+  and it needs no logic for which boxes were touched, since a box
+  says nothing until it is left. The rule stays written once, on the server.
+- **An operation may refuse with `kogo.rpc.Refused(words, field)`**,
+  in the place of words, and the wire's `refused` object gains
+  `field`, the key or `null`, always present. Not taken: leaving the
+  key out when it names none, `field?: string`, a second form every
+  page would test for; a list of refusals, one per box, which the
+  save's `either` cannot gather, as it stops at its first, and which
+  matters less once each box is told when it is left.
+- **Only an operation names a box: ungated, or gated work.** A gate
+  and a check refuse in words. A gate decides who may call and on
+  what, not what a box holds, and a check is a 403. Reopens with a
+  gate that reads its input and must refuse one box of it.
+- **`field` is the author's text, not checked against the input's
+  type.** The page matches it against the box's own key; a test of
+  the refusal holds it. Not taken: `kogo check` reading a literal
+  `field` against the input's type, which a key built with an index,
+  `"extraCharges[$i].amount"`, defeats. Reopens if a misnamed field
+  ships past its test.
+- **`Called.Refused` gains `field`, which defaults to null**, so a
+  test that wrote `Called.Refused("words")` still holds the refusal
+  to naming no box. Not taken: no default, which changes every such
+  test for nothing.
+- **In Go, `rpc.Refused` is the prelude's data class, and `Call`'s
+  error is it**, with `Error()` its words, in the place of a string
+  type of the same name. Nothing in cusoon2's Go names it (read at
+  `renew` on 12 Dec 2026).

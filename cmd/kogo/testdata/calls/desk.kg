@@ -10,6 +10,7 @@ import kogo.http.action
 import kogo.http.field
 import kogo.http.lookup
 import kogo.rpc.Cookie
+import kogo.rpc.Refused
 import kogo.rpc.Reply
 import kogo.rpc.Request
 import kogo.rpc.SameSite
@@ -127,9 +128,10 @@ action fun recall(env: DepotEnv, recalling: Recalling, input: ParcelRef): Either
 
 data class SignInInput(val name: String)
 
-fun signIn(tx: Tx, env: DepotEnv, request: Request, input: SignInInput): Either<String, Reply<String>> = either {
+// A name nobody has is refused beside the box it was typed in.
+fun signIn(tx: Tx, env: DepotEnv, request: Request, input: SignInInput): Either<Refused, Reply<String>> = either {
     val depot = tx.queryOne<String>(sql"select depot from clerk where name = ${input.name}")
-        ?: raise("Nobody called ${input.name} works here.")
+        ?: raise(Refused("Nobody called ${input.name} works here.", "name"))
     val token = randomString(40)
     tx.execute(sql"insert into desk_session (token_hash, clerk) values (${sha256(token)}, ${input.name})")
     Reply(depot, listOf(Cookie("desk", token, "/", 28800L, SameSite.Lax, true, true)))

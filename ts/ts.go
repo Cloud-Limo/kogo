@@ -33,7 +33,7 @@ func Files(info *check.Info) map[string][]byte {
 func File(list string, a *check.API) []byte {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s%s. Do not edit.\n\n", Header, list)
-	b.WriteString(`export type Outcome<T> = {type: "ok"; value: T} | {type: "refused"; message: string}` + "\n")
+	b.WriteString(`export type Outcome<T> = {type: "ok"; value: T} | {type: "refused"; message: string; field: string | null}` + "\n")
 	types := slices.SortedFunc(slices.Values(a.Types), func(x, y *check.TypeDecl) int { return strings.Compare(x.Simple(), y.Simple()) })
 	if len(types) > 0 {
 		b.WriteString("\n")

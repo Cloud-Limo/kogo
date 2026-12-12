@@ -29,6 +29,7 @@ type Called_Ok[A any] struct {
 type Called_Refused struct {
 	w       *window `kogo:"Refused"`
 	Message string  `kogo:"message"`
+	Field   *string `kogo:"field"`
 }
 
 type Called_Forbidden struct {
@@ -69,7 +70,7 @@ func Call[E, I, A any](db kogo.Db, env E, request rpc.Request, row rpc.Row[E, I,
 	case c.Status == 403:
 		return Called_Forbidden{Message: c.Words}
 	case c.Refused:
-		return Called_Refused{w: w, Message: c.Words}
+		return Called_Refused{w: w, Message: c.Words, Field: c.Field}
 	}
 	if c.Cookies == nil {
 		c.Cookies = kogo.List[rpc.Cookie]{}

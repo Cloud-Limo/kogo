@@ -102,6 +102,28 @@ type Reply[A any] struct {
 	Cookies kogo.List[Cookie] `kogo:"cookies"`
 }
 
+// Refused is prelude/rpc.kg's too: an operation's refusal, its words
+// and the key of the input they are about, or nil. Call gives it as its
+// error.
+type Refused struct {
+	_     struct{} `kogo:"Refused"`
+	Words string   `kogo:"words"`
+	Field *string  `kogo:"field"`
+}
+
+func (r Refused) Error() string { return r.Words }
+
+// A Left is what an operation refuses with: words alone, or a Refused.
+type Left interface{ string | Refused }
+
+// refusal gives l as a Refused.
+func refusal[L Left](l L) Refused {
+	if words, ok := any(l).(string); ok {
+		return Refused{Words: words}
+	}
+	return any(l).(Refused)
+}
+
 func (r Reply[A]) reply() (reflect.Value, kogo.List[Cookie]) {
 	return reflect.ValueOf(&r.Answer).Elem(), r.Cookies
 }
@@ -134,7 +156,7 @@ type answered struct {
 type Operation[Env any] struct {
 	Name  string
 	input reflect.Type
-	run   func(db kogo.Db, again func(*pgconn.PgError) bool, env Env, r Request, input any) kogo.Either[string, answered]
+	run   func(db kogo.Db, again func(*pgconn.PgError) bool, env Env, r Request, input any) kogo.Either[Refused, answered]
 }
 
 // Tx is the row of an operation that takes a SerializableTx or a Tx,
@@ -143,11 +165,11 @@ type Operation[Env any] struct {
 // says, which an answer commits and a refusal or a panic rolls
 // back. The answer is written inside it, so that one that has no JSON
 // rolls back too.
-func Tx[Env, I, A any](name string, serializable bool, f func(kogo.Tx, Env, Request, I) kogo.Either[string, A]) Operation[Env] {
-	return Operation[Env]{name, reflect.TypeFor[I](), func(db kogo.Db, again func(*pgconn.PgError) bool, env Env, r Request, input any) kogo.Either[string, answered] {
-		return kogo.Either_fun(func(raise kogo.Raise[string]) answered {
+func Tx[Env, I, A any, L Left](name string, serializable bool, f func(kogo.Tx, Env, Request, I) kogo.Either[L, A]) Operation[Env] {
+	return Operation[Env]{name, reflect.TypeFor[I](), func(db kogo.Db, again func(*pgconn.PgError) bool, env Env, r Request, input any) kogo.Either[Refused, answered] {
+		return kogo.Either_fun(func(raise kogo.Raise[Refused]) answered {
 			return kogo.InTx(db, serializable, again, func(tx kogo.Tx) answered {
-				return answer(name, bind[A](f(tx, env, r, input.(I)), raise))
+				return answer(name, bind[A, L](f(tx, env, r, input.(I)), raise))
 			})
 		})
 	}}
@@ -155,9 +177,11 @@ func Tx[Env, I, A any](name string, serializable bool, f func(kogo.Tx, Env, Requ
 
 // Db is the row of an operation that takes a Db and runs in no
 // transaction of the server's.
-func Db[Env, I, A any](name string, f func(kogo.Db, Env, Request, I) kogo.Either[string, A]) Operation[Env] {
-	return Operation[Env]{name, reflect.TypeFor[I](), func(db kogo.Db, _ func(*pgconn.PgError) bool, env Env, r Request, input any) kogo.Either[string, answered] {
-		return kogo.Either_Map[string](f(db, env, r, input.(I)), func(a A) answered { return answer(name, a) })
+func Db[Env, I, A any, L Left](name string, f func(kogo.Db, Env, Request, I) kogo.Either[L, A]) Operation[Env] {
+	return Operation[Env]{name, reflect.TypeFor[I](), func(db kogo.Db, _ func(*pgconn.PgError) bool, env Env, r Request, input any) kogo.Either[Refused, answered] {
+		return kogo.Either_fun(func(raise kogo.Raise[Refused]) answered {
+			return answer(name, bind[A, L](f(db, env, r, input.(I)), raise))
+		})
 	}}
 }
 
@@ -166,14 +190,14 @@ func Db[Env, I, A any](name string, f func(kogo.Db, Env, Request, I) kogo.Either
 // answer where an ungated operation takes the request (doc/gates.md). A refusal of
 // either is the operation's, and rolls back. The transaction is of
 // the kind serializable says, as the gate's first parameter names.
-func Gated[Env, I, P, A any](name string, serializable bool, gate func(kogo.Tx, Env, Request, I) kogo.Either[string, P],
-	work func(Env, P, I) kogo.Either[string, A]) Operation[Env] {
-	return Operation[Env]{name, reflect.TypeFor[I](), func(db kogo.Db, again func(*pgconn.PgError) bool, env Env, r Request, input any) kogo.Either[string, answered] {
+func Gated[Env, I, P, A any, L Left](name string, serializable bool, gate func(kogo.Tx, Env, Request, I) kogo.Either[string, P],
+	work func(Env, P, I) kogo.Either[L, A]) Operation[Env] {
+	return Operation[Env]{name, reflect.TypeFor[I](), func(db kogo.Db, again func(*pgconn.PgError) bool, env Env, r Request, input any) kogo.Either[Refused, answered] {
 		in := input.(I)
-		return kogo.Either_fun(func(raise kogo.Raise[string]) answered {
+		return kogo.Either_fun(func(raise kogo.Raise[Refused]) answered {
 			return kogo.InTx(db, serializable, again, func(tx kogo.Tx) answered {
-				given := bind[P](reading(tx, serializable, func() kogo.Either[string, P] { return gate(tx, env, r, in) }), raise)
-				return answer(name, bind[A](work(env, given, in), raise))
+				given := bind[P, string](reading(tx, serializable, func() kogo.Either[string, P] { return gate(tx, env, r, in) }), raise)
+				return answer(name, bind[A, L](work(env, given, in), raise))
 			})
 		})
 	}}
@@ -183,14 +207,14 @@ func Gated[Env, I, P, A any](name string, serializable bool, gate func(kogo.Tx, 
 // with no transaction open (doc/gates.md, "Work that changes
 // something outside"): the gate runs once, in a transaction that commits
 // before the work is called, of the kind serializable says. A refusal of either is the operation's.
-func Outside[Env, I, P, A any](name string, serializable bool, gate func(kogo.Tx, Env, Request, I) kogo.Either[string, P], work func(Env, P, I) kogo.Either[string, A]) Operation[Env] {
-	return Operation[Env]{name, reflect.TypeFor[I](), func(db kogo.Db, again func(*pgconn.PgError) bool, env Env, r Request, input any) kogo.Either[string, answered] {
+func Outside[Env, I, P, A any, L Left](name string, serializable bool, gate func(kogo.Tx, Env, Request, I) kogo.Either[string, P], work func(Env, P, I) kogo.Either[L, A]) Operation[Env] {
+	return Operation[Env]{name, reflect.TypeFor[I](), func(db kogo.Db, again func(*pgconn.PgError) bool, env Env, r Request, input any) kogo.Either[Refused, answered] {
 		in := input.(I)
-		return kogo.Either_fun(func(raise kogo.Raise[string]) answered {
+		return kogo.Either_fun(func(raise kogo.Raise[Refused]) answered {
 			given := kogo.InTx(db, serializable, again, func(tx kogo.Tx) P {
-				return bind[P](reading(tx, serializable, func() kogo.Either[string, P] { return gate(tx, env, r, in) }), raise)
+				return bind[P, string](reading(tx, serializable, func() kogo.Either[string, P] { return gate(tx, env, r, in) }), raise)
 			})
-			return answer(name, bind[A](work(env, given, in), raise))
+			return answer(name, bind[A, L](work(env, given, in), raise))
 		})
 	}}
 }
@@ -215,9 +239,9 @@ func reading[P any](tx kogo.Tx, serializable bool, gate func() kogo.Either[strin
 	})
 }
 
-// bind gives what e holds, or raises its refusal.
-func bind[A any](e kogo.Either[string, A], raise kogo.Raise[string]) A {
-	return kogo.Either_Bind[string, A](e, raise, func(s string) string { return s })
+// bind gives what e holds, or raises its refusal as a Refused.
+func bind[A any, L Left](e kogo.Either[L, A], raise kogo.Raise[Refused]) A {
+	return kogo.Either_Bind[L, A](e, raise, refusal[L])
 }
 
 // Shared makes a gate that reads no input the gate of a row whose
@@ -391,7 +415,11 @@ func (h *Handler[Env]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(res.text))
 	case res.refused:
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"type":"refused","message":` + quote(res.text) + `}`))
+		field := "null"
+		if res.field != nil {
+			field = quote(*res.field)
+		}
+		w.Write([]byte(`{"type":"refused","message":` + quote(res.text) + `,"field":` + field + `}`))
 	default:
 		w.Header().Set("Content-Type", "application/json")
 		for _, c := range res.answer.cookies {
@@ -412,11 +440,12 @@ func (e errReader) Read([]byte) (int, error) { return 0, cmp.Or(e.err, io.EOF) }
 const statusLeft = 499
 
 // A result is how one call ended: at 200 an answer, or a refusal
-// whose words are text; at any other status, text is what a browser
-// is answered.
+// whose words are text, about the input's key field or none; at any
+// other status, text is what a browser is answered.
 type result struct {
 	status  int
 	text    string
+	field   *string
 	refused bool
 	answer  answered
 }
@@ -499,8 +528,8 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 		return !ranOut
 	}
 	switch got := op.run(db, again, h.env, Request{r}, in).(type) {
-	case kogo.Either_Left[string]:
-		return result{status: http.StatusOK, text: got.Value, refused: true}
+	case kogo.Either_Left[Refused]:
+		return result{status: http.StatusOK, text: got.Value.Words, field: got.Value.Field, refused: true}
 	case kogo.Either_Right[answered]:
 		res = result{status: http.StatusOK, answer: got.Value}
 	}
@@ -529,12 +558,6 @@ func NewCalls[Env any](u Unserved[Env], pool *pgxpool.Pool, env Env, log *slog.L
 	return &Calls[Env]{server: newServer(nil, u.operations, u.enums, pooled(pool), env, log)}
 }
 
-// Refused is the error Call gives for an operation's refusal, with
-// its words.
-type Refused string
-
-func (r Refused) Error() string { return string(r) }
-
 // Failed is the error Call gives where a browser would be answered
 // other than 200: the status, for a route to answer, and the text.
 type Failed struct {
@@ -548,7 +571,8 @@ func (f Failed) Error() string { return fmt.Sprintf("%d %s", f.Status, f.Text) }
 // runs a browser's call: with a request id, the served line, the
 // limit and the reruns. It reads no body: the input is Go's, and only
 // its enums and its Strings can be wrong, which Call checks as the
-// strict reader does. Its error is a Refused, or a Failed with the
+// strict reader does. Its error is a Refused, with the field where the
+// operation named one, or a Failed with the
 // status and text a browser would be answered: 400 for an enum, a
 // String holding U+0000 or a header that is not UTF-8,
 // 404 for an operation not of the list, 499 where r's client left,
@@ -566,7 +590,7 @@ func Call[Env, I, A any](c *Calls[Env], r *http.Request, op Op[Env, I, A], input
 	case res.status != http.StatusOK:
 		return none, Failed{res.status, res.text}
 	case res.refused:
-		return none, Refused(res.text)
+		return none, Refused{Words: res.text, Field: res.field}
 	}
 	return res.answer.value.(A), nil
 }

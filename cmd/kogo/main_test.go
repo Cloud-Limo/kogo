@@ -204,7 +204,7 @@ accept again: Either.Left(NoInvite)
 suppliers after: [SupplierRow(id=00000000-0000-0000-0000-000000000002, legalName=Bolt Couriers, driverSharePercent=25)]
 invoices: 200 {"type":"ok","value":[{"number":"INV-1","status":"paid","totalCents":1000},{"number":"INV-2","status":"sent","totalCents":null}]}
 level=INFO msg="Setting invoice INV-2 to paid." by=application
-paid with no total: 200 {"type":"refused","message":"Invoice INV-2 has no total, so it cannot be paid."}
+paid with no total: 200 {"type":"refused","message":"Invoice INV-2 has no total, so it cannot be paid.","field":null}
 invoices after the refusal: 200 {"type":"ok","value":[{"number":"INV-1","status":"paid","totalCents":1000},{"number":"INV-2","status":"sent","totalCents":null}]}
 level=INFO msg="Setting invoice INV-2 to draft." by=application
 back to a draft: 200 {"type":"ok","value":{"number":"INV-2","status":"draft","totalCents":null}}
@@ -213,9 +213,9 @@ not a status: 400 setStatus: input.status is not one of draft, sent, paid
 no such operation: 404
 look up: 200 {"type":"ok","value":{"number":"INV-1","status":"paid","totalCents":1000}}
 look up again: 200 {"type":"ok","value":{"number":"INV-1","status":"paid","totalCents":1000}}
-look up a missing invoice: 200 {"type":"refused","message":"There is no invoice INV-9."}
-look up another missing invoice: 200 {"type":"refused","message":"There is no invoice INV-8."}
-look up after two misses: 200 {"type":"refused","message":"Too many looks. Try again later."}
+look up a missing invoice: 200 {"type":"refused","message":"There is no invoice INV-9.","field":null}
+look up another missing invoice: 200 {"type":"refused","message":"There is no invoice INV-8.","field":null}
+look up after two misses: 200 {"type":"refused","message":"Too many looks. Try again later.","field":null}
 a pickup on a leap day: 200 {"type":"ok","value":{"day":"2028-03-01","at":"00:30"}}
 a pickup with seconds: 200 {"type":"ok","value":{"day":"2026-11-28","at":"12:00:45.500"}}
 29 February of a year with none: 400 pickup: input.day is not a LocalDate, a day written YYYY-MM-DD
@@ -227,23 +227,23 @@ a date as a number: 400 pickup: input.day is not a string
 no time: 400 pickup: input.at is null
 refused by the check: 403 Open the desk's page first.
 the check before the name: 403 Open the desk's page first.
-refused by a shared gate: 200 {"type":"refused","message":"This address may not use the desk."}
+refused by a shared gate: 200 {"type":"refused","message":"This address may not use the desk.","field":null}
 ungated, after the check: 200 {"type":"ok","value":2}
 unpaid: 200 {"type":"ok","value":["INV-1","INV-2"]}
-refused by the work's step: 200 {"type":"refused","message":"Invoice INV-2 cannot be changed."}
-refused by the work: 200 {"type":"refused","message":"There is no invoice INV-9."}
-refused by work that is an action: 200 {"type":"refused","message":"No printer is set up."}
+refused by the work's step: 200 {"type":"refused","message":"Invoice INV-2 cannot be changed.","field":null}
+refused by the work: 200 {"type":"refused","message":"There is no invoice INV-9.","field":null}
+refused by work that is an action: 200 {"type":"refused","message":"No printer is set up.","field":null}
 sent: 200 {"type":"ok","value":{"number":"INV-1","printer":"front"}}
 mark paid: 200 {"type":"ok","value":1000}
-mark paid again: 200 {"type":"refused","message":"Invoice INV-1 cannot be changed."}
+mark paid again: 200 {"type":"refused","message":"Invoice INV-1 cannot be changed.","field":null}
 status: 200 {"type":"ok","value":"paid"}
 with 0 transactions open, front: a test page for 192.0.2.1
 work that is an action: 200 {"type":"ok","value":"front"}
 sign in: 200 ["session=<token>; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax"] {"type":"ok","value":{"text":"Hello, Ann."}}
 sign in as Zoë: 200 ["session=<token>; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax"] {"type":"ok","value":{"text":"Hello, Zoë."}}
-sign in refused: 200 [] {"type":"refused","message":"Say who you are."}
+sign in refused: 200 [] {"type":"refused","message":"Say who you are.","field":null}
 sign out: 200 ["session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"] {"type":"ok","value":{}}
-sign out refused: 200 [] {"type":"refused","message":"You are not signed in."}
+sign out refused: 200 [] {"type":"refused","message":"You are not signed in.","field":null}
 no browser: 200 {"type":"ok","value":"nobody"}
 a shop's page: 200 {"type":"ok","value":"nobody"}
 the admin's page, typed in: 200 {"type":"ok","value":"nobody"}
@@ -973,7 +973,7 @@ func TestCall(t *testing.T) {
 	two := map[string]string{"desk.kg": files["desk.kg"], "front_test.kg": "package example.front\n\nimport example.parcels.DepotEnv\nimport example.parcels.ParcelRef\nimport example.parcels.desk\nimport kogo.test.call\nimport kogo.test.request\n\nenvironment DepotEnv\n\ncommitting \"calls one row\" { db, env ->\n    call(db, env, request(), desk.pallets, Unit)\n}\n\ncommitting \"calls another\" { db, env ->\n    call(db, env, request(), desk.withdraw, ParcelRef(newId()))\n}\n"}
 	var uncalled string
 	for i, op := range []string{"price", "recall", "signIn", "rebook"} {
-		uncalled += `{"file":"desk.kg","line":` + strconv.Itoa(36+i) + `,"column":5,"code":"uncalled","test":"","message":"no test calls example.parcels.desk.` + op + ` through its row: call it in a test","at":""}` + "\n"
+		uncalled += `{"file":"desk.kg","line":` + strconv.Itoa(37+i) + `,"column":5,"code":"uncalled","test":"","message":"no test calls example.parcels.desk.` + op + ` through its row: call it in a test","at":""}` + "\n"
 	}
 	if code, out := kogo(t, two, dir, dir); code != 1 || out != uncalled {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, uncalled)
@@ -984,8 +984,8 @@ func TestCall(t *testing.T) {
 	files["desk.kg"] += "\nfun stray(): Int {\n    val row = desk.pallets\n    val list = desk\n    return 1\n}\n"
 	files["rows_test.kg"] = "package example.parcels\n\nimport kogo.test.call\n\nenvironment DepotEnv\n\ncommitting \"calls a row the list has not\" { db, env ->\n    call(db, env, page(), desk.unload, Unit)\n}\n"
 	code, out := kogo(t, files, dir, dir)
-	if want := `{"file":"desk.kg","line":179,"column":20,"code":"test-only","message":"desk.pallets names a row of api desk and is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
-{"file":"desk.kg","line":180,"column":16,"code":"test-only","message":"api desk is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
+	if want := `{"file":"desk.kg","line":181,"column":20,"code":"test-only","message":"desk.pallets names a row of api desk and is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
+{"file":"desk.kg","line":182,"column":16,"code":"test-only","message":"api desk is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
 {"file":"rows_test.kg","line":8,"column":32,"code":"unknown-name","message":"api desk has no operation unload: its operations are pallets, withdraw, price, recall, signIn, rebook"}
 `; code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
@@ -1003,7 +1003,7 @@ func TestCall(t *testing.T) {
 	files["wrong_test.kg"] = read("calls/wrong_test.kg")
 	code, out = kogo(t, files, dir, dir)
 	want := `{"file":"wrong_test.kg","line":13,"column":1,"code":"test-failed","test":"reads the answer of a call that was refused","message":"the call was refused: Sign in at the desk.","at":"wrong_test.kg:14"}
-{"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"prices a parcel that weighs nothing","message":"a parcel weighs nothing","at":"desk.kg:100"}
+{"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"prices a parcel that weighs nothing","message":"a parcel weighs nothing","at":"desk.kg:101"}
 {"file":"wrong_test.kg","line":25,"column":1,"code":"test-failed","test":"expects a write of a call the check forbade","message":"Expected <withdrawn>, actual <new>.","at":"wrong_test.kg:28"}
 {"file":"wrong_test.kg","line":32,"column":1,"code":"test-failed","test":"leaves a row of the desk out of its table","message":"Expected <[]>, actual <[signIn]>.","at":"wrong_test.kg:39"}
 {"file":"wrong_test.kg","line":43,"column":1,"code":"test-failed","test":"signs in with a name that holds U+0000","message":"signIn would be answered 400 signIn: input.name holds U+0000, which no input or setting may: leave it out","at":"wrong_test.kg:44"}

@@ -40,9 +40,9 @@ func main() {
 	pool, drop := testdb.Open(ctx, "../../../testdata/schema.sql")
 	test.Template = testdb.Template() // for examples/35_mail_test.kg's committing tests
 	failed := test.Run(ctx, pool, os.Stdout,
-		app.CourierEnv{Courier: handle("http://127.0.0.1:1"), Clock: ktime.SystemClock()},
-		app.FarEnv{Courier: &app.Far{Http: handle("https://courier.example")}},
-		app.LettersEnv{Smtp: smtp})
+		app.CourierEnv_().Courier(handle("http://127.0.0.1:1")).Clock(ktime.SystemClock()),
+		app.FarEnv_().Courier(new(app.Far_().Http(handle("https://courier.example")))),
+		app.LettersEnv_().Smtp(smtp))
 	drop()
 	if failed > 0 {
 		os.Exit(1)

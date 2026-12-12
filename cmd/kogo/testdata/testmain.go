@@ -22,7 +22,7 @@ func main() {
 	ctx := context.Background()
 	pool, drop := testdb.Open(ctx, "../../../testdata/schema.sql") // with synchronous_commit off: see testdb.Open
 	test.Template = testdb.Template()
-	failed := test.Run(ctx, pool, os.Stdout, app.OpsEnv{MaxLooks: 2, Log: log.New(slog.New(slog.NewJSONHandler(os.Stderr, nil)))})
+	failed := test.Run(ctx, pool, os.Stdout, app.OpsEnv_().MaxLooks(2).Log(log.New(slog.New(slog.NewJSONHandler(os.Stderr, nil)))))
 	drop()
 	if failed > 0 {
 		os.Exit(1)

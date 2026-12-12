@@ -148,8 +148,9 @@ and beside them one package at `<out>`: what Go may name.
   chain where Go builds one;
 - each top-level `val` marked `@ForHost`;
 - when `kogo test` emits, each test file's environment and what it
-  reaches, and every package that holds tests, so that a test main
-  that imports this one package links them all.
+  reaches, with its chain as a list's environment has, and every
+  package that holds tests, so that a test main that imports this one
+  package links them all.
 
 ```kotlin
 @ForHost const val stripeVersion: String = "2026-02-25.clover"

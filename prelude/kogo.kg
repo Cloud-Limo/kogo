@@ -192,6 +192,11 @@ external fun String.lines(): List<String>
 external fun String.padStart(length: Int, padChar: Char = ' '): String
 external fun String.toIntOrNull(): Int?
 external fun String.toLongOrNull(): Long?
+// What Java's Double.valueOf reads, as Kotlin's: control characters
+// and spaces at either end, a sign, NaN, Infinity, an exponent, hex
+// with its p exponent (0x1p3), and an f, F, d or D after a number.
+// Past the largest double is Infinity; anything else is null.
+external fun String.toDoubleOrNull(): Double?
 external fun <R> String.map(transform: (Char) -> R): List<R>
 external fun Char.digitToInt(): Int
 external fun Char.isWhitespace(): Boolean

@@ -942,6 +942,23 @@ func String_ToLongOrNull(this string) *int64 {
 	return nil
 }
 
+// String_ToDoubleOrNull reads what Java's Double.valueOf reads, as
+// Kotlin's toDoubleOrNull does: control characters and spaces at
+// either end, then NaN, Infinity, or a decimal or a hex number (whose
+// binary exponent is not optional) with an optional f, F, d or D, each
+// signed but for NaN. ParseFloat reads the rest as Java does, with
+// ±Infinity past the largest and 0 below the smallest.
+func String_ToDoubleOrNull(this string) *float64 {
+	m := double.FindStringSubmatch(this)
+	if m == nil {
+		return nil
+	}
+	v, _ := strconv.ParseFloat(m[1]+m[2]+m[3], 64)
+	return &v
+}
+
+var double = regexp.MustCompile(`^[\x00-\x20]*(?:[+-]?(NaN)|([+-]?Infinity)|([+-]?(?:(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|0[xX](?:[0-9a-fA-F]+\.?|[0-9a-fA-F]*\.[0-9a-fA-F]+)[pP][+-]?[0-9]+))[fFdD]?)[\x00-\x20]*$`)
+
 // whole reads a whole number as Kotlin's toIntOrNull does: an
 // optional + or - and then decimal digits alone, any of Unicode's,
 // within bits. Blank, a sign alone and one out of range are not one.

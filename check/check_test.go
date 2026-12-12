@@ -442,6 +442,14 @@ func TestRandomString(t *testing.T) {
 	})
 }
 
+// randomDigits is Kogo's own as randomString is (spec.md 12).
+func TestRandomDigits(t *testing.T) {
+	preludeCases(t, [][2]string{
+		{"fun f(n: Int): Boolean = randomDigits(n).length == n && randomDigits(6) != \"004217\"", ""},
+		{"fun f(): Int = randomDigits(6)", "t.kg:2:16: type-mismatch: this is a String where an Int"},
+	})
+}
+
 // kogo.time's layout is a plain function imported by name, and its
 // example, read as Go reads it, holds only the pieces prelude/time.kg lists,
 // at least one, and none its first argument's type lacks. Each limit

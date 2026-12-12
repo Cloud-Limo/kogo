@@ -623,9 +623,9 @@ the parser.
 A function can only do what its parameters let it do.
 
 - There are no globals, singletons or ambient state. The clock, the
-  database and outbound calls arrive as parameters. `newId()` and
-  `randomString(n)` are the two exceptions, because neither's value
-  changes what a program does.
+  database and outbound calls arrive as parameters. `newId()`,
+  `randomString(n)` and `randomDigits(n)` are the three exceptions,
+  because none's value changes what a program does.
 - `Tx` is an open database transaction and `Db` is a connection pool
   (section 10). A function that touches the database has one of them,
   or a value that holds a `Tx` (15.7), as a parameter.
@@ -1354,10 +1354,11 @@ type of its own in a package `kogo.<name>`, imported by name as
 `kogo.time` is, and so for input and output, where Kotlin's are
 global functions and Kogo's an effect (section 7), and for `kogo.math`,
 whose functions are Go's. So a file's imports show what in it is not
-Kotlin's or Arrow's, but for six names that need no import. `Db`,
+Kotlin's or Arrow's, but for seven names that need no import. `Db`,
 `Tx` and `SerializableTx` are the handles a `sql` statement runs on,
 part of the language as the literal is (section 10.7). `newId`,
-`randomString` and `Decimal` are the exception: they are Kogo's own.
+`randomString`, `randomDigits` and `Decimal` are the exception: they
+are Kogo's own.
 The test for what is Kogo's own: a rule keeps the known name; data or
 an engine is Go's or Postgres's under a name of Kogo's own
 (`doc/design.md`, principle 3).

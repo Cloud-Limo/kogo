@@ -1924,7 +1924,7 @@ func TestPrelude(t *testing.T) {
 		// Counted apart from the trees: each declaration begins a line.
 		declared := 0
 		for _, name := range must(filepath.Glob("../prelude/*.kg")) {
-			declared += len(regexp.MustCompile(`(?m)^((action )?external (class|fun|val)|    fun) `).FindAll(must(os.ReadFile(name)), -1))
+			declared += len(regexp.MustCompile(`(?m)^(((action|change) )?external (class|fun|val)|    fun) `).FindAll(must(os.ReadFile(name)), -1))
 		}
 		if n != declared || n == 0 {
 			t.Errorf("%d declarations of the prelude are used, and it has %d", n, declared)
@@ -2157,6 +2157,57 @@ fun counted(n: Int): Int {
     var said = 0
     when (n) { 1 -> said = 1; 2 -> said = 2 }
     return said
+}
+`)
+}
+
+// A program makes, writes and reads each of kogo.table's three, and a
+// copy of a handle is the one handle (prelude/table.kg).
+func TestTable(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{{"t.Tally()", "{a=3, b=1}"}, {"t.Order()", "[b, a, b]"}, {"t.Count()", "3"}, {"t.Missing()", "true"}}, `package t
+
+import kogo.table.Table
+import kogo.table.table
+import kogo.table.Pile
+import kogo.table.pile
+import kogo.table.Cell
+import kogo.table.cell
+
+data class Kept(val counts: Table<String, Int>)
+
+fun add(kept: Kept, key: String) {
+    kept.counts.put(key, (kept.counts[key] ?: 0) + 1)
+}
+
+fun tally(): Map<String, Int> {
+    val kept = Kept(table())
+    add(kept, "a")
+    add(kept, "b")
+    add(kept.copy(), "a")
+    val shown = kept.counts.toMap()
+    add(kept, "a")
+    return if (shown["a"] == 2) kept.counts.toMap() else shown
+}
+
+fun order(): List<String> {
+    val p: Pile<String> = pile()
+    p.add("b")
+    p.add("a")
+    val shown = p.toList()
+    p.add("b")
+    return if (shown.size == 2) p.toList() else shown
+}
+
+fun count(): Int {
+    val c = cell(0)
+    listOf("x", "y", "z").forEach { c.set(c.get() + 1) }
+    return c.get()
+}
+
+fun missing(): Boolean {
+    val t = table<Int, String>()
+    return t[1] == null
 }
 `)
 }

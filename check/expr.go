@@ -125,6 +125,9 @@ func (c *checker) expr(e syntax.Expr, want Type) Type {
 	c.read(c.info.Uses[e])
 	if call := c.info.Calls[e]; call != nil && call.Func != nil {
 		c.read(call.Func)
+		if call.Func.Pkg == "kogo.table" && call.Func.Name == "table" {
+			c.tableKey(e, t)
+		}
 		if call.Func.Kind == Method {
 			c.readOverride(call)
 		}
@@ -381,6 +384,9 @@ func (c *checker) ident(e *syntax.Ident) Type {
 		if t != o.Type {
 			c.info.Narrowed[e] = t
 		}
+		if c.inTx > 0 && !c.declaredInTx(e.Name, o) {
+			c.txHandle(e, t)
+		}
 		return t
 	case *Func:
 		return c.errorf(e, "not-a-value", "%s is a local fun: call it, or pass a lambda that does", e.Name)
@@ -394,6 +400,7 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	if this := c.this(); this != nil {
 		if t, ok := c.member(e, nil, this, e.Name); ok {
 			c.narrowedThis(e)
+			c.txHandle(e, t) // this is from outside any lambda
 			return t
 		}
 	}
@@ -1133,13 +1140,17 @@ func (c *checker) lambda(l *syntax.Lambda, params []Type, want Type) *FuncType {
 	}
 	defer func(n int, b, bl, il bool) { c.loops, c.buried, c.buriedLoop, c.inLambda = n, b, bl, il }(c.loops, c.buried, c.buriedLoop, c.inLambda)
 	c.loops, c.buried, c.buriedLoop, c.inLambda = 0, false, false, true
-	if slices.ContainsFunc(ft.Params, func(t Type) bool { return t != nil && c.isTx(nonNull(t)) }) {
+	tx := slices.ContainsFunc(ft.Params, func(t Type) bool { return t != nil && c.isTx(nonNull(t)) })
+	if tx {
 		c.inTx++
-		defer func(s *scope) { c.inTx, c.txScope = c.inTx-1, s }(c.txScope)
-		c.txScope = c.scope
+		defer func(s *scope, names []*syntax.Ident) { c.inTx, c.txScope, c.txNames = c.inTx-1, s, names }(c.txScope, c.txNames)
+		c.txScope, c.txNames = c.scope, nil
 	}
 	if ft.Result = c.block(l.Body, want, true, nil); want != nil {
 		ft.Result = want
+	}
+	if tx {
+		c.txTables(l.Body, c.txNames)
 	}
 	c.info.Types[l] = ft
 	return ft

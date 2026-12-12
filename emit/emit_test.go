@@ -1669,8 +1669,8 @@ fun names(s: String): List<String> =
 func TestToDoubleOrNull(t *testing.T) {
 	t.Parallel()
 	expect(t, [][2]string{
-		{`t.Read([]string{" 1.5 ", "\x00\t-1\n", "-0", ".5", "5.", "1E-2", "1.0e+00010", "1e400", "-1e400", "1e-400", "4.9e-324", "1.7976931348623159e308", "2.2250738585072012e-308"})`,
-			"[1.5, -1.0, -0.0, 0.5, 5.0, 0.01, 1.0E10, Infinity, -Infinity, 0.0, 4.9E-324, Infinity, 2.2250738585072014E-308]"},
+		{`t.Read([]string{" 1.5 ", "\x00\t-1\n", "-0", ".5", "5.", "1E-2", "1.0e+00010", "1e400", "-1e400", "1e-400", "-1e-400", "4.9e-324", "1.7976931348623159e308", "2.2250738585072012e-308"})`,
+			"[1.5, -1.0, -0.0, 0.5, 5.0, 0.01, 1.0E10, Infinity, -Infinity, 0.0, -0.0, 4.9E-324, Infinity, 2.2250738585072014E-308]"},
 		{`t.Read([]string{"NaN", "-NaN", " NaN ", "+Infinity", "-Infinity", "0x1p3", "0X1.8P1", "0x.8p1", "0x1p-1075", "0x1.fffffffffffff8p1023", "1f", "1.5F", "1d", "1e1D", "0x1p3f"})`,
 			"[NaN, NaN, NaN, Infinity, -Infinity, 8.0, 3.0, 1.0, 0.0, Infinity, 1.0, 1.5, 1.0, 10.0, 8.0]"},
 		{`t.Read([]string{"", " ", ".", "\u00a01", "1e", "1e+", "nan", "inf", "infinity", "INFINITY", "0x1", "0x.p1", "0x1p", "1p3", "1fd", "NaNf", "Infinityd", "1_000", "0x1_0p1", "\u0661", "1,5", "+-1", "e1", "1 1", "1e1 d"})`,

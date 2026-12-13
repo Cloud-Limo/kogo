@@ -83,6 +83,9 @@ func Utf8_CodePointAt(this Utf8, off int32) int32 {
 // Utf8_CodePointSize is the count of the bytes of the character that
 // starts at off, which a String's UTF-8 decodes without error.
 func Utf8_CodePointSize(this Utf8, off int32) int32 {
+	if uint32(off) < uint32(len(this)) && this[off] < utf8.RuneSelf {
+		return 1 // ASCII, which starts a character
+	}
 	_, size := utf8.DecodeRuneInString(string(start(this, off, "codePointSize")))
 	return int32(size)
 }
@@ -127,8 +130,16 @@ func between(this Utf8, off int32) int32 {
 // inside panics where off, at most the size, is inside a character.
 func inside(this Utf8, off int32, fun string) {
 	if int(off) < len(this) && !utf8.RuneStart(this[off]) {
-		panic(fmt.Sprintf("%s: offset %d is inside a character", fun, off))
+		insidePanic(off, fun)
 	}
+}
+
+// insidePanic is apart, so that inside is small enough for Go to
+// inline.
+//
+//go:noinline
+func insidePanic(off int32, fun string) {
+	panic(fmt.Sprintf("%s: offset %d is inside a character", fun, off))
 }
 
 // outside is the message of a panic at an offset past the text.

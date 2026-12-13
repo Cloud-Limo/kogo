@@ -109,7 +109,7 @@ fun Parser.nest(inside: Boolean): Boolean {
 }
 
 // Kotlin's hard keywords, which are never names.
-val keywords: List<String> = listOf(
+val keywords: Set<String> = setOf(
     "as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if", "in", "interface", "is",
     "null", "object", "package", "return", "super", "this", "throw", "true", "try", "typealias", "typeof", "val", "var", "when", "while",
 )
@@ -1023,7 +1023,7 @@ fun Parser.body(): Either<Error, Block> = either {
     }
 }
 
-val assignOps: List<String> = listOf("=", "+=", "-=", "*=", "/=", "%=")
+val assignOps: Set<String> = setOf("=", "+=", "-=", "*=", "/=", "%=")
 
 fun Parser.stmt(): Either<Error, Stmt> = either {
     val pos = tok.get().pos

@@ -144,6 +144,32 @@ func List_Count[T any](this List[T], predicate func(T) bool) int32 {
 
 // List_Contains compares as == does, by value.
 func List_Contains[T any](this List[T], element T) bool {
+	// A String, an Int or a Long compares as Go's ==, which is
+	// Kotlin's equals for them, without reflection: any(x).(string)
+	// here neither escapes nor allocates.
+	switch e := any(element).(type) {
+	case string:
+		for _, x := range this {
+			if any(x).(string) == e {
+				return true
+			}
+		}
+		return false
+	case int32:
+		for _, x := range this {
+			if any(x).(int32) == e {
+				return true
+			}
+		}
+		return false
+	case int64:
+		for _, x := range this {
+			if any(x).(int64) == e {
+				return true
+			}
+		}
+		return false
+	}
 	return slices.ContainsFunc(this, func(x T) bool { return rt.Equal(x, element) })
 }
 

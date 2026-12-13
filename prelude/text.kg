@@ -43,3 +43,37 @@ external fun fromCodePoint(code: Int): String?
 // principle 3), and a letter table moves with the JDK's Unicode, so
 // Go's answers some characters Java 21's does not, as U+A7CB.
 external fun unicodeLetter(code: Int): Boolean
+
+// A text read by byte offset: the String's UTF-8 as Go holds it, so
+// src[off] costs what Go's own index does, where a String's text[i]
+// counts UTF-16 units from the start at each call (spec.md section 3).
+// Kogo's own: every offset beside a Utf8 counts bytes. utf8(text)
+// wraps the String and src.toString() gives it back, neither with a
+// copy; "$src" is the text too. Two are == when their bytes are.
+// An offset outside the text panics, naming it, as a String's index
+// does: a byte is read at 0 to size - 1, and a place between bytes
+// (startsWith, indexOf, slice) is 0 to size. A String never holds
+// bytes that are no UTF-8, so codePointAt, codePointSize and slice
+// panic at an offset inside a character, naming it, where Go would
+// read U+FFFD: a wrong offset shows at once.
+external class Utf8
+external fun utf8(text: String): Utf8
+external fun Utf8.toString(): String
+// The count of bytes, as ByteArray's size: length stays a String's
+// count of UTF-16 units.
+external val Utf8.size: Int
+// The byte at off, 0 to 255: an Int and not a Char, so that
+// src[off].isLetter() and src[off] == '/' are refused; compare with
+// '/'.code, which Go folds to a constant.
+external fun Utf8.get(off: Int): Int                         // src[off]
+// The code point that starts at off, and the count of its bytes, 1 to
+// 4: the step from off to the next character.
+external fun Utf8.codePointAt(off: Int): Int
+external fun Utf8.codePointSize(off: Int): Int
+// Whether the bytes at off are prefix's.
+external fun Utf8.startsWith(prefix: String, off: Int): Boolean
+// The offset of the first text at or past off, or -1.
+external fun Utf8.indexOf(text: String, off: Int): Int
+// The text of the bytes from start to end, which neither cuts a
+// character; with no copy.
+external fun Utf8.slice(start: Int, end: Int): String

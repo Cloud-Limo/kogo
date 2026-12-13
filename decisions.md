@@ -10261,3 +10261,81 @@ a handle), both of which left such a call unrefused.
 
 Reopens if a port needs to count a block's reruns, as a test of
 cusoon2's does, and the parameter's hole is not the way it should.
+
+## Utf8, a text read by byte offset (DEV-1758), 13 Dec 2026
+
+Greg's three calls on DEV-1749, 13 Dec 2026, copied here:
+
+- **A text type of Kogo's own that wraps the Go string and is read by
+  byte; the cache of PR 375 is not taken.** His reason: Kogo agrees
+  with Kotlin for an author's ease, not to cover every corner of
+  speed. The lead's: DEV-1669's measure is then of Kogo's emitted Go,
+  not of a cache's hit test at each character, and `syntax/lex.go`
+  already reads by byte offset and decodes a code point at one. What
+  it leaves: `text[i]` on a long `String` costs what it did, 0.39 s
+  over 10 KB and 10 s over 50 KB in a loop, never a wrong answer;
+  spec.md 3 says so and names the type. Not taken: the cache with
+  `unsafe.StringData`, the cache storing again at each hit, the cache
+  as PR 375 had it.
+- **The type is `Utf8`, in `kogo.text`, made by the plain function
+  `utf8(text)`.** In a signature it tells the reader that every offset
+  near it counts bytes; no Kotlin, `java.time` or Arrow type has the
+  name. Its count is `size`, as `ByteArray`'s, and `length` stays a
+  `String`'s UTF-16 units. `utf8(text)` is a plain function because a
+  member of a type with Kotlin's name is always Kotlin's (principle 3,
+  point 6). Not taken: `Bytes`, `ByteString` (Okio's, another
+  meaning), `Utf8String` and `Utf8Text` (they invite `String`'s
+  members), `Source`, `Text`.
+- **`src[off]` answers an `Int`, the byte.** `src[off].isLetter()`,
+  the likeliest mistake, is then refused by `kogo check`, where a
+  `Char` would compile and call é no letter (principle 1); so is
+  `src[off] == '/'` (`type-mismatch`), today, with no new rule. Its
+  price is `.code` at each compare with a character, which Go folds
+  to a constant. Not taken: a `Char` with U+FFFD for a byte of a
+  longer character; `Char?`, a pointer at every read.
+
+The Pickup's own:
+
+- **Two names past the brief's, for the lexer's two reads it lacked.**
+  `src.codePointSize(off)`, the bytes of the character at `off`, is
+  the `size` of `c, size := utf8.DecodeRuneInString(l.text[l.off:])`
+  (lex.go 119, 155, 236, 387), so `off += src.codePointSize(off)`
+  stands where `l.off += size` does, and `src.slice(at, at +
+  src.codePointSize(at))` where `l.text[at : at+size]` does.
+  `src.indexOf(text, off)`, a byte offset or -1, is `strings.IndexByte
+  (rest, '\n')` at lex.go 177, the end of a line comment (a block
+  comment nests, and lex.go 182-192 steps through it with
+  `HasPrefix`, which is `startsWith`); Kotlin's own name and order, `indexOf(string, startIndex)`. Not taken: an offset
+  past the character, `src.next(off)`, which reads well alone but not
+  beside `slice`; a function of the code point, `utf8Size(c)`, which
+  takes a value the reader must check came from `codePointAt`; a
+  `Char` needle for `indexOf`, which a byte search needs no more than
+  a one-byte `String`.
+- **An offset between bytes is 0 to `size`, a byte's 0 to `size` -
+  1.** `startsWith`, `indexOf` and `slice` take the end, as a Go
+  slice does; `src[off]`, `codePointAt` and `codePointSize` do not.
+  Past either, the panic is a `String`'s: `Index 3 out of bounds for
+  length 3`, and for `slice` `Range [0, 5) out of bounds for length
+  4`. Where Kotlin's `startsWith(prefix, startIndex)` is false and its
+  `indexOf` clamps, these panic, as the brief's rule has it.
+- **`startsWith` and `indexOf` take an offset inside a character**,
+  where `slice`, `codePointAt` and `codePointSize` panic: UTF-8 never
+  matches a whole character from inside another, so their answer is
+  never a half. Not taken: a panic there too, a check at each call
+  that guards nothing.
+- **The measure agrees with the panic over U+FFFD.** The Go is `type
+  Utf8 string`, and `src[off]` a function Go inlines: one compare of
+  the offset and Go's own index, its panic in the branch itself, so
+  that Go keeps the branch off the loop's straight path (with the
+  panic in a called function the loop ran at 2.0 times Go's). 500 KB
+  read by `src[off]` and compared with `'/'.code` runs in about 1.2
+  times Go's own loop, ASCII or not; the panic's check sits on `codePointAt`, not on `src[off]`.
+  `==` and text are the `String`'s, by `rt`'s reflection, with no
+  binding of their own.
+- **No benchmark stays in the tests**: one of emitted Go needs a
+  module and a build of its own, well over a second, and one of the
+  prelude's Go alone would not measure the emitter. `TestUtf8` in
+  `emit` reads each binding through emitted Go instead.
+
+Reopens if the lexer of DEV-1669, written on it, wants a name these
+do not give, or its measure finds `src[off]` far from Go's index.

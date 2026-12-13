@@ -207,9 +207,13 @@ It is in no operation's input or answer (15.4).
 
 A `String` counts as Kotlin's does: `length`, `substring`, `take`,
 `padStart` and reading it as `Char`s count UTF-16 units, so
-`"😀".length` is 2. It never holds half of a surrogate pair, though
-Kotlin's can, so half of one lives only in a `Char`, and a `Char` made
-into text has one of four outcomes:
+`"😀".length` is 2. Reading one by index, `text[i]`, walks the text
+from its start to count them, so a long text read by index is read as
+a `Utf8` from `kogo.text` (`prelude/text.kg`), whose `src[off]` is the
+byte at a byte offset, an `Int`, at Go's own speed. A `String` never
+holds half of a surrogate pair, though Kotlin's can, so half of one
+lives only in a `Char`, and a `Char` made into text has one of four
+outcomes:
 
 - **Kotlin's text.** The prelude's functions that take text apart and
   build it again, as `filter`, `replace`, `trim` and `split`, where the

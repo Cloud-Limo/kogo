@@ -76,6 +76,9 @@ func Utf8_Get(this Utf8, off int32) int32 {
 
 // Utf8_CodePointAt decodes the character that starts at off.
 func Utf8_CodePointAt(this Utf8, off int32) int32 {
+	if uint32(off) < uint32(len(this)) && this[off] < utf8.RuneSelf {
+		return int32(this[off]) // ASCII, which starts a character
+	}
 	c, _ := utf8.DecodeRuneInString(string(start(this, off, "codePointAt")))
 	return c
 }
@@ -100,7 +103,8 @@ func Utf8_CodePointCount(this Utf8, start, end int32) int32 {
 }
 
 func Utf8_StartsWith(this Utf8, prefix string, off int32) bool {
-	return strings.HasPrefix(string(this[between(this, off):]), prefix)
+	between(this, off)
+	return len(this)-int(off) >= len(prefix) && string(this[off:int(off)+len(prefix)]) == prefix
 }
 
 func Utf8_IndexOf(this Utf8, text string, off int32) int32 {

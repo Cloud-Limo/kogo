@@ -84,7 +84,7 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 		}
 	case *syntax.FunDecl:
 		f := &Func{Kind: Fun, Name: s.Name, Decl: s, vis: vis{Pkg: c.pkg.name, file: c.file}}
-		c.info.Funcs[s] = f
+		c.info.Funcs[s], c.localFuns[s] = f, true
 		if s.Receiver != nil {
 			c.errorf(s, "unknown-name", "a local fun has no receiver: declare an extension at the top level")
 		}

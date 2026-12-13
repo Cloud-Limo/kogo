@@ -1149,6 +1149,7 @@ func (c *checker) lambda(l *syntax.Lambda, params []Type, want Type) *FuncType {
 	}
 	if tx {
 		c.txTables(l.Body, c.txNames)
+		c.txCalls(l.Body)
 	}
 	c.info.Types[l] = ft
 	return ft

@@ -26,6 +26,8 @@ func TestTables(t *testing.T) {
 		// In a block handed a Tx, a handle from outside is read by a
 		// binding not marked change, and a property of what holds one
 		// that holds none is read; a handle of the block's own is free.
+		// A local fun that only reads a table, or writes its own, is called freely.
+		head+"fun f(db: Db, t: Table<String, Int>): Int {\n    fun read(): Int = t[\"a\"] ?: 0\n    fun own(): Int {\n        val o = table<String, Int>()\n        o.put(\"a\", read())\n        return o[\"a\"] ?: 0\n    }\n    return db.tx { tx -> read() + own() }\n}"+pkg,
 		head+kept+"enum class Kind { A }\nfun f(db: Db, k: Kept, c: Cell<Int>): Int = db.tx { tx ->\n    val own = table<Int, Int>()\n    own.put(1, c.get())\n    listOf(1).forEach { k.counts.get(\"a\") }\n    (k.counts[k.name] ?: 0) + c.get() + listOf(k.counts.toMap()).size\n}\nfun g(db: Db, kinds: Table<Kind, Long>): Long? = db.tx { tx -> kinds[Kind.A] }"+pkg,
 	)
 	refused(t, [][3]string{
@@ -53,5 +55,9 @@ func TestTables(t *testing.T) {
 		{work + "job j {\n    next next\n    run go\n    failed gone\n}\nwork w alertedBy ‸tell { j }\n" + pkg, "table-kept", "Env's property seen holds a Pile"},
 		{head + "fun f(a: Cell<Int>, b: Cell<Int>): Boolean = a ‸== b" + pkg, "handle-equality", "== compares a Cell<Int>, which Kotlin compares by identity"},
 		{head + "fun f(t: Table<Int, Int>): String = \"${‸t}\"" + pkg, "handle-text", "a Table is a handle, not a value"},
+		// A local fun or a kept lambda the block calls is held to its rule.
+		{head + "fun f(db: Db, t: Table<String, Int>): Int {\n    fun bump() { t.put(\"a\", 1) }\n    return db.tx { tx ->\n        ‸bump()\n        1\n    }\n}" + pkg, "table-in-tx", "bump writes or hands on t, a Table<String, Int> from outside this block, which holds a Tx: a transaction may roll back or run again and a write is not undone, so answer from the block what it reads and write it after the block (spec.md 7.2)"},
+		{head + "fun keep(t: Table<String, Int>) {}\nfun f(db: Db, t: Table<String, Int>): Int {\n    val hand: () -> Unit = { keep(t) }\n    return db.tx { tx ->\n        ‸hand()\n        1\n    }\n}" + pkg, "table-in-tx", "hand writes or hands on t"},
+		{head + "fun Table<String, Int>.f(db: Db): Int {\n    fun bump() { put(\"a\", 1) }\n    return db.tx { tx ->\n        ‸bump()\n        1\n    }\n}" + pkg, "table-in-tx", "bump calls put, no read, on this, a Table<String, Int> from outside this block, which holds a Tx"},
 	})
 }

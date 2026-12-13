@@ -186,9 +186,9 @@ func TestCommandsList(t *testing.T) {
 func TestTests(t *testing.T) {
 	src := "package t\nimport a.B\nenvironment List<Env>\ntest \"adds \\\"one\\\"\" { tx, env -> }\ncommitting \"commits\" { db, env ->\n    f(db)\n}\nval test: Int = 1\nfun committing(environment: Int) = environment"
 	f, err := Parse("t_test.kg", []byte(src))
-	if err != nil || show(f.Env) != "(Environment (NamedType List [(NamedType Env)]))" || len(f.Tests) != 2 || len(f.Decls) != 2 ||
+	if err != nil || Show(f.Env) != "(Environment (NamedType List [(NamedType Env)]))" || len(f.Tests) != 2 || len(f.Decls) != 2 ||
 		f.Tests[0].Committing || f.Tests[0].Text() != `adds "one"` || !f.Tests[1].Committing || f.Tests[1].Text() != "commits" || len(f.Tests[1].Body.Params) != 2 {
-		t.Errorf("got %s %s %d declarations, %v: want an environment, a test and a committing test", show(f.Env), show(f.Tests), len(f.Decls), err)
+		t.Errorf("got %s %s %d declarations, %v: want an environment, a test and a committing test", Show(f.Env), Show(f.Tests), len(f.Decls), err)
 	}
 	for _, c := range []struct{ src, code, message string }{
 		{"‸tests ts<Unit> { a }", "syntax", `there is no tests list: write each test as a declaration of its own, test "what it shows" { tx, env -> ... }`},
@@ -212,9 +212,9 @@ func TestTests(t *testing.T) {
 func TestQueues(t *testing.T) {
 	src := "package t\neffect e on s.q {\n    attempts unlimited\n    act a\n}\njob j {\n    next n\n}\nwork w alertedBy tell {\n    e\n    j,\n}\nval job: Int = 1\nfun work(effect: Int) = effect"
 	f, err := Parse("t.kg", []byte(src))
-	if err != nil || len(f.Queues) != 2 || show(f.Queues[0]) != "(Queue Effect e (Ident s.q) [(Part attempts Unlimited) (Part act (Ident a))])" ||
+	if err != nil || len(f.Queues) != 2 || Show(f.Queues[0]) != "(Queue Effect e (Ident s.q) [(Part attempts Unlimited) (Part act (Ident a))])" ||
 		len(f.Works) != 1 || len(f.Works[0].Queues) != 2 || len(f.Decls) != 2 {
-		t.Errorf("got %s %s %d declarations, %v: want an effect, a job and a work list", show(f.Queues), show(f.Works), len(f.Decls), err)
+		t.Errorf("got %s %s %d declarations, %v: want an effect, a job and a work list", Show(f.Queues), Show(f.Works), len(f.Decls), err)
 	}
 	for _, c := range []struct{ src, message string }{
 		{"effect e ‸{\n}", "an effect names its table: effect e on <table> { ... }"},

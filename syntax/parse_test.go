@@ -4,64 +4,11 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
-	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/examples.tree from the parser")
-
-// show prints a tree compactly: (Type field ...), leaving out
-// positions and empty fields, and a true bool as its field's name.
-func show(v any) string {
-	var b strings.Builder
-	write(&b, reflect.ValueOf(v))
-	return b.String()
-}
-
-func write(b *strings.Builder, v reflect.Value) {
-	switch v.Kind() {
-	case reflect.Interface, reflect.Pointer:
-		if v.IsNil() {
-			b.WriteString("nil")
-		} else {
-			write(b, v.Elem())
-		}
-	case reflect.Struct:
-		b.WriteString("(" + v.Type().Name())
-		for i := range v.NumField() {
-			f, name := v.Field(i), v.Type().Field(i).Name
-			if f.Type() == reflect.TypeFor[Pos]() || f.IsZero() {
-				continue
-			}
-			b.WriteByte(' ')
-			if f.Kind() == reflect.Bool {
-				b.WriteString(name)
-			} else {
-				write(b, f)
-			}
-		}
-		b.WriteString(")")
-	case reflect.Slice:
-		b.WriteString("[")
-		for i := range v.Len() {
-			if i > 0 {
-				b.WriteByte(' ')
-			}
-			write(b, v.Index(i))
-		}
-		b.WriteString("]")
-	case reflect.Int:
-		b.WriteString(strconv.Itoa(int(v.Int())))
-	case reflect.String:
-		if s := v.String(); s == "" || strings.ContainsAny(s, " ()[]\"\n\t\\") {
-			b.WriteString(strconv.Quote(s))
-		} else {
-			b.WriteString(s)
-		}
-	}
-}
 
 // Every example parses, to the tree in testdata/examples.tree: one
 // line a declaration, then one an api list, the environment, a test or a
@@ -81,28 +28,8 @@ func TestExamples(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got.WriteString("== " + filepath.Base(file) + " " + show(f.OptIn) + " " + f.Package.Name + " " + show(f.Imports) + "\n")
-		for _, d := range f.Decls {
-			got.WriteString(show(d) + "\n")
-		}
-		for _, a := range f.APIs {
-			got.WriteString(show(a) + "\n")
-		}
-		if f.Env != nil {
-			got.WriteString(show(f.Env) + "\n")
-		}
-		for _, l := range f.Tests {
-			got.WriteString(show(l) + "\n")
-		}
-		for _, l := range f.Cmds {
-			got.WriteString(show(l) + "\n")
-		}
-		for _, q := range f.Queues {
-			got.WriteString(show(q) + "\n")
-		}
-		for _, w := range f.Works {
-			got.WriteString(show(w) + "\n")
-		}
+		f.Name = filepath.Base(file)
+		got.WriteString(Tree(f))
 	}
 	if *update {
 		os.WriteFile("testdata/examples.tree", []byte(got.String()), 0o644)
@@ -132,7 +59,7 @@ func parse(t *testing.T, src string) *File {
 // stmts gives the printed statements of src as a function body.
 func stmts(t *testing.T, src string) string {
 	t.Helper()
-	return show(parse(t, "fun f() {\n"+src+"\n}").Decls[0].(*FunDecl).Body.Stmts)
+	return Show(parse(t, "fun f() {\n"+src+"\n}").Decls[0].(*FunDecl).Body.Stmts)
 }
 
 func check(t *testing.T, cases [][2]string, print func(*testing.T, string) string) {
@@ -176,10 +103,10 @@ func TestDeclarations(t *testing.T) {
 			`[(FunDecl (Modifiers External action) (NamedType Bell) ring) (FunDecl (Modifiers External action) (NamedType Bell) ring)]`},
 		{"change external fun Bell.ring()",
 			`[(FunDecl (Modifiers External change) (NamedType Bell) ring)]`},
-	}, func(t *testing.T, src string) string { return show(parse(t, src).Decls) })
+	}, func(t *testing.T, src string) string { return Show(parse(t, src).Decls) })
 
 	f, err := Parse("t.kg", []byte("@file:OptIn(A::class, b.B::class)\n\npackage x.y\n\nimport a.b.C\nimport d.e as F\n"))
-	if got := show(f); err != nil || got != `(File t.kg [(Annotation OptIn [(ClassRef A) (ClassRef b.B)])] (Ident x.y) [(Import (Ident a.b.C)) (Import (Ident d.e) (Ident F))] 7)` {
+	if got := Show(f); err != nil || got != `(File t.kg [(Annotation OptIn [(ClassRef A) (ClassRef b.B)])] (Ident x.y) [(Import (Ident a.b.C)) (Import (Ident d.e) (Ident F))] 7)` {
 		t.Errorf("file head: %s %v", got, err)
 	}
 
@@ -188,12 +115,12 @@ func TestDeclarations(t *testing.T) {
 	// comma, and api and a list's words are names elsewhere, an
 	// operation's among them.
 	f = parse(t, "api ops checkedBy ours { a gatedBy g, c ungated, }\napi other unchecked {\n    after ungated\n    ungated gatedBy gatedBy\n    after gatedBy unchecked\n}\nfun api(api: Int, ungated: Int): Int = api + ungated")
-	if got := show(f.APIs); got != `[(API ops (Ident ours) [(Row (Ident a) (Ident g)) (Row (Ident c))])`+
+	if got := Show(f.APIs); got != `[(API ops (Ident ours) [(Row (Ident a) (Ident g)) (Row (Ident c))])`+
 		` (API other Unchecked [(Row (Ident after)) (Row (Ident ungated) (Ident gatedBy)) (Row (Ident after) (Ident unchecked))])]` || len(f.Decls) != 1 {
 		t.Errorf("api lists: %s, %d declarations", got, len(f.Decls))
 	}
 	// A head with neither word parses, for the checker to refuse.
-	if got := show(parse(t, "api l { a ungated }").APIs); got != `[(API l [(Row (Ident a))])]` {
+	if got := Show(parse(t, "api l { a ungated }").APIs); got != `[(API l [(Row (Ident a))])]` {
 		t.Errorf("an api list with no check: %s", got)
 	}
 
@@ -203,20 +130,20 @@ func TestDeclarations(t *testing.T) {
 		for _, list := range [][3]string{{"api l unchecked", " ungated", "[(Row (Ident a)) (Row (Ident b)) (Row (Ident c))]"}, {"commands l", "", "[(Ident a) (Ident b) (Ident c)]"}} {
 			src := list[0] + " {\n    a" + list[1] + sep + "b" + list[1] + sep + "c" + list[1] + "\n}"
 			f := parse(t, src)
-			got := show(f.APIs) + show(f.Cmds)
+			got := Show(f.APIs) + Show(f.Cmds)
 			if !strings.Contains(got, list[2]) {
 				t.Errorf("%q: got %s, want the entries a, b and c", src, got)
 			}
 		}
 	}
 	f = parse(t, "api l unchecked { a gatedBy g, b ungated\n    c gatedBy g,\n    d ungated, }")
-	if got := show(f.APIs); got != `[(API l Unchecked [(Row (Ident a) (Ident g)) (Row (Ident b)) (Row (Ident c) (Ident g)) (Row (Ident d))])]` {
+	if got := Show(f.APIs); got != `[(API l Unchecked [(Row (Ident a) (Ident g)) (Row (Ident b)) (Row (Ident c) (Ident g)) (Row (Ident d))])]` {
 		t.Errorf("an api list of commas and new lines mixed: %s", got)
 	}
 	// A blank line or a comment between entries still separates them,
 	// and a list may be empty.
 	f = parse(t, "api l unchecked {\n\n    a ungated // c\n\n    b /* x */ ungated, c ungated,\n}\napi e unchecked { }")
-	if got := show(f.APIs); got != `[(API l Unchecked [(Row (Ident a)) (Row (Ident b)) (Row (Ident c))]) (API e Unchecked)]` {
+	if got := Show(f.APIs); got != `[(API l Unchecked [(Row (Ident a)) (Row (Ident b)) (Row (Ident c))]) (API e Unchecked)]` {
 		t.Errorf("blank lines, comments and an empty list: %s", got)
 	}
 }
@@ -299,7 +226,7 @@ func TestSQL(t *testing.T) {
 		t.Fatalf("%d literals, want 1", len(f.SQL))
 	}
 	s := f.SQL[0]
-	if got, want := show(s), `(SQL query "select $a, ${b.c}, ${xs.map { it }}, $1, $ " [(SQLParam a (Ident a)) (SQLParam (Select (Ident b) c)) (SQLParam (Call (Select (Ident xs) map) [(Arg (Lambda (Block [(Ident it)])) Trailing)]))])`; got != want {
+	if got, want := Show(s), `(SQL query "select $a, ${b.c}, ${xs.map { it }}, $1, $ " [(SQLParam a (Ident a)) (SQLParam (Select (Ident b) c)) (SQLParam (Call (Select (Ident xs) map) [(Arg (Lambda (Block [(Ident it)])) Trailing)]))])`; got != want {
 		t.Errorf("\n got %s\nwant %s", got, want)
 	}
 	if s.Line != 2 || s.Column != 23 || s.TextPos.Offset != 38 || s.Params[1].Column != 40 {
@@ -318,6 +245,6 @@ func TestSQL(t *testing.T) {
 	// A literal inside another's ${} comes after it, in source order.
 	f = parse(t, "fun f() = tx.query<R>(sql\"select ${tx.querySingle<Int>(sql\"select 1\")}\")")
 	if len(f.SQL) != 2 || f.SQL[0].Text != "select ${tx.querySingle<Int>(sql\"select 1\")}" || f.SQL[1].Text != "select 1" || f.SQL[1].Call != "querySingle" || !f.SQL[1].Typed() {
-		t.Errorf("literals out of order: %s", show(f.SQL))
+		t.Errorf("literals out of order: %s", Show(f.SQL))
 	}
 }

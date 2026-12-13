@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+#MISE description="Compare the parser written in Kogo with the Go one, and time both"
+# selfhost/syntax is syntax/ translated into Kogo (DEV-1669). This
+# emits its Go into selfhost/out, which git ignores but for the
+# harness in selfhost/out/compare, and runs the harness: both parsers
+# print the same tree, or the same error, for every input, and
+# TestSpeed logs the time each takes to parse the Kogo under the
+# directories $KOGO_SELFHOST_SRC names, colon-separated, which also
+# join the inputs: KOGO_SELFHOST_SRC=../cusoon2/kogo mise run selfhost.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+go run ./cmd/kogo emit selfhost/syntax selfhost/out
+# The harness runs in its own directory: make the paths absolute.
+dirs=()
+IFS=: read -ra given <<< "${KOGO_SELFHOST_SRC:-}"
+for d in "${given[@]}"; do dirs+=("$(cd "$d" && pwd)"); done
+KOGO_SELFHOST_SRC=$(IFS=:; echo "${dirs[*]}")
+export KOGO_SELFHOST_SRC
+go test -count=1 -tags selfhost -v -run 'TestSameTree|TestSpeed' ./selfhost/out/compare

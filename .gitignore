@@ -6,3 +6,5 @@
 /emit/emitted*/
 /.claude/settings.local.json
 /kotlin/_work/
+/selfhost/out/*
+!/selfhost/out/compare/

@@ -105,36 +105,30 @@ val operators: List<String> = listOf(
 fun Lexer.next(): Either<Error, Token> = either {
     val nl = space().bind()
     val start = off.get()
-    var t = Token(pos = pos(start), nl = nl)
-    if (off.get() < end) {
-        val c = text.codePointAt(off.get())
-        when {
+    val t = Token(pos = pos(start), nl = nl)
+    if (start >= end) {
+        t
+    } else {
+        val c = text.codePointAt(start)
+        val read = when {
             isLetter(c) -> {
-                off.set(name(off.get(), false))
-                t = t.copy(kind = Kind.tIdent)
-                if (text.slice(start, off.get()) == "sql" && off.get() < end && text[off.get()] == '"'.code) {
-                    t = sql(t).bind()
-                }
+                off.set(name(start, false))
+                val word = t.copy(kind = Kind.tIdent)
+                val sqlAhead = text.slice(start, off.get()) == "sql" && off.get() < end && text[off.get()] == '"'.code
+                if (sqlAhead) sql(word).bind() else word
             }
-            c >= '0'.code && c <= '9'.code -> t = number(t).bind()
-            c == '"'.code -> t = str(t).bind()
-            c == '\''.code -> t = char(t).bind()
+            c >= '0'.code && c <= '9'.code -> number(t).bind()
+            c == '"'.code -> str(t).bind()
+            c == '\''.code -> char(t).bind()
             else -> {
-                for (op in operators) {
-                    if (hasPrefix(off.get(), op)) {
-                        t = t.copy(kind = Kind.tOp)
-                        off.set(off.get() + op.length)
-                        break
-                    }
-                }
-                if (t.kind != Kind.tOp) {
-                    raise(fail(source, t.pos, "syntax", "${quote(text.slice(start, start + text.codePointSize(start)))} is not part of Kogo's syntax"))
-                }
+                val op = operators.firstOrNull { hasPrefix(start, it) }
+                    ?: raise(fail(source, t.pos, "syntax", "${quote(text.slice(start, start + text.codePointSize(start)))} is not part of Kogo's syntax"))
+                off.set(start + op.length)
+                t.copy(kind = Kind.tOp)
             }
         }
-        t = t.copy(text = text.slice(start, off.get()))
+        read.copy(text = text.slice(start, off.get()))
     }
-    t
 }
 
 // hasPrefix reports whether text[off:end] begins with prefix, as Go's

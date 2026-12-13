@@ -97,7 +97,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fatal.Encode(syntax.Error{Code: "usage", Message: "usage: kogo check <dir>, kogo emit <dir> <out>, kogo ts <dir> <out>, kogo table <dir> <file>, or kogo test <dir> <out> <main>, each with -ext <ext> after its name for an application's binding files, or kogo migrate <dir>, or kogo schema <app> <file>"})
 		return 2
 	}
+	stage := stages()
 	pre, err := prelude.Files()
+	stage("prelude (parsed)")
 	if err != nil {
 		fatal.Encode(syntax.Error{Code: "prelude", Message: err.Error()})
 		return 2
@@ -116,9 +118,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		exts = append(exts, emit.Extension{File: f, Path: path})
 	}
+	stage("bindings (-ext) parsed")
 	files, failedProgram, err := parse(args[1], extDir, out, func(file string) bool {
 		return !strings.HasSuffix(file, "_test.kg") || args[0] != "emit" && args[0] != "ts" && args[0] != "table" // a test file is no part of the program
 	})
+	stage("program parsed")
 	failed = failed || failedProgram
 	if err != nil {
 		fatal.Encode(syntax.Error{Code: "read", Message: err.Error()})
@@ -147,6 +151,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		defer db.Close(ctx)
 		ask := check.Signer(ctx, db)
 		sigs = func(lit *syntax.SQL) (*sqlpass.Statement, error) {
+			t0 := time.Now()
+			defer func() { sqlTime += time.Since(t0) }()
 			st, err := ask(lit)
 			var fault *sqlpass.Error
 			if err != nil && !errors.As(err, &fault) && lost == nil {
@@ -155,7 +161,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return st, err
 		}
 	}
+	stage("connected")
 	info, faults := check.CheckWith(pre, extFiles, files, sigs)
+	stage("checked")
+	if os.Getenv("KOGO_STAGES") != "" {
+		fmt.Fprintf(os.Stderr, "  of which asking Postgres: %v\n", sqlTime)
+	}
 	if lost != nil {
 		fatal.Encode(syntax.Error{Code: "sql-check", Message: lost.Error()})
 		return 2
@@ -168,6 +179,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		written, faults = emit.Emit(info, pre, files, root, args[2], exts...)
+		stage("emitted")
 		if len(faults) == 0 {
 			stale, err := staleFile(args[2], written)
 			if err != nil {
@@ -462,4 +474,18 @@ func writeSchema(app, file string, fatal *json.Encoder) int {
 		}
 	}
 	return 0
+}
+
+// sqlTime and stages: a trial of DEV-1772, which times each stage of a
+// run to stderr when $KOGO_STAGES is set.
+var sqlTime time.Duration
+
+func stages() func(string) {
+	last := time.Now()
+	return func(name string) {
+		if os.Getenv("KOGO_STAGES") != "" {
+			fmt.Fprintf(os.Stderr, "%-26s %v\n", name, time.Since(last))
+		}
+		last = time.Now()
+	}
 }

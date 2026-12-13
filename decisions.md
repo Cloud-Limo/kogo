@@ -10339,3 +10339,89 @@ The Pickup's own:
 
 Reopens if the lexer of DEV-1669, written on it, wants a name these
 do not give, or its measure finds `src[off]` far from Go's index.
+
+## The lexer and parser in Kogo, beside the Go's (DEV-1669), 13 Dec 2026
+
+`selfhost/syntax` is `syntax/lex.go`, `parse.go` and `tree.go`
+translated into Kogo, fun for fun in their order, with a printer of
+its own for the tree. It is right when it prints what the Go prints,
+tree or error, for every input: `mise run selfhost` emits it into
+`selfhost/out` and runs `selfhost/out/compare`, which feeds both every
+`.kg` of this repository and of `$KOGO_SELFHOST_SRC`, every string
+literal of the Go parser's tests (as a file, after a package line and
+as a fun's body), and every file cut short at each 100th character,
+and times both on the Kogo of `$KOGO_SELFHOST_SRC`. The Go compiler
+stays the compiler.
+
+- **A fault is an `Either<Error, T>`, bound where the Go called the
+  fun.** The Go panics and recovers in `Parse` and in `try`; Kogo has
+  no recover, so each fun that can fail answers an `Either` and its
+  `raise(fail(...))` stands where the Go's `fail(...)` did. `try` is
+  `tried`, which answers what its block gives or null and sets the
+  place back on a failure, by `fold`. Not taken: a binding that
+  recovers a Go panic, which would hide each place that can fail.
+- **`nested`, `list` and `entries` are written out at each caller.**
+  Each takes a block that can fail, and such a block is handed to no
+  fun of a program (spec.md 9). `nest` sets the meaning of a line end
+  and answers the one before, which the caller sets back, as the Go's
+  does when its block returns; `entryEnd` is the check `entries` makes
+  between two entries. Not taken: blocks answering an `Either` of
+  their own, `nested(true) { either<Error, T> { ... } }.bind()`, which
+  a probe passed but which writes the types at every call and is
+  longer than the loop.
+- **What the Go sets through a pointer, the Kogo answers.** `number`,
+  `char`, `str` and `sql` answer the `Token` they were handed, with
+  its fields set by `copy`; `classDecl` answers the `ClassDecl`;
+  `file` builds the `File` from piles at its end, and `environment`
+  is handed the file's environment so far and its count of
+  declarations. `escape` answers its text, where the Go writes it to
+  a builder. The parser's place is three `Cell`s and the file's sql
+  literals a fourth, which `tried` sets back as the Go's `try` cuts
+  the slice; `sql` inserts its literal where the list stood before its
+  `${}` were read, as the Go appends it first.
+- **Names.** Go's unexported types take Kotlin's capital (`Token`,
+  `Source`, `Lexer`, `Parser`, `Kind`), and `part` is `LitPart`, since
+  Go's `Part` is the tree's already. A field whose name is a word of
+  Kotlin's is renamed: `Package` `pkg`, `As` `alias`, `Else`
+  `otherwise`, `Fun` `fn`, `Val` `isVal`, `Var` `isVar`, and
+  `Override`, `Const` and `External` take `is` too, beside them. `when`
+  is `whenExpr` and `try` `tried`. Go's `Stmt`, `Decl`, `Expr` and
+  `Type` are sealed interfaces, which Kogo does not let extend one
+  another, so an `Expr` read as a statement is `asStmt(x)`.
+- **What the translation adds:** `hasPrefix`, the Go's `HasPrefix` of
+  `text[off:end]`, since the `Utf8`'s `startsWith` looks past a
+  `${}`'s end; `isDigit`, Go's `unicode.IsDigit` from `Char.isDigit`,
+  which is false past U+FFFF where Go's is true for a few digits;
+  `quote`, Go's `strconv.Quote`, whose test of a printable character
+  is written for the characters a source holds; `unit` reads its four
+  hex digits by hand, and `escapes` is a map. Kogo writes no hex, so
+  code points are decimal with their U+ beside them. No name joined
+  the prelude: what DEV-1747 and DEV-1758 added was enough.
+- **The printer is written out.** The Go's, by reflection, moved from
+  the parser's tests to `syntax/show.go` as `Show` and `Tree`, which
+  `TestExamples` and the harness both use; the Kogo's prints each type
+  by hand, its fields in the Go struct's order.
+- **The harness reaches the program's funs from inside `<out>`.** An
+  application's Go names only the facade (spec/13-bindings.md 13.2);
+  this is a test of the program, not an application, and Kogo reads
+  no files, so it calls `ParseTree` and `Parse` under `<out>/internal`
+  from `<out>/compare`. Not taken: a commands list, which would need
+  files as a package of Kogo's own.
+- **The comparison is not in `go test ./...`.** It emits and builds a
+  program and runs for over a minute, and it would make every change
+  to the Go parser a change to two: the build tag `selfhost` keeps it
+  out until Greg says otherwise.
+
+The measure, the least of 20 runs over the 151 files of cusoon2's
+`kogo/` at a7884579 (29,675 lines, 1.47 MB), on this VM: the Go parser
+about 98 ms, the Kogo one about 480 ms, 4.9 times. Where the Kogo
+spends it, by pprof: `List.contains`, which compares by `rt`'s
+reflection, behind `t.text in keywords` (about a fifth); `pos`, which
+the lexer asks at every character of a string's text as the Go does,
+and each `Utf8` read's checks; and an `either` closure and its
+allocation at every call. With `List<String>.contains` given Go's
+`slices.Contains`, tried by hand and not kept, it was 3.6 times.
+
+Reopens if the checker follows it (the gate is this measure), if the
+comparison is to run with every change, or when Kogo gains a way to
+hand a failing block to a fun of a program.

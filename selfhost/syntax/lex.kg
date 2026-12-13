@@ -1,0 +1,460 @@
+// A translation of syntax/lex.go, fun for fun in its order. The lexer
+// holds the source as a Utf8 and reads it by byte offset, as the Go
+// reads its string; a fault is an Error raised, where the Go panics.
+package selfhost.syntax
+
+import kogo.table.Cell
+import kogo.table.cell
+import kogo.table.pile
+import kogo.text.Utf8
+import kogo.text.utf8
+import kogo.text.fromCodePoint
+import kogo.text.unicodeLetter
+
+// An Error is a fault in a source file, at a line and a column counted
+// from 1, with a code a program can match and a message that says what
+// to write instead.
+data class Error(val file: String, val line: Int, val column: Int, val code: String, val message: String)
+
+fun Error.text(): String = "$file:$line:$column: $code: $message"
+
+// A Source is a file's text and where each of its lines starts.
+data class Source(val name: String, val text: Utf8, val lines: List<Int>)
+
+fun newSource(name: String, text: Utf8): Source {
+    val lines = pile<Int>()
+    lines.add(0)
+    for (i in 0 until text.size) {
+        if (text[i] == '\n'.code) {
+            lines.add(i + 1)
+        }
+    }
+    return Source(name, text, lines.toList())
+}
+
+fun Source.pos(off: Int): Pos {
+    var lo = 0 // sort.Search: the first line that starts past off
+    var hi = lines.size
+    while (lo < hi) {
+        val h = (lo + hi) / 2
+        if (lines[h] > off) hi = h else lo = h + 1
+    }
+    val line = lo
+    var column = 1
+    var i = lines[line - 1]
+    while (i < off) {
+        i += text.codePointSize(i)
+        column += 1
+    }
+    return Pos(off, line, column)
+}
+
+// fail gives the error that stops the parse of the file at p.
+fun fail(s: Source, p: Pos, code: String, message: String): Error = Error(s.name, p.line, p.column, code, message)
+
+enum class Kind {
+    tEOF,
+    tIdent,
+    tNumber, // lit says Int, Long or Double
+    tChar,
+    tString,
+    tSQL,
+    tOp,
+}
+
+data class Token(
+    val kind: Kind = Kind.tEOF,
+    val text: String = "",            // as written
+    val pos: Pos,
+    val nl: Boolean = false,          // a line ends between the token before and this one
+    val lit: String = "",             // a number's kind
+    val value: String = "",           // a number or a character read; the text of a sql literal
+    val raw: Boolean = false,         // a """ string
+    val textPos: Pos = Pos(0, 0, 0),  // where a sql literal's text starts
+    val parts: List<LitPart> = listOf(), // of a string or a sql literal
+)
+
+// A part of a string or a sql literal is text, a $name, or a ${expr}
+// whose source lies at [start, end). pos is of the text or of the $.
+data class LitPart(
+    val text: String = "",
+    val name: String = "",
+    val expr: Boolean = false,
+    val pos: Pos,
+    val start: Int = 0,
+    val end: Int = 0,
+)
+
+data class Lexer(val source: Source, val text: Utf8, val off: Cell<Int>, val end: Int)
+
+fun Lexer.pos(off: Int): Pos = source.pos(off)
+
+// lex reads the tokens of text[start:end]; the last is tEOF.
+fun lex(s: Source, start: Int, end: Int): Either<Error, List<Token>> = either {
+    val l = Lexer(s, s.text, cell(start), end)
+    val toks = pile<Token>()
+    while (true) {
+        val t = l.next().bind()
+        toks.add(t)
+        if (t.kind == Kind.tEOF) {
+            break
+        }
+    }
+    toks.toList()
+}
+
+// Longest first, so that ?. is read before ?.
+val operators: List<String> = listOf(
+    "===", "!==", "?.", "?:", "::", "..", "->", "==", "!=", "<=", ">=", "&&", "||", "+=", "-=", "*=", "/=", "%=", "++", "--",
+    "+", "-", "*", "/", "%", "=", "<", ">", "!", "?", ".", ",", ":", ";", "(", ")", "[", "]", "{", "}", "@",
+)
+
+fun Lexer.next(): Either<Error, Token> = either {
+    val nl = space().bind()
+    val start = off.get()
+    var t = Token(pos = pos(start), nl = nl)
+    if (off.get() < end) {
+        val c = text.codePointAt(off.get())
+        when {
+            isLetter(c) -> {
+                off.set(name(off.get(), false))
+                t = t.copy(kind = Kind.tIdent)
+                if (text.slice(start, off.get()) == "sql" && off.get() < end && text[off.get()] == '"'.code) {
+                    t = sql(t).bind()
+                }
+            }
+            c >= '0'.code && c <= '9'.code -> t = number(t).bind()
+            c == '"'.code -> t = str(t).bind()
+            c == '\''.code -> t = char(t).bind()
+            else -> {
+                for (op in operators) {
+                    if (hasPrefix(off.get(), op)) {
+                        t = t.copy(kind = Kind.tOp)
+                        off.set(off.get() + op.length)
+                        break
+                    }
+                }
+                if (t.kind != Kind.tOp) {
+                    raise(fail(source, t.pos, "syntax", "${quote(text.slice(start, start + text.codePointSize(start)))} is not part of Kogo's syntax"))
+                }
+            }
+        }
+        t = t.copy(text = text.slice(start, off.get()))
+    }
+    t
+}
+
+// hasPrefix reports whether text[off:end] begins with prefix, as Go's
+// strings.HasPrefix of the rest: the Utf8's startsWith looks past end.
+fun Lexer.hasPrefix(off: Int, prefix: String): Boolean = off + prefix.length <= end && text.startsWith(prefix, off)
+
+fun isLetter(c: Int): Boolean = c == '_'.code || unicodeLetter(c)
+
+// isDigit is Go's unicode.IsDigit, from Char's isDigit: true for no
+// code point past U+FFFF, where Go's is for a few.
+fun isDigit(c: Int): Boolean =
+    if (c < 128) c >= '0'.code && c <= '9'.code else fromCodePoint(c)?.let { it.length == 1 && it[0].isDigit() } ?: false
+
+// name gives the end of the name that starts at off. A sql
+// parameter's name is ASCII, as the SQL pass reads it.
+fun Lexer.name(start: Int, ascii: Boolean): Int {
+    var off = start
+    var first = true
+    while (off < end) {
+        val c = text.codePointAt(off)
+        if (!isLetter(c) && (first || !isDigit(c)) || ascii && c >= 128) {
+            break
+        }
+        off += text.codePointSize(off)
+        first = false
+    }
+    return off
+}
+
+// space skips blanks and comments and reports whether a line ended
+// outside a comment. As in Kotlin, a line end inside a block comment
+// does not count, and block comments nest.
+fun Lexer.space(): Either<Error, Boolean> = either {
+    var nl = false
+    var done = false
+    while (!done && off.get() < end) {
+        val at = off.get()
+        when {
+            text[at] == '\n'.code -> {
+                nl = true
+                off.set(at + 1)
+            }
+            text[at] == ' '.code || text[at] == '\t'.code || text[at] == '\r'.code -> off.set(at + 1)
+            hasPrefix(at, "//") -> {
+                val i = text.indexOf("\n", at)
+                off.set(if (i >= 0 && i < end) i else end)
+            }
+            hasPrefix(at, "/*") -> {
+                var depth = 0
+                while (true) {
+                    val rest = off.get()
+                    when {
+                        rest >= end -> raise(fail(source, pos(at), "syntax", "this comment has no closing */"))
+                        hasPrefix(rest, "/*") -> {
+                            depth += 1
+                            off.set(rest + 2)
+                        }
+                        hasPrefix(rest, "*/") -> {
+                            depth -= 1
+                            off.set(rest + 2)
+                        }
+                        else -> off.set(rest + 1)
+                    }
+                    if (depth == 0) {
+                        break
+                    }
+                }
+            }
+            else -> done = true
+        }
+    }
+    nl
+}
+
+// number reads 1, 1L, 1.0 or 10_000.
+fun Lexer.number(token: Token): Either<Error, Token> = either {
+    val bad = fail(source, token.pos, "number-syntax", "write a number as 1, 1L, 1.0 or 10_000")
+    // digits reads digits and underscores, and reports whether the last is a digit.
+    fun digits(): Boolean {
+        while (off.get() < end && (text[off.get()] >= '0'.code && text[off.get()] <= '9'.code || text[off.get()] == '_'.code)) {
+            off.set(off.get() + 1)
+        }
+        return text[off.get() - 1] != '_'.code
+    }
+    val start = off.get()
+    ensure(digits()) { bad }
+    var lit = "Int"
+    if (off.get() + 1 < end && text[off.get()] == '.'.code && text[off.get() + 1] >= '0'.code && text[off.get() + 1] <= '9'.code) {
+        off.set(off.get() + 1)
+        ensure(digits()) { bad }
+        lit = "Double"
+    }
+    val value = text.slice(start, off.get()).filter { it != '_' }
+    if (lit == "Int" && value.length > 1 && value[0] == '0') {
+        var zeros = 0
+        while (zeros < value.length && value[zeros] == '0') {
+            zeros += 1
+        }
+        raise(fail(source, token.pos, "number-syntax", "a whole number does not begin with 0, as kotlinc has it: write ${value.substring(zeros).ifEmpty { "0" }}"))
+    }
+    if (lit == "Int" && off.get() < end && text[off.get()] == 'L'.code) {
+        off.set(off.get() + 1)
+        lit = "Long"
+    }
+    if (off.get() < end && text.codePointAt(off.get()).let { isLetter(it) || isDigit(it) }) {
+        raise(bad)
+    }
+    token.copy(kind = Kind.tNumber, lit = lit, value = value)
+}
+
+// Kogo writes no hex: 128 is U+0080, 55296 U+D800, 56320 U+DC00,
+// 57344 U+E000, 65533 U+FFFD, 65535 U+FFFF and 65536 U+10000.
+
+// The escapes of one character after a backslash, by its byte.
+val escapes: Map<Int, String> = mapOf(
+    't'.code to "\t", 'b'.code to "\b", 'n'.code to "\n", 'r'.code to "\r",
+    '\''.code to "'", '"'.code to "\"", '\\'.code to "\\", '$'.code to "\$",
+)
+
+// escape reads the escape at off, a backslash: \t \b \n \r \' \" \\
+// \$ and \uXXXX, as in Kotlin, and gives its text. A surrogate is
+// written as a pair, which gives one code point: text cannot hold half
+// of one.
+fun Lexer.escape(): Either<Error, String> = either {
+    val at = off.get()
+    var b: String? = null
+    if (end - at >= 2) {
+        val simple = escapes[text[at + 1]]
+        if (simple != null) {
+            off.set(at + 2)
+            b = simple
+        } else {
+            val u = unit(at)
+            if (u != null) {
+                var r = u
+                var n = 6
+                if (r >= 55296 && r < 57344) {
+                    val lo = unit(at + 6)
+                    r = if (lo != null && r < 56320 && lo >= 56320 && lo < 57344) (r - 55296) * 1024 + (lo - 56320) + 65536 else 65533
+                    if (lo == null || r == 65533) {
+                        raise(fail(source, pos(at), "string-escape", "\\uD800 to \\uDFFF are halves of a pair, written together in a string: \"\\uD83D\\uDE00\""))
+                    }
+                    n = 12
+                }
+                b = fromCodePoint(r) ?: error("U+$r is no character")
+                off.set(at + n)
+            }
+        }
+    }
+    b ?: raise(fail(source, pos(at), "string-escape", "the escapes are \\t \\b \\n \\r \\' \\\" \\\\ \\\$ and \\uXXXX"))
+}
+
+// unit reads the \uXXXX that text[at:end] begins with, if it does.
+fun Lexer.unit(at: Int): Int? {
+    if (end - at < 6 || text[at] != '\\'.code || text[at + 1] != 'u'.code) {
+        return null
+    }
+    var r = 0
+    for (i in at + 2 until at + 6) {
+        val c = text[i]
+        val d = when {
+            c >= '0'.code && c <= '9'.code -> c - '0'.code
+            c >= 'a'.code && c <= 'f'.code -> c - 'a'.code + 10
+            c >= 'A'.code && c <= 'F'.code -> c - 'A'.code + 10
+            else -> return null
+        }
+        r = r * 16 + d
+    }
+    return r
+}
+
+// char reads 'c' or an escape: one UTF-16 code unit.
+fun Lexer.char(token: Token): Either<Error, Token> = either {
+    off.set(off.get() + 1)
+    var b = ""
+    if (off.get() < end && text[off.get()] == '\\'.code) {
+        b = escape().bind()
+    } else if (off.get() < end) {
+        val c = text.codePointAt(off.get())
+        val size = text.codePointSize(off.get())
+        if (c != '\''.code && c != '\n'.code && c <= 65535) {
+            b = text.slice(off.get(), off.get() + size)
+            off.set(off.get() + size)
+        }
+    }
+    if (b == "" || utf8(b).codePointAt(0) > 65535 || off.get() >= end || text[off.get()] != '\''.code) {
+        raise(fail(source, token.pos, "char-syntax", "a Char is one character in single quotes, as 'a' or '\\n'"))
+    }
+    off.set(off.get() + 1)
+    token.copy(kind = Kind.tChar, value = b)
+}
+
+// closing reports whether a literal's closing quote is at off. As
+// in Kotlin, quotes before the three that close a raw literal belong
+// to its text: the second counts them.
+fun Lexer.closing(triple: Boolean): Pair<Boolean, Int> {
+    if (!triple) {
+        return hasPrefix(off.get(), "\"") to 0
+    }
+    var q = 0
+    while (off.get() + q < end && text[off.get() + q] == '"'.code) {
+        q += 1
+    }
+    return (q >= 3) to (q - 3)
+}
+
+fun quotes(triple: Boolean): Int = if (triple) 3 else 1
+
+// template reads the $name or ${expr} at off, if there is one.
+fun Lexer.template(ascii: Boolean): Either<Error, LitPart?> = either {
+    val at = off.get()
+    val pos = pos(at)
+    if (text[at] != '$'.code) {
+        null
+    } else if (hasPrefix(at, "\${")) {
+        val end = closeBrace(at + 2, pos).bind()
+        off.set(end + 1)
+        LitPart(expr = true, pos = pos, start = at + 2, end = end)
+    } else {
+        val end = name(at + 1, ascii)
+        if (end == at + 1) {
+            null // a lone $ is text
+        } else {
+            off.set(end)
+            LitPart(name = text.slice(at + 1, end), pos = pos)
+        }
+    }
+}
+
+// closeBrace gives the offset of the } that closes a ${ whose
+// expression starts at start. Strings in it are read whole, so they
+// may hold braces and templates of their own.
+fun Lexer.closeBrace(start: Int, dollar: Pos): Either<Error, Int> = either {
+    val sub = Lexer(source, text, cell(start), end)
+    var depth = 0
+    var close = -1
+    while (close < 0) {
+        val t = sub.next().bind()
+        when {
+            t.kind == Kind.tEOF -> raise(fail(source, dollar, "syntax", "this \${ has no closing }"))
+            t.kind == Kind.tOp && t.text == "{" -> depth += 1
+            t.kind == Kind.tOp && t.text == "}" -> if (depth == 0) close = t.pos.offset else depth -= 1
+            else -> {}
+        }
+    }
+    close
+}
+
+// str reads "..." or """...""" into text parts and templates.
+fun Lexer.str(token: Token): Either<Error, Token> = either {
+    val raw = hasPrefix(off.get(), "\"\"\"")
+    off.set(off.get() + quotes(raw))
+    var b = ""
+    var textPos = pos(off.get())
+    val parts = pile<LitPart>()
+    while (true) {
+        if (off.get() >= end || !raw && text[off.get()] == '\n'.code) {
+            raise(fail(source, token.pos, "string-unterminated", "this string has no closing quote"))
+        }
+        val (ok, extra) = closing(raw)
+        if (ok) {
+            b += text.slice(off.get(), off.get() + extra)
+            off.set(off.get() + extra + quotes(raw))
+            if (b != "") {
+                parts.add(LitPart(text = b, pos = textPos))
+            }
+            break
+        }
+        val at = off.get()
+        val p = template(false).bind()
+        if (p != null) {
+            if (b != "") {
+                parts.add(LitPart(text = b, pos = textPos))
+                b = ""
+            }
+            parts.add(p)
+            textPos = pos(off.get())
+        } else if (!raw && text[off.get()] == '\\'.code) {
+            b += escape().bind()
+        } else {
+            val size = text.codePointSize(at)
+            b += text.slice(at, at + size)
+            off.set(at + size)
+        }
+    }
+    token.copy(kind = Kind.tString, raw = raw, parts = parts.toList())
+}
+
+// sql reads the literal after the word sql at off: no escapes, and
+// $name or ${expr} as parameters. A name is ASCII, as the SQL pass
+// reads it.
+fun Lexer.sql(token: Token): Either<Error, Token> = either {
+    val triple = hasPrefix(off.get(), "\"\"\"")
+    off.set(off.get() + quotes(triple))
+    val textPos = pos(off.get())
+    val parts = pile<LitPart>()
+    var value = ""
+    while (true) {
+        if (off.get() >= end || !triple && text[off.get()] == '\n'.code) {
+            raise(fail(source, token.pos, "sql-unterminated", "this sql literal has no closing quote"))
+        }
+        val (ok, extra) = closing(triple)
+        if (ok) {
+            value = text.slice(textPos.offset, off.get() + extra)
+            off.set(off.get() + extra + quotes(triple))
+            break
+        }
+        val p = template(true).bind()
+        if (p != null) {
+            parts.add(p)
+        } else {
+            off.set(off.get() + 1)
+        }
+    }
+    token.copy(kind = Kind.tSQL, value = value, textPos = textPos, parts = parts.toList())
+}

@@ -1,0 +1,250 @@
+// A translation of syntax/show.go: a tree printed compactly, (Type
+// field ...), leaving out positions and empty fields, and a true
+// Boolean as its field's name. The Go reads each struct's fields by
+// reflection, which Kogo has not: here each type is written out, its
+// fields in the Go struct's order.
+package selfhost.syntax
+
+import kogo.table.pile
+import kogo.text.utf8
+
+// parseTree is what the Go's Tree prints for a source, or its error.
+fun parseTree(name: String, src: String): String = parse(name, utf8(src)).fold({ it.text() }, { tree(it) })
+
+// tree prints a file: a line of its head, then one a declaration, then
+// one an api list, the environment, a test, a commands list, a queue
+// or a work list.
+fun tree(f: File): String {
+    val lines = listOf("== ${f.name} ${all(f.optIn) { showAnnotation(it) }} ${f.pkg.name} ${all(f.imports) { showImport(it) }}") +
+        f.decls.map { showDecl(it) } +
+        f.apis.map { showAPI(it) } +
+        listOfNotNull(f.env?.let { showEnvironment(it) }) +
+        f.tests.map { showTest(it) } +
+        f.cmds.map { showCommands(it) } +
+        f.queues.map { showQueue(it) } +
+        f.works.map { showWork(it) }
+    return lines.joinToString("") { it + "\n" }
+}
+
+fun node(name: String, fields: List<String>): String =
+    "(" + (listOf(name) + fields.filter { it != "" }).joinToString(" ") + ")"
+
+fun flag(on: Boolean, name: String): String = if (on) name else ""
+
+// str is a String field: left out when empty.
+fun str(s: String): String = if (s == "") "" else word(s)
+
+fun int(n: Int): String = if (n == 0) "" else "$n"
+
+// word is a String as the Go writes one: quoted where it is empty or
+// holds a space, a bracket, a quote, a line end, a tab or a backslash.
+fun word(s: String): String =
+    if (s == "" || s.contains(' ') || s.contains('(') || s.contains(')') || s.contains('[') || s.contains(']') ||
+        s.contains('"') || s.contains('\n') || s.contains('\t') || s.contains('\\')) quote(s) else s
+
+// all is a list as the Go writes a slice, [a b c].
+fun <T> all(xs: List<T>, f: (T) -> String): String = "[" + xs.joinToString(" ") { f(it) } + "]"
+
+// many is a list field: left out when empty.
+fun <T> many(xs: List<T>, f: (T) -> String): String = if (xs.isEmpty()) "" else all(xs, f)
+
+fun <T> opt(x: T?, f: (T) -> String): String = if (x == null) "" else f(x)
+
+// quote is Go's strconv.Quote. Its test of a printable character is
+// Go's unicode.IsPrint, written here for the characters a source
+// holds: controls, the spaces other than U+0020, the line and
+// paragraph separators, the format characters of Unicode's Cf, the
+// tags, and the private use area. Decimal, since Kogo writes no hex:
+// 128..160 is U+0080 to U+00A0, 917504..917631 U+E0000 to U+E007F.
+fun quote(s: String): String {
+    val u = utf8(s)
+    val out = pile<String>()
+    out.add("\"")
+    var off = 0
+    while (off < u.size) {
+        val c = u.codePointAt(off)
+        val size = u.codePointSize(off)
+        out.add(
+            when {
+                c == '"'.code -> "\\\""
+                c == '\\'.code -> "\\\\"
+                c == 7 -> "\\a"
+                c == 8 -> "\\b"
+                c == 12 -> "\\f"
+                c == '\n'.code -> "\\n"
+                c == '\r'.code -> "\\r"
+                c == '\t'.code -> "\\t"
+                c == 11 -> "\\v"
+                c < 32 || c == 127 -> "\\x" + hex(c, 2)
+                !printable(c) -> if (c < 65536) "\\u" + hex(c, 4) else "\\U" + hex(c, 8)
+                else -> u.slice(off, off + size)
+            },
+        )
+        off += size
+    }
+    out.add("\"")
+    return out.toList().joinToString("")
+}
+
+fun printable(c: Int): Boolean =
+    !(c in 128..160 || c == 173 || c in 1536..1541 || c == 1564 || c == 1757 || c == 1807 || c == 5760 || c == 6158 ||
+        c in 8192..8207 || c in 8232..8239 || c in 8287..8303 || c == 12288 || c in 57344..63743 || c == 65279 ||
+        c in 65529..65531 || c in 917504..917631)
+
+// hex writes n in lower-case hex, in at least width digits.
+fun hex(n: Int, width: Int): String {
+    val digits = "0123456789abcdef"
+    var s = ""
+    var m = n
+    while (m > 0 || s.length < width) {
+        s = digits.substring(m % 16, m % 16 + 1) + s
+        m /= 16
+    }
+    return s
+}
+
+fun showIdent(x: Ident): String = node("Ident", listOf(str(x.name)))
+
+fun showImport(x: Import): String = node("Import", listOf(showIdent(x.ident), opt(x.alias) { showIdent(it) }))
+
+fun showAPI(x: API): String =
+    node("API", listOf(str(x.name), opt(x.check) { showIdent(it) }, flag(x.unchecked, "Unchecked"), many(x.rows) { showRow(it) }))
+
+fun showRow(x: Row): String = node("Row", listOf(showIdent(x.op), opt(x.gate) { showIdent(it) }))
+
+fun showQueue(x: Queue): String =
+    node("Queue", listOf(flag(x.effect, "Effect"), str(x.name), opt(x.table) { showIdent(it) }, many(x.parts) { showPart(it) }))
+
+fun showPart(x: Part): String =
+    node("Part", listOf(str(x.word), opt(x.name) { showIdent(it) }, int(x.attempts), flag(x.unlimited, "Unlimited")))
+
+fun showWork(x: Work): String =
+    node("Work", listOf(str(x.name), opt(x.alert) { showIdent(it) }, many(x.queues) { showIdent(it) }))
+
+fun showTest(x: Test): String =
+    node("Test", listOf(flag(x.committing, "Committing"), showExpr(x.sentence), showExpr(x.body)))
+
+fun showEnvironment(x: Environment): String = node("Environment", listOf(showType(x.type)))
+
+fun showCommands(x: Commands): String = node("Commands", listOf(str(x.name), many(x.funcs) { showIdent(it) }))
+
+fun showAnnotation(x: Annotation): String = node("Annotation", listOf(str(x.name), many(x.args) { showExpr(it) }))
+
+fun showModifiers(x: Modifiers): String =
+    if (x == Modifiers()) {
+        ""
+    } else {
+        node(
+            "Modifiers",
+            listOf(
+                many(x.annotations) { showAnnotation(it) }, str(x.visibility), flag(x.isOverride, "Override"),
+                flag(x.isConst, "Const"), flag(x.isExternal, "External"), str(x.calls),
+            ),
+        )
+    }
+
+fun showTypeParam(x: TypeParam): String = node("TypeParam", listOf(flag(x.out, "Out"), str(x.name)))
+
+fun showParam(x: Param): String =
+    node(
+        "Param",
+        listOf(
+            flag(x.isOverride, "Override"), flag(x.isVal, "Val"), flag(x.vararg, "Vararg"), many(x.marks) { showAnnotation(it) },
+            str(x.name), showType(x.type), opt(x.default) { showExpr(it) },
+        ),
+    )
+
+fun showDecl(d: Decl): String = when (d) {
+    is FunDecl -> node(
+        "FunDecl",
+        listOf(
+            showModifiers(d.mods), many(d.typeParams) { showTypeParam(it) }, opt(d.receiver) { showType(it) }, str(d.name),
+            many(d.params) { showParam(it) }, opt(d.result) { showType(it) }, opt(d.body) { showBlock(it) },
+            opt(d.expr) { showExpr(it) },
+        ),
+    )
+    is ValDecl -> node(
+        "ValDecl",
+        listOf(
+            showModifiers(d.mods), flag(d.isVar, "Var"), many(d.typeParams) { showTypeParam(it) }, opt(d.receiver) { showType(it) },
+            str(d.name), many(d.destructure) { word(it) }, opt(d.type) { showType(it) }, opt(d.value) { showExpr(it) },
+            opt(d.getter) { showExpr(it) },
+        ),
+    )
+    is ClassDecl -> node(
+        "ClassDecl",
+        listOf(
+            showModifiers(d.mods), str(d.kind), str(d.name), many(d.typeParams) { showTypeParam(it) }, showModifiers(d.ctor),
+            many(d.params) { showParam(it) }, many(d.supers) { showType(it) }, many(d.body) { showDecl(it) },
+            many(d.entries) { showIdent(it) },
+        ),
+    )
+    is TypeAlias -> node(
+        "TypeAlias",
+        listOf(showModifiers(d.mods), str(d.name), many(d.typeParams) { showTypeParam(it) }, showType(d.type)),
+    )
+}
+
+fun showType(t: Type): String = when (t) {
+    is NamedType -> node("NamedType", listOf(str(t.name), many(t.args) { showType(it) }, flag(t.nullable, "Nullable")))
+    is FuncType -> node(
+        "FuncType",
+        listOf(opt(t.receiver) { showType(it) }, many(t.params) { showType(it) }, showType(t.result), flag(t.nullable, "Nullable")),
+    )
+}
+
+fun showBlock(b: Block): String = node("Block", listOf(many(b.stmts) { showStmt(it) }))
+
+fun showStmt(s: Stmt): String = when (s) {
+    is FunDecl -> showDecl(s)
+    is ValDecl -> showDecl(s)
+    is Assign -> node("Assign", listOf(str(s.op), showExpr(s.target), showExpr(s.value)))
+    is For -> node("For", listOf(str(s.name), many(s.destructure) { word(it) }, showExpr(s.iter), showBlock(s.body)))
+    is While -> node("While", listOf(showExpr(s.cond), showBlock(s.body)))
+    is Ident -> showExpr(s)
+    is Literal -> showExpr(s)
+    is StringLit -> showExpr(s)
+    is SQL -> showExpr(s)
+    is Unary -> showExpr(s)
+    is Binary -> showExpr(s)
+    is Is -> showExpr(s)
+    is Call -> showExpr(s)
+    is Select -> showExpr(s)
+    is Index -> showExpr(s)
+    is Lambda -> showExpr(s)
+    is If -> showExpr(s)
+    is When -> showExpr(s)
+    is FuncRef -> showExpr(s)
+    is ClassRef -> showExpr(s)
+    is Jump -> showExpr(s)
+}
+
+fun showExpr(x: Expr): String = when (x) {
+    is Ident -> showIdent(x)
+    is Literal -> node("Literal", listOf(str(x.kind), str(x.value)))
+    is StringLit -> node("StringLit", listOf(flag(x.raw, "Raw"), many(x.parts) { showExpr(it) }))
+    is SQL -> node("SQL", listOf(str(x.call), str(x.text), many(x.params) { showSQLParam(it) }))
+    is Unary -> node("Unary", listOf(str(x.op), showExpr(x.x)))
+    is Binary -> node("Binary", listOf(str(x.op), showExpr(x.x), showExpr(x.y)))
+    is Is -> node("Is", listOf(showExpr(x.x), showType(x.type)))
+    is Call -> node("Call", listOf(showExpr(x.fn), many(x.typeArgs) { showType(it) }, many(x.args) { showArg(it) }))
+    is Select -> node("Select", listOf(showExpr(x.x), flag(x.safe, "Safe"), str(x.name)))
+    is Index -> node("Index", listOf(showExpr(x.x), showExpr(x.index)))
+    is Lambda -> node("Lambda", listOf(many(x.params) { showLambdaParam(it) }, showBlock(x.body)))
+    is If -> node("If", listOf(showExpr(x.cond), showBlock(x.then), opt(x.otherwise) { showBlock(it) }))
+    is When -> node("When", listOf(opt(x.subject) { showExpr(it) }, many(x.branches) { showBranch(it) }))
+    is FuncRef -> node("FuncRef", listOf(str(x.name)))
+    is ClassRef -> node("ClassRef", listOf(str(x.name)))
+    is Jump -> node("Jump", listOf(str(x.op), opt(x.value) { showExpr(it) }))
+}
+
+fun showSQLParam(x: SQLParam): String = node("SQLParam", listOf(str(x.name), showExpr(x.expr)))
+
+fun showArg(x: Arg): String = node("Arg", listOf(str(x.name), showExpr(x.value), flag(x.trailing, "Trailing")))
+
+fun showLambdaParam(x: LambdaParam): String =
+    node("LambdaParam", listOf(str(x.name), many(x.destructure) { word(it) }, opt(x.type) { showType(it) }))
+
+fun showBranch(x: Branch): String = node("Branch", listOf(many(x.conds) { showCond(it) }, showBlock(x.body)))
+
+fun showCond(x: Cond): String = node("Cond", listOf(str(x.op), opt(x.x) { showExpr(it) }, opt(x.type) { showType(it) }))

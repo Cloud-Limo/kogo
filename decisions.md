@@ -10345,7 +10345,10 @@ do not give, or its measure finds `src[off]` far from Go's index.
 `selfhost/syntax` is `syntax/lex.go`, `parse.go` and `tree.go`
 translated into Kogo, fun for fun in their order, with a printer of
 its own for the tree. It is right when it prints what the Go prints,
-tree or error, for every input: `mise run selfhost` emits it into
+tree or error, for every input, and its tree holds the same places,
+which neither printer writes: every `Pos` in it, the file's head and
+line count, and each sql literal's call and text's offset, in order.
+`mise run selfhost` emits it into
 `selfhost/out` and runs `selfhost/out/compare`, which feeds both every
 `.kg` of this repository and of `$KOGO_SELFHOST_SRC`, every string
 literal of the Go parser's tests (as a file, after a package line and
@@ -10388,6 +10391,26 @@ stays the compiler.
   is `whenExpr` and `try` `tried`. Go's `Stmt`, `Decl`, `Expr` and
   `Type` are sealed interfaces, which Kogo does not let extend one
   another, so an `Expr` read as a statement is `asStmt(x)`.
+- **Other declarations that differ from the Go's**, each for a cause
+  of Kogo's:
+  - `Lexer.pos` stands for the Go's `pos` promoted through the
+    lexer's embedded `*source`: Kogo embeds no type, so the `Lexer`
+    holds its `Source` and hands the call on.
+  - `utf8Size` is Go's `len` of a string, its count of bytes: a
+    Kotlin `String`'s `length` counts UTF-16 units.
+  - `Source.pos` writes `sort.Search` and `utf8.RuneCountInString`
+    out as loops: the prelude has no binary search, and no count of
+    the code points between two offsets of a `Utf8` (the Handoff's
+    speed fix 2, a name for Greg to allow).
+  - `unit` is `Lexer.unit(at)`, read at an offset of the lexer's
+    `Utf8`, where the Go's takes the rest of the text as a string: a
+    `Utf8`'s `slice` answers a `String`, which is not read by byte.
+  - `Error.Error` is `Error.text`: the Go's name is what satisfies
+    Go's `error` interface, which a Kogo type cannot, so it is named
+    for what it answers.
+  - tree.go's `Import.Local`, `Test.Text`, `File.IsTest` and
+    `SQL.Typed` are left out: the parser calls none of them, and the
+    checker that does is not ported.
 - **What the translation adds:** `hasPrefix`, the Go's `HasPrefix` of
   `text[off:end]`, since the `Utf8`'s `startsWith` looks past a
   `${}`'s end; `isDigit`, Go's `unicode.IsDigit` from `Char.isDigit`,

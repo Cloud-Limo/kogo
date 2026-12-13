@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -138,6 +139,9 @@ func TestSameTree(t *testing.T) {
 	for _, in := range inputs {
 		name := filepath.Base(in.name)
 		want, got := goTree(name, in.src), kogoTree(name, in.src)
+		if got == want {
+			want, got = goPlaces(name, in.src), kogoPlaces(name, in.src)
+		}
 		if got == want || seen[in.name] {
 			continue
 		}
@@ -158,9 +162,74 @@ func TestSameTree(t *testing.T) {
 	}
 }
 
+// The printed trees leave out every place, and the file's head, its
+// line count and its sql list: goPlaces and kogoPlaces print those, so
+// that both parsers are held to the same. Each Pos in the tree, as
+// line:column:offset, sorted, since the two trees differ in shape;
+// then the head, the lines, and each sql literal's call and the offset
+// of its text, in order.
+func goPlaces(name string, src []byte) string {
+	f, err := syntax.Parse(name, src)
+	if err != nil {
+		return err.Error()
+	}
+	sql := make([]string, len(f.SQL))
+	for i, q := range f.SQL {
+		sql[i] = fmt.Sprintf("%s@%d", q.Call, q.TextPos.Offset)
+	}
+	return places(reflect.ValueOf(f), f.Head, f.Lines, sql)
+}
+
+func kogoPlaces(name string, src []byte) (s string) {
+	defer func() {
+		if r := recover(); r != nil {
+			s = fmt.Sprintf("panic: %v", r)
+		}
+	}()
+	r, ok := kg.Parse(name, text.Utf8_fun(string(src))).(kogo.Either_Right[kg.File])
+	if !ok {
+		return kogoTree(name, src)
+	}
+	f := r.Value
+	sql := make([]string, len(f.Sql))
+	for i, q := range f.Sql {
+		sql[i] = fmt.Sprintf("%s@%d", q.Call, q.TextPos.Offset)
+	}
+	return places(reflect.ValueOf(f), f.Head, int(f.Lines), sql)
+}
+
+func places(tree reflect.Value, head string, lines int, sql []string) string {
+	var pos []string
+	var walk func(v reflect.Value)
+	walk = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.Interface, reflect.Pointer:
+			if !v.IsNil() {
+				walk(v.Elem())
+			}
+		case reflect.Slice:
+			for i := range v.Len() {
+				walk(v.Index(i))
+			}
+		case reflect.Struct:
+			if v.Type().Name() == "Pos" {
+				pos = append(pos, fmt.Sprintf("%d:%d:%d", v.FieldByName("Line").Int(), v.FieldByName("Column").Int(), v.FieldByName("Offset").Int()))
+				return
+			}
+			for i := range v.NumField() {
+				walk(v.Field(i))
+			}
+		}
+	}
+	walk(tree)
+	slices.Sort(pos)
+	return fmt.Sprintf("head %q\nlines %d\nsql %s\npos %s", head, lines, strings.Join(sql, " "), strings.Join(pos, "\npos "))
+}
+
 // TestSpeed logs the time each parser takes to parse every file of
 // $KOGO_SELFHOST_SRC, the least of rounds runs, side by side. The time
-// is the parse alone, the tree not printed.
+// is the parse alone, the tree not printed. For a profile, run it with
+// -cpuprofile; pprof's -focus selfhost/syntax keeps the Kogo's apart.
 func TestSpeed(t *testing.T) {
 	if len(extra()) == 0 {
 		t.Skip("no $KOGO_SELFHOST_SRC to time")
@@ -195,25 +264,4 @@ func TestSpeed(t *testing.T) {
 	})
 	t.Logf("%d files, %d lines, %d bytes; the least of %d rounds:\n  Go:   %v\n  Kogo: %v (%.1f times Go's)",
 		len(files), lines, bytes, rounds, goTime, kogoTime, float64(kogoTime)/float64(goTime))
-}
-
-// BenchmarkGo and BenchmarkKogo parse every file of $KOGO_SELFHOST_SRC
-// once an iteration, for a profile: go test -tags selfhost -bench .
-// -cpuprofile.
-func BenchmarkGo(b *testing.B) {
-	files := kgFiles(b, extra()...)
-	for b.Loop() {
-		for _, f := range files {
-			syntax.Parse(f.name, f.src)
-		}
-	}
-}
-
-func BenchmarkKogo(b *testing.B) {
-	files := kgFiles(b, extra()...)
-	for b.Loop() {
-		for _, f := range files {
-			kg.Parse(f.name, text.Utf8_fun(string(f.src)))
-		}
-	}
 }

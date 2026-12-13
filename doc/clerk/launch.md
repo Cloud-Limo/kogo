@@ -69,8 +69,11 @@ label `lead`.
 
 `lin local DEV-NNN <where> "<phrase>"`, `<where>` as above. It posts
 the `Start:` itself. The phrase is the step's, "Code review DEV-NNN"
-or "Fix DEV-NNN", and nothing after it: a Fix reads the Review and its
-Rulings on the PR, and no `renew` line. It returns at once,
+or "Fix DEV-NNN": a Fix reads the Review and its Rulings on the PR.
+A Fix with a cusoon2 PR adds after it the `renew` sentence an async
+Fix's brief ends with, naming that PR and its clone
+`~/Dev/cusoon2-dev-NNN`: without it, a local Fix merges no `renew`.
+Nothing else follows the phrase. It returns at once,
 with the model and effort of the step's run; then exit, since the
 session's comment starts the next clerk. When it refuses, a clone
 another issue holds or a session already running for the issue, hand

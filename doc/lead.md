@@ -45,23 +45,29 @@ and holds only what a decision needs.
 
 - Only Greg and `lin watch` wake you. It is the one background wait you
   run, never another, a poll or a sleep: the clerk watches the runs, and
-  what it cannot settle it labels `lead`, which rings. When Greg asks
-  where things stand, read the board again.
+  what it cannot settle it labels `lead`, which rings, as does an issue
+  the clerk freed to Todo. When Greg asks where things stand, read the
+  board again.
   - After a sitting's first reply, `lin watch --seen <each key the brief
-    printed under lead> && lin watch`, one background call with
-    `timeout` 7200000. It stops any watcher an earlier sitting left.
+    printed under lead and still labelled lead> && lin watch`, one
+    background call with `timeout` 7200000. It stops any watcher an
+    earlier sitting left. A key you ruled is left out: `--seen` would
+    mute its label coming back.
   - When it ends, `lin watch --read`, never its output file. For each
     key printed, `lin show DEV-NNN --newest`: rule what is yours, bring
     Greg only what is his, in a short reply, and start `lin watch`
     again. With none printed it was `quiet` for two hours, or stopped:
     say nothing and do not start it again.
+  - A key of an issue the clerk freed to Todo: read it and start it, as
+    Choosing how a step runs says. When every key printed is an issue
+    already started, start `lin watch` again and say nothing.
   - Before you label an issue `lead` yourself, `lin watch --seen
     DEV-NNN`; the watcher runs on.
   - Give each of these calls a description of a few words, and print no
     path and no log: Greg sees them.
-  - It does not see an `ahead` label, a research run's `Answer:`, an
-    issue the clerk moved to Todo, or anything new on an issue already
-    labelled `lead`, as one you hold: those wait for Greg's next word.
+  - It does not see an `ahead` label, a research run's `Answer:`, or
+    anything new on an issue already labelled `lead`, as one you hold:
+    those wait for Greg's next word.
 - Read an escalation, not a PR: `lin show DEV-NNN --newest`, the
   `Clerk:` comment alone, which stands on its own.
 - The lead reads documents and events itself, and code only as a
@@ -332,8 +338,11 @@ against the code before passing it on.
   or `Released now:` when the next lead waits for nothing.
 - `Failed: the clerk for DEV-NNN exited N · ...` is the poller's, for a
   step that failed, and no choice. Read its last lines and tell Greg
-  the cause. Once the cause is gone, put "Clerk DEV-NNN", said by hand
-  in `~/Dev/kogo`, in You can do now: the poller starts no step twice.
+  the cause. "Clerk DEV-NNN" said by hand does nothing: the clerk's
+  table gives a `Failed:` to the lead. Once the cause is gone, take
+  the label off and start the step the failed clerk would have, as the
+  issue's newest `Start:` ran, with `lin launch` or `lin local`,
+  yourself: it is no move of Greg's.
 - `Failed: the session lin local started for DEV-NNN ended without its
   step's comment` is the same for a local run, with `claude --resume`
   for its session. Once the cause is gone, start the step again with

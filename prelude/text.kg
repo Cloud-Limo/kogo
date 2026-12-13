@@ -70,6 +70,10 @@ external fun Utf8.get(off: Int): Int                         // src[off]
 // 4: the step from off to the next character.
 external fun Utf8.codePointAt(off: Int): Int
 external fun Utf8.codePointSize(off: Int): Int
+// The count of the characters from start to end, Go's
+// utf8.RuneCountInString of the slice: neither offset may cut one.
+// Kotlin's String has codePointCount(begin, end) by UTF-16 units.
+external fun Utf8.codePointCount(start: Int, end: Int): Int
 // Whether the bytes at off are prefix's.
 external fun Utf8.startsWith(prefix: String, off: Int): Boolean
 // The offset of the first text at or past off, or -1.

@@ -90,6 +90,15 @@ func Utf8_CodePointSize(this Utf8, off int32) int32 {
 	return int32(size)
 }
 
+func Utf8_CodePointCount(this Utf8, start, end int32) int32 {
+	if start < 0 || end < start || int(end) > len(this) {
+		panic(fmt.Sprintf("Range [%d, %d) out of bounds for length %d", start, end, len(this)))
+	}
+	inside(this, start, "codePointCount")
+	inside(this, end, "codePointCount")
+	return int32(utf8.RuneCountInString(string(this[start:end])))
+}
+
 func Utf8_StartsWith(this Utf8, prefix string, off int32) bool {
 	return strings.HasPrefix(string(this[between(this, off):]), prefix)
 }

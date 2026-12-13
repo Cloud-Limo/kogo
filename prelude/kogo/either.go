@@ -1,6 +1,10 @@
 package kogo
 
-import "github.com/Cloud-Limo/kogo/rt"
+import (
+	"sync/atomic"
+
+	"github.com/Cloud-Limo/kogo/rt"
+)
 
 // Either and its two variants are check/core.kg's, written here as the
 // emitter would write that sealed interface. Each writes itself as
@@ -25,12 +29,16 @@ func (r Either_Right[A]) String() string { return "Either.Right(" + rt.ToString(
 // either is given a new one, and every failure carries the handle it
 // was raised on, so a scope recovers its own failures and lets any
 // other panic pass, another scope's failure or a bug (section 8).
-type Raise[E any] struct{ scope *scope }
+type Raise[E any] struct{ scope scope }
 
-type scope struct{ _ byte } // not empty: Go may give every new empty value one address
+// A scope is a number no other scope has: a count, so that a new
+// scope costs no allocation.
+type scope uint64
+
+var scopes atomic.Uint64
 
 type failure struct {
-	scope *scope
+	scope scope
 	value any
 }
 
@@ -43,7 +51,7 @@ func (f failure) Error() string {
 // Either_fun is the core's either: it runs block in a new raise
 // scope, and gives its value, or the failure raised on its handle.
 func Either_fun[E, A any](block func(Raise[E]) A) (result Either[E, A]) {
-	r := Raise[E]{&scope{}}
+	r := Raise[E]{scope(scopes.Add(1))}
 	defer func() {
 		p := recover()
 		if f, ok := p.(failure); ok && f.scope == r.scope {

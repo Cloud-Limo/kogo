@@ -10266,8 +10266,9 @@ The Pickup's own:
   stands where `l.off += size` does, and `src.slice(at, at +
   src.codePointSize(at))` where `l.text[at : at+size]` does.
   `src.indexOf(text, off)`, a byte offset or -1, is `strings.IndexByte
-  (rest, '\n')` at lex.go 177 and the search for `*/`; Kotlin's own
-  name and order, `indexOf(string, startIndex)`. Not taken: an offset
+  (rest, '\n')` at lex.go 177, the end of a line comment (a block
+  comment nests, and lex.go 182-192 steps through it with
+  `HasPrefix`, which is `startsWith`); Kotlin's own name and order, `indexOf(string, startIndex)`. Not taken: an offset
   past the character, `src.next(off)`, which reads well alone but not
   beside `slice`; a function of the code point, `utf8Size(c)`, which
   takes a value the reader must check came from `codePointAt`; a
@@ -10287,9 +10288,11 @@ The Pickup's own:
   that guards nothing.
 - **The measure agrees with the panic over U+FFFD.** The Go is `type
   Utf8 string`, and `src[off]` a function Go inlines: one compare of
-  the offset and Go's own index. 500 KB read by `src[off]` and
-  compared with `'/'.code` runs in about 1.3 times Go's own loop, ASCII
-  or not; the panic's check sits on `codePointAt`, not on `src[off]`.
+  the offset and Go's own index, its panic in the branch itself, so
+  that Go keeps the branch off the loop's straight path (with the
+  panic in a called function the loop ran at 2.0 times Go's). 500 KB
+  read by `src[off]` and compared with `'/'.code` runs in about 1.2
+  times Go's own loop, ASCII or not; the panic's check sits on `codePointAt`, not on `src[off]`.
   `==` and text are the `String`'s, by `rt`'s reflection, with no
   binding of their own.
 - **No benchmark stays in the tests**: one of emitted Go needs a

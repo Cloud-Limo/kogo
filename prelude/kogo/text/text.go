@@ -64,10 +64,12 @@ func Utf8_ToString(this Utf8) string { return string(this) }
 func Utf8_Size(this Utf8) int32      { return int32(len(this)) }
 
 // Utf8_Get is src[off]. It is small enough for Go to inline, so the
-// read costs Go's own index and a compare; the panic is out of line.
+// read costs Go's own index and a compare. The panic sits in the
+// branch itself, so Go knows the branch never returns and keeps it
+// off the loop's straight path.
 func Utf8_Get(this Utf8, off int32) int32 {
 	if uint32(off) >= uint32(len(this)) {
-		outside(off, len(this))
+		panic(outside(off, len(this)))
 	}
 	return int32(this[off])
 }
@@ -108,7 +110,7 @@ func Utf8_Slice(this Utf8, start, end int32) string {
 // start gives the bytes from off, which begins a character.
 func start(this Utf8, off int32, fun string) Utf8 {
 	if uint32(off) >= uint32(len(this)) {
-		outside(off, len(this))
+		panic(outside(off, len(this)))
 	}
 	inside(this, off, fun)
 	return this[off:]
@@ -117,7 +119,7 @@ func start(this Utf8, off int32, fun string) Utf8 {
 // between gives off, a place between bytes, or panics.
 func between(this Utf8, off int32) int32 {
 	if uint32(off) > uint32(len(this)) {
-		outside(off, len(this))
+		panic(outside(off, len(this)))
 	}
 	return off
 }
@@ -129,6 +131,7 @@ func inside(this Utf8, off int32, fun string) {
 	}
 }
 
-func outside(off int32, size int) {
-	panic("Index " + strconv.Itoa(int(off)) + " out of bounds for length " + strconv.Itoa(size))
+// outside is the message of a panic at an offset past the text.
+func outside(off int32, size int) string {
+	return "Index " + strconv.Itoa(int(off)) + " out of bounds for length " + strconv.Itoa(size)
 }

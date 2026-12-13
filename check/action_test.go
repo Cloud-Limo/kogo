@@ -101,11 +101,16 @@ func TestVarInTxCalled(t *testing.T) {
 		"fun f(db: Db): Int {\n    var sent = 0\n    fun read(): Int = sent + 1\n    fun own(): Int {\n        var n = sent\n        n += 1\n        return n\n    }\n    val keep = { m: Int -> var k = m\n        k += 1\n        k }\n    return db.tx { tx -> read() + own() + keep(1) }\n}",
 		// A function handed in is not seen into.
 		"fun f(db: Db, g: () -> Unit) { db.tx { tx -> g() } }",
+		// A local fun nested in the called one and not called is not
+		// read, as one made in the block is not; a recursive one ends.
+		"fun f(db: Db): Int {\n    var sent = 0\n    fun g(): Int {\n        fun h() { sent += 1 }\n        return 1\n    }\n    fun r(n: Int): Int = if (n == 0) 0 else r(n - 1)\n    return db.tx { tx -> g() + r(2) }\n}",
 	)
 	refused(t, [][3]string{
-		{"fun f(db: Db): Int {\n    var sent = 0\n    fun count() { sent = sent + 1 }\n    db.tx { tx -> ‸count() }\n    return sent\n}", "var-in-tx", "count assigns sent, a var declared outside this block, which holds a Tx: a transaction may roll back or run again and the assignment is not undone, so answer the value from the block and assign or write it after (spec.md 10.7)"},
+		{"fun f(db: Db): Int {\n    var sent = 0\n    fun count() { sent = sent + 1 }\n    db.tx { tx -> ‸count() }\n    return sent\n}", "var-in-tx", "count assigns sent, a var declared outside this block, which holds a Tx: a transaction may roll back or run again and the assignment is not undone, so answer the value from the block and assign it after (spec.md 10.7)"},
 		{"fun f(db: Db): Int {\n    var sent = 0\n    val count = { sent += 1 }\n    db.tx { tx -> ‸count() }\n    return sent\n}", "var-in-tx", "count assigns sent"},
 		{"fun f(db: Db): Int {\n    var sent = 0\n    fun count() { sent = sent + 1 }\n    fun twice() {\n        count()\n        count()\n    }\n    db.tx { tx -> listOf(1).forEach { ‸twice() } }\n    return sent\n}", "var-in-tx", "twice calls count, which assigns sent"},
+		// Blocks nested: the call is refused once.
+		{"fun f(db: Db): Int {\n    var sent = 0\n    fun count() { sent = sent + 1 }\n    db.tx { tx -> db.tx { t -> ‸count() } }\n    return sent\n}", "var-in-tx", "count assigns sent"},
 	})
 }
 

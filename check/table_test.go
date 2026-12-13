@@ -56,7 +56,8 @@ func TestTables(t *testing.T) {
 		{head + "fun f(a: Cell<Int>, b: Cell<Int>): Boolean = a ‸== b" + pkg, "handle-equality", "== compares a Cell<Int>, which Kotlin compares by identity"},
 		{head + "fun f(t: Table<Int, Int>): String = \"${‸t}\"" + pkg, "handle-text", "a Table is a handle, not a value"},
 		// A local fun or a kept lambda the block calls is held to its rule.
-		{head + "fun f(db: Db, t: Table<String, Int>): Int {\n    fun bump() { t.put(\"a\", 1) }\n    return db.tx { tx ->\n        ‸bump()\n        1\n    }\n}" + pkg, "table-in-tx", "bump writes or hands on t, a Table<String, Int> from outside this block, which holds a Tx"},
+		{head + "fun f(db: Db, t: Table<String, Int>): Int {\n    fun bump() { t.put(\"a\", 1) }\n    return db.tx { tx ->\n        ‸bump()\n        1\n    }\n}" + pkg, "table-in-tx", "bump writes or hands on t, a Table<String, Int> from outside this block, which holds a Tx: a transaction may roll back or run again and a write is not undone, so answer from the block what it reads and write it after the block (spec.md 7.2)"},
 		{head + "fun keep(t: Table<String, Int>) {}\nfun f(db: Db, t: Table<String, Int>): Int {\n    val hand: () -> Unit = { keep(t) }\n    return db.tx { tx ->\n        ‸hand()\n        1\n    }\n}" + pkg, "table-in-tx", "hand writes or hands on t"},
+		{head + "fun Table<String, Int>.f(db: Db): Int {\n    fun bump() { put(\"a\", 1) }\n    return db.tx { tx ->\n        ‸bump()\n        1\n    }\n}" + pkg, "table-in-tx", "bump calls put, no read, on this, a Table<String, Int> from outside this block, which holds a Tx"},
 	})
 }

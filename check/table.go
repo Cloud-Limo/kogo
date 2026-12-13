@@ -1,6 +1,7 @@
 package check
 
 import (
+	"maps"
 	"reflect"
 	"slices"
 
@@ -155,13 +156,19 @@ func (c *checker) txCalls(body *syntax.Block) {
 	walk(reflect.ValueOf(body), func(n syntax.Node) {
 		if cl, isCall := n.(*syntax.Call); isCall && !c.txCalled[cl] {
 			if name, d := c.callee(cl, block); d != nil {
-				if code, what := c.txBreach(d, block, nil); code != "" {
+				if code, what := c.txBreach(d, block, nil, nil); code != "" {
 					c.txCalled[cl] = true
-					c.errorf(cl.Fun, code, "%s %s, which holds a Tx: a transaction may roll back or run again and %s is not undone, so answer the value from the block and assign or write it after (spec.md 10.7)", name, what, map[string]string{"var-in-tx": "the assignment", "table-in-tx": "a write"}[code])
+					c.errorf(cl.Fun, code, "%s %s, which holds a Tx: a transaction may roll back or run again and %s", name, what, txFix[code])
 				}
 			}
 		}
 	})
+}
+
+// txFix ends txCalls' error for each code, as the rule says.
+var txFix = map[string]string{
+	"var-in-tx":   "the assignment is not undone, so answer the value from the block and assign it after (spec.md 10.7)",
+	"table-in-tx": "a write is not undone, so answer from the block what it reads and write it after the block (spec.md 7.2)",
 }
 
 // callee gives the name and declaration of the local fun, or the lambda
@@ -187,20 +194,25 @@ func (c *checker) callee(cl *syntax.Call, block map[syntax.Node]bool) (string, s
 // txBreach gives the code and what for the error when d, a local fun or a
 // kept lambda called in block, or one it calls, assigns a var or uses a
 // handle declared outside block and outside each of them other than as
-// table-in-tx allows; chain holds the nodes of those that call d.
-func (c *checker) txBreach(d syntax.Node, block map[syntax.Node]bool, chain []map[syntax.Node]bool) (code, what string) {
-	for _, own := range chain {
-		if own[d] {
-			return "", "" // d is in one that calls it, which reads it whole
-		}
+// table-in-tx allows. chain holds those that call d, and own their
+// nodes. A local fun nested in d is read only where it is called.
+func (c *checker) txBreach(d syntax.Node, block map[syntax.Node]bool, chain []syntax.Node, own map[syntax.Node]bool) (code, what string) {
+	if slices.Contains(chain, d) {
+		return "", "" // recursion: d is read already
 	}
-	chain = append(chain, nodes(d))
-	outside := func(decl syntax.Node) bool {
-		return !block[decl] && !slices.ContainsFunc(chain, func(m map[syntax.Node]bool) bool { return m[decl] })
+	chain, own = append(chain, d), maps.Clone(own)
+	if own == nil {
+		own = map[syntax.Node]bool{}
 	}
+	maps.Copy(own, nodes(d))
+	outside := func(decl syntax.Node) bool { return !block[decl] && !own[decl] }
 	var names []*syntax.Ident
+	skip := map[syntax.Node]bool{}
 	walk(reflect.ValueOf(d), func(n syntax.Node) {
-		if code != "" {
+		if f, ok := n.(*syntax.FunDecl); ok && f != d {
+			maps.Copy(skip, nodes(f))
+		}
+		if code != "" || skip[n] {
 			return
 		}
 		switch n := n.(type) {
@@ -216,7 +228,7 @@ func (c *checker) txBreach(d syntax.Node, block map[syntax.Node]bool, chain []ma
 			}
 		case *syntax.Call:
 			if name, inner := c.callee(n, block); inner != nil {
-				if code, what = c.txBreach(inner, block, chain); code != "" {
+				if code, what = c.txBreach(inner, block, chain, own); code != "" {
 					what = "calls " + name + ", which " + what
 				}
 			}
@@ -229,7 +241,7 @@ func (c *checker) txBreach(d syntax.Node, block map[syntax.Node]bool, chain []ma
 	thisHolds, _ := c.holdsTable(this)
 	ok := c.tableReads(d, thisHolds, func(_ syntax.Node, call *Call) {
 		if code == "" {
-			code, what = "table-in-tx", "calls "+call.Func.Name+" on this, a "+this.String()+" from outside this block, not to read it"
+			code, what = "table-in-tx", "calls "+call.Func.Name+", no read, on this, a "+this.String()+" from outside this block"
 		}
 	})
 	for _, e := range names {

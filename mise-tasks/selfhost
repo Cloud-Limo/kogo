@@ -10,6 +10,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 go run ./cmd/kogo emit selfhost/syntax selfhost/out
+# DEV-1772's candidate 3, by hand: KOGO_DIRECT=1 rewrites the emitted
+# Go so a bind of an either-bodied fun's call raises on the caller's
+# scope directly (selfhost/research/direct.py).
+if [ -n "${KOGO_DIRECT:-}" ]; then
+  python3 selfhost/research/direct.py selfhost/out/internal/selfhost/syntax/kogo.go
+fi
 # The harness runs in its own directory: make the paths absolute.
 dirs=()
 IFS=: read -ra given <<< "${KOGO_SELFHOST_SRC:-}"

@@ -1,0 +1,67 @@
+// DEV-1780's sketch: own types named for the prelude's, a top-level
+// val named it, and top-level vals beside members the prelude has.
+// All agree. A package of its own, so its names are no other case's.
+package owned
+
+fun ownedNames(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    "yOwnPair" -> "${Pair(x, y)} ${x to y} ${Pair(x, y).first} ${(x to y).second} ${listOf(Pair(x, y), Pair(y, x)).map { it.second }} ${xs.zip(ys)} ${mapOf(x to y)}"
+    "yOwnTypes" -> "${Instant(x)} ${Duration(y)} ${Set(xs)} ${xs.toSet()} ${DayOfWeek.entries} ${DayOfWeek.valueOf("FUNDAY")}"
+    "yUnicode" -> unicode(x)
+    "sIt" -> shadowIt(xs, x)
+    "sLocalIt" -> shadowLocalIt(xs)
+    "sLoop" -> shadowLoop(xs, x)
+    "vImplicitVals" -> "${xs.count2()} ${s.len()}"
+    "vLocalVsMember" -> local(xs, s)
+    else -> null
+}
+
+data class Pair(val first: Long, val second: Long)
+data class Instant(val at: Long)
+data class Duration(val n: Long)
+data class Set(val items: List<Long>)
+enum class DayOfWeek { MONDAY, FUNDAY }
+fun unicode(x: Long): String {
+    val xé = x + 1L
+    val ñ = "n"
+    return "$xé $x $ñ ${xé}é"
+}
+
+val it: Long = 1000L
+
+fun shadowIt(xs: List<Long>, x: Long): String {
+    val a = xs.map { it + 1L }
+    val b = xs.filter { it > 0L }.map { v -> xs.count { it == v } }
+    val c = xs.map { xs.take(2).map { it * 2L }.sum() + it }
+    return "$a $b $c $it"
+}
+
+fun shadowLocalIt(xs: List<Long>): String {
+    val it = 500L
+    val a = xs.map { it + 1L }
+    val b = xs.firstOrNull()?.let { it + 2L }
+    return "$a $b $it"
+}
+
+fun shadowLoop(xs: List<Long>, x: Long): String {
+    var seen = ""
+    val v = -1L
+    for (v in xs) {
+        seen += "$v,"
+    }
+    val f = { x: Long -> x * 3L }
+    val g = { xs: List<Long> -> xs.size }
+    return "$seen $v ${f(2L)} $x ${g(listOf(1L))} ${xs.size}"
+}
+
+val size: Int = 99
+val length: Int = 77
+
+fun List<Long>.count2(): Int = size
+fun String.len(): Int = length
+
+
+fun local(xs: List<Long>, s: String): String {
+    val size = -1
+    val length = -2
+    return "${xs.size} $size ${s.length} $length ${xs.map { size }.size}"
+}

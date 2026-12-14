@@ -6,6 +6,10 @@ data class Money(val cents: Long)
 
 enum class Kind { Small, Large }
 
+data class Stock(val n: Long)
+
+fun count(xs: List<Long>): String = "shop.count"
+
 sealed interface Outcome {
     data class Ok(val value: Long) : Outcome
     data object Gone : Outcome

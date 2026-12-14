@@ -16,7 +16,9 @@ fun sd(xs: List<Long>): Double = sqrt(xs.sumOf { (it.toDouble() - mean(xs)) * (i
 
 fun hunt2Math(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
     "mMixIntLong" -> "${n + x} ${x - n} ${n * x} ${x * n} ${n < x} ${x >= n}"
-    "mMixDiv" -> "${n / m} ${x / y} ${n % m} ${x % y} ${n / x} ${x / n} ${n % x} ${x % n}"
+    // No divisor is zero here: after enough of them the JVM throws an
+    // ArithmeticException with no message, which is no difference.
+    "mMixDiv" -> "${n / nz(m)} ${x / nzL(y)} ${n % nz(m)} ${x % nzL(y)} ${n / nzL(x)} ${x / nz(n)} ${n % nzL(x)} ${x % nz(n)}"
     "mSqrtInt" -> "${sqrt(n.toDouble())} ${sqrt((n * n).toDouble())} ${sqrt(n.toDouble() * n.toDouble())} ${sqrt(x.toDouble()).toLong()} ${sqrt(x.toDouble()).toInt()} ${sqrt(x.toDouble()).roundToLong()}"
     "mSqrtCmp" -> "${sqrt(d) < 0.0} ${sqrt(d) == sqrt(d)} ${sqrt(d) != sqrt(d)} ${sqrt(d) >= d} ${sqrt(d * d) == d} ${sqrt(-d) > d} ${max(sqrt(d), 0.0)} ${min(sqrt(d), d)} ${sqrt(d) * sqrt(d) == d}"
     "mHyp" -> "${hyp(n.toLong(), m.toLong())} ${hyp(x, y)} ${hyp(xs.size.toLong(), ys.size.toLong()).toLong()} ${isSquare(x)} ${isSquare(n.toLong() * n.toLong())}"
@@ -61,3 +63,7 @@ fun hunt2Orders(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String,
     "oInt" -> "${n < m} ${listOf(n, m).maxOrNull()} ${listOf(n, m).sortedByDescending { it }}"
     else -> null
 }
+
+fun nz(n: Int): Int = if (n == 0) 1 else n
+
+fun nzL(x: Long): Long = if (x == 0L) 1L else x

@@ -1,0 +1,40 @@
+// DEV-1780's sketch (see hunt2.kg): aliases named for the prelude's
+// names, properties named for members, type parameters named for
+// types, and lambdas that end in no value. All agree.
+package builtins
+
+import shop.Money as Pair
+import shop.Stock as Money
+import shop.price as abs
+import shop.count as size
+
+fun hunt2Names(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    "yAlias" -> "${Pair(x)} ${Money(y)} ${x to y} ${size(xs)}"
+    "yOdd" -> Odd(x, y, n, x, s, m, y, x, y).let { o -> "$o ${o.copy} ${o.copy(copy = 1L).copy} ${o.component1} ${o.size} ${o.first} ${o.name} ${o.length} ${o.value} ${o.keys} ${o.it} ${o == o.copy()} ${listOf(o).map { it.it }}" }
+    "yMode" -> "${Mode.named} ${Mode.named.name} ${Mode.entries} ${Mode.valueOf("First")} ${Mode.First.name}"
+    "yTypeParam" -> "${sameT(s)} ${showT(x)} ${Holder(x)} ${Holder(Value(y))} ${Holder(s).value} ${x.wrap()} ${Value(x).wrap().value.n}"
+    "uLambdas" -> lambdas(xs.take(3), x % 5L)
+    else -> null
+}
+
+data class Odd(val copy: Long, val component1: Long, val size: Int, val first: Long, val name: String, val length: Int, val value: Long, val keys: Long, val it: Long)
+enum class Mode { named, ordinal2, First }
+data class Value(val n: Long)
+data class Holder<Value>(val value: Value)
+fun <Long> sameT(x: Long): Long = x
+fun <String> showT(x: String): List<String> = listOf(x)
+fun <T> T.wrap(): Holder<T> = Holder(this)
+
+fun lambdas(xs: List<Long>, x: Long): String {
+    var v = 0L
+    var log = ""
+    val a = xs.map { v = it }
+    val b = xs.map { v += it }
+    val c = xs.map { if (it > 0L) log += "p" }
+    val g = xs.map { val twice = it * 2L }
+    val h = xs.map { for (i in 0 until 1) { log += "f" } }
+    val i = x.let { if (it > 0L) log += "l" }
+    val j = xs.map { }
+    val k = x.also { v = it }.let { v += 1L }
+    return "$a $b $c $g $h $i $j $k $v $log"
+}

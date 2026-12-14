@@ -62,8 +62,29 @@ fun implicitThis(f: String, xs: List<Long>, s: String, t: String, n: Int, m: Int
     "iValues" -> mapOf(s to x, t to y).all()
     "iNano" -> "${Instant.ofEpochSecond(x % 1000L, (n % 1000).toLong()).nanos()} ${Duration.ofSeconds(y % 1000L, (m % 1000).toLong()).nanos()}"
     "iIndexOf" -> "${xs.where(x)} ${xs.where(1L)}"
+    "bMemberBody" -> "${Tag(x, s).describe()} ${asNamed(Tag(y, t)).describe()}"
     // Agree: Instant has no zone, and the prelude has Char.code.
     "iInstantZone" -> "${Instant.ofEpochSecond(x % 2000000000L, 0L).inZone()}"
     "iCharCode" -> "${s.codes()}"
     else -> null
 }
+
+// In a data class's own fun the same holds of component1; its
+// properties, its copy and its interface's funs agree.
+interface Named {
+    fun describe(): String
+    fun other(): String
+}
+
+val n: Long = -1L
+
+val label: String = "top"
+
+fun component1(): Long = -6L
+
+data class Tag(val n: Long, val label: String) : Named {
+    override fun describe(): String = "$n $label ${component1()} ${other()} ${copy(n = 1L)} ${this.n}"
+    override fun other(): String = "member $n"
+}
+
+fun asNamed(t: Tag): Named = t

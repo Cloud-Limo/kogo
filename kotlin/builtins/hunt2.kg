@@ -5,6 +5,7 @@
 package builtins
 
 import implicit.implicitThis
+import owned.ownedNames
 import shop.Cents
 import shop.Kind
 import shop.Money
@@ -79,6 +80,7 @@ fun hunt2(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: In
         ?: hunt2Mends(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Values(f, xs, ys, s, t, n, m, x, y, d)
         ?: hunt2Order(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Flow(f, xs, ys, s, t, n, m, x, y, d)
         ?: implicitNames(f, xs, s, t, n, m, x, y) ?: implicitEither(f, s, n, m, x)
+        ?: hunt2Names(f, xs, ys, s, t, n, m, x, y, d) ?: ownedCases(f, xs, ys, s, t, n, m, x, y, d)
 }
 
 fun cost(x: Int): String = "own.cost"
@@ -225,7 +227,21 @@ fun implicitNames(f: String, xs: List<Long>, s: String, t: String, n: Int, m: In
     "iValues" -> implicitThis(f, xs, s, t, n, m, x, y)
     "iNano" -> implicitThis(f, xs, s, t, n, m, x, y)
     "iIndexOf" -> implicitThis(f, xs, s, t, n, m, x, y)
+    "bMemberBody" -> implicitThis(f, xs, s, t, n, m, x, y) // DIFFERS
     "iInstantZone" -> implicitThis(f, xs, s, t, n, m, x, y)
     "iCharCode" -> implicitThis(f, xs, s, t, n, m, x, y)
+    else -> null
+}
+
+// hunted/owned.kg's cases, named here for cases gen. All agree.
+fun ownedCases(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    "yOwnPair" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "yOwnTypes" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "yUnicode" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "sIt" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "sLocalIt" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "sLoop" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "vImplicitVals" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "vLocalVsMember" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
     else -> null
 }

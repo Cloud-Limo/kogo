@@ -1,0 +1,9 @@
+// kotlinc refuses line 9
+// DEV-1780's sketch, finding 4: kogo check passes this file and
+// kotlinc refuses it, a public typealias of a private type. The task
+// does not read this directory; with the checker mended the file
+// moves to kotlin/refused/.
+package accepted
+
+private data class Hidden(val n: Long)
+typealias Shown = Hidden

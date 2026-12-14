@@ -1,0 +1,43 @@
+// DEV-1780's sketch (see hunt2.kg): one fresh case for each of DEV-1143's mends that
+// a value shows (a bare T that is null, the order in reads its sides,
+// a sort's list). All agree.
+package builtins
+
+data class Held<T>(val value: T)
+fun <T> pickOr(v: T, d: T): T = v ?: d
+fun <T> len(v: T): Int = v?.let { 1 } ?: 0
+fun <T> Held<T>.heldOr(d: T): T = value ?: d
+fun <T> isNull(v: T): Boolean = v == null
+fun <T> carry(v: T, f: (T) -> String): String = f(v)
+
+fun inOrder2(n: Int, xs: List<Long>): String {
+    var log = ""
+    var k = n.toLong() % 3L
+    fun tag(t: String, v: Long): Long {
+        log += t
+        return v
+    }
+    fun next(): Long {
+        k += 1L
+        return k
+    }
+    val a = tag("x", k) in xs.map { tag("c", it) }
+    val b = tag("y", 1L) !in tag("lo", 0L)..tag("hi", 2L)
+    val c = k in setOf(next(), next())
+    val e = k !in next()..next()
+    val w = when (tag("s", k)) {
+        in tag("p", 0L)..tag("q", 9L) -> "in"
+        !in tag("r", 3L)..tag("t", 5L) -> "out"
+        else -> "else"
+    }
+    return "$log $a $b $c $e $w $k"
+}
+
+data class MendRow(val k: Long, val i: Int)
+
+fun hunt2Mends(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    "dGenericNull" -> "${pickOr(xs.firstOrNull(), y)} ${pickOr<Long?>(null, x)} ${len(xs.firstOrNull())} ${len(s.takeIf { it.isNotEmpty() })} ${Held(ys.lastOrNull()).heldOr(x)} ${Held<String?>(null).heldOr(t)} ${isNull(xs.singleOrNull())} ${carry(xs.firstOrNull()) { "$it" }}"
+    "dInOrder" -> inOrder2(n, xs)
+    "dSortStable" -> "${xs.mapIndexed { i, v -> MendRow(v % 3L, i) }.sortedBy { it.k }} ${(xs + ys).mapIndexed { i, v -> MendRow(v / 2L, i) }.sortedByDescending { it.k }.map { it.i }}"
+    else -> null
+}

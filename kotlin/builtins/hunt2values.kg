@@ -1,0 +1,100 @@
+// DEV-1780's sketch (see hunt2.kg): a Double's == where its type is hidden, a List's -,
+// extensions on the prelude's types, an operator at a line's start,
+// precedence, and the order named arguments are read in. All agree.
+package builtins
+
+data class Reading(val v: Double, val tag: String)
+data class Opt(val v: Double?)
+fun <T> same(a: T, b: T): Boolean = a == b
+fun <T> differ(a: T, b: T): Boolean = a != b
+fun <T> holds(xs: List<T>, v: T): Boolean = v in xs
+fun whenD(d: Double): String = when (d) {
+    0.0 -> "zero"
+    1.5 -> "one-half"
+    else -> "other"
+}
+fun whenN(d: Double?): String = when (d) {
+    null -> "null"
+    0.0 -> "zero"
+    else -> "other"
+}
+fun nan(): Double = 0.0 / 0.0
+
+fun List<Long>.total(): Long = sum()
+val String.initial: String get() = take(1)
+fun String.shout(times: Int): String = "$this!".padStart(length + 1 + times, '!')
+fun <T> List<T>.second(): T? = getOrNull(1)
+fun Long.half(): Long = this / 2L
+fun Double.pct(): Long = (this * 100.0).roundToLong()
+fun Pair<Long, Long>.span(): Long = second - first
+fun Map<String, Long>.at(k: String): Long = this[k] ?: -1L
+fun Set<Long>.evens(): List<Long> = filter { it % 2L == 0L }
+
+fun hunt2Values(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    "qAbs" -> "${abs(x)} ${abs(y)} ${abs(x - y)} ${abs(n.toLong())}"
+    "qDoubleEq" -> "${d == d} ${d == -d} ${0.0 == -0.0} ${d != d} ${nan() == nan()} ${d == nan()} ${d < nan()} ${d >= nan()}"
+    "qDoubleGeneric" -> "${same(d, d)} ${same(0.0, -0.0)} ${same(nan(), nan())} ${differ(d, d)} ${differ(0.0, -0.0)} ${same(d, -d)} ${same(d * 0.0, 0.0)}"
+    "qDoubleData" -> "${Reading(d, s) == Reading(d, s)} ${Reading(0.0, s) == Reading(-0.0, s)} ${Reading(nan(), "") == Reading(nan(), "")} ${Reading(d * 0.0, t) != Reading(0.0, t)} ${Opt(d) == Opt(d)} ${Opt(0.0) == Opt(-0.0)} ${Opt(null) == Opt(d)}"
+    "qDoubleNullable" -> "${d.takeIf { n > 0 } == d.takeIf { m > 0 }} ${d.takeIf { n > 0 } == d} ${(0.0).takeIf { n > 0 } == (-0.0).takeIf { n > 0 }} ${nan().takeIf { n > 0 } == nan().takeIf { n > 0 }} ${nan().takeIf { n > 0 } != nan()}"
+    "qDoublePair" -> "${(d to d) == (d to d)} ${(0.0 to 1) == (-0.0 to 1)} ${Triple(d, d, d) == Triple(d, d, d)} ${listOf(d) == listOf(d)} ${listOf(0.0) == listOf(-0.0)} ${listOf(nan()) == listOf(nan())} ${setOf(d) == setOf(d)} ${mapOf(d to 1) == mapOf(d to 1)} ${mapOf(1 to d) == mapOf(1 to d)} ${mapOf(1 to 0.0) == mapOf(1 to -0.0)}"
+    "qDoubleIn" -> "${d in listOf(d)} ${-0.0 in listOf(0.0)} ${nan() in listOf(nan())} ${listOf(d, 0.0).contains(d * 0.0)} ${holds(listOf(d), d)} ${holds(listOf(0.0), -0.0)} ${d !in listOf(0.0, 1.5)} ${listOf(d, 1.5, d).distinct()} ${listOf(0.0, -0.0, nan(), nan()).distinct()}"
+    "qDoubleMinus" -> "${listOf(d, 0.0, -0.0, 1.5) - listOf(0.0)} ${listOf(d, nan(), 1.5) - listOf(nan())} ${listOf(d, d) - listOf(d)} ${listOf(0.0, -0.0).count { it == 0.0 }} ${listOf(d, 0.0).any { it == d }} ${listOf(d, -0.0).filter { it == 0.0 }} ${listOf(d, -0.0).groupBy { it }.keys} ${listOf(d, -0.0, 0.0).distinctBy { it }}"
+    "qDoubleWhen" -> "${whenD(d)} ${whenD(-0.0)} ${whenD(nan())} ${whenN(d.takeIf { n > 0 })} ${whenN(-0.0)}"
+    "qListMinus" -> "${xs - ys} ${xs - xs.take(n)} ${(xs + ys) - listOf(x, 1L)} ${listOf(xs, ys, xs) - listOf(xs)} ${listOf(s, t, s) - listOf(s)} ${xs.map { it to 1 } - ys.map { it to 1 }}"
+    "qOwnExt" -> "${xs.total()} ${xs.filter { it > 0L }.total()} ${s.initial} ${s.trim().initial.shout(n % 4)} ${xs.second()} ${xs.map { it.half() }.second()?.half()} ${d.pct()} ${(x to y).span()} ${mapOf(s to x, t to y).at(s)} ${mapOf(s to x).at(t)} ${xs.toSet().evens()} ${(xs.toSet() + ys).evens().total()}"
+    else -> null
+}
+
+data class Trip(val from: Long, val to: Long, val fare: Long = 3L)
+fun boom(tag: String): Long = error(tag)
+fun note(tag: String, v: Long, ok: Boolean): Long = if (ok) v else error(tag)
+fun pick(a: Long, b: Long, c: Long = a * 2L + b): String = "$a $b $c"
+
+fun leadAnd(a: Boolean, b: Boolean): Boolean {
+    val r = a
+        && b
+    return r
+}
+
+fun leadElvis(a: Long?, b: Long): Long {
+    val r = a
+        ?: b
+    return r
+}
+
+fun leadDot(xs: List<Long>): Int {
+    val r = xs
+        .filter { it > 0L }
+        .size
+    return r
+}
+
+fun trailOp(x: Long, y: Long): Long {
+    val a = x -
+        y
+    return a
+}
+
+fun precedence(x: Long, y: Long, n: Int, s: String?): String {
+    val a = x to y == x to y
+    val b = s ?: "d" + "e"
+    val c = -x.coerceAtLeast(0L)
+    val g = x in y - 2L..y + 2L
+    val h = !(n > 0) == (x > 0L)
+    val i = x - y - 1L
+    val j = x / 2L * 2L
+    val k = -x % 3L
+    val l = s ?: "z" == "z"
+    val m2 = 1 to 2 to 3
+    return "$a $b $c $g $h $i $j $k $l $m2"
+}
+
+fun hunt2Order(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    "nLead" -> "${leadAnd(n > 0, m > 0)} ${leadElvis(xs.firstOrNull(), y)} ${leadDot(xs)} ${trailOp(x % 100L, y % 100L)}"
+    "nPrecedence" -> precedence(x % 1000L, y % 1000L, n, s.takeIf { it.length > 1 })
+    "nNamedOrder" -> pick(b = note("b", x, n > 0), a = note("a", y, m > 0))
+    "nNamedOrderCtor" -> "${Trip(to = note("to", x % 9L, n > 0), from = note("from", y % 9L, m > 0))}"
+    "nNamedOrderCopy" -> "${Trip(1L, 2L).copy(fare = note("fare", x % 9L, n > 0), from = note("from", y % 9L, m > 0))}"
+    "nDefaults" -> "${pick(x % 9L, y % 9L)} ${pick(c = 1L, a = x % 9L, b = 2L)} ${Trip(x % 9L, y % 9L)} ${Trip(to = 5L, from = x % 9L)} ${Trip(1L, 2L).copy(from = 7L)}"
+    else -> null
+}

@@ -12,3 +12,6 @@ fun max(a: Double, b: Double): Double = kotlin.math.max(a, b)
 fun min(a: Int, b: Int): Int = kotlin.math.min(a, b)
 fun min(a: Long, b: Long): Long = kotlin.math.min(a, b)
 fun min(a: Double, b: Double): Double = kotlin.math.min(a, b)
+
+// abs, which decisions.md records as needing no import in Kogo.
+fun abs(n: Long): Long = kotlin.math.abs(n)

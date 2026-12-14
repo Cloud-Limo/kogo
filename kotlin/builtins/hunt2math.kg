@@ -1,0 +1,63 @@
+// DEV-1780's sketch (see hunt2.kg): kogo.math beside Int, Long and Double arithmetic,
+// arithmetic of whole-number literals, and the orders Kogo sorts by.
+// All agree.
+package builtins
+
+import kogo.math.PI
+import kogo.math.asin
+import kogo.math.cos
+import kogo.math.sin
+import kogo.math.sqrt
+
+fun hyp(a: Long, b: Long): Double = sqrt((a * a + b * b).toDouble())
+fun isSquare(x: Long): Boolean = sqrt(x.toDouble()).toLong() * sqrt(x.toDouble()).toLong() == x
+fun mean(xs: List<Long>): Double = xs.sum().toDouble() / xs.size.toDouble()
+fun sd(xs: List<Long>): Double = sqrt(xs.sumOf { (it.toDouble() - mean(xs)) * (it.toDouble() - mean(xs)) } / xs.size.toDouble())
+
+fun hunt2Math(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    "mMixIntLong" -> "${n + x} ${x - n} ${n * x} ${x * n} ${n < x} ${x >= n}"
+    "mMixDiv" -> "${n / m} ${x / y} ${n % m} ${x % y} ${n / x} ${x / n} ${n % x} ${x % n}"
+    "mSqrtInt" -> "${sqrt(n.toDouble())} ${sqrt((n * n).toDouble())} ${sqrt(n.toDouble() * n.toDouble())} ${sqrt(x.toDouble()).toLong()} ${sqrt(x.toDouble()).toInt()} ${sqrt(x.toDouble()).roundToLong()}"
+    "mSqrtCmp" -> "${sqrt(d) < 0.0} ${sqrt(d) == sqrt(d)} ${sqrt(d) != sqrt(d)} ${sqrt(d) >= d} ${sqrt(d * d) == d} ${sqrt(-d) > d} ${max(sqrt(d), 0.0)} ${min(sqrt(d), d)} ${sqrt(d) * sqrt(d) == d}"
+    "mHyp" -> "${hyp(n.toLong(), m.toLong())} ${hyp(x, y)} ${hyp(xs.size.toLong(), ys.size.toLong()).toLong()} ${isSquare(x)} ${isSquare(n.toLong() * n.toLong())}"
+    "mStats" -> "${mean(xs)} ${sd(xs)} ${mean(xs).roundToLong()} ${(sd(xs) * 100.0).roundToLong()}"
+    "mPi" -> "${(PI * 1000000.0).toLong()} ${PI.toInt()} ${(PI * n.toDouble()).toInt()} ${PI * 2.0 == 2.0 * PI} ${PI / 180.0 * 180.0 == PI} ${-PI} ${PI.roundToLong()} ${(d * PI).roundToLong()}"
+    "mTrigRound" -> "${(sin(d) * 1000000.0).roundToLong()} ${(cos(d) * 1000000.0).roundToLong()} ${(asin(sin(d)) * 1000000.0).roundToLong()} ${sin(d) * sin(d) + cos(d) * cos(d) > 0.999999} ${sin(0.0)} ${cos(0.0)} ${asin(0.0)} ${asin(1.0) * 2.0 == PI} ${sin(-0.0)} ${asin(-0.0)}"
+    "mTrigEdge" -> "${sin(d) == sin(d)} ${asin(d) == asin(d)} ${asin(2.0)} ${sin(1.0 / 0.0)} ${cos(-1.0 / 0.0)} ${sin(0.0 / 0.0)} ${asin(1.0)} ${asin(-1.0)} ${cos(PI)} ${sqrt(-0.0)} ${sqrt(1.0 / 0.0)} ${sqrt(0.0 / 0.0)}"
+    "mLongDouble" -> "${x.toDouble() / y.toDouble()} ${(x.toDouble() / 3.0).toLong()} ${(x.toDouble() * 1.5).roundToLong()} ${x.toDouble() == (x + 1L).toDouble()} ${x.toDouble().toLong() == x} ${n.toDouble().toInt() == n} ${(n.toDouble() * 0.1).toInt()}"
+    "mDoubleOps" -> "${d % 1.0} ${-d} ${d * 0.0} ${d / 0.0} ${d - d} ${0.1 + 0.2} ${d + 0.1 == 0.1 + d} ${1.0 / 3.0 * 3.0} ${d % d} ${d % 0.0} ${(d % 360.0 + 360.0) % 360.0}"
+    else -> null
+}
+
+fun hunt2Literals(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    "lPlus" -> "${x % 10L + 100000 * 100000} ${100000 * 100000 + x % 10L} ${x % 10L * (2147483647 + 1)} ${(x % 10L) + 65536 * 65536}"
+    "lCmp" -> "${x > 100000 * 100000} ${x < 46341 * 46341} ${x >= n * 65536} ${y - 2147483647 - 2}"
+    "lLocal" -> local(x, n)
+    "lList" -> "${xs.map { it + 46341 * 46341 }} ${xs.sumOf { it * (65536 * 65536) }} ${xs.filter { it < 2147483647 + 1 }} ${xs.map { it * n * 65536 }} ${xs.map { n * 65536 * it }}"
+    "lInt" -> "${100000 * 100000} ${2147483647 + 1} ${n + 100000 * 100000} ${46341 * 46341} ${-2147483647 - 2} ${n * 1000 * 1000} ${x + n * 1000 * 1000} ${n * 1000 * 1000 + x}"
+    else -> null
+}
+
+fun local(x: Long, n: Int): String {
+    var b: Long = 0
+    b += 100000 * 100000
+    b -= n * 65536
+    var c = x % 1000L
+    c *= 65536 * 65536 + 3
+    c += n
+    return "$b $c"
+}
+
+
+data class KeyRow(val k: Long, val v: String)
+
+
+fun hunt2Orders(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    "oBool" -> "${xs.sortedBy { it > 1L }} ${xs.maxByOrNull { it % 2L == 0L }}"
+    "oChar" -> "${s.map { it }.sortedBy { it }.map { it.code }} ${s.map { it }.maxOrNull()?.code}"
+    "oNullable" -> "${xs.sortedBy { it.takeIf { v -> v > 0L } }} ${xs.sortedByDescending { it.takeIf { v -> v > 0L } }}"
+    "oDouble" -> "${listOf(d, 0.0, -0.0, 1.5, -d).sortedBy { it }} ${listOf(d, 0.0, -0.0, d * 0.0).sortedByDescending { it }} ${d < -0.0} ${0.0 == -0.0} ${d == d} ${d * 0.0 == 0.0}"
+    "oPairKey" -> "${xs.map { KeyRow(it, "v") }.sortedBy { it.k }.map { it.k }} ${xs.sortedBy { -it }}"
+    "oInt" -> "${n < m} ${listOf(n, m).maxOrNull()} ${listOf(n, m).sortedByDescending { it }}"
+    else -> null
+}

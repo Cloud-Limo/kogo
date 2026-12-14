@@ -1,0 +1,56 @@
+// DEV-1780's sketch (see hunt2.kg): kogo.time's LocalTime, parses, minusYears,
+// withDayOfMonth and adjusters, and == and keys of its types. All agree,
+// the parses under cases/main.go's kept rule for their message.
+package builtins
+
+import kogo.Uuid
+import kogo.time.DayOfWeek
+import kogo.time.Duration
+import kogo.time.Instant
+import kogo.time.LocalDate
+import kogo.time.LocalTime
+import kogo.time.TemporalAdjusters
+import kogo.time.ZoneId
+import kogo.time.ZonedDateTime
+
+data class Slot(val at: Instant, val day: LocalDate, val len: Duration)
+
+fun pad(n: Int): String = "${(n % 100 + 100) % 100}".padStart(2, '0')
+fun dateText(n: Int, m: Int, x: Long): String = "${2000L + (x % 40L + 40L) % 40L}-${pad(n % 14)}-${pad(m % 33)}"
+fun timeText(n: Int, m: Int, x: Long): String =
+    listOf(
+        "${pad(n % 25)}:${pad(m % 61)}", "${pad(n % 25)}:${pad(m % 61)}:${pad((x % 61L).toInt())}",
+        "${pad(n % 24)}:${pad(m % 60)}:05.120", "${pad(n % 24)}:${pad(m % 60)}:05.1", "${pad(n % 24)}:${pad(m % 60)}:05.123456789",
+        "${pad(n % 24)}:${pad(m % 60)}:05.1234567890", "7:05", "07:5", "24:00", " 12:30", "12:30Z", "12:30:05,120", "T12:30", "12", "12:30:",
+        "12.30", "+12:30", "١٢:٣٠", "12:30:05.", "12:30:05.000", "12:30:00", "00:00:00.000000001", "12:30+10:00", "12:30:5",
+    )[((x % 24L + 24L) % 24L).toInt()]
+fun oddDate(x: Long): String =
+    listOf(
+        "2026-11-15", "2026-2-3", "2026-02-30", "2026-13-01", "2024-02-29", "2023-02-29", "0000-01-01", "0001-01-01", "9999-12-31",
+        "2026-11-15 ", "2026-11-15T00:00", "20261115", "2026/11/15", "", "٢٠٢٦-١١-١٥", "2026-00-10", "2026-01-00", "2026-04-31", "2026-W01-1", "2026-11-15Z", " 2026-11-15", "1900-02-29", "2000-02-29", "2026-1-01",
+    )[((x % 24L + 24L) % 24L).toInt()]
+fun at2(x: Long, n: Int): Instant = Instant.ofEpochSecond(x % 5000000000L, (n % 1000).toLong() * 1000000L)
+fun utc2(i: Instant): ZonedDateTime = i.atZone(ZoneId.of("UTC"))
+fun leapDay(m: Int): LocalDate = LocalDate.parse(listOf("2024-02-29", "2000-02-29", "2026-03-31", "2026-01-31", "2026-12-31", "0004-02-29")[(m % 6 + 6) % 6])
+
+fun hunt2Time(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    "tTimeOf" -> "${LocalTime.of(n % 26, m % 62)} ${LocalTime.of((n % 24 + 24) % 24, (m % 60 + 60) % 60).hour} ${LocalTime.of((n % 24 + 24) % 24, (m % 60 + 60) % 60).minute}"
+    "tTimeOfAny" -> "${LocalTime.of(n, m)}"
+    "tTimeParse" -> "${timeText(n, m, x)} ${LocalTime.parse(timeText(n, m, x))} ${LocalTime.parse(timeText(n, m, x)).hour} ${LocalTime.parse(timeText(n, m, x)).minute}"
+    "tDateParse" -> "${dateText(n, m, x)} ${LocalDate.parse(dateText(n, m, x))} ${LocalDate.parse(dateText(n, m, x)).dayOfWeek}"
+    "tDateParseOdd" -> "${oddDate(x)} ${LocalDate.parse(oddDate(x))}"
+    "tDateParseText" -> "${LocalDate.parse(s)}"
+    "tMinusYears" -> "${leapDay(m).minusYears(y % 12L)} ${leapDay(m).minusYears((n % 3000).toLong())}"
+    "tMinusYearsAny" -> "${leapDay(m).minusYears(x)}"
+    "tWithDay" -> "${leapDay(m).withDayOfMonth((n % 33 + 33) % 33)} ${utc2(at2(x, n)).toLocalDate().withDayOfMonth(1)}"
+    "tWithDayAny" -> "${leapDay(m).withDayOfMonth(n)}"
+    "tAdjust" -> "${utc2(at2(x, n)).toLocalDate().with(TemporalAdjusters.next(day(m)))} ${utc2(at2(x, n)).toLocalDate().with(TemporalAdjusters.previous(day(m)))} ${leapDay(m).with(TemporalAdjusters.next(day(n)))} ${leapDay(m).with(TemporalAdjusters.previous(leapDay(m).dayOfWeek))}"
+    "tEqInstant" -> "${at2(x, n) == utc2(at2(x, n)).toInstant()} ${at2(x, n) == at2(x, n).atZone(ZoneId.of("Australia/Sydney")).toInstant()} ${at2(x, n) == at2(x, n).plus(Duration.ofSeconds(0L, 0L))} ${at2(x, n) == at2(y, m)} ${at2(x, n).plus(Duration.ofSeconds(1L, 0L)).minus(Duration.ofSeconds(1L, 0L)) == at2(x, n)}"
+    "tEqZoned" -> "${utc2(at2(x, n)) == utc2(at2(x, n))} ${utc2(at2(x, n)) == at2(x, n).atZone(ZoneId.of("Australia/Sydney"))} ${at2(x, n).atZone(ZoneId.of("Australia/Sydney")) == at2(x, n).atZone(ZoneId.of("Australia/Sydney"))} ${at2(x, n).atZone(ZoneId.of("Australia/Sydney")) == at2(x, n).atZone(ZoneId.of("Australia/Melbourne"))} ${utc2(at2(x, n)) == at2(x, n).atZone(ZoneId.of("Etc/UTC"))} ${utc2(at2(x, n)).plusSeconds(0L) == utc2(at2(x, n))} ${utc2(at2(x, n)).withNano(0) == utc2(at2(x, 0))}"
+    "tEqZone" -> "${ZoneId.of("UTC") == ZoneId.of("UTC")} ${ZoneId.of("Australia/Sydney") == ZoneId.of("Australia/Sydney")} ${ZoneId.of("UTC") == ZoneId.of("Etc/UTC")} ${ZoneId.of("Australia/Sydney") == ZoneId.of("Australia/Canberra")} ${ZoneId.of("Australia/Canberra")} ${setOf(ZoneId.of("UTC"), ZoneId.of("UTC"), ZoneId.of("Etc/UTC")).size}"
+    "tEqDate" -> "${utc2(at2(x, n)).toLocalDate() == utc2(at2(x, n)).toLocalDate()} ${utc2(at2(x, n)).toLocalDate().plusDays(y % 9L).minusDays(y % 9L) == utc2(at2(x, n)).toLocalDate()} ${utc2(at2(x, n)).toLocalDate() == at2(x, n).atZone(ZoneId.of("Australia/Sydney")).toLocalDate()} ${LocalDate.parse("2026-11-15") == LocalDate.parse("2026-11-15")} ${LocalTime.of(1, 2) == LocalTime.parse("01:02")} ${LocalTime.parse("01:02:00") == LocalTime.parse("01:02")} ${LocalTime.parse("01:02:00.000") == LocalTime.of(1, 2)}"
+    "tEqDuration" -> "${Duration.ofSeconds(60L, 0L) == Duration.ofMinutes(1L)} ${Duration.ofSeconds(x % 1000L, 1000000000L) == Duration.ofSeconds(x % 1000L + 1L, 0L)} ${Duration.ofHours(24L) == Duration.ofDays(1L)} ${Duration.between(at2(x, n), at2(y, m)) == Duration.between(at2(x, n), at2(y, m))}"
+    "tKeys" -> "${setOf(at2(x, n), utc2(at2(x, n)).toInstant(), at2(y, m)).size} ${listOf(at2(x, n), at2(x, n).atZone(ZoneId.of("Australia/Sydney")).toInstant()).distinct().size} ${mapOf(utc2(at2(x, n)).toLocalDate() to 1, at2(x, n).atZone(ZoneId.of("Pacific/Chatham")).toLocalDate() to 2)} ${listOf(at2(x, n), at2(y, m), at2(x, m)).groupBy { utc2(it).toLocalDate() }.keys} ${setOf(Duration.ofSeconds(60L, 0L), Duration.ofMinutes(1L)).size} ${setOf(utc2(at2(x, n)), at2(x, n).atZone(ZoneId.of("Etc/UTC"))).size} ${listOf(LocalTime.of(1, 2), LocalTime.parse("01:02:00")).distinct()}"
+    "tSlot" -> "${Slot(at2(x, n), utc2(at2(x, n)).toLocalDate(), Duration.ofSeconds(y % 100000L, 0L))} ${Slot(at2(x, n), utc2(at2(x, n)).toLocalDate(), Duration.ofMinutes(1L)) == Slot(utc2(at2(x, n)).toInstant(), at2(x, n).atZone(ZoneId.of("UTC")).toLocalDate(), Duration.ofSeconds(60L, 0L))} ${Slot(at2(x, n), leapDay(m), Duration.ofDays(1L)).copy(day = leapDay(n))}"
+    else -> null
+}

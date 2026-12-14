@@ -55,6 +55,7 @@ var kept = []struct{ names, from, to, why string }{
 	{"replace", `(no group in ".*" at \d+|No group with name \{.*\}|named capturing group .*)$`, "no such named group", "spec.md section 12: replace with a bad group"},
 	{"dayOfWeekValueOf", `java\.time\.DayOfWeek`, "kogo.time.DayOfWeek", "prelude/time.kg: DayOfWeek.valueOf names Kogo's package"},
 	{"sin|cos|asin|greatCircle", `-?\d+\.\d+(E-?\d+)?`, "%.10g", "spec.md section 12: kogo.math's sin, cos and asin are Go's"},
+	{"tTimeParse|tDateParse|tDateParseOdd|tDateParseText", `(Text '.*' could not be parsed).*$`, "$1", "spec.md section 12: LocalDate.parse and LocalTime.parse say the start of java.time's message"},
 }
 
 // refused are Kogo's limits (doc/design.md, principle 3): in a case

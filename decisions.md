@@ -10448,3 +10448,28 @@ allocation at every call. With `List<String>.contains` given Go's
 Reopens if the checker follows it (the gate is this measure), if the
 comparison is to run with every change, or when Kogo gains a way to
 hand a failing block to a fun of a program.
+
+## A list's contains compares by Go's == for a plain kind (DEV-1788), 14 Dec 2026
+
+Greg ruled it on 14 Dec 2026 in the sitting on DEV-1772 ("Mend 2"):
+`List_Contains` asks `plain`, as a `Set` and a `Map` do, and for a
+String, an Int, a Long, a Boolean, a Uuid or an enum compares by Go's
+`==` in one loop; every other kind falls to `rt.Equal` as before.
+Kotlin's meaning is unchanged and `==` itself is left alone. Not
+taken: the research branch's three loops, one a kind, which left an
+enum to reflection.
+
+- **A test of allocations is kept.** `TestSetKinds` asks that
+  `contains` of a plain kind allocates nothing: the answers are the
+  same by either path, so without it the quick path could go and no
+  test would see. Not taken: holding only the answers.
+
+The measure, `KOGO_SELFHOST_SRC=<cusoon2>/kogo mise run selfhost`
+over cusoon2's `kogo/` at `renew` 2a99a7fc (155 files, 29,394 lines),
+the least of 20 rounds, on this VM: the Kogo parser 419 ms against the
+Go's 109, 3.8 times; `main` at 51756a9, run after it, 570 ms against 122, 4.7 times. The sitting's scratch test: an absent
+String in a seven-word list went from 120 to 310 ns to 26, and a list
+of data classes is unchanged, about 1,100 ns.
+
+Reopens if `plain` gains or loses a kind, or `==` is given Go's own
+compare: both move this with them.

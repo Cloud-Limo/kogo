@@ -251,7 +251,8 @@ type point struct{ X, Y int32 }
 
 // A key of a plain kind is found through a Go map and any other by
 // the walk, and each answers as the walk alone does: contains, get,
-// distinctBy and == of two sets.
+// distinctBy and == of two sets. A list's contains answers the same,
+// and for a plain kind compares by Go's == with no allocation.
 func TestSetKinds(t *testing.T) {
 	nan := math.NaN()
 	agrees(t, true, []string{"a", "b", "a", ""}, "c")
@@ -290,8 +291,16 @@ func agrees[K any](t *testing.T, mapped bool, keys []K, absent K) {
 		!rt.Equal(SetT_Plus_ListT(SetOf(walk[0]), keys).keys, walk) || !rt.Equal(Set_Minus(s, walk[0]).keys, walk[1:]) {
 		t.Errorf("%s: distinct, associateBy, a set's plus or minus keeps other than the walk's %s", rt.ToString(keys), rt.ToString(walk))
 	}
-	if Set_Contains(s, absent) || Map_Get(m, absent) != nil {
+	if Set_Contains(s, absent) || Map_Get(m, absent) != nil || List_Contains(keys, absent) {
 		t.Errorf("%s holds %s", rt.ToString(keys), rt.ToString(absent))
+	}
+	for _, k := range walk {
+		if !List_Contains(keys, k) {
+			t.Errorf("%s: the list does not contain %s", rt.ToString(keys), rt.ToString(k))
+		}
+	}
+	if allocs := testing.AllocsPerRun(10, func() { List_Contains(keys, absent) }); mapped && allocs != 0 {
+		t.Errorf("%s: contains of a plain kind allocates %v times", rt.ToString(keys), allocs)
 	}
 	if !rt.Equal(s, SetOf(List_Reversed(walk)...)) || rt.Equal(s, SetOf(walk[1:]...)) {
 		t.Errorf("%s == of two sets does not answer as the walk does", rt.ToString(keys))

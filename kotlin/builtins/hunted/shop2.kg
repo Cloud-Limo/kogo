@@ -1,0 +1,11 @@
+// DEV-1780's sketch: a second file of package shop, whose private
+// names are shop.kg's too.
+package shop
+
+private fun helper(x: Long): Long = x + 2L
+
+fun viaB(x: Long): Long = helper(x)
+
+private val secret: Long = 20L
+
+fun secretB(): Long = secret

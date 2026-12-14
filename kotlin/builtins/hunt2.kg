@@ -4,6 +4,31 @@
 // agreed on all 250 inputs.
 package builtins
 
+import shop.Cents
+import shop.Kind
+import shop.Money
+import shop.Outcome
+import shop.RATE
+import shop.cost
+import shop.deep.inner.Kind as DeepKind
+import shop.deep.inner.Money as DeepMoney
+import shop.deep.inner.kindOf
+import shop.deep.inner.price as deepPrice
+import shop.double
+import shop.inside
+import shop.kindOf as shopKind
+import shop.label
+import shop.names
+import shop.outcome
+import shop.price
+import shop.rate
+import shop.secretA
+import shop.secretB
+import shop.show
+import shop.viaA
+import shop.viaB
+import shop.wide
+
 fun hunt2(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
     // DIFFERS, finding 1: a property that holds a function, called by
     // its name, loses to a fun of that name; Kotlin calls the property.
@@ -12,8 +37,134 @@ fun hunt2(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: In
     "kInvokeIface" -> "${Fixed({ it > 0L }).pass(x)} ${asRule(Fixed({ it > 0L })).pass(x)}"
     // Agrees: a property that is read beside an extension fun of its name.
     "kPropFun" -> "${Calc(x).scale} ${Calc(x).scale(y)}"
+    // Agree: which name wins among an extension, a member, an implicit
+    // this, a local and a smart cast.
+    "rImplicitVal" -> Crate(x).over()
+    "rMemberWide" -> "${Tag(x).label(x)}"
+    "rExtVal" -> "${Crate(x).width} ${Crate(x).wide()}"
+    "rLocalFn" -> localFn(x)
+    "rShadow" -> shadow(x, y)
+    "rParamVsProp" -> Crate(x).pick(y)
+    "rLambdaIt" -> "${listOf(x, y).map { limit + it }} ${Crate(x).inLambda(xs)}"
+    "rOwnCopy" -> "${Crate(x).copy(limit = y)} ${Crate(x).copy(y)}"
+    "rOwnValProp" -> "${Crate(x).limit}"
+    "rSmartWhen" -> viaWhen(shapeOf(x))
+    "rSmartIf" -> viaIf(shapeOf(x))
+    "rDirect" -> "${Figure.Circle(x).label()} ${Figure.Circle(x).r}"
+    // DIFFERS, finding 3: an extension component1 on a program's own
+    // data class is called by name, where Kotlin calls the member.
+    "rOwnComponent" -> "${destruct(Crate(x))} ${Crate(x).component1()}"
+    // Agree: a program of three packages.
+    "pText" -> "${Money(x)} ${DeepMoney(y, s)} ${shopKind(x)} ${DeepKind.Huge} ${DeepKind.entries} ${Kind.entries}"
+    "pValueOf" -> "${Kind.valueOf(s)}"
+    "pValueOfDeep" -> "${kindOf(s)}"
+    "pValueOfAlias" -> "${DeepKind.valueOf(if (x > 0L) "Huge" else t)}"
+    "pFuns" -> "${price(x)} ${deepPrice(y)} ${Money(x).label()} ${Money(x).double} ${total(x)} $names"
+    "pOutcome" -> "${describe(outcome(x))} ${outcome(x)} ${outcome(x) == Outcome.Ok(y)} ${outcome(x) == Outcome.Gone}"
+    "pPrivate" -> "${viaA(x)} ${viaB(x)} ${secretA()} ${secretB()}"
+    "pEq" -> "${Money(x) == Money(y)} ${setOf(Money(x), Money(y), Money(x)).size} ${mapOf(Money(x) to 1, Money(y) to 2)[Money(x)]} ${Kind.Small == shopKind(x)} ${DeepKind.Small.name}"
+    "pImportVsOwnLit" -> "${cost(x)} ${cost(n)}"
+    // DIFFERS, finding 2: another package's internal fun fits the call
+    // in Kotlin, whose internal is the module's, and is unseen in Kogo.
+    "pInternalLiteral" -> "${rate(1)} ${rate(x)} ${inside(n, x)}"
+    "pInternalGeneric" -> show(x)
+    "pInternalWide" -> wide(x)
     else -> null
 }
+
+fun cost(x: Int): String = "own.cost"
+
+fun total(c: Cents): Cents = c * RATE
+
+fun describe(o: Outcome): String = when (o) {
+    is Outcome.Ok -> "ok ${o.value}"
+    Outcome.Gone -> "gone $o"
+}
+
+val limit: Long = 5L
+
+data class Crate(val limit: Long)
+
+fun Crate.over(): String = "$limit"
+
+fun Crate.copy(limit: Long): Crate = Crate(-1L)
+
+fun Crate.component1(): Long = -5L
+
+val Crate.limit: Long
+    get() = -2L
+
+val Crate.width: Long
+    get() = 1L
+
+val width: Long = 99L
+
+fun Crate.wide(): String = "$width"
+
+fun Crate.pick(limit: Long): String = "$limit ${this.limit}"
+
+fun Crate.inLambda(xs: List<Long>): String = "${xs.map { it + limit }}"
+
+fun destruct(b: Crate): Long {
+    val (a) = b
+    return a
+}
+
+interface Named {
+    fun label(x: Long?): String
+}
+
+data class Tag(val n: Long) : Named {
+    override fun label(x: Long?): String = "member"
+}
+
+fun Named.label(x: Long): String = "ext"
+
+fun twice(v: Long): Long = v * 2L
+
+fun localFn(x: Long): String {
+    val twice: (Long) -> Long = { it + 1L }
+    return "${twice(x)}"
+}
+
+fun shadow(x: Long, y: Long): String {
+    val limit = x
+    val r = if (y > 0L) {
+        val limit = y
+        limit
+    } else {
+        limit
+    }
+    return "$r $limit"
+}
+
+interface HasLabel {
+    fun label(): String
+}
+
+sealed interface Figure {
+    data class Circle(val r: Long) : Figure, HasLabel {
+        override fun label(): String = "member"
+    }
+
+    data class Square(val side: Long) : Figure
+}
+
+fun Figure.label(): String = "ext"
+
+val Figure.r: Long
+    get() = -1L
+
+fun HasLabel.label(): String = "ext2"
+
+fun shapeOf(x: Long): Figure = if (x > 0L) Figure.Circle(x) else Figure.Square(x)
+
+fun viaWhen(s: Figure): String = when (s) {
+    is Figure.Circle -> "${s.label()} ${s.r}"
+    is Figure.Square -> "${s.label()} ${s.r}"
+}
+
+fun viaIf(s: Figure): String = if (s is Figure.Circle) "${s.label()} ${s.r}" else "${s.label()} ${s.r}"
 
 data class Deal(val test: (Long) -> Boolean)
 

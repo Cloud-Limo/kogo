@@ -1,0 +1,56 @@
+// DEV-1780's sketch: a second package, for hunt2.kg's cases of a
+// program of more than one (imports, `as`, `internal`, `private`).
+package shop
+
+data class Money(val cents: Long)
+
+enum class Kind { Small, Large }
+
+sealed interface Outcome {
+    data class Ok(val value: Long) : Outcome
+    data object Gone : Outcome
+}
+
+typealias Cents = Long
+
+const val RATE: Long = 3L
+
+val names: List<String> = listOf("a", "b")
+
+fun price(x: Long): String = "shop.price $x"
+
+fun cost(x: Long): String = "shop.cost"
+
+fun Money.label(): String = "shop.label $cents"
+
+val Money.double: Long
+    get() = cents * 2L
+
+fun kindOf(x: Long): Kind = if (x > 0L) Kind.Large else Kind.Small
+
+fun outcome(x: Long): Outcome = if (x > 0L) Outcome.Ok(x) else Outcome.Gone
+
+// Finding 2: an internal fun is its module's in Kotlin and its
+// package's in Kogo, so a call from another package that both a
+// public fun and an internal one fit is the internal one's there.
+fun <T> show(x: T): String = "generic"
+
+internal fun show(x: Long): String = "long"
+
+fun wide(x: Long?): String = "public"
+
+internal fun wide(x: Long): String = "internal"
+
+fun rate(x: Long): String = "public long"
+
+internal fun rate(x: Int): String = "internal int"
+
+fun inside(n: Int, x: Long): String = "${rate(n)} ${rate(x)}"
+
+private fun helper(x: Long): Long = x + 1L
+
+fun viaA(x: Long): Long = helper(x)
+
+private val secret: Long = 10L
+
+fun secretA(): Long = secret

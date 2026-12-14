@@ -1,0 +1,10 @@
+// DEV-1780's sketch: a third package, deeper, whose names are shop's.
+package shop.deep.inner
+
+enum class Kind { Small, Huge }
+
+data class Money(val cents: Long, val code: String)
+
+fun price(x: Long): String = "deep.price $x"
+
+fun kindOf(s: String): Kind = Kind.valueOf(s)

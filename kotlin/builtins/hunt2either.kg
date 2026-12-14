@@ -1,0 +1,33 @@
+// DEV-1780's sketch: Either as a value: ==, a Set's and a Map's key, in
+// a data class, nested, and chains whose lambdas leave a trace. All agree.
+package builtins
+
+fun hunt2Either(f: String, xs: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long): String? = when (f) {
+    "xEq" -> "${pickSide(s, n, m, x) == pickSide(s, n, m, x)} ${pickSide(s, n, m, x) == pickSide(t, m, n, y)} ${x.right() == x.right()} ${s.left() == s.left()} ${setOf(pickSide(s, n, m, x), pickSide(s, n, m, x), pickSide(t, m, n, y)).size} ${mapOf(pickSide(s, n, m, x) to 1)[pickSide(s, n, m, x)]} ${listOf(pickSide(s, n, m, x), pickSide(t, n, m, y), pickSide(s, n, m, x)).distinct()}"
+    "xData" -> "${EitherRow(pickSide(s, n, m, x), t)} ${EitherRow(pickSide(s, n, m, x), t) == EitherRow(pickSide(s, n, m, x), t)} ${EitherRow(pickSide(s, n, m, x), t).copy(e = y.right())}"
+    "xSealed" -> "${stepOr(x)} ${stepOr(y)} ${stepOr(x).map { it + 1L }} ${stepOr(x).mapLeft { "$it" }} ${stepOr(x).flatMap { stepOr(it) }} ${stepOr(y).fold({ when (it) { is Flaw.Bad -> it.why; Flaw.Gone -> "gone" } }, { "ok $it" })} ${stepOr(x) == stepOr(y)}"
+    "xNested" -> "${nestedOr(x)} ${nestedOr(y)} ${nestedOr(x).map { it.getOrNull() }} ${nestedOr(y).getOrNull()?.getOrNull()?.size}"
+    "xChain" -> chainLog(xs, s, n, m)
+    "xLists" -> "${xs.map { stepOr(it) }} ${xs.map { stepOr(it) }.mapNotNull { it.getOrNull() }} ${xs.map { stepOr(it) }.count { it == Flaw.Gone.left() }} ${xs.map { stepOr(it) }.groupBy { it.fold({ "l" }, { "r" }) }.keys}"
+    else -> null
+}
+
+data class EitherRow(val e: Either<String, Long>, val tag: String)
+sealed interface Flaw {
+    data class Bad(val why: String) : Flaw
+    data object Gone : Flaw
+}
+fun pickSide(s: String, n: Int, m: Int, x: Long): Either<String, Long> = if (n > m) x.right() else s.left()
+fun stepOr(x: Long): Either<Flaw, Long> = if (x % 3L == 0L) Flaw.Gone.left() else if (x < 0L) Flaw.Bad("neg $x").left() else (x / 2L).right()
+fun nestedOr(x: Long): Either<String, Either<Flaw, List<Long>>> = if (x > 5L) stepOr(x).map { listOf(it, x) }.right() else "small".left()
+
+fun chainLog(xs: List<Long>, s: String, n: Int, m: Int): String {
+    var log = ""
+    val r: Either<Int, Long> = pickSide(s, n, m, 4L)
+        .map { log += "m"; it + 1L }
+        .flatMap { v -> log += "f"; pickSide("low", v.toInt(), 3, v) }
+        .mapLeft { log += "l"; it.length }
+    val folded = r.fold({ log += "L"; -it }, { log += "R"; it.toInt() })
+    val orElse = r.getOrElse { log += "e"; -1L }
+    return "$r $folded $orElse $log"
+}

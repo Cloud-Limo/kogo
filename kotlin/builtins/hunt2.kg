@@ -5,6 +5,7 @@
 package builtins
 
 import implicit.implicitThis
+import nested.nestedNames
 import owned.ownedNames
 import shop.Cents
 import shop.Kind
@@ -81,6 +82,7 @@ fun hunt2(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: In
         ?: hunt2Order(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Flow(f, xs, ys, s, t, n, m, x, y, d)
         ?: implicitNames(f, xs, s, t, n, m, x, y) ?: implicitEither(f, s, n, m, x)
         ?: hunt2Names(f, xs, ys, s, t, n, m, x, y, d) ?: ownedCases(f, xs, ys, s, t, n, m, x, y, d)
+        ?: nestedCases(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Either(f, xs, s, t, n, m, x, y)
 }
 
 fun cost(x: Int): String = "own.cost"
@@ -243,5 +245,15 @@ fun ownedCases(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, 
     "sLoop" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
     "vImplicitVals" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
     "vLocalVsMember" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    else -> null
+}
+
+// Finding 8 and more that agree, in package nested: named here for cases gen.
+fun nestedCases(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    "bSealed" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "bSealedType" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "bLocalOver" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "sRaw" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "sEscapes" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
     else -> null
 }

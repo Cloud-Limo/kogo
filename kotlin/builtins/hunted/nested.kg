@@ -1,0 +1,73 @@
+// DEV-1780's sketch, finding 8: inside a sealed interface's body a
+// short name is the variant nested there in Kotlin, and the top-level
+// declaration of that name in Kogo. Then cases that agree: raw strings
+// and escapes. A package of its own, so its names
+// are no other case's.
+package nested
+
+fun nestedNames(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    // DIFFERS (finding 8): Kotlin "Gone Bad(why=x)", Kogo "top gone top bad x".
+    "bSealed" -> "${Trouble.Bad(s).other()} ${Trouble.Bad(s).more()}"
+    // DIFFERS (finding 8): Kotlin "Mark(text=in) Holds(m=Mark(text=made)) false",
+    // Kogo "Mark(v=in) Holds(m=Mark(v=made)) false".
+    "bSealedType" -> "${Trouble.Gone.more()} ${Trouble.Gone.other()} ${Mark(s)}"
+    "bLocalOver" -> locals(x)
+    "sRaw" -> raws(x, s)
+    "sEscapes" -> escapes(x)
+    else -> null
+}
+
+val Gone: String = "top gone"
+fun Bad(why: String): String = "top bad $why"
+data class Mark(val v: String)
+
+sealed interface Trouble {
+    fun other(): String
+    fun more(): String
+    data class Bad(val why: String) : Trouble {
+        override fun other(): String = "$Gone"
+        override fun more(): String = "${Bad("x")}"
+    }
+    data object Gone : Trouble {
+        override fun other(): String = "${Trouble.Holds(Mark("made")).other()}"
+        override fun more(): String = "${Mark("in")}"
+    }
+    data class Mark(val text: String) : Trouble {
+        override fun other(): String = "m"
+        override fun more(): String = "m"
+    }
+    data class Holds(val m: Mark) : Trouble {
+        override fun other(): String = "${Trouble.Holds(Mark("made"))} ${m == Mark("x")}"
+        override fun more(): String = "h"
+    }
+}
+fun twice(s: String): String = s + s
+fun locals(x: Long): String {
+    fun twice(v: Long): Long = v * 2L
+    return "${twice(x)}"
+}
+
+fun raws(x: Long, s: String): String {
+    val a = """a\nb\t$x\\"""
+    val b = """line one
+    line two $s
+  end"""
+    val c = """say "hi" and ""twice"" ${x + 1L}"""
+    val e = """$"""
+    val g = """${'$'}x \$x $ x"""
+    val h = """""""
+    val i = """"q""""
+    val j = """aAb"""
+    val k = """tab	here"""
+    return "$a|$b|$c|$e|$g|$h|$i|$j|$k|${a.length} ${b.length} ${h.length} ${i.length}"
+}
+
+fun escapes(x: Long): String {
+    val a = "éA\t|\b|\r|\n|\$x|\"|\'|\\|$"
+    val b = "😀"
+    val c = "a\uD83D\uDE00b"
+    val e = "\u0000z"
+    val g = "${x}L $x.5 $x$x ${x}${x} \${x} $ {x} ${"in ${x + 1L} side"} ${"}"} ${'}'.code} ${"\""}"
+    val h = 'A'.code + '\n'.code + '\''.code + '\\'.code + '$'.code + '"'.code
+    return "$a $b ${b.length} ${c.length} ${e.length} $e $g $h ${b[0].code} ${c[1].code}"
+}

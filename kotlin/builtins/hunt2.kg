@@ -233,6 +233,9 @@ fun implicitNames(f: String, xs: List<Long>, s: String, t: String, n: Int, m: In
     "iNano" -> implicitThis(f, xs, s, t, n, m, x, y)
     "iIndexOf" -> implicitThis(f, xs, s, t, n, m, x, y)
     "bMemberBody" -> implicitThis(f, xs, s, t, n, m, x, y) // DIFFERS
+    "iExtLastIndex" -> implicitThis(f, xs, s, t, n, m, x, y) // DIFFERS
+    "iExtIndices" -> implicitThis(f, xs, s, t, n, m, x, y) // DIFFERS
+    "iExtFun" -> implicitThis(f, xs, s, t, n, m, x, y) // DIFFERS
     "iInstantZone" -> implicitThis(f, xs, s, t, n, m, x, y)
     "iCharCode" -> implicitThis(f, xs, s, t, n, m, x, y)
     else -> null

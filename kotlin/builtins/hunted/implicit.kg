@@ -1,7 +1,8 @@
 // DEV-1780's sketch, finding 2: a top-level val or fun named for a
-// member Kotlin has and the prelude lacks, read in an extension through
-// its implicit this. Kotlin reads the receiver's member; Kogo, which
-// has no such member, the top-level name. A package of its own, so its
+// member Kotlin has and the prelude lacks, or for an extension of
+// Kotlin's library that it lacks, read in an extension through its
+// implicit this. Kotlin reads the receiver's; Kogo, which has no such
+// member or extension, the top-level name. A package of its own, so its
 // names are no other case's.
 package implicit
 
@@ -63,6 +64,12 @@ fun implicitThis(f: String, xs: List<Long>, s: String, t: String, n: Int, m: Int
     "iNano" -> "${Instant.ofEpochSecond(x % 1000L, (n % 1000).toLong()).nanos()} ${Duration.ofSeconds(y % 1000L, (m % 1000).toLong()).nanos()}"
     "iIndexOf" -> "${xs.where(x)} ${xs.where(1L)}"
     "bMemberBody" -> "${Tag(x, s).describe()} ${asNamed(Tag(y, t)).describe()}"
+    // DIFFER too: lastIndex, indices and asReversed are extensions of
+    // Kotlin's library, which its call finds on the receiver before a
+    // top-level name of the program's package.
+    "iExtLastIndex" -> "${xs.tailOr()}"
+    "iExtIndices" -> "${xs.idx()} ${s.lastAt()}"
+    "iExtFun" -> "${xs.backwards()}"
     // Agree: Instant has no zone, and the prelude has Char.code.
     "iInstantZone" -> "${Instant.ofEpochSecond(x % 2000000000L, 0L).inZone()}"
     "iCharCode" -> "${s.codes()}"
@@ -88,3 +95,11 @@ data class Tag(val n: Long, val label: String) : Named {
 }
 
 fun asNamed(t: Tag): Named = t
+
+val lastIndex: Int = 0
+val indices: String = "top indices"
+fun asReversed(): List<Long> = listOf(-1L)
+fun List<Long>.tailOr(): Long = if (isEmpty()) -1L else this[lastIndex]
+fun List<Long>.idx(): String = "$indices"
+fun String.lastAt(): String = "$lastIndex $indices"
+fun List<Long>.backwards(): String = "${asReversed()}"

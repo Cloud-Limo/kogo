@@ -1,0 +1,11 @@
+// kotlinc refuses line 10
+// DEV-1780's sketch, finding 11: kogo check passes this file and
+// kotlinc refuses it, a val beside a fun named for its getter: one
+// JVM signature. So for isOpen beside fun isOpen(), an extension val,
+// an interface's val, and a data class's property beside its override
+// fun getLabel(). The task does not read this directory; with the
+// checker mended the file moves to kotlin/refused/.
+package accepted
+
+val total: Long = 1L
+fun getTotal(): Long = 2L

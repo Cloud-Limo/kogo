@@ -1,0 +1,10 @@
+// kotlinc refuses line 9
+// DEV-1780's sketch, finding 11: kogo check passes this file and
+// kotlinc refuses it, an extension beside a fun of its name whose
+// first parameter is the receiver's type: one JVM signature. The task
+// does not read this directory; with the checker mended the file
+// moves to kotlin/refused/.
+package accepted
+
+fun Long.doubled(): Long = this * 2L
+fun doubled(x: Long): Long = x + x

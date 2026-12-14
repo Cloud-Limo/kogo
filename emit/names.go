@@ -182,6 +182,9 @@ func (e *emitter) name(files []*syntax.File) {
 			case *syntax.FunDecl:
 				short, full := funNames(e.info.Funcs[d], "")
 				add(e.info.Funcs[d], d, d.Mods.Visibility, short, full)
+				if x := e.eitherBody(d); x != nil {
+					e.twins[e.info.Funcs[d]] = x
+				}
 			case *syntax.ValDecl:
 				if fn := e.info.Funcs[d]; fn != nil {
 					short, full := funNames(fn, "")
@@ -245,7 +248,40 @@ func (e *emitter) name(files []*syntax.File) {
 			}
 			taken[n], e.names[d.obj] = true, n
 		}
+		// A twin is its fun's name with _r, numbered where that is
+		// taken, so that it moves no name a declaration has.
+		for _, d := range decls[pkg] {
+			if f, ok := d.obj.(*check.Func); ok && e.twins[f] != nil {
+				n := e.names[f] + "_r"
+				for i := 2; taken[n]; i++ {
+					n = e.names[f] + "_r" + strconv.Itoa(i)
+				}
+				taken[n], e.names[twin{f}] = true, n
+			}
+		}
 	}
+}
+
+// A fun whose body is one either { } has a twin, which is the
+// either's block as a Go function that takes the caller's raise
+// handle: a bind on a call of the fun, in a scope of the same E, calls
+// the twin, and pays for no scope of its own (decisions.md). twin is
+// the key of its name in emitter.names.
+type twin struct{ f *check.Func }
+
+// eitherBody gives the core's either that is a fun's whole body, as
+// = either { }, or nil.
+func (e *emitter) eitherBody(d *syntax.FunDecl) *syntax.Call {
+	x, ok := d.Expr.(*syntax.Call)
+	if !ok || d.Result == nil {
+		return nil
+	}
+	if c := e.info.Calls[x]; c != nil && c.Func == e.eitherFn && len(c.Args[0]) == 1 {
+		if _, ok := c.Args[0][0].(*syntax.Lambda); ok {
+			return x
+		}
+	}
+	return nil
 }
 
 // testStem gives the Go name of a test file's test.List, and the start

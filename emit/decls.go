@@ -33,9 +33,14 @@ func (e *emitter) declOwn(d syntax.Decl) {
 	case *syntax.FunDecl:
 		f := e.info.Funcs[d]
 		tps, _ := e.typeParams(f.TypeParams)
-		params, defaults := e.params(d, f)
+		params, names, defaults := e.params(d, f)
 		if f.Receiver != nil {
 			params = strings.TrimSuffix("this_ "+e.typ(f.Receiver)+", "+params, ", ")
+			names = append([]string{"this_"}, names...)
+		}
+		if x := e.twins[f]; x != nil {
+			e.twin(f, x, tps, params, names, defaults)
+			return
 		}
 		e.open("func %s%s(%s) %s {", e.names[f], tps, params, e.typ(f.Result))
 		e.body(d, f, defaults)
@@ -55,19 +60,22 @@ func (e *emitter) declOwn(d syntax.Decl) {
 
 // params declares a fun's parameters and gives them as Go writes
 // them. One with a default is a pointer, nil when the call leaves it
-// out; defaults writes the Go that then gives it its value.
-func (e *emitter) params(d *syntax.FunDecl, f *check.Func) (params string, defaults func()) {
+// out; defaults writes the Go that then gives it its value. names
+// are the parameters' Go names, in order.
+func (e *emitter) params(d *syntax.FunDecl, f *check.Func) (params string, names []string, defaults func()) {
 	var ps []string
 	late := map[int]string{}
 	for i, v := range f.Params {
 		if d.Params[i].Default == nil {
-			ps = append(ps, e.local(v, v.Name)+" "+e.typ(v.Type))
+			names = append(names, e.local(v, v.Name))
+			ps = append(ps, names[i]+" "+e.typ(v.Type))
 		} else {
 			late[i] = e.temp()
+			names = append(names, late[i])
 			ps = append(ps, late[i]+" *"+e.typ(v.Type))
 		}
 	}
-	return strings.Join(ps, ", "), func() {
+	return strings.Join(ps, ", "), names, func() {
 		for i, v := range f.Params {
 			if arg, ok := late[i]; ok {
 				name := e.local(v, v.Name)
@@ -102,6 +110,41 @@ func (e *emitter) body(d *syntax.FunDecl, f *check.Func, defaults func()) {
 		e.block(d.Body, dest{})
 	}
 	e.end(f.Result)
+	e.shut("}")
+}
+
+// twin writes a fun whose body is the either x as two: the fun,
+// whose either calls the twin with its handle, and the twin, which
+// takes the handle after the fun's parameters and is the block.
+func (e *emitter) twin(f *check.Func, x *syntax.Call, tps, params string, args []string, defaults func()) {
+	c := e.info.Calls[x]
+	l := c.Args[0][0].(*syntax.Lambda)
+	ft := e.info.Types[l].(*check.FuncType)
+	defer func(this, result check.Type, loops []*loop, r *raise) {
+		e.this, e.result, e.loops, e.raise = this, result, loops, r
+	}(e.this, e.result, e.loops, e.raise)
+	e.this, e.result, e.loops = f.Receiver, f.Result, nil
+	e.raise = &raise{e.local(ft, "raise"), ft.Receiver.(*check.Named)}
+	args = append(args, e.raise.handle)
+	use := ""
+	if len(f.TypeParams) > 0 {
+		var us []string
+		for _, tp := range f.TypeParams {
+			us = append(us, e.fn.names[tp])
+		}
+		use = "[" + strings.Join(us, ", ") + "]"
+	}
+	e.instantiate(x, c.Func, c.TypeArgs)
+	either := e.qualify(c.Func.Pkg, e.names[c.Func]) + "[" + e.typs(c.TypeArgs) + "]"
+	call := fmt.Sprintf("%s(func(%s %s) %s { return %s%s(%s) })", either, e.raise.handle, e.typ(ft.Receiver), e.typ(ft.Result),
+		e.names[twin{f}], use, strings.Join(args, ", "))
+	e.open("func %s%s(%s) %s {", e.names[f], tps, params, e.typ(f.Result))
+	e.w("return %s", e.convert(call, e.info.Types[x], f.Result))
+	e.shut("}")
+	e.open("func %s%s(%s) %s {", e.names[twin{f}], tps, strings.TrimPrefix(params+", "+e.raise.handle+" "+e.typ(ft.Receiver), ", "), e.typ(ft.Result))
+	defaults()
+	e.block(l.Body, dest{ret, "", ft.Result})
+	e.end(ft.Result)
 	e.shut("}")
 }
 
@@ -188,7 +231,7 @@ func (e *emitter) class(d *syntax.ClassDecl) {
 		for _, m := range td.Methods {
 			md := m.Decl.(*syntax.FunDecl)
 			back := e.enter(md)
-			params, defaults := e.params(md, m)
+			params, _, defaults := e.params(md, m)
 			e.open("%s%s(%s) %s {", recv, claim(md, export(m.Name)), params, e.typ(m.Result))
 			e.body(md, m, defaults)
 			back()

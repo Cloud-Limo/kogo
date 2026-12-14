@@ -10461,3 +10461,68 @@ allocation at every call. With `List<String>.contains` given Go's
 Reopens if the checker follows it (the gate is this measure), if the
 comparison is to run with every change, or when Kogo gains a way to
 hand a failing block to a fun of a program.
+
+*Superseded in part 14 Dec 2026 by "A fun whose body is one either has
+a twin" (ruling 5): the gate is the compiler itself.*
+
+## A fun whose body is one either has a twin (DEV-1789), 14 Dec 2026
+
+Greg ruled it on 14 Dec 2026, in the sitting on DEV-1772 (ruling 3).
+A top-level fun, or an extension fun, written `= either { ... }` is
+emitted as two Go functions: the fun, whose `Either_fun` block only
+calls the twin with its handle, and the twin, named with `_r`, which
+takes that `Raise[E]` after the fun's parameters and is the block.
+A `bind()` written on a call of such a fun, in a raise scope whose E
+is the twin's, with the bind's E and A the twin's, is that call of
+the twin given the scope's handle. A failure is raised on the scope
+the bind is in, as `Either_Bind` raised it, and the bind pays for no
+closure, scope, `defer` and `recover` of its own. Everything else is
+as before: an `Either` kept as a value, returned, folded, changed by
+`mapLeft` or caught by `tried`; a prelude fun's `Either`; a bind
+whose E widens, since a `Raise[E]` is no `Raise[F]` in Go; a call of
+a lambda or a function value. Nothing is written for authors: the
+plain `f().bind()` is the form that gains, and a hot bind that misses
+the twin is mended in the emitter, with a measure. Accepted cost,
+Greg's: every such fun is two in the Go that he reads.
+
+- **The twin's name comes last.** Once every declaration of a package
+  has its name, each twin takes its fun's with `_r`, or `_r2` and on
+  where that is taken, so that no name an author gave moves. Not
+  taken: the twin as one more declaration in the naming rule, where a
+  fun `foo_r` would be spelled in full for a twin's sake.
+- **Only `= either { }`.** A block body whose one statement is
+  `return either { }` gets none: cusoon2's port has none, and each
+  form is a line more. Neither does a data class's method or a local
+  fun, which are not top-level names.
+- **The twin is the either's, not the fun's.** Its E and A are the
+  either's type arguments, and the fun converts the `Either` to its
+  declared result as before, so a fun whose either is narrower than
+  its result has a twin that a bind of the narrower E calls.
+- **A default runs in the twin.** The fun hands its parameters on as
+  it takes them, a pointer for each with a default, so a bind passes
+  the call's arguments to the twin as it would to the fun.
+
+Reopens if a bind that misses the twin measures hot, or if the Go
+the twin writes is found harder to read than its gain is worth.
+
+The sitting's other rulings, which build nothing (Greg's, 14 Dec 2026,
+on DEV-1772):
+
+- **Kotlin's shape is not taken in the Kogo parser** (ruling 4).
+  `Lexer.next` and `keywords` keep the Go's shape while the Go parser
+  is the compiler; measured, Kotlin's shape is the same speed.
+- **The gate is the compiler itself** (ruling 5). Greg: "The real gate
+  is, and has always been, the compiler itself (which is a monster).
+  We'll reassess that when we get there." No threshold. This replaces
+  "the gate is this measure" in the entry on the lexer and parser in
+  Kogo.
+- **The comparison stays out of the merge check** (ruling 6). Go holds
+  the parser, and the Kogo parser is not leaned on until the compiler
+  is viable in Kogo. It is run by hand by each PR that mends its
+  speed, and when the compiler's port begins.
+- **`unicodeDigit` waits** (ruling 7): DEV-1767 waits with the
+  compiler's port.
+- **A faster `==` waits** (ruling 8): with the compiler, where a
+  profile of the checker would say whether it matters.
+
+Reopens when the compiler's port begins.

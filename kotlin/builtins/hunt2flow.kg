@@ -33,6 +33,11 @@ fun hunt2Flow(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n
     "wLocals" -> locals(xs, s, x, n, d)
     "wTop" -> "${init()} ${main()} ${len(xs)} ${string(x)} ${int64(n)} ${append(xs, x)} ${panic(s)} ${make(n)} ${new(x)} ${copy(xs, ys)} ${print(t)} ${float64(x)} ${cap(xs)} ${delete(mapOf(s to x), s)} $math $strings $fmt $rt $time $any ${xs.size} ${xs + ys} ${n.toLong()} ${x.toDouble()} ${s.length}"
     "wTypes" -> "${Error(s, x, y.takeIf { it > 0L })} ${Time(x, t)} ${Go.entries} ${Go.valueOf("nil")} ${Go.Map.name} ${Error(s, x, null) == Error(s, x, null)} ${Time(x, s).copy(func = t)}"
+    // Trailing lambdas beside defaults, captured loop variables,
+    // destructuring in lambdas and loops: all agree.
+    "jTrailing" -> "${run2 { it + x }} ${run2(y) { it * 2L }} ${run2(f = { it - 1L })} ${both({ it + x })} ${both({ it + x }) { it - y }} ${both(g = { it + 1L }, f = { it * x })}"
+    "jCaptures" -> captures(xs)
+    "jDestructure" -> destructure2(xs, ys)
     else -> null
 }
 
@@ -320,3 +325,40 @@ fun locals(xs: List<Long>, s: String, x: Long, n: Int, d: Double): String {
 }
 fun Double.roundToLongOrZero(): Long = if (this == this) (this % 1000.0).roundToLong() else 0L
 
+data class Pt(val a: Long, val b: Long)
+fun run2(n: Long = 2L, f: (Long) -> Long): Long = f(n)
+fun both(f: (Long) -> Long, g: (Long) -> Long = { it * 10L }): Long = g(f(1L))
+
+fun captures(xs: List<Long>): String {
+    var fs = listOf<() -> Long>()
+    for (i in 0 until 3) {
+        fs = fs + { i.toLong() * 10L }
+    }
+    for (x in xs) {
+        var k = x
+        fs = fs + { k }
+        k += 1L
+    }
+    var j = 0L
+    while (j < 2L) {
+        val c = j
+        fs = fs + { c + j }
+        j += 1L
+    }
+    return "${fs.map { it() }}"
+}
+fun destructure2(xs: List<Long>, ys: List<Long>): String {
+    val ps = xs.zip(ys)
+    val a = ps.map { (p, q) -> p - q }
+    val b = ps.map { Pt(it.first, it.second) }.map { (p, q) -> p * q }
+    val m = ps.associate { it.first to it.second }
+    var out = ""
+    for ((k, v) in m) {
+        out += "$k=$v;"
+    }
+    for ((p, q) in ps) {
+        out += "$p,$q;"
+    }
+    val c = m.keys.toList().map { k -> k + (m[k] ?: 0L) }
+    return "$a $b $out $c"
+}

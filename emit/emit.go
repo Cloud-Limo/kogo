@@ -61,7 +61,7 @@ type Extension struct {
 func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir string, ext ...Extension) (*emitter, map[string][]byte, []*syntax.Error) {
 	e := &emitter{
 		info: info, root: root, names: map[any]string{}, bound: map[string]string{}, chained: map[*check.TypeDecl]bool{},
-		nullable: map[*check.TypeParam]bool{}, scanned: map[*check.Func]bool{},
+		nullable: map[*check.TypeParam]bool{}, scanned: map[*check.Func]bool{}, twins: map[*check.Func]*syntax.Call{},
 	}
 	bindings := append([]*syntax.File{info.Core}, prelude...)
 	for _, f := range bindings {
@@ -74,6 +74,9 @@ func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir str
 	for _, d := range info.Core.Decls {
 		if c, ok := d.(*syntax.ClassDecl); ok && c.Name == "Either" {
 			e.either = info.Classes[c]
+		}
+		if f, ok := d.(*syntax.FunDecl); ok && f.Name == "either" {
+			e.eitherFn = info.Funcs[f]
 		}
 	}
 	e.chains()
@@ -177,13 +180,15 @@ type emitter struct {
 	info     *check.Info
 	root     string // the import path of the directory written to, the facade's
 	errs     []*syntax.Error
-	names    map[any]string            // the Go name of each top-level type, fun, val, enum constant, enum's entries and api table
-	bound    map[string]string         // the Kogo packages that Go implements, the prelude's and the extensions', and its import path
-	chained  map[*check.TypeDecl]bool  // the data classes that get a chain: see chains
-	nullable map[*check.TypeParam]bool // the type parameters used as T?
-	flows    [][2]*check.TypeParam     // a type parameter, and one it is given as a type argument for
-	scanned  map[*check.Func]bool      // the funs whose signatures are read for that
-	either   *check.TypeDecl           // the core's Either
+	names    map[any]string               // the Go name of each top-level type, fun, val, enum constant, enum's entries and api table
+	bound    map[string]string            // the Kogo packages that Go implements, the prelude's and the extensions', and its import path
+	chained  map[*check.TypeDecl]bool     // the data classes that get a chain: see chains
+	nullable map[*check.TypeParam]bool    // the type parameters used as T?
+	flows    [][2]*check.TypeParam        // a type parameter, and one it is given as a type argument for
+	scanned  map[*check.Func]bool         // the funs whose signatures are read for that
+	either   *check.TypeDecl              // the core's Either
+	eitherFn *check.Func                  // the core's either
+	twins    map[*check.Func]*syntax.Call // each fun that has a twin, and the either its body is: see twinOf
 	insts    []inst
 
 	pkg     string            // the Kogo package being written
@@ -204,6 +209,7 @@ type emitter struct {
 	result check.Type
 	loops  []*loop
 	raise  *raise // the raise scope written in, or nil
+	handle string // the handle that the call written next passes to its fun's twin: see direct
 }
 
 // A raise is a raise scope as the Go inside it sees it: its handle,

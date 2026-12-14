@@ -2344,3 +2344,91 @@ fun missing(): Boolean {
 }
 `)
 }
+
+// A fun whose body is one either has a twin, which takes the raise
+// handle of the scope a bind on its call is in: a failure raised
+// three twins down, or in another package, reaches that scope, and a
+// bind whose E widens keeps Either_Bind.
+func TestTwin(t *testing.T) {
+	t.Parallel()
+	src := []string{`package t
+
+import u.deep
+
+sealed interface S {
+    data class A(val n: Int) : S
+}
+
+fun three(n: Int): Either<String, Int> = either {
+    if (n == 0) raise("deep")
+    n
+}
+
+fun two(n: Int): Either<String, Int> = either { three(n).bind() + 1 }
+
+fun one(n: Int): Either<String, Int> = either { two(n).bind() + 1 }
+
+fun own(n: Int): Either<String, String> = either {
+    val inner = either<String, Int> { one(n).bind() }
+    "$inner"
+}
+
+fun <T> tried(f: () -> Either<String, T>): T? = f().fold({ null }, { it })
+
+fun probe(n: Int): Either<String, String> = either {
+    val got = tried { either<String, Int> { one(n).bind() } }
+    "$got"
+}
+
+fun narrow(n: Int): Either<S.A, Int> = either {
+    if (n == 0) raise(S.A(n))
+    n
+}
+
+fun wide(n: Int): Either<S, Int> = either { narrow(n).bind() + 1 }
+
+fun far(n: Int): Either<String, Int> = either { deep(n).bind() * 10 }
+
+fun two_r(): Int = 2
+
+fun apply(n: Int, f: (Int, Int) -> Int, k: Int = 1): Either<String, Int> = either { f(n, k) }
+
+fun applied(n: Int): Either<String, Int> = either { apply(n, { a, b -> a + b }).bind() }
+`, `package u
+
+fun deep(n: Int): Either<String, Int> = either {
+    ensure(n != 1) { "far" }
+    n
+}
+`}
+	_, files, errs := emit(t, "x", src...)
+	text := string(files["internal/t/kogo.go"])
+	if errs != nil || !regexp.MustCompile(`(?m)^/\*line [./]*t1\.kg:14\*/ +func Two_r2\(`).MatchString(text) {
+		t.Errorf("no twin traced to its fun's line in:\n%s\n%v", text, errs)
+	}
+	bare := regexp.MustCompile(`(?m)^/\*line [^*]*\*/ *`).ReplaceAllString(text, "")
+	for _, want := range []string{`func Two(n_ int32) kogo.Either[string, int32] {
+	return kogo.Either_fun[string, int32](func(raise_ kogo.Raise[string]) int32 { return Two_r2(n_, raise_) })
+}
+func Two_r2(n_ int32, raise_ kogo.Raise[string]) int32 {
+	return (Three_r(n_, raise_) + int32(1))
+}
+`, "\treturn (u.Deep_r(n_, raise_) * int32(10))\n", "kogo.Either_Bind[S_A, int32, S](Narrow(n_), raise_, "} {
+		if !strings.Contains(bare, want) {
+			t.Errorf("no\n%s\nin:\n%s", want, bare)
+		}
+	}
+	expect(t, [][2]string{
+		{"t.One(3)", "Either.Right(5)"},
+		{"t.One(0)", "Either.Left(deep)"},
+		{"t.Own(0)", "Either.Right(Either.Left(deep))"},
+		{"t.Probe(0)", "Either.Right(null)"},
+		{"t.Probe(1)", "Either.Right(3)"},
+		{"t.Wide(0)", "Either.Left(A(n=0))"},
+		{"t.Wide(2)", "Either.Right(3)"},
+		{"t.Far(1)", "Either.Left(far)"},
+		{"t.Far(2)", "Either.Right(20)"},
+		{"t.Two_r()", "2"},
+		{"t.Applied(2)", "Either.Right(3)"},
+	}, src...)
+}

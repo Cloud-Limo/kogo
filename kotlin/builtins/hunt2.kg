@@ -16,6 +16,7 @@ import shop.Kind
 import shop.Money
 import shop.Outcome
 import shop.RATE
+import shop.badge
 import shop.cost
 import shop.deep.inner.Kind as DeepKind
 import shop.deep.inner.Money as DeepMoney
@@ -80,6 +81,8 @@ fun hunt2(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: In
     "pInternalLiteral" -> "${rate(1)} ${rate(x)} ${inside(n, x)}"
     "pInternalGeneric" -> show(x)
     "pInternalWide" -> wide(x)
+    // DIFFERS, finding 5: Kotlin "internal 4 p 4", Kogo "own 4 p 4".
+    "pInternalExt" -> "${Money(x).badge()} ${Money(x).badge("p")}"
     else -> hunt2Time(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Math(f, xs, ys, s, t, n, m, x, y, d)
         ?: hunt2Literals(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Orders(f, xs, ys, s, t, n, m, x, y, d)
         ?: hunt2Mends(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Values(f, xs, ys, s, t, n, m, x, y, d)
@@ -296,3 +299,5 @@ fun nestedCases(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String,
     "gOther" -> bareTNames(f, xs, s, n, x, y) // DIFFERS
     else -> null
 }
+
+fun Money.badge(): String = "own $cents"

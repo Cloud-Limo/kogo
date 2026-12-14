@@ -62,3 +62,8 @@ fun viaA(x: Long): Long = helper(x)
 private val secret: Long = 10L
 
 fun secretA(): Long = secret
+
+// Finding 5, with an extension: the import brings Kotlin the internal
+// badge() too, which it calls before the importing package's own.
+internal fun Money.badge(): String = "internal $cents"
+fun Money.badge(prefix: String): String = "$prefix $cents"

@@ -76,7 +76,7 @@ fun hunt2(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: In
     else -> hunt2Time(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Math(f, xs, ys, s, t, n, m, x, y, d)
         ?: hunt2Literals(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Orders(f, xs, ys, s, t, n, m, x, y, d)
         ?: hunt2Mends(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Values(f, xs, ys, s, t, n, m, x, y, d)
-        ?: hunt2Order(f, xs, ys, s, t, n, m, x, y, d)
+        ?: hunt2Order(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Flow(f, xs, ys, s, t, n, m, x, y, d)
 }
 
 fun cost(x: Int): String = "own.cost"

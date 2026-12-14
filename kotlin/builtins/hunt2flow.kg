@@ -1,0 +1,322 @@
+// DEV-1780's sketch (see hunt2.kg): a bare T that is null, the order a
+// captured var is read in, loops, function references and Go's names.
+// fRefLocalFun DIFFERS; the others agree.
+package builtins
+
+import kogo.time.Duration
+import kogo.time.Instant
+
+fun hunt2Flow(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    // Agree: a bare T that is null in a program's own generics.
+    "gWhen" -> "${kind(opt(x))} ${kind(x)} ${kind<String?>(null)} ${kind(xs.firstOrNull())}"
+    "gExt" -> "${opt(x).orElse(y)} ${opt(x).isNone()} ${x.isNone()} ${opt(x).mapOr("none") { "$it" }} ${xs.firstOrNull().orElse(7L)}"
+    "gForms" -> "${ifNull(opt(x), y)} ${early(opt(x), y)} ${outer(opt(x), y)} ${viaLambda<Long?>({ opt(x) }, y)} ${withLet(opt(x))} ${same2(opt(x), opt(y))} ${same2<Long?>(null, null)} ${pairUp(opt(x))}"
+    "gBoom" -> "${orBoom(opt(x))}"
+    "gLists" -> "${nonNulls(xs.map { opt(it) })} ${keep(xs.map { opt(it) })} ${texts(xs.map { opt(it) })} ${firstOrD(xs.map { opt(it) }, 5L)} ${firstOrD(emptyList<Long?>(), null)}"
+    "gCells" -> "${cellOr(Cell(opt(x), s), y)} ${chain(Cell(Cell(opt(x), s), t), y)} ${Cell(opt(x), s)} ${Cell(opt(x), s) == Cell(opt(y), s)} ${Cell(opt(x), s).copy(value = null)} ${setOf(Cell(opt(x), ""), Cell(opt(y), "")).size} ${Cell(opt(x), s).value ?: -1L}"
+    "gMap" -> "${lookup(mapOf(opt(x) to s), opt(y), t)} ${lookup(mapOf(opt(x) to s), null, "d")} ${mapOf(opt(x) to 1, opt(y) to 2, null to 3)}"
+    "gEither" -> "${eitherOf(opt(x))} ${rightOf(opt(x))} ${rightOf(opt(x)).getOrElse { -1L }} ${rightOf(opt(x)).map { it ?: -2L }} ${rightOf(opt(x)).fold({ "l" }, { "r $it" })} ${rightOf(opt(x)).flatMap { eitherOf(it) }}"
+    "gNullLists" -> xs.map { opt(it) }.let { o -> "${o.contains(null)} ${null in o} ${o.distinct()} ${o.toSet()} ${o.groupBy { it }.keys} ${o.sortedBy { it }} ${o.filterNotNull()} ${o.mapNotNull { it }} ${o - listOf(null)} ${o + null} ${o.count { it == null }} ${o.associateBy { it }.keys} ${o.zip(o.reversed()).filter { it.first == it.second }.size} ${o.toSet() + null} ${o.toSet() - null}" }
+    // Agree: a captured var read beside a call that changes it.
+    "eReads" -> reads(n, xs, s)
+    "eAssigns" -> assigns(n, xs)
+    // Agree: a loop's bounds are read once, and a range ends at the largest Int or Long.
+    "fBoundsOnce" -> boundsOnce(n)
+    "fEdges" -> edges(n, x)
+    "fListLoop" -> listLoop(xs)
+    // DIFFERS, finding 2 (fRefLocalFun): ::twice beside a local fun twice is the
+    // local fun in Kotlin and the top-level one in Kogo. The other two agree.
+    "fRefLocalFun" -> refLocalFun(x % 100L)
+    "fRefParam" -> refParam({ it + 500L }, x % 100L)
+    "fRefLocalVal" -> refLocalVal(x % 100L)
+    // Agree: Go's keywords and predeclared names as Kogo names.
+    "wLocals" -> locals(xs, s, x, n, d)
+    "wTop" -> "${init()} ${main()} ${len(xs)} ${string(x)} ${int64(n)} ${append(xs, x)} ${panic(s)} ${make(n)} ${new(x)} ${copy(xs, ys)} ${print(t)} ${float64(x)} ${cap(xs)} ${delete(mapOf(s to x), s)} $math $strings $fmt $rt $time $any ${xs.size} ${xs + ys} ${n.toLong()} ${x.toDouble()} ${s.length}"
+    "wTypes" -> "${Error(s, x, y.takeIf { it > 0L })} ${Time(x, t)} ${Go.entries} ${Go.valueOf("nil")} ${Go.Map.name} ${Error(s, x, null) == Error(s, x, null)} ${Time(x, s).copy(func = t)}"
+    else -> null
+}
+
+data class Cell<T>(val value: T, val tag: String)
+fun <T> kind(v: T): String = when (v) {
+    null -> "null"
+    else -> "value $v"
+}
+fun <T> T.orElse(d: T): T = this ?: d
+fun <T> T.isNone(): Boolean = this == null
+fun <T, R> T.mapOr(d: R, f: (T) -> R): R = if (this == null) d else f(this)
+fun <T> ifNull(v: T, d: T): T = if (v == null) d else v
+fun <T> orBoom(v: T): T = v ?: error("none")
+fun <T> early(v: T, d: T): T {
+    val r = v ?: return d
+    return r
+}
+fun <T> outer(v: T, d: T): T = inner(v, d)
+fun <T> inner(v: T, d: T): T = v ?: d
+fun <T> nonNulls(xs: List<T>): Int = xs.count { it != null }
+fun <T> keep(xs: List<T>): List<T> = xs.filter { it != null }
+fun <T> texts(xs: List<T>): String = xs.joinToString("|") { "$it" }
+fun <T> firstOrD(xs: List<T>, d: T): T = if (xs.isEmpty()) d else xs.first()
+fun <T> cellOr(c: Cell<T>, d: T): T = c.value ?: d
+fun <T> chain(c: Cell<Cell<T>>, d: T): T = c.value.value ?: d
+fun <T> viaLambda(f: () -> T, d: T): T = f() ?: d
+fun <T> pairUp(v: T): Pair<T, T> = v to v
+fun <T> same2(a: T, b: T): Boolean = a == b
+fun <K, V> lookup(m: Map<K, V>, k: K, d: V): V = m[k] ?: d
+fun <T> withLet(v: T): Int = v?.let { 1 } ?: 0
+fun <T> eitherOf(v: T): Either<String, T> = if (v == null) "none".left() else v.right()
+fun <T> rightOf(v: T): Either<String, T> = v.right()
+fun opt(x: Long): Long? = x.takeIf { it > 0L }
+
+
+data class Two(val a: Long, val b: Long)
+fun add(a: Long, b: Long): Long = a * 10L + b
+fun three(a: Long, b: Long, c: Long): String = "$a,$b,$c"
+fun Long.with(o: Long): Long = this * 100L + o
+
+fun reads(n: Int, xs: List<Long>, s0: String): String {
+    var i = (n % 5).toLong()
+    var s = s0.take(2)
+    var list = xs.take(2)
+    var opt: Long? = null
+    fun bump(): Long {
+        i += 1L
+        return i * 1000L
+    }
+    fun grow(): String {
+        s += "+"
+        return "g"
+    }
+    fun push(): List<Long> {
+        list = list + 7L
+        return listOf(9L)
+    }
+    fun set(): Long {
+        opt = 5L
+        return 1L
+    }
+    val a = i + bump()
+    val b = i * 2L - bump() + i
+    val c = i == bump()
+    val e = i < bump() - 5000L
+    val g = "$i ${bump()} $i"
+    val h = listOf(i, bump(), i)
+    val j = add(i, bump())
+    val k = three(i, bump(), i)
+    val l = i to bump()
+    val m2 = Two(i, bump())
+    val o = i.coerceAtLeast(bump())
+    val p = i.with(bump())
+    val q = s + grow()
+    val r = s.length + grow().length
+    val t = "$s${grow()}$s"
+    val u = list + push()
+    val v = list.size + push().size
+    val w = max(i, bump())
+    val z = Two(1L, 2L).copy(a = i, b = bump())
+    val aa = mapOf(i to bump())
+    val bb = (opt ?: 0L) + set() + (opt ?: 0L)
+    val cc = i.let { it + bump() }
+    val dd = if (i > bump()) "gt" else "le"
+    val ee = listOf(i, i + 1L).map { it + bump() }
+    val ff = i % 7L + bump() / 1000L
+    val gg = -i + bump()
+    val hh = (i + 1L) * bump()
+    val ii = i.toDouble() + bump().toDouble()
+    val jj = i.toString() + bump().toString()
+    return "$a $b $c $e $g $h $j $k $l $m2 $o $p $q $r $t $u $v $w $z $aa $bb $cc $dd $ee $ff $gg $hh $ii $jj"
+}
+
+fun assigns(n: Int, xs: List<Long>): String {
+    var i = (n % 5).toLong()
+    var acc = 0L
+    var log = ""
+    fun bump(): Long {
+        i += 1L
+        acc += 100L
+        return i
+    }
+    fun tag(t: String): String {
+        log += t
+        return t
+    }
+    i += bump()
+    val a = i
+    i = i + bump()
+    val b = i
+    i -= bump() * 2L
+    acc += bump() + acc
+    var k = 0
+    val picks = listOf(10L, 20L, 30L, 40L)
+    fun next(): Int {
+        k += 1
+        return k
+    }
+    val c = picks[k] + picks[next()] + picks[k]
+    log += tag("a") + log + tag("b")
+    val e = xs.getOrNull(k) ?: bump()
+    return "$a $b $i $acc $c $log $e $k"
+}
+
+
+
+fun boundsOnce(n: Int): String {
+    var calls = 0
+    var hi = (n % 4 + 4) % 4 + 1
+    fun limit(): Int {
+        calls += 1
+        return hi
+    }
+    var seen = ""
+    for (i in 0 until limit()) {
+        hi += 1
+        seen += "$i"
+    }
+    var seen2 = ""
+    for (i in limit()..limit() + 1) {
+        hi -= 1
+        seen2 += "$i"
+    }
+    var k = 3
+    var seen3 = ""
+    for (i in 0 until k) {
+        k += 2
+        seen3 += "$i"
+    }
+    for (i in 0..k) {
+        k -= 1
+    }
+    return "$seen $seen2 $seen3 $calls $hi $k"
+}
+
+fun edges(n: Int, x: Long): String {
+    var a = 0
+    for (i in (n - 1)..n) {
+        a += 1
+        if (a > 5) break
+    }
+    var b = 0
+    for (i in n until n + 2) {
+        b += 1
+        if (b > 5) break
+    }
+    var c = 0
+    for (i in (x - 2L)..x) {
+        c += 1
+        if (c > 5) break
+    }
+    var e = 0
+    for (i in x until x + 3L) {
+        e += 1
+        if (e > 5) break
+    }
+    var g = 0L
+    for (i in 0 until n % 7) {
+        g += i.toLong()
+    }
+    var h = 0L
+    for (i in x % 5L..x % 5L + 2L) {
+        h += i
+    }
+    return "$a $b $c $e $g $h"
+}
+
+fun listLoop(xs: List<Long>): String {
+    var list = xs.take(3)
+    var seen = ""
+    for (v in list) {
+        list = list + (v + 1L)
+        seen += "$v,"
+    }
+    var set = xs.toSet()
+    var count = 0
+    for (v in set) {
+        set = set + (v * 31L)
+        count += 1
+    }
+    var m = mapOf(1L to "a", 2L to "b")
+    var keys = ""
+    for ((k, v) in m) {
+        m = mapOf(k + 10L to v)
+        keys += "$k$v"
+    }
+    return "$seen ${list.size} $count ${set.size} $keys $m"
+}
+
+
+
+
+fun refLocalFun(x: Long): String {
+    fun twice(v: Long): Long = v + 1000L
+    val f = ::twice
+    return "${f(x)} ${listOf(x).map(::twice)} ${twice(x)}"
+}
+
+fun refParam(twice: (Long) -> Long, x: Long): String = "${listOf(x).map(::twice)} ${twice(x)}"
+
+fun refLocalVal(x: Long): String {
+    val twice = 5L
+    return "${listOf(x).map(::twice)} $twice"
+}
+
+
+
+data class Error(val string: String, val len: Long, val type: Long?)
+data class Time(val time: Long, val func: String)
+enum class Go { nil, iota, len, Map }
+
+fun init(): String = "init"
+fun main(): String = "main"
+fun len(xs: List<Long>): Int = -1
+fun string(x: Long): String = "s$x"
+fun int64(n: Int): Long = -7L
+fun append(xs: List<Long>, v: Long): List<Long> = listOf(v)
+fun panic(m: String): String = "calm $m"
+fun make(n: Int): List<Long> = listOf(n.toLong())
+fun new(x: Long): Long = x + 1L
+fun copy(a: List<Long>, b: List<Long>): Int = 42
+fun print(s: String): String = s
+fun float64(x: Long): Double = 0.5
+fun cap(xs: List<Long>): Int = -3
+fun delete(m: Map<String, Long>, k: String): Long = -4L
+val math: Long = 3L
+val strings: String = "strs"
+val fmt: Long = 4L
+val rt: Long = 5L
+val time: Long = 6L
+val any: Long = 8L
+
+fun locals(xs: List<Long>, s: String, x: Long, n: Int, d: Double): String {
+    val len = xs.size + 1
+    val nil = xs.firstOrNull()
+    val string = s + "!"
+    val func = { v: Long -> v + 1L }
+    val type = n.toLong() + x % 7L
+    val range = xs.take(2)
+    val map = mapOf(s to x)
+    val go = xs.map { it * 2L }
+    val int64 = n.toLong()
+    val float64 = x.toDouble()
+    val iota = d.toLong()
+    val append = xs + x
+    val error = if (nil == null) "none" else "some $nil"
+    val kogo = Duration.ofSeconds(x % 100L, 0L)
+    val rt = Instant.ofEpochSecond(x % 1000L, 0L).plus(kogo)
+    val time = rt.epochSecond
+    val math = d.roundToLongOrZero()
+    val strings = s.trim().take(3)
+    val fmt = "$len $nil $string ${func(type)} $range $map $go $int64 $float64 $iota $append $error $kogo $rt $time $math $strings"
+    var var1 = 0L
+    for (chan in xs) {
+        val select = chan % 2L
+        if (select == 0L) continue
+        var1 += chan
+    }
+    val struct = Error(string, len.toLong(), nil)
+    val default = when (struct.type) {
+        null -> "null"
+        else -> "set"
+    }
+    return "$fmt $var1 $struct $default ${xs.size} ${s.length} ${n.toLong()} ${x.toDouble()} ${xs + x} ${nil == null}"
+}
+fun Double.roundToLongOrZero(): Long = if (this == this) (this % 1000.0).roundToLong() else 0L
+

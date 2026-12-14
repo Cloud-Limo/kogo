@@ -5,7 +5,7 @@ package builtins
 
 data class Held<T>(val value: T)
 fun <T> pickOr(v: T, d: T): T = v ?: d
-fun <T> len(v: T): Int = v?.let { 1 } ?: 0
+fun <T> lenOf(v: T): Int = v?.let { 1 } ?: 0
 fun <T> Held<T>.heldOr(d: T): T = value ?: d
 fun <T> isNull(v: T): Boolean = v == null
 fun <T> carry(v: T, f: (T) -> String): String = f(v)
@@ -36,7 +36,7 @@ fun inOrder2(n: Int, xs: List<Long>): String {
 data class MendRow(val k: Long, val i: Int)
 
 fun hunt2Mends(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
-    "dGenericNull" -> "${pickOr(xs.firstOrNull(), y)} ${pickOr<Long?>(null, x)} ${len(xs.firstOrNull())} ${len(s.takeIf { it.isNotEmpty() })} ${Held(ys.lastOrNull()).heldOr(x)} ${Held<String?>(null).heldOr(t)} ${isNull(xs.singleOrNull())} ${carry(xs.firstOrNull()) { "$it" }}"
+    "dGenericNull" -> "${pickOr(xs.firstOrNull(), y)} ${pickOr<Long?>(null, x)} ${lenOf(xs.firstOrNull())} ${lenOf(s.takeIf { it.isNotEmpty() })} ${Held(ys.lastOrNull()).heldOr(x)} ${Held<String?>(null).heldOr(t)} ${isNull(xs.singleOrNull())} ${carry(xs.firstOrNull()) { "$it" }}"
     "dInOrder" -> inOrder2(n, xs)
     "dSortStable" -> "${xs.mapIndexed { i, v -> MendRow(v % 3L, i) }.sortedBy { it.k }} ${(xs + ys).mapIndexed { i, v -> MendRow(v / 2L, i) }.sortedByDescending { it.k }.map { it.i }}"
     else -> null

@@ -8,6 +8,7 @@ import defaults.defaultNames
 import implicit.implicitThis
 import initorder.initNames
 import nested.nestedNames
+import ownext.ownExtNames
 import owned.ownedNames
 import shop.Cents
 import shop.Kind
@@ -281,5 +282,9 @@ fun nestedCases(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String,
     "zExtDefaultList" -> defaultNames(f, xs, s, n, x, y)
     "zOverride" -> defaultNames(f, xs, s, n, x, y)
     "zLam" -> defaultNames(f, xs, s, n, x, y)
+    "eOwnSorted" -> ownExtNames(f, xs, s, n, x, y)
+    "eOwnUpper" -> ownExtNames(f, xs, s, n, x, y)
+    "eOwnGetOrElse" -> ownExtNames(f, xs, s, n, x, y)
+    "eOwnLit" -> ownExtNames(f, xs, s, n, x, y)
     else -> null
 }

@@ -1,0 +1,21 @@
+// DEV-1780's sketch: a program's own extensions named for functions
+// that are extensions in Kotlin's library too (sorted, uppercase,
+// getOrElse), and for take, drop and repeat with a Long. Kotlin calls
+// the package's own before its library's, and so does Kogo: all agree.
+// A package of its own, so no other case calls these.
+package ownext
+
+fun ownExtNames(f: String, xs: List<Long>, s: String, n: Int, x: Long, y: Long): String? = when (f) {
+    "eOwnSorted" -> "${xs.sorted()}"
+    "eOwnUpper" -> "${s.uppercase()}"
+    "eOwnGetOrElse" -> "${mapOf(x to y).getOrElse(x) { -1L }}"
+    "eOwnLit" -> "${s.repeat(2)} ${s.take(n)} ${s.take(x)} ${xs.drop(n)} ${xs.drop(x)}"
+    else -> null
+}
+
+fun List<Long>.sorted(): List<Long> = this
+fun String.uppercase(): String = "UP"
+fun <K, V> Map<K, V>.getOrElse(key: K, defaultValue: () -> V): V = defaultValue()
+fun String.take(n: Long): String = "mine$n"
+fun List<Long>.drop(n: Long): List<Long> = listOf(n)
+fun String.repeat(n: Long): String = "rep$n"

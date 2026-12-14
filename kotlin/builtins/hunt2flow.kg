@@ -38,6 +38,13 @@ fun hunt2Flow(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n
     "jTrailing" -> "${run2 { it + x }} ${run2(y) { it * 2L }} ${run2(f = { it - 1L })} ${both({ it + x })} ${both({ it + x }) { it - y }} ${both(g = { it + 1L }, f = { it * x })}"
     "jCaptures" -> captures(xs)
     "jDestructure" -> destructure2(xs, ys)
+    // Where a template's simple name ends; which sumOf a lambda that
+    // is a literal chooses, and ifEmpty's type: all agree.
+    "sTemplateNames" -> tmpl(x, y, s)
+    "sTemplateLambda" -> "${xs.map { "$it$it _$it" }} ${xs.map { v -> "$v${v}v" }}"
+    "uSumLit" -> "${xs.sumOf { 2000000000 }} ${xs.sumOf { 1 }} ${xs.sumOf { 1 } + x} ${xs.sumOf { 1.5 }} ${xs.sumOf { if (it > 0L) 1500000000 else 2 }} ${xs.sumOf { n }} ${xs.sumOf { it }} ${xs.sumOf { it.toInt() }} ${xs.sumOf { 1L }}"
+    "uSumMixed" -> "${xs.sumOf { 2000000000 * 2 }} ${xs.sumOf { -2000000000 - 1000000000 }} ${ys.sumOf { 1 + n }} ${ys.sumOf { it.toDouble() / 3.0 }} ${ys.sumOf { m * 1000000 }}"
+    "uIfEmpty" -> "${s.ifEmpty { "x" }} ${s.ifEmpty { null }} ${s.ifBlank { "b" }} ${s.ifEmpty { null }?.length}"
     else -> null
 }
 
@@ -361,4 +368,15 @@ fun destructure2(xs: List<Long>, ys: List<Long>): String {
     }
     val c = m.keys.toList().map { k -> k + (m[k] ?: 0L) }
     return "$a $b $out $c"
+}
+
+data class Tp(val a: Long, val list: List<Long>)
+fun tmpl(x: Long, y: Long, s: String): String {
+    val x_y = x * 100L
+    val x1 = x + 1L
+    val x_ = -x
+    val xY = y
+    val p = Tp(x, listOf(y))
+    val it2 = "i"
+    return "$x_y|$x1|$x_|$xY|$x.y|$x-y|$x$y|$x _|$p.a|${p.a}|$p.list[0]|${p.list[0]}|$s.length|$it2|$x`|$x'|$x\$y|$x${y}_|${x}_y"
 }

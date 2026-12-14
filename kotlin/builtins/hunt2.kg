@@ -4,6 +4,7 @@
 // agreed on all 250 inputs.
 package builtins
 
+import defaults.defaultNames
 import implicit.implicitThis
 import initorder.initNames
 import nested.nestedNames
@@ -265,5 +266,11 @@ fun nestedCases(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String,
     "cImplicit" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
     "oInitIface" -> initNames(f)
     "oInitIfaceText" -> initNames(f)
+    "zCtorDefault" -> defaultNames(f, x, y)
+    "zCtorDefault2" -> defaultNames(f, x, y)
+    "zLocalOrder" -> defaultNames(f, x, y)
+    "zLambdaBefore" -> defaultNames(f, x, y)
+    "zUseBefore" -> defaultNames(f, x, y)
+    "zBlockBefore" -> defaultNames(f, x, y)
     else -> null
 }

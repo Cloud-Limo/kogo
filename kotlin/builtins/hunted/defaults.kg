@@ -1,0 +1,55 @@
+// DEV-1780's sketch, finding 10: a data class's default that names an
+// earlier property reads the top-level val of that name in Kogo, and
+// the property in Kotlin. Then names read before a local of that name
+// is declared, which agree. A package of its own for its top-level vals.
+package defaults
+
+fun defaultNames(f: String, x: Long, y: Long): String? = when (f) {
+    // DIFFERS (finding 10): Kotlin "Trip(from=4, to=5, fare=20) ...",
+    // Kogo "Trip(from=4, to=101, fare=20) ...".
+    "zCtorDefault" -> "${Trip(x)} ${Trip(x, y)} ${Trip(from = x)}"
+    // DIFFERS (finding 10): Kotlin "Cap(limit=4, twice=8) ...",
+    // Kogo "Cap(limit=4, twice=20) ...".
+    "zCtorDefault2" -> "${Cap(x)} ${Cap(limit = y)}"
+    "zLocalOrder" -> localOrder(x)
+    "zLambdaBefore" -> lambdaBefore(x)
+    "zUseBefore" -> useBefore(x)
+    "zBlockBefore" -> blockBefore(x)
+    else -> null
+}
+
+val from: Long = 100L
+val limit: Long = 10L
+data class Trip(val from: Long, val to: Long = from + 1L, val fare: Long = limit * 2L)
+data class Cap(val limit: Long, val twice: Long = limit * 2L)
+fun helper(x: Long): Long = -1L
+
+fun localOrder(x: Long): String {
+    fun a(v: Long): Long = helper(v)
+    fun helper(v: Long): Long = v * 2L
+    return "${a(x)} ${helper(x)}"
+}
+fun lambdaBefore(x: Long): String {
+    val g = { v: Long -> v + limit }
+    val limit = 1L
+    return "${g(x)} $limit"
+}
+fun useBefore(x: Long): String {
+    val a = limit + x
+    val limit = 1L
+    return "$a $limit"
+}
+fun blockBefore(x: Long): String {
+    var out = ""
+    if (x % 2L == 0L) {
+        out += "$limit "
+        val limit = 2L
+        out += "$limit "
+    }
+    for (i in 0 until 2) {
+        out += "$limit "
+        val limit = i.toLong()
+        out += "$limit "
+    }
+    return out
+}

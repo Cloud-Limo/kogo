@@ -1,0 +1,69 @@
+// DEV-1780's sketch, finding 2: a top-level val or fun named for a
+// member Kotlin has and the prelude lacks, read in an extension through
+// its implicit this. Kotlin reads the receiver's member; Kogo, which
+// has no such member, the top-level name. A package of its own, so its
+// names are no other case's.
+package implicit
+
+import kogo.time.Duration
+import kogo.time.Instant
+import kogo.time.LocalDate
+import kogo.time.ZoneId
+import kogo.time.ZonedDateTime
+
+enum class Tier { Gold, Silver, Bronze }
+
+val zone: ZoneId = ZoneId.of("Australia/Sydney")
+
+val year: Int = 1999
+
+val ordinal: Int = -1
+
+val values: List<Long> = listOf(-5L)
+
+val nano: Int = -9
+
+val code: Int = 7
+
+fun indexOf(element: Long): Int = -7
+
+fun ZonedDateTime.startOfDay(): ZonedDateTime = toLocalDate().atStartOfDay(zone)
+
+fun ZonedDateTime.zoneText(): String = "$zone"
+
+fun ZonedDateTime.yearOf(): Int = year
+
+fun LocalDate.yearOf(): Int = year
+
+fun Tier.rank(): Int = ordinal
+
+fun Map<String, Long>.all(): String = "$values"
+
+fun Instant.nanos(): Int = nano
+
+fun Duration.nanos(): Int = nano
+
+fun List<Long>.where(v: Long): Int = indexOf(v)
+
+fun Instant.inZone(): ZonedDateTime = atZone(zone)
+
+fun Char.num(): Int = code
+
+fun String.codes(): List<Int> = map { it.num() }
+
+fun at(x: Long, n: Int): ZonedDateTime =
+    Instant.ofEpochSecond(x % 2000000000L, n.toLong()).atZone(ZoneId.of(listOf("UTC", "America/New_York", "Australia/Sydney")[(n % 3 + 3) % 3]))
+
+fun implicitThis(f: String, xs: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long): String? = when (f) {
+    // DIFFER.
+    "iZone" -> "${at(x, n).startOfDay()} ${at(x, n).zoneText()}"
+    "iYear" -> "${at(x, n).yearOf()} ${at(x, n).toLocalDate().yearOf()}"
+    "iOrdinal" -> "${Tier.entries[(n % 3 + 3) % 3].rank()}"
+    "iValues" -> mapOf(s to x, t to y).all()
+    "iNano" -> "${Instant.ofEpochSecond(x % 1000L, (n % 1000).toLong()).nanos()} ${Duration.ofSeconds(y % 1000L, (m % 1000).toLong()).nanos()}"
+    "iIndexOf" -> "${xs.where(x)} ${xs.where(1L)}"
+    // Agree: Instant has no zone, and the prelude has Char.code.
+    "iInstantZone" -> "${Instant.ofEpochSecond(x % 2000000000L, 0L).inZone()}"
+    "iCharCode" -> "${s.codes()}"
+    else -> null
+}

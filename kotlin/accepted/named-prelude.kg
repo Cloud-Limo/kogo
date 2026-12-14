@@ -1,5 +1,5 @@
 // kotlinc refuses line 8
-// DEV-1780's sketch, finding 5: kogo check passes this file and
+// DEV-1780's sketch, finding 6: kogo check passes this file and
 // kotlinc refuses it. Kotlin's split takes delimiters and its trim
 // chars, each a vararg, and its listOf of one takes element. The task
 // does not read this directory.

@@ -24,7 +24,7 @@ fun hunt2Flow(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n
     "fBoundsOnce" -> boundsOnce(n)
     "fEdges" -> edges(n, x)
     "fListLoop" -> listLoop(xs)
-    // DIFFERS, finding 2 (fRefLocalFun): ::twice beside a local fun twice is the
+    // DIFFERS, finding 3 (fRefLocalFun): ::twice beside a local fun twice is the
     // local fun in Kotlin and the top-level one in Kogo. The other two agree.
     "fRefLocalFun" -> refLocalFun(x % 100L)
     "fRefParam" -> refParam({ it + 500L }, x % 100L)

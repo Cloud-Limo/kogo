@@ -4,6 +4,7 @@
 // agreed on all 250 inputs.
 package builtins
 
+import implicit.implicitThis
 import shop.Cents
 import shop.Kind
 import shop.Money
@@ -55,7 +56,7 @@ fun hunt2(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: In
     "rSmartWhen" -> viaWhen(shapeOf(x))
     "rSmartIf" -> viaIf(shapeOf(x))
     "rDirect" -> "${Figure.Circle(x).label()} ${Figure.Circle(x).r}"
-    // DIFFERS, finding 3: an extension component1 on a program's own
+    // DIFFERS, finding 5: an extension component1 on a program's own
     // data class is called by name, where Kotlin calls the member.
     "rOwnComponent" -> "${destruct(Crate(x))} ${Crate(x).component1()}"
     // Agree: a program of three packages.
@@ -68,7 +69,7 @@ fun hunt2(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: In
     "pPrivate" -> "${viaA(x)} ${viaB(x)} ${secretA()} ${secretB()}"
     "pEq" -> "${Money(x) == Money(y)} ${setOf(Money(x), Money(y), Money(x)).size} ${mapOf(Money(x) to 1, Money(y) to 2)[Money(x)]} ${Kind.Small == shopKind(x)} ${DeepKind.Small.name}"
     "pImportVsOwnLit" -> "${cost(x)} ${cost(n)}"
-    // DIFFERS, finding 2: another package's internal fun fits the call
+    // DIFFERS, finding 4: another package's internal fun fits the call
     // in Kotlin, whose internal is the module's, and is unseen in Kogo.
     "pInternalLiteral" -> "${rate(1)} ${rate(x)} ${inside(n, x)}"
     "pInternalGeneric" -> show(x)
@@ -77,6 +78,7 @@ fun hunt2(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: In
         ?: hunt2Literals(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Orders(f, xs, ys, s, t, n, m, x, y, d)
         ?: hunt2Mends(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Values(f, xs, ys, s, t, n, m, x, y, d)
         ?: hunt2Order(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Flow(f, xs, ys, s, t, n, m, x, y, d)
+        ?: implicitNames(f, xs, s, t, n, m, x, y) ?: implicitEither(f, s, n, m, x)
 }
 
 fun cost(x: Int): String = "own.cost"
@@ -202,3 +204,28 @@ fun asRule(r: Rule): Rule = r
 data class Calc(val scale: Long)
 
 fun Calc.scale(v: Long): Long = v * 2L
+
+// Finding 2 on an Either, whose Kotlin name arrow.kt gives this package alone.
+fun implicitEither(f: String, s: String, n: Int, m: Int, x: Long): String? = when (f) {
+    "iIsLeft" -> "${pick(s, n, m, x).failed()}" // DIFFERS
+    else -> null
+}
+
+fun isLeft(): Boolean = false
+
+fun Either<String, Long>.failed(): Boolean = isLeft()
+
+// Finding 2's cases are hunted/implicit.kg's; cases gen reads a case's
+// name from this directory's files, so each is named here. The first
+// six DIFFER; the last two agree.
+fun implicitNames(f: String, xs: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long): String? = when (f) {
+    "iZone" -> implicitThis(f, xs, s, t, n, m, x, y)
+    "iYear" -> implicitThis(f, xs, s, t, n, m, x, y)
+    "iOrdinal" -> implicitThis(f, xs, s, t, n, m, x, y)
+    "iValues" -> implicitThis(f, xs, s, t, n, m, x, y)
+    "iNano" -> implicitThis(f, xs, s, t, n, m, x, y)
+    "iIndexOf" -> implicitThis(f, xs, s, t, n, m, x, y)
+    "iInstantZone" -> implicitThis(f, xs, s, t, n, m, x, y)
+    "iCharCode" -> implicitThis(f, xs, s, t, n, m, x, y)
+    else -> null
+}

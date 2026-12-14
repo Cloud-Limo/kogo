@@ -40,7 +40,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 	c := &checker{
 		info: &Info{
 			Types: map[syntax.Node]Type{}, Uses: map[syntax.Node]Object{}, Calls: map[syntax.Node]*Call{},
-			Narrowed: map[*syntax.Ident]Type{}, Vars: map[syntax.Node][]*Var{}, Funcs: map[syntax.Node]*Func{},
+			Narrowed: map[syntax.Node]Type{}, Vars: map[syntax.Node][]*Var{}, Funcs: map[syntax.Node]*Func{},
 			Classes: map[*syntax.ClassDecl]*TypeDecl{}, Fails: map[syntax.Node]Type{}, SQL: map[*syntax.SQL]*Query{}, APIs: map[*syntax.API]*API{}, Queues: map[*syntax.Queue]*Queue{}, Works: map[*syntax.Work]*WorkList{}, Envs: map[*syntax.File]Type{}, Commands: map[*syntax.Commands]*CommandList{}, Core: core,
 		},
 		pkgs: map[string]*pkg{}, members: map[string][]*Func{}, imports: map[*syntax.File]map[string]*pkg{},
@@ -133,6 +133,7 @@ type checker struct {
 	raiseThis  bool                      // a raise scope's block lies between here and the this in scope
 	lambdas    []*syntax.Lambda          // the lambdas around this place
 	acted      bool                      // the fun at hand has called an action
+	paths      map[path]*Var             // each path of properties a test may narrow, as a name of its own
 	inTx       int                       // how many of lambdas are handed a Tx
 	txNames    []*syntax.Ident           // names of tables from outside the innermost of them: txTables
 	localFuns  map[*syntax.FunDecl]bool  // each local fun, for txCalls

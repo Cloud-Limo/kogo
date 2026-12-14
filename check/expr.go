@@ -215,9 +215,17 @@ func first(at syntax.Node) syntax.Node {
 }
 
 func (c *checker) mismatch(at syntax.Node, got, want Type) {
-	at = first(at)
 	fix := ""
+	why := ""
+	if x, ok := at.(syntax.Expr); ok && (fits(nonNull(got), want) || fits(want, got)) {
+		why = c.unstable(x)
+	}
+	at = first(at)
 	switch {
+	case why != "" && fits(nonNull(got), want):
+		fix = ": " + why + ", so no test narrows it (spec.md 4): bind it to a val and test that, or give the value to use instead with ?:"
+	case why != "":
+		fix = ": " + why + ", so no test narrows it (spec.md 4): bind it to a val and test that"
 	case fits(nonNull(got), want):
 		fix = ": it may be null, so test it first, or give the value to use instead with ?:"
 	case number(got) && number(want):
@@ -650,12 +658,12 @@ func (c *checker) sel(e *syntax.Select) Type {
 	}
 	if t, ok := c.member(e, e.X, base, e.Name); ok {
 		if e.Safe {
-			t = nullable(t)
+			return nullable(t)
 		}
-		return t
+		return c.pathType(e, t)
 	}
 	if _, ok := base.(*Nullable); ok {
-		return c.errorf(e, "nullable", "this %s may be null: write ?.%s, or test it for null first", rt, e.Name)
+		return c.errorf(e, "nullable", "this %s may be null: %s", rt, c.nullFix(e.X, "write ?."+e.Name+", or test it for null first"))
 	}
 	return c.errorf(e, "unknown-name", "a %s has no property %s", base, e.Name)
 }
@@ -785,7 +793,7 @@ func (c *checker) operator(at syntax.Node, name string, x syntax.Expr, xt Type, 
 		return unknown
 	case cands == nil && null && bare:
 		c.expr(y, nil)
-		return c.errorf(x, "nullable", "this %s may be null: test it for null first, or give the value to use instead with ?:", xt)
+		return c.errorf(x, "nullable", "this %s may be null: %s", xt, c.nullFix(x, "test it for null first, or give the value to use instead with ?:"))
 	case cands == nil:
 		if yt := c.expr(y, nil); name == "plus" && is(yt, tString) && c.charText(at, xt, "before +") {
 			return unknown
@@ -881,14 +889,139 @@ func (c *checker) variant1(t syntax.Type, subject Type) Type {
 }
 
 // narrowable gives the name that e is, when a test can narrow it: a
-// local val or a parameter.
+// local val or a parameter, or a path of properties read from one,
+// which stands as a name of its own (spec.md section 4).
 func (c *checker) narrowable(e syntax.Expr) *Var {
-	if id, ok := e.(*syntax.Ident); ok {
-		if v, ok := c.info.Uses[id].(*Var); ok && (v.Kind == Local || v.Kind == Param) && !v.Mutable {
+	switch e := e.(type) {
+	case *syntax.Ident:
+		if v, ok := c.info.Uses[e].(*Var); ok && (v.Kind == Local || v.Kind == Param) && !v.Mutable {
 			return v
 		}
+	case *syntax.Select:
+		return c.paths[c.pathKey(e)]
 	}
 	return nil
+}
+
+// A path is a property read from a name that narrows, or from such a
+// path.
+type path struct{ root, prop *Var }
+
+// pathKey gives the path e is, or the zero path when a test cannot
+// narrow it: a property is a data class's constructor val, read with
+// no ?. from a name or a path that narrows.
+func (c *checker) pathKey(e *syntax.Select) path {
+	p, ok := c.info.Uses[e].(*Var)
+	if !ok || e.Safe || p.Kind != Property || p.Owner == nil || p.Owner.Kind != "data class" {
+		return path{}
+	}
+	if root := c.narrowable(e.X); root != nil {
+		return path{root, p}
+	}
+	return path{}
+}
+
+// pathType gives the type of e, declared as t, where a test has
+// narrowed it as a path of properties.
+func (c *checker) pathType(e *syntax.Select, t Type) Type {
+	k := c.pathKey(e)
+	if k.root == nil {
+		return t
+	}
+	if c.paths == nil {
+		c.paths = map[path]*Var{}
+	}
+	v := c.paths[k]
+	if v == nil {
+		v = &Var{Kind: Local, Name: k.root.Name + "." + k.prop.Name, Type: t}
+		c.paths[k] = v
+	}
+	if n := c.typeOf(v); n != v.Type {
+		c.info.Narrowed[e] = n
+		return n
+	}
+	return t
+}
+
+// pathText gives the text of a name, a path or a call on one, or ""
+// for any other expression.
+func pathText(e syntax.Expr) string {
+	switch e := e.(type) {
+	case *syntax.Ident:
+		return e.Name
+	case *syntax.Select:
+		x := pathText(e.X)
+		if x == "" {
+			return ""
+		}
+		if e.Safe {
+			return x + "?." + e.Name
+		}
+		return x + "." + e.Name
+	case *syntax.Call:
+		if f := pathText(e.Fun); f != "" && len(e.Args) == 0 {
+			return f + "()"
+		} else if f != "" {
+			return f + "(...)"
+		}
+	}
+	return ""
+}
+
+// nullFix gives the end of the message for x, a value that may be
+// null used where it may not: what tells why no test narrows it, or
+// plain.
+func (c *checker) nullFix(x syntax.Expr, plain string) string {
+	if why := c.unstable(x); why != "" {
+		return why + ", so no test narrows it (spec.md 4): bind it to a val and test that, or give the value to use instead with ?:"
+	}
+	return plain
+}
+
+// unstable says why no test narrows e, a name, a path or a call, or
+// gives "" when e is none of those or a test does narrow it (spec.md
+// section 4).
+func (c *checker) unstable(e syntax.Expr) string {
+	text := pathText(e)
+	if text == "" {
+		return ""
+	}
+	switch e := e.(type) {
+	case *syntax.Ident:
+		switch v, _ := c.info.Uses[e].(*Var); {
+		case v == nil:
+		case v.Mutable:
+			return text + " is a var, which may change"
+		case v.Kind == Property:
+			return text + " is a member of this written bare: write this." + text
+		}
+	case *syntax.Call:
+		return text + " is a call's result, which may differ at each call"
+	case *syntax.Select:
+		if c.narrowable(e) != nil {
+			return ""
+		}
+		if e.Safe {
+			return text + " has ?. in it"
+		}
+		switch o := c.info.Uses[e].(type) {
+		case *Func:
+			if o.Kind == Getter {
+				return text + " is an extension val, read anew each time"
+			}
+		case *Var:
+			switch {
+			case o.Kind != Property || o.Owner == nil:
+			case o.Owner.Kind == "interface" || o.Owner.Kind == "sealed interface":
+				return text + " is an interface's val, which an override may give a getter"
+			case o.Owner.Kind == "data class":
+				if why := c.unstable(e.X); why != "" {
+					return "in " + text + ", " + why
+				}
+			}
+		}
+	}
+	return ""
 }
 
 func null(e syntax.Expr) bool {

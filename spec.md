@@ -331,10 +331,16 @@ There is one absent value, `null`, and it only inhabits `T?`.
 - `x?.f()`, `x ?: y`, `x ?: return y`, `x ?: raise(e)`.
 - A test narrows a name (a smart cast): where `x != null` is known to
   hold, `x` of type `T?` is a `T`, and where `x is V` is, `x` of a sealed
-  interface type is its variant `V`. Only a name narrows: a local `val`
-  or a parameter, a lambda's included. A `var` never narrows, and nor
-  does a path such as `booking.price`, though Kotlin narrows some: bind
-  it to a `val` first.
+  interface type is its variant `V`. A test narrows a name, or a path of
+  properties read from one, such as `input.id` or `booking.row.price`. A
+  name is a local `val` or a parameter, a lambda's included, or `this`;
+  a property is a `val` of a data class's constructor. What may differ
+  at its next read does not narrow: a `var`, an extension `val` (its
+  getter runs each time), an interface's `val` (an override may give it
+  a getter, and Kotlin does not narrow it), a call's result, and a path
+  with `?.` in it. Nor does a member of `this` written bare, `price`
+  for `this.price`, though Kotlin narrows it: write `this.price`. The
+  checker names which of these a path is: bind it to a `val` first.
 - The tests are `x != null`, `x == null` and `x is T`, joined by `&&`,
   `||` and `!`, and the `is` and `null` branches of `when (x)`. In
   `a && b`, `b` is read knowing `a` holds; in `a || b`, knowing it does

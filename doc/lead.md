@@ -58,9 +58,10 @@ and holds only what a decision needs.
     Greg only what is his, in a short reply, and start `lin watch`
     again. With none printed it was `quiet` for two hours, or stopped:
     say nothing and do not start it again.
-  - A key of an issue the clerk freed to Todo: read it and start it, as
-    Choosing how a step runs says. When every key printed is an issue
-    already started, start `lin watch` again and say nothing.
+  - A key of an issue the clerk freed to Todo: read it and do what its
+    `Parked:` line says, starting a step as Choosing how a step runs
+    says. When every key printed is an issue already started, start
+    `lin watch` again and say nothing.
   - Before you label an issue `lead` yourself, `lin watch --seen
     DEV-NNN`; the watcher runs on.
   - Give each of these calls a description of a few words, and print no

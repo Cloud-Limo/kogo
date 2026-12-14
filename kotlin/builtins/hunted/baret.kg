@@ -1,0 +1,26 @@
+// DEV-1780's sketch, finding 8: an extension on a bare T named for a
+// member of a List, a Map, an enum or a number. extension-member
+// refuses such a name on those receivers and not on T, so kogo check
+// passes; Kotlin calls the member and Kogo the extension. A package of
+// its own: an extension on T reaches every call in its package.
+package baret
+
+fun bareTNames(f: String, xs: List<Long>, s: String, n: Int, x: Long, y: Long): String? = when (f) {
+    // DIFFER (finding 8), all four: Kotlin calls the member, Kogo the
+    // extension: "0 0 0" there and "-7 -7 -8" here for a list of 1.
+    "gIndexOf" -> "${xs.indexOf(x)} ${xs.indexOf(1L)} ${xs.lastIndexOf(1L)}"
+    "gContainsKey" -> "${mapOf(s to x).containsKey(s)} ${mapOf(s to x).containsValue(x)}"
+    "gOrdinal" -> "${Lvl.Hi.ordinal} ${Lvl.Lo.ordinal}"
+    "gOther" -> "${xs.subList(0, 0)} ${x.compareTo(y)} ${n.toChar()}"
+    else -> null
+}
+
+enum class Lvl { Lo, Hi }
+fun <T> T.indexOf(element: Long): Int = -7
+fun <T> T.containsKey(key: String): Boolean = false
+val <T> T.ordinal: Int get() = -1
+fun <T> T.lastIndexOf(element: Long): Int = -8
+fun <T> T.containsValue(value: Long): Boolean = false
+fun <T> T.subList(fromIndex: Int, toIndex: Int): String = "mine"
+fun <T> T.compareTo(other: Long): Int = 99
+fun <T> T.toChar(): String = "mine"

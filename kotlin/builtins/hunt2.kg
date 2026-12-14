@@ -4,6 +4,7 @@
 // agreed on all 250 inputs.
 package builtins
 
+import baret.bareTNames
 import defaults.defaultNames
 import implicit.implicitThis
 import initorder.initNames
@@ -61,7 +62,7 @@ fun hunt2(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: In
     "rSmartWhen" -> viaWhen(shapeOf(x))
     "rSmartIf" -> viaIf(shapeOf(x))
     "rDirect" -> "${Figure.Circle(x).label()} ${Figure.Circle(x).r}"
-    // DIFFERS, finding 8: an extension component1 on a program's own
+    // DIFFERS, finding 9: an extension component1 on a program's own
     // data class is called by name, where Kotlin calls the member.
     "rOwnComponent" -> "${destruct(Crate(x))} ${Crate(x).component1()}"
     // Agree: a program of three packages.
@@ -289,5 +290,9 @@ fun nestedCases(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String,
     "eOwnUpper" -> ownExtNames(f, xs, s, n, x, y)
     "eOwnGetOrElse" -> ownExtNames(f, xs, s, n, x, y)
     "eOwnLit" -> ownExtNames(f, xs, s, n, x, y)
+    "gIndexOf" -> bareTNames(f, xs, s, n, x, y) // DIFFERS
+    "gContainsKey" -> bareTNames(f, xs, s, n, x, y) // DIFFERS
+    "gOrdinal" -> bareTNames(f, xs, s, n, x, y) // DIFFERS
+    "gOther" -> bareTNames(f, xs, s, n, x, y) // DIFFERS
     else -> null
 }

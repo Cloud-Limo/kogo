@@ -331,9 +331,9 @@ There is one absent value, `null`, and it only inhabits `T?`.
 - `x?.f()`, `x ?: y`, `x ?: return y`, `x ?: raise(e)`.
 - A test narrows a name (a smart cast): where `x != null` is known to
   hold, `x` of type `T?` is a `T`, and where `x is V` is, `x` of a sealed
-  interface type is its variant `V`. A test narrows a name, or a path of
-  properties read from one, such as `input.id` or `booking.row.price`. A
-  name is a local `val` or a parameter, a lambda's included, or `this`;
+  interface type is its variant `V`. So does a path of properties read
+  from a name, such as `input.id` or `booking.row.price`. A name is a
+  local `val` or a parameter, a lambda's included, or `this`;
   a property is a `val` of a data class's constructor. What may differ
   at its next read does not narrow: a `var`, an extension `val` (its
   getter runs each time), an interface's `val` (an override may give it

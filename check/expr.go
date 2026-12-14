@@ -218,14 +218,15 @@ func (c *checker) mismatch(at syntax.Node, got, want Type) {
 	fix := ""
 	why := ""
 	if x, ok := at.(syntax.Expr); ok && (fits(nonNull(got), want) || fits(want, got)) {
-		why = c.unstable(x)
+		why = c.cannot(x)
 	}
 	at = first(at)
 	switch {
-	case why != "" && fits(nonNull(got), want):
-		fix = ": " + why + ", so no test narrows it (spec.md 4): bind it to a val and test that, or give the value to use instead with ?:"
 	case why != "":
-		fix = ": " + why + ", so no test narrows it (spec.md 4): bind it to a val and test that"
+		fix = ": " + why
+		if fits(nonNull(got), want) {
+			fix += ", or give the value to use instead with ?:"
+		}
 	case fits(nonNull(got), want):
 		fix = ": it may be null, so test it first, or give the value to use instead with ?:"
 	case number(got) && number(want):
@@ -972,56 +973,73 @@ func pathText(e syntax.Expr) string {
 // null used where it may not: what tells why no test narrows it, or
 // plain.
 func (c *checker) nullFix(x syntax.Expr, plain string) string {
-	if why := c.unstable(x); why != "" {
-		return why + ", so no test narrows it (spec.md 4): bind it to a val and test that, or give the value to use instead with ?:"
+	if why := c.cannot(x); why != "" {
+		return why + ", or give the value to use instead with ?:"
 	}
 	return plain
 }
 
-// unstable says why no test narrows e, a name, a path or a call, or
-// gives "" when e is none of those or a test does narrow it (spec.md
-// section 4).
-func (c *checker) unstable(e syntax.Expr) string {
-	text := pathText(e)
-	if text == "" {
+// cannot says why no test narrows e and what to write instead, or
+// gives "" when unstable has no reason for it.
+func (c *checker) cannot(e syntax.Expr) string {
+	why, fix := c.unstable(e)
+	if why == "" {
 		return ""
 	}
+	return why + ", so no test narrows it (spec.md 4): " + fix
+}
+
+// unstable says why no test narrows e, a name, a path or a call, and
+// what to write instead, or gives "" when e is none of those or a
+// test does narrow it (spec.md section 4).
+func (c *checker) unstable(e syntax.Expr) (why, fix string) {
+	text := pathText(e)
+	if text == "" {
+		return "", ""
+	}
+	bind := "bind it to a val and test that"
+	iface := func(o *TypeDecl) bool { return o.Kind == "interface" || o.Kind == "sealed interface" }
 	switch e := e.(type) {
 	case *syntax.Ident:
 		switch v, _ := c.info.Uses[e].(*Var); {
 		case v == nil:
 		case v.Mutable:
-			return text + " is a var, which may change"
-		case v.Kind == Property:
-			return text + " is a member of this written bare: write this." + text
+			return text + " is a var, which may change", bind
+		case v.Kind == Global:
+			return text + " is a top-level val, and only a local val or a parameter narrows", bind
+		case v.Kind != Property || v.Owner == nil:
+		case iface(v.Owner):
+			return text + " is an interface's val, which an override may give a getter", bind
+		case v.Owner.Kind == "data class":
+			return text + " is a member of this written bare", "write this." + text
 		}
 	case *syntax.Call:
-		return text + " is a call's result, which may differ at each call"
+		return text + " is a call's result, which may differ at each call", bind
 	case *syntax.Select:
 		if c.narrowable(e) != nil {
-			return ""
+			return "", ""
 		}
 		if e.Safe {
-			return text + " has ?. in it"
+			return text + " has ?. in it", bind
 		}
 		switch o := c.info.Uses[e].(type) {
 		case *Func:
 			if o.Kind == Getter {
-				return text + " is an extension val, read anew each time"
+				return text + " is an extension val, read anew each time", bind
 			}
 		case *Var:
 			switch {
 			case o.Kind != Property || o.Owner == nil:
-			case o.Owner.Kind == "interface" || o.Owner.Kind == "sealed interface":
-				return text + " is an interface's val, which an override may give a getter"
+			case iface(o.Owner):
+				return text + " is an interface's val, which an override may give a getter", bind
 			case o.Owner.Kind == "data class":
-				if why := c.unstable(e.X); why != "" {
-					return "in " + text + ", " + why
+				if why, fix := c.unstable(e.X); why != "" {
+					return "in " + text + ", " + why, fix
 				}
 			}
 		}
 	}
-	return ""
+	return "", ""
 }
 
 func null(e syntax.Expr) bool {

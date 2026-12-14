@@ -10401,7 +10401,9 @@ stays the compiler.
   - `Source.pos` writes `sort.Search` and `utf8.RuneCountInString`
     out as loops: the prelude has no binary search, and no count of
     the code points between two offsets of a `Utf8` (the Handoff's
-    speed fix 2, a name for Greg to allow).
+    speed fix 2, a name for Greg to allow). *The count's loop
+    superseded 14 Dec 2026 by "Utf8.codePointCount, and Source.pos by
+    it" (DEV-1787) below.*
   - `unit` is `Lexer.unit(at)`, read at an offset of the lexer's
     `Utf8`, where the Go's takes the rest of the text as a string: a
     `Utf8`'s `slice` answers a `String`, which is not read by byte.

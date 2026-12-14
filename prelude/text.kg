@@ -52,10 +52,10 @@ external fun unicodeLetter(code: Int): Boolean
 // copy; "$src" is the text too. Two are == when their bytes are.
 // An offset outside the text panics, naming it, as a String's index
 // does: a byte is read at 0 to size - 1, and a place between bytes
-// (startsWith, indexOf, slice) is 0 to size. A String never holds
-// bytes that are no UTF-8, so codePointAt, codePointSize and slice
-// panic at an offset inside a character, naming it, where Go would
-// read U+FFFD: a wrong offset shows at once.
+// (startsWith, indexOf, slice, codePointCount) is 0 to size. A String
+// never holds bytes that are no UTF-8, so codePointAt, codePointSize,
+// slice and codePointCount panic at an offset inside a character,
+// naming it, where Go would read U+FFFD: a wrong offset shows at once.
 external class Utf8
 external fun utf8(text: String): Utf8
 external fun Utf8.toString(): String

@@ -10414,7 +10414,9 @@ stays the compiler.
   - `Source.pos` writes `sort.Search` and `utf8.RuneCountInString`
     out as loops: the prelude has no binary search, and no count of
     the code points between two offsets of a `Utf8` (the Handoff's
-    speed fix 2, a name for Greg to allow).
+    speed fix 2, a name for Greg to allow). *The count's loop
+    superseded 14 Dec 2026 by "Utf8.codePointCount, and Source.pos by
+    it" (DEV-1787) below.*
   - `unit` is `Lexer.unit(at)`, read at an offset of the lexer's
     `Utf8`, where the Go's takes the rest of the text as a string: a
     `Utf8`'s `slice` answers a `String`, which is not read by byte.
@@ -10461,6 +10463,31 @@ allocation at every call. With `List<String>.contains` given Go's
 Reopens if the checker follows it (the gate is this measure), if the
 comparison is to run with every change, or when Kogo gains a way to
 hand a failing block to a fun of a program.
+
+## Utf8.codePointCount, and Source.pos by it (DEV-1787), 14 Dec 2026
+
+Greg's ruling on DEV-1772, 14 Dec 2026, in the sitting's "Mend 1":
+the count of the characters between two offsets is a name of Kogo's
+own on `Utf8`, where an author would look for it. This is the name the
+entry on `Utf8` (DEV-1758) said it reopens for, and the "no count of
+the code points between two offsets" that DEV-1669's entry gave as why
+`Source.pos` wrote its loop.
+
+- **`src.codePointCount(start, end)`, between byte offsets**, Go's
+  `utf8.RuneCountInString(text[start:end])`. Kotlin's
+  `String.codePointCount(begin, end)` has the name and the order but
+  counts between UTF-16 units; beside a `Utf8` every offset counts
+  bytes, as its entry says. Its checks are `slice`'s: past the text,
+  `Range [0, 5) out of bounds for length 4`; an offset inside a
+  character panics, naming it, as neither Go nor Kotlin would.
+- **The ASCII shortcut in `codePointSize` is not taken**, as Greg
+  ruled: the research run's commit sat on it.
+- **`Source.pos` ends with one line where its loop stood**, as
+  `syntax/lex.go`'s `pos` does. The comparison of the two parsers on
+  cusoon2's sources went from 4.7 to 3.8 times Go's.
+
+Reopens if an author wants the count from a `String`, or a count by
+UTF-16 units beside a `Utf8`.
 
 ## A list's contains compares by Go's == for a plain kind (DEV-1788), 14 Dec 2026
 

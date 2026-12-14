@@ -39,14 +39,7 @@ fun Source.pos(off: Int): Pos {
         val h = (lo + hi) / 2
         if (lines[h] > off) hi = h else lo = h + 1
     }
-    val line = lo
-    var column = 1
-    var i = lines[line - 1]
-    while (i < off) {
-        i += text.codePointSize(i)
-        column += 1
-    }
-    return Pos(off, line, column)
+    return Pos(off, lo, text.codePointCount(lines[lo - 1], off) + 1)
 }
 
 // fail gives the error that stops the parse of the file at p.

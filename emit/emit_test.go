@@ -1361,6 +1361,12 @@ func TestUtf8(t *testing.T) {
 		{`t.CodePoint("aé", 3)`, "panics: Index 3 out of bounds for length 3"},
 		{`t.From("ab", 3)`, "panics: Index 3 out of bounds for length 2"},
 		{`t.From("ab", 2)`, "true -1"},
+		{`t.Count("aé😀z", 0, 8)`, "4"},
+		{`t.Count("aé😀z", 3, 7)`, "1"},
+		{`t.Count("aé😀z", 8, 8)`, "0"},
+		{`t.Count("aé😀z", 0, 5)`, "panics: codePointCount: offset 5 is inside a character"},
+		{`t.Count("aé😀z", 2, 3)`, "panics: codePointCount: offset 2 is inside a character"},
+		{`t.Count("aé", 0, 4)`, "panics: Range [0, 4) out of bounds for length 3"},
 	}, `package t
 
 import kogo.text.Utf8
@@ -1411,6 +1417,8 @@ fun byte(text: String, off: Int): Int = utf8(text)[off]
 fun codePoint(text: String, off: Int): Int = utf8(text).codePointAt(off)
 
 fun step(text: String, off: Int): Int = utf8(text).codePointSize(off)
+
+fun count(text: String, start: Int, end: Int): Int = utf8(text).codePointCount(start, end)
 
 fun from(text: String, off: Int): String = "${utf8(text).startsWith("", off)} ${utf8(text).indexOf("b", off)}"
 `)

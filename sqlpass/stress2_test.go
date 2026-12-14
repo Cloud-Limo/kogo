@@ -57,6 +57,20 @@ func TestStress2WholeRowCastThroughText(t *testing.T) {
 	wantSignature(t, c, `select (b::text)::b2 as row from b`, "() -> row: b2(id: Int?, label: String?, opt: Int?)?")
 }
 
+// P1, a second form: a cast the schema makes from a function of
+// Postgres's own that gives null for a value. uncast tells a cast
+// function of Postgres's by its oid, so the cast is stepped through
+// to the NOT NULL column beneath. pg_column_compression is null for
+// a value that is not compressed, and so m::text is null in every
+// row. The cast goes when the schema's type is dropped.
+func TestStress2CastMadeFromABuiltinFunction(t *testing.T) {
+	c := stressed(t, `
+		create type mood as enum ('sad', 'happy');
+		create table m (id integer primary key, mood mood not null);
+		create cast (mood as text) with function pg_catalog.pg_column_compression("any");`)
+	wantSignature(t, c, `select mood::text as t from m`, "() -> t: String?")
+}
+
 // W2: the wrap puts a write that reads under a with, where Postgres
 // takes no do also rule, so a statement Postgres takes as written is
 // refused, and the message names no change. What the answer is, is

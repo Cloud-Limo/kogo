@@ -1,0 +1,40 @@
+// DEV-1780's sketch: the second hunt's cases, in the harness's form
+// (see lists.kg). A case marked DIFFERS is a finding of that issue's
+// Answer and leaves `mise run kotlin` red on this branch; the others
+// agreed on all 250 inputs.
+package builtins
+
+fun hunt2(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    // DIFFERS, finding 1: a property that holds a function, called by
+    // its name, loses to a fun of that name; Kotlin calls the property.
+    "kInvokeExt" -> "${Deal({ it > 0L }).test(x)}"
+    "kInvokeTop" -> "${Gate({ it > 0L }, x).viaThis()}"
+    "kInvokeIface" -> "${Fixed({ it > 0L }).pass(x)} ${asRule(Fixed({ it > 0L })).pass(x)}"
+    // Agrees: a property that is read beside an extension fun of its name.
+    "kPropFun" -> "${Calc(x).scale} ${Calc(x).scale(y)}"
+    else -> null
+}
+
+data class Deal(val test: (Long) -> Boolean)
+
+fun Deal.test(v: Long): Boolean = false
+
+data class Gate(val open: (Long) -> Boolean, val n: Long)
+
+fun open(v: Long): Boolean = false
+
+fun Gate.viaThis(): Boolean = open(n)
+
+interface Rule {
+    val pass: (Long) -> Boolean
+}
+
+data class Fixed(override val pass: (Long) -> Boolean) : Rule
+
+fun Rule.pass(v: Long): Boolean = false
+
+fun asRule(r: Rule): Rule = r
+
+data class Calc(val scale: Long)
+
+fun Calc.scale(v: Long): Long = v * 2L

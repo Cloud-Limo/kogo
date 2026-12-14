@@ -42,6 +42,10 @@ fun hunt2Values(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String,
     "qDoubleWhen" -> "${whenD(d)} ${whenD(-0.0)} ${whenD(nan())} ${whenN(d.takeIf { n > 0 })} ${whenN(-0.0)}"
     "qListMinus" -> "${xs - ys} ${xs - xs.take(n)} ${(xs + ys) - listOf(x, 1L)} ${listOf(xs, ys, xs) - listOf(xs)} ${listOf(s, t, s) - listOf(s)} ${xs.map { it to 1 } - ys.map { it to 1 }}"
     "qOwnExt" -> "${xs.total()} ${xs.filter { it > 0L }.total()} ${s.initial} ${s.trim().initial.shout(n % 4)} ${xs.second()} ${xs.map { it.half() }.second()?.half()} ${d.pct()} ${(x to y).span()} ${mapOf(s to x, t to y).at(s)} ${mapOf(s to x).at(t)} ${xs.toSet().evens()} ${(xs.toSet() + ys).evens().total()}"
+    "vParse" -> listOf("+5", "-0", "0x1F", "1e5", "1_000", "1.", ".5", "0019", "١٢", " 7", "7 ", "2147483648", "-2147483649", "9223372036854775808", "+", "-", "", "1e400", "-1e-400", "0x1p3", "1f", "1D", "NaN", "-Infinity", "+NaN", "infinity", "1,5", "0b1", "1L", " 5", "5 ", "0x", "1e", "1e+", "0X1.8P1", "１２").map { "${it.toIntOrNull()}/${it.toLongOrNull()}/${it.toDoubleOrNull()}" }.joinToString(" ")
+    "vUnitText" -> "${xs.forEach { }} ${Unit} ${listOf(Unit, Unit)} ${Regex("a+b")}"
+    "vOrders" -> summary(orders(xs, s, t))
+    "vOrders2" -> summary(orders(xs + ys, t, s) + orders(ys, s, s))
     else -> null
 }
 
@@ -98,3 +102,32 @@ fun hunt2Order(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, 
     "nDefaults" -> "${pick(x % 9L, y % 9L)} ${pick(c = 1L, a = x % 9L, b = 2L)} ${Trip(x % 9L, y % 9L)} ${Trip(to = 5L, from = x % 9L)} ${Trip(1L, 2L).copy(from = 7L)}"
     else -> null
 }
+
+data class Line(val sku: String, val qty: Long, val cents: Long, val tags: List<String>)
+data class Order(val id: Long, val lines: List<Line>, val note: String?)
+
+fun orders(xs: List<Long>, s: String, t: String): List<Order> =
+    xs.mapIndexed { i, v ->
+        Order(
+            i.toLong(),
+            listOf(Line(s.take(2), v % 5L, v * 3L, listOf(s, t).filter { it.isNotEmpty() }), Line(t.take(1).ifEmpty { "none" }, (v + 1L) % 4L, 250L, listOf("x"))),
+            t.takeIf { v % 2L == 0L },
+        )
+    }
+
+fun summary(os: List<Order>): String {
+    val lines = os.flatMap { it.lines }
+    val bySku = lines.groupBy { it.sku }
+    val totals = bySku.keys.toList().map { k -> k to (bySku[k] ?: emptyList()).sumOf { it.qty * it.cents } }
+    val best = totals.maxByOrNull { it.second }
+    val index = lines.associateBy { it.sku }
+    val counts = lines.associate { it.sku to it.qty }
+    val tags = lines.flatMap { it.tags }.distinct()
+    val noted = os.count { it.note != null }
+    val any = os.any { o -> o.lines.all { it.qty > 0L } }
+    val firstBig = os.firstOrNull { o -> o.lines.any { it.cents > 1000L } }?.id
+    val third = Triple(lines.size, tags.size, noted)
+    val notes = os.mapNotNull { it.note }.filterNot { it.isBlank() }.toSet()
+    return "$totals $best ${index.keys} ${counts} $tags $noted $any $firstBig $third ${third.first + third.second} $notes ${os.getOrNull(1)?.lines?.lastOrNull()?.sku} ${lines.minByOrNull { it.cents }?.sku} ${lines.sortedByDescending { it.qty }.map { it.qty }} ${lines.map { it.sku }.toSet() - tags.toSet()} ${(tags.toSet() + notes).size}"
+}
+

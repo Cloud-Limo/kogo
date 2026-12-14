@@ -15,6 +15,7 @@ import shop.deep.inner.Money as DeepMoney
 import shop.deep.inner.kindOf
 import shop.deep.inner.price as deepPrice
 import shop.double
+import shop.gate
 import shop.inside
 import shop.kindOf as shopKind
 import shop.label
@@ -35,7 +36,10 @@ fun hunt2(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: In
     "kInvokeExt" -> "${Deal({ it > 0L }).test(x)}"
     "kInvokeTop" -> "${Gate({ it > 0L }, x).viaThis()}"
     "kInvokeIface" -> "${Fixed({ it > 0L }).pass(x)} ${asRule(Fixed({ it > 0L })).pass(x)}"
-    // Agrees: a property that is read beside an extension fun of its name.
+    "kInvokeImport" -> "${gate(x)}"
+    // Agree: a property that is read beside an extension fun of its
+    // name, and a top-level val that holds a function beside a fun.
+    "kTopValFun" -> "${probe(x)}"
     "kPropFun" -> "${Calc(x).scale} ${Calc(x).scale(y)}"
     // Agree: which name wins among an extension, a member, an implicit
     // this, a local and a smart cast.
@@ -168,6 +172,12 @@ fun viaWhen(s: Figure): String = when (s) {
 }
 
 fun viaIf(s: Figure): String = if (s is Figure.Circle) "${s.label()} ${s.r}" else "${s.label()} ${s.r}"
+
+fun gate(v: Long): Boolean = false
+
+val probe: (Long) -> Boolean = { it > 0L }
+
+fun probe(v: Long): Boolean = false
 
 data class Deal(val test: (Long) -> Boolean)
 

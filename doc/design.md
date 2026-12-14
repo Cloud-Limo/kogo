@@ -224,7 +224,7 @@ node, as Go's own type checker gives.
 - The type of every expression, and what every name refers to.
 - For each call, the function chosen, its settled type arguments, and
   whether it can fail and with what error type.
-- Where a name is narrowed, and to what.
+- Where a name, or a path of properties read from one, is narrowed, and to what.
 - For each `sql` literal, its signature and the column that fills each
   property.
 - For each `api` list, its operations in order, and the wire types they

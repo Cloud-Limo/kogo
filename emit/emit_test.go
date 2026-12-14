@@ -236,6 +236,9 @@ func TestEquality(t *testing.T) {
 		{"t.Kind(nil)", "none"},
 		{"t.Kind(rt.Ptr[t.Shape](t.Shape_Line{Length: 3}))", "line 3"},
 		{"t.LengthOf(t.Shape_Dot{})", "0"},
+		{`t.Via(t.Trip{Leg: rt.Ptr(t.Leg{Via: rt.Ptr("B")}), Shape: t.Shape_Line{Length: 4}})`, "B! 4"},
+		{`t.Via(t.Trip{Leg: rt.Ptr(t.Leg{}), Shape: t.Shape_Dot{}})`, "- 0"},
+		{`t.Via(t.Trip{Shape: t.Shape_Dot{}})`, "- 0"},
 	}, `package t
 
 data class Leg(val from: String, val via: String?, val stops: List<Int>)
@@ -258,6 +261,14 @@ fun kind(s: Shape?): String = when (s) {
 }
 
 fun lengthOf(s: Shape): Int = if (s is Shape.Line) s.length else 0
+
+// And a path of properties read from a name, two steps deep.
+data class Trip(val leg: Leg?, val shape: Shape)
+
+fun via(trip: Trip): String {
+    val v = if (trip.leg != null && trip.leg.via != null) trip.leg.via + "!" else "-"
+    return "$v ${if (trip.shape is Shape.Line) trip.shape.length else 0}"
+}
 
 fun mixed(): String {
     val line: Shape = Shape.Line(2)

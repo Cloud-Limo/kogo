@@ -442,13 +442,26 @@ Each entry: what was decided, why, and what would reopen it.
   type (about 25), a fifth step in the order for type arguments. Both only accept more, so
   either can be added later and break nothing. Reopen if ports show repeated rounds of
   checking over this.
-- **Only a name narrows** (15 Nov 2026; spec 4): a local `val` or a parameter, by `!= null`,
-  `== null` and `is`, through `&&`, `||` and `!`, and for the rest of a block when the other
-  branch cannot finish. A name that narrows never changes, so nothing learned is ever
-  forgotten; Kotlin's version is large because it follows `var`s and which properties are
-  stable. Not taken: narrowing a path (`booking.price`), and narrowing after `require`,
-  `check` and `ensure`, both of which Kotlin does. No example or stage-1 port needs either.
-  Reopen if ports keep binding a path to a `val` only to test it.
+- **A name or a path of properties narrows** (15 Nov 2026, reopened 14 Dec 2026; spec 4):
+  a local `val`, a parameter or `this`, or a path of a data class's constructor `val`s read
+  from one, by `!= null`, `== null` and `is`, through `&&`, `||` and `!`, and for the rest
+  of a block when the other branch cannot finish. Neither a name that narrows nor such a
+  path ever changes, so nothing learned is ever forgotten; Kotlin's version is large
+  because it follows `var`s and asks which properties are stable, and Kogo knows by the
+  declaration. In the checker a path is a name of its own in what a test shows, so every
+  rule of a name holds for it. On 15 Nov only a name narrowed, to be reopened "if ports
+  keep binding a path to a `val` only to test it": the port had 3 such `val`s on 27 Nov
+  and 16 on 14 Dec, six of them in Kogo written new, 4 with a comment to explain them;
+  others took `?:` with a default, wrong wherever the default fails the test. Greg said
+  yes on 14 Dec (DEV-1279, DEV-1785). An interface's `val` does not narrow, against the
+  Answer's lean: kotlinc refuses the smart cast, since an override may give it a getter
+  (principle 3; `kotlin/refused/interface-val-narrow.kg`). A member of `this` written
+  bare does not narrow, though Kotlin's does: one site in the port met it. Where a test
+  cannot narrow what it tested, the checker says which and why in place of "test it
+  first". `when (val x = e)` stays refused: it fits 1 of the 16 sites, and the path rule
+  covers that one. Not taken: narrowing after `require`, `check` and `ensure`, which
+  Kotlin does. Reopen if ports keep binding a path that is not one of these, or a call's
+  result, to a `val` only to test it.
 - **Only a statement narrows for the rest of its block** (15 Nov 2026; spec 4): an `if`
   whose other branch cannot finish, and `x ?: return y`. An `if`, `?:` or `when` used as a
   value narrows nothing after it, though Kotlin's does: `val p = x ?: return y` gives `p`,

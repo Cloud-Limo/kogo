@@ -2394,6 +2394,12 @@ fun two_r(): Int = 2
 fun apply(n: Int, f: (Int, Int) -> Int, k: Int = 1): Either<String, Int> = either { f(n, k) }
 
 fun applied(n: Int): Either<String, Int> = either { apply(n, { a, b -> a + b }).bind() }
+
+fun side(n: Int): Int = n
+
+fun pair(a: Int, b: Int): Either<String, Int> = either { a * 10 + b }
+
+fun paired(n: Int): Either<String, Int> = either { pair(b = side(n), a = side(n + 1)).bind() }
 `, `package u
 
 fun deep(n: Int): Either<String, Int> = either {
@@ -2430,5 +2436,6 @@ func Two_r2(n_ int32, raise_ kogo.Raise[string]) int32 {
 		{"t.Far(2)", "Either.Right(20)"},
 		{"t.Two_r()", "2"},
 		{"t.Applied(2)", "Either.Right(3)"},
+		{"t.Paired(1)", "Either.Right(21)"},
 	}, src...)
 }

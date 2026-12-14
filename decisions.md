@@ -10449,6 +10449,9 @@ Reopens if the checker follows it (the gate is this measure), if the
 comparison is to run with every change, or when Kogo gains a way to
 hand a failing block to a fun of a program.
 
+*Superseded in part 14 Dec 2026 by "A fun whose body is one either has
+a twin" (ruling 5): the gate is the compiler itself.*
+
 ## A fun whose body is one either has a twin (DEV-1789), 14 Dec 2026
 
 Greg ruled it on 14 Dec 2026, in the sitting on DEV-1772 (ruling 3).

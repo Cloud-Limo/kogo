@@ -623,6 +623,9 @@ func (e *emitter) call(at syntax.Node, c *check.Call, recv *operand, rt check.Ty
 		ops = append(ops, operand{code: handle})
 	}
 	result := sub(f.Result)
+	if handle != "" { // the twin's call gives its A, not the fun's Either
+		result = sub(e.info.Calls[e.twins[f]].TypeArgs[1])
+	}
 	build := func(codes []string) string {
 		name := e.fn.names[f] // a local fun
 		if name == "" && handle != "" {

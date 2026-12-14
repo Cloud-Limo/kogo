@@ -790,6 +790,17 @@ func TestNarrowing(t *testing.T) {
 		"fun f(x: Int?): Int = (x ?: error(\"none\")) + 1",
 		"fun f(x: Int?): Int {\n    x ?: error(\"none\")\n    return x + 1\n}",
 		"sealed interface S {\n    data class A(val n: Int) : S\n    data object B : S\n}\nfun f(s: S?): Int = if (s is S.A) s.n else 0\nfun g(s: S): Int {\n    if (s is S.B) return 0\n    return 1\n}",
+		// A path of properties read from a name narrows as the name does.
+		"data class P(val n: Int?)\nfun f(p: P): Int = if (p.n != null) p.n else 0",
+		"data class P(val n: Int?)\nfun f(p: P): Int = if (p.n == null || p.n < 0) 0 else p.n",
+		"data class P(val n: Int?)\nfun f(p: P, q: P): Int = if (p.n != null && q.n != null) p.n + q.n else 0",
+		"data class P(val n: Int?)\nfun f(p: P): Int = when (p.n) {\n    null -> 0\n    else -> p.n\n}",
+		"data class P(val n: Int?)\nfun f(p: P): Int {\n    if (p.n == null) return 0\n    return p.n + 1\n}",
+		"data class P(val n: Int?)\nfun f(p: P?): Int = if (p != null && p.n != null) p.n else 0",
+		"data class P(val n: Int?)\nfun f(ps: List<P>): List<Int> = ps.map { if (it.n != null) it.n else 0 }",
+		"data class P(val n: Int?)\nfun P.f(): Int = if (this.n != null) this.n else 0",
+		"data class P(val n: Int?)\ndata class Q(val p: P?)\nfun f(q: Q): Int = if (q.p != null && q.p.n != null) q.p.n else 0",
+		"sealed interface S {\n    data class A(val n: Int) : S\n    data object B : S\n}\ndata class H(val s: S)\nfun f(h: H): Int = if (h.s is S.A) h.s.n else 0",
 	)
 	refused(t, [][3]string{
 		{"fun f(): Int = ‸null", "type-mismatch", "this is a Nothing? where an Int is wanted"},
@@ -798,9 +809,20 @@ func TestNarrowing(t *testing.T) {
 		{"fun f(s: String?): String = ‸s + \"\"", "nullable", "this String? may be null"},
 		{"fun f(x: Int?): Int = if (x != null) 0 else ‸x", "type-mismatch", "this is an Int? where an Int is wanted"},
 		{"fun f(x: Int?, y: Int?): Int = if (x != null || y != null) ‸x else 0", "type-mismatch", "this is an Int? where an Int is wanted"},
-		// A var never narrows, nor a path, nor does require.
-		{"fun f(a: Int?): Int {\n    var x = a\n    if (x != null) return ‸x\n    return 0\n}", "type-mismatch", "this is an Int? where an Int is wanted"},
-		{"data class P(val n: Int?)\nfun f(p: P): Int = if (p.n != null) ‸p.n else 0", "type-mismatch", "this is an Int? where an Int is wanted"},
+		// A var never narrows, nor what may differ at its next read,
+		// nor does require; each says which and why.
+		{"fun f(a: Int?): Int {\n    var x = a\n    if (x != null) return ‸x\n    return 0\n}", "type-mismatch", "this is an Int? where an Int is wanted: x is a var, which may change, so no test narrows it (spec.md 4): bind it to a val and test that, or give the value to use instead with ?:"},
+		{"data class P(val n: Int?)\nfun f(a: P): Int {\n    var p = a\n    return if (p.n != null) ‸p.n else 0\n}", "type-mismatch", "this is an Int? where an Int is wanted: in p.n, p is a var, which may change, so no test narrows it"},
+		{"data class P(val n: Int?)\nval P.m: Int?\n    get() = n\nfun f(p: P): Int = if (p.m != null) ‸p.m else 0", "type-mismatch", "this is an Int? where an Int is wanted: p.m is an extension val, read anew each time, so no test narrows it (spec.md 4): bind it to a val and test that"},
+		{"data class P(val n: Int?)\nfun g(): P = P(1)\nfun f(): Int = if (g().n != null) ‸g().n else 0", "type-mismatch", "in g().n, g() is a call's result, which may differ at each call, so no test narrows it"},
+		{"data class P(val n: Int?)\ndata class Q(val p: P?)\nfun f(q: Q): Int = if (q.p?.n != null) ‸q.p?.n else 0", "type-mismatch", "q.p?.n has ?. in it, so no test narrows it"},
+		{"interface I {\n    val n: Int?\n}\nfun f(i: I): Int = if (i.n != null) ‸i.n else 0", "type-mismatch", "i.n is an interface's val, which an override may give a getter, so no test narrows it"},
+		{"data class P(val n: Int?)\nfun P.f(): Int = if (n != null) ‸n else 0", "type-mismatch", "this is an Int? where an Int is wanted: n is a member of this written bare, so no test narrows it (spec.md 4): write this.n, or give the value to use instead with ?:"},
+		{"interface I {\n    val n: Int?\n}\nfun I.f(): Int = if (n != null) ‸n else 0", "type-mismatch", "this is an Int? where an Int is wanted: n is an interface's val, which an override may give a getter, so no test narrows it (spec.md 4): bind it to a val and test that"},
+		{"val top: Int? = null\nfun f(): Int = if (top != null) ‸top else 0", "type-mismatch", "this is an Int? where an Int is wanted: top is a top-level val, and only a local val or a parameter narrows, so no test narrows it (spec.md 4): bind it to a val and test that"},
+		{"data class P(val n: Int?)\nval top: P = P(1)\nfun f(): Int = if (top.n != null) ‸top.n else 0", "type-mismatch", "this is an Int? where an Int is wanted: in top.n, top is a top-level val, and only a local val or a parameter narrows, so no test narrows it"},
+		{"sealed interface S {\n    data class A(val n: Int) : S\n    data object B : S\n}\nfun g(): S = S.B\nfun h(a: S.A): Int = a.n\nfun f(): Int = if (g() is S.A) h(‸g()) else 0", "type-mismatch", "this is a S where a S.A is wanted: g() is a call's result, which may differ at each call, so no test narrows it (spec.md 4): bind it to a val and test that"},
+		{"data class P(val n: Int?)\nval P.m: Int?\n    get() = n\nfun f(p: P): Int = if (p.m != null) p.‸m + 1 else 0", "nullable", "this Int? may be null: p.m is an extension val, read anew each time, so no test narrows it"},
 		{"fun f(x: Int?): Int {\n    require(x != null) { \"none\" }\n    return ‸x\n}", "type-mismatch", "this is an Int? where an Int is wanted"},
 		// The narrowing ends with the block that the test rules.
 		{"fun f(x: Int?): Int {\n    if (x != null) {\n        val y = x + 1\n    }\n    return ‸x\n}", "type-mismatch", "this is an Int? where an Int is wanted"},

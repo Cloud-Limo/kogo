@@ -12,3 +12,7 @@ fun contact(person: Person?): String {
 // A null here is a bug, so it panics with a reason.
 fun mobileOf(person: Person): String =
     person.mobile ?: error("person ${person.name} has no mobile")
+
+// A test narrows a path of properties as it narrows a name.
+fun reach(person: Person): String =
+    if (person.mobile != null) "text ${person.mobile.trim()}" else "write to ${person.name}"

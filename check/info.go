@@ -30,11 +30,12 @@ type Info struct {
 	// stands for a binding: a + b, a < b, a in b, a to b, a[i], and
 	// the same in a += b and in a when's in condition.
 	Calls map[syntax.Node]*Call
-	// Narrowed holds each use of a name that is narrowed there, and
-	// the type it is narrowed to; its Var holds the declared type. A
-	// name that reads a member of this, unwritten, is here with the
+	// Narrowed holds each use of a name, an *syntax.Ident, or of a
+	// path of properties, a *syntax.Select, that is narrowed there,
+	// and the type it is narrowed to; its Var holds the declared type.
+	// A name that reads a member of this, unwritten, is here with the
 	// type this is narrowed to.
-	Narrowed map[*syntax.Ident]Type
+	Narrowed map[syntax.Node]Type
 	// Vars holds what a *syntax.ValDecl, *syntax.Param,
 	// *syntax.LambdaParam and *syntax.For declare: one Var, or one
 	// for each name of a destructuring. A *syntax.Lambda that names no

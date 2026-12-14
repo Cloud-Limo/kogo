@@ -62,7 +62,10 @@ func (e *emitter) expr(x syntax.Expr) string {
 		if x.Safe {
 			return e.safeCall(x, x.X, func(recv *operand, t check.Type) (string, check.Type) { return e.sel(x, recv, t) })
 		}
-		code, _ := e.sel(x, nil, nil)
+		code, t := e.sel(x, nil, nil)
+		if n := e.info.Narrowed[x]; n != nil {
+			code = e.narrow(code, t, n)
+		}
 		return code
 	case *syntax.Unary:
 		if l, ok := x.X.(*syntax.Literal); ok && x.Op == "-" && (l.Kind == "Int" || l.Kind == "Long") {
@@ -541,7 +544,8 @@ func (e *emitter) call(at syntax.Node, c *check.Call, recv *operand, rt check.Ty
 	if c == nil { // one of the five calls of spec.md 10.2, which the checker settles apart, on a Tx that is not null
 		return e.sql(at.(*syntax.Call)), e.info.Types[at]
 	}
-	f := c.Func
+	f, handle := c.Func, e.handle
+	e.handle = ""
 	// bind, raise, ensure and ensureNotNull are given the handle of
 	// the raise scope they are in, and fail with its E (prelude/kogo).
 	form, bind := e.info.Fails[at] != nil, ""
@@ -566,6 +570,11 @@ func (e *emitter) call(at syntax.Node, c *check.Call, recv *operand, rt check.Ty
 		return e.ordered(ops, ft.Result, func(codes []string) string {
 			return codes[0] + "(" + strings.Join(codes[1:], ", ") + ")"
 		}), ft.Result
+	}
+	if form && f.Name == "bind" && recv == nil {
+		if code, ok := e.direct(c); ok {
+			return code, c.TypeArgs[1]
+		}
 	}
 	e.instantiate(at, f, c.TypeArgs)
 	sub := func(t check.Type) check.Type { return check.Subst(t, f.TypeParams, c.TypeArgs) }
@@ -613,10 +622,21 @@ func (e *emitter) call(at syntax.Node, c *check.Call, recv *operand, rt check.Ty
 		bind = ", " + e.typ(scopeErr)
 		ops = append(ops, operand{code: e.raise.handle}, operand{code: e.widener(c.TypeArgs[0], scopeErr)})
 	}
+	if handle != "" {
+		ops = append(ops, operand{code: handle})
+	}
 	result := sub(f.Result)
+	if handle != "" { // the twin's call gives its A, not the fun's Either
+		result = sub(e.info.Calls[e.twins[f]].TypeArgs[1])
+	}
 	build := func(codes []string) string {
 		name := e.fn.names[f] // a local fun
-		if name == "" {
+		if name == "" && handle != "" {
+			name = e.qualify(f.Pkg, e.names[twin{f}])
+			if len(c.TypeArgs) > 0 {
+				name += "[" + e.typs(c.TypeArgs) + "]"
+			}
+		} else if name == "" {
 			name = e.qualify(f.Pkg, e.names[f])
 			if len(c.TypeArgs) > 0 {
 				name += "[" + e.typs(c.TypeArgs) + bind + "]"
@@ -650,6 +670,32 @@ func (e *emitter) call(at syntax.Node, c *check.Call, recv *operand, rt check.Ty
 		}
 	}
 	return e.ordered(ops, result, build), result
+}
+
+// direct writes c, a bind, as a call of its receiver's twin, given
+// the scope's handle, where the receiver is a call of a fun that has
+// one and the twin's E and A are the bind's, with no widening: a
+// Raise<E> is no Raise<F> in Go.
+func (e *emitter) direct(c *check.Call) (string, bool) {
+	x, ok := c.Receiver.(*syntax.Call)
+	if !ok || e.info.Calls[x] == nil {
+		return "", false
+	}
+	inner := e.info.Calls[x]
+	either := e.twins[inner.Func]
+	if either == nil {
+		return "", false
+	}
+	sub := func(i int) check.Type { // the twin's E or A at this call
+		return check.Subst(e.info.Calls[either].TypeArgs[i], inner.Func.TypeParams, inner.TypeArgs)
+	}
+	scope := e.raise.typ.Args[0]
+	if !e.same(sub(0), scope) || !e.same(c.TypeArgs[0], scope) || !e.same(sub(1), c.TypeArgs[1]) {
+		return "", false
+	}
+	e.handle = e.raise.handle
+	code, _ := e.callExpr(x, nil, nil)
+	return code, true
 }
 
 // atCall gives the Go that write makes of a declaration's own code

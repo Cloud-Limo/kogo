@@ -442,13 +442,26 @@ Each entry: what was decided, why, and what would reopen it.
   type (about 25), a fifth step in the order for type arguments. Both only accept more, so
   either can be added later and break nothing. Reopen if ports show repeated rounds of
   checking over this.
-- **Only a name narrows** (15 Nov 2026; spec 4): a local `val` or a parameter, by `!= null`,
-  `== null` and `is`, through `&&`, `||` and `!`, and for the rest of a block when the other
-  branch cannot finish. A name that narrows never changes, so nothing learned is ever
-  forgotten; Kotlin's version is large because it follows `var`s and which properties are
-  stable. Not taken: narrowing a path (`booking.price`), and narrowing after `require`,
-  `check` and `ensure`, both of which Kotlin does. No example or stage-1 port needs either.
-  Reopen if ports keep binding a path to a `val` only to test it.
+- **A name or a path of properties narrows** (15 Nov 2026, reopened 14 Dec 2026; spec 4):
+  a local `val`, a parameter or `this`, or a path of a data class's constructor `val`s read
+  from one, by `!= null`, `== null` and `is`, through `&&`, `||` and `!`, and for the rest
+  of a block when the other branch cannot finish. Neither a name that narrows nor such a
+  path ever changes, so nothing learned is ever forgotten; Kotlin's version is large
+  because it follows `var`s and asks which properties are stable, and Kogo knows by the
+  declaration. In the checker a path is a name of its own in what a test shows, so every
+  rule of a name holds for it. On 15 Nov only a name narrowed, to be reopened "if ports
+  keep binding a path to a `val` only to test it": the port had 3 such `val`s on 27 Nov
+  and 16 on 14 Dec, six of them in Kogo written new, 4 with a comment to explain them;
+  others took `?:` with a default, wrong wherever the default fails the test. Greg said
+  yes on 14 Dec (DEV-1279, DEV-1785). An interface's `val` does not narrow, against the
+  Answer's lean: kotlinc refuses the smart cast, since an override may give it a getter
+  (principle 3; `kotlin/refused/interface-val-narrow.kg`). A member of `this` written
+  bare does not narrow, though Kotlin's does: one site in the port met it. Where a test
+  cannot narrow what it tested, the checker says which and why in place of "test it
+  first". `when (val x = e)` stays refused: it fits 1 of the 16 sites, and the path rule
+  covers that one. Not taken: narrowing after `require`, `check` and `ensure`, which
+  Kotlin does. Reopen if ports keep binding a path that is not one of these, or a call's
+  result, to a `val` only to test it.
 - **Only a statement narrows for the rest of its block** (15 Nov 2026; spec 4): an `if`
   whose other branch cannot finish, and `x ?: return y`. An `if`, `?:` or `when` used as a
   value narrows nothing after it, though Kotlin's does: `val p = x ?: return y` gives `p`,
@@ -10474,3 +10487,68 @@ classes is unchanged, about 1,100 ns.
 
 Reopens if `plain` gains or loses a kind, or `==` is given Go's own
 compare: both move this with them.
+
+*Superseded in part 14 Dec 2026 by "A fun whose body is one either has
+a twin" (ruling 5): the gate is the compiler itself.*
+
+## A fun whose body is one either has a twin (DEV-1789), 14 Dec 2026
+
+Greg ruled it on 14 Dec 2026, in the sitting on DEV-1772 (ruling 3).
+A top-level fun, or an extension fun, written `= either { ... }` is
+emitted as two Go functions: the fun, whose `Either_fun` block only
+calls the twin with its handle, and the twin, named with `_r`, which
+takes that `Raise[E]` after the fun's parameters and is the block.
+A `bind()` written on a call of such a fun, in a raise scope whose E
+is the twin's, with the bind's E and A the twin's, is that call of
+the twin given the scope's handle. A failure is raised on the scope
+the bind is in, as `Either_Bind` raised it, and the bind pays for no
+closure, scope, `defer` and `recover` of its own. Everything else is
+as before: an `Either` kept as a value, returned, folded, changed by
+`mapLeft` or caught by `tried`; a prelude fun's `Either`; a bind
+whose E widens, since a `Raise[E]` is no `Raise[F]` in Go; a call of
+a lambda or a function value. Nothing is written for authors: the
+plain `f().bind()` is the form that gains, and a hot bind that misses
+the twin is mended in the emitter, with a measure. Accepted cost,
+Greg's: every such fun is two in the Go that he reads.
+
+- **The twin's name comes last.** Once every declaration of a package
+  has its name, each twin takes its fun's with `_r`, or `_r2` and on
+  where that is taken, so that no name an author gave moves. Not
+  taken: the twin as one more declaration in the naming rule, where a
+  fun `foo_r` would be spelled in full for a twin's sake.
+- **Only `= either { }`.** A block body whose one statement is
+  `return either { }` gets none: cusoon2's port has none, and each
+  form is a line more. Neither does a data class's method or a local
+  fun, which are not top-level names.
+- **The twin is the either's, not the fun's.** Its E and A are the
+  either's type arguments, and the fun converts the `Either` to its
+  declared result as before, so a fun whose either is narrower than
+  its result has a twin that a bind of the narrower E calls.
+- **A default runs in the twin.** The fun hands its parameters on as
+  it takes them, a pointer for each with a default, so a bind passes
+  the call's arguments to the twin as it would to the fun.
+
+Reopens if a bind that misses the twin measures hot, or if the Go
+the twin writes is found harder to read than its gain is worth.
+
+The sitting's other rulings, which build nothing (Greg's, 14 Dec 2026,
+on DEV-1772):
+
+- **Kotlin's shape is not taken in the Kogo parser** (ruling 4).
+  `Lexer.next` and `keywords` keep the Go's shape while the Go parser
+  is the compiler; measured, Kotlin's shape is the same speed.
+- **The gate is the compiler itself** (ruling 5). Greg: "The real gate
+  is, and has always been, the compiler itself (which is a monster).
+  We'll reassess that when we get there." No threshold. This replaces
+  "the gate is this measure" in the entry on the lexer and parser in
+  Kogo.
+- **The comparison stays out of the merge check** (ruling 6). Go holds
+  the parser, and the Kogo parser is not leaned on until the compiler
+  is viable in Kogo. It is run by hand by each PR that mends its
+  speed, and when the compiler's port begins.
+- **`unicodeDigit` waits** (ruling 7): DEV-1767 waits with the
+  compiler's port.
+- **A faster `==` waits** (ruling 8): with the compiler, where a
+  profile of the checker would say whether it matters.
+
+Reopens when the compiler's port begins.

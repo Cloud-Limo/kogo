@@ -5,6 +5,7 @@
 package builtins
 
 import implicit.implicitThis
+import initorder.initNames
 import nested.nestedNames
 import owned.ownedNames
 import shop.Cents
@@ -255,5 +256,14 @@ fun nestedCases(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String,
     "bLocalOver" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
     "sRaw" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
     "sEscapes" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "bOutsideVariant" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "bExtension" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "bField" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "cCtorFun" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "cCtorOver" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "cRef" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "cImplicit" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "oInitIface" -> initNames(f)
+    "oInitIfaceText" -> initNames(f)
     else -> null
 }

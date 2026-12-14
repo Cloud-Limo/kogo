@@ -1,0 +1,27 @@
+// DEV-1780's sketch, finding 9: a top-level val whose value reads a val
+// declared below it through an interface's fun, which val-order does
+// not follow (spec.md 6). Kotlin reads the later val before it is set.
+// A package of its own: the order of this file's vals is the case.
+package initorder
+
+fun initNames(f: String): String? = when (f) {
+    // DIFFERS (finding 9): Kotlin "1 5", Kogo "6 5".
+    "oInitIface" -> "$early $later"
+    // DIFFERS (finding 9): Kotlin "<null> fiv", Kogo "<> fiv".
+    "oInitIfaceText" -> "$earlyText $laterText"
+    else -> null
+}
+
+interface Src {
+    fun num(): Long
+    fun text(): String
+}
+data object LaterSrc : Src {
+    override fun num(): Long = later
+    override fun text(): String = "$laterText"
+}
+fun pickSrc(): Src = LaterSrc
+val early: Long = pickSrc().num() + 1L
+val earlyText: String = "<${pickSrc().text()}>"
+val later: Long = 5L
+val laterText: String = "five".take(3)

@@ -1,7 +1,8 @@
 // DEV-1780's sketch, finding 8: inside a sealed interface's body a
 // short name is the variant nested there in Kotlin, and the top-level
-// declaration of that name in Kogo. Then cases that agree: raw strings
-// and escapes. A package of its own, so its names
+// declaration of that name in Kogo. Then cases that agree: a variant
+// declared outside the body, a fun named for a type, an override that
+// reads through an implicit this, raw strings and escapes. A package of its own, so its names
 // are no other case's.
 package nested
 
@@ -14,6 +15,15 @@ fun nestedNames(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String,
     "bLocalOver" -> locals(x)
     "sRaw" -> raws(x, s)
     "sEscapes" -> escapes(x)
+    // A variant declared outside the body, and an extension: the
+    // top-level names in both languages.
+    "bOutsideVariant" -> "${Late(x).other()}"
+    "bExtension" -> "${Late(x).outside()}"
+    "bField" -> "${Keeps(Mark(s)).other()}"
+    "cCtorFun" -> "${Tag(s)}"
+    "cCtorOver" -> "${Lot(x)} ${Lot(s)} ${Lot(xs)}"
+    "cRef" -> "${listOf(s, t).map(::Lot)}"
+    "cImplicit" -> "${Item(x, s).again()} ${Item(x, s).dup()}"
     else -> null
 }
 
@@ -70,4 +80,34 @@ fun escapes(x: Long): String {
     val g = "${x}L $x.5 $x$x ${x}${x} \${x} $ {x} ${"in ${x + 1L} side"} ${"}"} ${'}'.code} ${"\""}"
     val h = 'A'.code + '\n'.code + '\''.code + '\\'.code + '$'.code + '"'.code
     return "$a $b ${b.length} ${c.length} ${e.length} $e $g $h ${b[0].code} ${c[1].code}"
+}
+
+data class Late(val n: Long) : Trouble {
+    override fun other(): String = "$Gone ${Mark("late")}"
+    override fun more(): String = "l"
+}
+data class Keeps(val m: Mark) : Trouble {
+    override fun other(): String = "$m"
+    override fun more(): String = "k"
+}
+fun Trouble.outside(): String = "$Gone ${Mark("ext")}"
+
+data class Tag(val v: String)
+data class Lot(val n: Long)
+fun Lot(s: String): Lot = Lot(s.length.toLong())
+fun <T> Lot(x: List<T>): Lot = Lot(x.size.toLong())
+
+fun copy(n: String): String = "top copy $n"
+fun component2(): String = "top c2"
+val label: String = "top label"
+val n: Long = -1L
+interface Named {
+    fun describe(): String
+    fun again(): String
+    fun dup(): String
+}
+data class Item(val n: Long, val label: String) : Named {
+    override fun describe(): String = "item $label"
+    override fun again(): String = describe() + "!"
+    override fun dup(): String = "${copy(n = 5L)} ${copy("s")} $label $n ${this.n}"
 }

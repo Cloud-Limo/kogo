@@ -1,0 +1,9 @@
+// kotlinc refuses line 9
+// An interface's val does not narrow: an override may give it a getter.
+package refused
+
+interface Titled {
+    val title: String?
+}
+
+fun titleLength(t: Titled): Int = if (t.title != null) t.title.length else 0

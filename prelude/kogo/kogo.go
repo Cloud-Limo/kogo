@@ -142,8 +142,18 @@ func List_Count[T any](this List[T], predicate func(T) bool) int32 {
 	return n
 }
 
-// List_Contains compares as == does, by value.
+// List_Contains compares as == does, by value: by Go's == for a plain
+// kind, which is Kotlin's there, and by rt.Equal for any other.
 func List_Contains[T any](this List[T], element T) bool {
+	if plain(reflect.TypeFor[T]()) {
+		e := any(element)
+		for _, x := range this {
+			if any(x) == e {
+				return true
+			}
+		}
+		return false
+	}
 	return slices.ContainsFunc(this, func(x T) bool { return rt.Equal(x, element) })
 }
 

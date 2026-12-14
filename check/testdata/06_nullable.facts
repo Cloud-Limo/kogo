@@ -50,3 +50,22 @@
  14:45  Select : String; is property Person.name
  14:5   Ident : Person; is parameter person
  14:50  Literal : String
+ 17:1   FunDecl declares fun reach(person: Person): String
+ 17:11  Param declares parameter person: Person
+ 17:19  NamedType : Person
+ 17:28  NamedType : String
+ 18:16  Select : String?; is property Person.mobile
+ 18:23  Binary : Boolean
+ 18:26  Literal : Nothing?
+ 18:32  StringLit : String
+ 18:33  Literal : String
+ 18:40  Ident : Person; is parameter person
+ 18:47  Select : String; is property Person.mobile; narrowed from String?
+ 18:5   If : String
+ 18:54  Select is fun String.trim(): String
+ 18:58  Call : String; calls fun String.trim(): String, on its receiver, arguments per parameter []
+ 18:68  StringLit : String
+ 18:69  Literal : String
+ 18:80  Ident : Person; is parameter person
+ 18:87  Select : String; is property Person.name
+ 18:9   Ident : Person; is parameter person

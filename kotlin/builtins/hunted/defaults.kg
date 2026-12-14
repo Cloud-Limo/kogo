@@ -1,20 +1,33 @@
-// DEV-1780's sketch, finding 10: a data class's default that names an
+// DEV-1780's sketch, finding 3: a data class's default that names an
 // earlier property reads the top-level val of that name in Kogo, and
 // the property in Kotlin. Then names read before a local of that name
-// is declared, which agree. A package of its own for its top-level vals.
+// is declared, type parameters named for a type and the defaults of a
+// fun and of an extension, which agree. A package of its own for its
+// top-level vals.
 package defaults
 
-fun defaultNames(f: String, x: Long, y: Long): String? = when (f) {
-    // DIFFERS (finding 10): Kotlin "Trip(from=4, to=5, fare=20) ...",
+fun defaultNames(f: String, xs: List<Long>, s: String, n: Int, x: Long, y: Long): String? = when (f) {
+    // DIFFERS (finding 3): Kotlin "Trip(from=4, to=5, fare=20) ...",
     // Kogo "Trip(from=4, to=101, fare=20) ...".
     "zCtorDefault" -> "${Trip(x)} ${Trip(x, y)} ${Trip(from = x)}"
-    // DIFFERS (finding 10): Kotlin "Cap(limit=4, twice=8) ...",
+    // DIFFERS (finding 3): Kotlin "Cap(limit=4, twice=8) ...",
     // Kogo "Cap(limit=4, twice=20) ...".
     "zCtorDefault2" -> "${Cap(x)} ${Cap(limit = y)}"
     "zLocalOrder" -> localOrder(x)
     "zLambdaBefore" -> lambdaBefore(x)
     "zUseBefore" -> useBefore(x)
     "zBlockBefore" -> blockBefore(x)
+    // Type parameters named for a type, locals of a branch, and the
+    // defaults of a fun and of an extension: all agree.
+    "zTypeParam" -> "${Wrap2(x, xs)} ${same(s)} ${same(Mark(s)).head()} ${Wrap2(Mark(s), listOf<Mark>()).head()}"
+    "zTypeParamSealed" -> "${Res2.Ok(x)} ${Res2.Ok(Mark(s))} ${listOf(Res2.Ok(x), Res2.No)}"
+    "zSubject" -> subject(x)
+    "zBranches" -> branches(x)
+    "zFunDefault" -> "${scaled(x)} ${scaled(x, y)} ${scaled(limit = y)}"
+    "zExtDefault" -> "${Cap2(x).grown()} ${Cap2(x).grown(y)}"
+    "zExtDefaultList" -> "${xs.padTo()} ${xs.padTo(n)} ${s.cut()} ${s.cut(2)}"
+    "zOverride" -> "${Tank(x).grow(y)}"
+    "zLam" -> lam(x)
     else -> null
 }
 
@@ -52,4 +65,50 @@ fun blockBefore(x: Long): String {
         out += "$limit "
     }
     return out
+}
+
+data class Mark(val v: String)
+data class Wrap2<Mark>(val m: Mark, val more: List<Mark>)
+sealed interface Res2<out Mark> {
+    data class Ok<Mark>(val v: Mark) : Res2<Mark>
+    data object No : Res2<Nothing>
+}
+fun <Mark> same(m: Mark): Wrap2<Mark> = Wrap2(m, listOf(m, m))
+fun <Mark> Wrap2<Mark>.head(): Mark = more.firstOrNull() ?: m
+fun probe(x: Long): Long = x % 3L
+
+fun subject(x: Long): String {
+    val a = when (probe(x)) {
+        0L -> { val limit = 1L; "zero $limit" }
+        else -> "some ${limit + 1L}"
+    }
+    return "$a $limit"
+}
+fun branches(x: Long): String {
+    val a = if (x > 0L) {
+        val limit = x
+        limit * 2L
+    } else {
+        limit
+    }
+    val (limit, other) = a to limit
+    return "$a $limit $other"
+}
+
+val size: Int = -3
+data class Cap2(val limit: Long)
+fun scaled(limit: Long, twice: Long = limit * 2L): String = "$limit $twice"
+fun Cap2.grown(by: Long = limit): Long = limit + by
+fun List<Long>.padTo(n: Int = size): String = "$n"
+fun String.cut(n: Int = length): String = take(n)
+interface Sized2 {
+    fun grow(by: Long): Long
+}
+data class Tank(val limit: Long) : Sized2 {
+    override fun grow(by: Long): Long = limit + by
+}
+fun lam(x: Long): String {
+    val f = { limit: Long -> limit + 1L }
+    val g = { v: Long -> val limit = v * 2L; limit }
+    return "${f(x)} ${g(x)} $limit"
 }

@@ -60,7 +60,7 @@ fun hunt2(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: In
     "rSmartWhen" -> viaWhen(shapeOf(x))
     "rSmartIf" -> viaIf(shapeOf(x))
     "rDirect" -> "${Figure.Circle(x).label()} ${Figure.Circle(x).r}"
-    // DIFFERS, finding 5: an extension component1 on a program's own
+    // DIFFERS, finding 8: an extension component1 on a program's own
     // data class is called by name, where Kotlin calls the member.
     "rOwnComponent" -> "${destruct(Crate(x))} ${Crate(x).component1()}"
     // Agree: a program of three packages.
@@ -73,7 +73,7 @@ fun hunt2(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: In
     "pPrivate" -> "${viaA(x)} ${viaB(x)} ${secretA()} ${secretB()}"
     "pEq" -> "${Money(x) == Money(y)} ${setOf(Money(x), Money(y), Money(x)).size} ${mapOf(Money(x) to 1, Money(y) to 2)[Money(x)]} ${Kind.Small == shopKind(x)} ${DeepKind.Small.name}"
     "pImportVsOwnLit" -> "${cost(x)} ${cost(n)}"
-    // DIFFERS, finding 4: another package's internal fun fits the call
+    // DIFFERS, finding 5: another package's internal fun fits the call
     // in Kotlin, whose internal is the module's, and is unseen in Kogo.
     "pInternalLiteral" -> "${rate(1)} ${rate(x)} ${inside(n, x)}"
     "pInternalGeneric" -> show(x)
@@ -250,7 +250,7 @@ fun ownedCases(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, 
     else -> null
 }
 
-// Finding 8 and more that agree, in package nested: named here for cases gen.
+// Finding 6 and more that agree, in package nested: named here for cases gen.
 fun nestedCases(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
     "bSealed" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
     "bSealedType" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
@@ -266,11 +266,20 @@ fun nestedCases(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String,
     "cImplicit" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
     "oInitIface" -> initNames(f)
     "oInitIfaceText" -> initNames(f)
-    "zCtorDefault" -> defaultNames(f, x, y)
-    "zCtorDefault2" -> defaultNames(f, x, y)
-    "zLocalOrder" -> defaultNames(f, x, y)
-    "zLambdaBefore" -> defaultNames(f, x, y)
-    "zUseBefore" -> defaultNames(f, x, y)
-    "zBlockBefore" -> defaultNames(f, x, y)
+    "zCtorDefault" -> defaultNames(f, xs, s, n, x, y)
+    "zCtorDefault2" -> defaultNames(f, xs, s, n, x, y)
+    "zLocalOrder" -> defaultNames(f, xs, s, n, x, y)
+    "zLambdaBefore" -> defaultNames(f, xs, s, n, x, y)
+    "zUseBefore" -> defaultNames(f, xs, s, n, x, y)
+    "zBlockBefore" -> defaultNames(f, xs, s, n, x, y)
+    "zTypeParam" -> defaultNames(f, xs, s, n, x, y)
+    "zTypeParamSealed" -> defaultNames(f, xs, s, n, x, y)
+    "zSubject" -> defaultNames(f, xs, s, n, x, y)
+    "zBranches" -> defaultNames(f, xs, s, n, x, y)
+    "zFunDefault" -> defaultNames(f, xs, s, n, x, y)
+    "zExtDefault" -> defaultNames(f, xs, s, n, x, y)
+    "zExtDefaultList" -> defaultNames(f, xs, s, n, x, y)
+    "zOverride" -> defaultNames(f, xs, s, n, x, y)
+    "zLam" -> defaultNames(f, xs, s, n, x, y)
     else -> null
 }

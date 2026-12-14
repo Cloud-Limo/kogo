@@ -1,5 +1,5 @@
 // kotlinc refuses line 11
-// DEV-1780's sketch, finding 6: kogo check passes this file and
+// DEV-1780's sketch, finding 10: kogo check passes this file and
 // kotlinc refuses it. A java.time method's parameters have no names in
 // Kotlin, and kogo.time's take the names prelude/time.kg declares. The
 // task does not read this directory.

@@ -1,4 +1,4 @@
-// DEV-1780's sketch, finding 8: inside a sealed interface's body a
+// DEV-1780's sketch, finding 6: inside a sealed interface's body a
 // short name is the variant nested there in Kotlin, and the top-level
 // declaration of that name in Kogo. Then cases that agree: a variant
 // declared outside the body, a fun named for a type, an override that
@@ -7,9 +7,9 @@
 package nested
 
 fun nestedNames(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
-    // DIFFERS (finding 8): Kotlin "Gone Bad(why=x)", Kogo "top gone top bad x".
+    // DIFFERS (finding 6): Kotlin "Gone Bad(why=x)", Kogo "top gone top bad x".
     "bSealed" -> "${Trouble.Bad(s).other()} ${Trouble.Bad(s).more()}"
-    // DIFFERS (finding 8): Kotlin "Mark(text=in) Holds(m=Mark(text=made)) false",
+    // DIFFERS (finding 6): Kotlin "Mark(text=in) Holds(m=Mark(text=made)) false",
     // Kogo "Mark(v=in) Holds(m=Mark(v=made)) false".
     "bSealedType" -> "${Trouble.Gone.more()} ${Trouble.Gone.other()} ${Mark(s)}"
     "bLocalOver" -> locals(x)

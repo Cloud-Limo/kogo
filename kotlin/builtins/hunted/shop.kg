@@ -34,7 +34,7 @@ fun kindOf(x: Long): Kind = if (x > 0L) Kind.Large else Kind.Small
 
 fun outcome(x: Long): Outcome = if (x > 0L) Outcome.Ok(x) else Outcome.Gone
 
-// Finding 4: an internal fun is its module's in Kotlin and its
+// Finding 5: an internal fun is its module's in Kotlin and its
 // package's in Kogo, so a call from another package that both a
 // public fun and an internal one fit is the internal one's there.
 fun <T> show(x: T): String = "generic"

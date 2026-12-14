@@ -660,7 +660,7 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 		return c.errorf(where, "ambiguous-call", "%d declarations of %s fit this call and nothing ranks them: rename one of %s", len(left), name, sigs(fs))
 	case bare:
 		c.loose(args, typed)
-		return c.errorf(where, "nullable", "this %s may be null: write ?.%s, or test it for null first", rt, name)
+		return c.errorf(where, "nullable", "this %s may be null: %s", rt, c.nullFix(recv, "write ?."+name+", or test it for null first"))
 	case len(cands) == 1:
 		c.loose(args, typed)
 		return c.errorf(where, "arguments", "%s %s: it is %s", name, why, sigs(cands))

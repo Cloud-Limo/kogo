@@ -62,7 +62,10 @@ func (e *emitter) expr(x syntax.Expr) string {
 		if x.Safe {
 			return e.safeCall(x, x.X, func(recv *operand, t check.Type) (string, check.Type) { return e.sel(x, recv, t) })
 		}
-		code, _ := e.sel(x, nil, nil)
+		code, t := e.sel(x, nil, nil)
+		if n := e.info.Narrowed[x]; n != nil {
+			code = e.narrow(code, t, n)
+		}
 		return code
 	case *syntax.Unary:
 		if l, ok := x.X.(*syntax.Literal); ok && x.Op == "-" && (l.Kind == "Int" || l.Kind == "Long") {

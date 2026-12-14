@@ -10467,9 +10467,10 @@ enum to reflection.
 The measure, `KOGO_SELFHOST_SRC=<cusoon2>/kogo mise run selfhost`
 over cusoon2's `kogo/` at `renew` 2a99a7fc (155 files, 29,394 lines),
 the least of 20 rounds, on this VM: the Kogo parser 419 ms against the
-Go's 109, 3.8 times; `main` at 51756a9, run after it, 570 ms against 122, 4.7 times. The sitting's scratch test: an absent
-String in a seven-word list went from 120 to 310 ns to 26, and a list
-of data classes is unchanged, about 1,100 ns.
+Go's 109, 3.8 times; `main` at 51756a9, run after it, 570 ms against
+122, 4.7 times. The sitting's scratch test: an absent String in a
+seven-word list went from 120 to 310 ns to 26, and a list of data
+classes is unchanged, about 1,100 ns.
 
 Reopens if `plain` gains or loses a kind, or `==` is given Go's own
 compare: both move this with them.

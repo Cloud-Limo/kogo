@@ -328,8 +328,10 @@ func (e *emitter) compares(program []*syntax.File) {
 			return
 		}
 		e.compared[td] = true
-		for _, v := range td.Props {
-			if td.Kind == "data class" {
+		// A sealed interface's properties are its abstract vals,
+		// which hold nothing to compare.
+		if td.Kind == "data class" {
+			for _, v := range td.Props {
 				mark(v.Type)
 			}
 		}

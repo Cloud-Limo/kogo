@@ -907,6 +907,8 @@ func agree() string {
 		{"t.Spot{X: 1}.Equal(t.Spot{X: 1})", "true"},
 		{"t.Origin(t.Spot{})", "true"},
 		{"t.SameWeird(t.Weird{Equal: 1}, t.Weird{Equal: 1})", "true"},
+		{"t.SameS(t.S_V{N: 1}, t.S_V{N: 1})", "true"},
+		{"t.SameG(t.G_W[int]{X: 1}, t.G_W[int]{X: 2})", "false"},
 	}, `package t
 
 enum class Kind { a, b }
@@ -938,6 +940,18 @@ fun origin(s: Spot): Boolean = when (s) {
 data class Weird(val equal: Int)
 
 fun sameWeird(a: Weird, b: Weird): Boolean = a == b
+
+sealed interface S<out T> {
+    data class V(val n: Int) : S<Int>
+}
+
+fun sameS(a: S<Int>, b: S<Int>): Boolean = a == b
+
+sealed interface G {
+    data class W<T>(val x: T) : G
+}
+
+fun sameG(a: G, b: G): Boolean = a == b
 `)
 	// A package whose == is all its own imports no rt.
 	expect(t, [][2]string{{"t.Same(t.P{X: 1}, t.P{X: 1})", "true"}}, `package t

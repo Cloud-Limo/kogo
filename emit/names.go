@@ -29,12 +29,16 @@ import (
 // A checked list's operations have no value. The chain that builds a
 // data class starts at its name with _, Env_(), which no other
 // declaration ends in, and each step's type is named for the property
-// it needs: Env_needsClock.
+// it needs: Env_needsClock. A sealed interface that some == compares
+// has its == at its name with _equal, Shape_equal; a data class's is
+// its method Equal.
 
 // entries is the key of an enum's entries in emitter.names, opValue
 // that of an operation's typed value, and step that of the type in a
-// data class's chain that needs its property i.
+// data class's chain that needs its property i, and equalFn that of a
+// sealed interface's ==.
 type entries struct{ td *check.TypeDecl }
+type equalFn struct{ td *check.TypeDecl }
 type opValue struct{ op *check.Op }
 type step struct {
 	td *check.TypeDecl
@@ -160,6 +164,9 @@ func (e *emitter) name(files []*syntax.File) {
 			add(td, d, d.Mods.Visibility, n, n)
 			if d.Kind == "enum class" {
 				add(entries{td}, d, d.Mods.Visibility, n+"_entries", n+"_entries")
+			}
+			if d.Kind == "sealed interface" && e.compared[td] {
+				add(equalFn{td}, d, d.Mods.Visibility, n+"_equal", n+"_equal")
 			}
 			for _, v := range td.Entries {
 				add(v, v.Decl, d.Mods.Visibility, n+"_"+v.Name, n+"_"+v.Name)

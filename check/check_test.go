@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -1684,7 +1683,7 @@ func dump(info *Info, f *syntax.File) string {
 		return "type " + o.(*TypeDecl).Name
 	}
 	mine := map[syntax.Node]bool{}
-	walk(reflect.ValueOf(f), func(n syntax.Node) { mine[n] = true })
+	syntax.Walk(f, func(n syntax.Node) { mine[n] = true })
 	for n, t := range info.Types {
 		if mine[n] {
 			add(n, ": %s", t)

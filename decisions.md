@@ -2231,7 +2231,8 @@ Each entry: what was decided, why, and what would reopen it.
   (`Regex_fun` for the fun `Regex(pattern)` beside the type, since DEV-1660 below), and
   each of two or more funs is spelled in full, its receiver with its type arguments and
   then each parameter's type (`String_Substring_Int_Int`, `ListT_SumOf_TToLong`); one
-  with no parameters adds `_fun` and a val `_val`; a type keeps its name. Still the
+  with no parameters adds `_fun` and a val `_val`; a type keeps its name. A sealed
+  interface's `==` is `Name_equal` (DEV-1819). Still the
   same is an error, `go-name`. A `private` declaration adds `_f` and its file's number in
   the package, since two files may each have one. cusoon2 has 5 overloaded funs, 5
   overloaded extensions and 8 funs named as a type of their package among 161: the other
@@ -10965,3 +10966,52 @@ replaces DEV-1746's "The Go keeps keys as `any`".
 
 Reopens if a key of another kind is let in by `table-key`, or if Go
 lets a type parameter of `any` be a map's key.
+
+## A field-by-field `==` for data classes (DEV-1819), 16 Dec 2026
+
+`==` on a data class went through `rt.Equal`, a reflection walk, and
+was 9 to 13% of the time in the sketch of the checker in Kogo
+(DEV-1811). Now each data class and sealed interface of the program's
+that some `==`, `!=` or `when` constant compares with a value of its
+own type gets its own `==`, and such a comparison calls it; so does
+each such type a property of one holds, or a variant of one is. A
+property is compared by Go's `==` if plain, by `rt.SameDouble` if a
+`Double` (Kotlin's `equals`: `NaN` is `NaN`, `0.0` is not `-0.0`), by
+its type's own `==` if it has one, and by `rt.Equal` otherwise: a
+type parameter, a collection, a `T?`, a prelude type. An `==` of a
+`Pos(offset, line, column)` went from 198 ns and 4 allocations to
+1.8 ns and none, one of a sealed `Ty` holding one from 331 ns to
+2.3 ns.
+
+- **A data class's is its method, `a.Equal(b)`; a sealed interface's
+  is a function, `Ty_equal(a, b)`**, written after the type, with one
+  property to a line. Go puts no method on an interface, and a method
+  reads as Go's own `time.Time.Equal`. The function is named by the
+  naming rule as an enum's entries are, `Name_entries`. Not taken: a
+  function for both, `Pos_equal(a, b)`, one form where a reader of a
+  data class's `==` sees a top-level name instead of the value's own
+  method; nor a method on each variant that the interface declares,
+  which every variant would carry.
+- **Only for a type something compares**, found by a walk over the
+  program's trees before any Go is written (`syntax.Walk`, moved out
+  of `check`), so a class no `==` reaches moves no line. Not taken:
+  a method on every data class, which moves every program's Go for
+  types never compared.
+- **A data class with a member Go calls `Equal`, and a sealed
+  interface with a type parameter or a generic variant, keep
+  `rt.Equal`**: the first would clash with the member, the second
+  cannot name its variants in a type switch. No `==` compares either
+  in Kogo's examples, selfhost or cusoon2's port. Not taken: refusing
+  them (`go-name`), a change to the language.
+- **A `T?` and a collection keep `rt.Equal`**, as the plan said for a
+  collection: the checker's `Ty` holds a `List<Ty>`, so a type with
+  type arguments still walks them by reflection.
+- **A data object is plain**, compared by Go's `==` on its empty
+  struct, where it went through `rt.Equal`.
+- **The sealed interface's function answers a nil, which only
+  hand-written Go leaves in a field, equal to nil alone**, as
+  `rt.Equal` does.
+
+Reopens if a profile of the port shows `rt.Equal` on a `List<Ty>` or a
+`Ty?` costing what this one did: `slices.EqualFunc` with the element's
+own `==`, and a nil test before the method, are the next step.

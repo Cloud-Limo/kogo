@@ -196,6 +196,9 @@ func (e *emitter) class(d *syntax.ClassDecl) {
 			e.w("%s(%s) %s", claim(m.Decl, export(m.Name)), e.typs(ps), e.typ(m.Result))
 		}
 		e.shut("}")
+		if e.compared[td] {
+			e.sealedEqual(td, name)
+		}
 	case "enum class":
 		e.w("type %s string", name)
 		var all []string
@@ -215,6 +218,9 @@ func (e *emitter) class(d *syntax.ClassDecl) {
 			e.w("%s %s `kogo:%q`", claim(v.Decl, export(v.Name)), e.typ(v.Type), v.Name)
 		}
 		e.shut("}")
+		if e.compared[td] {
+			e.dataEqual(td, name+args)
+		}
 		e.chain(td, name, tps, args)
 		recv := fmt.Sprintf("func (this_ %s%s) ", name, args)
 		getters := map[string]bool{} // one for a val that two interfaces declare
@@ -236,6 +242,125 @@ func (e *emitter) class(d *syntax.ClassDecl) {
 			e.body(md, m, defaults)
 			back()
 		}
+	}
+}
+
+// dataEqual writes a data class's ==, its method Equal, which compares
+// its properties in order, each on a line of its own.
+func (e *emitter) dataEqual(td *check.TypeDecl, typ string) {
+	e.open("func (a %s) Equal(b %s) bool {", typ, typ)
+	for i, v := range td.Props {
+		back := e.enter(v.Decl)
+		f := export(v.Name)
+		part, and := e.equal("a."+f, "b."+f, v.Type), " &&"
+		if i == len(td.Props)-1 {
+			and = ""
+		}
+		if i == 0 {
+			e.w("return %s%s", part, and)
+			e.depth++
+		} else {
+			e.w("%s%s", part, and)
+		}
+		back()
+	}
+	e.depth--
+	e.shut("}")
+}
+
+// sealedEqual writes a sealed interface's ==, a function that compares
+// two values of the same variant as the variant does. A null, which
+// only hand-written Go leaves in a field, is equal to null alone.
+func (e *emitter) sealedEqual(td *check.TypeDecl, name string) {
+	e.open("func %s(a, b %s) bool {", e.names[equalFn{td}], name)
+	head := "switch a.(type) {" // Go refuses an a that no case reads
+	if slices.ContainsFunc(td.Variants, func(v *check.TypeDecl) bool { return v.Kind != "data object" }) {
+		head = "switch a := a.(type) {"
+	}
+	e.open("%s", head)
+	for _, v := range td.Variants {
+		t := &check.Named{Decl: v}
+		e.turn("case %s:", e.typ(t))
+		if v.Kind == "data object" {
+			e.w("_, ok := b.(%s)", e.typ(t))
+			e.w("return ok")
+		} else {
+			e.w("b, ok := b.(%s)", e.typ(t))
+			e.w("return ok && %s", e.equal("a", "b", t))
+		}
+	}
+	e.shut("}")
+	e.w("return a == nil && b == nil")
+	e.shut("}")
+}
+
+// equality gives the type whose own == compares values of the type t,
+// field by field: a data class of the program's, unless a member of
+// it is Equal in Go, or a sealed interface of the program's with no
+// type parameters, nor any of its variants. It gives nil for any
+// other type, which rt.Equal compares.
+func (e *emitter) equality(t check.Type) *check.TypeDecl {
+	n, ok := t.(*check.Named)
+	if !ok || e.bound[n.Decl.Pkg] != "" {
+		return nil
+	}
+	td, own := n.Decl, func(name string) bool { return export(name) == "Equal" }
+	switch {
+	case td.Kind == "data class" && !slices.ContainsFunc(td.Props, func(v *check.Var) bool { return own(v.Name) }) &&
+		!slices.ContainsFunc(td.Methods, func(m *check.Func) bool { return own(m.Name) }):
+		return td
+	case td.Kind == "sealed interface" && len(td.Params) == 0 &&
+		!slices.ContainsFunc(td.Variants, func(v *check.TypeDecl) bool { return len(v.Params) > 0 }):
+		return td
+	}
+	return nil
+}
+
+// compares marks the types whose own == compares their values: each
+// that an == or a != compares with a value of its own type, or a
+// when with a constant, and each that a property of a marked data
+// class holds or a variant of a marked sealed interface is.
+func (e *emitter) compares(program []*syntax.File) {
+	var mark func(t check.Type)
+	mark = func(t check.Type) {
+		td := e.equality(t)
+		if td == nil || e.compared[td] {
+			return
+		}
+		e.compared[td] = true
+		for _, v := range td.Props {
+			if td.Kind == "data class" {
+				mark(v.Type)
+			}
+		}
+		for _, v := range td.Variants {
+			mark(&check.Named{Decl: v})
+		}
+	}
+	both := func(a, b syntax.Expr) {
+		x, okx := e.info.Types[a].(*check.Named)
+		y, oky := e.info.Types[b].(*check.Named)
+		if okx && oky && x.Decl == y.Decl {
+			mark(x)
+		}
+	}
+	for _, f := range program {
+		syntax.Walk(f, func(n syntax.Node) {
+			switch n := n.(type) {
+			case *syntax.Binary:
+				if n.Op == "==" || n.Op == "!=" {
+					both(n.X, n.Y)
+				}
+			case *syntax.When:
+				for _, b := range n.Branches {
+					for _, c := range b.Conds {
+						if n.Subject != nil && c.Op == "" {
+							both(n.Subject, c.X)
+						}
+					}
+				}
+			}
+		})
 	}
 }
 

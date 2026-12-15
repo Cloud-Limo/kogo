@@ -60,7 +60,7 @@ type Extension struct {
 
 func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir string, ext ...Extension) (*emitter, map[string][]byte, []*syntax.Error) {
 	e := &emitter{
-		info: info, root: root, names: map[any]string{}, bound: map[string]string{}, chained: map[*check.TypeDecl]bool{},
+		info: info, root: root, names: map[any]string{}, bound: map[string]string{}, chained: map[*check.TypeDecl]bool{}, compared: map[*check.TypeDecl]bool{},
 		nullable: map[*check.TypeParam]bool{}, scanned: map[*check.Func]bool{}, twins: map[*check.Func]*syntax.Call{},
 	}
 	bindings := append([]*syntax.File{info.Core}, prelude...)
@@ -80,6 +80,7 @@ func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir str
 		}
 	}
 	e.chains()
+	e.compares(program)
 	e.name(bindings)
 	e.name(program)
 	paths := append(slices.Collect(maps.Values(e.bound)), rtPath, preludePath+"kogo/command")
@@ -183,6 +184,7 @@ type emitter struct {
 	names    map[any]string               // the Go name of each top-level type, fun, val, enum constant, enum's entries and api table
 	bound    map[string]string            // the Kogo packages that Go implements, the prelude's and the extensions', and its import path
 	chained  map[*check.TypeDecl]bool     // the data classes that get a chain: see chains
+	compared map[*check.TypeDecl]bool     // the types that get an ==: see compares
 	argsRead map[*check.TypeDecl]bool     // the data classes whose defaults read a property: see readsArgs
 	nullable map[*check.TypeParam]bool    // the type parameters used as T?
 	flows    [][2]*check.TypeParam        // a type parameter, and one it is given as a type argument for

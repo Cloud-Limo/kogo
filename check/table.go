@@ -2,7 +2,6 @@ package check
 
 import (
 	"maps"
-	"reflect"
 	"slices"
 
 	"github.com/Cloud-Limo/kogo/syntax"
@@ -121,7 +120,7 @@ func (c *checker) txTables(body *syntax.Block, names []*syntax.Ident) {
 // thisHolds says, that is no such read.
 func (c *checker) tableReads(body syntax.Node, thisHolds string, refused func(syntax.Node, *Call)) map[syntax.Node]bool {
 	ok, callee := map[syntax.Node]bool{}, map[syntax.Node]bool{}
-	walk(reflect.ValueOf(body), func(n syntax.Node) { // a parent before its children
+	syntax.Walk(body, func(n syntax.Node) { // a parent before its children
 		call := c.info.Calls[n]
 		if call != nil && call.Receiver != nil && c.tableRead(call, n, ok) {
 			ok[call.Receiver] = true
@@ -153,7 +152,7 @@ func (c *checker) tableReads(body syntax.Node, thisHolds string, refused func(sy
 // in the block. A function handed in as a parameter is not seen into.
 func (c *checker) txCalls(body *syntax.Block) {
 	block := nodes(body)
-	walk(reflect.ValueOf(body), func(n syntax.Node) {
+	syntax.Walk(body, func(n syntax.Node) {
 		if cl, isCall := n.(*syntax.Call); isCall && !c.txCalled[cl] {
 			if name, d := c.callee(cl, block); d != nil {
 				if code, what := c.txBreach(d, block, nil, nil); code != "" {
@@ -210,7 +209,7 @@ func (c *checker) txBreach(d syntax.Node, block map[syntax.Node]bool, chain []sy
 	outside := func(decl syntax.Node) bool { return !block[decl] && !own[decl] }
 	var names []*syntax.Ident
 	skip := map[syntax.Node]bool{}
-	walk(reflect.ValueOf(d), func(n syntax.Node) {
+	syntax.Walk(d, func(n syntax.Node) {
 		if f, ok := n.(*syntax.FunDecl); ok && f != d {
 			maps.Copy(skip, nodes(f))
 		}
@@ -257,6 +256,6 @@ func (c *checker) txBreach(d syntax.Node, block map[syntax.Node]bool, chain []sy
 // nodes gives the set of the nodes in n, n with them.
 func nodes(n syntax.Node) map[syntax.Node]bool {
 	set := map[syntax.Node]bool{}
-	walk(reflect.ValueOf(n), func(n syntax.Node) { set[n] = true })
+	syntax.Walk(n, func(n syntax.Node) { set[n] = true })
 	return set
 }

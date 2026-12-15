@@ -35,6 +35,10 @@ func TestStress2ParameterWrittenAgain(t *testing.T) {
 	// and a $name in a string or a comment is still refused beside one written again
 	wantCode(t, c, `select n / $bucket as b, '$bucket' as s from t group by n / $bucket`, "sql-parameter-syntax")
 	wantCode(t, c, `select n / $bucket as b from t group by n / $bucket -- $bucket`, "sql-parameter-syntax")
+	// a comment between a cast and its parameter takes the cast's place in the tree
+	wantCode(t, c, `select n / cast(/* $b */ $b as int) as b from t`, "sql-parameter-syntax")
+	// one written again that Postgres cannot type alone is untyped, not unseen
+	wantCode(t, c, `select $x is null as a from t order by $x is null`, "sql-untyped-parameter")
 }
 
 // M1: a $ in a quoted identifier is read as a parameter, and the
@@ -68,5 +72,9 @@ func TestStress2TaggedDollarQuote(t *testing.T) {
 		if fault := (*Error)(nil); !errors.As(err, &fault) || !strings.Contains(fault.Message, "chr(36)") {
 			t.Errorf("%s\n got %v\nwant a refusal that says how to write a $ as text", literal, err)
 		}
+	}
+	// a syntax error after a parameter but at no $ is not a dollar quote's
+	if _, err := check(c, `select id from t where id = $a)`); err == nil || strings.Contains(err.Error(), "chr(36)") {
+		t.Errorf("got %v\nwant a syntax error with no advice on a $", err)
 	}
 }

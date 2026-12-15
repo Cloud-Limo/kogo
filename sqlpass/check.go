@@ -147,14 +147,14 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		fault := rejected(pgErr, sql, params, edits)
-		// a syntax error at a parameter or just after it: a dollar
-		// quote's tag reads as one
+		// a syntax error at a parameter, or at the $ just after it: a
+		// dollar quote's tag reads as one
 		if pgErr.Code == "42601" && slices.ContainsFunc(spans, func(s Span) bool {
-			return s.Start == fault.Offset || s.End == fault.Offset
+			return s.Start == fault.Offset || s.End == fault.Offset && strings.HasPrefix(literal[s.End:], "$")
 		}) {
 			fault.Message += "; " + dollarText
-		} else if quoted.MatchString(pgErr.Message) { // as relation "my$1": the $ of a quoted name
-			fault.Message += "; Kogo reads a $name inside a quoted name as a parameter: " + dollarText
+		} else if quoted.MatchString(pgErr.Message) { // as relation "my$1": a $ inside quotes
+			fault.Message += "; Kogo reads a $name inside quotes as a parameter: " + dollarText
 		}
 		return nil, fault
 	} else if err != nil {
@@ -190,8 +190,14 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 			}
 		}
 	}
+	// A comment between a cast and its parameter takes the cast's
+	// claim, so every edit of a number with one unclaimed is asked.
+	ask := map[int]bool{}
 	for i, e := range edits {
-		if !claimed[i] {
+		ask[e.n] = ask[e.n] || !claimed[i]
+	}
+	for i, e := range edits {
+		if ask[e.n] {
 			if seen, err := c.seen(ctx, sql, e, sd.ParamOIDs); err != nil {
 				return nil, err
 			} else if seen {
@@ -423,19 +429,25 @@ func (c *Checker) prepare(ctx context.Context, sql string, n int) (
 
 // seen says whether Postgres reads the parameter of edit e where it
 // is written, by preparing sql again with that one occurrence given a
-// number of its own and no type: Postgres refuses as untyped (42P18)
-// a parameter it does not read, and only once the rest is sound. One
-// it reads is typed, or makes an expression unequal to the one it was
-// dropped for, which Postgres may refuse otherwise (42803 in group by).
+// number of its own and the type Postgres gave e's. The statement
+// prepared before, so one Postgres does not read changes nothing and
+// is absent from the tree. One it reads is in the tree, or makes an
+// expression unequal to the one it was dropped for, which Postgres
+// may refuse (42803 in group by).
 func (c *Checker) seen(ctx context.Context, sql string, e edit, oids []uint32) (bool, error) {
 	k := len(oids) + 1
 	probe := sql[:e.at] + "$" + strconv.Itoa(k) + sql[e.at+len("$"+strconv.Itoa(e.n)):]
-	_, err := c.conn.PgConn().Prepare(ctx, "", probe, append(slices.Clone(oids), 0))
+	c.tree = ""
+	_, err := c.conn.PgConn().Prepare(ctx, "", probe, append(slices.Clone(oids), oids[e.n-1]))
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
-		return pgErr.Code != "42P18" || numbered.FindString(pgErr.Message) != "$"+strconv.Itoa(k), nil
+		return true, nil
+	} else if err != nil {
+		return false, err
 	}
-	return err == nil, err
+	at := map[int]int{}
+	parseTree(c.tree).params(at)
+	return slices.Contains(slices.Collect(maps.Values(at)), k), nil
 }
 
 func spelling(p Param) string {

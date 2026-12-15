@@ -194,6 +194,10 @@ external fun String.indexOf(string: String, startIndex: Int = 0): Int
 
 external fun String.endsWith(suffix: String): Boolean
 external fun String.replace(regex: Regex, replacement: String): String
+// Kotlin's: each match of regex, from the left, by what transform
+// gives for it, taken as it is ($ and \ mean nothing). The matches
+// are replace(regex, text)'s, spec.md 12.
+external fun String.replace(regex: Regex, transform: (MatchResult) -> String): String
 external fun String.filter(predicate: (Char) -> Boolean): String
 external fun String.filterNot(predicate: (Char) -> Boolean): String
 // Case conversion never reads a locale.

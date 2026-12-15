@@ -1492,14 +1492,18 @@ and not a promise that it is all:
   (section 3), where Kotlin's two made apart are not.
 - `lowercase()` does not read the letters either side: a final `Σ`
   becomes `σ` where Kotlin's is `ς`.
-- `replace(regex, text)` and `split(regex)` skip an empty match that
-  starts where a match ends: `"abc".replace(Regex("b*"), "-")` is
-  `"-a-c-"` where Kotlin's is `"-a--c-"`, and `"abc".split(Regex("b*"))`
-  is `[, a, c, ]` where Kotlin's is `[, a, , c, ]`. Neither finds an
-  empty match between the halves of a surrogate pair:
-  `"😀".split(Regex(""))` is `[, 😀, ]` where Kotlin's holds each half
-  apart. The text is read as Kotlin reads it: `$1` and `${name}`
-  are groups, and a backslash takes the next character as it is.
+- `replace(regex, text)`, `replace(regex) { ... }` and `split(regex)`
+  skip an empty match that starts where a match ends (Kotlin's
+  `replace(regex) { ... }` skips it too when that match ends the
+  text):
+  `"abc".replace(Regex("b*"), "-")` is `"-a-c-"` where Kotlin's is
+  `"-a--c-"`, and `"abc".split(Regex("b*"))` is `[, a, c, ]` where
+  Kotlin's is `[, a, , c, ]`. None finds an empty match between the
+  halves of a surrogate pair: `"😀".split(Regex(""))` is `[, 😀, ]`
+  where Kotlin's holds each half apart. The text of
+  `replace(regex, text)` is read as Kotlin reads it: `$1` and
+  `${name}` are groups, and a backslash takes the next character as
+  it is.
 - `sortedBy` and `sortedByDescending` order by an `Int`, a `Long`, a
   `Double`, a `String`, a `Char`, a `Boolean` or an `Instant`, or one
   of these that may be null, as Kotlin does. A key of any other type,

@@ -44,7 +44,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 			Classes: map[*syntax.ClassDecl]*TypeDecl{}, Fails: map[syntax.Node]Type{}, SQL: map[*syntax.SQL]*Query{}, APIs: map[*syntax.API]*API{}, Queues: map[*syntax.Queue]*Queue{}, Works: map[*syntax.Work]*WorkList{}, Envs: map[*syntax.File]Type{}, Commands: map[*syntax.Commands]*CommandList{}, Core: core,
 		},
 		pkgs: map[string]*pkg{}, members: map[string][]*Func{}, imports: map[*syntax.File]map[string]*pkg{},
-		core: core, own: own, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, localFuns: map[*syntax.FunDecl]bool{}, keyed: map[*TypeParam]bool{}, keyCallSeen: map[syntax.Node]bool{}, keyRefused: map[syntax.Node]bool{}, txCalled: map[*syntax.Call]bool{}, apiNames: map[string]*syntax.API{}, lists: map[*syntax.File]map[string]*syntax.API{},
+		core: core, own: own, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, localFuns: map[*syntax.FunDecl]bool{}, keyed: map[*TypeParam]string{}, keyCallSeen: map[syntax.Node]bool{}, keyRefused: map[syntax.Node]bool{}, txCalled: map[*syntax.Call]bool{}, apiNames: map[string]*syntax.API{}, lists: map[*syntax.File]map[string]*syntax.API{},
 	}
 	order := map[string]int{}
 	for i, f := range files {
@@ -146,8 +146,8 @@ type checker struct {
 	acting     map[*syntax.Lambda]string // the lambdas that call an action, and not yet seen passed to the prelude: the action's name
 	raiseDepth int                       // how many of lambdas are outside the raise scope
 
-	keyed       map[*TypeParam]bool // the type parameters that key a Table: keyCalls
-	keyCallList []keyCall           // each call of a generic fun, for keyCalls
+	keyed       map[*TypeParam]string // the type parameters that key a Table, and the fun whose body keys it: keyCalls
+	keyCallList []keyCall             // each call of a generic fun, for keyCalls
 	keyCallSeen map[syntax.Node]bool
 	keyRefused  map[syntax.Node]bool // the calls tableKey refused, which keyCalls leaves
 

@@ -10901,5 +10901,13 @@ copies, or if flips' default cache breaks where no test now runs it.
 - **`tableKeys` is the one place that says what a key may be**, read
   by both checks.
 
-Reopens if a generic data class's own Table, keyed by its type
-parameter, needs the same, since `keyCalls` reads only a fun's call.
+- **A refusal names the fun whose body keys the Table**, when that is
+  not the fun called: "twice keys a Table by its T in distinct".
+
+A generic data class's own Table is covered too: it is made by a call
+whose own type `tableKey` checks (`Box<P>(table())`), or in a generic
+fun whose call `keyCalls` checks, and an override that keys the
+class's T keys its constructor's, the same type parameter.
+
+Reopens if a Table keyed by a class's type parameter turns up that no
+call of a fun or a constructor binds.

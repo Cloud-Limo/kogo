@@ -61,7 +61,9 @@ func (c *checker) tableKey(at syntax.Node, t Type) {
 			return
 		}
 		if k, ok := t.Args[0].(*TypeParam); ok {
-			c.keyed[k] = true // the fun's caller names K: keyCalls
+			if f, ok := c.owner.(*Func); ok && c.keyed[k] == "" {
+				c.keyed[k] = f.Name // the fun's caller names K: keyCalls
+			}
 		} else if !c.tableKeys(t.Args[0]) {
 			c.keyRefused[at] = true
 			c.errorf(at, "table-key", "a Table's key is a String, an Int, a Long, a Uuid or an enum, and %s is none (spec.md 7.2): key it by one, such as a number given to each", t.Args[0])
@@ -89,15 +91,15 @@ type keyCall struct {
 // parameter keying a Table in the fun's body, directly or through a
 // generic fun it hands it to, to a type no key may be. A parameter is
 // keyed once tableKey meets it as a Table's key, or a call binds a
-// keyed one to it.
+// keyed one to it; keyed names the fun whose body keys the Table.
 func (c *checker) keyCalls() {
 	for more := true; more; {
 		more = false
 		for _, k := range c.keyCallList {
 			call := c.keyCallOf(k)
 			for i, p := range call.Func.TypeParams[:min(len(call.Func.TypeParams), len(call.TypeArgs))] {
-				if q, ok := call.TypeArgs[i].(*TypeParam); ok && c.keyed[p] && !c.keyed[q] {
-					c.keyed[q], more = true, true
+				if q, ok := call.TypeArgs[i].(*TypeParam); ok && c.keyed[p] != "" && c.keyed[q] == "" {
+					c.keyed[q], more = c.keyed[p], true
 				}
 			}
 		}
@@ -105,9 +107,13 @@ func (c *checker) keyCalls() {
 	for _, k := range c.keyCallList {
 		call := c.keyCallOf(k)
 		for i, p := range call.Func.TypeParams[:min(len(call.Func.TypeParams), len(call.TypeArgs))] {
-			if a := call.TypeArgs[i]; c.keyed[p] && !c.keyRefused[k.at] && !isTypeParam(a) && a != unknown && !c.tableKeys(a) {
+			if a := call.TypeArgs[i]; c.keyed[p] != "" && !c.keyRefused[k.at] && !isTypeParam(a) && a != unknown && !c.tableKeys(a) {
+				in := ""
+				if c.keyed[p] != call.Func.Name {
+					in = " in " + c.keyed[p]
+				}
 				c.enter(k.file, k.pkg)
-				c.errorf(k.at, "table-key", "%s keys a Table by its %s, which this call makes %s, and a Table's key is a String, an Int, a Long, a Uuid or an enum (spec.md 7.2): call it with one, such as a number given to each", call.Func.Name, p.Name, a)
+				c.errorf(k.at, "table-key", "%s keys a Table by its %s%s, which this call makes %s, and a Table's key is a String, an Int, a Long, a Uuid or an enum (spec.md 7.2): call it with one, such as a number given to each", call.Func.Name, p.Name, in, a)
 				break
 			}
 		}

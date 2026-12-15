@@ -24,7 +24,8 @@ if ! sha256sum -c --status <<<"a2d334ad01cf22cc534ff254788d1877e4df1564fd2b11017
 fi
 
 # kotlinc reads only .kt: the same bytes, under that name.
-for f in builtins/*.kg; do cp "$f" "_work/$(basename "$f" .kg).kt"; done
+# A directory under builtins is a package of its own (DEV-1793).
+for f in builtins/*.kg builtins/*/*.kg; do cp "$f" "_work/$(basename "$f" .kg).kt"; done
 kotlinc -nowarn -cp "$arrow" _work/*.kt main.kt kogo.kt time.kt math.kt round.kt arrow.kt wire.kt -d _work/kotlin.jar
 kotlin -cp "_work/kotlin.jar:$arrow" MainKt _work/cases > _work/kotlin
 

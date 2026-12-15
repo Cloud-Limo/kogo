@@ -1,0 +1,87 @@
+// Which declaration a name means where two have it (spec.md 5.2): the
+// cases of DEV-1780's findings 1 and 4, which differed until DEV-1793,
+// and their neighbours, which agreed (see lists.kg).
+package builtins
+
+import gates.gate
+import gates.viaOwn
+
+fun candidates(f: String, x: Long, y: Long): String? = when (f) {
+    // DIFFERS until DEV-1793, finding 1: a property that holds a
+    // function, called by its name, is called before a fun of its name.
+    "kInvokeExt" -> "${Deal({ it > 0L }).test(x)}"
+    "kInvokeTop" -> "${Gate({ it > 0L }, x).viaThis()}"
+    "kInvokeIface" -> "${Fixed({ it > 0L }).pass(x)} ${asRule(Fixed({ it > 0L })).pass(x)}"
+    "kInvokeImport" -> "${gate(x)} ${x.gate()}"
+    // A property typed by a type parameter that a function fills; one
+    // not a function, read through this, beside an imported val; and
+    // the own package's val before the prelude's fun (gates.kg).
+    "kInvokeParam" -> "${Holder({ v: Long -> v > 0L }).held(x)} ${Holder({ v: Long -> v > 0L }).viaParam(x)}"
+    "kInvokeThisVal" -> "${Held(x).viaThisVal()}"
+    "kInvokeOwn" -> viaOwn(x)
+    // Agree: a property that is read beside an extension fun of its
+    // name, and a top-level val that holds a function beside a fun.
+    "kTopValFun" -> "${probe(x)}"
+    "kPropFun" -> "${Calc(x).scale} ${Calc(x).scale(y)}"
+    // DIFFERS until DEV-1793, finding 4: ::twice beside a local fun
+    // twice is the local fun. The other two agree.
+    "fRefLocalFun" -> refLocalFun(x % 100L)
+    "fRefParam" -> refParam({ it + 500L }, x % 100L)
+    "fRefLocalVal" -> refLocalVal(x % 100L)
+    else -> null
+}
+
+fun gate(v: Long): Boolean = false
+
+val probe: (Long) -> Boolean = { it > 0L }
+
+fun probe(v: Long): Boolean = false
+
+data class Deal(val test: (Long) -> Boolean)
+
+fun Deal.test(v: Long): Boolean = false
+
+data class Gate(val open: (Long) -> Boolean, val n: Long)
+
+fun open(v: Long): Boolean = false
+
+fun Gate.viaThis(): Boolean = open(n)
+
+interface Rule {
+    val pass: (Long) -> Boolean
+}
+
+data class Fixed(override val pass: (Long) -> Boolean) : Rule
+
+fun Rule.pass(v: Long): Boolean = false
+
+fun asRule(r: Rule): Rule = r
+
+data class Holder<T>(val held: T)
+
+fun <T> Holder<T>.held(v: Long): Boolean = false
+
+fun <T> Holder<T>.viaParam(v: Long): Boolean = held(v)
+
+data class Held(val gate: Long)
+
+fun Held.viaThisVal(): Boolean = gate(gate)
+
+data class Calc(val scale: Long)
+
+fun Calc.scale(v: Long): Long = v * 2L
+
+fun twice(v: Long): Long = v * 2L
+
+fun refLocalFun(x: Long): String {
+    fun twice(v: Long): Long = v + 1000L
+    val f = ::twice
+    return "${f(x)} ${listOf(x).map(::twice)} ${twice(x)}"
+}
+
+fun refParam(twice: (Long) -> Long, x: Long): String = "${listOf(x).map(::twice)} ${twice(x)}"
+
+fun refLocalVal(x: Long): String {
+    val twice = 5L
+    return "${listOf(x).map(::twice)} $twice"
+}

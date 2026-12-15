@@ -352,6 +352,21 @@ func TestImportAs(t *testing.T) {
 	})
 }
 
+// An imported val that holds a function is called before the file's
+// own fun; an import that also has a receiver-less fun of its name is
+// refused, since Kotlin calls that fun only where it fits (spec.md
+// 5.2). An extension of the import's is no such fun.
+func TestImportedInvoke(t *testing.T) {
+	g := "\n---\npackage g\nval gate: (Long) -> Boolean = { it > 0L }\n"
+	passes(t,
+		"package a\nimport g.gate\nfun gate(v: Long): Boolean = false\nfun f(): Boolean = gate(1L)"+g+"fun Long.gate(): Boolean = false",
+		"package a\nimport g.gate\nfun gate(v: Long): Boolean = false\ndata class H(val gate: Long)\nfun H.f(): Boolean = gate(gate)"+g,
+	)
+	refused(t, [][3]string{
+		{"package a\nimport g.gate\nfun gate(v: Long): Boolean = false\nfun f(): Boolean = ‸gate(1L)" + g + "fun gate(v: Long, w: Long): Boolean = false", "ambiguous-call", "package g declares both fun gate and val gate, and Kotlin calls the val where the fun's parameters do not fit: rename one"},
+	})
+}
+
 // A program's file is not the prelude's for claiming its package, and
 // a program's package is not kogo or under it (spec.md 2).
 func TestBindingsOnlyInPrelude(t *testing.T) {

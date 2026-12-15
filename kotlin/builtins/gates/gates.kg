@@ -1,0 +1,11 @@
+// A package of its own for candidates.kg's kInvokeImport, kInvokeOwn
+// and kInvokeThisVal (DEV-1793).
+package gates
+
+val gate: (Long) -> Boolean = { it > 0L }
+
+fun Long.gate(): Boolean = false
+
+val listOf: (Long) -> Long = { it + 7L }
+
+fun viaOwn(x: Long): String = "${listOf(x)}"

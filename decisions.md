@@ -10580,6 +10580,49 @@ on DEV-1772):
 
 Reopens when the compiler's port begins.
 
+## A property that holds a function, and ::name of a local fun (DEV-1793), 15 Dec 2026
+
+DEV-1780's findings 1 and 4: `deal.test(x)` called an extension
+`Deal.test` before the property `test` that holds a function, and
+`::twice` named the top-level `twice` beside a local `fun twice`.
+Kotlin takes the property, and the local fun; both now do in Kogo
+too (spec.md 5, 5.2).
+
+- **Mended, not refused.** All four shapes of finding 1 and finding
+  4 take Kotlin's candidate: each mend is a few lines in the checker's
+  choice of candidates, and the emitter already wrote a call of a
+  property and of a local fun. Not taken: refusing the shapes at
+  `kogo check`, which the issue allowed where a mend cost more; none
+  did.
+- **Only a property whose type is a function type**, read with the
+  value's type arguments put in, so `Box<T>(val f: T)` holding a
+  function is called (Review item 1). A property of another type or
+  of a nullable function type is no candidate, as before, and agrees
+  with Kotlin; inside `fun <T> Box<T>.g()`, `f`'s type stays `T` and
+  the extension is called, as in Kotlin.
+- **Levels for a call with no receiver** (Review item 3): `this`'s
+  property that holds a function, and then the import, the own
+  package and the prelude, each in turn, a receiver-less `fun` before
+  a function-typed `val` at one level. A `this` property of another
+  type is passed over, as Kotlin passes it. An extension is no fun of
+  a level, since nothing receives it there.
+- **An import with both a receiver-less fun and a function-typed
+  `val` of the name is refused**, `ambiguous-call` (Review item 2).
+  Kotlin calls the fun where it fits and else the `val`; telling
+  "fits" before `resolve` costs more than the refusal, which the
+  issue allows. Not taken: trying the fun's fit first and falling to
+  the `val`. The own package or the prelude with both keeps the fun,
+  as `kTopValFun` pins; no case there shows the `val` called where
+  the fun does not fit, and the hunt found none.
+- **`gates`, not `shop`.** The import case's `val`, and the own
+  package's `val listOf` of `kInvokeOwn`, come over in a package of
+  its own, `kotlin/builtins/gates`, rather than in the
+  hunt's `shop`, which other issues bring over with more in it. Not
+  taken: the hunt's `kotlin/builtins/hunted/shop.kg`.
+
+Reopens if a case shows Kotlin take a property of another type
+before a fun of its name.
+
 ## Four forms that name another declaration in Kotlin (DEV-1795), 15 Dec 2026
 
 The lead's ruling made each of DEV-1780's findings 5 to 9 a refusal.

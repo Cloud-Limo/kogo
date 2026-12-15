@@ -48,31 +48,31 @@ A type parameter carries its fun's or class's key, which mends the
 sketch's shortcut of telling an open one by `name.length == 1`.
 
 **`Ctx`** holds three things. The handles: `decls`, `facts`, and what
-flows up and out, the errors (a `Pile<Error>`), the graph of reads,
-the vals holding an unread `Either`, the lambdas that act and each
-owner's SQL literals. Where the checker is: the Go struct's other
-fields (file, package, owner, `result`, `raise`, `inTx`, `straight`,
-`buried`, `lambdas` and the rest), plain properties changed by `copy`
-on the way down. The scope: locals and what is known of them, a
-block's `val` being `cx = cx.with(name, v)`. So `push`/`pop`, `defer`
-and the queued closures (`later`, `sigs`, `bodies`) go. The phases
-are loops over the declarations in `CheckWith`'s order (declare;
-imports and opt-ins; import cycles; tests; signatures; bindings,
-overloads and internals; the lists; bodies; vals; the whole-program
-rules), each in the order the Go queues it, which decides the order of
-two errors at one place. The one flag a body sends up, `acted`, is a
-`Cell<Boolean>` made for each body.
+flows up and out, the errors (a `Pile<Error>`), the graph of reads, the
+vals holding an unread `Either`, the lambdas that act, each owner's SQL
+literals and the calls refused in a `Tx` (`txCalled`). Where the checker
+is: the Go struct's other fields (file, package, owner, `result`,
+`raise`, `inTx`, `straight`, `buried`, `lambdas` and the rest), plain
+properties changed by `copy` on the way down. The scope: locals and what
+is known of them, a block's `val` being `cx = cx.with(name, v)`. So
+`push`/`pop`, `defer` and the queued closures (`later`, `sigs`,
+`bodies`) go. The phases are loops over the declarations in
+`CheckWith`'s order (declare; imports and opt-ins; import cycles; tests;
+signatures; bindings, overloads and internals; the lists; bodies; vals;
+the whole-program rules), each in the order the Go queues it, which
+decides the order of two errors at one place. The one flag a body sends
+up, `acted`, is a `Cell<Boolean>` made for each body.
 
 ### Packages, imports and visibility
 
-The sketch looked names up flat, and that was most of its 23% of
-disagreeing facts on cusoon2's port. The port follows the Go's `pkg`,
-`imports`, `homes`, `findType`, `visible`, `see` and `importAll`. A
-package's declarations are in tables keyed by `Qual(pkg, name)`. A
-file's imports are a `Table<Imp, Qual>` keyed by `Imp(file, local)`,
-so `import ... as` is one entry and not the Go's renamed copy of the
-package. `homes` gives the import's `Qual`, the file's package, then
-`kogo`. Each symbol carries `Vis(pkg, file, visibility, markers)`,
+The sketch looked names up flat; its Answer puts its 23% of disagreeing
+facts on cusoon2's port down to packages and SQL. The port follows the
+Go's `pkg`, `imports`, `homes`, `findType`, `visible`, `see` and
+`importAll`. A package's declarations are in tables keyed by `Qual(pkg,
+name)`. A file's imports are a `Table<Imp, Qual>` keyed by `Imp(file,
+local)`, so `import ... as` is one entry and not the Go's renamed copy
+of the package. `homes` gives the import's `Qual`, the file's package,
+then `kogo`. Each symbol carries `Vis(pkg, file, visibility, markers)`,
 read by the same `visible` and `see`; private vals are keyed by
 `Imp(file, name)`, as the Go's `privKey`.
 
@@ -148,7 +148,13 @@ its callers:
    `acted`, and the `Vars` that `local` appended (listed in `tried`).
    Nothing else: `Types`, `Uses`, `Calls`, `Narrowed`, `Fails`,
    `reads`, `unread` and `acting` keep the failed reading's entries,
-   which the next reading of the same nodes overwrites.
+   which the next reading of the same nodes overwrites. And
+   `txCalled`, the one it is wrong to keep: `txCalls`
+   (`check/table.go`) marks a call it refused in a block that holds a
+   `Tx`, the undo drops the error but not the mark, and the next
+   reading skips the call. So `xs + db.tx { tx -> count(); listOf(1)
+   }`, `count` a local fun assigning an outer `var`, passes, where the
+   same lambda bound to a `val` first gets `var-in-tx`.
 2. **`resolve` after every form failed** (`check/call.go`): the operand
    is read once more with no type wanted, as any argument; nothing is
    undone.
@@ -166,33 +172,42 @@ writes the same keys. `Vars` is the one table the Go appends to: in
 Kogo a destructuring puts its list once, so a second reading
 overwrites it, and `tried` and `trials` go. What is not keyed by node,
 the errors, `acted` and the owner's SQL literals, a trial gets of its
-own:
+own, and so does `txCalled`, a guard a second reading reads rather
+than overwrites:
 
 ```kotlin
 // trial is a place to read an operand on trial: its facts stay, and
 // the next reading of the operand writes over them, but its errors,
-// action flag and SQL literals are its own.
-fun Ctx.trial(): Ctx = copy(errs = pile(), acted = cell(false), stmts = pile())
+// action flag, SQL literals and refused Tx calls are its own.
+fun Ctx.trial(): Ctx =
+    copy(errs = pile(), acted = cell(false), stmts = pile(), txCalled = table())
 
-// keep takes a trial's flag and literals once its form is taken: only
-// a trial that raised no error is, so there are no errors to take.
+// keep takes a trial's flag, literals and refused calls once its form
+// is taken: only a trial that raised no error is, so there are no
+// errors to take, and no refused calls either while that holds.
 fun Ctx.keep(trial: Ctx) {
     if (trial.acted.get()) {
         acted.set(true)
     }
     trial.stmts.toList().forEach { stmts.add(it) }
+    trial.txCalled.toMap().keys.forEach { txCalled.put(it, true) }
 }
 ```
 
-**Is typing again right?** At places 2 and 3 the Go itself types
-again. At place 1 it does too, and undoes only the lists it appends
-to and a flag, which the trial's own handles replace. I found no place
-where typing again is wrong. Nested trials need nothing more: an
-inner trial keeps into the outer trial's handles, which the outer
-drops if its form fails, as the Go's `tried` spans `c.trials`. As in
-the Go, a reading that ends in an
-error may keep a fact a failed trial wrote: facts are promised, and
-compared, only on a program with no errors (section 5).
+**The Go is mended first**, in an issue of its own the lead files:
+`ranked` puts `txCalled` back with the rest (about 6 / 4), so that
+the comparison does not hold the Kogo checker to the bug.
+
+**Is typing again right?** At places 2 and 3 the Go itself types again.
+At place 1 it does too, and undoes only the lists it appends to and a
+flag, which the trial's own handles replace. Typing again is wrong at
+one place only, `txCalled` above, which is a guard and not a fact; the
+trial's own table mends it. Nested trials need nothing more: an inner
+trial keeps into the outer trial's handles, which the outer drops if its
+form fails, as the Go's `tried` spans `c.trials`. As in the Go, a
+reading that ends in an error may keep a fact a failed trial wrote:
+facts are promised, and compared, only on a program with no errors
+(section 5).
 
 **Cost.** A `Ctx` copy, two `Pile`s and a `Cell` per trial; the
 readings are exactly the Go's. With a scratch counter in `ranked`, not
@@ -250,15 +265,21 @@ the Kogo one kept equal), in an expression and a `when` branch, read
 by the checker as `!(x is T)` with its narrowing; spec 6's "There is
 no ... `!is`" goes. 30 / 35.
 
-**C4. `is` on a sealed interface that is not a variant. (S) Greg's;
-lean yes.** Use: a `Stmt` that is an `Expr`, as `check/stmt.go`'s
-`s.(syntax.Expr)` and `case syntax.Expr:` and `check/expr.go`'s
-`at.(syntax.Expr)`; today `s is Expr` is `is-variant`. Today: the
-sketch's `Stmt.asExpr()`, 20 lines, one branch per variant. Change:
-`is I` is taken where `I` is a sealed interface every variant of which
-is the subject's; it narrows to `I` and, in a `when`, covers those
-variants. The emitted Go, a type assertion to the Go interface, works
-as it stands. 40 / 40.
+**C4. `is` on a sealed interface that is not a variant. (S) and (E).
+Greg's; lean yes.** Use: a `Stmt` that is an `Expr`, as
+`check/stmt.go`'s `s.(syntax.Expr)` and `case syntax.Expr:` and
+`check/expr.go`'s `at.(syntax.Expr)`; today `s is Expr` is `is-variant`.
+Today: the sketch's `Stmt.asExpr()`, 20 lines, one branch per variant.
+Change: `is I` is taken where `I` is a sealed interface every variant of
+which is the subject's; it narrows to `I` and, in a `when`, covers those
+variants. The emitted Go must change with it: a sealed interface with no
+members is emitted as `type Expr interface {}` (`emit/decls.go`), and
+`is` as `rt.Is[T](x)`, a Go type assertion, so `rt.Is[Expr](s)` would
+hold for every `Stmt` not null, a `For` included. So `is I` is emitted
+as a test over `I`'s variants, a type switch listing them, and a `when`
+branch as a `case` listing them. That moves no Go emitted today; a
+marker method on every sealed interface, the alternative, would move
+each. 70 / 60.
 
 **C5. A field-by-field `==` for data classes. (E) No change to the
 language; lean: before slice 2.** Use: `unify`, `fits` and `join`
@@ -288,11 +309,12 @@ offset, which the prelude also lacks. 10 / 12, a declaration and its
 Go.
 
 **No change needed.** A smart cast after an early `return`: spec 4 has
-it, and a probe at efde0f2 passes `kogo check` with `if (!(e is Lit))
-{ return 0 }` then `return e.n`, and with `val x = e ?: return 0`. The
-sketch's 69 differing facts came from its own checker not narrowing
-there. A smart cast on a local `var` stays refused (spec 4); the port
-binds a `val`.
+it, and a probe at efde0f2 passes `kogo check` with `if (!(e is Lit)) {
+return 0 }` then `return e.n`, and with `val x = e ?: return 0`. The
+sketch's 69 differing facts came in some part from its own checker not
+narrowing there, and in part from type parameters it left unbound. A
+smart cast on a local `var` stays refused (spec 4); the port binds a
+`val`.
 
 **Proposed and leaned against: Kotlin's inference of `listOf()` from
 an `if`'s other branch** (sketch gap 8, `type-arguments`). (S),
@@ -312,7 +334,7 @@ line with the Go it replaces, as the sketch's projection (6,000 to
 | # | Covers | Go it replaces, lines without comments | Size | Waits on |
 | --- | --- | --- | --- | --- |
 | 1 | The frame: `Node`, `Ctx`, the fourteen tables, `error`, the dump. The declarations: packages, imports, visibility, `declare`, signatures, classes, `conform`, `overloads`, `internals`, aliases, written types, import cycles, binding files | `info`, `decls`, `types`, `cycles`, `extension`: 1,752 | 1,800 / 300 | C1 (or the packed `Long`), DEV-1815, DEV-1814 |
-| 2 | Expressions, calls and statements: names, operators, narrowing, `when`, overloads and `ranked`'s trial, lambdas, raise scopes, `Fails` | `expr`, `call`, `stmt`, `raise`: 2,573 | 2,500 / 60 | C3, C4, C5, C6, C7 |
+| 2 | Expressions, calls and statements: names, operators, narrowing, `when`, overloads and `ranked`'s trial, lambdas, raise scopes, `Fails` | `expr`, `call`, `stmt`, `raise`: 2,573 | 2,500 / 60 | C5; C3, C4, C6, C7 soft |
 | 3 | Markers and Kotlin's refusals, with the two generated tables, which `members.kt` and `receivers.kt` would write as `.kg` too | `marker`, `kotlin`, the two `_gen`: 407 | 400 / 30 | none |
 | 4 | The effects: actions, `Table`'s rules, transactions held too long, gates, rows, tests | `action`, `table`, `held`, `gate`, `rows`, `tests`: 427 | 450 / 20 | none |
 | 5 | The application's lists | `api`, `work`, `commands`: 1,030 | 1,000 / 40 | none |
@@ -324,7 +346,15 @@ reports through its `error`, and copies its form: the keys, `Ctx`, the
 dump's line, the harness. Its facts are also the ones the sketch got
 wrong. Slice 2 is the largest and may land as two PRs split by file
 (`expr`, `stmt` and `raise`, then `call`), the first held to its
-agreement rising until the second lands.
+agreement rising until the second lands. Its wait on C3, C4, C6 and
+C7 is soft: on a no it writes today's form (`!(x is T)`,
+`Stmt.asExpr()`, a count in a `Cell<Int>`, a loop over `find`), so
+only C5 holds it.
+
+**The sketch's code is written again, not grown.** Its keys, its
+flat lookup and its `Ty(name, args)` all change under section 1, so
+slices 1 and 2 start from the Go, in the Go's file names; the
+sketch's `apply` and `unify` are the starting draft for theirs.
 
 **The pace**, from the log: the sketch's 939 lines took one run of 11
 minutes, so the writing does not set the time. What the pace does not

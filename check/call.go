@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -224,35 +223,13 @@ func (c *checker) panicsOnInput(at syntax.Node, name string, tested syntax.Expr,
 		return
 	}
 	reads := false
-	walk(reflect.ValueOf(tested), func(n syntax.Node) {
+	syntax.Walk(tested, func(n syntax.Node) {
 		if id, ok := n.(*syntax.Ident); ok && c.info.Uses[id] == Object(in) {
 			reads = true
 		}
 	})
 	if reads {
 		c.errorf(at, "panics-on-input", "%s panics on what %s's caller sent, and the server answers a 500: refuse instead, with %s answers the message to the caller", name, fn.Name, instead)
-	}
-}
-
-// walk visits every node of a tree.
-func walk(v reflect.Value, visit func(syntax.Node)) {
-	switch v.Kind() {
-	case reflect.Interface, reflect.Pointer:
-		if v.IsNil() {
-			return
-		}
-		if n, ok := v.Interface().(syntax.Node); ok && v.Kind() == reflect.Pointer {
-			visit(n)
-		}
-		walk(v.Elem(), visit)
-	case reflect.Struct:
-		for i := range v.NumField() {
-			walk(v.Field(i), visit)
-		}
-	case reflect.Slice:
-		for i := range v.Len() {
-			walk(v.Index(i), visit)
-		}
 	}
 }
 

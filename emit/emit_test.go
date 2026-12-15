@@ -845,6 +845,123 @@ fun boxed(): String = "${D(0.0 / 0.0) == D(0.0 / 0.0)} ${D(0.0) == D(-0.0)}"
 `)
 }
 
+// A data class's == and a sealed interface's, written field by field
+// for each type an == or a when compares, agree with rt.Equal on every
+// pair of values: of each kind of property, a Double's NaN and -0.0,
+// and a null where Kogo holds none, which hand-written Go may leave.
+// A class whose member is Equal in Go keeps rt.Equal.
+func TestFieldEquality(t *testing.T) {
+	t.Parallel()
+	const more = `
+func values() []t.All {
+	zero := 0.0
+	nan, inner := zero/zero, t.Inner{N: 1, S: rt.Ptr("x")}
+	base := func(f func(*t.All)) t.All {
+		a := t.All{I: 1, S: "s", K: t.Kind_a, D: 1.5, Inner: inner, Shape: t.Shape_Dot{}, Two: t.Two[float64]{First: 1, Second: 2}, List: []t.Inner{inner}}
+		f(&a)
+		return a
+	}
+	return []t.All{
+		base(func(a *t.All) {}),
+		base(func(a *t.All) { a.I = 2 }),
+		base(func(a *t.All) { a.S = "" }),
+		base(func(a *t.All) { a.K = t.Kind_b }),
+		base(func(a *t.All) { a.D = nan }),
+		base(func(a *t.All) { a.D = zero }),
+		base(func(a *t.All) { a.D = -zero }),
+		base(func(a *t.All) { a.Inner.S = nil }),
+		base(func(a *t.All) { a.Inner.N = 2 }),
+		base(func(a *t.All) { a.Shape = t.Shape_Line{Length: nan} }),
+		base(func(a *t.All) { a.Shape = t.Shape_Line{Length: zero} }),
+		base(func(a *t.All) { a.Shape = t.Shape_Line{Length: -zero} }),
+		base(func(a *t.All) { a.Shape = nil }),
+		base(func(a *t.All) { a.Two.First = nan }),
+		base(func(a *t.All) { a.List = nil }),
+		base(func(a *t.All) { a.List = []t.Inner{} }),
+		base(func(a *t.All) { a.List = []t.Inner{{N: 1}} }),
+		base(func(a *t.All) { a.Maybe = &inner }),
+		base(func(a *t.All) { a.Nd = &nan }),
+		base(func(a *t.All) { a.Nd = &zero }),
+	}
+}
+
+func agree() string {
+	xs, ys := values(), values()
+	agreed, equal := 0, 0
+	for _, x := range xs {
+		for _, y := range ys {
+			want := rt.Equal(x, y)
+			if t.Same(x, y) == want && t.Differ(x, y) != want && t.SameShape(x.Shape, y.Shape) == rt.Equal(x.Shape, y.Shape) {
+				agreed++
+			}
+			if want {
+				equal++
+			}
+		}
+	}
+	return fmt.Sprintf("%d of %d agree, %d equal", agreed, len(xs)*len(ys), equal)
+}
+`
+	expectWith(t, more, "", [][2]string{
+		{"agree()", "400 of 400 agree, 22 equal"},
+		{"t.Spot{X: 1}.Equal(t.Spot{X: 1})", "true"},
+		{"t.Origin(t.Spot{})", "true"},
+		{"t.SameWeird(t.Weird{Equal: 1}, t.Weird{Equal: 1})", "true"},
+		{"t.SameS(t.S_V{N: 1}, t.S_V{N: 1})", "true"},
+		{"t.SameG(t.G_W[int]{X: 1}, t.G_W[int]{X: 2})", "false"},
+	}, `package t
+
+enum class Kind { a, b }
+
+sealed interface Shape {
+    data object Dot : Shape
+    data class Line(val length: Double) : Shape
+}
+
+data class Inner(val n: Int, val s: String?)
+data class Two<T>(val first: T, val second: T)
+
+data class All(
+    val i: Int, val s: String, val k: Kind, val d: Double, val dot: Shape.Dot, val inner: Inner,
+    val shape: Shape, val two: Two<Double>, val list: List<Inner>, val maybe: Inner?, val nd: Double?,
+)
+
+fun same(a: All, b: All): Boolean = a == b
+fun differ(a: All, b: All): Boolean = a != b
+fun sameShape(a: Shape, b: Shape): Boolean = a == b
+
+data class Spot(val x: Int)
+
+fun origin(s: Spot): Boolean = when (s) {
+    Spot(0) -> true
+    else -> false
+}
+
+data class Weird(val equal: Int)
+
+fun sameWeird(a: Weird, b: Weird): Boolean = a == b
+
+sealed interface S<out T> {
+    data class V(val n: Int) : S<Int>
+}
+
+fun sameS(a: S<Int>, b: S<Int>): Boolean = a == b
+
+sealed interface G {
+    data class W<T>(val x: T) : G
+}
+
+fun sameG(a: G, b: G): Boolean = a == b
+`)
+	// A package whose == is all its own imports no rt.
+	expect(t, [][2]string{{"t.Same(t.P{X: 1}, t.P{X: 1})", "true"}}, `package t
+
+data class P(val x: Int)
+
+fun same(a: P, b: P): Boolean = a == b
+`)
+}
+
 // A function behind a type parameter, which check cannot see, is not
 // compared (spec.md 3): == panics once it reaches the function, and
 // answers false where an earlier part differs.

@@ -53,6 +53,13 @@ func EqualDouble(a, b *float64) bool {
 	return *a == *b
 }
 
+// SameDouble is a == b for two Doubles as a data class's == compares
+// them, by Kotlin's equals: NaN is equal to NaN, and 0.0 is not equal
+// to -0.0.
+func SameDouble(a, b float64) bool {
+	return a == b && math.Signbit(a) == math.Signbit(b) || a != a && b != b
+}
+
 // strip gives the value inside pointers and interfaces, or the zero
 // Value for null.
 func strip(v reflect.Value) reflect.Value {
@@ -112,8 +119,7 @@ func equal(a, b reflect.Value) bool {
 	case reflect.Uint16, reflect.Uint8: // a Char, and a byte of a Uuid
 		return a.Uint() == b.Uint()
 	case reflect.Float64:
-		x, y := a.Float(), b.Float()
-		return x == y && math.Signbit(x) == math.Signbit(y) || x != x && y != y
+		return SameDouble(a.Float(), b.Float())
 	case reflect.String:
 		return a.Type() == b.Type() && a.String() == b.String()
 	case reflect.Slice, reflect.Array: // an array is a Uuid's bytes

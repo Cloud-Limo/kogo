@@ -365,10 +365,29 @@ func (e *emitter) lambda(l *syntax.Lambda) string {
 }
 
 // plain reports whether Go's == compares values of the type t as
-// Kogo's does: a number, a String, a Boolean, a Char or an enum.
+// Kogo's does: a number, a String, a Boolean, a Char, an enum or a
+// data object.
 func plain(t check.Type) bool {
 	n, ok := t.(*check.Named)
-	return ok && (n.Decl.Kind == "enum class" || n.Decl.Kind == "builtin" && n.Decl.Name != "Unit" && n.Decl.Name != "Nothing")
+	return ok && (n.Decl.Kind == "enum class" || n.Decl.Kind == "data object" || n.Decl.Kind == "builtin" && n.Decl.Name != "Unit" && n.Decl.Name != "Nothing")
+}
+
+// equal gives x == y for two values of the type t as a data class
+// compares its properties: by the type's own == where compares marked
+// it, by Go's == for a plain value but a Double, which Kotlin's equals
+// compares, and by rt.Equal for any other.
+func (e *emitter) equal(x, y string, t check.Type) string {
+	switch td := e.equality(t); {
+	case td != nil && e.compared[td] && td.Kind == "sealed interface":
+		return e.qualify(td.Pkg, e.names[equalFn{td}]) + "(" + x + ", " + y + ")"
+	case td != nil && e.compared[td]:
+		return x + ".Equal(" + y + ")"
+	case builtin(t, "Double"):
+		return e.rt() + ".SameDouble(" + x + ", " + y + ")"
+	case plain(t):
+		return x + " == " + y
+	}
+	return e.rt() + ".Equal(" + x + ", " + y + ")"
 }
 
 // double gives t's Double when t is Double or Double?, and nil when
@@ -386,9 +405,10 @@ func double(t check.Type) check.Type {
 // equals gives a op y, a being Go of the type at and op == or !=.
 // Two values that are each a Double or a Double? are compared by
 // IEEE's ==, as Kotlin compares them, once neither is null. Two plain
-// values are compared by Go's == or !=, which is its negation.
-// Anything else is compared by rt's walk: Go compares a pointer by its
-// address, and slices not at all.
+// values are compared by Go's == or !=, which is its negation, and two
+// of a type that compares marked by the type's own ==. Anything else
+// is compared by rt's walk: Go compares a pointer by its address, and
+// slices not at all.
 func (e *emitter) equals(a string, at check.Type, op string, y syntax.Expr) string {
 	if l, ok := y.(*syntax.Literal); ok && l.Kind == "Null" && op == "==" {
 		return e.isNull(a, at)
@@ -397,10 +417,15 @@ func (e *emitter) equals(a string, at check.Type, op string, y syntax.Expr) stri
 	if plain(at) && e.same(at, bt) {
 		return "(" + a + " " + op + " " + b + ")"
 	}
-	code := e.rt() + ".Equal(" + a + ", " + b + ")"
-	if double(at) != nil && double(bt) != nil {
+	var code string // and rt imported only where it is read
+	switch td := e.equality(at); {
+	case double(at) != nil && double(bt) != nil:
 		opt := &check.Nullable{Elem: double(at)}
 		code = e.rt() + ".EqualDouble(" + e.convert(a, at, opt) + ", " + e.convert(b, bt, opt) + ")"
+	case td != nil && e.compared[td] && e.same(at, bt):
+		code = e.equal(a, b, at)
+	default:
+		code = e.rt() + ".Equal(" + a + ", " + b + ")"
 	}
 	if op == "!=" {
 		code = "(!" + code + ")"

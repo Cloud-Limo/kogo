@@ -82,6 +82,7 @@ type Checker struct {
 	tree    string // the parse tree of the statement last prepared
 	types   map[uint32]Type
 	columns map[columnKey]bool // whether a column is NOT NULL
+	casts   map[int]bool       // the functions of the casts Postgres ships
 }
 
 type columnKey struct {
@@ -115,6 +116,14 @@ func Connect(ctx context.Context, connString string) (*Checker, error) {
 	if err == nil && version < 180000 {
 		err = fmt.Errorf("Postgres 18 or later is needed, this is %d", version)
 	}
+	if err == nil { // initdb's casts, below FirstNormalObjectId
+		var funcs []int32
+		err = c.conn.QueryRow(ctx, "select coalesce(array_agg(distinct castfunc::int), '{}') from pg_cast where oid < 16384 and castfunc <> 0").Scan(&funcs)
+		c.casts = map[int]bool{}
+		for _, f := range funcs {
+			c.casts[int(f)] = true
+		}
+	}
 	if err != nil {
 		c.Close(ctx)
 		return nil, err
@@ -147,9 +156,14 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		fault := rejected(pgErr, sql, params, edits)
-		// a syntax error at a parameter: a dollar quote's tag reads as one
-		if pgErr.Code == "42601" && slices.ContainsFunc(spans, func(s Span) bool { return s.Start == fault.Offset }) {
+		// a syntax error at a parameter, or at the $ just after it: a
+		// dollar quote's tag reads as one
+		if pgErr.Code == "42601" && slices.ContainsFunc(spans, func(s Span) bool {
+			return s.Start == fault.Offset || s.End == fault.Offset && strings.HasPrefix(literal[s.End:], "$")
+		}) {
 			fault.Message += "; " + dollarText
+		} else if quoted.MatchString(pgErr.Message) { // as relation "my$1": a $ inside quotes
+			fault.Message += "; Kogo reads a $name inside quotes as a parameter: " + dollarText
 		}
 		return nil, fault
 	} else if err != nil {
@@ -170,7 +184,10 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 	// name written twice is one parameter, so one inside a quoted string
 	// would otherwise be hidden by the other. A cast moves a parameter's
 	// location to its own start, so each location claims the first
-	// unclaimed edit of its number at or after it.
+	// unclaimed edit of its number at or after it. Where an expression
+	// of group by, order by, distinct on or a window equals one Postgres
+	// already holds, it keeps that one and drops the other's parameter
+	// from its tree; an edit left unclaimed is asked of Postgres (seen).
 	at := map[int]int{}
 	query.params(at)
 	claimed := make([]bool, len(edits))
@@ -182,10 +199,21 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 			}
 		}
 	}
-	for i := range edits {
-		if !claimed[i] {
+	// A comment between a cast and its parameter takes the cast's
+	// claim, so every edit of a number with one unclaimed is asked.
+	ask := map[int]bool{}
+	for i, e := range edits {
+		ask[e.n] = ask[e.n] || !claimed[i]
+	}
+	for i, e := range edits {
+		if ask[e.n] {
+			if seen, err := c.seen(ctx, sql, e, sd.ParamOIDs); err != nil {
+				return nil, err
+			} else if seen {
+				continue
+			}
 			return nil, &Error{spans[i].Start, "sql-parameter-syntax", fmt.Sprintf(
-				"Postgres does not see %s as a parameter: it is inside a quoted string or a comment; %s",
+				"Postgres does not see %s as a parameter: it is inside a quoted string, a quoted name or a comment; %s",
 				literal[spans[i].Start:spans[i].End], dollarText)}
 		}
 	}
@@ -240,7 +268,7 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 				return nil, err
 			}
 			col.Nullable, col.Joined = !notNull, inner
-			_, _, _, col.Joins, _ = source(query, exprs[i])
+			_, _, _, col.Joins, _, _ = c.source(query, exprs[i])
 		}
 		if !whole {
 			col.Type = loose(col.Type)
@@ -264,7 +292,8 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 // a with, the one place Postgres takes insert, update, delete and
 // merge. The wrap is prepared too, so that what is checked is what is
 // sent. Postgres takes a with that writes only at the top level, so a
-// read whose own with writes is refused. A column of a composite type
+// read whose own with writes is refused, and so is a write to a table
+// whose rule Postgres takes in no with. A column of a composite type
 // is sent as its fields (add).
 func (c *Checker) wrap(ctx context.Context, st *Statement, query *node, sd *pgconn.StatementDescription) error {
 	if query.field("hasModifyingCTE").text() == "true" {
@@ -296,6 +325,13 @@ func (c *Checker) wrap(ctx context.Context, st *Statement, query *node, sd *pgco
 		sql = "with _ as (" + body + "\n) select " + cols + " from _"
 	}
 	wd, err := c.conn.PgConn().Prepare(ctx, "", sql, sd.ParamOIDs)
+	// The statement prepared as written, so a feature Postgres refuses
+	// in the wrap is one a with lacks: a rule of the table written.
+	if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "0A000" && query.num("commandType") != cmdSelect {
+		return &Error{0, "sql-rule-with", fmt.Sprintf("Postgres refused the statement as Kogo sends it, under a with to read its columns by name: %s. "+
+			"Run the write under tx.execute, and read the rows it wrote with a select of their own after it, "+
+			"or make the table's do also rule an after trigger, which a with takes", pgErr.Message)}
+	}
 	if err != nil {
 		return &Error{0, "sql-wrap", fmt.Sprintf("Postgres refused the statement as Kogo sends it, %s: %v", sql, err)}
 	}
@@ -408,6 +444,29 @@ func (c *Checker) prepare(ctx context.Context, sql string, n int) (
 	}
 }
 
+// seen says whether Postgres reads the parameter of edit e where it
+// is written, by preparing sql again with that one occurrence given a
+// number of its own and the type Postgres gave e's. The statement
+// prepared before, so one Postgres does not read changes nothing and
+// is absent from the tree. One it reads is in the tree, or makes an
+// expression unequal to the one it was dropped for, which Postgres
+// may refuse (42803 in group by).
+func (c *Checker) seen(ctx context.Context, sql string, e edit, oids []uint32) (bool, error) {
+	k := len(oids) + 1
+	probe := sql[:e.at] + "$" + strconv.Itoa(k) + sql[e.at+len("$"+strconv.Itoa(e.n)):]
+	c.tree = ""
+	_, err := c.conn.PgConn().Prepare(ctx, "", probe, append(slices.Clone(oids), oids[e.n-1]))
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return true, nil
+	} else if err != nil {
+		return false, err
+	}
+	at := map[int]int{}
+	parseTree(c.tree).params(at)
+	return slices.Contains(slices.Collect(maps.Values(at)), k), nil
+}
+
 func spelling(p Param) string {
 	if strings.IndexFunc(p.Source, func(r rune) bool { return r > 127 || !isNameByte(byte(r)) }) < 0 {
 		return "$" + p.Source
@@ -416,6 +475,9 @@ func spelling(p Param) string {
 }
 
 var numbered = regexp.MustCompile(`\$\d+`)
+
+// quoted is a numbered parameter inside a name Postgres quotes.
+var quoted = regexp.MustCompile(`"[^"]*\$\d+[^"]*"`)
 
 // rejected turns Postgres's refusal into an Error at the place it
 // names, with the parameters spelt as the literal spells them.
@@ -503,10 +565,12 @@ func (c *Checker) typeOf(ctx context.Context, oid uint32) (Type, error) {
 	}
 	var name, kind, category, display string
 	var base, elem, relid uint32
-	var shipped bool
+	var shipped, citext bool
 	err := c.conn.QueryRow(ctx, `select typname, typtype::text, typcategory::text, typbasetype, typelem, typrelid,
-		format_type(oid, null), oid < 16384 and typnamespace = 'pg_catalog'::regnamespace
-		from pg_type where oid = $1`, oid).Scan(&name, &kind, &category, &base, &elem, &relid, &display, &shipped)
+		format_type(oid, null), oid < 16384 and typnamespace = 'pg_catalog'::regnamespace,
+		exists (select from pg_depend d join pg_extension e on e.oid = d.refobjid
+			where d.classid = 'pg_type'::regclass and d.objid = $1 and d.deptype = 'e' and e.extname = 'citext')
+		from pg_type where oid = $1`, oid).Scan(&name, &kind, &category, &base, &elem, &relid, &display, &shipped, &citext)
 	if err != nil {
 		return Type{}, err
 	}
@@ -532,7 +596,9 @@ func (c *Checker) typeOf(ctx context.Context, oid uint32) (Type, error) {
 		t = Type{Name: pascal(name), Enum: true}
 		err = c.conn.QueryRow(ctx, `select array_agg(enumlabel::text order by enumsortorder) from pg_enum
 			where enumtypid = $1`, oid).Scan(&t.Labels)
-	case scalars[name] != "":
+	case scalars[name] != "" && (shipped || name == "citext" && citext):
+		// a scalar by its name, where the name is Postgres's own or
+		// the citext extension's, not a type of the schema's so named
 		t = Type{Name: scalars[name]}
 	default:
 		err = noKogoType(display)

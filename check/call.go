@@ -35,6 +35,9 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		case *Func:
 			cands = []*Func{o}
 		default:
+			if c.shortVariant(fun, name) {
+				return unknown
+			}
 			if rt = c.this(); rt != nil {
 				cands = c.methods(rt, name)
 			}

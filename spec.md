@@ -102,7 +102,13 @@ import kogo.time.Instant
   `effect` and `work` (section 18) and, in a test file, tests and its
   `environment` (section 16).
 - `private` means this file. `internal` means this package. No modifier
-  means public. There is no `protected`.
+  means public. There is no `protected`. Kotlin's `internal` is the
+  module's, so an `internal` fun or constructor named as a public
+  fun, constructor or `val` that holds a function of its package, or
+  an `internal` `val` named as a public `val` or data object, is
+  refused: `internal`. In Kotlin another package's
+  call or read of the name could mean the internal one. Rename it, or
+  make it public.
 - Comments: `//`, `/* */` and `/** */`. KDoc is kept as a comment.
 - The declarations of package `kogo` (section 12, and the functions of
   sections 8 and 9) are in scope in every file. The prelude's other
@@ -273,7 +279,10 @@ sealed interface Outcome<out T> {
 The variants are data classes or `data object`s nested in the body or
 declared in the same file. Only a sealed interface holds types, and each
 implements it. A nested one is named in full everywhere,
-`Outcome.Ok`, also inside the body, where Kotlin allows `Ok`. `out` on a
+`Outcome.Ok`, also inside the body, where Kotlin allows `Ok`. In the
+body of a sealed interface, and of each type nested in it, a short name
+that is also a type nested there is refused, `nested-short`, since
+Kotlin reads it as the nested one: write `Outcome.Ok`. `out` on a
 type parameter of a sealed interface
 is the only variance annotation in the language, a binding's external
 class aside (section 13).
@@ -385,8 +394,13 @@ fun <T> firstOr(items: List<T>, fallback: T): T = items.firstOrNull() ?: fallbac
   of its name (`fun <T> List<T>.indexOf(element: T)`), an extension
   `val` for a member property (`val <T> List<T>.size`), on List, Set,
   Map, Pair, Triple, String, Int, Long, Double, Boolean, Char and any
-  enum; `check/members_gen.go` lists the names. An extension fun named
-  `toString`, `equals` or `hashCode` is refused on any receiver. A
+  enum; `check/members_gen.go` lists the names. An extension on a bare
+  type parameter, `fun <T> T.indexOf(element: Long)`, is any type's, so
+  it is refused for a member of any type of that list, and as any
+  `componentN`, which some data class may have. An extension fun
+  named `toString`, `equals` or `hashCode` is refused on any receiver,
+  and `component1` to `componentN` on a program's data class of N
+  properties, which has them as members. A
   name Kotlin has only as an extension, as `List<T>.first()`, or as a
   member of the other kind, as `fun Pair<A, B>.first()`, is free. The
   prelude's own extensions stand in for members and are not refused.
@@ -551,7 +565,8 @@ one.
   written, in a lambda or a local function too, whether or not it
   runs. A call of an interface's function on a data class or a data
   object refers to that one's function; a call on a value of the
-  interface's type refers to none. Kotlin refuses a direct read of a
+  interface's type refers to the function of that name in every type
+  that implements it. Kotlin refuses a direct read of a
   `val` below, and through a function reads it before it holds its
   value: declare the one it reads above it.
 - Nor may two files of a package use each other through their `val`s,
@@ -924,10 +939,15 @@ fun suppliersOf(tx: Tx, operatorId: ID): List<SupplierRow> =
   written twice is one parameter; an expression is evaluated and bound
   each time it is written. `$1` is an error; any other `$` is SQL text.
   Each `$name` and `${expr}` must be where Postgres reads a parameter:
-  one inside a quoted string, a comment or a dollar quote's tag is an
-  error, even where the same name is a parameter elsewhere. A `$` as
+  one inside a quoted string, a quoted name, a comment or a dollar
+  quote's tag is an error, even where the same name is a parameter
+  elsewhere. One Postgres reads and then drops as the equal of an
+  expression it holds, as the second `n / $bucket` of `select n /
+  $bucket as b from a group by n / $bucket`, is a parameter. A `$` as
   text before a name or a digit is written `chr(36)`, as in
-  `'in ' || chr(36) || 'AUD'`, or bound as a parameter holding it.
+  `'in ' || chr(36) || 'AUD'`, or bound as a parameter holding it;
+  in a quoted name, `\0024` in a Unicode-escaped one, as in
+  `U&"my\0024tbl"`.
 - A statement that fits on one line may be written `sql"..."`. Neither
   form has escapes.
 - A `sql"""` literal may only appear as the argument of one of the five
@@ -972,8 +992,11 @@ column.
   statement is kept. Two columns of one name are an error. A statement
   whose own `with` writes is an error under a query call, since Postgres
   takes such a `with` only at the top level: run the write as a
-  statement of its own. A column of a composite type
-  (`select b as business`) is sent as its fields, each by the name
+  statement of its own. So is a write whose table has a rule Postgres
+  takes in no `with`, a `do also` rule among them: run it under
+  `tx.execute` and read its rows with a select of their own, or make
+  the rule an `after` trigger, which a `with` takes. A column of a
+  composite type (`select b as business`) is sent as its fields, each by the name
   `kogo check` saw, so a read does not depend on the order of a table's
   columns or a type's fields.
 - A property may itself be a data class, written with a nullable or
@@ -1159,7 +1182,7 @@ of the base type is.
   `count(*) over ()`), `exists (...)`, a `coalesce(...)`
   with an argument non-null by this rule or a constant other than
   `null`, or a cast of any of these other than from `jsonb` or by a
-  function of the schema's; and none of it on the nullable side of an
+  cast of the schema's; and none of it on the nullable side of an
   outer join. Every other column (other functions and aggregates, as `sum`,
   operators, scalar subqueries, outer-joined columns) is nullable.
 - A composite value is null as a whole, never field by field: the whole

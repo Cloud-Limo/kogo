@@ -411,6 +411,9 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	if e.Name == "_" {
 		return c.errorf(e, "underscore", "_ stands for a value that is not read: give it a name to read it")
 	}
+	if c.shortVariant(e, e.Name) {
+		return unknown
+	}
 	if this := c.this(); this != nil {
 		if t, ok := c.member(e, nil, this, e.Name); ok {
 			c.narrowedThis(e)

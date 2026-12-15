@@ -131,6 +131,20 @@ func (e *emitter) stmt(s syntax.Stmt) {
 		vars := e.info.Vars[s]
 		elem, item := vars[0].Type, e.temp()
 		iter := ""
+		if c := e.info.Calls[s.Iter]; check.IsWithIndex(c) && c.Receiver != nil {
+			// for ((i, x) in xs.withIndex()) walks xs itself, making no Pair.
+			i, head := e.temp(), item
+			if len(vars) == 1 { // for ((i) in ...): Go refuses an unused x
+				head = "_"
+			}
+			e.loop(fmt.Sprintf("for %s, %s := range %s {", i, head, e.expr(c.Receiver)), func() {
+				for k, v := range vars {
+					e.put(e.declare(v), []string{"int32(" + i + ")", item}[k], nil)
+				}
+				e.block(s.Body, dest{})
+			})
+			return
+		}
 		if r, ok := s.Iter.(*syntax.Binary); ok && (r.Op == ".." || r.Op == "until") {
 			fn := map[string]string{"..": "Range", "until": "Until"}[r.Op]
 			iter = fmt.Sprintf("%s := range %s.%s(%s, %s)", item, e.rt(), fn, e.num(e.expr(r.X), e.info.Types[r.X], elem), e.num(e.expr(r.Y), e.info.Types[r.Y], elem))

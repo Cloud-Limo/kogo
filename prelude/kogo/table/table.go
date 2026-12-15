@@ -5,25 +5,84 @@
 package table
 
 import (
+	"reflect"
+	"unsafe"
+
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
 // A Table keeps its entries in the order their keys were first put.
-// Its keys are kept as any, since a Kogo type parameter is any in Go;
-// the checker lets in only keys Go hashes (prelude/table.kg).
+// K is any in Go, since a Kogo type parameter is any, so a Go map
+// cannot be keyed by K itself. A key is read through a pointer as the
+// Go type of its layout, so none is boxed. table-key lets in only a
+// String, an Int, a Long, a Uuid or an enum, but it does not see a
+// Table a generic fun makes for itself keyed by its type parameter:
+// a key of another kind reaches table() unchecked, and panics there.
 type Table[K, V any] struct{ *entries[K, V] }
 
 type entries[K, V any] struct {
-	at     map[any]int
+	at     index
 	keys   []K
 	values []V
 }
 
-func Table_fun[K, V any]() Table[K, V] { return Table[K, V]{&entries[K, V]{at: map[any]int{}}} }
+// An index holds each key's place in one map, as kind says.
+type index struct {
+	kind    reflect.Kind // Int32, Int64, String or Array (a Uuid)
+	longs   map[int64]int
+	strings map[string]int
+	uuids   map[kogo.Uuid]int
+}
 
+func Table_fun[K, V any]() Table[K, V] {
+	t := reflect.TypeFor[K]()
+	x := index{kind: t.Kind()}
+	switch {
+	case x.kind == reflect.Int32 || x.kind == reflect.Int64:
+		x.longs = map[int64]int{}
+	case x.kind == reflect.String:
+		x.strings = map[string]int{}
+	case t == reflect.TypeFor[kogo.Uuid]():
+		x.uuids = map[kogo.Uuid]int{}
+	default:
+		panic("a Table's key is a String, an Int, a Long, a Uuid or an enum, and " + t.String() + " is none (table-key)")
+	}
+	return Table[K, V]{&entries[K, V]{at: x}}
+}
+
+// find is the place of the key at p, or -1 if it has not been put:
+// each map holds a place plus one, so that a key not there reads as 0.
+func (x *index) find(p unsafe.Pointer) int {
+	switch x.kind {
+	case reflect.Int32:
+		return x.longs[int64(*(*int32)(p))] - 1
+	case reflect.Int64:
+		return x.longs[*(*int64)(p)] - 1
+	case reflect.String:
+		return x.strings[*(*string)(p)] - 1
+	}
+	return x.uuids[*(*kogo.Uuid)(p)] - 1
+}
+
+// add puts the key at p at place i.
+func (x *index) add(p unsafe.Pointer, i int) {
+	switch x.kind {
+	case reflect.Int32:
+		x.longs[int64(*(*int32)(p))] = i + 1
+	case reflect.Int64:
+		x.longs[*(*int64)(p)] = i + 1
+	case reflect.String:
+		x.strings[*(*string)(p)] = i + 1
+	default:
+		x.uuids[*(*kogo.Uuid)(p)] = i + 1
+	}
+}
+
+// Table_Get is inlined, so the pointer it answers can stay on its
+// caller's stack: keep it under Go's budget (go build -gcflags=-m).
 func Table_Get[K, V any](this Table[K, V], key K) *V {
-	if i, ok := this.at[key]; ok {
+	if i := this.at.find(unsafe.Pointer(&key)); i >= 0 {
 		return rt.Ptr(this.values[i])
 	}
 	return nil
@@ -38,10 +97,10 @@ func Table_ToMap[K, V any](this Table[K, V]) kogo.Map[K, V] {
 }
 
 func Table_Put[K, V any](this Table[K, V], key K, value V) rt.Unit {
-	if i, ok := this.at[key]; ok {
+	if i := this.at.find(unsafe.Pointer(&key)); i >= 0 {
 		this.values[i] = value
 	} else {
-		this.at[key] = len(this.keys)
+		this.at.add(unsafe.Pointer(&key), len(this.keys))
 		this.keys = append(this.keys, key)
 		this.values = append(this.values, value)
 	}

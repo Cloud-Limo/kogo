@@ -479,6 +479,16 @@ adjustment note, on a placeholder text), the rest of row 11, row 15
 (the payment notice and fee invoice); and the levy at $1.25 (DEV-688,
 about 30 / 15).
 
+**The compiler in Kogo, unattended (Greg, 16 Dec 2026).** The
+checker first, in the six slices of `doc/plans/checker-port.md`, about
+6,650 lines of Kogo and 570 of Go harness, each on `main` beside the Go
+checker and compared with it on every fact and error. Before them, the
+changes to Kogo the plan names: DEV-1814, DEV-1815, a generated `==`
+for data classes, and Greg's calls on `Table` keys, `getOrPut`, `!is`,
+`is` on a sealed interface and `Pile.size`. Nothing an author sees
+changes, and no switch is proposed before the plan's gate. The
+emitter, the SQL pass's wrapper and the command follow, unplanned.
+
 **Needs a sitting, cuttable.** The admins' move to the ops site
 (DEV-1364), its Guide sitting after the sandbox sitting; then
 `booker.is_admin` dropped (DEV-1365). A cut leaves admins on the

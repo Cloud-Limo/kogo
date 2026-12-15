@@ -163,6 +163,9 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		c.layoutExample(e, call.Func)
 		c.momentText(e, call.Func)
 		c.sortKey(e, call)
+		if IsWithIndex(call) && c.forIter != syntax.Expr(e) {
+			c.errorf(e.Fun, "with-index", "withIndex() is only the subject of a for, as for ((i, x) in xs.withIndex()): Kotlin's gives an Iterable of IndexedValue, which Kogo has not; use mapIndexed { i, x -> ... }")
+		}
 		if f := call.Func; preludes(f) && (f.Name == "require" || f.Name == "check") {
 			for _, a := range e.Args {
 				if !isLambda(a) {
@@ -191,6 +194,11 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		t = nullable(t)
 	}
 	return t
+}
+
+// IsWithIndex reports whether a call is the prelude's withIndex().
+func IsWithIndex(call *Call) bool {
+	return call != nil && call.Func != nil && call.Func.Pkg == "kogo" && call.Func.Name == "withIndex"
 }
 
 // IsError reports whether a call is the prelude's error(message).

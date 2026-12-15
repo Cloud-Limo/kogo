@@ -1,0 +1,11 @@
+// kotlinc refuses line 9
+// In a sealed interface's body, Kotlin reads Gone as Trouble.Gone, nested there (DEV-1780, finding 6).
+package refused
+
+val Gone: String = "top gone"
+sealed interface Trouble {
+    fun other(): String
+    data object Gone : Trouble {
+        override fun other(): String = Gone
+    }
+}

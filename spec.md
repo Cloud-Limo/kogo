@@ -101,7 +101,12 @@ import kogo.time.Instant
   `effect` and `work` (section 18) and, in a test file, tests and its
   `environment` (section 16).
 - `private` means this file. `internal` means this package. No modifier
-  means public. There is no `protected`.
+  means public. There is no `protected`. Kotlin's `internal` is the
+  module's, so an `internal` fun named as a public fun or constructor
+  of its package, or an `internal` `val` named as a public `val` or
+  data object, is refused: `internal`. In Kotlin another package's
+  call or read of the name could mean the internal one. Rename it, or
+  make it public.
 - Comments: `//`, `/* */` and `/** */`. KDoc is kept as a comment.
 - The declarations of package `kogo` (section 12, and the functions of
   sections 8 and 9) are in scope in every file. The prelude's other
@@ -272,7 +277,10 @@ sealed interface Outcome<out T> {
 The variants are data classes or `data object`s nested in the body or
 declared in the same file. Only a sealed interface holds types, and each
 implements it. A nested one is named in full everywhere,
-`Outcome.Ok`, also inside the body, where Kotlin allows `Ok`. `out` on a
+`Outcome.Ok`, also inside the body, where Kotlin allows `Ok`. In the
+body of a sealed interface, and of each type nested in it, a short name
+that is also a type nested there is refused, `nested-short`, since
+Kotlin reads it as the nested one: write `Outcome.Ok`. `out` on a
 type parameter of a sealed interface
 is the only variance annotation in the language, a binding's external
 class aside (section 13).
@@ -384,8 +392,12 @@ fun <T> firstOr(items: List<T>, fallback: T): T = items.firstOrNull() ?: fallbac
   of its name (`fun <T> List<T>.indexOf(element: T)`), an extension
   `val` for a member property (`val <T> List<T>.size`), on List, Set,
   Map, Pair, Triple, String, Int, Long, Double, Boolean, Char and any
-  enum; `check/members_gen.go` lists the names. An extension fun named
-  `toString`, `equals` or `hashCode` is refused on any receiver. A
+  enum; `check/members_gen.go` lists the names. An extension on a bare
+  type parameter, `fun <T> T.indexOf(element: Long)`, is any type's, so
+  it is refused for a member of any type of that list. An extension fun
+  named `toString`, `equals` or `hashCode` is refused on any receiver,
+  and `component1` to `componentN` on a program's data class of N
+  properties, which has them as members. A
   name Kotlin has only as an extension, as `List<T>.first()`, or as a
   member of the other kind, as `fun Pair<A, B>.first()`, is free. The
   prelude's own extensions stand in for members and are not refused.
@@ -538,7 +550,8 @@ interface `fun` before an extension of the same name.
   written, in a lambda or a local function too, whether or not it
   runs. A call of an interface's function on a data class or a data
   object refers to that one's function; a call on a value of the
-  interface's type refers to none. Kotlin refuses a direct read of a
+  interface's type refers to the function of that name in every type
+  that implements it. Kotlin refuses a direct read of a
   `val` below, and through a function reads it before it holds its
   value: declare the one it reads above it.
 - Nor may two files of a package use each other through their `val`s,

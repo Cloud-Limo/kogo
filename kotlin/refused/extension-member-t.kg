@@ -1,0 +1,7 @@
+// kotlinc refuses line 7, kogo check line 5
+// An extension on a bare T named for a member of List: Kotlin calls the member (DEV-1780, finding 8).
+package refused
+
+fun <T> T.indexOf(element: Long): String = "mine"
+
+fun at(xs: List<Long>): String = xs.indexOf(1L)

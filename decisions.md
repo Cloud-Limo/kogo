@@ -10579,3 +10579,41 @@ on DEV-1772):
   profile of the checker would say whether it matters.
 
 Reopens when the compiler's port begins.
+
+## Four forms that name another declaration in Kotlin (DEV-1795), 15 Dec 2026
+
+The lead's ruling made each of DEV-1780's findings 5 to 9 a refusal.
+What the issue left open:
+
+- **`internal` meets only its own kind.** An internal fun is refused
+  beside a public fun or constructor of its name, an internal `val` or
+  extension `val` beside a public `val`, extension `val` or data
+  object, whatever the receivers. Not taken: any two declarations of
+  one name, the issue's words. cusoon2's port holds an internal
+  `BookerRow.isAdmin(...)` fun beside public extension `val`s
+  `isAdmin`; no read of a `val` means a fun, so it is right as it
+  stands, and the narrower rule passes it. Reopens if a call and a
+  read are found to meet, as a `val` that holds a function would.
+- **A short nested name is refused whether or not anything else has
+  it.** `nested-short` refuses the short name of a type nested in the
+  sealed interface in whose body it stands, where the issue asked only
+  for one that is also a top-level declaration. Without one it was
+  `unknown-name` already, and the new message says what to write. Not
+  taken: a second look-up to tell the two apart.
+- **A bare `T` is told against every list.** An extension on a type
+  parameter is refused for any name `kotlinMembers` holds, of its kind,
+  and the message names the first type by name that has it; a bound on
+  the parameter does not narrow it. Not taken: reading the bound, a
+  rule for a form not yet met.
+- **The trail names a member with its type.** `val-order`'s "through"
+  names an interface's fun and an override as `Src.num`, `Later.num`,
+  where it named both `num` before.
+- **Finding 7 has no `kotlin/refused/` file.** kotlinc accepts a read
+  through an interface's fun, so the README's form, which needs
+  kotlinc to refuse, cannot hold it; `check`'s test is its test.
+  Findings 5, 6, 8 and 9 each have a file whose call kotlinc refuses,
+  having read it as the other declaration. The hunt's cases stay on
+  its branch: brought into `kotlin/builtins` they would fail `kogo
+  emit`.
+
+Reopens if Kogo reads any of the four as Kotlin does instead.

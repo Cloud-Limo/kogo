@@ -83,6 +83,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 	}
 	c.extensions(ext)
 	c.overloads()
+	c.internals()
 	c.apis(program)
 	c.commandLists(program)
 	c.works(program)
@@ -121,7 +122,8 @@ type checker struct {
 	tried   []syntax.Node                       // during one, each node a Var was added to in info.Vars, once a Var
 
 	// Where the checker is.
-	owner      Object // the val whose value, or the fun whose body, is being read
+	owner      Object    // the val whose value, or the fun whose body, is being read
+	within     *TypeDecl // the type whose declaration is being read
 	file       *syntax.File
 	pkg        *pkg
 	inTest     *syntax.Test // the test whose block is being read
@@ -599,6 +601,47 @@ func external(d syntax.Decl) bool {
 	return false
 }
 
+// internals refuses an application's internal declaration named as a
+// public one of its package that a call or a read of the name could
+// also mean: a fun or a constructor beside a fun or a constructor, a
+// val beside a val or a data object (spec.md 2). Kotlin's internal is
+// the module's, so another package's call of that name could mean the
+// internal one in Kotlin and never does in Kogo.
+func (c *checker) internals() {
+	type decl struct {
+		vis
+		at   syntax.Node
+		name string
+		call bool
+	}
+	for _, p := range c.pkgs {
+		var decls []decl
+		for name, fs := range p.funcs {
+			for _, f := range fs {
+				decls = append(decls, decl{f.vis, f.Decl, name, f.Kind != Getter})
+			}
+		}
+		for name, v := range p.vals {
+			decls = append(decls, decl{v.vis, v.Decl, name, false})
+		}
+		for name, d := range p.types {
+			if d.Ctor != nil || d.Kind == "data object" {
+				decls = append(decls, decl{d.vis, d.Decl, name, d.Ctor != nil})
+			}
+		}
+		public := map[[2]any]bool{}
+		for _, d := range decls {
+			public[[2]any{d.name, d.call}] = public[[2]any{d.name, d.call}] || d.visibility == ""
+		}
+		for _, d := range decls {
+			if d.visibility == "internal" && public[[2]any{d.name, d.call}] && c.own[d.file] && d.at != nil {
+				c.file = d.file
+				c.errorf(d.at, "internal", "%s is internal and a public %s of package %s shares its name; Kotlin's internal is the module's, so another package's use of %s could mean this one in Kotlin and never does in Kogo (spec.md 2): rename it, or make it public", d.name, d.name, p.name, d.name)
+			}
+		}
+	}
+}
+
 // overloads reports a fun or an extension val with the receiver and
 // parameter types of one declared before it (spec.md 5.2): no call
 // could choose between them. Two private ones in different files do
@@ -804,6 +847,8 @@ func (c *checker) getter(f *Func, d *syntax.ValDecl) {
 // result. A member has its owner's type parameters before its own
 // and, unless the owner is an external object, its owner as receiver.
 func (c *checker) signature(f *Func, d *syntax.FunDecl, owner *TypeDecl) {
+	defer func(t *TypeDecl) { c.within = t }(c.within)
+	c.within = owner
 	if owner != nil {
 		f.Owner, f.TypeParams, f.owners = owner, slices.Clone(owner.Params), len(owner.Params)
 		if owner.Kind != "external object" {
@@ -831,8 +876,8 @@ func (c *checker) signature(f *Func, d *syntax.FunDecl, owner *TypeDecl) {
 // body checks a fun's default values and its body. Where its receiver
 // is a Raise<E>, refused, what it raises says no more.
 func (c *checker) body(f *Func, d *syntax.FunDecl) {
-	defer func(o Object) { c.owner = o }(c.owner)
-	c.owner = f
+	defer func(o Object, t *TypeDecl) { c.owner, c.within = o, t }(c.owner, c.within)
+	c.owner, c.within = f, f.Owner
 	c.open(f.TypeParams)
 	defer c.pop()
 	var raise Type
@@ -883,6 +928,8 @@ func (c *checker) body(f *Func, d *syntax.FunDecl) {
 // properties, its constants and its members.
 func (c *checker) class(td *TypeDecl) {
 	d := td.Decl
+	defer func(t *TypeDecl) { c.within = t }(c.within)
+	c.within = td
 	c.open(td.Params)
 	defer c.pop()
 	if td.file == c.core && td.Name == "SerializableTx" { // it fits a Tx (spec.md 10.7)
@@ -1157,6 +1204,9 @@ func (c *checker) typ1(t syntax.Type) Type {
 func (c *checker) named(at syntax.Node, name string) (Type, []*TypeParam) {
 	if tp := c.scope.typeParam(name); tp != nil {
 		return tp, nil
+	}
+	if c.shortVariant(at, name) {
+		return unknown, nil
 	}
 	if d, a := c.findType(name); a != nil {
 		c.see(at, name, a.vis)

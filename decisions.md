@@ -10860,3 +10860,23 @@ The agent's, on DEV-1785's Gotcha and DEV-1786's Review item 8.
 
 Reopens if a when's message is read as naming a test that was not
 there.
+
+## cmd/kogo's emitted-Go tests in parallel, flips' warm cache (DEV-1806), 15 Dec 2026
+
+The lead's and the agent's, on DEV-1799's cuts A and B.
+
+- **TestFlips gives flips.py its own Go cache**, through
+  `KOGO_FLIPS_GOCACHE`, and so no longer runs the script's default, a
+  cache of the run's own. The lead's ruling of 15 Dec 2026: no
+  assertion read that path, and it cost 6 s of every run. An
+  application's own run of the script still takes the default. Not
+  taken: a flag on the command line, which every caller would see.
+- **TestMain sets `DATABASE_URL` once**, and the five tests that
+  build and run emitted Go take `t.Parallel()`; the tests that name
+  another database keep `t.Setenv` and stay serial, and the serial
+  ones keep `testDB`, now the same value, so that each still says
+  which database it reads. Not taken: dropping `testDB`, a wider diff
+  for nothing a test promises.
+
+Reopens if a parallel test is seen to fail for another's database
+copies, or if flips' default cache breaks where no test now runs it.

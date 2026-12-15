@@ -40,6 +40,9 @@ func TestFlips(t *testing.T) {
 	}
 	bin := filepath.Join(t.TempDir(), "kogo")
 	run(t, kogoRoot, nil, "go", "build", "-o", bin, "./cmd/kogo")
+	// The test's own Go cache, warm with rt, the prelude and pgx, and not
+	// the empty one of a run's own, which would build them afresh.
+	cache := strings.TrimSpace(run(t, kogoRoot, nil, "go", "env", "GOCACHE"))
 
 	app := t.TempDir()
 	mod, err := os.ReadFile(filepath.Join(kogoRoot, "go.mod"))
@@ -63,7 +66,7 @@ func TestFlips(t *testing.T) {
 	base := strings.TrimSpace(git("rev-parse", "HEAD"))
 
 	flips := func() string {
-		return run(t, app, []string{"DATABASE_URL=" + url}, "python3", filepath.Join(kogoRoot, "flips/flips.py"),
+		return run(t, app, []string{"DATABASE_URL=" + url, "KOGO_FLIPS_GOCACHE=" + cache}, "python3", filepath.Join(kogoRoot, "flips/flips.py"),
 			"--src", "src", "--base", base, "--", bin, "test", "src", "out", "main")
 	}
 	write(t, app, "src/limit.kg", strings.Replace(limit, "AGE", "age >= 18", 1))

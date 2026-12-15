@@ -163,7 +163,10 @@ other failure stopped the build, and is listed apart, as saying
 nothing of the tests. The script exits 0 whatever survives, since a
 survivor is for the reviewer to read: a test to write, or a line
 saying why none can or need stand there. Each flip compiles and runs
-the tests afresh, with a Go cache of the run's own, gone with it.
+the tests afresh, with a Go cache of the run's own, gone with it,
+or the one `KOGO_FLIPS_GOCACHE` names instead: flips' own test gives
+its own warm cache, so as not to build the standard library, pgx and
+Kogo afresh.
 
 ## kogo-sql and the test database
 

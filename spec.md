@@ -255,8 +255,8 @@ data class Discount(val description: String, val amount: Cents, val struck: Bool
 - Default values and named arguments work as in Kotlin. A default reads
   the properties before it, as the call gives them, ahead of a top-level
   name; the call reads its arguments as written, then each default left
-  out, in the constructor's order. A default that reads its own or a
-  later property, of a constructor or of a fun, is `uninitialized`.
+  out, in the constructor's order. A default that reads or calls its own
+  or a later parameter, of a constructor or of a fun, is `uninitialized`.
 - `copy(...)`, `==`, `toString()` and destructuring (`val (a, b) = pair`)
   are provided. `copy` builds a value as the constructor does, so it may
   be called only where the constructor may.

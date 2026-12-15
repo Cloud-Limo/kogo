@@ -10600,8 +10600,9 @@ one. The default now sees each property before it as a parameter.
 - **A later parameter is refused for a fun too.** `fun f(a: Long = b,
   b: Long = 1L)` beside a top-level `val b` read that `b`; kotlinc
   refuses both forms alike (`parameter 'b' is uninitialized here`), and
-  one field of the checker covers both. Not left to an issue of its
-  own: the finding names both faces.
+  one field of the checker covers both. A later parameter called,
+  `b()` beside a top-level `fun b`, is refused the same way. Not left
+  to an issue of its own: the finding names both faces.
 - **The code is `uninitialized`**, as kotlinc's word, not
   `unknown-name`: the name is there, read too early.
 - **The cases sit in `kotlin/builtins/hunted/`**, as on DEV-1780's

@@ -123,7 +123,7 @@ type Var struct {
 	Name    string
 	Type    Type
 	Mutable bool        // a var
-	Owner   *TypeDecl   // of a Property or an Entry
+	Owner   *TypeDecl   // of a Property, an Entry, or a data class constructor's Param (its second Var)
 	Decl    syntax.Node // nil for an enum's name, entries and valueOf's value, and for this
 	vis
 }

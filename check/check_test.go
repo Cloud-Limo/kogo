@@ -626,6 +626,8 @@ func TestTypes(t *testing.T) {
 		{"val b: Int = 1\ndata class P(val a: Int = ‸b, val b: Int = 0)", "uninitialized", "b is declared after a, and a default reads only the parameters before it, as in Kotlin: move b before a"},
 		{"val a: Int = 1\ndata class P(val a: Int = ‸a + 1)", "uninitialized", "a's default reads a itself"},
 		{"val b: Int = 1\nfun f(a: Int = ‸b, b: Int = 0): Int = a", "uninitialized", "move b before a"},
+		{"fun b(): Int = 1\ndata class P(val a: Int = ‸b(), val b: () -> Int = { 0 })", "uninitialized", "move b before a"},
+		{"fun b(): Int = 1\nfun f(a: Int = ‸b(), b: () -> Int = { 0 }): Int = a", "uninitialized", "move b before a"},
 		{"data class P(val a: Int)\nfun f(p: P): Int = p.‸b", "unknown-name", "a P has no property b"},
 		{"enum class E { a, b }\nfun f(): E = E.‸c", "unknown-name", "E has no constant c: its constants are a, b"},
 		{"enum class E { a }\nfun f(): E = ‸E", "not-a-value", "E is a type, not a value"},

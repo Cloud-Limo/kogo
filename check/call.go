@@ -25,6 +25,7 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		cands []*Func
 		name  string
 		safe  bool
+		local bool // name is a local fun's
 	)
 	switch fun := e.Fun.(type) {
 	case *syntax.Ident:
@@ -33,7 +34,7 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		case *Var:
 			return c.callValue(e, c.expr(fun, nil))
 		case *Func:
-			cands = []*Func{o}
+			cands, local = []*Func{o}, true
 		default:
 			if c.shortVariant(fun, name) {
 				return unknown
@@ -150,6 +151,9 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 	t := c.resolve(e, e.Fun, name, cands, recv, rt, e.TypeArgs, e.Args, want)
 	if call := c.info.Calls[e]; call != nil {
 		c.info.Uses[e.Fun] = call.Func
+		if f := call.Func; recv == nil && !local && f.Kind == Fun && f.Receiver == nil && f.Owner == nil {
+			c.thisMember(e.Fun, name, false, f.vis)
+		}
 		c.fails(e, call)
 		c.zoneOffset(e, call.Func)
 		c.regexPattern(e, call.Func)

@@ -549,6 +549,18 @@ with no receiver and such a `val` is an error, since Kotlin calls its
 `fun` only where the arguments fit it, and its `val` where not: rename
 one.
 
+In an extension's body, and in a data class's own `fun`, a bare name
+is read through `this` before the top level. Kotlin finds there every
+member of the receiver's Kotlin type and every extension its library
+has on it; Kogo finds what the prelude declares. So a bare name that
+reaches the program's own top-level declaration, or one it imports,
+where Kotlin's receiver has a member (`Any`'s `hashCode` among them)
+or a library extension of that name the prelude lacks, is
+`this-member`: `val zone: ZoneId` read as `zone` in a
+`ZonedDateTime`'s extension, `lastIndex` in a `List`'s, or
+`component1()` in a data class's `fun`. Rename the top-level
+declaration, or pass the value in as a parameter.
+
 ## 6. Statements and expressions
 
 - `val` everywhere. `var` only for locals inside a function body.

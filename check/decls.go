@@ -103,6 +103,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 }
 
 type checker struct {
+	forIter syntax.Expr // the subject of the for being checked: withIndex's one place
 	info    *Info
 	own     map[*syntax.File]bool // the application's files, program and bindings
 	errs    []*syntax.Error

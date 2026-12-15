@@ -102,7 +102,13 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 		if r := c.rangeOf(s.Iter); r != nil {
 			elem = r
 		} else {
+			outer := c.forIter
+			c.forIter = s.Iter
 			t := c.expr(s.Iter, nil)
+			c.forIter = outer
+			if IsWithIndex(c.info.Calls[s.Iter]) && s.Destructure == nil {
+				c.errorf(s, "with-index", "a for over withIndex() takes each element apart, as for ((i, x) in xs.withIndex()): Kotlin gives an IndexedValue, which Kogo has not")
+			}
 			switch n, _ := t.(*Named); {
 			case t == unknown:
 			case n != nil && (n.Decl == c.prelude("List") || n.Decl == c.prelude("Set")):

@@ -94,8 +94,8 @@ external fun <T, R> List<T>.mapIndexed(transform: (Int, T) -> R): List<R>
 // withIndex is only the subject of a for, taken apart as
 // for ((i, x) in xs.withIndex()), and is refused anywhere else
 // (with-index): Kotlin's gives an Iterable of IndexedValue, which
-// Kogo has not. The loop walks the list itself, making nothing for
-// each element.
+// Kogo has not. Where the list is written before it, the loop walks
+// the list itself, making nothing for each element.
 external fun <T> List<T>.withIndex(): List<Pair<Int, T>>
 external fun <T, R> List<T>.zip(other: List<R>): List<Pair<T, R>>
 external fun List<String>.joinToString(separator: String = ", "): String

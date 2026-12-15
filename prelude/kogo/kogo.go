@@ -238,8 +238,8 @@ func ListT_LastOrNull_TToBoolean[T any](this List[T], predicate func(T) bool) *T
 	return nil
 }
 
-// List_Take and List_Drop share the list's array, which no list
-// operation writes.
+// List_Take, List_Drop and List_DropLast share the list's array,
+// which no list operation writes.
 func List_Take[T any](this List[T], n int32) List[T] { return this[:min(count(n), len(this))] }
 func List_Drop[T any](this List[T], n int32) List[T] { return this[min(count(n), len(this)):] }
 func List_DropLast[T any](this List[T], n int32) List[T] {

@@ -100,6 +100,9 @@ func (e *emitter) expr(x syntax.Expr) string {
 		if d, ok := f.Decl.(*syntax.FunDecl); ok && slices.ContainsFunc(d.Params, func(p *syntax.Param) bool { return p.Default != nil }) {
 			e.notYet(x, "a reference to a fun with a default value", "pass a lambda that calls it")
 		}
+		if name := e.fn.names[f]; name != "" { // a local fun
+			return name
+		}
 		return e.qualify(f.Pkg, e.names[f])
 	}
 	e.notYet(x, "this expression", "bind it to a val first")

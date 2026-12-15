@@ -1,7 +1,9 @@
 package check
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Cloud-Limo/kogo/syntax"
@@ -134,13 +136,33 @@ func (c *checker) vals(program []*syntax.File) {
 			}
 		}
 	}
+	// A call of an interface's fun may be the fun of that name in any
+	// type that implements it: each counts as read through it.
+	impls := map[Object][]Object{}
+	for _, fn := range c.info.Funcs {
+		if fn.Owner == nil {
+			continue
+		}
+		for _, s := range fn.Owner.Supers {
+			for _, m := range s.Decl.Methods {
+				if m.Name == fn.Name {
+					impls[m] = append(impls[m], fn)
+				}
+			}
+		}
+	}
+	for _, fs := range impls {
+		slices.SortFunc(fs, func(a, b Object) int {
+			return cmp.Or(strings.Compare(a.(*Func).file.Name, b.(*Func).file.Name), a.(*Func).Decl.At().Offset-b.(*Func).Decl.At().Offset)
+		})
+	}
 	// A search from each val: the way to each object it reaches, those
 	// in the order reached, and the way back to itself, if any.
 	way, order, cycle := map[*Var]map[Object]Object{}, map[*Var][]Object{}, map[*Var][]string{}
 	for _, g := range vals {
 		way[g] = map[Object]Object{g: nil}
 		for queue := []Object{g}; len(queue) > 0; queue = queue[1:] {
-			for _, r := range c.reads[queue[0]] {
+			for _, r := range append(slices.Clone(c.reads[queue[0]]), impls[queue[0]]...) {
 				if _, back := cycle[g]; r == g && !back {
 					cycle[g] = trail(way[g], g, queue[0])
 				}
@@ -225,7 +247,9 @@ func trail(way map[Object]Object, g, o Object) []string {
 }
 
 func name(o Object) string {
-	if f, ok := o.(*Func); ok {
+	if f, ok := o.(*Func); ok && f.Owner != nil && f.Kind != Constructor {
+		return f.Owner.Name + "." + f.Name
+	} else if ok {
 		return f.Name
 	}
 	return o.(*Var).Name

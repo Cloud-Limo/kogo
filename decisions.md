@@ -10611,3 +10611,175 @@ one. The default now sees each property before it as a parameter.
 
 Reopens if Kotlin's order of a call's defaults is found to differ from
 the one written here.
+## A property that holds a function, and ::name of a local fun (DEV-1793), 15 Dec 2026
+
+DEV-1780's findings 1 and 4: `deal.test(x)` called an extension
+`Deal.test` before the property `test` that holds a function, and
+`::twice` named the top-level `twice` beside a local `fun twice`.
+Kotlin takes the property, and the local fun; both now do in Kogo
+too (spec.md 5, 5.2).
+
+- **Mended, not refused.** All four shapes of finding 1 and finding
+  4 take Kotlin's candidate: each mend is a few lines in the checker's
+  choice of candidates, and the emitter already wrote a call of a
+  property and of a local fun. Not taken: refusing the shapes at
+  `kogo check`, which the issue allowed where a mend cost more; none
+  did.
+- **Only a property whose type is a function type**, read with the
+  value's type arguments put in, so `Box<T>(val f: T)` holding a
+  function is called (Review item 1). A property of another type or
+  of a nullable function type is no candidate, as before, and agrees
+  with Kotlin; inside `fun <T> Box<T>.g()`, `f`'s type stays `T` and
+  the extension is called, as in Kotlin.
+- **Levels for a call with no receiver** (Review item 3): `this`'s
+  property that holds a function, and then the import, the own
+  package and the prelude, each in turn, a receiver-less `fun` before
+  a function-typed `val` at one level. A `this` property of another
+  type is passed over, as Kotlin passes it. An extension is no fun of
+  a level, since nothing receives it there.
+- **An import with both a receiver-less fun and a function-typed
+  `val` of the name is refused**, `ambiguous-call` (Review item 2).
+  Kotlin calls the fun where it fits and else the `val`; telling
+  "fits" before `resolve` costs more than the refusal, which the
+  issue allows. Not taken: trying the fun's fit first and falling to
+  the `val`. The own package or the prelude with both keeps the fun,
+  as `kTopValFun` pins; no case there shows the `val` called where
+  the fun does not fit, and the hunt found none.
+- **`gates`, not `shop`.** The import case's `val`, and the own
+  package's `val listOf` of `kInvokeOwn`, come over in a package of
+  its own, `kotlin/builtins/gates`, rather than in the
+  hunt's `shop`, which other issues bring over with more in it. Not
+  taken: the hunt's `kotlin/builtins/hunted/shop.kg`.
+
+Reopens if a case shows Kotlin take a property of another type
+before a fun of its name.
+
+## Four forms that name another declaration in Kotlin (DEV-1795), 15 Dec 2026
+
+The lead's ruling made each of DEV-1780's findings 5 to 9 a refusal.
+What the issue left open:
+
+- **`internal` meets only its own kind.** A call is told against a
+  call, a read against a read: an internal fun or constructor is
+  refused beside a public fun, constructor or `val` that holds a
+  function, of its name; an internal `val` or extension `val` beside
+  a public `val`, extension `val` or data object, whatever the
+  receivers. A top-level `val` of a function type is both a read and
+  a call, since Kotlin calls it as a fun, preferring a fun where both
+  fit. Not taken: any two declarations of one name, the issue's
+  words. cusoon2's port holds an internal `BookerRow.isAdmin(...)`
+  fun beside public extension `val`s `isAdmin`; no read of a `val`
+  that holds no function means a fun, so it is right as it stands,
+  and the narrower rule passes it. An internal `val` of a function
+  type beside a public fun is refused too, though both languages read
+  it alike: keeping it out would take a check of which side is
+  public, and the port has none. Reopens if another call and read
+  are found to meet.
+- **A short nested name is refused whether or not anything else has
+  it.** `nested-short` refuses the short name of a type nested in the
+  sealed interface in whose body it stands, where the issue asked only
+  for one that is also a top-level declaration. Without one it was
+  `unknown-name` already, and the new message says what to write. Not
+  taken: a second look-up to tell the two apart.
+- **A bare `T` is told against every list.** An extension on a type
+  parameter is refused for any name `kotlinMembers` holds, of its kind,
+  and the message names the first type by name that has it, and for
+  any `componentN` fun, since some data class of N properties has it.
+  Kogo's type parameters have no bound, so a bare `T` fits every
+  listed type and each of their names is a right refusal.
+- **The trail names a member with its type.** `val-order`'s "through"
+  names an interface's fun and an override as `Src.num`, `Later.num`,
+  where it named both `num` before.
+- **Finding 7 has no `kotlin/refused/` file.** kotlinc accepts a read
+  through an interface's fun, so the README's form, which needs
+  kotlinc to refuse, cannot hold it; `check`'s test is its test.
+  Findings 5, 6, 8 and 9 each have a file whose call kotlinc refuses,
+  having read it as the other declaration. The hunt's cases stay on
+  its branch: brought into `kotlin/builtins` they would fail `kogo
+  emit`.
+
+Reopens if Kogo reads any of the four as Kotlin does instead.
+
+## A $name Postgres dropped as an equal, and two messages (DEV-1796), 15 Dec 2026
+
+The agent's, on DEV-1781's findings 3, 5 and 6.
+
+- **A `$name` left unclaimed by the tree is asked of Postgres again.**
+  Where `group by`, `order by`, `distinct on`, a window or an
+  aggregate's `order by` holds an expression equal to one Postgres
+  already has, it drops the second from its tree, and its `PARAM` with
+  it. Where any `$name` of a number is unclaimed, each of that
+  number's is prepared again alone under a number of its own and the
+  type Postgres gave the first: a comment between a cast and its
+  parameter takes the cast's claim, so the one left unclaimed may be
+  the real one. The statement prepared once already, so the probe
+  refused (42803 in `group by`, where the two now differ) or holding a
+  `PARAM` of the new number is a parameter read; one taken with no
+  such `PARAM` is not read. Given the type, one Postgres could not type
+  alone (`order by $x is null`) still reads as read, and gets the
+  untyped refusal. One round trip per `$name` asked, so a statement
+  with every one claimed pays nothing. Not taken: the probe untyped,
+  read as unseen on 42P18, which takes such a `$x` for one in a
+  comment; probing only the unclaimed `$name`, which lets the comment
+  in a cast through; reading the raw parse tree, which Postgres 18
+  does not print (`debug_print_raw_parse` is gone); matching the
+  dropped expression to the kept one in the analysed tree, which must
+  know every place Postgres matches and every spelling it takes as
+  one, `$x::int` beside `cast($x as integer)`.
+- **A `$` in a quoted name is refused with how to write it**, not taken
+  as text. Told from Postgres's refusal, whose message quotes the name
+  with the `$1` Kogo put there (`relation "my$1" does not exist`), and
+  `dollarText` now names `U&"my\0024tbl"`. Not taken: taking the `$`
+  as text, which needs the Kogo parser to read SQL's quoted names and
+  the pass to scan the literal, the reading of SQL text DEV-1154
+  declined. A quoted alias, `as "x$y"`, which Postgres takes, is
+  refused as a parameter it does not see, whose message now names a
+  quoted name too.
+- **A syntax error at a `$` just after a parameter gets the hint as
+  one at it.** `$q$ hello $q$` is sent as `$1$ hello $1$`, and
+  Postgres's error lies at the `$` after `$1`; one at any other byte
+  after a parameter, as `$a)`, gets none. Not taken: telling a dollar
+  quote from the text. The hint for a `$1` Postgres quotes back says
+  "inside quotes", since a string's text is quoted back the same way.
+
+Reopens if Postgres prints its raw tree again, or a quoted name with a
+`$` is met in a schema Kogo must read.
+
+## A column typed by its type, not its name or a cast (DEV-1797), 15 Dec 2026
+
+- **A scalar maps by its name only where the type is Postgres's own**
+  (oid below 16384 in `pg_catalog`), **or `citext` where the citext
+  extension made it** (read from `pg_depend`). Not taken: mapping
+  `citext` by name in any schema, which a type of the schema's named
+  `citext` would pass as well.
+- **A cast function is stepped through where a cast initdb made names
+  it**, read once from `pg_cast` at `Connect`. Not taken: a list of
+  oids in the code, which a new Postgres version moves.
+- **A column is a table's whole row only where `source` stepped
+  through no cast on the way**, in the query or in any subquery it
+  passed (Review item 1). The cast of a row is still not null, as
+  10.5's "a cast of any of these" says, so the sketch's test lost
+  the trailing `?` it gave the row. Not taken: `uncast` stopping at a
+  cast over a whole row, which missed a cast outside a subquery and
+  made `b::text` nullable; telling a cast between the same row type
+  apart, which Postgres folds away before the tree.
+- **A write that Postgres refuses under the wrap's `with` with
+  `0A000`, feature not supported, is `sql-rule-with`**, which says to
+  run the write under `tx.execute` and read its rows with a select of
+  their own, or make the table's `do also` rule an `after` trigger,
+  which a `with` takes (the Ruling on Review item 10: a key the
+  database makes leaves the select nothing to find the row by). Not
+  taken: sending such a write unwrapped, read by position, which gives
+  up reading by name for one table's rules; naming `currval` or
+  `lastval`, which read a sequence's state by session. The
+  code reads Postgres's code, not its message, which follows
+  `lc_messages`: any `0A000` there is the `with`'s, since the
+  statement prepared as written.
+- **The sketch's tests came over as `sqlpass/stress2_types_test.go`**,
+  not `stress2_test.go`, since DEV-1796 brings the sketch's others at
+  the same time and two new files of one name conflict. Finding 1's
+  test names the type with its schema: unqualified, `"numeric"` is
+  `pg_catalog`'s, searched first, and the sketch's test asked a real
+  `numeric` column to be refused.
+
+Reopens when Postgres takes a `do also` rule in a `with`.

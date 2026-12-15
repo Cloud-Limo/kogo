@@ -1,0 +1,8 @@
+// kotlinc refuses line 8, kogo check line 6
+// An extension componentN on a program's own data class: Kotlin calls the data class's member (DEV-1780, finding 9).
+package refused
+
+data class Crate(val limit: Long)
+fun Crate.component1(): String = "mine"
+
+fun first(c: Crate): String = c.component1()

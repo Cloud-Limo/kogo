@@ -317,8 +317,15 @@ func (c *checker) expr1(e syntax.Expr, want Type) Type {
 		return c.when(e, want, true)
 	case *syntax.FuncRef:
 		var found []*Func
+		// A local fun comes first, as it does for the call name(x).
+		for s := c.scope; s != nil && found == nil; s = s.parent {
+			if f, ok := s.names[e.Name].(*Func); ok {
+				found = []*Func{f}
+			}
+		}
+		local := found != nil
 		for _, f := range c.funcs(e.Name) {
-			if f.Kind == Fun && f.Receiver == nil && f.TypeParams == nil {
+			if f.Kind == Fun && f.Receiver == nil && f.TypeParams == nil && !local {
 				found = append(found, f)
 			}
 		}
@@ -408,6 +415,9 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	}
 	if e.Name == "_" {
 		return c.errorf(e, "underscore", "_ stands for a value that is not read: give it a name to read it")
+	}
+	if c.shortVariant(e, e.Name) {
+		return unknown
 	}
 	if this := c.this(); this != nil {
 		if t, ok := c.member(e, nil, this, e.Name); ok {

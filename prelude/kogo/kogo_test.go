@@ -117,6 +117,26 @@ func TestAsKotlin(t *testing.T) {
 	if m := Regex_Find(re, "b"); m != nil {
 		t.Errorf("find with no match is %v, want nil", m)
 	}
+	// Kotlin's answers, from a Kotlin 2.4 run, but for the two spec.md
+	// 12 names: an empty match where a match ends, and in a pair.
+	show := func(m MatchResult) string { return "<" + m.groups[0] + ">" }
+	for _, c := range []struct{ s, re, want string }{
+		{"abc", "x", "abc"},
+		{"aaa", "a", "<a><a><a>"},
+		{"abc", "x*", "<>a<>b<>c<>"},
+		{"", "x*", "<>"},
+		{"abca", "a", "<a>bc<a>"},
+		{"abc", "b*", "<>a<b>c<>"}, // Kotlin's <>a<b><>c<>
+		{"😀", "", "<>😀<>"},         // Kotlin's holds each half apart
+	} {
+		if got := String_Replace_Regex_MatchResultToString(c.s, Regex_fun(c.re), show); got != c.want {
+			t.Errorf("%q.replace(Regex(%q)) { <it> } is %q, want %q", c.s, c.re, got, c.want)
+		}
+	}
+	groups := func(m MatchResult) string { return fmt.Sprint(m.groups) + "$1\\" }
+	if got := String_Replace_Regex_MatchResultToString("a1b", Regex_fun(`([a-z])|(\d+)`), groups); got != `[a a ]$1\[1  1]$1\[b b ]$1\` {
+		t.Errorf("replace with groups is %q: want each group, \"\" for one that took no part, and $ and \\ as they are", got)
+	}
 }
 
 func TestLists(t *testing.T) {

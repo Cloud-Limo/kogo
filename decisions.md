@@ -10965,3 +10965,18 @@ replaces DEV-1746's "The Go keeps keys as `any`".
 
 Reopens if a key of another kind is let in by `table-key`, or if Go
 lets a type parameter of `any` be a map's key.
+
+## String.replace with a lambda (DEV-1818), 16 Dec 2026
+
+- **The lambda reads the `MatchResult` the prelude already declares,
+  `groupValues` alone**, as the brief allows; `value` is
+  `groupValues[0]`. Not taken: adding `value` too, a second name for
+  the same text.
+- **Its matches are `replace(regex, text)`'s**, Go's
+  `FindAllStringSubmatchIndex`, so it shares that form's two spec.md
+  12 corners (an empty match where a match ends, and one inside a
+  surrogate pair) rather than walking matches Java's way. Not taken:
+  Kotlin's walk for this form alone, which would make the two
+  replaces find different matches on the same pattern.
+
+Reopens with the two corners of `replace(regex, text)`.

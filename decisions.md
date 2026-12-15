@@ -10580,6 +10580,37 @@ on DEV-1772):
 
 Reopens when the compiler's port begins.
 
+## A data class's default reads the properties before it (DEV-1792), 15 Dec 2026
+
+DEV-1780's finding 3: a constructor's default saw only the file's
+scope, so `data class Cap(val limit: Long, val twice: Long = limit *
+2L)` was `unknown-name`, and beside a top-level `val limit` read that
+one. The default now sees each property before it as a parameter.
+
+- **The parameter is a Var of its own**, the second of its Param in
+  `Info.Vars`, of kind `Param` with the class as its `Owner`; the
+  property stays the first. Not the property itself: that one is read
+  through `this` in Go, and a default has none.
+- **A call that leaves out a default reading a property is a closure**:
+  the arguments as written, each into a temporary, then each default
+  left out in the constructor's order. Every other constructor call is
+  written as before, so no emitted Go moves where no default reads a
+  property. Not a constructor fun of each class: that would move every
+  data class with a default.
+- **A later parameter is refused for a fun too.** `fun f(a: Long = b,
+  b: Long = 1L)` beside a top-level `val b` read that `b`; kotlinc
+  refuses both forms alike (`parameter 'b' is uninitialized here`), and
+  one field of the checker covers both. A later parameter called,
+  `b()` beside a top-level `fun b`, is refused the same way. Not left
+  to an issue of its own: the finding names both faces.
+- **The code is `uninitialized`**, as kotlinc's word, not
+  `unknown-name`: the name is there, read too early.
+- **The cases sit in `kotlin/builtins/hunted/`**, as on DEV-1780's
+  branch, a package of their own for their top-level vals; `cases
+  gen` and the task read one level of directory.
+
+Reopens if Kotlin's order of a call's defaults is found to differ from
+the one written here.
 ## A bare name Kotlin finds on an implicit this (DEV-1794)
 
 DEV-1780's finding 2: `val zone: ZoneId` read as `zone` in a

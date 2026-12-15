@@ -1,10 +1,10 @@
   4:1   ClassDecl declares type Outcome
-  5:22  Param declares property Outcome.Ok.value: T
+  5:22  Param declares parameter Outcome.Ok.value: T; declares property Outcome.Ok.value: T
   5:33  NamedType : T
   5:38  NamedType : Outcome<T>
   5:46  NamedType : T
   5:5   ClassDecl declares type Outcome.Ok
-  6:24  Param declares property Outcome.Refused.message: String
+  6:24  Param declares parameter Outcome.Refused.message: String; declares property Outcome.Refused.message: String
   6:37  NamedType : String
   6:47  NamedType : Outcome<Nothing>
   6:5   ClassDecl declares type Outcome.Refused

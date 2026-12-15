@@ -183,6 +183,7 @@ type emitter struct {
 	names    map[any]string               // the Go name of each top-level type, fun, val, enum constant, enum's entries and api table
 	bound    map[string]string            // the Kogo packages that Go implements, the prelude's and the extensions', and its import path
 	chained  map[*check.TypeDecl]bool     // the data classes that get a chain: see chains
+	argsRead map[*check.TypeDecl]bool     // the data classes whose defaults read a property: see readsArgs
 	nullable map[*check.TypeParam]bool    // the type parameters used as T?
 	flows    [][2]*check.TypeParam        // a type parameter, and one it is given as a type argument for
 	scanned  map[*check.Func]bool         // the funs whose signatures are read for that

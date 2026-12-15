@@ -30,6 +30,9 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 	switch fun := e.Fun.(type) {
 	case *syntax.Ident:
 		name = fun.Name
+		if c.scope.lookup(name) == nil && slices.ContainsFunc(c.unready, func(p *syntax.Param) bool { return p.Name == name }) {
+			return c.callValue(e, c.expr(fun, nil)) // ident refuses it as uninitialized
+		}
 		switch o := c.scope.lookup(name).(type) {
 		case *Var:
 			return c.callValue(e, c.expr(fun, nil))

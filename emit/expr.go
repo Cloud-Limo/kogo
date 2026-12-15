@@ -271,7 +271,31 @@ func (e *emitter) prop(code string, v *check.Var) string {
 	case "interface", "sealed interface":
 		return code + ".Get" + export(v.Name) + "()"
 	}
-	return code + "." + export(v.Name)
+	return deref(code) + "." + export(v.Name)
+}
+
+// deref gives code, a pointer read as (*p), as p alone, since Go reads
+// a field through a pointer to a struct the same; other code is kept.
+func deref(code string) string {
+	if !strings.HasPrefix(code, "(*") {
+		return code
+	}
+	depth := 0
+	for i, r := range code {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		}
+		if depth == 0 {
+			if i == len(code)-1 {
+				return code[2:i]
+			}
+			return code
+		}
+	}
+	return code
 }
 
 // sel reads x.name, and gives its type. recv, when set, stands for

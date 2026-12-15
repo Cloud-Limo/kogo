@@ -292,6 +292,29 @@ fun mixed(): String {
 `)
 }
 
+// A path narrowed two nullable steps deep is read through one pointer:
+// Go reads a field through a pointer to a struct as through the struct.
+func TestNarrowedPath(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+data class B(val c: Int?)
+data class A(val b: B?)
+
+fun deep(a: A): Int = if (a.b != null && a.b.c != null) a.b.c else 0
+`
+	_, files, errs := emit(t, "x", src)
+	text := string(files["internal/t/kogo.go"])
+	if errs != nil || !strings.Contains(text, "(*a_.B.C)") || strings.Contains(text, "(*(*") {
+		t.Errorf("no (*a_.B.C) in:\n%s\n%v", text, errs)
+	}
+	expect(t, [][2]string{
+		{"t.Deep(t.A{B: rt.Ptr(t.B{C: rt.Ptr[int32](3)})})", "3"},
+		{"t.Deep(t.A{B: rt.Ptr(t.B{})})", "0"},
+		{"t.Deep(t.A{})", "0"},
+	}, src)
+}
+
 // A value is used as a wider type (spec.md 5.1): a list is copied,
 // since Go has no wider type for a slice, a T becomes a T?, and a
 // function is wrapped.

@@ -10880,3 +10880,32 @@ The lead's and the agent's, on DEV-1799's cuts A and B.
 
 Reopens if a parallel test is seen to fail for another's database
 copies, or if flips' default cache breaks where no test now runs it.
+
+## A Table's Go map keyed by its key's layout (DEV-1815), 16 Dec 2026
+
+A `Table` boxed each key in a `map[any]int`. It now keeps one plain
+map, chosen in `table()` by the key's Go kind: `int64` for an Int or
+a Long, `string` for a String or an enum, `Uuid` for a Uuid. A key
+is read through a pointer as that type, so none is boxed. This
+replaces DEV-1746's "The Go keeps keys as `any`".
+
+- **`K` stays `any` and the map is picked at run time**, not
+  `Table[K comparable, V any]`: nothing emitted today names a `Table`
+  with a key that is a type parameter (Kogo's tests, examples,
+  selfhost and cusoon2's port), but `table-key` lets one in, checked
+  where the fun is called, and the emitter writes each type parameter
+  as `any`, which Go refuses as a `comparable` argument. So the
+  prelude's Go alone carries the change and the emitted Go does not
+  move. Not taken: writing `comparable` for a type parameter that
+  keys a Table, an emitter change for a case no program has.
+- **Any other key panics in `table()`**, naming `table-key`, where the
+  old Go took any comparable key. The checker refuses one first;
+  keeping a `map[any]int` fallback put `Get` over Go's inlining
+  budget, and a `Get` not inlined allocates the `*V` it answers.
+  Not taken: the fallback.
+- **Each map holds a place plus one**, so a key not there reads as 0
+  and the lookup needs no second result: that is what keeps `Get`
+  inlined (cost 74 of 80).
+
+Reopens if a key of another kind is let in by `table-key`, or if Go
+lets a type parameter of `any` be a map's key.

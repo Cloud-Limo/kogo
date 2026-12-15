@@ -163,7 +163,9 @@ os.mkdir(os.path.join(work, 'tmp'))
 # Each flip compiles the application afresh, tens of MB of Go's cache
 # a flip that no later build reads: a cache of the run's own takes
 # them, and Go's and kogo test's temp trees, all gone with the run.
-env = dict(os.environ, GOCACHE=os.path.join(work, 'gocache'), TMPDIR=os.path.join(work, 'tmp'))
+# KOGO_FLIPS_GOCACHE names a cache to use instead: its own tests'.
+env = dict(os.environ, GOCACHE=os.environ.get('KOGO_FLIPS_GOCACHE') or os.path.join(work, 'gocache'),
+           TMPDIR=os.path.join(work, 'tmp'))
 # A stop by systemd or kill ends the run through the finally below.
 for sig in (signal.SIGTERM, signal.SIGHUP):
     signal.signal(sig, lambda n, _: sys.exit(128 + n))

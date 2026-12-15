@@ -39,7 +39,8 @@ type Info struct {
 	// Vars holds what a *syntax.ValDecl, *syntax.Param,
 	// *syntax.LambdaParam and *syntax.For declare: one Var, or one
 	// for each name of a destructuring. A *syntax.Lambda that names no
-	// parameter and takes one declares it.
+	// parameter and takes one declares it. A data class's constructor
+	// Param holds its property, then the parameter its defaults read.
 	Vars map[syntax.Node][]*Var
 	// Funcs holds the function of each *syntax.FunDecl and of each
 	// *syntax.ValDecl that is an extension val.

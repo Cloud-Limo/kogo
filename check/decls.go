@@ -131,6 +131,7 @@ type checker struct {
 	raise      Type                      // the E of the raise scope around this place, or nil
 	recv       syntax.Expr               // the receiver of a call or a select being read
 	raiseThis  bool                      // a raise scope's block lies between here and the this in scope
+	unready    []*syntax.Param           // a default's own parameter and those after it, which it may not read
 	lambdas    []*syntax.Lambda          // the lambdas around this place
 	acted      bool                      // the fun at hand has called an action
 	paths      map[path]*Var             // each path of properties a test may narrow, as a name of its own
@@ -848,7 +849,9 @@ func (c *checker) body(f *Func, d *syntax.FunDecl) {
 	}
 	for i, p := range d.Params {
 		if p.Default != nil {
+			c.unready = d.Params[i:]
 			c.value(p.Default, f.Params[i].Type)
+			c.unready = nil
 		}
 		c.define(p, f.Params[i])
 	}
@@ -998,10 +1001,21 @@ func (c *checker) conform(td *TypeDecl) {
 	if td.Ctor != nil {
 		c.owner = td.Ctor
 	}
-	for _, p := range td.Decl.Params {
+	// A default reads the properties before it as the call gives
+	// them: each is a parameter here, the second Var of its Param.
+	for i, p := range td.Decl.Params {
+		v := c.info.Vars[p][0]
 		if p.Default != nil {
-			c.value(p.Default, c.info.Vars[p][0].Type)
+			c.unready = td.Decl.Params[i:]
+			c.value(p.Default, v.Type)
+			c.unready = nil
 		}
+		arg := &Var{Kind: Param, Name: p.Name, Type: v.Type, Owner: td, Decl: p}
+		c.info.Vars[p] = append(c.info.Vars[p], arg)
+		if c.scope.names == nil {
+			c.scope.names = map[string]Object{}
+		}
+		c.scope.names[p.Name] = arg
 	}
 	used := map[Object]bool{}
 	for _, s := range td.Supers {

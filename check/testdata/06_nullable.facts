@@ -1,7 +1,7 @@
   4:1   ClassDecl declares type Person
-  4:19  Param declares property Person.name: String
+  4:19  Param declares parameter Person.name: String; declares property Person.name: String
   4:29  NamedType : String
-  4:37  Param declares property Person.mobile: String?
+  4:37  Param declares parameter Person.mobile: String?; declares property Person.mobile: String?
   4:49  NamedType : String?
   6:1   FunDecl declares fun contact(person: Person?): String
   6:13  Param declares parameter person: Person?

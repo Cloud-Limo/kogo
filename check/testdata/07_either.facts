@@ -1,5 +1,5 @@
   4:1   ClassDecl declares type SignupError
-  5:25  Param declares property SignupError.BadEmail.email: String
+  5:25  Param declares parameter SignupError.BadEmail.email: String; declares property SignupError.BadEmail.email: String
   5:36  NamedType : String
   5:46  NamedType : SignupError
   5:5   ClassDecl declares type SignupError.BadEmail

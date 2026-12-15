@@ -252,7 +252,11 @@ data class Discount(val description: String, val amount: Cents, val struck: Bool
   `init` and no secondary constructor. The body, when there is one, holds
   only the `override fun`s of the interfaces it implements; an interface's
   `val` is implemented in the constructor (`override val label: String`).
-- Default values and named arguments work as in Kotlin.
+- Default values and named arguments work as in Kotlin. A default reads
+  the properties before it, as the call gives them, ahead of a top-level
+  name; the call reads its arguments as written, then each default left
+  out, in the constructor's order. A default that reads its own or a
+  later property, of a constructor or of a fun, is `uninitialized`.
 - `copy(...)`, `==`, `toString()` and destructuring (`val (a, b) = pair`)
   are provided. `copy` builds a value as the constructor does, so it may
   be called only where the constructor may.

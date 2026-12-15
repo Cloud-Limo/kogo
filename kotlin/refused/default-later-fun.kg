@@ -1,0 +1,7 @@
+// kotlinc refuses line 7
+// A fun's default that reads a later parameter, beside a top-level
+// val of its name (DEV-1792).
+package refused
+
+val b: Long = 1L
+fun f(a: Long = b, b: Long = 2L): Long = a + b

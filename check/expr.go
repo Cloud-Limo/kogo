@@ -398,6 +398,11 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	case *Func:
 		return c.errorf(e, "not-a-value", "%s is a local fun: call it, or pass a lambda that does", e.Name)
 	}
+	if i := slices.IndexFunc(c.unready, func(p *syntax.Param) bool { return p.Name == e.Name }); i == 0 {
+		return c.errorf(e, "uninitialized", "%s's default reads %s itself, which the call has not given yet, as in Kotlin: write the value it stands for", e.Name, e.Name)
+	} else if i > 0 {
+		return c.errorf(e, "uninitialized", "%s is declared after %s, and a default reads only the parameters before it, as in Kotlin: move %s before %s", e.Name, c.unready[0].Name, e.Name, c.unready[0].Name)
+	}
 	if e.Name == "this" {
 		return c.errorf(e, "unknown-name", "there is no this here: an extension and a data class's fun have one")
 	}

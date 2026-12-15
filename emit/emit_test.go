@@ -179,6 +179,7 @@ func TestOrder(t *testing.T) {
 		{"t.Within()", "abcb true"},
 		{"t.Defaults()", "12 Span(from=2, to=1, step=9)"},
 		{"t.Copied()", "12 Span(from=2, to=1, step=0)"},
+		{"t.Earlier()", "123 Trip(from=2, to=1, fare=3, back=-1) Trip(from=5, to=6, fare=7, back=1) Trip(from=-1, to=0, fare=7, back=1)"},
 	}, `package t
 
 fun readThenCall(): Int {
@@ -210,6 +211,19 @@ fun defaults(): String {
     val note = { n: Int -> log += "$n"; n }
     val s = Span(to = note(1), from = note(2))
     return "$log $s"
+}
+
+// A default reads the properties before it as the call gives them,
+// not the top-level val of that name (DEV-1792), after the arguments
+// as written and in the constructor's order.
+val from: Int = 100
+data class Trip(val from: Int, val to: Int = from + 1, val fare: Int = to + 1, val back: Int = to - from)
+
+fun earlier(): String {
+    var log = ""
+    val note = { n: Int -> log += "$n"; n }
+    val a = Trip(to = note(1), from = note(2), fare = note(3))
+    return "$log $a ${Trip(5)} ${Trip(fare = 7, from = -1)}"
 }
 
 fun copied(): String {

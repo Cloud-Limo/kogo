@@ -1,0 +1,25 @@
+// DEV-1780's finding 3 (DEV-1792): a data class's default reads the
+// properties before it, as the call gives them, ahead of a top-level
+// val of the same name. A package of its own for its top-level vals.
+package defaults
+
+fun ctorDefaults(f: String, xs: List<Long>, x: Long, y: Long): String? = when (f) {
+    "zCtorDefault" -> "${Trip(x)} ${Trip(x, y)} ${Trip(from = x)}"
+    "zCtorDefault2" -> "${Cap(x)} ${Cap(limit = y)}"
+    // Named out of order: the arguments are read as written, then the
+    // defaults in the constructor's order.
+    "zCtorDefaultOrder" -> "${Trip(fare = x, from = y)} ${Trip(to = y, from = x)} ${Span(b = y, a = x)}"
+    "zVariantDefault" -> "${Plan.Flat(x)} ${listOf(Plan.Flat(x), Plan.Flat(x, y))}"
+    "zGenericDefault" -> "${Gen(x)} ${Gen(xs)} ${Gen(x, listOf(y))}"
+    else -> null
+}
+
+val from: Long = 100L
+val limit: Long = 10L
+data class Trip(val from: Long, val to: Long = from + 1L, val fare: Long = limit * 2L)
+data class Cap(val limit: Long, val twice: Long = limit * 2L)
+data class Span(val a: Long, val b: Long, val c: Long = a - b, val d: Long = c * 2L + a)
+sealed interface Plan {
+    data class Flat(val limit: Long, val twice: Long = limit * 2L) : Plan
+}
+data class Gen<T>(val item: T, val items: List<T> = listOf(item, item))

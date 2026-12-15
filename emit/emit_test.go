@@ -447,6 +447,32 @@ fun walk(words: List<String>): String {
 `)
 }
 
+// A for over xs.withIndex() is Go's indexed loop over xs, with no
+// Pair made for each element; on an implicit this it calls withIndex.
+func TestForWithIndex(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+fun walk(xs: List<String>): String {
+    var out = ""
+    for ((i, x) in xs.withIndex()) out += "$i$x "
+    return out + xs.again()
+}
+
+fun List<String>.again(): String {
+    var out = ""
+    for ((i, x) in withIndex()) out += "$x$i"
+    return out
+}
+`
+	_, files, errs := emit(t, "x", src)
+	text := string(files["internal/t/kogo.go"])
+	if errs != nil || !regexp.MustCompile(`for t\d+, t\d+ := range xs_ \{`).MatchString(text) || strings.Count(text, "List_WithIndex") != 1 {
+		t.Errorf("no indexed loop over xs_, or withIndex called but once, in:\n%s\n%v", text, errs)
+	}
+	expect(t, [][2]string{{`t.Walk([]string{"a", "b"})`, "0a 1b a0b1"}}, src)
+}
+
 // x !in c is !(x in c), on a Set, a List, a range and a when's branch.
 func TestNotIn(t *testing.T) {
 	t.Parallel()

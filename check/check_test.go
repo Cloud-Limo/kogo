@@ -37,6 +37,7 @@ external fun <T> List<T>.get(index: Int): T
 external fun <K, V> Map<K, V>.get(key: K): V?
 external fun <A, B> A.to(that: B): Pair<A, B>
 external fun <T, R> List<T>.zip(other: List<R>): List<Pair<T, R>>
+external fun <T> List<T>.withIndex(): List<Pair<Int, T>>
 external val String.length: Int
 external fun String.plus(other: String): String
 external fun String.compareTo(other: String): Int
@@ -982,6 +983,7 @@ func TestValOnCycleReadsBelow(t *testing.T) {
 
 func TestStatements(t *testing.T) {
 	passes(t,
+		"fun f(xs: List<Int>): Int {\n    var n = 0\n    for ((i, x) in xs.map { y ->\n        for ((j, z) in xs.withIndex()) n += j + z\n        y + n\n    }.withIndex()) n += i + x\n    for ((_, x) in xs.withIndex()) n += x\n    return n\n}",
 		"enum class E { a, b }\nfun f(e: E, c: Boolean, n: Int): Int = when (e) {\n    E.a -> when (c) {\n        true -> 1\n        false -> 2\n    }\n    E.b -> when (n) {\n        0, 1 -> 3\n        in 2..9 -> 4\n        else -> 5\n    }\n}",
 		"enum class E { a, b }\nfun f(e: E?): Int {\n    when (e) {\n        E.a -> return 1\n        E.b -> return 2\n        null -> return 3\n    }\n}",
 		"fun f(n: Int, s: String) {\n    when (n) {\n        1 -> require(n > 0) { s }\n    }\n    if (n > 0) require(n > 1) { s }\n}",
@@ -1025,6 +1027,10 @@ func TestStatements(t *testing.T) {
 		{"fun f(xs: List<Int>) {\n    for (x in xs) xs.forEach { ‸continue }\n}", "outside-loop", "and not in a lambda there"},
 		{"fun f(n: Int) {\n    for (x in ‸n) {}\n}", "type-mismatch", "for goes over a List, a Set, a Map or a range, and this is an Int"},
 		{"fun f(m: Map<String, Int>) {\n    ‸for (e in m) {}\n}", "destructure", "a for over a Map takes each entry apart, as for ((k, v) in map)"},
+		{"fun f(xs: List<Int>) {\n    ‸for (e in xs.withIndex()) {}\n}", "with-index", "a for over withIndex() takes each element apart, as for ((i, x) in xs.withIndex())"},
+		{"fun f(xs: List<Int>) {\n    val ys = xs.‸withIndex()\n}", "with-index", "withIndex() is only the subject of a for"},
+		{"fun f(xs: List<Int>) {\n    for ((i, x) in xs.‸withIndex().map { it }) {}\n}", "with-index", "withIndex() is only the subject of a for"},
+		{"fun f(xs: List<Int>) {\n    for ((i, x) in xs.withIndex()) for ((j, y) in xs.‸withIndex().plus(0 to x)) {}\n}", "with-index", "withIndex() is only the subject of a for"},
 		{"fun f(d: Double) {\n    for (x in 0 ‸.. d) {}\n}", "type-mismatch", "a range runs between Ints or Longs, and these are an Int and a Double"},
 		{"fun f(): Int {\n    val r = 1 ‸.. 3\n    return 1\n}", "range-not-value", "a range is not a value: write it after in"},
 		{"fun f(s: String): Boolean = ‸s in 1..3", "type-mismatch", "a range holds Ints or Longs, and this is a String"},

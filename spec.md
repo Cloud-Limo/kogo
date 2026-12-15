@@ -603,7 +603,10 @@ declaration, or pass the value in as a parameter.
 - Loops: `for (x in list)`, `for (i in 0 until n)`, `for ((k, v) in map)`,
   `while`. `break` and `continue` without labels. A `for` over a `Map`
   takes each entry apart, as `for ((k, v) in map)`: Kotlin's entry is a
-  `Map.Entry`, which Kogo has not.
+  `Map.Entry`, which Kogo has not. So does a `for` over a list's
+  `withIndex()`, as `for ((i, x) in xs.withIndex())`, which is its
+  one place (`with-index`): Kotlin's gives an `Iterable` of
+  `IndexedValue`, which Kogo has not either.
 - `return` leaves the enclosing `fun`. Labelled returns (`return@name`) do
   not exist; restructure with `if`/`else` or a local function. A lambda
   holds no `return`, though Kotlin allows one in a lambda it inlines:

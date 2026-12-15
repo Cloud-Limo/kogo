@@ -1,0 +1,147 @@
+// The declarations: every type, fun and val of the prelude and the
+// program, collected into tables by name before any body is read.
+// Where the Go checker's symbols point at each other and are filled
+// in later, a symbol here holds the names of what it links to, and the
+// types it names stay as written until a lookup reads them.
+package selfhost.check
+
+import kogo.table.Pile
+import kogo.table.Table
+import kogo.table.pile
+import kogo.table.table
+import selfhost.syntax.ClassDecl
+import selfhost.syntax.Decl
+import selfhost.syntax.File
+import selfhost.syntax.FuncType
+import selfhost.syntax.FunDecl
+import selfhost.syntax.NamedType
+import selfhost.syntax.Param
+import selfhost.syntax.Type
+import selfhost.syntax.TypeAlias
+import selfhost.syntax.ValDecl
+
+// A Prop is a data class's property, or an interface's val.
+data class Prop(val name: String, val type: Ty)
+
+// A TypeSym is a declared type: its kind as the ClassDecl's, its type
+// parameters, properties, the interfaces it implements and an enum's
+// entries, each by name.
+data class TypeSym(
+    val name: String,
+    val kind: String,
+    val params: List<String>,
+    val props: List<Prop>,
+    val supers: List<String>,
+    val entries: List<String>,
+)
+
+data class ParamSym(val name: String, val type: Ty, val hasDefault: Boolean, val vararg: Boolean)
+
+// A FunSym is a fun, an extension val (getter set), or a data class's
+// constructor; receiver is null for a top-level one.
+data class FunSym(
+    val name: String,
+    val typeParams: List<String>,
+    val receiver: Ty?,
+    val params: List<ParamSym>,
+    val result: Ty,
+    val getter: Boolean,
+)
+
+// Decls is every declaration by name, as handles the collecting funs
+// fill and the body's funs read. A name declared twice, as an
+// overload, holds a list.
+data class Decls(
+    val types: Table<String, TypeSym>,
+    val funs: Table<String, List<FunSym>>,      // without a receiver
+    val members: Table<String, List<FunSym>>,   // funs and vals with a receiver
+    val vals: Table<String, Ty>,                // top-level vals whose type is written or read
+)
+
+fun newDecls(): Decls = Decls(table(), table(), table(), table())
+
+fun add(to: Table<String, List<FunSym>>, f: FunSym) {
+    to.put(f.name, (to[f.name] ?: listOf()) + f)
+}
+
+// ty reads a written type. A name stays as written: the checker looks
+// it up where it needs what it names.
+fun ty(t: Type): Ty = when (t) {
+    is NamedType -> Ty(t.name, t.args.map { ty(it) }, t.nullable)
+    is FuncType -> {
+        val r = t.receiver
+        val parts = t.params.map { ty(it) } + ty(t.result)
+        if (r == null) Ty("->", parts, t.nullable) else Ty("->.", listOf(ty(r)) + parts, t.nullable)
+    }
+}
+
+fun param(p: Param): ParamSym = ParamSym(p.name, ty(p.type), p.default != null, p.vararg)
+
+// collect enters each declaration of the files, nested ones under
+// their outer type's name, as Either.Left.
+fun collect(d: Decls, files: List<File>) {
+    for (f in files) {
+        for (decl in f.decls) {
+            declare(d, decl, "")
+        }
+    }
+}
+
+fun declare(d: Decls, decl: Decl, outer: String) {
+    when (decl) {
+        is FunDecl -> {
+            val r = decl.receiver
+            val sym = FunSym(decl.name, decl.typeParams.map { it.name }, if (r == null) null else ty(r),
+                decl.params.map { param(it) }, resultOf(decl), false)
+            if (r == null) add(d.funs, sym) else add(d.members, sym)
+        }
+        is ValDecl -> {
+            val r = decl.receiver
+            val t = decl.type
+            if (r != null && t != null) {
+                add(d.members, FunSym(decl.name, decl.typeParams.map { it.name }, ty(r), listOf(), ty(t), true))
+            } else if (t != null) {
+                d.vals.put(decl.name, ty(t))
+            }
+        }
+        is ClassDecl -> classDecl(d, decl, outer)
+        is TypeAlias -> d.types.put(decl.name, TypeSym(decl.name, "typealias", listOf(), listOf(), listOf(), listOf()))
+    }
+}
+
+fun classDecl(d: Decls, c: ClassDecl, outer: String) {
+    val name = if (outer == "") c.name else "$outer.${c.name}"
+    val params = c.typeParams.map { it.name }
+    val vals = c.body.mapNotNull { if (it is ValDecl && it.receiver == null) it else null }
+    val props = c.params.map { Prop(it.name, ty(it.type)) } + vals.map { Prop(it.name, it.type?.let { t -> ty(t) } ?: unknown) }
+    val supers = c.supers.map { ty(it).name } + (if (outer != "" && d.types[outer]?.kind == "sealed interface") listOf(outer) else listOf())
+    d.types.put(name, TypeSym(name, c.kind, params, props, supers.distinct(), c.entries.map { it.name }))
+    if (c.kind == "data class") {
+        val self = Ty(name, params.map { Ty(it) })
+        add(d.funs, FunSym(name, params, null, c.params.map { param(it) }, self, false))
+    }
+    for (inner in c.body) {
+        when (inner) {
+            is ClassDecl -> classDecl(d, inner, name)
+            is FunDecl -> {
+                // an interface's fun or an override: a member on the type
+                val self = Ty(name, params.map { Ty(it) })
+                add(d.members, FunSym(inner.name, params + inner.typeParams.map { it.name }, self,
+                    inner.params.map { param(it) }, resultOf(inner), false))
+            }
+            else -> {}
+        }
+    }
+}
+
+// resultOf is a fun's written result, or Unit for a block body with
+// none. A fun = expression with none is left unknown: the slice reads
+// no body before every signature, as the Go reads its result later.
+fun resultOf(f: FunDecl): Ty {
+    val r = f.result
+    return if (r != null) ty(r) else if (f.expr == null) tUnit else unknown
+}
+
+// constructor gives the type a data class's constructor makes, by its
+// name, as the funs table holds it.
+fun ctorOf(d: Decls, name: String): FunSym? = d.funs[name]?.firstOrNull { it.result.name == name }

@@ -1,0 +1,601 @@
+// The bodies: each expression of a fun's body typed, and its type
+// recorded in a Table under the node's number. The place a body is
+// read in is a Ctx, a value each fun is handed and hands on, a copy
+// with a local added where a block declares one.
+package selfhost.check
+
+import kogo.table.Pile
+import kogo.table.Table
+import kogo.table.table
+import selfhost.syntax.Arg
+import selfhost.syntax.Assign
+import selfhost.syntax.Binary
+import selfhost.syntax.Block
+import selfhost.syntax.Call
+import selfhost.syntax.ClassRef
+import selfhost.syntax.Cond
+import selfhost.syntax.Expr
+import selfhost.syntax.For
+import selfhost.syntax.FuncType
+import selfhost.syntax.FuncRef
+import selfhost.syntax.FunDecl
+import selfhost.syntax.Ident
+import selfhost.syntax.If
+import selfhost.syntax.Index
+import selfhost.syntax.Is
+import selfhost.syntax.Jump
+import selfhost.syntax.Lambda
+import selfhost.syntax.Literal
+import selfhost.syntax.NamedType
+import selfhost.syntax.SQL
+import selfhost.syntax.Select
+import selfhost.syntax.Stmt
+import selfhost.syntax.StringLit
+import selfhost.syntax.Type
+import selfhost.syntax.Unary
+import selfhost.syntax.ValDecl
+import selfhost.syntax.When
+import selfhost.syntax.While
+import selfhost.syntax.at
+
+// Facts are what the check records: each node's type by its number.
+data class Facts(val types: Table<Long, Ty>, val misses: Pile<String>)
+
+data class Local(val name: String, val type: Ty)
+
+// A Ctx is where the checker is: the tables, the file by its number,
+// the locals in scope, innermost last, the receivers a bare name may
+// reach, innermost first, and what a return answers.
+data class Ctx(
+    val d: Decls,
+    val facts: Facts,
+    val file: Int,
+    val locals: List<Local>,
+    val receivers: List<Ty>,
+    val result: Ty,
+)
+
+fun Ctx.with(name: String, type: Ty): Ctx = copy(locals = locals + Local(name, type))
+
+// A node's number is its file's, its byte offset and its kind, which
+// together name one node: two nodes that start at one place, as a call
+// f { } and its lambda, differ in kind.
+fun number(file: Int, offset: Int, kind: Int): Long = file.toLong() * 1099511627776L + offset.toLong() * 32L + kind.toLong()
+
+val kinds: List<String> = listOf(
+    "Ident", "Literal", "StringLit", "SQL", "Unary", "Binary", "Is", "Call", "Select", "Index",
+    "Lambda", "If", "When", "FuncRef", "ClassRef", "Jump", "NamedType", "FuncType",
+)
+
+fun kindOf(e: Expr): Int = when (e) {
+    is Ident -> 0
+    is Literal -> 1
+    is StringLit -> 2
+    is SQL -> 3
+    is Unary -> 4
+    is Binary -> 5
+    is Is -> 6
+    is Call -> 7
+    is Select -> 8
+    is Index -> 9
+    is Lambda -> 10
+    is If -> 11
+    is When -> 12
+    is FuncRef -> 13
+    is ClassRef -> 14
+    is Jump -> 15
+}
+
+fun Ctx.record(e: Expr, t: Ty): Ty {
+    if (t.name != "?") {
+        facts.types.put(number(file, e.at().offset, kindOf(e)), t)
+    }
+    return t
+}
+
+// written reads a type written in a body or a signature, and records
+// it as the Go does, by the type node's number.
+fun Ctx.written(t: Type): Ty {
+    val r = ty(t)
+    when (t) {
+        is NamedType -> {
+            facts.types.put(number(file, t.pos.offset, 16), r)
+            t.args.forEach { written(it) }
+        }
+        is FuncType -> facts.types.put(number(file, t.pos.offset, 17), r)
+    }
+    return r
+}
+
+// body checks a fun of the program.
+fun body(d: Decls, facts: Facts, file: Int, f: FunDecl) {
+    val r = f.receiver
+    val recv = if (r == null) listOf<Ty>() else listOf(Ctx(d, facts, file, listOf(), listOf(), tUnit).written(r))
+    var cx = Ctx(d, facts, file, listOf(), recv, unknown)
+    for (p in f.params) {
+        cx = cx.with(p.name, cx.written(p.type))
+        val dv = p.default
+        if (dv != null) {
+            cx.expr(dv, cx.locals.last().type)
+        }
+    }
+    val res = f.result
+    cx = cx.copy(result = if (res != null) cx.written(res) else resultOf(f))
+    val b = f.body
+    val e = f.expr
+    if (b != null) {
+        cx.block(b, null)
+    } else if (e != null) {
+        cx.expr(e, if (cx.result.name == "?") null else cx.result)
+    }
+}
+
+// block checks each statement in turn, each val adding a local for
+// those after it, and gives the last one's type, or Unit.
+fun Ctx.block(b: Block, want: Ty?): Ty {
+    var cx = this
+    var last = tUnit
+    for ((i, s) in b.stmts.mapIndexed { i, s -> i to s }) {
+        val isLast = i == b.stmts.size - 1
+        last = tUnit
+        when (s) {
+            is ValDecl -> {
+                val t = s.type
+                val declared = if (t != null) cx.written(t) else null
+                val v = s.value
+                val got = if (v != null) cx.expr(v, declared) else unknown
+                val type = declared ?: got
+                if (s.destructure.isEmpty()) {
+                    cx = cx.with(s.name, type)
+                } else {
+                    for ((j, n) in s.destructure.mapIndexed { j, n -> j to n }) {
+                        cx = cx.with(n, cx.component(type, j))
+                    }
+                }
+            }
+            is FunDecl -> {
+                body(cx.d, cx.facts, cx.file, s)
+            }
+            is Assign -> {
+                val t = cx.expr(s.target, null)
+                cx.expr(s.value, if (s.op == "=") t else null)
+            }
+            is For -> {
+                val iter = cx.expr(s.iter, null)
+                val elem = cx.element(iter)
+                var inner = cx
+                if (s.destructure.isEmpty()) {
+                    inner = inner.with(s.name, elem)
+                } else {
+                    for ((j, n) in s.destructure.mapIndexed { j, n -> j to n }) {
+                        inner = inner.with(n, cx.component(elem, j))
+                    }
+                }
+                inner.block(s.body, null)
+            }
+            is While -> {
+                cx.expr(s.cond, tBoolean)
+                cx.narrowed(s.cond, true).block(s.body, null)
+            }
+            else -> {
+                val e = s.asExpr()
+                if (e != null) {
+                    last = cx.expr(e, if (isLast) want else null)
+                }
+            }
+        }
+    }
+    return last
+}
+
+// element is what a for reads of a list, a set, a map's entries or a
+// range.
+fun Ctx.element(t: Ty): Ty = when (t.name) {
+    "List", "Set" -> t.args.firstOrNull() ?: unknown
+    "IntRange" -> tInt
+    "Map" -> Ty("Map.Entry", t.args)
+    else -> unknown
+}
+
+// component is the i'th of what val (a, b) = x takes apart: a Pair's,
+// a Triple's or a map entry's, or a data class's i'th property.
+fun Ctx.component(t: Ty, i: Int): Ty {
+    if (t.name == "Pair" || t.name == "Triple" || t.name == "Map.Entry") {
+        return t.args.getOrNull(i) ?: unknown
+    }
+    val sym = d.types[t.name]
+    return sym?.props?.getOrNull(i)?.type ?: unknown
+}
+
+// narrowed gives the place inside a branch taken when cond is answer:
+// x is T and x != null narrow a name, and && carries both sides'.
+fun Ctx.narrowed(cond: Expr, answer: Boolean): Ctx = when (cond) {
+    is Is -> {
+        val x = cond.x
+        if (answer && x is Ident) narrowTo(x.name, ty(cond.type)) else this
+    }
+    is Binary -> {
+        val x = cond.x
+        val y = cond.y
+        if (cond.op == "&&" && answer) {
+            narrowed(x, true).narrowed(y, true)
+        } else if (cond.op == "||" && !answer) {
+            narrowed(x, false).narrowed(y, false)
+        } else if ((cond.op == "!=" && answer || cond.op == "==" && !answer) && x is Ident && y is Literal && y.kind == "Null") {
+            val t = lookup(x.name)
+            if (t == null) this else with(x.name, t.nonNull())
+        } else {
+            this
+        }
+    }
+    is Unary -> if (cond.op == "!") narrowed(cond.x, !answer) else this
+    else -> this
+}
+
+fun Ctx.narrowTo(name: String, t: Ty): Ctx {
+    val was = if (name == "this") receivers.firstOrNull() else lookup(name)
+    val to = if (was != null && t.args.isEmpty() && d.types[t.name]?.params?.isNotEmpty() == true) t.copy(args = was.args) else t
+    return if (name == "this") copy(receivers = listOf(to) + receivers.drop(1)) else with(name, to)
+}
+
+// lookup finds the innermost local called name.
+fun Ctx.lookup(name: String): Ty? {
+    var i = locals.size - 1
+    while (i >= 0) {
+        if (locals[i].name == name) {
+            return locals[i].type
+        }
+        i -= 1
+    }
+    return null
+}
+
+// asExpr is a statement that is an expression, as one: Kogo's is
+// tests a variant, and an Expr is not one of Stmt's.
+fun Stmt.asExpr(): Expr? = when (this) {
+    is Ident -> this
+    is Literal -> this
+    is StringLit -> this
+    is SQL -> this
+    is Unary -> this
+    is Binary -> this
+    is Is -> this
+    is Call -> this
+    is Select -> this
+    is Index -> this
+    is Lambda -> this
+    is If -> this
+    is When -> this
+    is FuncRef -> this
+    is ClassRef -> this
+    is Jump -> this
+    else -> null
+}
+
+// expr types e, wanted as want where the place says, records it, and
+// answers it.
+fun Ctx.expr(e: Expr, want: Ty?): Ty = record(e, when (e) {
+    is Ident -> ident(e)
+    is Literal -> when (e.kind) {
+        "Null" -> tNull
+        "Int" -> if (want?.nonNull() == tLong) tLong else tInt
+        else -> Ty(e.kind)
+    }
+    is StringLit -> {
+        e.parts.forEach { expr(it, null) }
+        tString
+    }
+    is SQL -> unknown
+    is Unary -> {
+        val t = expr(e.x, null)
+        if (e.op == "!") tBoolean else t
+    }
+    is Binary -> binary(e, want)
+    is Is -> {
+        expr(e.x, null)
+        written(e.type)
+        tBoolean
+    }
+    is Call -> call(e, want)
+    is Select -> select(e)
+    is Index -> {
+        val x = expr(e.x, null)
+        val i = expr(e.index, null)
+        member("get", x, listOf(i), want) ?: unknown
+    }
+    is Lambda -> lambda(e, if (want != null && want.isFunc()) want else null)
+    is If -> {
+        expr(e.cond, tBoolean)
+        val then = narrowed(e.cond, true).block(e.then, want)
+        val other = e.otherwise
+        if (other == null) unknown else join(then, narrowed(e.cond, false).block(other, want), d)
+    }
+    is When -> whenExpr(e, want)
+    is FuncRef -> unknown
+    is ClassRef -> unknown
+    is Jump -> {
+        val v = e.value
+        if (v != null) {
+            expr(v, if (result.name == "?") null else result)
+        }
+        tNothing
+    }
+})
+
+fun Ctx.whenExpr(e: When, want: Ty?): Ty {
+    val subject = e.subject
+    if (subject != null) {
+        expr(subject, null)
+    }
+    var t: Ty? = null
+    for (b in e.branches) {
+        var inner = this
+        for (c in b.conds) {
+            inner = cond(c, subject, inner)
+        }
+        val bt = inner.block(b.body, want)
+        val sofar = t
+        t = if (sofar == null) bt else join(sofar, bt, d)
+    }
+    val all = t ?: tUnit
+    return if (e.branches.any { it.conds.isEmpty() } || all != tUnit) all else unknown
+}
+
+// cond checks one condition of a when's branch, and gives the place
+// its body is read in: is T narrows the subject, when it is a name.
+fun Ctx.cond(c: Cond, subject: Expr?, inner: Ctx): Ctx {
+    val x = c.x
+    if (x != null) {
+        expr(x, null)
+        if (subject == null) {
+            return inner.narrowed(x, true)
+        }
+    }
+    val type = c.type
+    if (type != null) {
+        val t = written(type)
+        if (c.op == "is" && subject is Ident) {
+            return inner.narrowTo(subject.name, t)
+        }
+    }
+    return inner
+}
+
+fun Ctx.ident(e: Ident): Ty {
+    if (e.name == "this") {
+        return receivers.firstOrNull() ?: unknown
+    }
+    val local = lookup(e.name)
+    if (local != null) {
+        return local
+    }
+    for (r in receivers) {
+        val p = property(r, e.name)
+        if (p != null) {
+            return p
+        }
+    }
+    return d.vals[e.name] ?: unknown
+}
+
+// property is a receiver's property or extension val called name.
+fun Ctx.property(r: Ty, name: String): Ty? {
+    val sym = d.types[r.name]
+    val prop = sym?.props?.firstOrNull { it.name == name }
+    if (sym != null && prop != null) {
+        val bound: Table<String, Ty> = table()
+        for ((i, p) in sym.params.mapIndexed { i, p -> i to p }) {
+            bound.put(p, r.args.getOrNull(i) ?: unknown)
+        }
+        return prop.type.subst(bound)
+    }
+    val getters = d.members[name] ?: return null
+    for (g in getters) {
+        if (g.getter) {
+            val t = apply(g, r, listOf(), listOf(), null)
+            if (t != null) {
+                return t
+            }
+        }
+    }
+    return null
+}
+
+fun Ctx.select(e: Select): Ty {
+    val x = e.x
+    if (x is Ident && lookup(x.name) == null && d.types[x.name] != null && receivers.none { property(it, x.name) != null }) {
+        // Kind.tOp, Outcome.Ok: a name inside a type's
+        val sym = d.types[x.name]
+        return if (sym != null && e.name in sym.entries) Ty(x.name) else unknown
+    }
+    val r = expr(x, null)
+    val p = property(r.nonNull(), e.name) ?: return unknown
+    return if (e.safe && r.nullable) p.orNull() else p
+}
+
+fun Ctx.binary(e: Binary, want: Ty?): Ty {
+    val x = expr(e.x, if (e.op == "?:") want?.orNull() else null)
+    val right = if (e.op == "&&") narrowed(e.x, true) else if (e.op == "||") narrowed(e.x, false) else this
+    val y = right.expr(e.y, if (e.op == "?:") want else if (e.op == "==" || e.op == "!=") x else null)
+    return when (e.op) {
+        "&&", "||", "==", "!=", "<", ">", "<=", ">=", "in", "!in" -> tBoolean
+        "?:" -> join(x.nonNull(), y, d)
+        ".." , "until" -> Ty("IntRange")
+        "to" -> Ty("Pair", listOf(x, y))
+        else -> arithmetic(e.op, x, y)
+    }
+}
+
+fun Ctx.arithmetic(op: String, x: Ty, y: Ty): Ty {
+    val numbers = listOf("Int", "Long", "Double")
+    if (x.name in numbers && y.name in numbers) {
+        return if (x.name == "Double" || y.name == "Double") Ty("Double") else if (x.name == "Long" || y.name == "Long") tLong else tInt
+    }
+    if (op == "+" && x == tString) {
+        return tString
+    }
+    val name = when (op) {
+        "+" -> "plus"
+        "-" -> "minus"
+        "*" -> "times"
+        "/" -> "div"
+        else -> "rem"
+    }
+    return member(name, x, listOf(y), null) ?: unknown
+}
+
+// member resolves a call of name on a receiver whose arguments are
+// already typed, as an operator's.
+fun Ctx.member(name: String, r: Ty, args: List<Ty>, want: Ty?): Ty? {
+    for (f in d.members[name] ?: listOf()) {
+        val t = apply(f, r, args, listOf(), want)
+        if (t != null) {
+            return t
+        }
+    }
+    return null
+}
+
+// call resolves f(args) as Kotlin reads it: a local of function type,
+// then a member on each receiver in scope, innermost first, then a
+// top-level fun or a constructor; x.f(args) on x's type alone.
+fun Ctx.call(c: Call, want: Ty?): Ty {
+    val fn = c.fn
+    val typed = c.args.filter { !(it.value is Lambda) }.map { expr(it.value, null) }
+    val lambdas = c.args.filter { it.value is Lambda }
+    val explicit = c.typeArgs.map { written(it) }
+    when (fn) {
+        is Ident -> {
+            val local = lookup(fn.name)
+            if (local != null && local.isFunc()) {
+                record(fn, local)
+                return local.args.last()
+            }
+            for (r in receivers) {
+                for (f in d.members[fn.name] ?: listOf()) {
+                    if (!f.getter) {
+                        val t = apply(f, r, typed, lambdas, want, explicit)
+                        if (t != null) {
+                            return t
+                        }
+                    }
+                }
+            }
+            for (f in d.funs[fn.name] ?: listOf()) {
+                val t = apply(f, null, typed, lambdas, want, explicit)
+                if (t != null) {
+                    return t
+                }
+            }
+            return unknown
+        }
+        is Select -> {
+            val x = fn.x
+            if (x is Ident && lookup(x.name) == null && d.types[x.name] != null) {
+                for (f in d.funs[x.name + "." + fn.name] ?: listOf()) {
+                    val t = apply(f, null, typed, lambdas, want, explicit)
+                    if (t != null) {
+                        return t
+                    }
+                }
+                return unknown
+            }
+            val r = expr(x, null)
+            val on = if (fn.safe) r.nonNull() else r
+            for (f in d.members[fn.name] ?: listOf()) {
+                if (!f.getter) {
+                    val t = apply(f, on, typed, lambdas, want, explicit)
+                    if (t != null) {
+                        return if (fn.safe && r.nullable) t.orNull() else t
+                    }
+                }
+            }
+            return unknown
+        }
+        else -> {
+            val t = expr(fn, null)
+            return if (t.isFunc()) t.args.last() else unknown
+        }
+    }
+}
+
+// apply tries one candidate f on the receiver r, the arguments typed
+// already and the lambdas, which it types against f's parameters. It
+// answers f's result with its type parameters bound, or null where f
+// does not fit. Each try binds into a Table of its own.
+fun Ctx.apply(f: FunSym, r: Ty?, typed: List<Ty>, lambdas: List<Arg>, want: Ty?, explicit: List<Ty> = listOf()): Ty? {
+    val bound: Table<String, Ty> = table()
+    for ((i, p) in f.typeParams.mapIndexed { i, p -> i to p }) {
+        val e = explicit.getOrNull(i)
+        if (e != null) {
+            bound.put(p, e)
+        }
+    }
+    val fr = f.receiver
+    if (r != null && (fr == null || !unify(fr, r, f.typeParams, bound, d))) {
+        return null
+    }
+    val params = f.params
+    val vararg = params.any { it.vararg }
+    val n = typed.size + lambdas.size
+    if (!vararg && (n > params.size || params.drop(n).any { !it.hasDefault && !it.type.isFunc() })) {
+        return null
+    }
+    if (!vararg && lambdas.isNotEmpty() && !params.last().type.isFunc()) {
+        return null
+    }
+    for ((i, t) in typed.mapIndexed { i, t -> i to t }) {
+        val p = if (vararg && i >= params.size - 1) params.last() else params.getOrNull(i) ?: return null
+        if (!unify(p.type, t, f.typeParams, bound, d)) {
+            return null
+        }
+    }
+    if (want != null && f.result.name != "?") {
+        unify(f.result, want, f.typeParams, bound, d)
+    }
+    for ((j, a) in lambdas.mapIndexed { j, a -> j to a }) {
+        val p = params.getOrNull(params.size - lambdas.size + j) ?: return null
+        val pt = p.type.subst(bound)
+        if (!pt.isFunc()) {
+            return null
+        }
+        val got = expr(a.value, pt)
+        if (got.isFunc()) {
+            unify(p.type.args.last(), got.args.last(), f.typeParams, bound, d)
+        }
+    }
+    return f.result.subst(bound)
+}
+
+// lambda types { params -> body } against the function type wanted:
+// its parameters' types, or it, and a receiver's this.
+fun Ctx.lambda(l: Lambda, want: Ty?): Ty {
+    val withRecv = want != null && want.name == "->."
+    val wantParams = if (want == null) listOf<Ty>() else if (withRecv) want.args.drop(1).take(want.args.size - 2) else want.args.take(want.args.size - 1)
+    var inner = this
+    val params = if (l.params.isEmpty() && wantParams.size == 1) {
+        inner = inner.with("it", wantParams[0])
+        wantParams
+    } else {
+        l.params.mapIndexed { i, p ->
+            val declared = p.type
+            val t = if (declared != null) written(declared) else wantParams.getOrNull(i) ?: unknown
+            if (p.destructure.isEmpty()) {
+                inner = inner.with(p.name, t)
+            } else {
+                for ((j, n) in p.destructure.mapIndexed { j, n -> j to n }) {
+                    inner = inner.with(n, component(t, j))
+                }
+            }
+            t
+        }
+    }
+    if (withRecv && want != null) {
+        inner = inner.copy(receivers = listOf(want.args[0]) + receivers)
+    }
+    val wantResult = want?.args?.last()
+    val known = if (wantResult == null || wantResult.name.length == 1 && wantResult.args.isEmpty()) null else wantResult
+    val body = inner.block(l.body, known)
+    val result = if (known == tUnit) tUnit else body
+    return if (withRecv && want != null) Ty("->.", listOf(want.args[0]) + params + result) else Ty("->", params + result)
+}

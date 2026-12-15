@@ -1,0 +1,137 @@
+// Package check is a slice of Kogo's checker written in Kogo
+// (DEV-1811): it collects every declaration of the prelude and the
+// program, and records the type of each expression of the program's
+// fun bodies, keyed by the node's number. Where the Go checker keeps
+// its facts in maps keyed by node pointers, and its symbols as
+// pointers filled in later, this numbers each node by its place, keeps
+// every fact in a Table keyed by that number, and names each symbol's
+// links, looked up when wanted. The application's forms (SQL, apis,
+// queues, works, commands) are left out, and so is every rule: it
+// answers types, not errors.
+package selfhost.check
+
+import kogo.table.Table
+import kogo.table.table
+
+// A Ty is a type as the checker reads it: a name with its arguments,
+// as List<Token>. A function type is named "->" and its arguments are
+// its parameters then its result; one with a receiver is named "->."
+// and has the receiver first. A type parameter is a Ty of its name,
+// read as one by the fun or the class that declares it.
+data class Ty(val name: String, val args: List<Ty> = listOf(), val nullable: Boolean = false)
+
+val unknown: Ty = Ty("?")
+val tNothing: Ty = Ty("Nothing")
+val tNull: Ty = Ty("Nothing", listOf(), true)
+val tUnit: Ty = Ty("Unit")
+val tBoolean: Ty = Ty("Boolean")
+val tInt: Ty = Ty("Int")
+val tLong: Ty = Ty("Long")
+val tString: Ty = Ty("String")
+
+fun Ty.isFunc(): Boolean = name == "->" || name == "->."
+
+fun Ty.nonNull(): Ty = if (nullable) copy(nullable = false) else this
+
+fun Ty.orNull(): Ty = if (nullable) this else copy(nullable = true)
+
+// text writes a type as the Go checker's String does, so that the two
+// checkers' facts compare as text.
+fun Ty.text(): String {
+    val plain = when (name) {
+        "->" -> "(" + args.take(args.size - 1).joinToString(", ") { it.text() } + ") -> " + args.last().text()
+        "->." -> args.first().text() + ".(" + args.take(args.size - 1).drop(1).joinToString(", ") { it.text() } + ") -> " + args.last().text()
+        else -> if (args.isEmpty()) name else name + "<" + args.joinToString(", ") { it.text() } + ">"
+    }
+    return if (!nullable) plain else if (isFunc()) "($plain)?" else "$plain?"
+}
+
+// subst puts for each type parameter the type a call bound it to;
+// one left unbound stays as it is.
+fun Ty.subst(bound: Table<String, Ty>): Ty {
+    val b = bound[name]
+    if (b != null && args.isEmpty()) {
+        return if (nullable) b.orNull() else b
+    }
+    return if (args.isEmpty()) this else copy(args = args.map { it.subst(bound) })
+}
+
+// unify matches a parameter's type p against an argument's type a,
+// binding in bound each of params, the type parameters of the fun
+// being called. It answers whether a fits p.
+fun unify(p: Ty, a: Ty, params: List<String>, bound: Table<String, Ty>, d: Decls): Boolean {
+    if (a.name == "?" || p.name == "?") {
+        return true
+    }
+    if (p.args.isEmpty() && p.name in params) {
+        val want = if (p.nullable) a.nonNull() else a
+        val was = bound[p.name]
+        if (was == null || was == tNothing || was.name == "?") {
+            if (!(p.nullable && a == tNull)) {
+                bound.put(p.name, want)
+            }
+        } else if (want != was && fits(was, want, d)) {
+            bound.put(p.name, want)
+        } else if (want.nonNull() == was && want.nullable) {
+            bound.put(p.name, want)
+        }
+        return true
+    }
+    if (a.name == "Nothing") {
+        return !a.nullable || p.nullable
+    }
+    if (a.nullable && !p.nullable) {
+        return false
+    }
+    if (p.name == "Any") {
+        return true
+    }
+    if (p.name == a.name) {
+        if (p.args.size != a.args.size) {
+            return false
+        }
+        var ok = true
+        for (i in 0 until p.args.size) {
+            ok = ok && unify(p.args[i], a.args[i], params, bound, d)
+        }
+        return ok
+    }
+    return a.args.isEmpty() && supers(a.name, d).contains(p.name)
+}
+
+// fits reports whether a value of type a may stand where b is wanted.
+fun fits(a: Ty, b: Ty, d: Decls): Boolean {
+    if (a == b || a.name == "Nothing" && (!a.nullable || b.nullable)) {
+        return true
+    }
+    if (a.nullable && !b.nullable) {
+        return false
+    }
+    if (b.name == "Any") {
+        return true
+    }
+    return a.name == b.name && a.args == b.args || a.args.isEmpty() && supers(a.name, d).contains(b.name)
+}
+
+// join is the type of a value that is either a or b, as an if's
+// branches: Nothing gives way to the other, null makes it nullable, a
+// variant gives way to its sealed interface.
+fun join(a: Ty, b: Ty, d: Decls): Ty = when {
+    a.name == "?" -> b
+    b.name == "?" -> a
+    a == tNothing -> b
+    b == tNothing -> a
+    a == tNull -> b.orNull()
+    b == tNull -> a.orNull()
+    fits(a, b, d) -> if (a.nullable) b.orNull() else b
+    fits(b, a, d) -> if (b.nullable) a.orNull() else a
+    fits(a.nonNull(), b.nonNull(), d) -> b.orNull()
+    fits(b.nonNull(), a.nonNull(), d) -> a.orNull()
+    else -> {
+        val common = supers(a.name, d).firstOrNull { supers(b.name, d).contains(it) }
+        if (common == null) unknown else Ty(common, listOf(), a.nullable || b.nullable)
+    }
+}
+
+// supers gives the interfaces a type implements, by name, looked up.
+fun supers(name: String, d: Decls): List<String> = d.types[name]?.supers ?: listOf()

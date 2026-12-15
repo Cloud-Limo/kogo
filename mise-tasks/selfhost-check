@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#MISE description="Compare the checker slice written in Kogo with the Go checker, and time both"
+# selfhost/check is a slice of the checker in Kogo (DEV-1811). This
+# emits it, with the parser it reads trees from, into selfhost/out and
+# runs the harness in selfhost/out/checkcmp: the types the slice
+# records agree with the Go checker's for the same nodes of
+# selfhost/syntax, and TestSpeed logs the time each takes. With
+# KOGO_CHECK_PORT set to cusoon2's kogo directory, TestPort does both
+# on its port too.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+go run ./cmd/kogo emit selfhost selfhost/out
+go test -count=1 -tags selfhost -v -run 'TestSameFacts|TestSpeed|TestPort' ./selfhost/out/checkcmp

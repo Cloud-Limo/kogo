@@ -1,0 +1,58 @@
+// The slice's entry: collect the declarations, read the top-level
+// vals, then each fun's body, as the Go's CheckWith does in that
+// order.
+package selfhost.check
+
+import kogo.table.pile
+import kogo.table.table
+import selfhost.syntax.ClassDecl
+import selfhost.syntax.File
+import selfhost.syntax.FunDecl
+import selfhost.syntax.ValDecl
+
+// check checks the program's files beside the prelude's, and answers
+// the facts it recorded for the program's nodes.
+fun check(prelude: List<File>, program: List<File>): Facts {
+    val d = newDecls()
+    collect(d, prelude)
+    collect(d, program)
+    val facts = Facts(table(), pile())
+    for ((i, f) in program.mapIndexed { i, f -> i to f }) {
+        val cx = Ctx(d, facts, i, listOf(), listOf(), unknown)
+        for (decl in f.decls) {
+            if (decl is ValDecl && decl.receiver == null) {
+                val t = decl.type
+                val declared = if (t != null) cx.written(t) else null
+                val v = decl.value
+                val got = if (v != null) cx.expr(v, declared) else unknown
+                if (declared == null) {
+                    d.vals.put(decl.name, got)
+                }
+            }
+        }
+    }
+    for ((i, f) in program.mapIndexed { i, f -> i to f }) {
+        for (decl in f.decls) {
+            when (decl) {
+                is FunDecl -> body(d, facts, i, decl)
+                is ClassDecl -> {
+                    val cx = Ctx(d, facts, i, listOf(), listOf(), unknown)
+                    decl.params.forEach { cx.written(it.type) }
+                }
+                else -> {}
+            }
+        }
+    }
+    return facts
+}
+
+// lines gives each fact as "file offset Kind type", sorted, as the Go
+// harness writes the Go checker's.
+fun lines(facts: Facts): List<String> {
+    val m = facts.types.toMap()
+    return m.keys.toList().map { k ->
+        val file = k / 1099511627776L
+        val rest = k - file * 1099511627776L
+        "$file ${rest / 32L} ${kinds[(rest % 32L).toInt()]} ${(m[k] ?: unknown).text()}"
+    }
+}

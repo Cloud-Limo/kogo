@@ -1174,6 +1174,26 @@ func String_Replace(this string, regex Regex, replacement string) string {
 	return b.String()
 }
 
+// String_Replace_Regex_MatchResultToString replaces each match, the
+// same matches as String_Replace's, by what transform gives for it.
+func String_Replace_Regex_MatchResultToString(this string, regex Regex, transform func(MatchResult) string) string {
+	var b strings.Builder
+	last := 0
+	for _, m := range regex.re.FindAllStringSubmatchIndex(this, -1) {
+		groups := make(List[string], len(m)/2)
+		for i := range groups {
+			if m[2*i] >= 0 {
+				groups[i] = this[m[2*i]:m[2*i+1]]
+			}
+		}
+		b.WriteString(this[last:m[0]])
+		b.WriteString(transform(MatchResult{groups}))
+		last = m[1]
+	}
+	b.WriteString(this[last:])
+	return b.String()
+}
+
 func expand(b *strings.Builder, re *regexp.Regexp, replacement, s string, m []int) {
 	group := func(n int) {
 		if m[2*n] >= 0 {

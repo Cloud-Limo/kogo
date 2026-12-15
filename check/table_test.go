@@ -21,7 +21,10 @@ func TestTables(t *testing.T) {
 		return head + kept + "fun f(db: Db, " + params + "): Int = db.tx { tx ->\n    " + line + "\n    1\n}" + pkg
 	}
 	work := strings.Replace(strings.Replace(workHead, "data class Env(val n: Int, ", "data class Env(val n: Int, val seen: Pile<Int>, ", 1), "import kogo.work.Queue\n", "import kogo.work.Queue\n"+head, 1)
+	distinct := "fun <K> distinct(xs: List<K>): Int {\n    val t = table<K, Int>()\n    for (x in xs) t.put(x, 1)\n    return 0\n}\nfun <T> twice(xs: List<T>): Int = distinct(xs)\n"
 	passes(t,
+		// A generic fun that keys its own Table by K is called with a key.
+		head+distinct+"fun f(): Int = distinct(listOf(\"a\")) + twice(listOf(1L))"+pkg,
 		head+kept+"fun f(k: Kept): Int {\n    val p: Pile<Kept> = pile()\n    p.add(k)\n    val c = cell(k)\n    c.set(Kept(\"b\", table()))\n    k.counts.put(\"a\", 1)\n    return p.toList().size + (k.counts[\"a\"] ?: 0)\n}"+pkg,
 		// In a block handed a Tx, a handle from outside is read by a
 		// binding not marked change, and a property of what holds one
@@ -51,6 +54,13 @@ func TestTables(t *testing.T) {
 		{"package kogo.rpc\nexternal class Request\n---\n" + head + "import kogo.rpc.Request\ndata class Env(val seen: Cell<Int>)\nfun me(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either { }\napi ops unchecked { ‸me ungated }" + pkg, "table-kept", "this environment is an Env, and Env's property seen holds a Cell"},
 		{head + "data class P(val n: Int)\nfun f(): Table<P, Int> = table‸()" + pkg, "table-key", "a Table's key is a String, an Int, a Long, a Uuid or an enum, and P is none"},
 		{head + "data class P(val xs: List<Int>)\nfun <K> mk(): Table<K, Int> = table()\nfun f() { mk‸<P>().put(P(listOf(1)), 1) }" + pkg, "table-key", "and P is none"},
+		// A generic fun's own Table is checked at its call, through a second
+		// generic fun too, and a third declared before them.
+		{head + distinct + "data class P(val n: Int)\nfun f(): Int = distinct‸(listOf(P(1)))" + pkg, "table-key", "distinct keys a Table by its K, which this call makes P, and a Table's key is a String, an Int, a Long, a Uuid or an enum (spec.md 7.2): call it with one"},
+		{head + distinct + "data class P(val n: Int)\nfun f(): Int = twice‸(listOf(P(1)))" + pkg, "table-key", "twice keys a Table by its T in distinct, which this call makes P"},
+		{head + "data class P(val n: Int)\nfun f(): Int = thrice‸(listOf(P(1)))\nfun <A> thrice(xs: List<A>): Int = twice(xs)\nfun <T> twice(xs: List<T>): Int = distinct(xs)\nfun <K> distinct(xs: List<K>): Int {\n    val t = table<K, Int>()\n    return 0\n}" + pkg, "table-key", "thrice keys a Table by its A in distinct, which this call makes P"},
+		// ranked reads an operand twice; the call is refused once.
+		{head + "data class P(val n: Int)\nfun <K> keep(x: K, f: (K) -> K): K {\n    val t = table<K, Int>()\n    return f(x)\n}\nfun f(xs: List<P>, p: P): List<P> = xs + keep‸(p) { it }" + pkg + "\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>", "table-key", "keep keys a Table by its K, which this call makes P"},
 		{strings.Replace(cmd("Unit"), "data class Env(val n: Int)", head+"data class Env(val n: Int, val seen: Table<String, Int>)", 1) + "commands admin { ‸none }" + pkg, "table-kept", "Env's property seen holds a Table"},
 		{work + "job j {\n    next next\n    run go\n    failed gone\n}\nwork w alertedBy ‸tell { j }\n" + pkg, "table-kept", "Env's property seen holds a Pile"},
 		{head + "fun f(a: Cell<Int>, b: Cell<Int>): Boolean = a ‸== b" + pkg, "handle-equality", "== compares a Cell<Int>, which Kotlin compares by identity"},

@@ -41,7 +41,8 @@ func (c *checker) keptTable(at syntax.Node, t Type, what string) {
 
 // tableKey refuses a Table, in t or in its type arguments, whose key
 // Go's map would not hash as Kotlin's equals compares it. A call's type
-// is checked, so a generic fun's Table is checked where it is called.
+// is checked, so a generic fun's Table is checked where it is called;
+// and one a generic fun keeps to itself is checked by keyCalls.
 func (c *checker) tableKey(at syntax.Node, t Type) {
 	switch t := t.(type) {
 	case *Nullable:
@@ -58,16 +59,77 @@ func (c *checker) tableKey(at syntax.Node, t Type) {
 		if p := c.pkgs["kogo.table"]; len(t.Args) != 2 || p == nil || t.Decl != p.types["Table"] {
 			return
 		}
-		switch k := t.Args[0].(type) {
-		case *Named:
-			if k.Decl.Kind == "enum class" || k.Decl == c.prelude("Uuid") || k.Decl.Kind == "builtin" && (k.Decl.Name == "String" || k.Decl.Name == "Int" || k.Decl.Name == "Long") {
-				return
+		if k, ok := t.Args[0].(*TypeParam); ok {
+			if f, ok := c.owner.(*Func); ok && c.keyed[k] == "" {
+				c.keyed[k] = f.Name // the fun's caller names K: keyCalls
 			}
-		case *TypeParam:
-			return // the fun's caller names K, and its call is checked
+		} else if !c.tableKeys(t.Args[0]) {
+			c.keyRefused[at] = true
+			c.errorf(at, "table-key", "a Table's key is a String, an Int, a Long, a Uuid or an enum, and %s is none (spec.md 7.2): key it by one, such as a number given to each", t.Args[0])
 		}
-		c.errorf(at, "table-key", "a Table's key is a String, an Int, a Long, a Uuid or an enum, and %s is none (spec.md 7.2): key it by one, such as a number given to each", t.Args[0])
 	}
+}
+
+// tableKeys tells whether a Table may be keyed by k: the one place
+// that says what a key may be.
+func (c *checker) tableKeys(k Type) bool {
+	n, ok := k.(*Named)
+	return ok && (n.Decl.Kind == "enum class" || n.Decl == c.prelude("Uuid") || n.Decl.Kind == "builtin" && (n.Decl.Name == "String" || n.Decl.Name == "Int" || n.Decl.Name == "Long"))
+}
+
+// A keyCall is a call of a generic fun, read again by keyCalls: a call
+// in a trial reading may be read again as another fun's, so its Call is
+// taken from info then.
+type keyCall struct {
+	at   syntax.Node
+	file *syntax.File
+	pkg  *pkg
+}
+
+// keyCalls refuses, once every body is read, a call that binds a type
+// parameter keying a Table in the fun's body, directly or through a
+// generic fun it hands it to, to a type no key may be. A parameter is
+// keyed once tableKey meets it as a Table's key, or a call binds a
+// keyed one to it; keyed names the fun whose body keys the Table.
+func (c *checker) keyCalls() {
+	for more := true; more; {
+		more = false
+		for _, k := range c.keyCallList {
+			call := c.keyCallOf(k)
+			for i, p := range call.Func.TypeParams[:min(len(call.Func.TypeParams), len(call.TypeArgs))] {
+				if q, ok := call.TypeArgs[i].(*TypeParam); ok && c.keyed[p] != "" && c.keyed[q] == "" {
+					c.keyed[q], more = c.keyed[p], true
+				}
+			}
+		}
+	}
+	for _, k := range c.keyCallList {
+		call := c.keyCallOf(k)
+		for i, p := range call.Func.TypeParams[:min(len(call.Func.TypeParams), len(call.TypeArgs))] {
+			if a := call.TypeArgs[i]; c.keyed[p] != "" && !c.keyRefused[k.at] && !isTypeParam(a) && a != unknown && !c.tableKeys(a) {
+				in := ""
+				if c.keyed[p] != call.Func.Name {
+					in = " in " + c.keyed[p]
+				}
+				c.enter(k.file, k.pkg)
+				c.errorf(k.at, "table-key", "%s keys a Table by its %s%s, which this call makes %s, and a Table's key is a String, an Int, a Long, a Uuid or an enum (spec.md 7.2): call it with one, such as a number given to each", call.Func.Name, p.Name, in, a)
+				break
+			}
+		}
+	}
+}
+
+// keyCallOf gives k's Call, or one of no type parameters.
+func (c *checker) keyCallOf(k keyCall) *Call {
+	if call := c.info.Calls[k.at]; call != nil && call.Func != nil {
+		return call
+	}
+	return &Call{Func: &Func{}}
+}
+
+func isTypeParam(t Type) bool {
+	_, ok := t.(*TypeParam)
+	return ok
 }
 
 // txHandle notes a name read in a block handed a Tx that is, or holds,

@@ -10882,6 +10882,37 @@ The lead's and the agent's, on DEV-1799's cuts A and B.
 Reopens if a parallel test is seen to fail for another's database
 copies, or if flips' default cache breaks where no test now runs it.
 
+## A generic fun's own Table checked at its call (DEV-1816), 16 Dec 2026
+
+- **The facts are gathered as the bodies are read and settled once
+  after them**: `tableKey` notes each type parameter it meets as a
+  Table's key, each call of a generic fun is noted, and `keyCalls`
+  then carries "keys a Table" from a callee's parameter to the
+  caller's parameter it is bound to, until nothing moves, and refuses
+  each call that binds a keyed parameter to a type `tableKeys` does
+  not allow. Bodies are read in no order a call follows, so a call
+  can be read before its callee's body. Not taken: walking the
+  callee's body at each call, which the brief named as dearer, and
+  re-reads a body once for each of its callers.
+- **A parameter is keyed wherever its `Table<K, …>` is the type of a
+  call in the body**, the fun's result included, and a call that
+  `tableKey` already refused for its own type is not refused again.
+  Not taken: noting only a Table the fun keeps to itself, which needs
+  to tell kept from returned and refuses nothing more.
+- **`tableKeys` is the one place that says what a key may be**, read
+  by both checks.
+
+- **A refusal names the fun whose body keys the Table**, when that is
+  not the fun called: "twice keys a Table by its T in distinct".
+
+A generic data class's own Table is covered too: it is made by a call
+whose own type `tableKey` checks (`Box<P>(table())`), or in a generic
+fun whose call `keyCalls` checks, and an override that keys the
+class's T keys its constructor's, the same type parameter.
+
+Reopens if a Table keyed by a class's type parameter turns up that no
+call of a fun or a constructor binds.
+
 ## A trial leaves no txCalled behind (DEV-1817), 16 Dec 2026
 
 - **`txCalls` marks a call in `txCalled` only outside a trial**, rather
@@ -11015,3 +11046,18 @@ type parameter, a collection, a `T?`, a prelude type. An `==` of a
 Reopens if a profile of the port shows `rt.Equal` on a `List<Ty>` or a
 `Ty?` costing what this one did: `slices.EqualFunc` with the element's
 own `==`, and a nil test before the method, are the next step.
+
+## String.replace with a lambda (DEV-1818), 16 Dec 2026
+
+- **The lambda reads the `MatchResult` the prelude already declares,
+  `groupValues` alone**, as the brief allows; `value` is
+  `groupValues[0]`. Not taken: adding `value` too, a second name for
+  the same text.
+- **Its matches are `replace(regex, text)`'s**, Go's
+  `FindAllStringSubmatchIndex`, so it shares that form's two spec.md
+  12 corners (an empty match where a match ends, and one inside a
+  surrogate pair) rather than walking matches Java's way. Not taken:
+  Kotlin's walk for this form alone, which would make the two
+  replaces find different matches on the same pattern.
+
+Reopens with the two corners of `replace(regex, text)`.

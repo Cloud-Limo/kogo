@@ -1769,3 +1769,42 @@ func TestKotlinRefuses(t *testing.T) {
 		{"‸fun <T> T.hashCode(): Int = 1", "extension-member", "T has a member function hashCode in Kotlin"},
 	})
 }
+
+// A bare name read through an implicit this that Kotlin finds on the
+// receiver, a member of its type or its library's extension, and Kogo
+// at the top level, is refused (spec.md 5.2); DEV-1780's finding 2.
+func TestThisMember(t *testing.T) {
+	zdt := "\n---\npackage kogo.time\nexternal class ZoneId\nexternal class ZonedDateTime\nexternal class LocalDate\nexternal val LocalDate.year: Int\nexternal fun ZonedDateTime.toLocalDate(): LocalDate"
+	passes(t,
+		// The prelude has it on the receiver: Kogo reads it there too.
+		"package a\nimport kogo.time.LocalDate\nval year: Int = 1999\nfun LocalDate.y(): Int = year"+zdt,
+		// Kotlin has none on the receiver: both read the top-level one.
+		"package a\nimport kogo.time.ZonedDateTime\nval label: String = \"x\"\nfun ZonedDateTime.l(): String = label"+zdt,
+		"val zone: Long = 1L\nfun Long.z(): Long = this + zone",
+		// A local, a parameter, and a name written with its receiver.
+		"fun List<Long>.f(indices: Long): Long = indices",
+		"fun List<Long>.f(): Int {\n    val lastIndex = 0\n    return lastIndex\n}",
+		"fun List<Long>.f(): Int {\n    fun indexOf(x: Long): Int = 0\n    return indexOf(1L)\n}",
+		"fun indexOf(xs: List<Long>, x: Long): Int = 0\nfun g(xs: List<Long>): Int = indexOf(xs, 1L)",
+		// A data class's properties are read there; component2 of a
+		// class with one property is no member of it.
+		"interface F {\n    fun f(): Long\n}\nfun component2(): Long = 1L\ndata class P(val n: Long) : F {\n    override fun f(): Long = n + component2()\n}",
+		// The prelude's own top-level names are its stand-ins.
+		"fun List<Long>.f(): List<Long> = listOf(1L)",
+	)
+	refused(t, [][3]string{
+		{"package a\nimport kogo.time.ZoneId\nimport kogo.time.ZonedDateTime\nval zone: Int = 1\nfun ZonedDateTime.z(): Int = ‸zone" + zdt, "this-member", "in Kotlin zone here is this ZonedDateTime's property zone, a member or its library's extension, which the prelude lacks, so Kogo reads the top-level zone instead: rename the top-level zone, or pass the value in as a parameter"},
+		{"package a\nimport kogo.time.ZonedDateTime\nval year: Int = 1999\nfun ZonedDateTime.y(): Int = ‸year" + zdt, "this-member", "this ZonedDateTime's property year"},
+		{"enum class Tier { Gold }\nval ordinal: Int = -1\nfun Tier.rank(): Int = ‸ordinal", "this-member", "this Tier's property ordinal"},
+		{"val values: List<Long> = listOf(1L)\nfun Map<String, Long>.all(): String = \"$‸values\"", "this-member", "this Map<String, Long>'s property values"},
+		{"fun indexOf(x: Long): Int = -7\nfun List<Long>.where(v: Long): Int = ‸indexOf(v)", "this-member", "this List<Long>'s function indexOf"},
+		{"fun isLeft(): Boolean = false\nfun Either<String, Long>.failed(): Boolean = ‸isLeft()", "this-member", "this Either<String, Long>'s function isLeft"},
+		// Kotlin's library extensions, as well as members.
+		{"val lastIndex: Int = 0\nfun String.f(): Int = ‸lastIndex", "this-member", "this String's property lastIndex"},
+		{"val indices: String = \"\"\nfun List<Long>.f(): String = ‸indices", "this-member", "this List<Long>'s property indices"},
+		{"fun asReversed(): List<Long> = listOf(1L)\nfun List<Long>.f(): List<Long> = ‸asReversed()", "this-member", "this List<Long>'s function asReversed"},
+		// A data class's own fun, and an import.
+		{"interface F {\n    fun f(): Long\n}\nfun component1(): Long = -6L\ndata class Tag(val n: Long) : F {\n    override fun f(): Long = ‸component1()\n}", "this-member", "this Tag's function component1"},
+		{"package a\nimport b.zone\nimport kogo.time.ZonedDateTime\nfun ZonedDateTime.z(): Int = ‸zone\n---\npackage b\nval zone: Int = 1" + zdt, "this-member", "the top-level zone"},
+	})
+}

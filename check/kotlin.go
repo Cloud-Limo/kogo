@@ -3,6 +3,8 @@ package check
 import (
 	"cmp"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/Cloud-Limo/kogo/syntax"
 )
@@ -213,5 +215,40 @@ func (c *checker) overMember(at syntax.Node, name string, recv Type, val bool) {
 	}
 	if member {
 		c.errorf(at, "extension-member", "%s has a member %s %s in Kotlin, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise", recv, kind, name)
+	}
+}
+
+// thisMember refuses a bare name, read through an implicit this, that
+// reached found, the application's own top-level declaration or one it
+// imports, where Kotlin finds a member of this's type of that name or
+// an extension of its library on it, which the prelude does not declare:
+// Kotlin reads the receiver's and Kogo the top-level one (spec.md 5.2).
+// A data class's own componentN is a member too. val tells a property
+// read from a function called.
+func (c *checker) thisMember(at syntax.Node, name string, val bool, found vis) {
+	this, ok := c.this().(*Named)
+	if !ok || !c.own[found.file] {
+		return
+	}
+	i := 0
+	if val {
+		i = 1
+	}
+	d := this.Decl
+	switch {
+	case d.Kind == "enum class":
+		ok = slices.Contains(kotlinReceivers["Enum"][i], name)
+	case c.own[d.vis.file]:
+		n, err := strconv.Atoi(strings.TrimPrefix(name, "component"))
+		ok = d.Kind == "data class" && !val && strings.HasPrefix(name, "component") && err == nil && n >= 1 && n <= len(d.Props)
+	default:
+		ok = slices.Contains(kotlinReceivers[d.Name][i], name)
+	}
+	kind := "function"
+	if val {
+		kind = "property"
+	}
+	if ok {
+		c.errorf(at, "this-member", "in Kotlin %s here is this %s's %s %s, a member or its library's extension, which the prelude lacks, so Kogo reads the top-level %s instead: rename the top-level %s, or pass the value in as a parameter", name, this, kind, name, name, name)
 	}
 }

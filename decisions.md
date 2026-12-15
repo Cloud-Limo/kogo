@@ -10579,3 +10579,48 @@ on DEV-1772):
   profile of the checker would say whether it matters.
 
 Reopens when the compiler's port begins.
+
+## A bare name Kotlin finds on an implicit this (DEV-1794)
+
+DEV-1780's finding 2: `val zone: ZoneId` read as `zone` in a
+`ZonedDateTime`'s extension is the receiver's zone in Kotlin and the
+application's in Kogo, since the prelude has no `ZonedDateTime.zone`.
+The lead's ruling of 15 Dec 2026: a refusal, as a limit of the subset
+(`doc/design.md`, principle 3). Not taken: adding the members to the
+prelude, which mends only the names added.
+
+- **`this-member` refuses only what reached the application's own
+  top-level declaration or an import**, never the prelude's top-level
+  funs: `listOf` and `maxOf` there are Kotlin's own, and the list of
+  extensions holds names such as `maxOf` that a facade method's first
+  parameter matched loosely. Not taken: refusing any top-level name,
+  which refused text with one meaning.
+- **A list of its own, `check/receivers_gen.go`**, written by
+  `check/receivers.kt`, beside `members_gen.go` and not in it: its
+  names are members and the library's extensions together, which
+  `extension-member` must not read (an application's extension beats a
+  library one in Kotlin), and DEV-1795 works on `members_gen.go` at the
+  same time. Not taken: growing `kotlinMembers`, which also widened
+  `extension-member` to `Either` and `java.time` (DEV-1683's work).
+- **Members are reflection's, extensions the stdlib's file classes'.**
+  A Kotlin class gives kotlinc's reflection, filtered as `members.kt`
+  does; a Java class (`java.time`'s, `BigDecimal`) its public instance
+  methods, Object's apart, with a property `x` for each `getX()`. The
+  extensions are each public static method of a file class in a
+  package Kotlin imports by default, and `arrow.core` for `Either`,
+  whose first parameter takes the type and is not `Object`; a `getX` of
+  that parameter alone is a property. It over-reaches a little
+  (`MutableList.addAll`, `kotlin`'s internal helpers are public in the
+  JVM), which only refuses a top-level name of the application's that
+  Kotlin would not have read otherwise. Not taken: reading Kotlin's
+  metadata through `kotlinx-metadata-jvm`, a further jar for a list
+  that is made by hand.
+- **A data class's own `componentN`** for N up to its property count,
+  from the class's declaration; its properties, `copy` and its
+  interface's funs are found on `this` already.
+- **A local fun is no top-level declaration**: Kotlin reads a local
+  before the receiver, as Kogo does.
+
+Reopens when the prelude gains a type with members (the list is made
+again), or if a port's name is refused that Kotlin's metadata would
+show is no extension on the receiver.

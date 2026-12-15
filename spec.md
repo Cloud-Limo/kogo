@@ -522,6 +522,17 @@ argument is read on its own first. A name in a body is a local before
 it is anything declared outside, and a value's own property or
 interface `fun` before an extension of the same name.
 
+In an extension's body, and in a data class's own `fun`, a bare name
+is read through `this` before the top level. Kotlin finds there every
+member of the receiver's Kotlin type and every extension its library
+has on it; Kogo finds what the prelude declares. So a bare name that
+reaches the program's own top-level declaration, or one it imports,
+where Kotlin's receiver has a member or a library extension of that
+name the prelude lacks, is `this-member`: `val zone: ZoneId` read as
+`zone` in a `ZonedDateTime`'s extension, `lastIndex` in a `List`'s, or
+`component1()` in a data class's `fun`. Rename the top-level
+declaration, or pass the value in as a parameter.
+
 ## 6. Statements and expressions
 
 - `val` everywhere. `var` only for locals inside a function body.

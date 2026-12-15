@@ -10580,6 +10580,51 @@ on DEV-1772):
 
 Reopens when the compiler's port begins.
 
+## A $name Postgres dropped as an equal, and two messages (DEV-1796), 15 Dec 2026
+
+The agent's, on DEV-1781's findings 3, 5 and 6.
+
+- **A `$name` left unclaimed by the tree is asked of Postgres again.**
+  Where `group by`, `order by`, `distinct on`, a window or an
+  aggregate's `order by` holds an expression equal to one Postgres
+  already has, it drops the second from its tree, and its `PARAM` with
+  it. Where any `$name` of a number is unclaimed, each of that
+  number's is prepared again alone under a number of its own and the
+  type Postgres gave the first: a comment between a cast and its
+  parameter takes the cast's claim, so the one left unclaimed may be
+  the real one. The statement prepared once already, so the probe
+  refused (42803 in `group by`, where the two now differ) or holding a
+  `PARAM` of the new number is a parameter read; one taken with no
+  such `PARAM` is not read. Given the type, one Postgres could not type
+  alone (`order by $x is null`) still reads as read, and gets the
+  untyped refusal. One round trip per `$name` asked, so a statement
+  with every one claimed pays nothing. Not taken: the probe untyped,
+  read as unseen on 42P18, which takes such a `$x` for one in a
+  comment; probing only the unclaimed `$name`, which lets the comment
+  in a cast through; reading the raw parse tree, which Postgres 18
+  does not print (`debug_print_raw_parse` is gone); matching the
+  dropped expression to the kept one in the analysed tree, which must
+  know every place Postgres matches and every spelling it takes as
+  one, `$x::int` beside `cast($x as integer)`.
+- **A `$` in a quoted name is refused with how to write it**, not taken
+  as text. Told from Postgres's refusal, whose message quotes the name
+  with the `$1` Kogo put there (`relation "my$1" does not exist`), and
+  `dollarText` now names `U&"my\0024tbl"`. Not taken: taking the `$`
+  as text, which needs the Kogo parser to read SQL's quoted names and
+  the pass to scan the literal, the reading of SQL text DEV-1154
+  declined. A quoted alias, `as "x$y"`, which Postgres takes, is
+  refused as a parameter it does not see, whose message now names a
+  quoted name too.
+- **A syntax error at a `$` just after a parameter gets the hint as
+  one at it.** `$q$ hello $q$` is sent as `$1$ hello $1$`, and
+  Postgres's error lies at the `$` after `$1`; one at any other byte
+  after a parameter, as `$a)`, gets none. Not taken: telling a dollar
+  quote from the text. The hint for a `$1` Postgres quotes back says
+  "inside quotes", since a string's text is quoted back the same way.
+
+Reopens if Postgres prints its raw tree again, or a quoted name with a
+`$` is met in a schema Kogo must read.
+
 ## A column typed by its type, not its name or a cast (DEV-1797), 15 Dec 2026
 
 - **A scalar maps by its name only where the type is Postgres's own**

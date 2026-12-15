@@ -156,9 +156,14 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		fault := rejected(pgErr, sql, params, edits)
-		// a syntax error at a parameter: a dollar quote's tag reads as one
-		if pgErr.Code == "42601" && slices.ContainsFunc(spans, func(s Span) bool { return s.Start == fault.Offset }) {
+		// a syntax error at a parameter, or at the $ just after it: a
+		// dollar quote's tag reads as one
+		if pgErr.Code == "42601" && slices.ContainsFunc(spans, func(s Span) bool {
+			return s.Start == fault.Offset || s.End == fault.Offset && strings.HasPrefix(literal[s.End:], "$")
+		}) {
 			fault.Message += "; " + dollarText
+		} else if quoted.MatchString(pgErr.Message) { // as relation "my$1": a $ inside quotes
+			fault.Message += "; Kogo reads a $name inside quotes as a parameter: " + dollarText
 		}
 		return nil, fault
 	} else if err != nil {
@@ -179,7 +184,10 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 	// name written twice is one parameter, so one inside a quoted string
 	// would otherwise be hidden by the other. A cast moves a parameter's
 	// location to its own start, so each location claims the first
-	// unclaimed edit of its number at or after it.
+	// unclaimed edit of its number at or after it. Where an expression
+	// of group by, order by, distinct on or a window equals one Postgres
+	// already holds, it keeps that one and drops the other's parameter
+	// from its tree; an edit left unclaimed is asked of Postgres (seen).
 	at := map[int]int{}
 	query.params(at)
 	claimed := make([]bool, len(edits))
@@ -191,10 +199,21 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 			}
 		}
 	}
-	for i := range edits {
-		if !claimed[i] {
+	// A comment between a cast and its parameter takes the cast's
+	// claim, so every edit of a number with one unclaimed is asked.
+	ask := map[int]bool{}
+	for i, e := range edits {
+		ask[e.n] = ask[e.n] || !claimed[i]
+	}
+	for i, e := range edits {
+		if ask[e.n] {
+			if seen, err := c.seen(ctx, sql, e, sd.ParamOIDs); err != nil {
+				return nil, err
+			} else if seen {
+				continue
+			}
 			return nil, &Error{spans[i].Start, "sql-parameter-syntax", fmt.Sprintf(
-				"Postgres does not see %s as a parameter: it is inside a quoted string or a comment; %s",
+				"Postgres does not see %s as a parameter: it is inside a quoted string, a quoted name or a comment; %s",
 				literal[spans[i].Start:spans[i].End], dollarText)}
 		}
 	}
@@ -425,6 +444,29 @@ func (c *Checker) prepare(ctx context.Context, sql string, n int) (
 	}
 }
 
+// seen says whether Postgres reads the parameter of edit e where it
+// is written, by preparing sql again with that one occurrence given a
+// number of its own and the type Postgres gave e's. The statement
+// prepared before, so one Postgres does not read changes nothing and
+// is absent from the tree. One it reads is in the tree, or makes an
+// expression unequal to the one it was dropped for, which Postgres
+// may refuse (42803 in group by).
+func (c *Checker) seen(ctx context.Context, sql string, e edit, oids []uint32) (bool, error) {
+	k := len(oids) + 1
+	probe := sql[:e.at] + "$" + strconv.Itoa(k) + sql[e.at+len("$"+strconv.Itoa(e.n)):]
+	c.tree = ""
+	_, err := c.conn.PgConn().Prepare(ctx, "", probe, append(slices.Clone(oids), oids[e.n-1]))
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return true, nil
+	} else if err != nil {
+		return false, err
+	}
+	at := map[int]int{}
+	parseTree(c.tree).params(at)
+	return slices.Contains(slices.Collect(maps.Values(at)), k), nil
+}
+
 func spelling(p Param) string {
 	if strings.IndexFunc(p.Source, func(r rune) bool { return r > 127 || !isNameByte(byte(r)) }) < 0 {
 		return "$" + p.Source
@@ -433,6 +475,9 @@ func spelling(p Param) string {
 }
 
 var numbered = regexp.MustCompile(`\$\d+`)
+
+// quoted is a numbered parameter inside a name Postgres quotes.
+var quoted = regexp.MustCompile(`"[^"]*\$\d+[^"]*"`)
 
 // rejected turns Postgres's refusal into an Error at the place it
 // names, with the parameters spelt as the literal spells them.

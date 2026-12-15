@@ -76,8 +76,9 @@ func rewrite(literal string, spans []Span) (string, []Param, []edit, error) {
 
 // dollarText says how to write a $ that is text, which Kogo refuses
 // where it reads as a parameter, a dollar quote's tag included.
-const dollarText = "to write a $ as text, bind the text as a parameter, or join chr(36) on, as in 'in ' || chr(36) || 'AUD', " +
-	"and write a dollar-quoted string as a quoted one"
+const dollarText = "to write a $ as text, bind the text as a parameter, or join chr(36) on, as in 'in ' || chr(36) || 'AUD'; " +
+	"write a dollar-quoted string as a quoted one, and a quoted name with a $ in it as a Unicode-escaped one, " +
+	`as in U&"my\0024tbl"`
 
 func isNameByte(c byte) bool {
 	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'

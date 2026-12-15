@@ -1179,7 +1179,11 @@ func (c *checker) when(e *syntax.When, want Type, used bool) Type {
 	case cases(st) == nil && used:
 		c.errorf(e, "when-needs-else", "a when over a %s that is used as a value needs an else branch", st)
 	case len(need) > 0:
-		c.errorf(e, "when-not-exhaustive", "this when over a %s does not cover %s: add a branch for each, or an else", st, strings.Join(need, ", "))
+		fix := "add a branch for each, or an else"
+		if why := c.cannot(e.Subject); why != "" && slices.Contains(need, "null") {
+			fix = why + ", or " + fix
+		}
+		c.errorf(e, "when-not-exhaustive", "this when over a %s does not cover %s: %s", st, strings.Join(need, ", "), fix)
 	default:
 		total = cases(st) != nil
 	}

@@ -10663,3 +10663,26 @@ Reopens if Postgres prints its raw tree again, or a quoted name with a
   `numeric` column to be refused.
 
 Reopens when Postgres takes a `do also` rule in a `with`.
+
+## A path read through one pointer, and a when's reason (DEV-1800), 15 Dec 2026
+
+The agent's, on DEV-1785's Gotcha and DEV-1786's Review item 8.
+
+- **A field is read through a pointer as `p.F`, never `(*p).F`.** The
+  emitter's `prop` takes the `(*...)` off a narrowed receiver before a
+  data class's field, so `a.b.c` narrowed twice is `(*a_.B.C)`; Go
+  reads a field through a pointer to a struct as through the struct.
+  The outer `(*...)` stays, since Go reads the value through it. It
+  applies to a narrowed `this` as well (`this_.N`). Not taken: making
+  `narrow` give `p` and leave the read to its user, which every other
+  use of a narrowed name would then have to do.
+- **`when-not-exhaustive` gives the reason whenever `null` is left and
+  the subject cannot narrow**, for each reason `unstable` has (a `var`,
+  a top-level `val`, a call, `?.`, an interface's `val`), and not only
+  a bare member of `this`, which the issue named: one call, the same
+  one the `nullable` errors make. As with those, it is said whether or
+  not a test stood above the `when`. Not taken: the bare member alone,
+  which is more code for less.
+
+Reopens if a when's message is read as naming a test that was not
+there.

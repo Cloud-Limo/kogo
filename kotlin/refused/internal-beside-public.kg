@@ -1,0 +1,8 @@
+// kotlinc refuses line 8, kogo check line 6
+// An internal fun beside a public one of its name: Kotlin's internal is the module's, so a call from anywhere in it can mean the internal one (DEV-1780, finding 5).
+package refused
+
+fun rate(x: Long): String = "public long"
+internal fun rate(x: Int): Int = 1
+
+fun label(): String = rate(1)

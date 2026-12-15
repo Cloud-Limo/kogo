@@ -971,9 +971,8 @@ func TestStatements(t *testing.T) {
 		"fun f(): Int {\n    fun g(x: Int): Int = x\n    return g(1)\n}",
 		// A val reads one above it, one in another file, or a fun.
 		"val a: Int = 1\nval b: Int = a + f()\nval c: Int = d\nfun f(): Int = a\n---\npackage t\nval d: Int = 1",
-		// A call through an interface is not followed, as in Go; a data
-		// class is not its file's, and a file may use one that uses it.
-		"interface I {\n    fun card(): Int\n}\ndata class P(val n: Int) : I {\n    override fun card(): Int = c\n}\nfun f(i: I): Int = i.card()\nval c: Int = f(P(1))",
+		// A data class is not its file's, and a file may use one that
+		// uses it.
 		"val a: Int = P(1).n\n---\npackage t\ndata class P(val n: Int)\nval c: Int = a",
 		"val a: Int = f()\n---\npackage t\nfun f(): Int = 1\nfun g(): Int = a",
 	)
@@ -1015,6 +1014,10 @@ func TestStatements(t *testing.T) {
 		{"fun f(): Int {\n    ‸fun <T> id(x: T): T = x\n    return id(1)\n}", "local-fun", "a local fun takes no type parameters (spec.md 5): declare id at the top level"},
 		{"‸val a: Int = b\nval b: Int = 1", "val-order", "the value of a refers to b, which is declared below it in this file (spec.md 6): declare b above a"},
 		{"‸val a: Int = f()\nfun f(): Int = g { b }\nfun g(h: () -> Int): Int = 1\nval b: Int = 1", "val-order", "refers to b, through f, which"},
+		// A call on an interface's value is a call of the fun of each type
+		// that implements it.
+		{"interface I {\n    fun card(): Int\n}\ndata class P(val n: Int) : I {\n    override fun card(): Int = c\n}\nfun f(i: I): Int = i.card()\n‸val c: Int = f(P(1))", "val-order", "the value of c refers to c itself, through f, I.card, P.card (spec.md 6)"},
+		{"interface Src {\n    fun num(): Long\n}\ndata object Later : Src {\n    override fun num(): Long = later\n}\nfun pick(): Src = Later\n‸val early: Long = pick().num() + 1L\nval later: Long = 5L", "val-order", "the value of early refers to later, through Src.num, Later.num, which is declared below it in this file (spec.md 6): declare later above early"},
 		{"‸val c: Int = g()\nfun g(): Int = c", "val-order", "the value of c refers to c itself, through g (spec.md 6): compute it without c, or make one of these a fun"},
 		{"‸val a: Int = b\n---\npackage t\nval b: Int = a", "val-order", "refers to a itself, through b"},
 		// A cycle in one file is told once, as a cycle.
@@ -1022,7 +1025,7 @@ func TestStatements(t *testing.T) {
 		// A local fun's body is the body of the fun around it.
 		{"‸val c: Int = f()\nfun f(): Int {\n    fun g(): Int = c\n    return 1\n}", "val-order", "refers to c itself, through f, g"},
 		// An interface's fun called on a data class is its override.
-		{"interface I {\n    fun card(): Int\n    fun size(): Int\n}\ndata class P(val n: Int) : I {\n    override fun card(): Int = c\n    override fun size(): Int = card()\n}\n‸val c: Int = P(1).size()", "val-order", "refers to c itself, through size, card"},
+		{"interface I {\n    fun card(): Int\n    fun size(): Int\n}\ndata class P(val n: Int) : I {\n    override fun card(): Int = c\n    override fun size(): Int = card()\n}\n‸val c: Int = P(1).size()", "val-order", "refers to c itself, through P.size, P.card"},
 		// Files whose vals use each other, by a val or by a fun.
 		{"‸val a: Int = b\n---\npackage t\nval b: Int = 1\nval c: Int = a", "val-order", "the vals of f1.kg, f2.kg use each other's files (spec.md 6): a refers to b in f2.kg; c refers to a in f1.kg"},
 		{"‸val a: Int = f()\n---\npackage t\nfun f(): Int = 1\nval c: Int = g()\nfun g(): Int = a", "val-order", "a refers to f in f2.kg; c refers to a in f1.kg, through g"},
@@ -1767,7 +1770,33 @@ func TestKotlinRefuses(t *testing.T) {
 		{"sealed interface S\n‸fun S.equals(o: S): Boolean = true", "extension-member", "S has a member function equals in Kotlin"},
 		{"data class P(val a: Int)\n‸fun P.toString(): String = \"p\"", "extension-member", "P has a member function toString in Kotlin"},
 		{"‸fun <T> T.hashCode(): Int = 1", "extension-member", "T has a member function hashCode in Kotlin"},
+		// A bare T is any type, and has every type's members.
+		{"‸fun <T> T.indexOf(element: Long): Int = -7", "extension-member", "T is any type, and List has a member function indexOf in Kotlin"},
+		{"‸val <T> T.ordinal: Int\n    get() = -1", "extension-member", "T is any type, and Enum has a member property ordinal in Kotlin"},
+		{"‸fun <T> T.containsKey(key: String): Boolean = false", "extension-member", "T is any type, and Map has a member function containsKey"},
+		{"data class Quad(val a: Long, val b: Long, val c: Long, val d: Long)\n‸fun <T> T.component4(): String = \"mine\"", "extension-member", "T is any type, and a data class of 4 properties has a member function component4 in Kotlin"},
+		// A program's data class has componentN for each property.
+		{"data class Crate(val limit: Long)\n‸fun Crate.component1(): Long = -5L", "extension-member", "Crate has a member function component1 in Kotlin"},
+		// An internal name beside a public one of its package (spec.md 2).
+		{"package shop\nfun rate(x: Long): String = \"public\"\ninternal ‸fun rate(x: Int): String = \"internal\"", "internal", "rate is internal and a public rate of package shop shares its name; Kotlin's internal is the module's, so another package's use of rate could mean this one in Kotlin and never does in Kogo (spec.md 2): rename it, or make it public"},
+		{"package shop\nval rate: Long = 1L\ninternal ‸val Long.rate: Long\n    get() = 2L", "internal", "rate is internal and a public rate"},
+		{"package shop\ndata class Money(val c: Long)\ninternal ‸fun Money.badge(): String = \"i\"\n---\npackage shop\nfun Money.badge(prefix: String): String = prefix", "internal", "badge is internal and a public badge"},
+		{"package shop\nval gate: (Long) -> Boolean = { it > 0L }\ninternal ‸fun gate(x: Long): Boolean = false", "internal", "gate is internal and a public gate"},
+		// A short name in a sealed interface's body that is nested there (spec.md 3.2).
+		{"val Gone: String = \"top\"\nsealed interface Trouble {\n    fun other(): String\n    data object Gone : Trouble {\n        override fun other(): String = ‸Gone\n    }\n}", "nested-short", "in the body of Trouble Kotlin reads Gone as Trouble.Gone, nested there, and Kogo reads a short name as no nested type: write Trouble.Gone in full (spec.md 3.2)"},
+		{"fun Bad(why: String): String = why\nsealed interface Trouble {\n    fun more(): String\n    data class Bad(val why: String) : Trouble {\n        override fun more(): String = \"${‸Bad(\"x\")}\"\n    }\n}", "nested-short", "write Trouble.Bad in full"},
+		{"data class Mark(val v: String)\nsealed interface Trouble {\n    data class Mark(val text: String) : Trouble\n    data class Holds(val m: ‸Mark) : Trouble\n}", "nested-short", "write Trouble.Mark in full"},
 	})
+	passes(t,
+		// Two internal ones, or a private one, beside nothing public.
+		"package shop\ninternal fun rate(x: Long): String = \"a\"\ninternal fun rate(x: Int): String = \"b\"\nprivate fun tag(): Int = 1",
+		// A read of a val is never a call of a fun.
+		"package shop\ndata class Row(val id: Long)\nval Row.admin: Boolean\n    get() = true\ninternal fun Row.admin(x: Long): Boolean = id == x",
+		// componentN past a data class's properties is no member.
+		"data class Crate(val limit: Long)\nfun Crate.component2(): Long = 1L",
+		// In full, the nested one is meant, as in Kotlin.
+		"val Gone: String = \"top\"\nsealed interface Trouble {\n    fun other(): String\n    data object Gone : Trouble {\n        override fun other(): String = \"${Trouble.Gone}\"\n    }\n}",
+	)
 }
 
 // A bare name read through an implicit this that Kotlin finds on the

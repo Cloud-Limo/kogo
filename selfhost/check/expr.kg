@@ -4,7 +4,6 @@
 // with a local added where a block declares one.
 package selfhost.check
 
-import kogo.table.Pile
 import kogo.table.Table
 import kogo.table.table
 import selfhost.syntax.Arg
@@ -39,7 +38,7 @@ import selfhost.syntax.While
 import selfhost.syntax.at
 
 // Facts are what the check records: each node's type by its number.
-data class Facts(val types: Table<Long, Ty>, val misses: Pile<String>)
+data class Facts(val types: Table<Long, Ty>)
 
 data class Local(val name: String, val type: Ty)
 

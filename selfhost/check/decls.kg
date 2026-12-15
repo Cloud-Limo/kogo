@@ -5,9 +5,7 @@
 // types it names stay as written until a lookup reads them.
 package selfhost.check
 
-import kogo.table.Pile
 import kogo.table.Table
-import kogo.table.pile
 import kogo.table.table
 import selfhost.syntax.ClassDecl
 import selfhost.syntax.Decl

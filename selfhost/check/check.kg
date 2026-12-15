@@ -3,7 +3,6 @@
 // order.
 package selfhost.check
 
-import kogo.table.pile
 import kogo.table.table
 import selfhost.syntax.ClassDecl
 import selfhost.syntax.File
@@ -16,7 +15,7 @@ fun check(prelude: List<File>, program: List<File>): Facts {
     val d = newDecls()
     collect(d, prelude)
     collect(d, program)
-    val facts = Facts(table(), pile())
+    val facts = Facts(table())
     for ((i, f) in program.mapIndexed { i, f -> i to f }) {
         val cx = Ctx(d, facts, i, listOf(), listOf(), unknown)
         for (decl in f.decls) {

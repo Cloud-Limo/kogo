@@ -911,10 +911,15 @@ fun suppliersOf(tx: Tx, operatorId: ID): List<SupplierRow> =
   written twice is one parameter; an expression is evaluated and bound
   each time it is written. `$1` is an error; any other `$` is SQL text.
   Each `$name` and `${expr}` must be where Postgres reads a parameter:
-  one inside a quoted string, a comment or a dollar quote's tag is an
-  error, even where the same name is a parameter elsewhere. A `$` as
+  one inside a quoted string, a quoted name, a comment or a dollar
+  quote's tag is an error, even where the same name is a parameter
+  elsewhere. One Postgres reads and then drops as the equal of an
+  expression it holds, as the second `n / $bucket` of `select n /
+  $bucket as b from a group by n / $bucket`, is a parameter. A `$` as
   text before a name or a digit is written `chr(36)`, as in
-  `'in ' || chr(36) || 'AUD'`, or bound as a parameter holding it.
+  `'in ' || chr(36) || 'AUD'`, or bound as a parameter holding it;
+  in a quoted name, `\0024` in a Unicode-escaped one, as in
+  `U&"my\0024tbl"`.
 - A statement that fits on one line may be written `sql"..."`. Neither
   form has escapes.
 - A `sql"""` literal may only appear as the argument of one of the five

@@ -709,7 +709,8 @@ func TestPostgres(t *testing.T) {
 	}
 }
 
-// first, last, single, single { }, take and drop give Kotlin's values and panic
+// first, last, single, single { }, take, drop, dropLast, lastOrNull { },
+// toMap and withIndex give Kotlin's values and panic
 // with Kotlin's messages (spec.md section 8).
 func TestListEnds(t *testing.T) {
 	xs, none := ListOf[int32](1, 2, 3), EmptyList[int32]()
@@ -718,6 +719,18 @@ func TestListEnds(t *testing.T) {
 	}
 	if !slices.Equal(List_Take(xs, 2), []int32{1, 2}) || !slices.Equal(List_Take(xs, 9), xs) || !slices.Equal(List_Drop(xs, 1), []int32{2, 3}) || len(List_Drop(xs, 9)) != 0 {
 		t.Error("take or drop is wrong")
+	}
+	if !slices.Equal(List_DropLast(xs, 1), []int32{1, 2}) || len(List_DropLast(xs, 9)) != 0 || !slices.Equal(List_DropLast(xs, 0), xs) {
+		t.Error("dropLast is wrong")
+	}
+	if *ListT_LastOrNull_TToBoolean(xs, func(x int32) bool { return x < 3 }) != 2 || ListT_LastOrNull_TToBoolean(none, func(int32) bool { return true }) != nil {
+		t.Error("lastOrNull { } is wrong")
+	}
+	if m := List_ToMap(ListOf(Pair[int32, string]{1, "a"}, Pair[int32, string]{2, "b"}, Pair[int32, string]{1, "c"})); !slices.Equal(m.keys, []int32{1, 2}) || !slices.Equal(m.values, []string{"c", "b"}) {
+		t.Errorf("toMap gives %v", m)
+	}
+	if w := List_WithIndex(ListOf("a", "b")); !slices.Equal(w, []Pair[int32, string]{{0, "a"}, {1, "b"}}) {
+		t.Errorf("withIndex gives %v", w)
 	}
 	if List_Plus(List_Take(xs, 1), ListOf[int32](9)); !slices.Equal(xs, []int32{1, 2, 3}) {
 		t.Errorf("plus on a take wrote into its list: %v", xs)
@@ -746,6 +759,7 @@ func TestListEnds(t *testing.T) {
 		{func() { ListT_Single_TToBoolean(xs, odd) }, "Collection contains more than one matching element."},
 		{func() { List_Take(xs, -1) }, negative},
 		{func() { List_Drop(xs, -1) }, negative},
+		{func() { List_DropLast(xs, -1) }, negative},
 		{func() { String_Substring_Int_Int("abc", 5, 3) }, "Range [5, 3) out of bounds for length 3"},
 		{func() { String_Substring_Int_Int("abc", 2, 1) }, "Range [2, 1) out of bounds for length 3"},
 		{func() { String_Substring("abc", -1) }, "Range [-1, 3) out of bounds for length 3"},

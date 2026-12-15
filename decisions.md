@@ -10880,3 +10880,64 @@ The lead's and the agent's, on DEV-1799's cuts A and B.
 
 Reopens if a parallel test is seen to fail for another's database
 copies, or if flips' default cache breaks where no test now runs it.
+
+## withIndex, dropLast, lastOrNull { } and toMap (DEV-1814), 16 Dec 2026
+
+- **`withIndex()` is only the subject of a `for`, taken apart**, as
+  `for ((i, x) in xs.withIndex())`, and is refused anywhere else as
+  `with-index`, as a `for` over a `Map` must take its entry apart.
+  Kotlin's gives an `Iterable<IndexedValue<T>>`; Kogo has neither
+  type, and a `List` in its place would pass what kotlinc refuses
+  (`xs.withIndex().size`) and print what Kotlin does not. Its
+  declared type, `List<Pair<Int, T>>`, is what the `for` takes apart
+  and is seen nowhere else. Not taken: an `IndexedValue` in the
+  prelude and an `Iterable` for it, more code than the four names
+  together for a use DEV-1811 never had.
+- **The emitter writes Go's own indexed loop** for it, `for t2, t1 :=
+  range xs_ { var i_ int32 = int32(t2); var x_ int64 = t1 ... }`, with
+  `_` for the element where only the index is named: 14 lines in
+  `emit/stmt.go`. On an implicit `this` (`withIndex()` in an extension
+  on a list) it calls `kogo.List_WithIndex`, which makes the Pairs;
+  not taken: a second path for that, which no program has needed.
+- **`toMap` is `associate` with no transform**, so a repeated key
+  stays where it first came with its last value, as Kotlin's
+  `LinkedHashMap` does.
+
+Reopens if a program wants `withIndex()` as a value, as
+`xs.withIndex().filter { ... }`.
+
+## A Table's Go map keyed by its key's layout (DEV-1815), 16 Dec 2026
+
+A `Table` boxed each key in a `map[any]int`. It now keeps one plain
+map, chosen in `table()` by the key's Go kind: `int64` for an Int or
+a Long, `string` for a String or an enum, `Uuid` for a Uuid. A key
+is read through a pointer as that type, so none is boxed. This
+replaces DEV-1746's "The Go keeps keys as `any`".
+
+- **`K` stays `any` and the map is picked at run time**, not
+  `Table[K comparable, V any]`: nothing emitted today names a `Table`
+  with a key that is a type parameter (Kogo's tests, examples,
+  selfhost and cusoon2's port), but `table-key` lets one in, and the
+  emitter writes each type parameter
+  as `any`, which Go refuses as a `comparable` argument. So the
+  prelude's Go alone carries the change and the emitted Go does not
+  move. Not taken: writing `comparable` for a type parameter that
+  keys a Table, an emitter change for a case no program has.
+- **Any other key panics in `table()`**, naming `table-key`, where the
+  old Go took any key Go could hash. `table-key` refuses one in a
+  Table whose type names it, and in a generic fun's call whose own
+  type does; it does not see a Table a generic fun makes for itself
+  keyed by its type parameter (`check/table.go`), so a data class or
+  a Boolean bound there reaches `table()` unchecked and now panics.
+  spec.md 7.2 already keeps such a key out of the language, so the
+  panic, which names the rule, is the guard (DEV-1815's Ruling), and
+  the hole in the checker is an issue of its own. Keeping a
+  `map[any]int` fallback put `Get` over Go's inlining budget, and a
+  `Get` not inlined allocates the `*V` it answers.
+  Not taken: the fallback.
+- **Each map holds a place plus one**, so a key not there reads as 0
+  and the lookup needs no second result: that is what keeps `Get`
+  inlined (cost 74 of 80).
+
+Reopens if a key of another kind is let in by `table-key`, or if Go
+lets a type parameter of `any` be a map's key.

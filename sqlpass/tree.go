@@ -207,7 +207,7 @@ var jsonbCasts = map[int]bool{3556: true, 3449: true, 3450: true, 3451: true, 34
 // answer as if no outer join nulled anything: a column not null then,
 // and nullable otherwise, is null only through an outer join.
 func (c *Checker) notNull(ctx context.Context, q, expr *node, constant, joins bool) (notNull, whole bool, err error) {
-	q, expr, rte, by, nulled := source(q, expr)
+	q, expr, rte, by, nulled := c.source(q, expr)
 	joined := len(by) > 0
 	whole = rte != nil && expr.num("varattno") == 0
 	switch {
@@ -246,9 +246,9 @@ func (c *Checker) notNull(ctx context.Context, q, expr *node, constant, joins bo
 // subqueries it lies in and its own, "2.4", and for a full join the
 // side the reference lies on, "4l" or "4r", since each side is nulled
 // where the other has no row.
-func source(q, expr *node) (endQ, endExpr, rte *node, joins []string, nulled bool) {
+func (c *Checker) source(q, expr *node) (endQ, endExpr, rte *node, joins []string, nulled bool) {
 	within := ""
-	for expr = uncast(expr); expr != nil && expr.tag == "VAR" && expr.num("varlevelsup") == 0; {
+	for expr = c.uncast(expr); expr != nil && expr.tag == "VAR" && expr.num("varlevelsup") == 0; {
 		rtable, att, no := q.field("rtable").items(), expr.num("varattno"), expr.num("varno")
 		rels := expr.field("varnullingrels").items() // (b 3 5), or (b) for none
 		nulled = nulled || expr.num("varreturningtype") != 0 || len(rels) == 0
@@ -280,7 +280,7 @@ func source(q, expr *node) (endQ, endExpr, rte *node, joins []string, nulled boo
 		if att < 1 || att > len(exprs) {
 			break
 		}
-		q, expr = in, uncast(exprs[att-1])
+		q, expr = in, c.uncast(exprs[att-1])
 	}
 	return q, expr, nil, joins, nulled
 }
@@ -308,20 +308,25 @@ func (n *node) find(i int) *node {
 }
 
 // uncast gives what expr casts, through the casts notNull steps
-// through, and expr itself where it is no such cast.
-func uncast(expr *node) *node {
-	for expr != nil {
+// through, and expr itself where it is no such cast, or where what
+// it casts is a whole row: a cast's composite value is no table's
+// whole row, and its fields may be null (spec.md 10.5).
+func (c *Checker) uncast(expr *node) *node {
+	for in := expr; in != nil; {
 		switch {
-		case expr.tag == "RELABELTYPE" || expr.tag == "COERCEVIAIO":
-			expr = expr.field("arg")
-		case expr.tag == "FUNCEXPR" && (expr.num("funcformat") == 1 || expr.num("funcformat") == 2) &&
-			expr.num("funcid") < 16384 && !jsonbCasts[expr.num("funcid")] && len(expr.field("args").items()) > 0:
-			// a cast function of Postgres's own (below FirstNormalObjectId),
-			// explicit or implicit: its first argument is the value, any
-			// others a type modifier
-			expr = expr.field("args").items()[0]
-		default:
+		case in.tag == "RELABELTYPE" || in.tag == "COERCEVIAIO":
+			in = in.field("arg")
+		case in.tag == "FUNCEXPR" && (in.num("funcformat") == 1 || in.num("funcformat") == 2) &&
+			c.casts[in.num("funcid")] && !jsonbCasts[in.num("funcid")] && len(in.field("args").items()) > 0:
+			// the function of a cast Postgres ships, explicit or
+			// implicit: its first argument is the value, any others a
+			// type modifier. A cast the schema makes may name one of
+			// Postgres's functions that gives null.
+			in = in.field("args").items()[0]
+		case in != expr && in.tag == "VAR" && in.num("varattno") == 0:
 			return expr
+		default:
+			return in
 		}
 	}
 	return nil

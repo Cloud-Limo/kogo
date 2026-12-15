@@ -10579,3 +10579,35 @@ on DEV-1772):
   profile of the checker would say whether it matters.
 
 Reopens when the compiler's port begins.
+
+## A column typed by its type, not its name or a cast (DEV-1797), 15 Dec 2026
+
+- **A scalar maps by its name only where the type is Postgres's own**
+  (oid below 16384 in `pg_catalog`), **or `citext` where the citext
+  extension made it** (read from `pg_depend`). Not taken: mapping
+  `citext` by name in any schema, which a type of the schema's named
+  `citext` would pass as well.
+- **A cast function is stepped through where a cast initdb made names
+  it**, read once from `pg_cast` at `Connect`. Not taken: a list of
+  oids in the code, which a new Postgres version moves.
+- **`uncast` stops at a cast whose operand is a whole row**, so the
+  column is a cast's composite value, its fields nullable. Not taken:
+  telling a cast between the same row type apart, which Postgres folds
+  away before the tree.
+- **A write that Postgres refuses under the wrap's `with` with
+  `0A000`, feature not supported, is `sql-rule-with`**, which says to
+  run the write under `tx.execute` and read its rows with a select of
+  their own. Not taken: sending such a write unwrapped, read by
+  position, which gives up reading by name for one table's rules; or
+  telling to make the rule a trigger, which is the schema's call. The
+  code reads Postgres's code, not its message, which follows
+  `lc_messages`: any `0A000` there is the `with`'s, since the
+  statement prepared as written.
+- **The sketch's tests came over as `sqlpass/stress2_types_test.go`**,
+  not `stress2_test.go`, since DEV-1796 brings the sketch's others at
+  the same time and two new files of one name conflict. Finding 1's
+  test names the type with its schema: unqualified, `"numeric"` is
+  `pg_catalog`'s, searched first, and the sketch's test asked a real
+  `numeric` column to be refused.
+
+Reopens when Postgres takes a `do also` rule in a `with`.

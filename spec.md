@@ -959,7 +959,9 @@ column.
   statement is kept. Two columns of one name are an error. A statement
   whose own `with` writes is an error under a query call, since Postgres
   takes such a `with` only at the top level: run the write as a
-  statement of its own. A column of a composite type
+  statement of its own. So is a write whose table has a rule Postgres
+  takes in no `with`, a `do also` rule among them: run it under
+  `tx.execute`, and read its rows with a select of their own. A column of a composite type
   (`select b as business`) is sent as its fields, each by the name
   `kogo check` saw, so a read does not depend on the order of a table's
   columns or a type's fields.

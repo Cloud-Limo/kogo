@@ -14,9 +14,11 @@ import (
 
 // A Table keeps its entries in the order their keys were first put.
 // K is any in Go, since a Kogo type parameter is any, so a Go map
-// cannot be keyed by K itself. The checker lets in only a String, an
-// Int, a Long, a Uuid or an enum (table-key), and a key is read through
-// a pointer as the Go type of its layout, so none is boxed.
+// cannot be keyed by K itself. A key is read through a pointer as the
+// Go type of its layout, so none is boxed. table-key lets in only a
+// String, an Int, a Long, a Uuid or an enum, but it does not see a
+// Table a generic fun makes for itself keyed by its type parameter:
+// a key of another kind reaches table() unchecked, and panics there.
 type Table[K, V any] struct{ *entries[K, V] }
 
 type entries[K, V any] struct {

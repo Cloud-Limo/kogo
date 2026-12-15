@@ -49,13 +49,27 @@ func kogoExt(t *testing.T, ext string, files map[string]string, out ...string) (
 	return code, strings.ReplaceAll(stdoutText.String(), dir+string(filepath.Separator), "")
 }
 
-// testDB names the database the tests check sql literals against.
-func testDB(t *testing.T) {
+// testURL is the database the tests check sql literals against.
+func testURL() string {
 	url := os.Getenv("KOGO_TEST_DATABASE_URL")
 	if url == "" {
 		url = "postgres://kogo:kogo@127.0.0.1/kogo_test"
 	}
-	t.Setenv("DATABASE_URL", url)
+	return url
+}
+
+// TestMain names the test database for the whole run, so that a test
+// that builds and runs emitted Go may run beside the others: t.Setenv
+// panics in a parallel test. A test that names another database still
+// does so with t.Setenv, and stays serial.
+func TestMain(m *testing.M) {
+	os.Setenv("DATABASE_URL", testURL())
+	os.Exit(m.Run())
+}
+
+// testDB names the database the tests check sql literals against.
+func testDB(t *testing.T) {
+	t.Setenv("DATABASE_URL", testURL())
 }
 
 // examples gives the examples whose names match the patterns.
@@ -94,7 +108,7 @@ func TestExamples(t *testing.T) {
 // server, 30 keeping a message's bytes, 33 calling an application's Go: each result was worked out by hand
 // from the Kogo and the rows the driver begins with.
 func TestEmittedGoRuns(t *testing.T) {
-	testDB(t)
+	t.Parallel()
 	// Inside the module, which holds the rt and the prelude it imports.
 	dir, err := os.MkdirTemp(".", "emitted")
 	if err != nil {
@@ -502,7 +516,7 @@ committing "sees none of the drafts the test before it committed" { db, env ->
 // that names it runs committing tests, each on a copy that is gone
 // after.
 func TestKogoTest(t *testing.T) {
-	testDB(t)
+	t.Parallel()
 	dir, err := os.MkdirTemp(".", "emitted") // inside the module, as in TestEmittedGoRuns
 	if err != nil {
 		t.Fatal(err)
@@ -598,7 +612,7 @@ func TestKogoTest(t *testing.T) {
 // (spec/16-tests.md 16.6), and the tests that must fail with their
 // messages.
 func TestServe(t *testing.T) {
-	testDB(t)
+	t.Parallel()
 	dir, err := os.MkdirTemp(".", "emitted") // inside the module, as in TestEmittedGoRuns
 	if err != nil {
 		t.Fatal(err)
@@ -939,7 +953,7 @@ poll   command
 // fail where their call does, the table that leaves a row out and the
 // refusals that wrote among them.
 func TestCall(t *testing.T) {
-	testDB(t)
+	t.Parallel()
 	dir, err := os.MkdirTemp(".", "emitted") // inside the module, as in TestEmittedGoRuns
 	if err != nil {
 		t.Fatal(err)
@@ -1474,7 +1488,7 @@ test "fails in the block before an answer" { tx, env ->
 // fails, each at its Kogo line; and refuses a test file whose
 // environment holds a handle past this machine.
 func TestStandIn(t *testing.T) {
-	testDB(t)
+	t.Parallel()
 	dir, err := os.MkdirTemp(".", "emitted") // inside the module, as in TestEmittedGoRuns
 	if err != nil {
 		t.Fatal(err)

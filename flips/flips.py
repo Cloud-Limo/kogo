@@ -32,7 +32,8 @@ the build. The test command runs once with no flip, and must pass.
 A survivor is a limit no test stands on, for a reviewer to read, so
 this exits 0 whatever survives; a flip that stops the build is listed
 apart. The copy has a Go cache and temporary directory of its own, gone
-with the run, so the checkout is left alone.
+with the run, so the checkout is left alone; KOGO_FLIPS_GOCACHE names
+a cache to use in place of the run's own.
 
 What it reads as a comparison: an operator with a space each side,
 outside a comment and a "..." string; SQL in sql"..." or \"\"\" counts. A
@@ -163,7 +164,9 @@ os.mkdir(os.path.join(work, 'tmp'))
 # Each flip compiles the application afresh, tens of MB of Go's cache
 # a flip that no later build reads: a cache of the run's own takes
 # them, and Go's and kogo test's temp trees, all gone with the run.
-env = dict(os.environ, GOCACHE=os.path.join(work, 'gocache'), TMPDIR=os.path.join(work, 'tmp'))
+# KOGO_FLIPS_GOCACHE names a cache to use instead: its own tests'.
+env = dict(os.environ, GOCACHE=os.environ.get('KOGO_FLIPS_GOCACHE') or os.path.join(work, 'gocache'),
+           TMPDIR=os.path.join(work, 'tmp'))
 # A stop by systemd or kill ends the run through the finally below.
 for sig in (signal.SIGTERM, signal.SIGHUP):
     signal.signal(sig, lambda n, _: sys.exit(128 + n))

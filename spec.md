@@ -959,8 +959,11 @@ column.
   statement is kept. Two columns of one name are an error. A statement
   whose own `with` writes is an error under a query call, since Postgres
   takes such a `with` only at the top level: run the write as a
-  statement of its own. A column of a composite type
-  (`select b as business`) is sent as its fields, each by the name
+  statement of its own. So is a write whose table has a rule Postgres
+  takes in no `with`, a `do also` rule among them: run it under
+  `tx.execute` and read its rows with a select of their own, or make
+  the rule an `after` trigger, which a `with` takes. A column of a
+  composite type (`select b as business`) is sent as its fields, each by the name
   `kogo check` saw, so a read does not depend on the order of a table's
   columns or a type's fields.
 - A property may itself be a data class, written with a nullable or
@@ -1146,7 +1149,7 @@ of the base type is.
   `count(*) over ()`), `exists (...)`, a `coalesce(...)`
   with an argument non-null by this rule or a constant other than
   `null`, or a cast of any of these other than from `jsonb` or by a
-  function of the schema's; and none of it on the nullable side of an
+  cast of the schema's; and none of it on the nullable side of an
   outer join. Every other column (other functions and aggregates, as `sum`,
   operators, scalar subqueries, outer-joined columns) is nullable.
 - A composite value is null as a whole, never field by field: the whole

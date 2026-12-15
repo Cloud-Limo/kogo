@@ -201,18 +201,21 @@ var jsonbCasts = map[int]bool{3556: true, 3449: true, 3450: true, 3451: true, 34
 // nulled or not. Nothing nulls a reference to a NOT NULL column or a
 // table's whole row; count, over a window too; exists; a coalesce
 // with an argument that is not null, a constant included; or a cast
-// of any of these, but one from jsonb or by a function of the schema's.
+// of any of these, but one from jsonb or by a cast of the schema's.
 // constant is whether a constant that is not null counts, as it does
 // among coalesce's arguments and nowhere else. joins is whether to
 // answer as if no outer join nulled anything: a column not null then,
 // and nullable otherwise, is null only through an outer join.
 func (c *Checker) notNull(ctx context.Context, q, expr *node, constant, joins bool) (notNull, whole bool, err error) {
-	q, expr, rte, by, nulled := source(q, expr)
+	q, expr, rte, by, nulled, cast := c.source(q, expr)
 	joined := len(by) > 0
-	whole = rte != nil && expr.num("varattno") == 0
+	row := rte != nil && expr.num("varattno") == 0
+	// a cast's composite value is no table's whole row, and its fields
+	// may be null, though the cast of a row is not null
+	whole = row && !cast
 	switch {
 	case nulled || joined && !joins || expr == nil:
-	case rte != nil && whole:
+	case row:
 		notNull = true
 	case rte != nil:
 		notNull, err = c.columnNotNull(ctx, rte.num("relid"), expr.num("varattno"), rte.field("inh").text() != "false")
@@ -238,7 +241,8 @@ func (c *Checker) notNull(ctx context.Context, q, expr *node, constant, joins bo
 // to a subquery's column or a grouped column, to what they name: an
 // expression of the query it ends in, and when that is a reference to
 // a table, the table's range table entry, and through the casts
-// uncast steps through. joins keys the outer joins that can null a
+// uncast steps through, and cast is whether it stepped through any.
+// joins keys the outer joins that can null a
 // reference on the way, and nulled is whether a grouping set or
 // returning's old or new can: Postgres marks a reference with the
 // outer joins and grouping sets that null it (varnullingrels), by
@@ -246,9 +250,10 @@ func (c *Checker) notNull(ctx context.Context, q, expr *node, constant, joins bo
 // subqueries it lies in and its own, "2.4", and for a full join the
 // side the reference lies on, "4l" or "4r", since each side is nulled
 // where the other has no row.
-func source(q, expr *node) (endQ, endExpr, rte *node, joins []string, nulled bool) {
+func (c *Checker) source(q, expr *node) (endQ, endExpr, rte *node, joins []string, nulled, cast bool) {
 	within := ""
-	for expr = uncast(expr); expr != nil && expr.tag == "VAR" && expr.num("varlevelsup") == 0; {
+	expr, cast = c.uncast(expr)
+	for expr != nil && expr.tag == "VAR" && expr.num("varlevelsup") == 0 {
 		rtable, att, no := q.field("rtable").items(), expr.num("varattno"), expr.num("varno")
 		rels := expr.field("varnullingrels").items() // (b 3 5), or (b) for none
 		nulled = nulled || expr.num("varreturningtype") != 0 || len(rels) == 0
@@ -269,7 +274,7 @@ func source(q, expr *node) (endQ, endExpr, rte *node, joins []string, nulled boo
 		in, exprs := q, []*node(nil)
 		switch rte := rtable[no-1]; rte.num("rtekind") {
 		case rteRelation:
-			return q, expr, rte, joins, nulled
+			return q, expr, rte, joins, nulled, cast
 		case rteSubquery:
 			in = rte.field("subquery")
 			exprs = outputs(in)
@@ -280,9 +285,12 @@ func source(q, expr *node) (endQ, endExpr, rte *node, joins []string, nulled boo
 		if att < 1 || att > len(exprs) {
 			break
 		}
-		q, expr = in, uncast(exprs[att-1])
+		var stepped bool
+		q = in
+		expr, stepped = c.uncast(exprs[att-1])
+		cast = cast || stepped
 	}
-	return q, expr, nil, joins, nulled
+	return q, expr, nil, joins, nulled, cast
 }
 
 // find gives the part of n, a query's jointree or a part of it, that
@@ -308,21 +316,23 @@ func (n *node) find(i int) *node {
 }
 
 // uncast gives what expr casts, through the casts notNull steps
-// through, and expr itself where it is no such cast.
-func uncast(expr *node) *node {
-	for expr != nil {
+// through, and expr itself where it is no such cast, and whether it
+// stepped through any.
+func (c *Checker) uncast(expr *node) (*node, bool) {
+	for in := expr; in != nil; {
 		switch {
-		case expr.tag == "RELABELTYPE" || expr.tag == "COERCEVIAIO":
-			expr = expr.field("arg")
-		case expr.tag == "FUNCEXPR" && (expr.num("funcformat") == 1 || expr.num("funcformat") == 2) &&
-			expr.num("funcid") < 16384 && !jsonbCasts[expr.num("funcid")] && len(expr.field("args").items()) > 0:
-			// a cast function of Postgres's own (below FirstNormalObjectId),
-			// explicit or implicit: its first argument is the value, any
-			// others a type modifier
-			expr = expr.field("args").items()[0]
+		case in.tag == "RELABELTYPE" || in.tag == "COERCEVIAIO":
+			in = in.field("arg")
+		case in.tag == "FUNCEXPR" && (in.num("funcformat") == 1 || in.num("funcformat") == 2) &&
+			c.casts[in.num("funcid")] && !jsonbCasts[in.num("funcid")] && len(in.field("args").items()) > 0:
+			// the function of a cast Postgres ships, explicit or
+			// implicit: its first argument is the value, any others a
+			// type modifier. A cast the schema makes may name one of
+			// Postgres's functions that gives null.
+			in = in.field("args").items()[0]
 		default:
-			return expr
+			return in, in != expr
 		}
 	}
-	return nil
+	return nil, expr != nil
 }

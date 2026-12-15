@@ -126,6 +126,7 @@ func TestAsKotlin(t *testing.T) {
 		{"abc", "x*", "<>a<>b<>c<>"},
 		{"", "x*", "<>"},
 		{"abca", "a", "<a>bc<a>"},
+		{"aa", "a*", "<aa>"},
 		{"abc", "b*", "<>a<b>c<>"}, // Kotlin's <>a<b><>c<>
 		{"😀", "", "<>😀<>"},         // Kotlin's holds each half apart
 	} {

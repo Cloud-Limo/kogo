@@ -1491,7 +1491,9 @@ and not a promise that it is all:
 - `lowercase()` does not read the letters either side: a final `Σ`
   becomes `σ` where Kotlin's is `ς`.
 - `replace(regex, text)`, `replace(regex) { ... }` and `split(regex)`
-  skip an empty match that starts where a match ends:
+  skip an empty match that starts where a match ends (Kotlin's
+  `replace(regex) { ... }` skips it too when that match ends the
+  text):
   `"abc".replace(Regex("b*"), "-")` is `"-a-c-"` where Kotlin's is
   `"-a--c-"`, and `"abc".split(Regex("b*"))` is `[, a, c, ]` where
   Kotlin's is `[, a, , c, ]`. None finds an empty match between the

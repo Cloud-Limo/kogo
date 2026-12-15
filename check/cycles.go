@@ -140,7 +140,10 @@ func (c *checker) vals(program []*syntax.File) {
 	// type that implements it: each counts as read through it.
 	impls := map[Object][]Object{}
 	for _, fn := range c.info.Funcs {
-		for _, s := range fn.Owner.supers() {
+		if fn.Owner == nil {
+			continue
+		}
+		for _, s := range fn.Owner.Supers {
 			for _, m := range s.Decl.Methods {
 				if m.Name == fn.Name {
 					impls[m] = append(impls[m], fn)
@@ -257,12 +260,4 @@ func by(through []string) string {
 		return ""
 	}
 	return ", through " + strings.Join(through, ", ")
-}
-
-// supers is the interfaces t implements, none for no t.
-func (t *TypeDecl) supers() []*Named {
-	if t == nil {
-		return nil
-	}
-	return t.Supers
 }

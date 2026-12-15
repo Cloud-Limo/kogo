@@ -1774,12 +1774,14 @@ func TestKotlinRefuses(t *testing.T) {
 		{"‸fun <T> T.indexOf(element: Long): Int = -7", "extension-member", "T is any type, and List has a member function indexOf in Kotlin"},
 		{"‸val <T> T.ordinal: Int\n    get() = -1", "extension-member", "T is any type, and Enum has a member property ordinal in Kotlin"},
 		{"‸fun <T> T.containsKey(key: String): Boolean = false", "extension-member", "T is any type, and Map has a member function containsKey"},
+		{"data class Quad(val a: Long, val b: Long, val c: Long, val d: Long)\n‸fun <T> T.component4(): String = \"mine\"", "extension-member", "T is any type, and a data class of 4 properties has a member function component4 in Kotlin"},
 		// A program's data class has componentN for each property.
 		{"data class Crate(val limit: Long)\n‸fun Crate.component1(): Long = -5L", "extension-member", "Crate has a member function component1 in Kotlin"},
 		// An internal name beside a public one of its package (spec.md 2).
 		{"package shop\nfun rate(x: Long): String = \"public\"\ninternal ‸fun rate(x: Int): String = \"internal\"", "internal", "rate is internal and a public rate of package shop shares its name; Kotlin's internal is the module's, so another package's use of rate could mean this one in Kotlin and never does in Kogo (spec.md 2): rename it, or make it public"},
 		{"package shop\nval rate: Long = 1L\ninternal ‸val Long.rate: Long\n    get() = 2L", "internal", "rate is internal and a public rate"},
 		{"package shop\ndata class Money(val c: Long)\ninternal ‸fun Money.badge(): String = \"i\"\n---\npackage shop\nfun Money.badge(prefix: String): String = prefix", "internal", "badge is internal and a public badge"},
+		{"package shop\nval gate: (Long) -> Boolean = { it > 0L }\ninternal ‸fun gate(x: Long): Boolean = false", "internal", "gate is internal and a public gate"},
 		// A short name in a sealed interface's body that is nested there (spec.md 3.2).
 		{"val Gone: String = \"top\"\nsealed interface Trouble {\n    fun other(): String\n    data object Gone : Trouble {\n        override fun other(): String = ‸Gone\n    }\n}", "nested-short", "in the body of Trouble Kotlin reads Gone as Trouble.Gone, nested there, and Kogo reads a short name as no nested type: write Trouble.Gone in full (spec.md 3.2)"},
 		{"fun Bad(why: String): String = why\nsealed interface Trouble {\n    fun more(): String\n    data class Bad(val why: String) : Trouble {\n        override fun more(): String = \"${‸Bad(\"x\")}\"\n    }\n}", "nested-short", "write Trouble.Bad in full"},

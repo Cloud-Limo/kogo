@@ -102,9 +102,10 @@ import kogo.time.Instant
   `environment` (section 16).
 - `private` means this file. `internal` means this package. No modifier
   means public. There is no `protected`. Kotlin's `internal` is the
-  module's, so an `internal` fun named as a public fun or constructor
-  of its package, or an `internal` `val` named as a public `val` or
-  data object, is refused: `internal`. In Kotlin another package's
+  module's, so an `internal` fun or constructor named as a public
+  fun, constructor or `val` that holds a function of its package, or
+  an `internal` `val` named as a public `val` or data object, is
+  refused: `internal`. In Kotlin another package's
   call or read of the name could mean the internal one. Rename it, or
   make it public.
 - Comments: `//`, `/* */` and `/** */`. KDoc is kept as a comment.
@@ -394,7 +395,8 @@ fun <T> firstOr(items: List<T>, fallback: T): T = items.firstOrNull() ?: fallbac
   Map, Pair, Triple, String, Int, Long, Double, Boolean, Char and any
   enum; `check/members_gen.go` lists the names. An extension on a bare
   type parameter, `fun <T> T.indexOf(element: Long)`, is any type's, so
-  it is refused for a member of any type of that list. An extension fun
+  it is refused for a member of any type of that list, and as any
+  `componentN`, which some data class may have. An extension fun
   named `toString`, `equals` or `hashCode` is refused on any receiver,
   and `component1` to `componentN` on a program's data class of N
   properties, which has them as members. A

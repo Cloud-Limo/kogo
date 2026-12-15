@@ -206,7 +206,14 @@ func (c *checker) overMember(at syntax.Node, name string, recv Type, val bool) {
 	}
 	member := !val && (name == "toString" || name == "equals" || name == "hashCode")
 	if _, ok := recv.(*TypeParam); ok && !member {
-		// A bare T is any type, so it has every type's members.
+		// A bare T is any type, so it has every type's members, and
+		// componentN for some program's data class of N properties.
+		if k, ok := strings.CutPrefix(name, "component"); ok && !val {
+			if j, err := strconv.Atoi(k); err == nil && k[0] != '0' && j >= 1 {
+				c.errorf(at, "extension-member", "%s is any type, and a data class of %d properties has a member function %s in Kotlin, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise", recv, j, name)
+				return
+			}
+		}
 		for _, t := range slices.Sorted(maps.Keys(kotlinMembers)) {
 			if slices.Contains(kotlinMembers[t][i], name) {
 				c.errorf(at, "extension-member", "%s is any type, and %s has a member %s %s in Kotlin, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise", recv, t, kind, name)

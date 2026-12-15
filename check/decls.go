@@ -603,8 +603,9 @@ func external(d syntax.Decl) bool {
 
 // internals refuses an application's internal declaration named as a
 // public one of its package that a call or a read of the name could
-// also mean: a fun or a constructor beside a fun or a constructor, a
-// val beside a val or a data object (spec.md 2). Kotlin's internal is
+// also mean: a fun, a constructor or a val that holds a function
+// beside one of those, a val beside a val or a data object (spec.md
+// 2). Kotlin's internal is
 // the module's, so another package's call of that name could mean the
 // internal one in Kotlin and never does in Kogo.
 func (c *checker) internals() {
@@ -623,6 +624,10 @@ func (c *checker) internals() {
 		}
 		for name, v := range p.vals {
 			decls = append(decls, decl{v.vis, v.Decl, name, false})
+			// Kotlin calls a val that holds a function, as a fun.
+			if _, ok := nonNull(v.Type).(*FuncType); ok {
+				decls = append(decls, decl{v.vis, v.Decl, name, true})
+			}
 		}
 		for name, d := range p.types {
 			if d.Ctor != nil || d.Kind == "data object" {
@@ -633,8 +638,10 @@ func (c *checker) internals() {
 		for _, d := range decls {
 			public[[2]any{d.name, d.call}] = public[[2]any{d.name, d.call}] || d.visibility == ""
 		}
+		told := map[syntax.Node]bool{}
 		for _, d := range decls {
-			if d.visibility == "internal" && public[[2]any{d.name, d.call}] && c.own[d.file] && d.at != nil {
+			if d.visibility == "internal" && public[[2]any{d.name, d.call}] && c.own[d.file] && d.at != nil && !told[d.at] {
+				told[d.at] = true
 				c.file = d.file
 				c.errorf(d.at, "internal", "%s is internal and a public %s of package %s shares its name; Kotlin's internal is the module's, so another package's use of %s could mean this one in Kotlin and never does in Kogo (spec.md 2): rename it, or make it public", d.name, d.name, p.name, d.name)
 			}

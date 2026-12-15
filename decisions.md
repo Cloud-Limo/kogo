@@ -10585,15 +10585,22 @@ Reopens when the compiler's port begins.
 The lead's ruling made each of DEV-1780's findings 5 to 9 a refusal.
 What the issue left open:
 
-- **`internal` meets only its own kind.** An internal fun is refused
-  beside a public fun or constructor of its name, an internal `val` or
-  extension `val` beside a public `val`, extension `val` or data
-  object, whatever the receivers. Not taken: any two declarations of
-  one name, the issue's words. cusoon2's port holds an internal
-  `BookerRow.isAdmin(...)` fun beside public extension `val`s
-  `isAdmin`; no read of a `val` means a fun, so it is right as it
-  stands, and the narrower rule passes it. Reopens if a call and a
-  read are found to meet, as a `val` that holds a function would.
+- **`internal` meets only its own kind.** A call is told against a
+  call, a read against a read: an internal fun or constructor is
+  refused beside a public fun, constructor or `val` that holds a
+  function, of its name; an internal `val` or extension `val` beside
+  a public `val`, extension `val` or data object, whatever the
+  receivers. A top-level `val` of a function type is both a read and
+  a call, since Kotlin calls it as a fun, preferring a fun where both
+  fit. Not taken: any two declarations of one name, the issue's
+  words. cusoon2's port holds an internal `BookerRow.isAdmin(...)`
+  fun beside public extension `val`s `isAdmin`; no read of a `val`
+  that holds no function means a fun, so it is right as it stands,
+  and the narrower rule passes it. An internal `val` of a function
+  type beside a public fun is refused too, though both languages read
+  it alike: keeping it out would take a check of which side is
+  public, and the port has none. Reopens if another call and read
+  are found to meet.
 - **A short nested name is refused whether or not anything else has
   it.** `nested-short` refuses the short name of a type nested in the
   sealed interface in whose body it stands, where the issue asked only
@@ -10602,9 +10609,10 @@ What the issue left open:
   taken: a second look-up to tell the two apart.
 - **A bare `T` is told against every list.** An extension on a type
   parameter is refused for any name `kotlinMembers` holds, of its kind,
-  and the message names the first type by name that has it; a bound on
-  the parameter does not narrow it. Not taken: reading the bound, a
-  rule for a form not yet met.
+  and the message names the first type by name that has it, and for
+  any `componentN` fun, since some data class of N properties has it.
+  Kogo's type parameters have no bound, so a bare `T` fits every
+  listed type and each of their names is a right refusal.
 - **The trail names a member with its type.** `val-order`'s "through"
   names an interface's fun and an override as `Src.num`, `Later.num`,
   where it named both `num` before.

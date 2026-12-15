@@ -25,18 +25,40 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		cands []*Func
 		name  string
 		safe  bool
+		local bool // name is a local fun's
 	)
 	switch fun := e.Fun.(type) {
 	case *syntax.Ident:
 		name = fun.Name
+		if c.scope.lookup(name) == nil && slices.ContainsFunc(c.unready, func(p *syntax.Param) bool { return p.Name == name }) {
+			return c.callValue(e, c.expr(fun, nil)) // ident refuses it as uninitialized
+		}
 		switch o := c.scope.lookup(name).(type) {
 		case *Var:
 			return c.callValue(e, c.expr(fun, nil))
 		case *Func:
-			cands = []*Func{o}
+			cands, local = []*Func{o}, true
 		default:
+			if c.shortVariant(fun, name) {
+				return unknown
+			}
 			if rt = c.this(); rt != nil {
 				cands = c.methods(rt, name)
+			}
+			if cands == nil {
+				switch ok, v, clash := c.invoked(rt, false, name); {
+				case clash != nil:
+					c.loose(e.Args, nil)
+					return c.errorf(fun, "ambiguous-call", "package %s declares both fun %s and val %s, and Kotlin calls the val where the fun's parameters do not fit: rename one", clash.name, name, name)
+				case v != nil:
+					c.see(fun, name, v.vis)
+					c.demand(fun, name, v.vis)
+					c.info.Uses[fun], c.info.Types[fun] = v, v.Type
+					c.read(v)
+					return c.callValue(e, v.Type)
+				case ok:
+					return c.callValue(e, c.expr(fun, nil))
+				}
 			}
 			// this's interface fun comes before an extension, but in a
 			// raise scope not before the core's forms (spec.md 9).
@@ -103,7 +125,7 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 			c.loose(e.Args, nil)
 			return c.errorf(fun, "ambiguous-call", "in Kotlin this.%s inside either { } is the raise scope's %s, not %s's: rename %s's %s", name, name, rt, rt, name)
 		}
-		if cands == nil {
+		if ok, _, _ := c.invoked(rt, true, name); cands == nil && !ok {
 			for _, f := range c.funcs(name) {
 				if f.Kind == Fun && f.Receiver != nil && !c.otherTx(f) {
 					cands = append(cands, f)
@@ -132,6 +154,9 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 	t := c.resolve(e, e.Fun, name, cands, recv, rt, e.TypeArgs, e.Args, want)
 	if call := c.info.Calls[e]; call != nil {
 		c.info.Uses[e.Fun] = call.Func
+		if f := call.Func; recv == nil && !local && f.Kind == Fun && f.Receiver == nil && f.Owner == nil {
+			c.thisMember(e.Fun, name, false, f.vis)
+		}
 		c.fails(e, call)
 		c.zoneOffset(e, call.Func)
 		c.regexPattern(e, call.Func)
@@ -451,6 +476,49 @@ func (c *checker) holds(rt Type, written bool, name string) bool {
 		return true
 	}
 	return !written && slices.ContainsFunc(c.homes(name), func(p *pkg) bool { return c.val(p, name) != nil })
+}
+
+// invoked reports whether Kotlin calls name(...) as a val that holds a
+// function, before any fun of that name not a member (spec.md 5.2): a
+// property of rt; or, when the call names no receiver and rt has no
+// such property, the first of homes' levels with a function-typed val
+// and no receiver-less fun, top. clash is an import that holds both,
+// whose fun Kotlin calls only where it fits.
+func (c *checker) invoked(rt Type, written bool, name string) (ok bool, top *Var, clash *pkg) {
+	if n, isNamed := rt.(*Named); isNamed {
+		for _, v := range n.Decl.Props {
+			if v.Name == name {
+				_, ok = subst(v.Type, bind(n.Decl.Params, n.Args)).(*FuncType)
+				if ok || written {
+					return ok, nil, nil
+				}
+			}
+		}
+	}
+	if written {
+		return false, nil, nil
+	}
+	for _, p := range c.homes(name) {
+		fun := slices.ContainsFunc(p.funcs[name], func(f *Func) bool {
+			return f.Kind == Fun && f.Receiver == nil && c.visible(f.vis)
+		})
+		v := c.val(p, name)
+		if v != nil {
+			_, isFunc := v.Type.(*FuncType)
+			if !isFunc {
+				v = nil
+			}
+		}
+		switch {
+		case fun && v != nil && p == c.imports[c.file][name] && p != c.pkg:
+			return false, nil, p
+		case fun:
+			return false, nil, nil
+		case v != nil:
+			return true, v, nil
+		}
+	}
+	return false, nil, nil
 }
 
 // noFunc reports a call of a name that no function in scope has.

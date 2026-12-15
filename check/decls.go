@@ -83,6 +83,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 	}
 	c.extensions(ext)
 	c.overloads()
+	c.internals()
 	c.apis(program)
 	c.commandLists(program)
 	c.works(program)
@@ -121,7 +122,8 @@ type checker struct {
 	tried   []syntax.Node                       // during one, each node a Var was added to in info.Vars, once a Var
 
 	// Where the checker is.
-	owner      Object // the val whose value, or the fun whose body, is being read
+	owner      Object    // the val whose value, or the fun whose body, is being read
+	within     *TypeDecl // the type whose declaration is being read
 	file       *syntax.File
 	pkg        *pkg
 	inTest     *syntax.Test // the test whose block is being read
@@ -131,6 +133,7 @@ type checker struct {
 	raise      Type                      // the E of the raise scope around this place, or nil
 	recv       syntax.Expr               // the receiver of a call or a select being read
 	raiseThis  bool                      // a raise scope's block lies between here and the this in scope
+	unready    []*syntax.Param           // a default's own parameter and those after it, which it may not read
 	lambdas    []*syntax.Lambda          // the lambdas around this place
 	acted      bool                      // the fun at hand has called an action
 	paths      map[path]*Var             // each path of properties a test may narrow, as a name of its own
@@ -599,6 +602,54 @@ func external(d syntax.Decl) bool {
 	return false
 }
 
+// internals refuses an application's internal declaration named as a
+// public one of its package that a call or a read of the name could
+// also mean: a fun, a constructor or a val that holds a function
+// beside one of those, a val beside a val or a data object (spec.md
+// 2). Kotlin's internal is
+// the module's, so another package's call of that name could mean the
+// internal one in Kotlin and never does in Kogo.
+func (c *checker) internals() {
+	type decl struct {
+		vis
+		at   syntax.Node
+		name string
+		call bool
+	}
+	for _, p := range c.pkgs {
+		var decls []decl
+		for name, fs := range p.funcs {
+			for _, f := range fs {
+				decls = append(decls, decl{f.vis, f.Decl, name, f.Kind != Getter})
+			}
+		}
+		for name, v := range p.vals {
+			decls = append(decls, decl{v.vis, v.Decl, name, false})
+			// Kotlin calls a val that holds a function, as a fun.
+			if _, ok := nonNull(v.Type).(*FuncType); ok {
+				decls = append(decls, decl{v.vis, v.Decl, name, true})
+			}
+		}
+		for name, d := range p.types {
+			if d.Ctor != nil || d.Kind == "data object" {
+				decls = append(decls, decl{d.vis, d.Decl, name, d.Ctor != nil})
+			}
+		}
+		public := map[[2]any]bool{}
+		for _, d := range decls {
+			public[[2]any{d.name, d.call}] = public[[2]any{d.name, d.call}] || d.visibility == ""
+		}
+		told := map[syntax.Node]bool{}
+		for _, d := range decls {
+			if d.visibility == "internal" && public[[2]any{d.name, d.call}] && c.own[d.file] && d.at != nil && !told[d.at] {
+				told[d.at] = true
+				c.file = d.file
+				c.errorf(d.at, "internal", "%s is internal and a public %s of package %s shares its name; Kotlin's internal is the module's, so another package's use of %s could mean this one in Kotlin and never does in Kogo (spec.md 2): rename it, or make it public", d.name, d.name, p.name, d.name)
+			}
+		}
+	}
+}
+
 // overloads reports a fun or an extension val with the receiver and
 // parameter types of one declared before it (spec.md 5.2): no call
 // could choose between them. Two private ones in different files do
@@ -804,6 +855,8 @@ func (c *checker) getter(f *Func, d *syntax.ValDecl) {
 // result. A member has its owner's type parameters before its own
 // and, unless the owner is an external object, its owner as receiver.
 func (c *checker) signature(f *Func, d *syntax.FunDecl, owner *TypeDecl) {
+	defer func(t *TypeDecl) { c.within = t }(c.within)
+	c.within = owner
 	if owner != nil {
 		f.Owner, f.TypeParams, f.owners = owner, slices.Clone(owner.Params), len(owner.Params)
 		if owner.Kind != "external object" {
@@ -831,8 +884,8 @@ func (c *checker) signature(f *Func, d *syntax.FunDecl, owner *TypeDecl) {
 // body checks a fun's default values and its body. Where its receiver
 // is a Raise<E>, refused, what it raises says no more.
 func (c *checker) body(f *Func, d *syntax.FunDecl) {
-	defer func(o Object) { c.owner = o }(c.owner)
-	c.owner = f
+	defer func(o Object, t *TypeDecl) { c.owner, c.within = o, t }(c.owner, c.within)
+	c.owner, c.within = f, f.Owner
 	c.open(f.TypeParams)
 	defer c.pop()
 	var raise Type
@@ -848,7 +901,9 @@ func (c *checker) body(f *Func, d *syntax.FunDecl) {
 	}
 	for i, p := range d.Params {
 		if p.Default != nil {
+			c.unready = d.Params[i:]
 			c.value(p.Default, f.Params[i].Type)
+			c.unready = nil
 		}
 		c.define(p, f.Params[i])
 	}
@@ -883,6 +938,8 @@ func (c *checker) body(f *Func, d *syntax.FunDecl) {
 // properties, its constants and its members.
 func (c *checker) class(td *TypeDecl) {
 	d := td.Decl
+	defer func(t *TypeDecl) { c.within = t }(c.within)
+	c.within = td
 	c.open(td.Params)
 	defer c.pop()
 	if td.file == c.core && td.Name == "SerializableTx" { // it fits a Tx (spec.md 10.7)
@@ -998,10 +1055,21 @@ func (c *checker) conform(td *TypeDecl) {
 	if td.Ctor != nil {
 		c.owner = td.Ctor
 	}
-	for _, p := range td.Decl.Params {
+	// A default reads the properties before it as the call gives
+	// them: each is a parameter here, the second Var of its Param.
+	for i, p := range td.Decl.Params {
+		v := c.info.Vars[p][0]
 		if p.Default != nil {
-			c.value(p.Default, c.info.Vars[p][0].Type)
+			c.unready = td.Decl.Params[i:]
+			c.value(p.Default, v.Type)
+			c.unready = nil
 		}
+		arg := &Var{Kind: Param, Name: p.Name, Type: v.Type, Owner: td, Decl: p}
+		c.info.Vars[p] = append(c.info.Vars[p], arg)
+		if c.scope.names == nil {
+			c.scope.names = map[string]Object{}
+		}
+		c.scope.names[p.Name] = arg
 	}
 	used := map[Object]bool{}
 	for _, s := range td.Supers {
@@ -1157,6 +1225,9 @@ func (c *checker) typ1(t syntax.Type) Type {
 func (c *checker) named(at syntax.Node, name string) (Type, []*TypeParam) {
 	if tp := c.scope.typeParam(name); tp != nil {
 		return tp, nil
+	}
+	if c.shortVariant(at, name) {
+		return unknown, nil
 	}
 	if d, a := c.findType(name); a != nil {
 		c.see(at, name, a.vis)

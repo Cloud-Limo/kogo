@@ -317,8 +317,15 @@ func (c *checker) expr1(e syntax.Expr, want Type) Type {
 		return c.when(e, want, true)
 	case *syntax.FuncRef:
 		var found []*Func
+		// A local fun comes first, as it does for the call name(x).
+		for s := c.scope; s != nil && found == nil; s = s.parent {
+			if f, ok := s.names[e.Name].(*Func); ok {
+				found = []*Func{f}
+			}
+		}
+		local := found != nil
 		for _, f := range c.funcs(e.Name) {
-			if f.Kind == Fun && f.Receiver == nil && f.TypeParams == nil {
+			if f.Kind == Fun && f.Receiver == nil && f.TypeParams == nil && !local {
 				found = append(found, f)
 			}
 		}
@@ -398,11 +405,19 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	case *Func:
 		return c.errorf(e, "not-a-value", "%s is a local fun: call it, or pass a lambda that does", e.Name)
 	}
+	if i := slices.IndexFunc(c.unready, func(p *syntax.Param) bool { return p.Name == e.Name }); i == 0 {
+		return c.errorf(e, "uninitialized", "%s's default reads %s itself, which the call has not given yet, as in Kotlin: write the value it stands for", e.Name, e.Name)
+	} else if i > 0 {
+		return c.errorf(e, "uninitialized", "%s is declared after %s, and a default reads only the parameters before it, as in Kotlin: move %s before %s", e.Name, c.unready[0].Name, e.Name, c.unready[0].Name)
+	}
 	if e.Name == "this" {
 		return c.errorf(e, "unknown-name", "there is no this here: an extension and a data class's fun have one")
 	}
 	if e.Name == "_" {
 		return c.errorf(e, "underscore", "_ stands for a value that is not read: give it a name to read it")
+	}
+	if c.shortVariant(e, e.Name) {
+		return unknown
 	}
 	if this := c.this(); this != nil {
 		if t, ok := c.member(e, nil, this, e.Name); ok {
@@ -413,6 +428,7 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	}
 	for _, p := range c.homes(e.Name) {
 		if v := c.val(p, e.Name); v != nil {
+			c.thisMember(e, e.Name, true, v.vis)
 			c.see(e, e.Name, v.vis)
 			c.demand(e, e.Name, v.vis)
 			c.info.Uses[e] = v

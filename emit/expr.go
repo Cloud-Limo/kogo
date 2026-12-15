@@ -100,6 +100,9 @@ func (e *emitter) expr(x syntax.Expr) string {
 		if d, ok := f.Decl.(*syntax.FunDecl); ok && slices.ContainsFunc(d.Params, func(p *syntax.Param) bool { return p.Default != nil }) {
 			e.notYet(x, "a reference to a fun with a default value", "pass a lambda that calls it")
 		}
+		if name := e.fn.names[f]; name != "" { // a local fun
+			return name
+		}
 		return e.qualify(f.Pkg, e.names[f])
 	}
 	e.notYet(x, "this expression", "bind it to a val first")
@@ -623,6 +626,10 @@ func (e *emitter) call(at syntax.Node, c *check.Call, recv *operand, rt check.Ty
 	if f.Kind == check.Copy {
 		return e.copied(c, ops[0].code, rt), rt
 	}
+	if f.Kind == check.Constructor && e.readsArgs(f.Owner) && slices.ContainsFunc(c.Args, func(as []syntax.Expr) bool { return len(as) == 0 }) {
+		t := &check.Named{Decl: f.Owner, Args: c.TypeArgs}
+		return e.built(c, f, sub, t), t
+	}
 	for i, p := range f.Params {
 		pd, _ := p.Decl.(*syntax.Param)
 		pt := sub(p.Type)
@@ -694,6 +701,58 @@ func (e *emitter) call(at syntax.Node, c *check.Call, recv *operand, rt check.Ty
 		}
 	}
 	return e.ordered(ops, result, build), result
+}
+
+// readsArgs says whether a default of td's constructor reads a
+// property before it: the parameter its Param's second Var is.
+func (e *emitter) readsArgs(td *check.TypeDecl) bool {
+	if e.argsRead == nil {
+		e.argsRead = map[*check.TypeDecl]bool{}
+		for _, o := range e.info.Uses {
+			if v, ok := o.(*check.Var); ok && v.Kind == check.Param && v.Owner != nil {
+				e.argsRead[v.Owner] = true
+			}
+		}
+	}
+	return e.argsRead[td]
+}
+
+// built writes a constructor's call that leaves out a default reading
+// a property before it, in Kotlin's order: the arguments as written,
+// each into a temporary, then each default left out, in the
+// parameters' order, reading the temporaries of those before it.
+func (e *emitter) built(c *check.Call, f *check.Func, sub func(check.Type) check.Type, t check.Type) string {
+	codes := make([]string, len(f.Params))
+	var written []int
+	for i, as := range c.Args {
+		if len(as) > 0 {
+			codes[i] = e.value(as[0], sub(f.Params[i].Type))
+			written = append(written, i)
+		}
+	}
+	slices.SortFunc(written, func(i, j int) int { return first(c.Args[i][0]).Offset - first(c.Args[j][0]).Offset })
+	body := e.inner(func() {
+		for _, i := range written {
+			tmp := e.temp()
+			e.w("%s := %s", tmp, codes[i])
+			codes[i] = tmp
+		}
+		for i, p := range f.Params {
+			pd := p.Decl.(*syntax.Param)
+			if len(c.Args[i]) == 0 {
+				code := e.atCall(f.TypeParams, c.TypeArgs, func() string { return e.value(pd.Default, sub(p.Type)) })
+				codes[i] = e.temp()
+				e.w("%s := %s", codes[i], code)
+			}
+			e.fn.names[e.info.Vars[pd][1]] = codes[i]
+		}
+		for i, p := range f.Params {
+			delete(e.fn.names, e.info.Vars[p.Decl.(*syntax.Param)][1])
+			codes[i] = export(p.Name) + ": " + codes[i]
+		}
+		e.w("return %s{%s}", e.typ(t), strings.Join(codes, ", "))
+	})
+	return e.closure("func() "+e.typ(t), body) + "()"
 }
 
 // direct writes c, a bind, as a call of its receiver's twin, given

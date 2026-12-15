@@ -1,0 +1,7 @@
+// kotlinc refuses line 7
+// A data class's default that reads a later property, beside a
+// top-level val of its name (DEV-1792).
+package refused
+
+val b: Long = 1L
+data class P(val a: Long = b, val b: Long = 2L)

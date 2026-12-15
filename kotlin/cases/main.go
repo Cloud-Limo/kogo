@@ -92,6 +92,8 @@ func main() {
 // from a fixed seed.
 func gen(dir string) {
 	files, _ := filepath.Glob(filepath.Join(dir, "*.kg"))
+	more, _ := filepath.Glob(filepath.Join(dir, "*", "*.kg")) // a package of its own
+	files = append(files, more...)
 	var names []string
 	for _, file := range files {
 		src, err := os.ReadFile(file)

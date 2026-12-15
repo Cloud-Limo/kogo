@@ -14,11 +14,16 @@ must refuse. It needs a JVM and is not part of `go test ./...`.
   functions `kogo.math`'s, `round.kt`, which gives `roundToLong`, `max`
   and `min` the import kotlinc needs and Kogo does not, and `arrow.kt`,
   which gives Arrow's `Either` the names Kogo's prelude needs no
-  import for; the task fetches Arrow's jar once). Each branch of
+  import for; the task fetches Arrow's jar once). A directory under
+  `builtins/`, as `builtins/gates/`, is a package of its own that the
+  others import, and its files go to kotlinc too. Each branch of
   a `when` is one case, calling prelude functions singly or in a short
   chain, and its value is a template of what must agree.
   `builtins/constructs.kg` does the same for spec 6's constructs:
   each case calls helpers whose `when`, loops and jumps the inputs steer.
+- A directory under `builtins/` holds a package of its own, for a
+  case that needs its own top-level names (`hunted/defaults.kg`): its
+  cases are named there and `call` reaches them through an import.
 - `cases gen` writes the inputs, edges first and then random from a
   fixed seed, one case a line; `main.kt` and `driver/main.go` run each
   and print its result or its panic's message; `cases diff` prints each

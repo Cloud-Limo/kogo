@@ -352,6 +352,21 @@ func TestImportAs(t *testing.T) {
 	})
 }
 
+// An imported val that holds a function is called before the file's
+// own fun; an import that also has a receiver-less fun of its name is
+// refused, since Kotlin calls that fun only where it fits (spec.md
+// 5.2). An extension of the import's is no such fun.
+func TestImportedInvoke(t *testing.T) {
+	g := "\n---\npackage g\nval gate: (Long) -> Boolean = { it > 0L }\n"
+	passes(t,
+		"package a\nimport g.gate\nfun gate(v: Long): Boolean = false\nfun f(): Boolean = gate(1L)"+g+"fun Long.gate(): Boolean = false",
+		"package a\nimport g.gate\nfun gate(v: Long): Boolean = false\ndata class H(val gate: Long)\nfun H.f(): Boolean = gate(gate)"+g,
+	)
+	refused(t, [][3]string{
+		{"package a\nimport g.gate\nfun gate(v: Long): Boolean = false\nfun f(): Boolean = ‸gate(1L)" + g + "fun gate(v: Long, w: Long): Boolean = false", "ambiguous-call", "package g declares both fun gate and val gate, and Kotlin calls the val where the fun's parameters do not fit: rename one"},
+	})
+}
+
 // A program's file is not the prelude's for claiming its package, and
 // a program's package is not kogo or under it (spec.md 2).
 func TestBindingsOnlyInPrelude(t *testing.T) {
@@ -578,6 +593,8 @@ func TestTypes(t *testing.T) {
 		// Any number of _ stand in one block, as in Kotlin.
 		"fun f(t: Triple<Int, String, Long>): Long {\n    val (_, _, c) = t\n    return c\n}\nfun g(): List<Long> = listOf(Triple(1, \"x\", 2L)).map { (_, _, c) -> c }",
 		"data class P(val a: Int, val b: String)\nfun f(p: P, q: Pair<Int, String>): Int {\n    val (_, x) = p\n    val (_, y) = q\n    return x.length + y.length\n}",
+		"val a: String = \"\"\ndata class P(val a: Int, val b: Int = a * 2, val c: List<Int> = listOf(a, b))\nfun f(): Int = P(1).b + P(c = listOf(), a = 2).c.size",
+		"data class G<T>(val item: T, val items: List<T> = listOf(item))\nfun f(): List<String> = G(\"a\").items",
 		"data class P(val a: Int, val b: String = \"\")\nfun f(p: P): P = p.copy(b = p.toString())\nfun g(p: P): Int {\n    val (a, b) = p\n    return a + b.length\n}\nfun h(): Boolean = P(1) == P(b = \"x\", a = 2)",
 		"enum class E { a, b }\nfun f(e: E): String = e.name + E.a.name\nfun g(): List<E> = E.entries\nfun h(s: String): E = E.valueOf(value = s)",
 		"interface I<K> {\n    val label: String\n    fun card(key: K): Int\n}\ndata class D(override val label: String, val n: Int) : I<Int> {\n    override fun card(key: Int): Int = key + n + label.length\n}\ninterface J {\n    fun size(): Int\n}\ndata object O : J {\n    override fun size(): Int = 0\n}\nfun f(i: I<Int>, d: D, j: J): Int = i.card(1) + d.card(2) + i.label.length + j.size() + O.size()",
@@ -619,6 +636,13 @@ func TestTypes(t *testing.T) {
 		{"fun f(t: Pair<Int, Long>): Long {\n    val (_, c) = t\n    return ‸_ + c\n}", "underscore", "_ stands for a value that is not read: give it a name to read it"},
 		{"fun f(): List<Int> = listOf(1 to 2).map { (_, b) -> ‸_ + b }", "underscore", "_ stands for a value that is not read"},
 		{"data class P(val a: Int = ‸\"x\")", "type-mismatch", "this is a String where an Int is wanted"},
+		// A default reads only the parameters before it, as kotlinc
+		// does, ahead of a top-level val of a later one's name (DEV-1792).
+		{"val b: Int = 1\ndata class P(val a: Int = ‸b, val b: Int = 0)", "uninitialized", "b is declared after a, and a default reads only the parameters before it, as in Kotlin: move b before a"},
+		{"val a: Int = 1\ndata class P(val a: Int = ‸a + 1)", "uninitialized", "a's default reads a itself"},
+		{"val b: Int = 1\nfun f(a: Int = ‸b, b: Int = 0): Int = a", "uninitialized", "move b before a"},
+		{"fun b(): Int = 1\ndata class P(val a: Int = ‸b(), val b: () -> Int = { 0 })", "uninitialized", "move b before a"},
+		{"fun b(): Int = 1\nfun f(a: Int = ‸b(), b: () -> Int = { 0 }): Int = a", "uninitialized", "move b before a"},
 		{"data class P(val a: Int)\nfun f(p: P): Int = p.‸b", "unknown-name", "a P has no property b"},
 		{"enum class E { a, b }\nfun f(): E = E.‸c", "unknown-name", "E has no constant c: its constants are a, b"},
 		{"enum class E { a }\nfun f(): E = ‸E", "not-a-value", "E is a type, not a value"},
@@ -971,9 +995,8 @@ func TestStatements(t *testing.T) {
 		"fun f(): Int {\n    fun g(x: Int): Int = x\n    return g(1)\n}",
 		// A val reads one above it, one in another file, or a fun.
 		"val a: Int = 1\nval b: Int = a + f()\nval c: Int = d\nfun f(): Int = a\n---\npackage t\nval d: Int = 1",
-		// A call through an interface is not followed, as in Go; a data
-		// class is not its file's, and a file may use one that uses it.
-		"interface I {\n    fun card(): Int\n}\ndata class P(val n: Int) : I {\n    override fun card(): Int = c\n}\nfun f(i: I): Int = i.card()\nval c: Int = f(P(1))",
+		// A data class is not its file's, and a file may use one that
+		// uses it.
 		"val a: Int = P(1).n\n---\npackage t\ndata class P(val n: Int)\nval c: Int = a",
 		"val a: Int = f()\n---\npackage t\nfun f(): Int = 1\nfun g(): Int = a",
 	)
@@ -1017,6 +1040,10 @@ func TestStatements(t *testing.T) {
 		{"fun f(): Int {\n    ‸fun <T> id(x: T): T = x\n    return id(1)\n}", "local-fun", "a local fun takes no type parameters (spec.md 5): declare id at the top level"},
 		{"‸val a: Int = b\nval b: Int = 1", "val-order", "the value of a refers to b, which is declared below it in this file (spec.md 6): declare b above a"},
 		{"‸val a: Int = f()\nfun f(): Int = g { b }\nfun g(h: () -> Int): Int = 1\nval b: Int = 1", "val-order", "refers to b, through f, which"},
+		// A call on an interface's value is a call of the fun of each type
+		// that implements it.
+		{"interface I {\n    fun card(): Int\n}\ndata class P(val n: Int) : I {\n    override fun card(): Int = c\n}\nfun f(i: I): Int = i.card()\n‸val c: Int = f(P(1))", "val-order", "the value of c refers to c itself, through f, I.card, P.card (spec.md 6)"},
+		{"interface Src {\n    fun num(): Long\n}\ndata object Later : Src {\n    override fun num(): Long = later\n}\nfun pick(): Src = Later\n‸val early: Long = pick().num() + 1L\nval later: Long = 5L", "val-order", "the value of early refers to later, through Src.num, Later.num, which is declared below it in this file (spec.md 6): declare later above early"},
 		{"‸val c: Int = g()\nfun g(): Int = c", "val-order", "the value of c refers to c itself, through g (spec.md 6): compute it without c, or make one of these a fun"},
 		{"‸val a: Int = b\n---\npackage t\nval b: Int = a", "val-order", "refers to a itself, through b"},
 		// A cycle in one file is told once, as a cycle.
@@ -1024,7 +1051,7 @@ func TestStatements(t *testing.T) {
 		// A local fun's body is the body of the fun around it.
 		{"‸val c: Int = f()\nfun f(): Int {\n    fun g(): Int = c\n    return 1\n}", "val-order", "refers to c itself, through f, g"},
 		// An interface's fun called on a data class is its override.
-		{"interface I {\n    fun card(): Int\n    fun size(): Int\n}\ndata class P(val n: Int) : I {\n    override fun card(): Int = c\n    override fun size(): Int = card()\n}\n‸val c: Int = P(1).size()", "val-order", "refers to c itself, through size, card"},
+		{"interface I {\n    fun card(): Int\n    fun size(): Int\n}\ndata class P(val n: Int) : I {\n    override fun card(): Int = c\n    override fun size(): Int = card()\n}\n‸val c: Int = P(1).size()", "val-order", "refers to c itself, through P.size, P.card"},
 		// Files whose vals use each other, by a val or by a fun.
 		{"‸val a: Int = b\n---\npackage t\nval b: Int = 1\nval c: Int = a", "val-order", "the vals of f1.kg, f2.kg use each other's files (spec.md 6): a refers to b in f2.kg; c refers to a in f1.kg"},
 		{"‸val a: Int = f()\n---\npackage t\nfun f(): Int = 1\nval c: Int = g()\nfun g(): Int = a", "val-order", "a refers to f in f2.kg; c refers to a in f1.kg, through g"},
@@ -1769,5 +1796,78 @@ func TestKotlinRefuses(t *testing.T) {
 		{"sealed interface S\n‸fun S.equals(o: S): Boolean = true", "extension-member", "S has a member function equals in Kotlin"},
 		{"data class P(val a: Int)\n‸fun P.toString(): String = \"p\"", "extension-member", "P has a member function toString in Kotlin"},
 		{"‸fun <T> T.hashCode(): Int = 1", "extension-member", "T has a member function hashCode in Kotlin"},
+		// A bare T is any type, and has every type's members.
+		{"‸fun <T> T.indexOf(element: Long): Int = -7", "extension-member", "T is any type, and List has a member function indexOf in Kotlin"},
+		{"‸val <T> T.ordinal: Int\n    get() = -1", "extension-member", "T is any type, and Enum has a member property ordinal in Kotlin"},
+		{"‸fun <T> T.containsKey(key: String): Boolean = false", "extension-member", "T is any type, and Map has a member function containsKey"},
+		{"data class Quad(val a: Long, val b: Long, val c: Long, val d: Long)\n‸fun <T> T.component4(): String = \"mine\"", "extension-member", "T is any type, and a data class of 4 properties has a member function component4 in Kotlin"},
+		// A program's data class has componentN for each property.
+		{"data class Crate(val limit: Long)\n‸fun Crate.component1(): Long = -5L", "extension-member", "Crate has a member function component1 in Kotlin"},
+		// An internal name beside a public one of its package (spec.md 2).
+		{"package shop\nfun rate(x: Long): String = \"public\"\ninternal ‸fun rate(x: Int): String = \"internal\"", "internal", "rate is internal and a public rate of package shop shares its name; Kotlin's internal is the module's, so another package's use of rate could mean this one in Kotlin and never does in Kogo (spec.md 2): rename it, or make it public"},
+		{"package shop\nval rate: Long = 1L\ninternal ‸val Long.rate: Long\n    get() = 2L", "internal", "rate is internal and a public rate"},
+		{"package shop\ndata class Money(val c: Long)\ninternal ‸fun Money.badge(): String = \"i\"\n---\npackage shop\nfun Money.badge(prefix: String): String = prefix", "internal", "badge is internal and a public badge"},
+		{"package shop\nval gate: (Long) -> Boolean = { it > 0L }\ninternal ‸fun gate(x: Long): Boolean = false", "internal", "gate is internal and a public gate"},
+		// A short name in a sealed interface's body that is nested there (spec.md 3.2).
+		{"val Gone: String = \"top\"\nsealed interface Trouble {\n    fun other(): String\n    data object Gone : Trouble {\n        override fun other(): String = ‸Gone\n    }\n}", "nested-short", "in the body of Trouble Kotlin reads Gone as Trouble.Gone, nested there, and Kogo reads a short name as no nested type: write Trouble.Gone in full (spec.md 3.2)"},
+		{"fun Bad(why: String): String = why\nsealed interface Trouble {\n    fun more(): String\n    data class Bad(val why: String) : Trouble {\n        override fun more(): String = \"${‸Bad(\"x\")}\"\n    }\n}", "nested-short", "write Trouble.Bad in full"},
+		{"data class Mark(val v: String)\nsealed interface Trouble {\n    data class Mark(val text: String) : Trouble\n    data class Holds(val m: ‸Mark) : Trouble\n}", "nested-short", "write Trouble.Mark in full"},
+	})
+	passes(t,
+		// Two internal ones, or a private one, beside nothing public.
+		"package shop\ninternal fun rate(x: Long): String = \"a\"\ninternal fun rate(x: Int): String = \"b\"\nprivate fun tag(): Int = 1",
+		// A read of a val is never a call of a fun.
+		"package shop\ndata class Row(val id: Long)\nval Row.admin: Boolean\n    get() = true\ninternal fun Row.admin(x: Long): Boolean = id == x",
+		// componentN past a data class's properties is no member.
+		"data class Crate(val limit: Long)\nfun Crate.component2(): Long = 1L",
+		// In full, the nested one is meant, as in Kotlin.
+		"val Gone: String = \"top\"\nsealed interface Trouble {\n    fun other(): String\n    data object Gone : Trouble {\n        override fun other(): String = \"${Trouble.Gone}\"\n    }\n}",
+	)
+}
+
+// A bare name read through an implicit this that Kotlin finds on the
+// receiver, a member of its type or its library's extension, and Kogo
+// at the top level, is refused (spec.md 5.2); DEV-1780's finding 2.
+func TestThisMember(t *testing.T) {
+	zdt := "\n---\npackage kogo.time\nexternal class ZoneId\nexternal class ZonedDateTime\nexternal class LocalDate\nexternal val LocalDate.year: Int\nexternal fun ZonedDateTime.toLocalDate(): LocalDate"
+	passes(t,
+		// The prelude has it on the receiver: Kogo reads it there too.
+		"package a\nimport kogo.time.LocalDate\nval year: Int = 1999\nfun LocalDate.y(): Int = year"+zdt,
+		// Kotlin has none on the receiver: both read the top-level one.
+		"package a\nimport kogo.time.ZonedDateTime\nval label: String = \"x\"\nfun ZonedDateTime.l(): String = label"+zdt,
+		"val zone: Long = 1L\nfun Long.z(): Long = this + zone",
+		// A local, a parameter, and a name written with its receiver.
+		"fun List<Long>.f(indices: Long): Long = indices",
+		"fun List<Long>.f(): Int {\n    val lastIndex = 0\n    return lastIndex\n}",
+		"fun List<Long>.f(): Int {\n    fun indexOf(x: Long): Int = 0\n    return indexOf(1L)\n}",
+		"fun indexOf(xs: List<Long>, x: Long): Int = 0\nfun g(xs: List<Long>): Int = indexOf(xs, 1L)",
+		// A data class's properties are read there; component2 of a
+		// class with one property is no member of it.
+		"interface F {\n    fun f(): Long\n}\nfun component2(): Long = 1L\ndata class P(val n: Long) : F {\n    override fun f(): Long = n + component2()\n}",
+		// The prelude's own top-level names are its stand-ins.
+		"fun List<Long>.f(): List<Long> = listOf(1L)",
+		// MutableList's sort is no extension Kotlin finds on a List.
+		"fun sort(xs: List<Long>): Int = 0\nfun List<Long>.f(): Int = sort(this)",
+	)
+	refused(t, [][3]string{
+		{"package a\nimport kogo.time.ZoneId\nimport kogo.time.ZonedDateTime\nval zone: Int = 1\nfun ZonedDateTime.z(): Int = ‸zone" + zdt, "this-member", "in Kotlin zone here is this ZonedDateTime's property zone, a member or its library's extension, which the prelude lacks, so Kogo reads the top-level zone instead: rename the top-level zone, or pass the value in as a parameter"},
+		{"package a\nimport kogo.time.ZonedDateTime\nval year: Int = 1999\nfun ZonedDateTime.y(): Int = ‸year" + zdt, "this-member", "this ZonedDateTime's property year"},
+		{"enum class Tier { Gold }\nval ordinal: Int = -1\nfun Tier.rank(): Int = ‸ordinal", "this-member", "this Tier's property ordinal"},
+		{"val values: List<Long> = listOf(1L)\nfun Map<String, Long>.all(): String = \"$‸values\"", "this-member", "this Map<String, Long>'s property values"},
+		{"fun indexOf(x: Long): Int = -7\nfun List<Long>.where(v: Long): Int = ‸indexOf(v)", "this-member", "this List<Long>'s function indexOf"},
+		{"fun isLeft(): Boolean = false\nfun Either<String, Long>.failed(): Boolean = ‸isLeft()", "this-member", "this Either<String, Long>'s function isLeft"},
+		// Kotlin's library extensions, as well as members.
+		{"val lastIndex: Int = 0\nfun String.f(): Int = ‸lastIndex", "this-member", "this String's property lastIndex"},
+		{"val indices: String = \"\"\nfun List<Long>.f(): String = ‸indices", "this-member", "this List<Long>'s property indices"},
+		{"fun asReversed(): List<Long> = listOf(1L)\nfun List<Long>.f(): List<Long> = ‸asReversed()", "this-member", "this List<Long>'s function asReversed"},
+		// A data class's own fun, and an import.
+		{"interface F {\n    fun f(): Long\n}\nfun component1(): Long = -6L\ndata class Tag(val n: Long) : F {\n    override fun f(): Long = ‸component1()\n}", "this-member", "this Tag's function component1"},
+		// Under its Kotlin name, not its JVM one (maxOrThrow).
+		{"fun max(): Long = -5L\nfun List<Long>.f(): Long = ‸max()", "this-member", "this List<Long>'s function max"},
+		{"val size: Int = -1\nfun ByteArray.f(): Int = ‸size", "this-member", "this ByteArray's property size"},
+		// Any's members, on an application's own type.
+		{"data class D(val n: Long)\nfun hashCode(): Int = -2\nfun D.g(): Int = ‸hashCode()", "this-member", "this D's function hashCode"},
+		{"sealed interface S\nfun toString(): String = \"\"\nfun S.g(): String = ‸toString()", "this-member", "this S's function toString"},
+		{"package a\nimport b.zone\nimport kogo.time.ZonedDateTime\nfun ZonedDateTime.z(): Int = ‸zone\n---\npackage b\nval zone: Int = 1" + zdt, "this-member", "the top-level zone"},
 	})
 }

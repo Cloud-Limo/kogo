@@ -10580,6 +10580,180 @@ on DEV-1772):
 
 Reopens when the compiler's port begins.
 
+## A data class's default reads the properties before it (DEV-1792), 15 Dec 2026
+
+DEV-1780's finding 3: a constructor's default saw only the file's
+scope, so `data class Cap(val limit: Long, val twice: Long = limit *
+2L)` was `unknown-name`, and beside a top-level `val limit` read that
+one. The default now sees each property before it as a parameter.
+
+- **The parameter is a Var of its own**, the second of its Param in
+  `Info.Vars`, of kind `Param` with the class as its `Owner`; the
+  property stays the first. Not the property itself: that one is read
+  through `this` in Go, and a default has none.
+- **A call that leaves out a default reading a property is a closure**:
+  the arguments as written, each into a temporary, then each default
+  left out in the constructor's order. Every other constructor call is
+  written as before, so no emitted Go moves where no default reads a
+  property. Not a constructor fun of each class: that would move every
+  data class with a default.
+- **A later parameter is refused for a fun too.** `fun f(a: Long = b,
+  b: Long = 1L)` beside a top-level `val b` read that `b`; kotlinc
+  refuses both forms alike (`parameter 'b' is uninitialized here`), and
+  one field of the checker covers both. A later parameter called,
+  `b()` beside a top-level `fun b`, is refused the same way. Not left
+  to an issue of its own: the finding names both faces.
+- **The code is `uninitialized`**, as kotlinc's word, not
+  `unknown-name`: the name is there, read too early.
+- **The cases sit in `kotlin/builtins/hunted/`**, as on DEV-1780's
+  branch, a package of their own for their top-level vals; `cases
+  gen` and the task read one level of directory.
+
+Reopens if Kotlin's order of a call's defaults is found to differ from
+the one written here.
+## A bare name Kotlin finds on an implicit this (DEV-1794)
+
+DEV-1780's finding 2: `val zone: ZoneId` read as `zone` in a
+`ZonedDateTime`'s extension is the receiver's zone in Kotlin and the
+application's in Kogo, since the prelude has no `ZonedDateTime.zone`.
+The lead's ruling of 15 Dec 2026: a refusal, as a limit of the subset
+(`doc/design.md`, principle 3). Not taken: adding the members to the
+prelude, which mends only the names added.
+
+- **`this-member` refuses only what reached the application's own
+  top-level declaration or an import**, never the prelude's top-level
+  funs: `listOf` and `maxOf` there are Kotlin's own, and the list of
+  extensions holds names such as `maxOf` that a facade method's first
+  parameter matched loosely. Not taken: refusing any top-level name,
+  which refused text with one meaning.
+- **A list of its own, `check/receivers_gen.go`**, written by
+  `check/receivers.kt`, beside `members_gen.go` and not in it: its
+  names are members and the library's extensions together, which
+  `extension-member` must not read (an application's extension beats a
+  library one in Kotlin), and DEV-1795 works on `members_gen.go` at the
+  same time. Not taken: growing `kotlinMembers`, which also widened
+  `extension-member` to `Either` and `java.time` (DEV-1683's work).
+- **Members are reflection's, extensions the stdlib's file classes'
+  as Kotlin reads them.** A Kotlin class gives kotlinc's reflection,
+  filtered as `members.kt` does; a Java class (`java.time`'s,
+  `BigDecimal`) its public instance methods, Object's apart, with a
+  property `x` for each `getX()`. The extensions are the public static
+  methods of the file classes in the packages Kotlin imports by
+  default, and `arrow.core` for `Either`, whose first parameter takes
+  the type, each read through kotlin-reflect's `kotlinFunction`: kept
+  only if Kotlin sees an extension receiver, it is public, and the
+  receiver is no `Mutable*` collection (`MutableList.sort` erases to
+  `java.util.List`), and listed under its Kotlin name (`max`, not
+  `maxOrThrow`). A method `kotlinFunction` cannot read (an extension
+  property's getter, 13 of Arrow's) is kept as the JVM shows it, a
+  `getX` of that parameter alone being a property `x`. The JVM's view
+  alone refused text with one meaning (`sort`, `compareValues`,
+  `checkRadix` in Kotlin are no extension there, so Kotlin reads the
+  top-level one too) and missed what `@JvmName` renames (`sum`, `max`,
+  `average`). Not taken: reading Kotlin's metadata through
+  `kotlinx-metadata-jvm`, a further jar, where kotlin-reflect is on the
+  classpath already.
+- **The types are the prelude's**, `ByteArray` among them: 24, with
+  1363 names.
+- **An application's own type has Any's `equals`, `hashCode` and
+  `toString`**, and a data class its own `componentN` for N up to its
+  property count, from the class's declaration; its properties, `copy` and its
+  interface's funs are found on `this` already.
+- **A local fun is no top-level declaration**: Kotlin reads a local
+  before the receiver, as Kogo does.
+
+Reopens when the prelude gains a type with members (the list is made
+again), or if a port's name is refused that Kotlin's metadata would
+show is no extension on the receiver.
+## A property that holds a function, and ::name of a local fun (DEV-1793), 15 Dec 2026
+
+DEV-1780's findings 1 and 4: `deal.test(x)` called an extension
+`Deal.test` before the property `test` that holds a function, and
+`::twice` named the top-level `twice` beside a local `fun twice`.
+Kotlin takes the property, and the local fun; both now do in Kogo
+too (spec.md 5, 5.2).
+
+- **Mended, not refused.** All four shapes of finding 1 and finding
+  4 take Kotlin's candidate: each mend is a few lines in the checker's
+  choice of candidates, and the emitter already wrote a call of a
+  property and of a local fun. Not taken: refusing the shapes at
+  `kogo check`, which the issue allowed where a mend cost more; none
+  did.
+- **Only a property whose type is a function type**, read with the
+  value's type arguments put in, so `Box<T>(val f: T)` holding a
+  function is called (Review item 1). A property of another type or
+  of a nullable function type is no candidate, as before, and agrees
+  with Kotlin; inside `fun <T> Box<T>.g()`, `f`'s type stays `T` and
+  the extension is called, as in Kotlin.
+- **Levels for a call with no receiver** (Review item 3): `this`'s
+  property that holds a function, and then the import, the own
+  package and the prelude, each in turn, a receiver-less `fun` before
+  a function-typed `val` at one level. A `this` property of another
+  type is passed over, as Kotlin passes it. An extension is no fun of
+  a level, since nothing receives it there.
+- **An import with both a receiver-less fun and a function-typed
+  `val` of the name is refused**, `ambiguous-call` (Review item 2).
+  Kotlin calls the fun where it fits and else the `val`; telling
+  "fits" before `resolve` costs more than the refusal, which the
+  issue allows. Not taken: trying the fun's fit first and falling to
+  the `val`. The own package or the prelude with both keeps the fun,
+  as `kTopValFun` pins; no case there shows the `val` called where
+  the fun does not fit, and the hunt found none.
+- **`gates`, not `shop`.** The import case's `val`, and the own
+  package's `val listOf` of `kInvokeOwn`, come over in a package of
+  its own, `kotlin/builtins/gates`, rather than in the
+  hunt's `shop`, which other issues bring over with more in it. Not
+  taken: the hunt's `kotlin/builtins/hunted/shop.kg`.
+
+Reopens if a case shows Kotlin take a property of another type
+before a fun of its name.
+
+## Four forms that name another declaration in Kotlin (DEV-1795), 15 Dec 2026
+
+The lead's ruling made each of DEV-1780's findings 5 to 9 a refusal.
+What the issue left open:
+
+- **`internal` meets only its own kind.** A call is told against a
+  call, a read against a read: an internal fun or constructor is
+  refused beside a public fun, constructor or `val` that holds a
+  function, of its name; an internal `val` or extension `val` beside
+  a public `val`, extension `val` or data object, whatever the
+  receivers. A top-level `val` of a function type is both a read and
+  a call, since Kotlin calls it as a fun, preferring a fun where both
+  fit. Not taken: any two declarations of one name, the issue's
+  words. cusoon2's port holds an internal `BookerRow.isAdmin(...)`
+  fun beside public extension `val`s `isAdmin`; no read of a `val`
+  that holds no function means a fun, so it is right as it stands,
+  and the narrower rule passes it. An internal `val` of a function
+  type beside a public fun is refused too, though both languages read
+  it alike: keeping it out would take a check of which side is
+  public, and the port has none. Reopens if another call and read
+  are found to meet.
+- **A short nested name is refused whether or not anything else has
+  it.** `nested-short` refuses the short name of a type nested in the
+  sealed interface in whose body it stands, where the issue asked only
+  for one that is also a top-level declaration. Without one it was
+  `unknown-name` already, and the new message says what to write. Not
+  taken: a second look-up to tell the two apart.
+- **A bare `T` is told against every list.** An extension on a type
+  parameter is refused for any name `kotlinMembers` holds, of its kind,
+  and the message names the first type by name that has it, and for
+  any `componentN` fun, since some data class of N properties has it.
+  Kogo's type parameters have no bound, so a bare `T` fits every
+  listed type and each of their names is a right refusal.
+- **The trail names a member with its type.** `val-order`'s "through"
+  names an interface's fun and an override as `Src.num`, `Later.num`,
+  where it named both `num` before.
+- **Finding 7 has no `kotlin/refused/` file.** kotlinc accepts a read
+  through an interface's fun, so the README's form, which needs
+  kotlinc to refuse, cannot hold it; `check`'s test is its test.
+  Findings 5, 6, 8 and 9 each have a file whose call kotlinc refuses,
+  having read it as the other declaration. The hunt's cases stay on
+  its branch: brought into `kotlin/builtins` they would fail `kogo
+  emit`.
+
+Reopens if Kogo reads any of the four as Kotlin does instead.
+
 ## A $name Postgres dropped as an equal, and two messages (DEV-1796), 15 Dec 2026
 
 The agent's, on DEV-1781's findings 3, 5 and 6.

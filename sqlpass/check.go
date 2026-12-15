@@ -249,7 +249,7 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 				return nil, err
 			}
 			col.Nullable, col.Joined = !notNull, inner
-			_, _, _, col.Joins, _ = c.source(query, exprs[i])
+			_, _, _, col.Joins, _, _ = c.source(query, exprs[i])
 		}
 		if !whole {
 			col.Type = loose(col.Type)
@@ -310,7 +310,8 @@ func (c *Checker) wrap(ctx context.Context, st *Statement, query *node, sd *pgco
 	// in the wrap is one a with lacks: a rule of the table written.
 	if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "0A000" && query.num("commandType") != cmdSelect {
 		return &Error{0, "sql-rule-with", fmt.Sprintf("Postgres refused the statement as Kogo sends it, under a with to read its columns by name: %s. "+
-			"Run the write under tx.execute, and read the rows it wrote with a select of their own after it", pgErr.Message)}
+			"Run the write under tx.execute, and read the rows it wrote with a select of their own after it, "+
+			"or make the table's do also rule an after trigger, which a with takes", pgErr.Message)}
 	}
 	if err != nil {
 		return &Error{0, "sql-wrap", fmt.Sprintf("Postgres refused the statement as Kogo sends it, %s: %v", sql, err)}

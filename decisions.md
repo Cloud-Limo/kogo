@@ -10590,16 +10590,23 @@ Reopens when the compiler's port begins.
 - **A cast function is stepped through where a cast initdb made names
   it**, read once from `pg_cast` at `Connect`. Not taken: a list of
   oids in the code, which a new Postgres version moves.
-- **`uncast` stops at a cast whose operand is a whole row**, so the
-  column is a cast's composite value, its fields nullable. Not taken:
-  telling a cast between the same row type apart, which Postgres folds
-  away before the tree.
+- **A column is a table's whole row only where `source` stepped
+  through no cast on the way**, in the query or in any subquery it
+  passed (Review item 1). The cast of a row is still not null, as
+  10.5's "a cast of any of these" says, so the sketch's test lost
+  the trailing `?` it gave the row. Not taken: `uncast` stopping at a
+  cast over a whole row, which missed a cast outside a subquery and
+  made `b::text` nullable; telling a cast between the same row type
+  apart, which Postgres folds away before the tree.
 - **A write that Postgres refuses under the wrap's `with` with
   `0A000`, feature not supported, is `sql-rule-with`**, which says to
   run the write under `tx.execute` and read its rows with a select of
-  their own. Not taken: sending such a write unwrapped, read by
-  position, which gives up reading by name for one table's rules; or
-  telling to make the rule a trigger, which is the schema's call. The
+  their own, or make the table's `do also` rule an `after` trigger,
+  which a `with` takes (the Ruling on Review item 10: a key the
+  database makes leaves the select nothing to find the row by). Not
+  taken: sending such a write unwrapped, read by position, which gives
+  up reading by name for one table's rules; naming `currval` or
+  `lastval`, which read a sequence's state by session. The
   code reads Postgres's code, not its message, which follows
   `lc_messages`: any `0A000` there is the `with`'s, since the
   statement prepared as written.

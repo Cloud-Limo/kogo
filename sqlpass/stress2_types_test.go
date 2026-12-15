@@ -18,20 +18,26 @@ import (
 func TestStress2TypeNamedAsABuiltin(t *testing.T) {
 	c := stressed(t, `
 		create type "numeric" as range (subtype = integer);
-		do $$ begin execute format('create table rng (id integer primary key, r %I."numeric" not null)', current_schema()); end $$;`)
+		create type "citext" as range (subtype = integer);
+		do $$ begin execute format('create table rng (id integer primary key, r %I."numeric" not null, ci %I."citext" not null)', current_schema(), current_schema()); end $$;`)
 	wantCode(t, c, `select r from rng`, "sql-unmapped-type")
 	wantCode(t, c, `select id from rng where r = $r`, "sql-unmapped-type")
+	wantCode(t, c, `select ci from rng`, "sql-unmapped-type")
 }
 
 // P1: a whole row cast through text to another table's row type is a
 // cast's composite value, whose every field may be null (spec.md
 // 10.5), not that table's whole row: uncast steps through the casts
-// to the reference beneath, and the fields take b2's NOT NULLs.
+// to the reference beneath, and the fields took b2's NOT NULLs. The
+// cast of a row that is not null is not null itself, here and where
+// the row is a subquery's column.
 func TestStress2WholeRowCastThroughText(t *testing.T) {
 	c := stressed(t, `
 		create table b (id integer primary key, label text not null, opt integer);
 		create table b2 (id integer not null, label text not null, opt integer not null);`)
-	wantSignature(t, c, `select (b::text)::b2 as row from b`, "() -> row: b2(id: Int?, label: String?, opt: Int?)?")
+	wantSignature(t, c, `select (b::text)::b2 as row from b`, "() -> row: b2(id: Int?, label: String?, opt: Int?)")
+	wantSignature(t, c, `select (s.x::text)::b2 as row from (select b as x from b) s`, "() -> row: b2(id: Int?, label: String?, opt: Int?)")
+	wantSignature(t, c, `select b::text as t from b`, "() -> t: String")
 }
 
 // P1, a second form: a cast the schema makes from a function of

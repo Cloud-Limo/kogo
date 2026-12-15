@@ -223,7 +223,8 @@ func (c *checker) overMember(at syntax.Node, name string, recv Type, val bool) {
 // imports, where Kotlin finds a member of this's type of that name or
 // an extension of its library on it, which the prelude does not declare:
 // Kotlin reads the receiver's and Kogo the top-level one (spec.md 5.2).
-// A data class's own componentN is a member too. val tells a property
+// An application's own type has Any's equals, hashCode and toString,
+// and a data class its componentN, as members. val tells a property
 // read from a function called.
 func (c *checker) thisMember(at syntax.Node, name string, val bool, found vis) {
 	this, ok := c.this().(*Named)
@@ -240,7 +241,8 @@ func (c *checker) thisMember(at syntax.Node, name string, val bool, found vis) {
 		ok = slices.Contains(kotlinReceivers["Enum"][i], name)
 	case c.own[d.vis.file]:
 		n, err := strconv.Atoi(strings.TrimPrefix(name, "component"))
-		ok = d.Kind == "data class" && !val && strings.HasPrefix(name, "component") && err == nil && n >= 1 && n <= len(d.Props)
+		ok = !val && (slices.Contains([]string{"equals", "hashCode", "toString"}, name) ||
+			d.Kind == "data class" && strings.HasPrefix(name, "component") && err == nil && n >= 1 && n <= len(d.Props))
 	default:
 		ok = slices.Contains(kotlinReceivers[d.Name][i], name)
 	}

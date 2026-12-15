@@ -8,20 +8,28 @@
 //
 // where $ARROW is the jar mise-tasks/kotlin fetches. A member is what the
 // class's reflection lists: kotlinc's for a Kotlin class, the JVM's
-// public instance methods for a Java one, but Object's, with a property for each getX()
-// of no parameter, as Kotlin reads it. An extension is a public static
-// method of a file class in a package Kotlin imports by default (and
-// arrow.core, for Either), whose first parameter takes the type and is
-// not Object: a getX of that parameter alone is a property x.
+// public instance methods for a Java one, but Object's, with a property
+// for each getX() of no parameter, as Kotlin reads it. An extension is a
+// public static method of a file class in a package Kotlin imports by
+// default (and arrow.core, for Either), whose first parameter takes the
+// type and is not Object, read through kotlinFunction: kept if Kotlin
+// sees an extension receiver, it is public and the receiver is no
+// Mutable* collection, by its Kotlin name (max, not maxOrThrow). One
+// kotlinFunction cannot read (an extension property's getter, some of
+// Arrow's) is kept as the JVM shows it: a getX of that parameter alone
+// is a property x.
 import arrow.core.Either
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.jar.JarFile
 import kotlin.reflect.KClass
+import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty
+import kotlin.reflect.KVisibility
+import kotlin.reflect.jvm.kotlinFunction
 
 val types: List<Pair<String, Class<*>>> = listOf(
-    "Boolean" to Boolean::class.javaObjectType, "Char" to Char::class.javaObjectType,
+    "Boolean" to Boolean::class.javaObjectType, "ByteArray" to ByteArray::class.java, "Char" to Char::class.javaObjectType,
     "Decimal" to java.math.BigDecimal::class.java, "Double" to Double::class.javaObjectType,
     "Duration" to java.time.Duration::class.java, "Either" to Either::class.java,
     "Enum" to java.lang.Enum::class.java, "Instant" to java.time.Instant::class.java,
@@ -36,7 +44,7 @@ val types: List<Pair<String, Class<*>>> = listOf(
 
 // Kotlin's own names for JVM classes, whose JVM methods Kotlin does not
 // show (List.add), and the names it hides, as members.kt has them.
-val mapped = setOf<Class<*>>(Boolean::class.javaObjectType, Char::class.javaObjectType, Double::class.javaObjectType,
+val mapped = setOf<Class<*>>(Boolean::class.javaObjectType, ByteArray::class.java, Char::class.javaObjectType, Double::class.javaObjectType,
     Int::class.javaObjectType, Long::class.javaObjectType, String::class.java, List::class.java, Map::class.java,
     Set::class.java, java.lang.Enum::class.java)
 val hidden = mapOf(
@@ -94,8 +102,15 @@ fun main() {
         }
         for (m in statics) {
             if (!takes(m, t)) continue
-            val v = getter(m.name, m.parameterCount - 1)
-            if (v != null) vals += v else funs += m.name
+            val kf = runCatching { m.kotlinFunction }.getOrNull()
+            if (kf == null) {
+                val v = getter(m.name, m.parameterCount - 1)
+                if (v != null) vals += v else funs += m.name
+                continue
+            }
+            val r = kf.parameters.firstOrNull { it.kind == KParameter.Kind.EXTENSION_RECEIVER } ?: continue
+            if (kf.visibility != KVisibility.PUBLIC || r.type.toString().startsWith("kotlin.collections.Mutable")) continue
+            funs += kf.name
         }
         fun list(s: Set<String>) = s.joinToString(", ") { "\"$it\"" }
         println("\t\"$name\": {{" + list(funs) + "}, {" + list(vals) + "}},")

@@ -10602,21 +10602,31 @@ prelude, which mends only the names added.
   library one in Kotlin), and DEV-1795 works on `members_gen.go` at the
   same time. Not taken: growing `kotlinMembers`, which also widened
   `extension-member` to `Either` and `java.time` (DEV-1683's work).
-- **Members are reflection's, extensions the stdlib's file classes'.**
-  A Kotlin class gives kotlinc's reflection, filtered as `members.kt`
-  does; a Java class (`java.time`'s, `BigDecimal`) its public instance
-  methods, Object's apart, with a property `x` for each `getX()`. The
-  extensions are each public static method of a file class in a
-  package Kotlin imports by default, and `arrow.core` for `Either`,
-  whose first parameter takes the type and is not `Object`; a `getX` of
-  that parameter alone is a property. It over-reaches a little
-  (`MutableList.addAll`, `kotlin`'s internal helpers are public in the
-  JVM), which only refuses a top-level name of the application's that
-  Kotlin would not have read otherwise. Not taken: reading Kotlin's
-  metadata through `kotlinx-metadata-jvm`, a further jar for a list
-  that is made by hand.
-- **A data class's own `componentN`** for N up to its property count,
-  from the class's declaration; its properties, `copy` and its
+- **Members are reflection's, extensions the stdlib's file classes'
+  as Kotlin reads them.** A Kotlin class gives kotlinc's reflection,
+  filtered as `members.kt` does; a Java class (`java.time`'s,
+  `BigDecimal`) its public instance methods, Object's apart, with a
+  property `x` for each `getX()`. The extensions are the public static
+  methods of the file classes in the packages Kotlin imports by
+  default, and `arrow.core` for `Either`, whose first parameter takes
+  the type, each read through kotlin-reflect's `kotlinFunction`: kept
+  only if Kotlin sees an extension receiver, it is public, and the
+  receiver is no `Mutable*` collection (`MutableList.sort` erases to
+  `java.util.List`), and listed under its Kotlin name (`max`, not
+  `maxOrThrow`). A method `kotlinFunction` cannot read (an extension
+  property's getter, 13 of Arrow's) is kept as the JVM shows it, a
+  `getX` of that parameter alone being a property `x`. The JVM's view
+  alone refused text with one meaning (`sort`, `compareValues`,
+  `checkRadix` in Kotlin are no extension there, so Kotlin reads the
+  top-level one too) and missed what `@JvmName` renames (`sum`, `max`,
+  `average`). Not taken: reading Kotlin's metadata through
+  `kotlinx-metadata-jvm`, a further jar, where kotlin-reflect is on the
+  classpath already.
+- **The types are the prelude's**, `ByteArray` among them: 24, with
+  1363 names.
+- **An application's own type has Any's `equals`, `hashCode` and
+  `toString`**, and a data class its own `componentN` for N up to its
+  property count, from the class's declaration; its properties, `copy` and its
   interface's funs are found on `this` already.
 - **A local fun is no top-level declaration**: Kotlin reads a local
   before the receiver, as Kogo does.

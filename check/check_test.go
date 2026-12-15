@@ -1791,6 +1791,8 @@ func TestThisMember(t *testing.T) {
 		"interface F {\n    fun f(): Long\n}\nfun component2(): Long = 1L\ndata class P(val n: Long) : F {\n    override fun f(): Long = n + component2()\n}",
 		// The prelude's own top-level names are its stand-ins.
 		"fun List<Long>.f(): List<Long> = listOf(1L)",
+		// MutableList's sort is no extension Kotlin finds on a List.
+		"fun sort(xs: List<Long>): Int = 0\nfun List<Long>.f(): Int = sort(this)",
 	)
 	refused(t, [][3]string{
 		{"package a\nimport kogo.time.ZoneId\nimport kogo.time.ZonedDateTime\nval zone: Int = 1\nfun ZonedDateTime.z(): Int = ‸zone" + zdt, "this-member", "in Kotlin zone here is this ZonedDateTime's property zone, a member or its library's extension, which the prelude lacks, so Kogo reads the top-level zone instead: rename the top-level zone, or pass the value in as a parameter"},
@@ -1805,6 +1807,12 @@ func TestThisMember(t *testing.T) {
 		{"fun asReversed(): List<Long> = listOf(1L)\nfun List<Long>.f(): List<Long> = ‸asReversed()", "this-member", "this List<Long>'s function asReversed"},
 		// A data class's own fun, and an import.
 		{"interface F {\n    fun f(): Long\n}\nfun component1(): Long = -6L\ndata class Tag(val n: Long) : F {\n    override fun f(): Long = ‸component1()\n}", "this-member", "this Tag's function component1"},
+		// Under its Kotlin name, not its JVM one (maxOrThrow).
+		{"fun max(): Long = -5L\nfun List<Long>.f(): Long = ‸max()", "this-member", "this List<Long>'s function max"},
+		{"val size: Int = -1\nfun ByteArray.f(): Int = ‸size", "this-member", "this ByteArray's property size"},
+		// Any's members, on an application's own type.
+		{"data class D(val n: Long)\nfun hashCode(): Int = -2\nfun D.g(): Int = ‸hashCode()", "this-member", "this D's function hashCode"},
+		{"sealed interface S\nfun toString(): String = \"\"\nfun S.g(): String = ‸toString()", "this-member", "this S's function toString"},
 		{"package a\nimport b.zone\nimport kogo.time.ZonedDateTime\nfun ZonedDateTime.z(): Int = ‸zone\n---\npackage b\nval zone: Int = 1" + zdt, "this-member", "the top-level zone"},
 	})
 }

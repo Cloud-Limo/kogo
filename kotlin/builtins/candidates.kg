@@ -4,6 +4,7 @@
 package builtins
 
 import gates.gate
+import gates.viaOwn
 
 fun candidates(f: String, x: Long, y: Long): String? = when (f) {
     // DIFFERS until DEV-1793, finding 1: a property that holds a
@@ -11,7 +12,13 @@ fun candidates(f: String, x: Long, y: Long): String? = when (f) {
     "kInvokeExt" -> "${Deal({ it > 0L }).test(x)}"
     "kInvokeTop" -> "${Gate({ it > 0L }, x).viaThis()}"
     "kInvokeIface" -> "${Fixed({ it > 0L }).pass(x)} ${asRule(Fixed({ it > 0L })).pass(x)}"
-    "kInvokeImport" -> "${gate(x)}"
+    "kInvokeImport" -> "${gate(x)} ${x.gate()}"
+    // A property typed by a type parameter that a function fills; one
+    // not a function, read through this, beside an imported val; and
+    // the own package's val before the prelude's fun (gates.kg).
+    "kInvokeParam" -> "${Holder({ v: Long -> v > 0L }).held(x)} ${Holder({ v: Long -> v > 0L }).viaParam(x)}"
+    "kInvokeThisVal" -> "${Held(x).viaThisVal()}"
+    "kInvokeOwn" -> viaOwn(x)
     // Agree: a property that is read beside an extension fun of its
     // name, and a top-level val that holds a function beside a fun.
     "kTopValFun" -> "${probe(x)}"
@@ -49,6 +56,16 @@ data class Fixed(override val pass: (Long) -> Boolean) : Rule
 fun Rule.pass(v: Long): Boolean = false
 
 fun asRule(r: Rule): Rule = r
+
+data class Holder<T>(val held: T)
+
+fun <T> Holder<T>.held(v: Long): Boolean = false
+
+fun <T> Holder<T>.viaParam(v: Long): Boolean = held(v)
+
+data class Held(val gate: Long)
+
+fun Held.viaThisVal(): Boolean = gate(gate)
 
 data class Calc(val scale: Long)
 

@@ -10594,16 +10594,29 @@ too (spec.md 5, 5.2).
   property and of a local fun. Not taken: refusing the shapes at
   `kogo check`, which the issue allowed where a mend cost more; none
   did.
-- **Only a property whose type is a function type.** A property of
-  another type, a nullable function type or a type parameter is no
-  candidate, as before: Kotlin's implicit `invoke` takes none of them
-  without more, and no case shows one differ.
-- **An imported `val` beats the file's own package's fun and the
-  prelude's, not an imported fun.** Where the imported package also
-  has a fun of the name, all its funs are candidates as before, as
-  Kotlin ranks a fun before a property's `invoke` at one level.
-- **`gates`, not `shop`.** The import case's `val` comes over in a
-  package of its own, `kotlin/builtins/gates`, rather than in the
+- **Only a property whose type is a function type**, read with the
+  value's type arguments put in, so `Box<T>(val f: T)` holding a
+  function is called (Review item 1). A property of another type or
+  of a nullable function type is no candidate, as before, and agrees
+  with Kotlin; inside `fun <T> Box<T>.g()`, `f`'s type stays `T` and
+  the extension is called, as in Kotlin.
+- **Levels for a call with no receiver** (Review item 3): `this`'s
+  property that holds a function, and then the import, the own
+  package and the prelude, each in turn, a receiver-less `fun` before
+  a function-typed `val` at one level. A `this` property of another
+  type is passed over, as Kotlin passes it. An extension is no fun of
+  a level, since nothing receives it there.
+- **An import with both a receiver-less fun and a function-typed
+  `val` of the name is refused**, `ambiguous-call` (Review item 2).
+  Kotlin calls the fun where it fits and else the `val`; telling
+  "fits" before `resolve` costs more than the refusal, which the
+  issue allows. Not taken: trying the fun's fit first and falling to
+  the `val`. The own package or the prelude with both keeps the fun,
+  as `kTopValFun` pins; no case there shows the `val` called where
+  the fun does not fit, and the hunt found none.
+- **`gates`, not `shop`.** The import case's `val`, and the own
+  package's `val listOf` of `kInvokeOwn`, come over in a package of
+  its own, `kotlin/builtins/gates`, rather than in the
   hunt's `shop`, which other issues bring over with more in it. Not
   taken: the hunt's `kotlin/builtins/hunted/shop.kg`.
 

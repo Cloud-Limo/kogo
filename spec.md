@@ -524,10 +524,16 @@ argument is read on its own first. A name in a body is a local before
 it is anything declared outside, and a value's own property or
 interface `fun` before an extension of the same name. So, as in
 Kotlin, a call `name(x)` or `v.name(x)` of a property that holds a
-function calls the property before an extension or a top-level fun of
-its name, `this`'s property included where `this` is not written; and
-`name(x)` of an imported `val` that holds a function calls the `val`
-before the file's own package's fun and the prelude's.
+function, its type a type parameter's included where a function fills
+it, calls the property before an extension or a top-level fun of its
+name, `this`'s property included where `this` is not written. Where
+`this` has no such property, `name(x)` looks at the import, then the
+file's own package, then the prelude, and at the first that declares
+the name stops: a `fun` there with no receiver is called, and else a
+`val` there that holds a function. An import that names both a `fun`
+with no receiver and such a `val` is an error, since Kotlin calls its
+`fun` only where the arguments fit it, and its `val` where not: rename
+one.
 
 ## 6. Statements and expressions
 

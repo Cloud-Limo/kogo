@@ -229,10 +229,22 @@ func List_LastOrNull[T any](this List[T]) *T {
 	return rt.Ptr(this[len(this)-1])
 }
 
+func ListT_LastOrNull_TToBoolean[T any](this List[T], predicate func(T) bool) *T {
+	for i := len(this) - 1; i >= 0; i-- {
+		if predicate(this[i]) {
+			return rt.Ptr(this[i])
+		}
+	}
+	return nil
+}
+
 // List_Take and List_Drop share the list's array, which no list
 // operation writes.
 func List_Take[T any](this List[T], n int32) List[T] { return this[:min(count(n), len(this))] }
 func List_Drop[T any](this List[T], n int32) List[T] { return this[min(count(n), len(this)):] }
+func List_DropLast[T any](this List[T], n int32) List[T] {
+	return this[:len(this)-min(count(n), len(this))]
+}
 
 func count(n int32) int {
 	if n < 0 {
@@ -278,6 +290,12 @@ func List_MapIndexed[T, R any](this List[T], transform func(int32, T) R) List[R]
 		out[i] = transform(int32(i), x)
 	}
 	return out
+}
+
+// List_WithIndex is reached only where the emitter does not write the
+// for's own indexed loop, as on an implicit this.
+func List_WithIndex[T any](this List[T]) List[Pair[int32, T]] {
+	return List_MapIndexed(this, func(i int32, x T) Pair[int32, T] { return Pair[int32, T]{i, x} })
 }
 
 func List_Zip[T, R any](this List[T], other List[R]) List[Pair[T, R]] {
@@ -541,6 +559,10 @@ func List_GroupBy[T, K any](this List[T], keySelector func(T) K) Map[K, List[T]]
 // given and the last value given for it, as Kotlin's LinkedHashMap.
 func List_AssociateBy[T, K any](this List[T], keySelector func(T) K) Map[K, T] {
 	return List_Associate(this, func(x T) Pair[K, T] { return Pair[K, T]{keySelector(x), x} })
+}
+
+func List_ToMap[K, V any](this List[Pair[K, V]]) Map[K, V] {
+	return List_Associate(this, func(p Pair[K, V]) Pair[K, V] { return p })
 }
 
 func List_Associate[T, K, V any](this List[T], transform func(T) Pair[K, V]) Map[K, V] {

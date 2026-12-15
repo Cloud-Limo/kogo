@@ -10880,3 +10880,28 @@ The lead's and the agent's, on DEV-1799's cuts A and B.
 
 Reopens if a parallel test is seen to fail for another's database
 copies, or if flips' default cache breaks where no test now runs it.
+
+## withIndex, dropLast, lastOrNull { } and toMap (DEV-1814), 16 Dec 2026
+
+- **`withIndex()` is only the subject of a `for`, taken apart**, as
+  `for ((i, x) in xs.withIndex())`, and is refused anywhere else as
+  `with-index`, as a `for` over a `Map` must take its entry apart.
+  Kotlin's gives an `Iterable<IndexedValue<T>>`; Kogo has neither
+  type, and a `List` in its place would pass what kotlinc refuses
+  (`xs.withIndex().size`) and print what Kotlin does not. Its
+  declared type, `List<Pair<Int, T>>`, is what the `for` takes apart
+  and is seen nowhere else. Not taken: an `IndexedValue` in the
+  prelude and an `Iterable` for it, more code than the four names
+  together for a use DEV-1811 never had.
+- **The emitter writes Go's own indexed loop** for it, `for t2, t1 :=
+  range xs_ { var i_ int32 = int32(t2); var x_ int64 = t1 ... }`, with
+  `_` for the element where only the index is named: 14 lines in
+  `emit/stmt.go`. On an implicit `this` (`withIndex()` in an extension
+  on a list) it calls `kogo.List_WithIndex`, which makes the Pairs;
+  not taken: a second path for that, which no program has needed.
+- **`toMap` is `associate` with no transform**, so a repeated key
+  stays where it first came with its last value, as Kotlin's
+  `LinkedHashMap` does.
+
+Reopens if a program wants `withIndex()` as a value, as
+`xs.withIndex().filter { ... }`.

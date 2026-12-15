@@ -15,10 +15,12 @@ fun lists(f: String, xs: List<Long>, ys: List<Long>, n: Int, m: Int): String? = 
     "firstOrNullWhere" -> "${xs.firstOrNull { it > n }} ${ys.firstOrNull { it % 2L == 0L }}"
     "last" -> "${xs.last()}"
     "lastOrNull" -> "${xs.lastOrNull()}"
+    "lastOrNullWhere" -> "${xs.lastOrNull { it > n }} ${ys.lastOrNull { it % 2L == 0L }} ${listOf<Long>().lastOrNull { true }}"
     "single" -> "${xs.single()}"
     "singleOrNull" -> "${xs.singleOrNull()}"
     "take" -> "${xs.take(n)}"
     "drop" -> "${xs.drop(n)}"
+    "dropLast" -> "${xs.dropLast(n)} ${xs.dropLast(m)}"
     "forEach" -> forEach(xs)
     "toSet" -> "${xs.toSet()} ${xs.toSet() == ys.toSet()}"
     "setOf" -> "${setOf(n, m, n)} ${setOf(n, m).contains(xs.size)} ${n in setOf(m)}"
@@ -29,6 +31,8 @@ fun lists(f: String, xs: List<Long>, ys: List<Long>, n: Int, m: Int): String? = 
     "maxByOrNull" -> "${xs.maxByOrNull { it % 3L }} ${xs.minByOrNull { -it }} ${xs.mapIndexed { i, x -> x / 2L to i }.maxByOrNull { it.first }?.second} ${xs.mapIndexed { i, x -> x / 2L to i }.minByOrNull { it.first }?.second} ${listOf<Long>().maxByOrNull { it }} ${(xs + ys).maxByOrNull { it.toDouble() / n.toLong().toDouble() }} ${(xs + ys).minByOrNull { it.toDouble() / m.toLong().toDouble() }}"
     "map" -> "${xs.map { it * m }}"
     "mapIndexed" -> "${xs.mapIndexed { i, x -> x - i }}"
+    "withIndex" -> withIndex(xs, n)
+    "toMap" -> "${xs.zip(ys).toMap()} ${xs.map { it % 3L to it }.toMap()} ${listOf<Pair<Long, Long>>().toMap()} ${(xs + ys).map { 0L to it }.toMap()} ${(xs + ys).map { it to n }.toMap() == (xs + ys).associate { it to n }}"
     "zip" -> "${xs.zip(ys)}"
     "joinToString" -> xs.map { "<$it>" }.joinToString(",") + " " + ys.map { "$it" }.joinToString() + " " + listOf<String>().joinToString("-")
     "joinToStringBy" -> xs.joinToString("; ") { "${it * m}" } + " " + ys.joinToString { if (it > n) "big" else "$it" }
@@ -81,6 +85,27 @@ fun lists(f: String, xs: List<Long>, ys: List<Long>, n: Int, m: Int): String? = 
     "siblings" -> siblings(xs, ys)
     "grow" -> grow(xs, ys, n)
     else -> null
+}
+
+// A for over withIndex is Go's own indexed loop in Kogo: an index, a
+// _, a break and a continue must each do what Kotlin's do.
+fun withIndex(xs: List<Long>, n: Int): String {
+    var seen = ""
+    for ((i, x) in xs.withIndex()) {
+        if (i == n) break
+        if (x < 0L) continue
+        seen = "$seen$i:$x "
+    }
+    for ((_, x) in (xs + xs).withIndex()) seen = "$seen<$x>"
+    for ((i) in xs.withIndex()) seen = "$seen[$i]"
+    return seen + xs.indexed()
+}
+
+// On an implicit this the emitter calls withIndex itself.
+fun List<Long>.indexed(): String {
+    var seen = ""
+    for ((i, x) in withIndex()) seen = "$seen $i=$x"
+    return seen
 }
 
 fun forEach(xs: List<Long>): String {

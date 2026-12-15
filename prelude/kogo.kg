@@ -72,6 +72,8 @@ external fun <T> List<T>.firstOrNull(): T?
 external fun <T> List<T>.firstOrNull(predicate: (T) -> Boolean): T?
 external fun <T> List<T>.last(): T
 external fun <T> List<T>.lastOrNull(): T?
+// lastOrNull { } is the last element that matches, or null.
+external fun <T> List<T>.lastOrNull(predicate: (T) -> Boolean): T?
 external fun <T> List<T>.single(): T
 external fun <T> List<T>.singleOrNull(): T?
 // single { } panics where no element or two or more match, with
@@ -80,12 +82,21 @@ external fun <T> List<T>.single(predicate: (T) -> Boolean): T
 external fun <T> List<T>.singleOrNull(predicate: (T) -> Boolean): T?
 external fun <T> List<T>.take(n: Int): List<T>
 external fun <T> List<T>.drop(n: Int): List<T>
+// dropLast(n) is all but the last n: an n past the size gives an empty
+// list, and a negative n panics, as take's and drop's do.
+external fun <T> List<T>.dropLast(n: Int): List<T>
 external fun <T> List<T>.forEach(action: (T) -> Unit)
 external fun <T> List<T>.toSet(): Set<T>
 external fun <T> List<T>.filter(predicate: (T) -> Boolean): List<T>
 external fun <T> List<T>.filterNot(predicate: (T) -> Boolean): List<T>
 external fun <T, R> List<T>.map(transform: (T) -> R): List<R>
 external fun <T, R> List<T>.mapIndexed(transform: (Int, T) -> R): List<R>
+// withIndex is only the subject of a for, taken apart as
+// for ((i, x) in xs.withIndex()), and is refused anywhere else
+// (with-index): Kotlin's gives an Iterable of IndexedValue, which
+// Kogo has not. The loop walks the list itself, making nothing for
+// each element.
+external fun <T> List<T>.withIndex(): List<Pair<Int, T>>
 external fun <T, R> List<T>.zip(other: List<R>): List<Pair<T, R>>
 external fun List<String>.joinToString(separator: String = ", "): String
 external fun <T> List<T>.joinToString(separator: String = ", ", transform: (T) -> String): String
@@ -117,6 +128,8 @@ external fun <T> List<T>.reversed(): List<T>
 external fun <T, K> List<T>.groupBy(keySelector: (T) -> K): Map<K, List<T>>
 external fun <T, K> List<T>.associateBy(keySelector: (T) -> K): Map<K, T>
 external fun <T, K, V> List<T>.associate(transform: (T) -> Pair<K, V>): Map<K, V>
+// toMap keeps a repeated key where it first came, with its last value.
+external fun <K, V> List<Pair<K, V>>.toMap(): Map<K, V>
 
 external fun <T> setOf(vararg elements: T): Set<T>
 external val <T> Set<T>.size: Int

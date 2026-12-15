@@ -2,7 +2,10 @@ package check
 
 import (
 	"cmp"
+	"maps"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/Cloud-Limo/kogo/syntax"
 )
@@ -202,16 +205,52 @@ func (c *checker) overMember(at syntax.Node, name string, recv Type, val bool) {
 		kind, i = "property", 1
 	}
 	member := !val && (name == "toString" || name == "equals" || name == "hashCode")
+	if _, ok := recv.(*TypeParam); ok && !member {
+		// A bare T is any type, so it has every type's members, and
+		// componentN for some program's data class of N properties.
+		if k, ok := strings.CutPrefix(name, "component"); ok && !val {
+			if j, err := strconv.Atoi(k); err == nil && k[0] != '0' && j >= 1 {
+				c.errorf(at, "extension-member", "%s is any type, and a data class of %d properties has a member function %s in Kotlin, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise", recv, j, name)
+				return
+			}
+		}
+		for _, t := range slices.Sorted(maps.Keys(kotlinMembers)) {
+			if slices.Contains(kotlinMembers[t][i], name) {
+				c.errorf(at, "extension-member", "%s is any type, and %s has a member %s %s in Kotlin, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise", recv, t, kind, name)
+				return
+			}
+		}
+	}
 	if n, ok := recv.(*Named); ok && !member {
 		key := n.Decl.Name
 		if n.Decl.Kind == "enum class" {
 			key = "Enum"
 		} else if n.Decl != builtins[key] && n.Decl != c.prelude(key) {
-			return
+			// The program's own data class has componentN for each property.
+			k, ok := strings.CutPrefix(name, "component")
+			j, err := strconv.Atoi(k)
+			member = ok && !val && err == nil && k[0] != '0' && j >= 1 && j <= len(n.Decl.Props) && n.Decl.Kind == "data class"
+			key = ""
 		}
-		member = slices.Contains(kotlinMembers[key][i], name)
+		member = member || slices.Contains(kotlinMembers[key][i], name)
 	}
 	if member {
 		c.errorf(at, "extension-member", "%s has a member %s %s in Kotlin, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise", recv, kind, name)
 	}
+}
+
+// shortVariant refuses a short name, in the declaration of a sealed
+// interface or of a type nested in it, that is also a type nested
+// there (spec.md 3.2): Kotlin reads it as the nested one, and Kogo as
+// whatever else has the name.
+func (c *checker) shortVariant(at syntax.Node, name string) bool {
+	if c.within == nil || !c.own[c.file] || strings.Contains(name, ".") {
+		return false
+	}
+	root, _, _ := strings.Cut(c.within.Name, ".")
+	if d, _ := c.findType(root + "." + name); d == nil || d.Pkg != c.within.Pkg {
+		return false
+	}
+	c.errorf(at, "nested-short", "in the body of %s Kotlin reads %s as %s.%s, nested there, and Kogo reads a short name as no nested type: write %s.%s in full (spec.md 3.2)", root, name, root, name, root, name)
+	return true
 }

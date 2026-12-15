@@ -1,0 +1,4 @@
+// A package of its own for candidates.kg's kInvokeImport (DEV-1793).
+package gates
+
+val gate: (Long) -> Boolean = { it > 0L }

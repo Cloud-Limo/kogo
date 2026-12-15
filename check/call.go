@@ -38,6 +38,9 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 			if rt = c.this(); rt != nil {
 				cands = c.methods(rt, name)
 			}
+			if cands == nil && c.invoked(rt, false, name) {
+				return c.callValue(e, c.expr(fun, nil))
+			}
 			// this's interface fun comes before an extension, but in a
 			// raise scope not before the core's forms (spec.md 9).
 			member := cands != nil
@@ -103,7 +106,7 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 			c.loose(e.Args, nil)
 			return c.errorf(fun, "ambiguous-call", "in Kotlin this.%s inside either { } is the raise scope's %s, not %s's: rename %s's %s", name, name, rt, rt, name)
 		}
-		if cands == nil {
+		if cands == nil && !c.invoked(rt, true, name) {
 			for _, f := range c.funcs(name) {
 				if f.Kind == Fun && f.Receiver != nil && !c.otherTx(f) {
 					cands = append(cands, f)
@@ -451,6 +454,31 @@ func (c *checker) holds(rt Type, written bool, name string) bool {
 		return true
 	}
 	return !written && slices.ContainsFunc(c.homes(name), func(p *pkg) bool { return c.val(p, name) != nil })
+}
+
+// invoked reports whether Kotlin calls name(...) as a val that holds a
+// function, before any fun of that name not a member (spec.md 5.2): a
+// property of rt, or when the call names no receiver, a val of the
+// file's explicit import.
+func (c *checker) invoked(rt Type, written bool, name string) bool {
+	if n, ok := rt.(*Named); ok {
+		for _, v := range n.Decl.Props {
+			if v.Name == name {
+				_, ok := v.Type.(*FuncType)
+				return ok
+			}
+		}
+	}
+	p := c.imports[c.file][name]
+	if written || p == nil || p == c.pkg || len(p.funcs[name]) > 0 {
+		return false
+	}
+	v := c.val(p, name)
+	if v == nil {
+		return false
+	}
+	_, ok := v.Type.(*FuncType)
+	return ok
 }
 
 // noFunc reports a call of a name that no function in scope has.

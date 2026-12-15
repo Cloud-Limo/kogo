@@ -10579,3 +10579,33 @@ on DEV-1772):
   profile of the checker would say whether it matters.
 
 Reopens when the compiler's port begins.
+
+## A property that holds a function, and ::name of a local fun (DEV-1793), 15 Dec 2026
+
+DEV-1780's findings 1 and 4: `deal.test(x)` called an extension
+`Deal.test` before the property `test` that holds a function, and
+`::twice` named the top-level `twice` beside a local `fun twice`.
+Kotlin takes the property, and the local fun; both now do in Kogo
+too (spec.md 5, 5.2).
+
+- **Mended, not refused.** All four shapes of finding 1 and finding
+  4 take Kotlin's candidate: each mend is a few lines in the checker's
+  choice of candidates, and the emitter already wrote a call of a
+  property and of a local fun. Not taken: refusing the shapes at
+  `kogo check`, which the issue allowed where a mend cost more; none
+  did.
+- **Only a property whose type is a function type.** A property of
+  another type, a nullable function type or a type parameter is no
+  candidate, as before: Kotlin's implicit `invoke` takes none of them
+  without more, and no case shows one differ.
+- **An imported `val` beats the file's own package's fun and the
+  prelude's, not an imported fun.** Where the imported package also
+  has a fun of the name, all its funs are candidates as before, as
+  Kotlin ranks a fun before a property's `invoke` at one level.
+- **`gates`, not `shop`.** The import case's `val` comes over in a
+  package of its own, `kotlin/builtins/gates`, rather than in the
+  hunt's `shop`, which other issues bring over with more in it. Not
+  taken: the hunt's `kotlin/builtins/hunted/shop.kg`.
+
+Reopens if a case shows Kotlin take a property of another type
+before a fun of its name.

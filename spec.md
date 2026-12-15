@@ -92,7 +92,8 @@ import kogo.time.Instant
 - An import does not name what the file's own package declares as a
   type, a typealias, a top-level `val` or, in a test file, an `api`
   list, though in Kotlin the import wins: give it another name with
-  `as`, or rename one. A fun of that name is one more candidate (5.2).
+  `as`, or rename one. A fun of that name is one more candidate (5.2),
+  and an imported `val` that holds a function comes before it.
 - Packages do not import each other, directly or through others, though
   Kotlin allows it.
 - A file holds any number of top-level declarations: functions, `val`
@@ -402,7 +403,8 @@ fun <T> firstOr(items: List<T>, fallback: T): T = items.firstOrNull() ?: fallbac
   `{ e: StoreError -> ... }`, and a pair, a triple or a data class may be
   destructured, `{ (d, w) -> d * w }`. A lambda is a value of a function
   type. Trailing-lambda call syntax as in Kotlin. Function references
-  `::name` to top-level functions are allowed.
+  `::name` to top-level functions are allowed, and to a local fun,
+  which comes before a top-level one of its name as in a call.
 - Lambdas with receivers (`T.() -> R`) do not exist. A function type
   with a receiver is not written: take the value as a parameter, or
   return an `Either`.
@@ -520,7 +522,12 @@ argument is read as that candidate's parameter wants it, so a whole-number liter
 is a `Long` for a `Long` parameter. Where they leave several, each
 argument is read on its own first. A name in a body is a local before
 it is anything declared outside, and a value's own property or
-interface `fun` before an extension of the same name.
+interface `fun` before an extension of the same name. So, as in
+Kotlin, a call `name(x)` or `v.name(x)` of a property that holds a
+function calls the property before an extension or a top-level fun of
+its name, `this`'s property included where `this` is not written; and
+`name(x)` of an imported `val` that holds a function calls the `val`
+before the file's own package's fun and the prelude's.
 
 ## 6. Statements and expressions
 

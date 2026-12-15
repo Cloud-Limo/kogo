@@ -10880,3 +10880,27 @@ The lead's and the agent's, on DEV-1799's cuts A and B.
 
 Reopens if a parallel test is seen to fail for another's database
 copies, or if flips' default cache breaks where no test now runs it.
+
+## A trial leaves no txCalled behind (DEV-1817), 16 Dec 2026
+
+- **`txCalls` marks a call in `txCalled` only outside a trial**, rather
+  than `ranked`'s undo taking the marks a failed trial made back. A
+  trial that errs is undone whole, and one that is kept raised no
+  error, so a mark made in a trial is never one a later reading may
+  lean on; inside a failed trial a call in nested blocks is refused
+  twice, and both errors are dropped with it. Not taken: a list of the
+  trial's marks undone beside `tried`, more code for the same result.
+- **The other state a trial can set was read for the same fault**: a
+  guard that a second reading reads and does not overwrite, so that
+  an error is lost. None other loses one. `unread`'s deletes are made
+  again by the second reading of the same names; `acting` is set and
+  deleted again the same way; `reads` and `paths` are facts and a
+  cache, put the same by either reading; `stmts`, `acted`, the errors
+  and `info.Vars` are undone already. `info.Fails`, read by `kept`
+  and by a lambda kept as a value, is never taken back: a stale entry
+  could only add a `raise-escape`, never lose one, and the second
+  reading puts the same lambda in the same raise scope, so none is
+  known to.
+
+Reopens if a trial reads a lambda in another raise scope than the
+reading kept, or a new guard of a trial's is added.

@@ -157,7 +157,9 @@ func (c *checker) txCalls(body *syntax.Block) {
 		if cl, isCall := n.(*syntax.Call); isCall && !c.txCalled[cl] {
 			if name, d := c.callee(cl, block); d != nil {
 				if code, what := c.txBreach(d, block, nil, nil); code != "" {
-					c.txCalled[cl] = true
+					if c.trials == 0 { // a trial that errs is undone, and its reading again must err too
+						c.txCalled[cl] = true
+					}
 					c.errorf(cl.Fun, code, "%s %s, which holds a Tx: a transaction may roll back or run again and %s", name, what, txFix[code])
 				}
 			}

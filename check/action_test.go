@@ -111,6 +111,9 @@ func TestVarInTxCalled(t *testing.T) {
 		{"fun f(db: Db): Int {\n    var sent = 0\n    fun count() { sent = sent + 1 }\n    fun twice() {\n        count()\n        count()\n    }\n    db.tx { tx -> listOf(1).forEach { ‸twice() } }\n    return sent\n}", "var-in-tx", "twice calls count, which assigns sent"},
 		// Blocks nested: the call is refused once.
 		{"fun f(db: Db): Int {\n    var sent = 0\n    fun count() { sent = sent + 1 }\n    db.tx { tx -> db.tx { t -> ‸count() } }\n    return sent\n}", "var-in-tx", "count assigns sent"},
+		// Read on trial, as the argument of List's plus, and bound to a val first.
+		{"fun f(db: Db, xs: List<Int>): List<Int> {\n    var sent = 0\n    fun count() { sent = sent + 1 }\n    return xs + db.tx { tx ->\n        ‸count()\n        listOf(1)\n    }\n}\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>", "var-in-tx", "count assigns sent"},
+		{"fun f(db: Db, xs: List<Int>): List<Int> {\n    var sent = 0\n    fun count() { sent = sent + 1 }\n    val ys = db.tx { tx ->\n        ‸count()\n        listOf(1)\n    }\n    return xs + ys\n}\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>", "var-in-tx", "count assigns sent"},
 	})
 }
 

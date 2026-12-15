@@ -983,6 +983,7 @@ func TestStatements(t *testing.T) {
 		{"fun f(c: Boolean): Int = ‸when (c) {\n    true -> 1\n}", "when-not-exhaustive", "does not cover false"},
 		{"enum class E { a }\nfun f(e: E?): Int = ‸when (e) {\n    E.a -> 1\n}", "when-not-exhaustive", "this when over an E? does not cover null"},
 		{"enum class E { a }\ndata class P(val e: E?)\nfun P.f(): Int = if (e == null) 0 else ‸when (e) {\n    E.a -> 1\n}", "when-not-exhaustive", "this when over an E? does not cover null: e is a member of this written bare, so no test narrows it (spec.md 4): write this.e, or add a branch for each, or an else"},
+		{"enum class E { a, b }\ndata class P(val e: E?)\nfun P.f(): Int = ‸when (e) {\n    E.a -> 1\n    null -> 0\n}", "when-not-exhaustive", "this when over an E? does not cover b: add a branch for each, or an else"},
 		{"fun f(c: Boolean): Int = ‸when {\n    c -> 1\n}", "when-needs-else", "a when with no subject needs an else branch"},
 		{"fun f(n: Int): Int = ‸when (n) {\n    1 -> 1\n}", "when-needs-else", "a when over an Int that is used as a value needs an else branch"},
 		{"fun f(n: Int): Int = when (n) {\n    ‸\"a\" -> 1\n    else -> 2\n}", "type-mismatch", "this String is never equal to the when's subject, an Int"},

@@ -761,7 +761,9 @@ kept value each see a later write.
   check it makes at best, so a map may instead be quietly wrong, and a
   `Pile`'s slice is not checked at all.
 - A `Table`'s key is a `String`, an `Int`, a `Long`, a `Uuid` or an
-  enum (`table-key`).
+  enum (`table-key`). A generic fun that keys a `Table` by its type
+  parameter, in its body or through a generic fun it calls with it,
+  is refused where a call makes that parameter any other type.
 
 ## 8. Bugs are panics
 

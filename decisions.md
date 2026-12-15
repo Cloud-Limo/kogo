@@ -10880,3 +10880,26 @@ The lead's and the agent's, on DEV-1799's cuts A and B.
 
 Reopens if a parallel test is seen to fail for another's database
 copies, or if flips' default cache breaks where no test now runs it.
+
+## A generic fun's own Table checked at its call (DEV-1816), 16 Dec 2026
+
+- **The facts are gathered as the bodies are read and settled once
+  after them**: `tableKey` notes each type parameter it meets as a
+  Table's key, each call of a generic fun is noted, and `keyCalls`
+  then carries "keys a Table" from a callee's parameter to the
+  caller's parameter it is bound to, until nothing moves, and refuses
+  each call that binds a keyed parameter to a type `tableKeys` does
+  not allow. Bodies are read in no order a call follows, so a call
+  can be read before its callee's body. Not taken: walking the
+  callee's body at each call, which the brief named as dearer, and
+  re-reads a body once for each of its callers.
+- **A parameter is keyed wherever its `Table<K, …>` is the type of a
+  call in the body**, the fun's result included, and a call that
+  `tableKey` already refused for its own type is not refused again.
+  Not taken: noting only a Table the fun keeps to itself, which needs
+  to tell kept from returned and refuses nothing more.
+- **`tableKeys` is the one place that says what a key may be**, read
+  by both checks.
+
+Reopens if a generic data class's own Table, keyed by its type
+parameter, needs the same, since `keyCalls` reads only a fun's call.

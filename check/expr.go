@@ -428,6 +428,7 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	}
 	for _, p := range c.homes(e.Name) {
 		if v := c.val(p, e.Name); v != nil {
+			c.thisMember(e, e.Name, true, v.vis)
 			c.see(e, e.Name, v.vis)
 			c.demand(e, e.Name, v.vis)
 			c.info.Uses[e] = v

@@ -208,11 +208,9 @@ func (c *checker) overMember(at syntax.Node, name string, recv Type, val bool) {
 	if _, ok := recv.(*TypeParam); ok && !member {
 		// A bare T is any type, so it has every type's members, and
 		// componentN for some program's data class of N properties.
-		if k, ok := strings.CutPrefix(name, "component"); ok && !val {
-			if j, err := strconv.Atoi(k); err == nil && k[0] != '0' && j >= 1 {
-				c.errorf(at, "extension-member", "%s is any type, and a data class of %d properties has a member function %s in Kotlin, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise", recv, j, name)
-				return
-			}
+		if j := componentN(name); j > 0 && !val {
+			c.errorf(at, "extension-member", "%s is any type, and a data class of %d properties has a member function %s in Kotlin, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise", recv, j, name)
+			return
 		}
 		for _, t := range slices.Sorted(maps.Keys(kotlinMembers)) {
 			if slices.Contains(kotlinMembers[t][i], name) {
@@ -227,15 +225,66 @@ func (c *checker) overMember(at syntax.Node, name string, recv Type, val bool) {
 			key = "Enum"
 		} else if n.Decl != builtins[key] && n.Decl != c.prelude(key) {
 			// The program's own data class has componentN for each property.
-			k, ok := strings.CutPrefix(name, "component")
-			j, err := strconv.Atoi(k)
-			member = ok && !val && err == nil && k[0] != '0' && j >= 1 && j <= len(n.Decl.Props) && n.Decl.Kind == "data class"
+			j := componentN(name)
+			member = !val && j > 0 && j <= len(n.Decl.Props) && n.Decl.Kind == "data class"
 			key = ""
 		}
 		member = member || slices.Contains(kotlinMembers[key][i], name)
 	}
 	if member {
 		c.errorf(at, "extension-member", "%s has a member %s %s in Kotlin, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise", recv, kind, name)
+	}
+}
+
+// componentN gives N for a name a data class's componentN could have,
+// componentN with N a whole number from 1 written without a leading 0,
+// and 0 for any other name.
+func componentN(name string) int {
+	k, ok := strings.CutPrefix(name, "component")
+	if !ok || k == "" || k[0] == '0' {
+		return 0
+	}
+	j, err := strconv.Atoi(k)
+	if err != nil || j < 1 {
+		return 0
+	}
+	return j
+}
+
+// thisMember refuses a bare name, read through an implicit this, that
+// reached found, the application's own top-level declaration or one it
+// imports, where Kotlin finds a member of this's type of that name or
+// an extension of its library on it, which the prelude does not declare:
+// Kotlin reads the receiver's and Kogo the top-level one (spec.md 5.2).
+// An application's own type has Any's equals, hashCode and toString,
+// and a data class its componentN, as members. val tells a property
+// read from a function called.
+func (c *checker) thisMember(at syntax.Node, name string, val bool, found vis) {
+	this, ok := c.this().(*Named)
+	if !ok || !c.own[found.file] {
+		return
+	}
+	i := 0
+	if val {
+		i = 1
+	}
+	d := this.Decl
+	switch {
+	case d.Kind == "enum class":
+		ok = slices.Contains(kotlinReceivers["Enum"][i], name)
+	case c.own[d.vis.file]:
+		n := componentN(name)
+		ok = !val && (slices.Contains([]string{"equals", "hashCode", "toString"}, name) ||
+			d.Kind == "data class" && n > 0 && n <= len(d.Props))
+	default:
+		ok = slices.Contains(kotlinReceivers[d.Name][i], name)
+	}
+	kind := "function"
+	if val {
+		kind = "property"
+	}
+	if ok {
+		c.errorf(at, "this-member", "in Kotlin %s here is this %s's %s %s, a member or its library's extension, which the prelude lacks, so Kogo reads the top-level %s instead: rename the top-level %s, or pass the value in as a parameter", name, this, kind, name, name, name)
 	}
 }
 

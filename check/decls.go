@@ -141,7 +141,7 @@ type checker struct {
 	inTx       int                       // how many of lambdas are handed a Tx
 	txNames    []*syntax.Ident           // names of tables from outside the innermost of them: txTables
 	localFuns  map[*syntax.FunDecl]bool  // each local fun, for txCalls
-	txCalled   map[*syntax.Call]bool     // each call txCalls refused, refused once in nested blocks
+	txCalled   map[*syntax.Call]bool     // each call txCalls refused outside a trial, refused once in nested blocks
 	txScope    *scope                    // the scope of the innermost lambda handed a Tx
 	acting     map[*syntax.Lambda]string // the lambdas that call an action, and not yet seen passed to the prelude: the action's name
 	raiseDepth int                       // how many of lambdas are outside the raise scope

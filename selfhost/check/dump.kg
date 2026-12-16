@@ -205,6 +205,7 @@ fun Dumper.facts(n: Node) {
 // fills, as Go's fmt writes a [][]int.
 fun queryText(q: Query): String =
     "signed ${q.stmt != null}, row ${tyOr(q.row)}, args [${q.args.joinToString(" ") { a -> if (a == null) "-" else "${a.offset} ${a.kind}" }}], paths [${q.paths.joinToString(" ") { p -> "[" + (p ?: listOf()).joinToString(" ") { "$it" } + "]" }}]"
+
 fun Dumper.type(t: Type) {
     when (t) {
         is NamedType -> {

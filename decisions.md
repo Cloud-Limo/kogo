@@ -11499,6 +11499,53 @@ made in slice 5:
 
 Reopens if slice 6's signer does not fit where `db` stands.
 
+## The checker's port, slice 6: the SQL (DEV-1836), 16 Dec 2026
+
+Choices `doc/plans/checker-port.md` and slices 1 to 5 left open,
+made in slice 6:
+
+- The signer is `((SqlAt) -> Signed)?`, null where the Go's is nil.
+  `SqlAt` is the literal's text, its parameters' spans and whether its
+  columns are typed, all the Go's `Signer` reads; `Signed` holds the
+  statement, the fault (a `*sqlpass.Error`) or the failure to ask.
+  sqlpass's `Statement`, `Param`, `Type`, `Column` and `Table` are
+  mirrored as data classes in `sql.kg`, `PgParam`, `PgType` and
+  `PgTable` where the name is the checker's already. checkcmp's
+  `signed` hands a `sqlpass` answer over. Not taken: a signer that
+  gives the Go's types through a binding file, which needs bindings
+  for five Go structs where 60 lines of Go convert them.
+- check's tests' signer stays in `check_test.go`: `run` records each
+  answer it gives, by the literal's text, in the corpus, and checkcmp
+  replays it to both checkers; a literal it never answered is a
+  failure to ask, which the comparison shows. Not taken: exporting the
+  signer from `check` as `TestSignature` in a file that is no test,
+  which grows the Go checker's API for the harness alone.
+- `stmts` is a `Pile<Lit>` on `Ctx`, each literal with its owner, put
+  as a body is read; a trial reads into a pile of its own, which
+  `keep` takes when its form is taken, as the Go keeps or restores
+  `c.stmts[c.owner]`. `stmtsOf` groups it by owner once, each literal
+  once, for `gateWrites` and `reaches`. Not taken: a `Table<Node,
+  Pile<Lit>>` on `Ctx`, which a trial cannot set aside.
+- `regex-pattern` and `moment-text` read Go's engines through
+  `selfhost/ext/engine`, a binding file and its Go, which `mise run
+  selfhost-check` hands to `kogo emit` as `-ext`; the comparison's walk
+  of an input skips a directory named `ext` below it. Not taken: a
+  binding in the prelude, which the brief left alone.
+- `runnerColumns`, the Go's `work.Columns`, is written out in
+  `work.kg`: the prelude's Go holds it, which the Kogo checker cannot
+  import; the comparison holds the two alike.
+- An error inside a literal's text, at a parameter or where the SQL
+  pass found its fault, is compared on any line of the text: such a
+  place is at no node the slices read.
+- covered names the codes slices 2 and 3 raise under a code their Go
+  builds (`type-mismatch`, `list-operand`, `set-operand`, `this`,
+  `bytes-equality`, `handle-equality`, `regex-equality`), which it
+  missed till now; with them nothing of the comparison is not yet
+  covered.
+
+Reopens if the SQL pass's types change, or a second program wants
+Go's engines through an extension of its own.
+
 ## The Kogo lexer steps a sql literal a character at a time (DEV-1830), 16 Dec 2026
 
 Where the Go's `sql` steps past a byte that is no template with

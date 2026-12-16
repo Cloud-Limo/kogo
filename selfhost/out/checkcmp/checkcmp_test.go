@@ -255,6 +255,46 @@ func coveredNodes(f *syntax.File) []syntax.Node {
 
 func kind(n syntax.Node) string { return fmt.Sprintf("%T", n)[len("*syntax."):] }
 
+// allFacts counts the facts the Go checker holds for the nodes of
+// the program's files, in every table check_test.go's dump writes.
+func allFacts(info *check.Info, program []*syntax.File) int {
+	mine := map[syntax.Node]bool{}
+	for _, f := range program {
+		syntax.Walk(f, func(n syntax.Node) { mine[n] = true })
+	}
+	n := 0
+	count := func(at syntax.Node, k int) {
+		if mine[at] {
+			n += k
+		}
+	}
+	for at := range info.Types {
+		count(at, 1)
+	}
+	for at := range info.Uses {
+		count(at, 1)
+	}
+	for at := range info.Narrowed {
+		count(at, 1)
+	}
+	for at := range info.Calls {
+		count(at, 1)
+	}
+	for at, vs := range info.Vars {
+		count(at, len(vs))
+	}
+	for at := range info.Funcs {
+		count(at, 1)
+	}
+	for d := range info.Classes {
+		count(d, 1)
+	}
+	for at := range info.Fails {
+		count(at, 1)
+	}
+	return n
+}
+
 // goDump is check_test.go's dump of the tables slice 1 fills, a line
 // for each fact, keyed by the node's offset and kind.
 func goDump(info *check.Info, nodes []syntax.Node) []string {
@@ -399,6 +439,8 @@ var core = func() string {
 
 // compare checks one input with both checkers and gives the
 // differences in what slice 1 covers, and the count not covered.
+// uncovered counts the errors not yet covered, and on an input with
+// no error the facts.
 func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, uncovered int, skip string) {
 	pre, err := parseGo(in.prelude)
 	if err != nil {
@@ -498,7 +540,7 @@ func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, un
 			}
 		}
 	}
-	return diffs, errs, facts, uncovered, ""
+	return diffs, errs, facts, uncovered + allFacts(info, program) - facts, ""
 }
 
 func at(lines []string, i int) string {
@@ -523,7 +565,7 @@ func TestSameCheck(t *testing.T) {
 			group = strings.SplitN(in.name, "/", 2)[0] + "/"
 		}
 		if in.name == "selfhost" || strings.HasPrefix(in.name, "cusoon2") {
-			t.Logf("%s: %d errors and %d facts compared, %d errors not yet covered, %d differences%s", in.name, errs, facts, uncovered, len(diffs), map[bool]string{true: ", skipped: " + skip}[skip != ""])
+			t.Logf("%s: %d errors and %d facts compared, %d errors or facts not yet covered, %d differences%s", in.name, errs, facts, uncovered, len(diffs), map[bool]string{true: ", skipped: " + skip}[skip != ""])
 		}
 		totals[group+" inputs"]++
 		totals[group+" errors"] += errs
@@ -543,7 +585,7 @@ func TestSameCheck(t *testing.T) {
 	}
 	for _, g := range []string{"case", "examples/", "kotlin/", "selfhost", "cusoon2's"} {
 		if totals[g+" inputs"] > 0 {
-			t.Logf("%-10s %4d inputs, %d differing, %d skipped: %d errors and %d facts compared, %d errors not yet covered",
+			t.Logf("%-10s %4d inputs, %d differing, %d skipped: %d errors and %d facts compared, %d errors or facts not yet covered",
 				g, totals[g+" inputs"], totals[g+" differing"], totals[g+" skipped"], totals[g+" errors"], totals[g+" facts"], totals[g+" uncovered"])
 		}
 	}

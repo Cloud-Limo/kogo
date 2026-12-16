@@ -953,7 +953,7 @@ sealed interface G {
 
 fun sameG(a: G, b: G): Boolean = a == b
 `)
-	// A package whose == is all its own imports no rt.
+	// A package whose == is all its own uses rt only to record it.
 	expect(t, [][2]string{{"t.Same(t.P{X: 1}, t.P{X: 1})", "true"}}, `package t
 
 data class P(val x: Int)
@@ -991,9 +991,17 @@ fun kinds(xs: List<P>): Int = xs.distinct().size + 10 * xs.groupBy { it }.size
 	if errs != nil {
 		t.Fatal(errs)
 	}
+	all := ""
 	for name, b := range files {
 		if strings.Contains(string(b), "rt.Equal(") {
 			t.Errorf("%s compares by rt.Equal:\n%s", name, b)
+		}
+		all += string(b)
+	}
+	// The prelude compares a P's and a Sh's elements by these.
+	for _, own := range []string{"rt.Own(P.Equal)", "rt.Own(Sh_equal)"} {
+		if !strings.Contains(all, own) {
+			t.Errorf("no file records %s", own)
 		}
 	}
 	const more = `
@@ -1033,6 +1041,26 @@ func agree() string {
 }
 `
 	expectWith(t, more, "", [][2]string{{"agree()", "81 of 81 agree, 9 equal"}}, src)
+}
+
+// A data class whose own method equal is Go's Equal has no == of the
+// emitter's, and its elements compare by value: the prelude reads only
+// the == the emitter recorded, never a method that has its name.
+func TestUserEqual(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{{"t.Answers()", "false 2 false"}}, `package t
+
+interface Eq<T> {
+    fun equal(other: T): Boolean
+}
+
+data class P(val x: Int, val y: Int) : Eq<P> {
+    override fun equal(other: P): Boolean = x == other.x
+}
+
+fun answers(): String =
+    "${listOf(P(1, 1)).contains(P(1, 2))} ${listOf(P(1, 1), P(1, 2)).distinct().size} ${setOf(P(1, 1)).contains(P(1, 2))}"
+`)
 }
 
 // A function behind a type parameter, which check cannot see, is not

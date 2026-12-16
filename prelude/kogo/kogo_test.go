@@ -999,14 +999,15 @@ func TestCharTables(t *testing.T) {
 }
 
 // owned is a data class as the emitter writes it, with its own ==,
-// which counts its calls; foreign is a type Go implements, whose Equal
-// is not Kotlin's ==.
+// which counts its calls and which init records; foreign has an Equal
+// that is not Kotlin's ==, and none recorded. shape is a sealed
+// interface, whose == is a function the emitter records.
 type owned struct {
 	_ struct{} `kogo:"Owned"`
 	N int32    `kogo:"n"`
 }
 
-var ownedCalls int
+var ownedCalls, shapeCalls int
 
 func (a owned) Equal(b owned) bool { ownedCalls++; return a.N == b.N }
 
@@ -1014,15 +1015,34 @@ type foreign struct{ N int32 }
 
 func (a foreign) Equal(b foreign) bool { return true }
 
-// contains, distinct, a set's and a map's keys compare a data class by
-// its own ==, and a type Go implements by rt.Equal, whatever its Equal.
+type shape interface{ area() int32 }
+
+type square struct{ N int32 }
+
+func (s square) area() int32 { return s.N * s.N }
+
+func shapeEqual(a, b shape) bool { shapeCalls++; return a.area() == b.area() }
+
+func init() {
+	rt.Own(owned.Equal)
+	rt.Own(shapeEqual)
+}
+
+// contains, distinct, a set's and a map's keys compare by the == that
+// rt.Own recorded, a sealed interface's among them, and any other type
+// by rt.Equal, whatever its Equal.
 func TestOwnEqual(t *testing.T) {
-	ownedCalls = 0
+	ownedCalls, shapeCalls = 0, 0
 	xs := List[owned]{{N: 1}, {N: 2}, {N: 1}}
 	got := fmt.Sprint(List_Contains(xs, owned{N: 2}), List_Contains(xs, owned{N: 3}), len(List_Distinct(xs)),
 		Set_Contains(SetOf(xs...), owned{N: 2}), Map_Get(MapOf(Pair[owned, int32]{owned{N: 1}, 7}), owned{N: 1}) != nil)
 	if want := "true false 2 true true"; got != want || ownedCalls == 0 {
 		t.Errorf("got %s, %d calls of Equal; want %s and some", got, ownedCalls, want)
+	}
+	ss := List[shape]{square{1}, square{2}, square{1}}
+	got = fmt.Sprint(List_Contains(ss, shape(square{2})), List_Contains(ss, shape(square{3})), len(List_Distinct(ss)))
+	if want := "true false 2"; got != want || shapeCalls == 0 {
+		t.Errorf("got %s, %d calls of the shape's ==; want %s and some", got, shapeCalls, want)
 	}
 	fs := List[foreign]{{N: 1}, {N: 2}}
 	if List_Contains(fs, foreign{N: 3}) || len(List_Distinct(fs)) != 2 {

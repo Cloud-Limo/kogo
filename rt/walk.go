@@ -62,6 +62,22 @@ func EqualBy[T any](a, b *T, eq func(T, T) bool) bool {
 	return eq(*a, *b)
 }
 
+// owns holds the == the emitter wrote for each type of the program's
+// that a collection compares, keyed by the type; init fills it.
+var owns = map[reflect.Type]any{}
+
+// Own records eq as the == of T's values, for OwnEqual to give: the
+// emitter calls it from init for each data class and sealed interface
+// it wrote an == for.
+func Own[T any](eq func(T, T) bool) { owns[reflect.TypeFor[T]()] = eq }
+
+// OwnEqual gives T's own ==, as Own recorded it, or nil where none was:
+// a type Go implements, or one no collection compares.
+func OwnEqual[T any]() func(T, T) bool {
+	eq, _ := owns[reflect.TypeFor[T]()].(func(T, T) bool)
+	return eq
+}
+
 // SameDouble is a == b for two Doubles as a data class's == compares
 // them, by Kotlin's equals: NaN is equal to NaN, and 0.0 is not equal
 // to -0.0.
@@ -165,12 +181,6 @@ func equal(a, b reflect.Value) bool {
 // package cannot import.
 func isBytes(v reflect.Value) bool {
 	return v.Kind() == reflect.Slice && v.Type().Name() == "ByteArray" && v.Type().PkgPath() == "github.com/Cloud-Limo/kogo/prelude/kogo"
-}
-
-// IsData reports whether t is a data class's struct: its first field
-// blank and tagged kogo:"Name".
-func IsData(t reflect.Type) bool {
-	return t.Kind() == reflect.Struct && t.NumField() > 0 && t.Field(0).Name == "_" && t.Field(0).Tag.Get("kogo") != ""
 }
 
 // isHandle reports whether a struct is no value of Kogo's, whose fields

@@ -198,6 +198,7 @@ func (e *emitter) class(d *syntax.ClassDecl) {
 		e.shut("}")
 		if e.compared[td] {
 			e.sealedEqual(td, name)
+			e.w("func init() { %s.Own(%s) }", e.rt(), e.names[equalFn{td}])
 		}
 	case "enum class":
 		e.w("type %s string", name)
@@ -220,6 +221,9 @@ func (e *emitter) class(d *syntax.ClassDecl) {
 		e.shut("}")
 		if e.compared[td] {
 			e.dataEqual(td, name+args)
+			if len(td.Params) == 0 {
+				e.w("func init() { %s.Own(%s.Equal) }", e.rt(), name)
+			}
 		}
 		e.chain(td, name, tps, args)
 		recv := fmt.Sprintf("func (this_ %s%s) ", name, args)
@@ -246,7 +250,9 @@ func (e *emitter) class(d *syntax.ClassDecl) {
 }
 
 // dataEqual writes a data class's ==, its method Equal, which compares
-// its properties in order, each on a line of its own.
+// its properties in order, each on a line of its own. Its caller
+// records it with rt.Own, for the prelude to compare a collection's
+// elements by, unless the class is generic.
 func (e *emitter) dataEqual(td *check.TypeDecl, typ string) {
 	e.open("func (a %s) Equal(b %s) bool {", typ, typ)
 	for i, v := range td.Props {
@@ -269,7 +275,8 @@ func (e *emitter) dataEqual(td *check.TypeDecl, typ string) {
 }
 
 // sealedEqual writes a sealed interface's ==, a function that compares
-// two values of the same variant as the variant does. A null, which
+// two values of the same variant as the variant does, which its caller
+// records with rt.Own. A null, which
 // only hand-written Go leaves in a field, is equal to null alone.
 func (e *emitter) sealedEqual(td *check.TypeDecl, name string) {
 	e.open("func %s(a, b %s) bool {", e.names[equalFn{td}], name)

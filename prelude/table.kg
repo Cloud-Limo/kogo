@@ -23,6 +23,8 @@ external class Pile<T>
 external fun <T> pile(): Pile<T>
 // A copy, as toMap is.
 external fun <T> Pile<T>.toList(): List<T>
+// How many were added: a read, as toList is, with no copy made.
+external val <T> Pile<T>.size: Int
 change external fun <T> Pile<T>.add(element: T)
 
 external class Cell<T>

@@ -256,6 +256,9 @@ func TestPanicsOnInput(t *testing.T) {
 			"panics-on-input", "?: error panics on what g's caller sent"},
 		// check panics as require does.
 		{share("    ‸check(input.n > 0) { \"n\" }\n    \"\"") + checks, "panics-on-input", "check panics on what f's caller sent, and the server answers a 500: refuse instead, with ensure,"},
+		// Read on trial, as the argument of List's plus: refused once.
+		{share("    val xs = listOf(\"a\") + listOf(input.note ?: ‸error(\"Enter a note.\"))\n    xs.first()") + "\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>",
+			"panics-on-input", "?: error panics on what f's caller sent"},
 	})
 }
 

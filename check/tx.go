@@ -12,7 +12,8 @@ import (
 
 // txCalls refuses a call, in body, a block handed a Tx, of a local fun
 // or a lambda kept in a val made outside the block, whose body, or that
-// of one it calls so, does what var-in-tx refuses written in the block. A function handed in as a parameter is not seen into.
+// of one it calls so, does what var-in-tx refuses written in the block.
+// A function handed in as a parameter is not seen into.
 func (c *checker) txCalls(body *syntax.Block) {
 	block := nodes(body)
 	syntax.Walk(body, func(n syntax.Node) {
@@ -49,10 +50,11 @@ func (c *checker) callee(cl *syntax.Call, block map[syntax.Node]bool) (string, s
 	return "", nil
 }
 
-// txBreach gives the code and what for the error when d, a local fun or a
-// kept lambda called in block, or one it calls, assigns a var declared
-// outside block and outside each of them. chain holds those that call d, and own their
-// nodes. A local fun nested in d is read only where it is called.
+// txBreach gives the code and what for the error when d, a local fun or
+// a kept lambda called in block, or one it calls, assigns a var
+// declared outside block and outside each of them. chain holds those
+// that call d, and own their nodes. A local fun nested in d is read
+// only where it is called.
 func (c *checker) txBreach(d syntax.Node, block map[syntax.Node]bool, chain []syntax.Node, own map[syntax.Node]bool) (code, what string) {
 	if slices.Contains(chain, d) {
 		return "", "" // recursion: d is read already

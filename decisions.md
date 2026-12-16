@@ -11698,10 +11698,23 @@ and "the simplicity of the Kogo calling model seems central to me".
 - **The archive** is the branch `selfhost-archive`, `main` at f40917f,
   the last commit with the self-host and the tables.
 - **What stays** is what any program may use: the data classes' `==`,
-  DEV-1814's names, `!is`, `is` on a sealed interface and `-ext`.
-- **The seam** is spec 7's opening and `doc/design.md`'s thesis: no
-  call changes what its caller holds, and state shared between funs is
-  Go's, behind a binding.
+  DEV-1814's names, `!is`, `is` on a sealed interface and `-ext`. The
+  names that came in for the self-host and nothing uses now stay too
+  (Greg, 17 Dec 2026); DEV-1843 moves `Utf8`, `fromCodePoint` and the
+  `unicode` names to `kogox`.
+- **Shared state is the database's** (Greg, 17 Dec 2026), reached
+  through a `Tx`; what the prelude keeps in memory is Go's, behind its
+  own bindings, and an extension stays pure as 13.1 says. Not taken:
+  13.1 letting an extension keep state of its own in Go, about 3 lines
+  of spec, which brings a counter in Go called inside a transaction
+  that runs again, with nothing to catch it.
+- **A lambda that keeps a `var`** is a value that changes, and spec 7
+  names it rather than refuse it (Greg, 17 Dec 2026): no program is
+  known to write one. Not taken: a rule refusing such a lambda anywhere
+  but straight in a parameter of function type, about 40 / 15, which
+  would still need a sentence for a fun that takes the lambda and keeps
+  it. A program found writing one reopens this.
 
-Reopens if a program of the request shape needs shared changing state
-that a binding cannot give.
+Reopens if a program of the request shape needs changing state in
+memory, as a cache or a limiter, which neither Postgres nor a binding
+of the prelude's gives.

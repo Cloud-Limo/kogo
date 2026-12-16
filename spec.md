@@ -689,8 +689,12 @@ only by code written inside the fun that declares it, a local fun or
 a lambda of its own included; and the world outside the program,
 which a fun reaches only through a handle among its parameters, or a
 test through a stand-in it makes (16.4). State that must change and be
-shared between funs is Go's, behind a binding (section 13), whose Go
-keeps these promises unchecked.
+shared between funs is the database's, reached through a `Tx` (section
+10). What the prelude keeps in memory is Go's, behind its own bindings.
+
+A lambda that assigns a `var` and is kept in a value carries the `var`
+with it, and so is a value that changes. Nothing refuses it; a program
+that wants such state keeps it in the database.
 
 A function can only do what its parameters let it do.
 

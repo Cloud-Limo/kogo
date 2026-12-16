@@ -12,10 +12,11 @@ not the goal; redundancy a checker can use (types, exhaustiveness,
 constraints) is worth typing.
 
 Kogo is built on Go and can always hand a part to Go: that is its seam.
-State that changes and is shared between funs lives in Go, behind a
-binding that takes values and answers values, as the runners, mail and
-SQL do, so a Kogo program holds nothing that changes (spec 7). The
-compiler is a Go program, which Kogo does not aim to replace.
+A program's state that changes and is shared between funs is
+Postgres's, reached through a `Tx`; what the library keeps in memory
+(the runners, mail, the pool) is Go's, behind the prelude's bindings.
+So a Kogo program holds nothing that changes (spec 7). The compiler is
+a Go program, which Kogo does not aim to replace.
 
 ## Principles
 

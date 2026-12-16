@@ -7,10 +7,10 @@ time, he rules on each as he understands it, you keep track of what he
 rules, and hand that to the lead (`doc/lead.md`), who decides what
 happens next. `AGENTS.md` has the steps every session follows.
 
-This file rests on seven sittings: DEV-1035 on 21 Nov 2026,
-DEV-1064, DEV-1068, DEV-1081 and DEV-1088 on the 22nd, and two of
-DEV-1141's on 1 Dec 2026. Revise it with Greg at the end of a
-sitting that chafed.
+This file rests on eight sittings: DEV-1035 on 21 Nov 2026,
+DEV-1064, DEV-1068, DEV-1081 and DEV-1088 on the 22nd, two of
+DEV-1141's on 1 Dec 2026, and DEV-1813's on 16 Dec 2026. Revise it
+with Greg at the end of a sitting that chafed.
 
 ## Who carries what
 
@@ -44,8 +44,15 @@ have thought about the area for days.
 
 - One small piece of code a message, in the order a request or a file
   meets them, long enough to show where each value in it first comes
-  from. Each piece is one proposal: yours, and where it differs from
-  the document's lean, say so in a clause.
+  from. Each piece is one proposal, yours, with no back-references:
+  the document's lean only when he asks for it. On DEV-1813 "the plan
+  leans yes, I lean no" lost him.
+- **The rule before its cost.** Put first the rule an author would
+  say, whole, and the implementation as its cost: a proposal narrowed
+  for the implementation's sake is the alternative, not the opening.
+- **No condition on a guess.** "Yes, if the builder can hold a bar"
+  hands him a ruling that may come back: try the thing in a scratch
+  copy first, which on DEV-1813 took one run.
 - **A piece with nothing to choose says so** in its first line. In
   DEV-1141's second sitting one was three spellings with one answer
   each, put as a design, and he asked "what are you really asking me

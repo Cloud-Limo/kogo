@@ -682,6 +682,20 @@ the parser.
 
 ## 7. Effects
 
+**Nothing a Kogo program holds changes.** A value is what it was made
+as, and a call cannot change anything its caller holds, but by running
+a lambda the caller wrote. Two things change: a local `var`, assigned
+only by code written inside the fun that declares it, a local fun or
+a lambda of its own included; and the world outside the program,
+which a fun reaches only through a handle among its parameters, or a
+test through a stand-in it makes (16.4). State that must change and be
+shared between funs is the database's, reached through a `Tx` (section
+10). What the prelude keeps in memory is Go's, behind its own bindings.
+
+A lambda that assigns a `var` and is kept in a value carries the `var`
+with it, and so is a value that changes. Nothing refuses it; a program
+that wants such state keeps it in the database.
+
 A function can only do what its parameters let it do.
 
 - There are no globals, singletons or ambient state. The clock, the
@@ -739,46 +753,6 @@ action fun announce(console: Console, message: String) {
   row has committed, with none open, so it may send at once (18.4). An
   effect's `act` is an `action fun`, called with no transaction open
   (18.2).
-
-### 7.2 State that changes
-
-`kogo.table` holds three handles, which a fun makes and passes, as it
-passes a `Db`: `Table<K, V>`, `Pile<T>` and `Cell<T>`
-(`prelude/table.kg`). Two names may hold one, so a call, a `copy` and a
-kept value each see a later write.
-
-- A binding that writes one says `change` before `external`: `put`,
-  `getOrPut`, `add` and `set`. The word is the prelude's alone
-  (`change-word`), and it does not spread: a fun that calls one says
-  nothing, since the handle's type in its signature, or a type that
-  holds one, shows it.
-- In a block handed a `Tx`, a handle from outside the block, or a
-  value from outside that holds one, is read by a binding not marked
-  `change` (`t[k]`, `toMap()`, `size`, `get()`) and handed to nothing else, as
-  a value or inside one (`table-in-tx`): the block may roll back or run
-  again, as for `var-in-tx` (10.7). A read whose answer holds a handle
-  is read so in turn, and a call on an unwritten `this` that holds one
-  is such a read or refused. A local `fun`, or a lambda kept in a
-  `val`, that the block calls is held to this rule, as is one that
-  such a fun calls; one handed in as a parameter, or a kept lambda the
-  block hands to a fun or a binding, is not seen into, as for a `var`.
-- A handle is made in a fun: it is refused as a top-level `val`'s
-  value and as a property of an environment, or inside a value either
-  holds (`table-kept`). Such a handle would outlive one request, and
-  its Go takes no lock: Go ends the process with "fatal error:
-  concurrent map writes" when two goroutines write one map at once, a
-  check it makes at best, so a map may instead be quietly wrong, and a
-  `Pile`'s slice is not checked at all.
-- A `Table`'s key is a `String`, an `Int`, a `Long`, a `Uuid`, an
-  enum, or a data class whose every property is a key, its type
-  arguments put in for its type parameters (`table-key`). A
-  nullable property, a `Double` and a `List` are none, and the error
-  names the property. A generic fun that keys a `Table` by its type
-  parameter, in its body, by reading or writing one handed in, or
-  through a generic fun it calls with it, is refused where a call
-  makes that parameter any type but a `String`, an `Int`, a `Long`, a
-  `Uuid` or an enum: a data class keys a `Table` only where the
-  table's type names it.
 
 ## 8. Bugs are panics
 
@@ -1290,13 +1264,12 @@ fun checkout(db: Db, cart: Cart): Either<OrderError, Order> =
   so the block must have no effect outside the transaction
   (`action-in-tx`, section 7).
 - For the same reason a block handed a `Tx` assigns no `var` declared
-  outside it (`var-in-tx`), nor writes a table from outside it
-  (`table-in-tx`, 7.2), in a lambda of the block too, since a
+  outside it (`var-in-tx`), in a lambda of the block too, since a
   rerun starts from what the last run left and a rollback leaves the
   `var` as assigned: the block answers the value and the line after
   it assigns it. A `var` of the block's own is assigned freely. A
   local `fun`, or a lambda kept in a `val`, that the block calls is
-  held to the same rules, as is one that such a fun calls: the call
+  held to the same rule, as is one that such a fun calls: the call
   is refused where the fun's body does what the block may not. A
   function the checker cannot see into is not: one handed in as a
   parameter, or a kept lambda the block hands to a fun or a binding
@@ -1589,7 +1562,7 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `"$c"`, `c.toString()`, and a walk by `Char` that builds text, as `s.map { if (it == '&') "&amp;" else "$it" }.joinToString("")` (`char-text`) | `replace`, `filter`, `take` or `substring` on the `String` the `Char` came from (section 3) |
 | `Regex("…")`, or the type `Regex` (`kotlin-regex`); `s.replace(regex, text)`, `s.split(regex)` | `Re2("…")`, from `kogo.text`, whose pattern is RE2's, as Go reads it; `re.replace(s, text)`, `re.split(s)` (section 12) |
 | `a == b` on an `Re2` or a `MatchResult`, or on a value that holds one (`regex-equality`), which Kotlin compares by identity, as its `Regex` | compare the patterns, as strings, or the `groupValues`; where check cannot see one, `==` panics (section 3) |
-| `a == b` on a handle (`Db`, `Clock`, `Table`, ...), or on a value that holds one (`handle-equality`), which Kotlin compares by identity | compare the other properties; where check cannot see one, `==` panics (section 3) |
+| `a == b` on a handle (`Db`, `Clock`, ...), or on a value that holds one (`handle-equality`), which Kotlin compares by identity | compare the other properties; where check cannot see one, `==` panics (section 3) |
 | `"$x"` or `x.toString()` where `x` is or holds a handle (`handle-text`), which has no text | write what the handle answers, or the other properties; where check cannot see one, it panics (section 3) |
 | `java.time.*`, `java.util.UUID`, `BigDecimal` | `kogo.time.*`, `Uuid`, `Decimal` |
 | `kotlin.test.*` | `kogo.test.*` |

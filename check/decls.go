@@ -44,7 +44,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 			Classes: map[*syntax.ClassDecl]*TypeDecl{}, Fails: map[syntax.Node]Type{}, SQL: map[*syntax.SQL]*Query{}, APIs: map[*syntax.API]*API{}, Queues: map[*syntax.Queue]*Queue{}, Works: map[*syntax.Work]*WorkList{}, Envs: map[*syntax.File]Type{}, Commands: map[*syntax.Commands]*CommandList{}, Core: core,
 		},
 		pkgs: map[string]*pkg{}, members: map[string][]*Func{}, imports: map[*syntax.File]map[string]*pkg{},
-		core: core, own: own, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, localFuns: map[*syntax.FunDecl]bool{}, keyed: map[*TypeParam]string{}, keyCallSeen: map[syntax.Node]bool{}, keyRefused: map[syntax.Node]bool{}, txCalled: map[*syntax.Call]bool{}, apiNames: map[string]*syntax.API{}, lists: map[*syntax.File]map[string]*syntax.API{},
+		core: core, own: own, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, localFuns: map[*syntax.FunDecl]bool{}, txCalled: map[*syntax.Call]bool{}, apiNames: map[string]*syntax.API{}, lists: map[*syntax.File]map[string]*syntax.API{},
 	}
 	order := map[string]int{}
 	for i, f := range files {
@@ -90,7 +90,6 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 	for i := 0; i < len(c.bodies); i++ {
 		c.bodies[i]()
 	}
-	c.keyCalls()
 	c.vals(program)
 	c.inferredCycles()
 	c.gateWrites(program)
@@ -140,17 +139,11 @@ type checker struct {
 	acted      bool                      // the fun at hand has called an action
 	paths      map[path]*Var             // each path of properties a test may narrow, as a name of its own
 	inTx       int                       // how many of lambdas are handed a Tx
-	txNames    []*syntax.Ident           // names of tables from outside the innermost of them: txTables
 	localFuns  map[*syntax.FunDecl]bool  // each local fun, for txCalls
 	txCalled   map[*syntax.Call]bool     // each call txCalls refused outside a trial, refused once in nested blocks
 	txScope    *scope                    // the scope of the innermost lambda handed a Tx
 	acting     map[*syntax.Lambda]string // the lambdas that call an action, and not yet seen passed to the prelude: the action's name
 	raiseDepth int                       // how many of lambdas are outside the raise scope
-
-	keyed       map[*TypeParam]string // the type parameters that key a Table, and the fun whose body keys it: keyCalls
-	keyCallList []keyCall             // each call of a generic fun, for keyCalls
-	keyCallSeen map[syntax.Node]bool
-	keyRefused  map[syntax.Node]bool // the calls tableKey refused, which keyCalls leaves
 
 	// A jump stands only where a value goes straight to a val, an
 	// assignment, a return or a result (spec.md 6). straight is the
@@ -543,10 +536,7 @@ func (c *checker) declare(d syntax.Decl, outer string) {
 		c.later(&c.sigs, func() { c.aliased(a) })
 	case *syntax.FunDecl:
 		v.visibility = d.Mods.Visibility
-		f := &Func{Kind: Fun, Name: d.Name, External: d.Mods.External, Action: d.Mods.Calls == "action", Change: d.Mods.Calls == "change", Decl: d, vis: v}
-		if f.Change && (!d.Mods.External || c.pkg.name != "kogo" && !strings.HasPrefix(c.pkg.name, "kogo.")) {
-			c.errorf(d, "change-word", "change is written in the prelude's binding file alone, on a binding that writes a Table, a Pile or a Cell (spec.md 7.2): remove it; a fun that writes one says so by the handle's type in its signature")
-		}
+		f := &Func{Kind: Fun, Name: d.Name, External: d.Mods.External, Action: d.Mods.Calls == "action", Decl: d, vis: v}
 		c.addFunc(f, d.Receiver != nil)
 		c.later(&c.sigs, func() {
 			f.markers = c.marks(d.Mods)
@@ -582,7 +572,6 @@ func (c *checker) declare(d syntax.Decl, outer string) {
 				c.exposed(d, g.vis, g.Type)
 				c.later(&c.bodies, func() {
 					c.hostsNoFun(d, g.Type)
-					c.keptTable(d, g.Type, "the top-level val "+d.Name)
 					c.owner = g
 					if d.Value != nil {
 						c.value(d.Value, g.Type)

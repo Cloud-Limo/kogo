@@ -111,7 +111,6 @@ func (c *checker) works(program []*syntax.File) {
 					c.errorf(d.Alert, "alert", "%s returns %s: a work list's alert returns Either<E, Unit>, its own failure or nothing, which the runner logs", d.Alert.Name, f.Result)
 				}
 				l.Alert, l.Env = f, f.Params[0].Type
-				c.keptEnv(d.Alert, l.Env)
 			}
 			for _, id := range d.Queues {
 				q := queues[id.Name]

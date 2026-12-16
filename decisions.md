@@ -10171,6 +10171,8 @@ Reopens when the JVM or Go is moved to another Unicode.
 
 ## kogo.table: Table, Pile and Cell, and the word change (DEV-1746), 12 Dec 2026
 
+Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
+
 Greg's calls of 13 Dec 2026, on DEV-1669, copied as the lead wrote them:
 
 - **The word for a write to a table is `change`, and it does not
@@ -10247,6 +10249,8 @@ Reopens if the lexer and parser of DEV-1669 need a key of another
 type, or find a read in a `Tx` block refused that is safe.
 
 ## A local fun a Tx block calls is held to its rules (DEV-1754), 12 Dec 2026
+
+Reversed for the tables by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below; its `var-in-tx` half stands.
 
 `var-in-tx` and `table-in-tx` read only the block's text, so a local
 fun or a kept lambda the block called could assign a `var` or write a
@@ -10362,6 +10366,8 @@ Reopens if the lexer of DEV-1669, written on it, wants a name these
 do not give, or its measure finds `src[off]` far from Go's index.
 
 ## The lexer and parser in Kogo, beside the Go's (DEV-1669), 13 Dec 2026
+
+Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
 
 `selfhost/syntax` is `syntax/lex.go`, `parse.go` and `tree.go`
 translated into Kogo, fun for fun in their order, with a printer of
@@ -10891,6 +10897,8 @@ copies, or if flips' default cache breaks where no test now runs it.
 
 ## A generic fun's own Table checked at its call (DEV-1816), 16 Dec 2026
 
+Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
+
 - **The facts are gathered as the bodies are read and settled once
   after them**: `tableKey` notes each type parameter it meets as a
   Table's key, each call of a generic fun is noted, and `keyCalls`
@@ -10970,6 +10978,8 @@ Reopens if a program wants `withIndex()` as a value, as
 `xs.withIndex().filter { ... }`.
 
 ## A Table's Go map keyed by its key's layout (DEV-1815), 16 Dec 2026
+
+Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
 
 A `Table` boxed each key in a `map[any]int`. It now keeps one plain
 map, chosen in `table()` by the key's Go kind: `int64` for an Int or
@@ -11126,6 +11136,8 @@ Reopens if Kogo comes to promise Kotlin's reading of a pattern.
 
 ## A data class keys a Table (DEV-1821), 16 Dec 2026
 
+Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
+
 Built from DEV-1813's `Guide:` note, ruling 1: the emitter writes the
 key's type into the Go (`Keyed_fun`, `Keyed_Get`, `Keyed_Put`) where
 the Table's type names a data class as its key.
@@ -11203,6 +11215,8 @@ as noise.
 
 ## The checker comparison stays out of the merge check (DEV-1813), 16 Dec 2026
 
+Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
+
 Greg's ruling 7 on the checker's port: `mise run selfhost-check`
 joins no check the clerk runs until Greg is weighing a switch to the
 Kogo checker. Each slice's PR runs it first, mends whatever has
@@ -11218,6 +11232,8 @@ the plan's lean, the merge check from slice 6.
 Reopens when a switch is weighed, as above.
 
 ## The checker's port, slice 1: keys and the comparison (DEV-1825), 16 Dec 2026
+
+Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
 
 Choices `doc/plans/checker-port.md` left open, made in slice 1:
 
@@ -11266,6 +11282,8 @@ Reopens if a later slice finds a key here that it cannot extend.
 
 ## Table.getOrPut reads a null value as no value (DEV-1824), 16 Dec 2026
 
+Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
+
 `getOrPut` on a `Table<K, V?>` whose key holds null runs its block
 and puts what it gives, as Kotlin's `MutableMap.getOrPut` does, since
 its meaning is Kotlin's. The Go asks whether a found value is a nil
@@ -11278,6 +11296,8 @@ not Kotlin's. Its block is listed as run in place, once at most, in
 Reopens if a nullable's Go is ever not a pointer.
 
 ## The checker's port, slice 2: scopes, bindings and stand-ins (DEV-1831), 16 Dec 2026
+
+Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
 
 Choices `doc/plans/checker-port.md` and slice 1 left open, made in
 slice 2:
@@ -11350,6 +11370,8 @@ here that it cannot extend, or a binding for Go's `regexp` and
 
 ## The checker's port, slice 3: markers, refusals and vals (DEV-1833), 16 Dec 2026
 
+Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
+
 Choices `doc/plans/checker-port.md` and slices 1 and 2 left open,
 made in slice 3:
 
@@ -11397,6 +11419,8 @@ Reopens if a later slice needs a symbol's markers before its
 signature is read, or Kogo's `Map` keyed by a data class hashes.
 
 ## The checker's port, slice 4: the effects (DEV-1834), 16 Dec 2026
+
+Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
 
 Choices `doc/plans/checker-port.md` and slices 1 to 3 left open,
 made in slice 4:
@@ -11451,6 +11475,8 @@ Reopens if slice 5 or 6 needs a queue of bodies after all.
 
 ## The checker's port, slice 5: the application's lists (DEV-1835), 16 Dec 2026
 
+Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
+
 Choices `doc/plans/checker-port.md` and slices 1 to 4 left open,
 made in slice 5:
 
@@ -11501,6 +11527,8 @@ Reopens if slice 6's signer does not fit where `db` stands.
 
 ## The checker's port, slice 6: the SQL (DEV-1836), 16 Dec 2026
 
+Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
+
 Choices `doc/plans/checker-port.md` and slices 1 to 5 left open,
 made in slice 6:
 
@@ -11547,6 +11575,8 @@ Reopens if the SQL pass's types change, or a second program wants
 Go's engines through an extension of its own.
 
 ## The Kogo lexer steps a sql literal a character at a time (DEV-1830), 16 Dec 2026
+
+Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
 
 Where the Go's `sql` steps past a byte that is no template with
 `l.off++`, the Kogo steps the whole character, as its `str` does:
@@ -11615,6 +11645,8 @@ emitter passes the `==` in.
 
 ## A small table under a data class key holds no map (DEV-1840), 16 Dec 2026
 
+Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
+
 The checker makes about 171,000 tables under a data class key in one
 check of cusoon2's port, most of a few keys, and each made a Go map it
 barely used (DEV-1837). Such a table now holds a nil map while it has
@@ -11646,3 +11678,43 @@ moves.
 
 Reopens if a profile shows the scan, or a data class key whose `==`
 is dear enough that eight compares cost more than a map.
+
+## The self-host and the tables are cut (DEV-1841), 16 Dec 2026
+
+Greg, 16 Dec 2026: "Kogo IS built on Go ... So Kogo the language can
+always 'bail out' to Go. From this perspective, rewriting the Kogo
+compiler in Kogo is questionable. It has been an edifying exercise,
+but it is 3-4 times slower and no smaller. So trying to make Kogo more
+like Go so that we can do away entirely with Go is not on the agenda",
+and "the simplicity of the Kogo calling model seems central to me".
+
+- **It reverses** "kogo.table" of 12 Dec 2026 (Greg's calls of
+  13 Dec), the port's go-ahead of 16 Dec 2026 (DEV-1813) and the
+  changes taken for them: the Kogo parser (DEV-1669) and checker
+  (DEV-1825 to DEV-1836), `Table`, `Pile`, `Cell`, the word `change`,
+  and the rules `table-kept`, `table-key`, `table-in-tx` and
+  `change-word`. Each such section above points here. `var-in-tx`
+  stands whole.
+- **The archive** is the branch `selfhost-archive`, `main` at f40917f,
+  the last commit with the self-host and the tables.
+- **What stays** is what any program may use: the data classes' `==`,
+  DEV-1814's names, `!is`, `is` on a sealed interface and `-ext`. The
+  names that came in for the self-host and nothing uses now stay too
+  (Greg, 17 Dec 2026); DEV-1843 moves `Utf8`, `fromCodePoint` and the
+  `unicode` names to `kogox`.
+- **Shared state is the database's** (Greg, 17 Dec 2026), reached
+  through a `Tx`; what the prelude keeps in memory is Go's, behind its
+  own bindings, and an extension stays pure as 13.1 says. Not taken:
+  13.1 letting an extension keep state of its own in Go, about 3 lines
+  of spec, which brings a counter in Go called inside a transaction
+  that runs again, with nothing to catch it.
+- **A lambda that keeps a `var`** is a value that changes, and spec 7
+  names it rather than refuse it (Greg, 17 Dec 2026): no program is
+  known to write one. Not taken: a rule refusing such a lambda anywhere
+  but straight in a parameter of function type, about 40 / 15, which
+  would still need a sentence for a fun that takes the lambda and keeps
+  it. A program found writing one reopens this.
+
+Reopens if a program of the request shape needs changing state in
+memory, as a cache or a limiter, which neither Postgres nor a binding
+of the prelude's gives.

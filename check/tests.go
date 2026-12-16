@@ -33,7 +33,6 @@ func (c *checker) tests(program []*syntax.File) {
 		}
 		env := c.typ(f.Env.Type)
 		c.info.Envs[f] = env
-		c.keptEnv(f.Env, env)
 		// A Db the environment holds is the test main's database, and a
 		// committing test's own is a copy: code handed the first writes
 		// where the test does not read.

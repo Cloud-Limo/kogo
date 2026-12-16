@@ -760,7 +760,7 @@ func (c *checker) ranked(left []candidate, args []*syntax.Arg) (candidate, Type,
 		if elem(k) || open(want, k.b) {
 			continue
 		}
-		errs, stmts, acted, tried, names := c.errs, c.stmts[c.owner], c.acted, len(c.tried), c.txNames
+		errs, stmts, acted, tried := c.errs, c.stmts[c.owner], c.acted, len(c.tried)
 		c.trials++
 		t := c.expr(args[0].Value, want)
 		c.trials--
@@ -770,7 +770,7 @@ func (c *checker) ranked(left []candidate, args []*syntax.Arg) (candidate, Type,
 			}
 			return k, t, true
 		}
-		c.errs, c.acted, c.txNames = errs, acted, names
+		c.errs, c.acted = errs, acted
 		if len(stmts) < len(c.stmts[c.owner]) {
 			c.stmts[c.owner] = stmts
 		}

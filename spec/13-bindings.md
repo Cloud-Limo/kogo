@@ -55,9 +55,6 @@ external fun List<Long>.sum(): Long
   outside (7.1): `Console.println` and `Http.perform` are actions.
   Any other binding says nothing, `Console.readln`, `Clock.now` and
   `Http.ask` among them, and nothing checks that it is right to.
-- `change external fun` marks a binding of the prelude's that writes
-  a `Table`, a `Pile` or a `Cell` (spec.md 7.2): `put`, `getOrPut`,
-  `add` and `set`. No other file writes the word (`change-word`).
 - `@go("package")` names the Go package of the declaration it precedes.
 
 Bindings are written by whoever maintains the prelude, and by an
@@ -98,8 +95,8 @@ data class Polygon(val name: String, val corners: List<Corner>)
   declare no funs (`extension-decl`).
 - **Pure only.** An extension takes values and gives a value. It takes
   and gives no handle (`Db`, `Tx`, `SerializableTx`, `Raise`, `Http`,
-  `Console`, `Log`, `Clock`, `Request`, `Smtp`, `Test`, `Table`, `Pile`,
-  `Cell`), nor a value that holds one,
+  `Console`, `Log`, `Clock`, `Request`, `Smtp`, `Test`), nor a value
+  that holds one,
   and has no type parameter, which could be handed one
   (`extension-handle`); it is not an `action fun` (`extension-action`).
   What reaches a database, a network or a clock is the prelude's. That

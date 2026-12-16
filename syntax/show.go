@@ -60,8 +60,7 @@ func write(b *strings.Builder, v reflect.Value) {
 // Tree prints a file as syntax/testdata/examples.tree holds it: a line
 // of its name, its @file:OptIn, its package and its imports, then one
 // a declaration, then one an api list, the environment, a test, a
-// commands list, a queue or a work list. selfhost/syntax prints the
-// same from the parser written in Kogo.
+// commands list, a queue or a work list.
 func Tree(f *File) string {
 	var b strings.Builder
 	b.WriteString("== " + f.Name + " " + Show(f.OptIn) + " " + f.Package.Name + " " + Show(f.Imports) + "\n")

@@ -11124,6 +11124,39 @@ Kotlin's: under a name of Kogo's own the pattern is simply Go's, and
 
 Reopens if Kogo comes to promise Kotlin's reading of a pattern.
 
+## A data class keys a Table (DEV-1821), 16 Dec 2026
+
+Built from DEV-1813's `Guide:` note, ruling 1: the emitter writes the
+key's type into the Go (`Keyed_fun`, `Keyed_Get`, `Keyed_Put`) where
+the Table's type names a data class as its key.
+
+- **A data class with a type parameter keys a Table where its type
+  arguments make every property a key**: `Box<String>` does,
+  `Box<Double>` does not, and `Box<T>` in a generic fun does not,
+  since `T` is no key and Go would not compare `Box[T]`. Not taken:
+  refusing every generic data class, which the rule as Greg put it
+  does not.
+- **A generic fun that reads or writes a Table handed in keys it by
+  its type parameter**, as one that makes its own does (`keyCalls`):
+  its `t[k]` is emitted as `Table_Get`, which on a data class's
+  Table reads a key as the wrong layout. Not taken: a third set of
+  Go funs that tells the two apart at run time, which the note's
+  measure of a boxed map's cost rules out.
+- **The refusal names the first property that is no key, and through
+  a nested data class each step to it**; a nullable property, a
+  `Double` and a `List` each say why, and any other names its type.
+- **`toMap` stays `Table_ToMap`** for both, reading `keys` and
+  `values` alone.
+- **A key's data classes are looked into 8 deep and no further**
+  (`keyDepth`), so one that holds itself in a growing type, as
+  `data class B<T>(val x: B<B<T>>)`, ends refused. Not taken: refusing
+  a property whose declared type names a data class it is in, which
+  ends sooner with a shorter message but costs a walk of each type.
+
+Reopens DEV-1815's "Reopens if a key of another kind is let in by
+`table-key`": done here. Reopens if a generic fun needs a data class
+key: a slower general `get` for generic funs only, as the note says.
+
 ## `!is` in an expression (DEV-1822), 16 Dec 2026
 
 - **`!is` is the `!` with `is` right after it, no space**, as `!in`

@@ -15,10 +15,12 @@ import (
 // A Table keeps its entries in the order their keys were first put.
 // K is any in Go, since a Kogo type parameter is any, so a Go map
 // cannot be keyed by K itself. A key is read through a pointer as the
-// Go type of its layout, so none is boxed. table-key lets in only a
-// String, an Int, a Long, a Uuid or an enum, but it does not see a
-// Table a generic fun makes for itself keyed by its type parameter:
-// a key of another kind reaches table() unchecked, and panics there.
+// Go type of its layout, so none is boxed. A data class key is
+// emitted to the Keyed_ funs, with K written as its Go type, which
+// Go's own map keys. table-key lets in only a String, an Int, a Long,
+// a Uuid, an enum or such a data class, but it does not see a Table a
+// generic fun makes for itself keyed by its type parameter: a key of
+// another kind reaches table() unchecked, and panics there.
 type Table[K, V any] struct{ *entries[K, V] }
 
 type entries[K, V any] struct {
@@ -33,6 +35,7 @@ type index struct {
 	longs   map[int64]int
 	strings map[string]int
 	uuids   map[kogo.Uuid]int
+	typed   any // a data class's map[K]int, which only Keyed_ funs read
 }
 
 func Table_fun[K, V any]() Table[K, V] {
@@ -46,7 +49,7 @@ func Table_fun[K, V any]() Table[K, V] {
 	case t == reflect.TypeFor[kogo.Uuid]():
 		x.uuids = map[kogo.Uuid]int{}
 	default:
-		panic("a Table's key is a String, an Int, a Long, a Uuid or an enum, and " + t.String() + " is none (table-key)")
+		panic("a Table's key is a String, an Int, a Long, a Uuid, an enum, or a data class where the Table's type names it, and " + t.String() + " is none (table-key)")
 	}
 	return Table[K, V]{&entries[K, V]{at: x}}
 }
@@ -101,6 +104,31 @@ func Table_Put[K, V any](this Table[K, V], key K, value V) rt.Unit {
 		this.values[i] = value
 	} else {
 		this.at.add(unsafe.Pointer(&key), len(this.keys))
+		this.keys = append(this.keys, key)
+		this.values = append(this.values, value)
+	}
+	return rt.Unit{}
+}
+
+// Keyed_fun is table() where the emitter knows the key is a data
+// class, as are Keyed_Get and Keyed_Put get and put; toMap reads no map.
+func Keyed_fun[K comparable, V any]() Table[K, V] {
+	return Table[K, V]{&entries[K, V]{at: index{kind: reflect.Struct, typed: map[K]int{}}}}
+}
+
+func Keyed_Get[K comparable, V any](this Table[K, V], key K) *V {
+	if i := this.at.typed.(map[K]int)[key] - 1; i >= 0 {
+		return rt.Ptr(this.values[i])
+	}
+	return nil
+}
+
+func Keyed_Put[K comparable, V any](this Table[K, V], key K, value V) rt.Unit {
+	m := this.at.typed.(map[K]int)
+	if i := m[key] - 1; i >= 0 {
+		this.values[i] = value
+	} else {
+		m[key] = len(this.keys) + 1
 		this.keys = append(this.keys, key)
 		this.values = append(this.values, value)
 	}

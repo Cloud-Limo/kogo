@@ -14,6 +14,7 @@ package checkcmp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -33,15 +34,12 @@ import (
 
 const root = "../../.."
 
-// covered holds the codes slices 1 to 5 raise: the declarations',
+// covered holds the codes slices 1 to 6 raise: the declarations',
 // the expressions', calls' and statements', the markers' and
-// Kotlin's refusals, the effects' and the application's lists'. An
-// error of one of them is compared where it stands at a node the
-// slices read (coveredNodes); any other is not yet covered. Of slice
-// 2's files, regex-pattern and moment-text read Go's own regexp and
-// time: not yet. Of slice 4's, gate-writes reads slice 6's
-// statements; of slice 5's, effect-table, soonest, effect-row and
-// sql-check are the SQL pass's, slice 6's.
+// Kotlin's refusals, the effects', the application's lists' and the
+// SQL's, the SQL pass's own among them. An error of one of them is
+// compared where it stands at a node the slices read (coveredNodes);
+// any other is not yet covered.
 var covered = codes("kogo-package", "external", "extension-decl", "extension-action",
 	"extension-handle", "duplicate", "unknown-import", "test-import", "test-only", "own-import", "member-import",
 	"nested-type", "marker", "for-host", "change-word", "val-type", "internal", "type-params", "override",
@@ -67,7 +65,18 @@ var covered = codes("kogo-package", "external", "extension-decl", "extension-act
 	// slice 5's
 	"panics-on-input", "wire-row", "action-gate", "holds-tx", "wire-name", "operation", "no-check",
 	"check-shape", "gate", "wire", "command", "command-input", "alert", "work", "unserved", "clock",
-	"step", "queue-part", "part-order", "tx-kind", "act-db")
+	"step", "queue-part", "part-order", "tx-kind", "act-db",
+	// slice 6's, the SQL pass's faults among them, and slice 2's two
+	// that read Go's engines through selfhost/ext/engine
+	"regex-pattern", "moment-text", "gate-writes", "effect-table", "soonest", "effect-row", "sql-check",
+	"sql-parameter-type", "sql-utility", "sql-columns", "sql-nullable", "sql-column-missing",
+	"sql-column-unused", "sql-absent", "sql-column-type", "sql-field-missing", "sql-field-unused",
+	"sql-duplicate-column", "sql-empty", "sql-parameter-syntax", "sql-rejected", "sql-rule-with",
+	"sql-unmapped-type", "sql-untyped-parameter", "sql-wrap", "sql-writing-with",
+	// raised by slices 2 and 3 under a code their Go builds, which
+	// covered did not name till now
+	"type-mismatch", "list-operand", "set-operand", "this", "bytes-equality", "handle-equality",
+	"regex-equality")
 
 // notYet holds what begins or ends the message of each error a later
 // slice raises at a declaration with a code of covered: its fun is
@@ -92,7 +101,8 @@ type source struct{ Name, Text string }
 type input struct {
 	name                  string
 	prelude, ext, program []source
-	sigs                  check.Signatures // nil, or the port's database
+	sigs                  check.Signatures          // nil, or the port's database
+	ksigs                 *func(kg.SqlAt) kg.Signed // the same database, as the Kogo checker asks it
 }
 
 func read(t *testing.T, path string) string {
@@ -110,7 +120,7 @@ func kgFiles(t *testing.T, dir, from string) []source {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && (d.Name() == "node_modules" || d.Name() == ".git" || d.Name() == "out") {
+		if d.IsDir() && path != dir && (d.Name() == "node_modules" || d.Name() == ".git" || d.Name() == "out" || path == filepath.Join(root, "selfhost", "ext")) {
 			return filepath.SkipDir
 		}
 		if !d.IsDir() && strings.HasSuffix(path, ".kg") {
@@ -150,7 +160,11 @@ func inputs(t *testing.T) []input {
 			if err := json.Unmarshal([]byte(read(t, n)), &c); err != nil {
 				t.Fatal(err)
 			}
-			in = append(in, input{"case " + filepath.Base(n)[:12], c["prelude"], nil, c["program"], nil})
+			in = append(in, input{"case " + filepath.Base(n)[:12], c["prelude"], nil, c["program"], nil, nil})
+			if answers, ok := c["signatures"]; ok { // run's cases, which the tests' own signer signs
+				g, k := replay(answers)
+				in[len(in)-1].sigs, in[len(in)-1].ksigs = g, &k
+			}
 		}
 	}
 	pre := thePrelude(t)
@@ -158,21 +172,23 @@ func inputs(t *testing.T) []input {
 		names, _ := filepath.Glob(filepath.Join(root, dir, "*.kg"))
 		for _, n := range names {
 			name := dir + "/" + filepath.Base(n)
-			in = append(in, input{name, pre, nil, []source{{filepath.Base(n), read(t, n)}}, nil})
+			in = append(in, input{name, pre, nil, []source{{filepath.Base(n), read(t, n)}}, nil, nil})
 		}
 	}
-	in = append(in, input{"selfhost", pre, nil, kgFiles(t, filepath.Join(root, "selfhost"), root), nil})
+	// The Kogo checker, with its own extension, as mise run
+	// selfhost-check hands it to kogo emit.
+	in = append(in, input{"selfhost", pre, kgFiles(t, filepath.Join(root, "selfhost", "ext"), root), kgFiles(t, filepath.Join(root, "selfhost"), root), nil, nil})
 	// A program with a binding file, as kogo check -ext reads one.
 	bindings := filepath.Join(root, "testdata", "bindings")
-	in = append(in, input{"testdata/bindings", pre, kgFiles(t, filepath.Join(bindings, "ext"), bindings), kgFiles(t, filepath.Join(bindings, "program"), bindings), nil})
+	in = append(in, input{"testdata/bindings", pre, kgFiles(t, filepath.Join(bindings, "ext"), bindings), kgFiles(t, filepath.Join(bindings, "program"), bindings), nil, nil})
 	if dir := os.Getenv("KOGO_CHECK_PORT"); dir != "" {
 		var ext []source // its binding files, as kogo check -ext reads them
 		if e := os.Getenv("KOGO_CHECK_EXT"); e != "" {
 			ext = kgFiles(t, e, e)
 		}
-		port := input{"cusoon2's port", pre, ext, kgFiles(t, dir, dir), nil}
-		// The Go checker asks the database of $KOGO_CHECK_DATABASE for
-		// its literals' signatures, so that its facts are compared.
+		port := input{"cusoon2's port", pre, ext, kgFiles(t, dir, dir), nil, nil}
+		// Both checkers ask the database of $KOGO_CHECK_DATABASE for
+		// their literals' signatures, so that their facts are compared.
 		if url := os.Getenv("KOGO_CHECK_DATABASE"); url != "" {
 			ctx := context.Background()
 			db, err := sqlpass.Connect(ctx, url)
@@ -181,6 +197,8 @@ func inputs(t *testing.T) []input {
 			}
 			t.Cleanup(func() { db.Close(ctx) })
 			port.sigs = check.Signer(ctx, db)
+			k := signer(ctx, db)
+			port.ksigs = &k
 		}
 		in = append(in, port)
 	}
@@ -188,7 +206,7 @@ func inputs(t *testing.T) []input {
 }
 
 // coveredNodes gives the nodes of a file whose facts and errors
-// slices 1 to 5 make: its opt-ins, package and imports, every node
+// slices 1 to 6 make: its opt-ins, package and imports, every node
 // of its declarations, bodies, values, defaults and markers included,
 // its environment and tests, and its lists, jobs and effects.
 func coveredNodes(f *syntax.File) []syntax.Node {
@@ -251,6 +269,9 @@ func allFacts(info *check.Info, program []*syntax.File) int {
 	}
 	for d := range info.Classes {
 		count(d, 1)
+	}
+	for lit := range info.SQL {
+		count(lit, 1)
 	}
 	for at := range info.Fails {
 		count(at, 1)
@@ -319,8 +340,113 @@ func goDump(info *check.Info, nodes []syntax.Node) []string {
 		if t, ok := info.Fails[n]; ok {
 			lines = append(lines, key+"fails with "+t.String())
 		}
+		if lit, ok := n.(*syntax.SQL); ok && info.SQL[lit] != nil {
+			lines = append(lines, key+"sql "+query(info.SQL[lit]))
+		}
 	}
 	return lines
+}
+
+// query writes a sql literal's Query as dump.kg's queryText does.
+func query(q *check.Query) string {
+	row := "-"
+	if q.Row != nil {
+		row = q.Row.String()
+	}
+	var args []string
+	for _, a := range q.Args {
+		if a == nil {
+			args = append(args, "-")
+		} else {
+			args = append(args, fmt.Sprintf("%d %s", a.At().Offset, kind(a)))
+		}
+	}
+	return fmt.Sprintf("signed %t, row %s, args [%s], paths %v", q.Stmt != nil, row, strings.Join(args, " "), q.Paths)
+}
+
+// replay gives the answers check's tests recorded for their cases'
+// literals, by text, to each checker: a literal they did not record
+// is a failure to ask, which the comparison shows.
+func replay(answers []source) (check.Signatures, func(kg.SqlAt) kg.Signed) {
+	byText := map[string]string{}
+	for _, a := range answers {
+		byText[a.Name] = a.Text
+	}
+	answer := func(text string) (*sqlpass.Statement, error) {
+		var a struct {
+			Stmt  *sqlpass.Statement
+			Fault *sqlpass.Error
+		}
+		b, ok := byText[text]
+		if !ok {
+			return nil, fmt.Errorf("check's tests recorded no answer for %q", text)
+		}
+		if err := json.Unmarshal([]byte(b), &a); err != nil {
+			return nil, err
+		}
+		if a.Fault != nil {
+			return nil, a.Fault
+		}
+		return a.Stmt, nil
+	}
+	return func(lit *syntax.SQL) (*sqlpass.Statement, error) { return answer(lit.Text) },
+		func(at kg.SqlAt) kg.Signed { return signed(answer(at.Text)) }
+}
+
+// signer is check.Signer for the Kogo checker: it asks db as the Go
+// checker's does, and hands the answer over as the Kogo's types.
+func signer(ctx context.Context, db *sqlpass.Checker) func(kg.SqlAt) kg.Signed {
+	return func(at kg.SqlAt) kg.Signed {
+		var spans []sqlpass.Span
+		for _, s := range at.Spans {
+			spans = append(spans, sqlpass.Span{Start: int(s.Start), End: int(s.End)})
+		}
+		ask := db.Check
+		if !at.Typed {
+			ask = db.CheckDiscarding
+		}
+		return signed(ask(ctx, at.Text, spans))
+	}
+}
+
+// signed hands a signature over as the Kogo's types.
+func signed(st *sqlpass.Statement, err error) kg.Signed {
+	var fault *sqlpass.Error
+	if errors.As(err, &fault) {
+		return kg.Signed{Fault: &kg.Fault{Offset: int32(fault.Offset), Code: fault.Code, Message: fault.Message}}
+	} else if err != nil {
+		return kg.Signed{Failure: err.Error()}
+	}
+	out := kg.Statement{Sql: st.SQL, Columns: columns(st.Columns), Utility: st.Utility}
+	for _, p := range st.Params {
+		out.Params = append(out.Params, kg.PgParam{Source: p.Source, Offset: int32(p.Offset), Type: pgType(p.Type)})
+	}
+	for _, t := range st.Tables {
+		out.Tables = append(out.Tables, kg.PgTable{Name: t.Name, Needs: t.Needs, Reads: t.Reads})
+	}
+	return kg.Signed{Stmt: &out}
+}
+
+func pgType(t sqlpass.Type) kg.PgType {
+	out := kg.PgType{Name: t.Name, IsEnum: t.Enum, Labels: t.Labels, List: t.List, Array: t.Array}
+	if t.Fields != nil {
+		fields := columns(t.Fields)
+		out.Fields = &fields
+	}
+	return out
+}
+
+func columns(cs []sqlpass.Column) []kg.Column {
+	var out []kg.Column
+	for _, c := range cs {
+		col := kg.Column{Name: c.Name, Type: pgType(c.Type), Nullable: c.Nullable, Joined: c.Joined}
+		if c.Joins != nil {
+			joins := c.Joins
+			col.Joins = &joins
+		}
+		out = append(out, col)
+	}
+	return out
 }
 
 func object(o check.Object) string {
@@ -445,7 +571,7 @@ func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, un
 	info, goErrs := check.CheckWith(pre, ext, program, in.sigs)
 	// A database that refuses the program's SQL leaves every literal
 	// an error and no fact to compare: the comparison would pass empty.
-	if i := slices.IndexFunc(goErrs, func(e *syntax.Error) bool { return e.Code == "sql-rejected" }); in.sigs != nil && i >= 0 {
+	if i := slices.IndexFunc(goErrs, func(e *syntax.Error) bool { return e.Code == "sql-rejected" }); strings.HasPrefix(in.name, "cusoon2") && in.sigs != nil && i >= 0 {
 		e := goErrs[i]
 		return []string{fmt.Sprintf("the database of $KOGO_CHECK_DATABASE does not answer the program's SQL, as at %s:%d:%d: %s; look at its search_path and the role's grants", e.File, e.Line, e.Column, e.Message)}, 0, 0, 0, ""
 	}
@@ -457,13 +583,21 @@ func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, un
 		for _, n := range coveredNodes(f) {
 			p := n.At()
 			places[place{f.Name, p.Line, p.Column}] = true
+			// An error in a literal's text, at a parameter or where
+			// the SQL pass found its fault, is at no node: each line
+			// of the text is a place, as column 0.
+			if lit, ok := n.(*syntax.SQL); ok {
+				for l := range strings.Count(lit.Text, "\n") + 1 {
+					places[place{f.Name, lit.TextPos.Line + l, 0}] = true
+				}
+			}
 		}
 	}
 	for _, f := range program {
 		nodes[f.Name] = coveredNodes(f)
 	}
 	keep := func(file string, line, column int, code string) bool {
-		return covered[code] && places[place{file, line, column}]
+		return covered[code] && (places[place{file, line, column}] || places[place{file, line, 0}])
 	}
 	keepErr := func(e *syntax.Error) bool {
 		return keep(e.File, e.Line, e.Column, e.Code) && !later(e.Message)
@@ -480,7 +614,7 @@ func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, un
 	var checked kg.Checked
 	if p := func() (p any) {
 		defer func() { p = recover() }()
-		checked = kg.CheckWith(*kcore, kpre, kext, kprogram, in.sigs != nil)
+		checked = kg.CheckWith(*kcore, kpre, kext, kprogram, in.ksigs)
 		return nil
 	}(); p != nil {
 		return []string{fmt.Sprintf("the Kogo checker panics: %v", p)}, 0, 0, uncovered, ""
@@ -535,8 +669,8 @@ func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, un
 
 // lists writes a line for each entry of the application's tables,
 // APIs, Queues, Works and Commands, and for each operation and
-// command, as the Kogo's dump.kg writes them: what slice 5 covers.
-// What the statements reach is slice 6's.
+// command, as the Kogo's dump.kg writes them: what slices 5 and 6
+// cover.
 func lists(info *check.Info, f *syntax.File) []string {
 	ty := func(t check.Type) string {
 		if t == nil {
@@ -565,7 +699,7 @@ func lists(info *check.Info, f *syntax.File) []string {
 		for _, k := range slices.Sorted(maps.Keys(r.Asks)) {
 			asks = append(asks, fmt.Sprintf("%s=%t", k, r.Asks[k]))
 		}
-		return fmt.Sprintf(", asks [%s], acts [%s]", strings.Join(asks, " "), strings.Join(r.Acts, " "))
+		return fmt.Sprintf(", reads [%s], writes [%s], locks [%s], asks [%s], acts [%s]", strings.Join(r.Reads, " "), strings.Join(r.Writes, " "), strings.Join(r.Locks, " "), strings.Join(asks, " "), strings.Join(r.Acts, " "))
 	}
 	var out []string
 	for _, d := range f.APIs {
@@ -573,7 +707,7 @@ func lists(info *check.Info, f *syntax.File) []string {
 		if a == nil {
 			continue
 		}
-		out = append(out, fmt.Sprintf("%d API api %s: env %s, check %s, types [%s], pkg %s", d.Offset, d.Name, ty(a.Env), fn(a.Check), decls(a.Types), a.Pkg))
+		out = append(out, fmt.Sprintf("%d API api %s: env %s, check %s, types [%s], pkg %s, check reads [%s]", d.Offset, d.Name, ty(a.Env), fn(a.Check), decls(a.Types), a.Pkg, strings.Join(a.CheckReads, " ")))
 		for _, op := range a.Ops {
 			set := op.Reached.Asks != nil
 			out = append(out, fmt.Sprintf("%d API op %s: gate %s, tx %t, serializable %t, given %s, input %s, answer %s%s%s", d.Offset, op.Func.Name, fn(op.Gate), op.Tx, op.Serializable, ty(op.Given), ty(op.Input), ty(op.Answer), done(op.Reached, set), done(op.GateReached, set && op.Gate != nil)))
@@ -589,8 +723,12 @@ func lists(info *check.Info, f *syntax.File) []string {
 			funcs = append(funcs, w+"="+g.Name)
 		}
 		slices.Sort(funcs)
-		r := check.Reached{Asks: q.Asks, Acts: q.Acts}
-		out = append(out, fmt.Sprintf("%d Queue queue: env %s, row %s, value %s, prepared %s, result %s, attempts %d, soonest %s, serializable %t, pkg %s, funcs [%s]%s", d.Offset, ty(q.Env), ty(q.Row), ty(q.Value), ty(q.Prepared), ty(q.Result), q.Attempts, q.Soonest, q.Serializable, q.Pkg, strings.Join(funcs, " "), done(r, q.Asks != nil)))
+		r := check.Reached{Reads: q.Reads, Writes: q.Writes, Locks: q.Locks, Asks: q.Asks, Acts: q.Acts}
+		sel := "-"
+		if q.Select != nil {
+			sel = query(q.Select)
+		}
+		out = append(out, fmt.Sprintf("%d Queue queue: env %s, row %s, value %s, prepared %s, result %s, attempts %d, soonest %s, serializable %t, pkg %s, funcs [%s], select %s%s", d.Offset, ty(q.Env), ty(q.Row), ty(q.Value), ty(q.Prepared), ty(q.Result), q.Attempts, q.Soonest, q.Serializable, q.Pkg, strings.Join(funcs, " "), sel, done(r, q.Asks != nil)))
 	}
 	for _, d := range f.Works {
 		l := info.Works[d]

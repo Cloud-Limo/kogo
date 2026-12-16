@@ -3,6 +3,7 @@ package check
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -108,8 +109,27 @@ func run(t *testing.T, src string) (*Info, []*syntax.Error) {
 			sources["program"] = append(sources["program"], source{f.Name, text})
 		}
 	}
+	// The corpus holds each answer signature gave, by the literal's
+	// text, for checkcmp to hand the checker written in Kogo.
+	signed := map[string]bool{}
+	sources["signatures"] = []source{}
+	sign := func(lit *syntax.SQL) (*sqlpass.Statement, error) {
+		st, err := signature(lit)
+		if !signed[lit.Text] {
+			signed[lit.Text] = true
+			var fault *sqlpass.Error
+			errors.As(err, &fault)
+			b, _ := json.Marshal(struct {
+				Stmt  *sqlpass.Statement
+				Fault *sqlpass.Error
+			}{st, fault})
+			sources["signatures"] = append(sources["signatures"], source{lit.Text, string(b)})
+		}
+		return st, err
+	}
+	info, errs := Check(pre, program, sign)
 	corpus(t, sources)
-	return Check(pre, program, signature)
+	return info, errs
 }
 
 // preludeCorpus hands corpus a case checked against the real prelude,

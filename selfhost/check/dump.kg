@@ -110,7 +110,7 @@ fun Dumper.lists() {
         a.rows.forEach { id(it.op); id(it.gate) }
         val l = c.facts.apis[n] ?: continue
         val check = l.check?.let { c.decls.funs[it]?.name } ?: "-"
-        lines.add("${a.pos.offset} API api ${a.name}: env ${tyOr(l.env)}, check $check, types [${l.types.joinToString(" ") { it.pkg + "." + it.name }}], pkg ${l.pkg}")
+        lines.add("${a.pos.offset} API api ${a.name}: env ${tyOr(l.env)}, check $check, types [${l.types.joinToString(" ") { it.pkg + "." + it.name }}], pkg ${l.pkg}, check reads [${(l.checkReads?.reads ?: listOf()).joinToString(" ")}]")
         for (op in l.ops) {
             val gate = if (op.gate != null) op.gateName else "-"
             lines.add("${a.pos.offset} API op ${op.name}: gate $gate, tx ${op.tx}, serializable ${op.serializable}, given ${tyOr(op.given)}, input ${op.input.text()}, answer ${op.answer.text()}${doneText(op.reached)}${doneText(op.gateReached)}")
@@ -123,7 +123,7 @@ fun Dumper.lists() {
         q.parts.forEach { id(it.name) }
         val l = c.facts.queues[n] ?: continue
         val funcs = l.funcs.map { it.first + "=" + (c.decls.funs[it.second]?.name ?: "") }.sortedBy { it }
-        lines.add("${q.pos.offset} Queue queue: env ${tyOr(l.env)}, row ${tyOr(l.row)}, value ${tyOr(l.value)}, prepared ${tyOr(l.prepared)}, result ${tyOr(l.result)}, attempts ${l.attempts}, soonest ${l.soonest}, serializable ${l.serializable}, pkg ${l.pkg}, funcs [${funcs.joinToString(" ")}]${doneText(l.reached)}")
+        lines.add("${q.pos.offset} Queue queue: env ${tyOr(l.env)}, row ${tyOr(l.row)}, value ${tyOr(l.value)}, prepared ${tyOr(l.prepared)}, result ${tyOr(l.result)}, attempts ${l.attempts}, soonest ${l.soonest}, serializable ${l.serializable}, pkg ${l.pkg}, funcs [${funcs.joinToString(" ")}], select ${l.select?.let { queryText(it) } ?: "-"}${doneText(l.reached)}")
     }
     for (w in f.works) {
         val n = Node(file, w.pos.offset, "Work")
@@ -149,10 +149,10 @@ fun Dumper.lists() {
 
 fun tyOr(t: Ty?): String = t?.text() ?: "-"
 
-// doneText writes what funs reach, where it is set: the asks and the
-// acts (the tables are slice 6's).
+// doneText writes what funs reach, where it is set: the tables, the
+// asks and the acts.
 fun doneText(r: Done?): String =
-    if (r == null) "" else ", asks [${r.asks.joinToString(" ") { it.first + "=" + (if (it.second) "true" else "false") }}], acts [${r.acts.joinToString(" ")}]"
+    if (r == null) "" else ", reads [${r.reads.joinToString(" ")}], writes [${r.writes.joinToString(" ")}], locks [${r.locks.joinToString(" ")}], asks [${r.asks.joinToString(" ") { it.first + "=" + (if (it.second) "true" else "false") }}], acts [${r.acts.joinToString(" ")}]"
 
 // A Dumper is where dump is: the checked program, the file and the
 // lines so far.
@@ -197,7 +197,15 @@ fun Dumper.facts(n: Node) {
     c.facts.funcs[n]?.let { k -> c.decls.funs[k]?.let { lines.add(at + "declares " + funText(it)) } }
     c.facts.classes[n]?.let { lines.add(at + "declares type " + it.name) }
     c.facts.fails[n]?.let { lines.add(at + "fails with " + it.text()) }
+    c.facts.sql[n]?.let { q -> lines.add(at + "sql " + queryText(q)) }
 }
+
+// queryText writes a sql literal's Query: whether the SQL pass signed
+// it, its row, what binds each parameter and the property each column
+// fills, as Go's fmt writes a [][]int.
+fun queryText(q: Query): String =
+    "signed ${q.stmt != null}, row ${tyOr(q.row)}, args [${q.args.joinToString(" ") { a -> if (a == null) "-" else "${a.offset} ${a.kind}" }}], paths [${q.paths.joinToString(" ") { p -> "[" + (p ?: listOf()).joinToString(" ") { "$it" } + "]" }}]"
+
 fun Dumper.type(t: Type) {
     when (t) {
         is NamedType -> {

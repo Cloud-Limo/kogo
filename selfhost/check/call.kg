@@ -1,0 +1,990 @@
+// A port of check/call.go: calls, overloads and the order their type
+// arguments settle in (doc/plans/checker-port.md, sections 1, 2 and 4).
+// A candidate's binding is a cell, written as the Go writes its map:
+// what accepts settles, apply reads.
+package selfhost.check
+
+import kogo.table.Cell
+import kogo.table.Table
+import kogo.table.cell
+import kogo.table.pile
+import kogo.table.table
+import kogo.text.Re2
+import selfhost.syntax.Arg
+import selfhost.syntax.Call
+import selfhost.syntax.Expr
+import selfhost.syntax.Ident
+import selfhost.syntax.Lambda
+import selfhost.syntax.Literal
+import selfhost.syntax.Pos
+import selfhost.syntax.SQL
+import selfhost.syntax.Select
+import selfhost.syntax.StringLit
+import selfhost.syntax.Type
+import selfhost.syntax.Unary
+import selfhost.syntax.at
+
+// call checks a call: of a value of a function type, of a local fun,
+// or of the one function its name and arguments choose.
+fun Ctx.call(e: Call, want: Ty?): Ty {
+    var recv: Expr? = null
+    var rt: Ty? = null // the receiver's type: recv's, or this's when none is written
+    var cands = listOf<FunSym>()
+    var name = ""
+    var safe = false
+    var local = false // name is a local fun's
+    val fn = e.fn
+    when (fn) {
+        is Ident -> {
+            name = fn.name
+            val o = scope.lookup(name)
+            if (o == null && unready.any { it.name == fn.name }) {
+                return callValue(e, expr(fn, null)) // ident refuses it as uninitialized
+            }
+            if (o is VarRef) {
+                return callValue(e, expr(fn, null))
+            } else if (o is FunRef) {
+                cands = listOfNotNull(decls.funs[o.fn])
+                local = true
+            } else {
+                if (shortVariant(fn.pos, name)) {
+                    return unknown
+                }
+                val self = thisType()
+                rt = self
+                if (self != null) {
+                    cands = methods(self, name)
+                }
+                if (cands.isEmpty()) {
+                    val (ok, v, clash) = invoked(self, false, name)
+                    when {
+                        clash != null -> {
+                            loose(e.args, null)
+                            return error(fn.pos, "ambiguous-call", "package $clash declares both fun $name and val $name, and Kotlin calls the val where the fun's parameters do not fit: rename one")
+                        }
+                        v != null -> {
+                            see(fn.pos, name, v.vis)
+                            // demand is marker.go's: slice 3.
+                            facts.uses.put(exprNode(fn), VarRef(v))
+                            facts.types.put(exprNode(fn), v.type)
+                            read(VarRef(v))
+                            return callValue(e, v.type)
+                        }
+                        ok -> return callValue(e, expr(fn, null))
+                        else -> {}
+                    }
+                }
+                // this's interface fun comes before an extension, but in a
+                // raise scope not before the core's forms (spec.md 9).
+                val member = cands.isNotEmpty()
+                for (f in funcs(name)) {
+                    if (f.kind == FuncKind.Fun && !otherTx(f) && (!member || f.receiver == null || form(f))) {
+                        cands = cands + f
+                    }
+                }
+                val ctor = findType(name).first?.ctor
+                val c = if (ctor != null) decls.funs[ctor] else null
+                if (c != null && visible(c.vis)) {
+                    cands = cands + c
+                }
+            }
+        }
+        is Select -> {
+            if (e.args.size == 1) {
+                val lit = e.args[0].value
+                if (lit is SQL) {
+                    return sql(e, lit)
+                }
+            }
+            name = fn.name
+            val q = qualifier(fn.x)
+            if (q != "") {
+                val d = findType(q + "." + name).first
+                val ck = d?.ctor
+                val ctor = if (ck != null) decls.funs[ck] else null
+                val o = findObject(q)
+                val en = findType(q).first
+                if (ctor != null && visible(ctor.vis)) {
+                    cands = listOf(ctor)
+                } else if (ctor != null) {
+                    loose(e.args, null)
+                    if (en?.qual() == prelude("Either")) {
+                        return error(fn.pos, "either-constructor", "an Either is built with e.left() or a.right(), not with its constructor")
+                    }
+                    see(fn.pos, "$q.$name's constructor", ctor.vis)
+                    return unknown
+                } else if (o != null) {
+                    cands = o.methods.mapNotNull { decls.funs[it] }.filter { it.name == name }
+                } else if (en != null && en.kind == "enum class" && name == "valueOf") {
+                    cands = listOfNotNull(valueOf(en))
+                }
+                if (cands.isEmpty()) {
+                    loose(e.args, null)
+                    return error(fn.pos, "unknown-name", "$q has no function $name")
+                }
+            } else {
+                recv = fn.x
+                safe = fn.safe
+                if (packaged(fn)) {
+                    loose(e.args, null)
+                    return unknown
+                }
+                // toString is Raise's own in Kotlin: this stands as a value
+                val cx = if (name != "toString") copy(recv = exprNode(fn.x)) else this
+                val r0 = cx.expr(fn.x, null)
+                if (r0 == unknown) {
+                    loose(e.args, null)
+                    return unknown
+                }
+                val r = if (safe) nonNull(r0) else r0
+                rt = r
+                cands = methods(r, name)
+                // In Kotlin, this inside either { } is the Raise, and
+                // this.raise(...) the scope's form (spec.md 9).
+                val x = fn.x
+                if (x is Ident && x.name == "this" && cands.isNotEmpty() && funcs(name).any { form(it) }) {
+                    loose(e.args, null)
+                    return error(fn.pos, "ambiguous-call", "in Kotlin this.$name inside either { } is the raise scope's $name, not ${r.text()}'s: rename ${r.text()}'s $name")
+                }
+                if (cands.isEmpty() && !invoked(r, true, name).first) {
+                    for (f in funcs(name)) {
+                        if (f.kind == FuncKind.Fun && f.receiver != null && !otherTx(f)) {
+                            cands = cands + f
+                        }
+                    }
+                }
+            }
+        }
+        else -> return callValue(e, expr(e.fn, null))
+    }
+    val r = recv
+    when {
+        cands.isNotEmpty() -> {}
+        !holds(rt, r != null, name) -> {
+            loose(e.args, null)
+            return noFunc(e.fn.at(), name, rt, r != null)
+        }
+        r == null -> return callValue(e, expr(e.fn, null)) // a val of a function type
+        else -> {
+            // A property of a function type: its receiver is read already.
+            val t = member(e.fn, r, rt ?: unknown, name) ?: unknown
+            facts.types.put(exprNode(e.fn), t)
+            if (safe) {
+                facts.types.put(exprNode(e.fn), nullable(t))
+                return nullable(callValue(e, t))
+            }
+            return callValue(e, t)
+        }
+    }
+    var t = resolve(exprNode(e), e.fn.at(), name, cands, r, rt, e.typeArgs, e.args, want)
+    val call = facts.calls[exprNode(e)]
+    val k = call?.fn
+    val f = if (k != null) decls.funs[k] else null
+    if (call != null && f != null) {
+        facts.uses.put(exprNode(e.fn), FunRef(f.decl))
+        // thisMember is kotlin.go's: slice 3.
+        fails(e, call, f)
+        zoneOffset(e, f)
+        regexPattern(e, f)
+        layoutExample(e, f)
+        momentText(e, f)
+        sortKey(e, call, f)
+        if (isWithIndex(call) && forIter != exprNode(e)) {
+            error(e.fn.at(), "with-index", "withIndex() is only the subject of a for, as for ((i, x) in xs.withIndex()): Kotlin's gives an Iterable of IndexedValue, which Kogo has not; use mapIndexed { i, x -> ... }")
+        }
+        // panicsOnInput, for require and check, reads the api lists' inputs: slice 5.
+        if (e.args.size == 1) {
+            setOperand(e.fn.at(), call, e.args[0].value)
+        }
+        val id = e.fn
+        if (id is Ident && f.receiver != null && raised(f.receiver) == null) {
+            narrowedThis(id)
+        }
+        // In Kotlin an extension on a type parameter, called on this
+        // or on none, takes the Raise, as toString() does (spec.md 9).
+        val anyRecv = f.receiver is Param
+        val x = r
+        if (x is Ident && x.name == "this" && raiseThis && anyRecv) {
+            raiseThisAt(x, rt ?: unknown)
+        } else if (id is Ident && raiseThis && (anyRecv || f.kind == FuncKind.ToString)) {
+            val o = scope.lookup("this")
+            if (o is VarRef) {
+                raiseThisAt(id, o.v.type)
+            }
+        }
+    }
+    if (safe) {
+        t = nullable(t)
+    }
+    return t
+}
+
+// valueOf gives an enum's valueOf, made when first called, under its
+// class's node.
+fun Ctx.valueOf(d: TypeSym): FunSym? {
+    val n = d.decl ?: return null
+    return decls.funs.getOrPut(Node(n.file, n.offset, "valueOf")) {
+        FunSym(FuncKind.ValueOf, "valueOf", params = listOf(VarSym(VarKind.Param, "value", tString)), result = self(d.qual(), d), owner = d.qual(), decl = Node(n.file, n.offset, "valueOf"), vis = d.vis)
+    }
+}
+
+// IsWithIndex reports whether a call is the prelude's withIndex().
+fun Ctx.isWithIndex(call: CallFact?): Boolean {
+    val k = call?.fn ?: return false
+    val f = decls.funs[k] ?: return false
+    return f.vis.pkg == "kogo" && f.name == "withIndex"
+}
+
+// IsError reports whether a call is the prelude's error(message).
+fun Ctx.isError(call: CallFact?): Boolean {
+    val k = call?.fn ?: return false
+    val f = decls.funs[k] ?: return false
+    return preludes(f) && f.name == "error"
+}
+
+// preludes reports whether f is a top-level fun of the package kogo.
+fun preludes(f: FunSym): Boolean = f.vis.pkg == "kogo" && f.receiver == null && f.owner == null
+
+// zoneOffset refuses kogo.time's ZoneId.of on a string literal that
+// is an offset ID, outside Kogo's subset (prelude/time.kg); any other
+// string is refused when the program runs.
+fun Ctx.zoneOffset(e: Call, f: FunSym) {
+    val o = f.owner
+    if (f.vis.pkg != "kogo.time" || o == null || o.name != "ZoneId" || f.name != "of" || e.args.size != 1) {
+        return
+    }
+    val s = e.args[0].value
+    if (s is StringLit && s.parts.size == 1) {
+        val l = s.parts[0]
+        if (l is Literal && offsetID.find(l.value) != null) {
+            error(s.pos, "zone-offset", "ZoneId.of takes a region name, such as Australia/Melbourne; offsets are not supported (prelude/time.kg)")
+        }
+    }
+}
+
+// regexPattern refuses kogo.text's Re2 on a string literal that
+// Go's regexp, which reads the pattern when the program runs, cannot
+// compile (spec.md 12); a pattern built by a template is not read.
+// Its message is Go's regexp's own error, which no binding gives Kogo
+// yet: not yet ported.
+fun Ctx.regexPattern(e: Call, f: FunSym) {
+}
+
+// layoutExample holds kogo.time's layout to its limits (prelude/time.kg).
+// It reads its example a byte at a time, as Go's Format does: not yet
+// ported.
+fun Ctx.layoutExample(e: Call, f: FunSym) {
+}
+
+// momentText holds kogo.time's moment to a string literal that Go's
+// time.Parse reads as RFC 3339, and its message is time.Parse's own
+// error, which no binding gives Kogo yet: not yet ported.
+fun Ctx.momentText(e: Call, f: FunSym) {
+}
+
+// sortKey refuses the prelude's sortedBy, sortedByDescending, minBy,
+// maxByOrNull and minByOrNull on a key, and maxOrNull and minOrNull on
+// an element, whose type Kogo does not order (spec.md 12), where
+// Kotlin orders any Comparable and refuses the rest at compile time.
+// minBy's, maxByOrNull's and minByOrNull's key and the element may not
+// be null, as in Kotlin, where a T? is not Comparable.
+fun Ctx.sortKey(e: Call, call: CallFact, f: FunSym) {
+    if (f.vis.pkg != "kogo" || f.receiver == null) {
+        return
+    }
+    var k: Ty = unknown
+    var at: Pos = e.pos
+    var what = "key"
+    var orders = "orders only by"
+    var may = ", or one of these that may be null"
+    var fix = "give it one of these, such as a field of the %[2]s"
+    when {
+        (f.name == "sortedBy" || f.name == "sortedByDescending") && call.typeArgs.size == 2 && e.args.size == 1 -> {
+            k = nonNull(call.typeArgs[1])
+            at = e.args[0].value.at()
+        }
+        (f.name == "minBy" || f.name == "maxByOrNull" || f.name == "minByOrNull") && call.typeArgs.size == 2 && e.args.size == 1 -> {
+            k = call.typeArgs[1]
+            at = e.args[0].value.at()
+            may = ""
+            if (k is Nullable) {
+                fix = "give it a default with ?:"
+            }
+        }
+        (f.name == "maxOrNull" || f.name == "minOrNull") && call.typeArgs.size == 1 && e.args.isEmpty() -> {
+            k = call.typeArgs[0]
+            at = e.fn.at()
+            what = "list's element"
+            orders = "finds the " + (if (f.name == "maxOrNull") "largest" else "smallest") + " only of"
+            may = ""
+            fix = "map the list to one of these first, as mapNotNull does to drop a null"
+        }
+        else -> return
+    }
+    if (k == unknown || isType(k, tInt) || isType(k, tLong) || isType(k, tDouble) || isType(k, tString) || isType(k, tChar) || isType(k, tBoolean)) {
+        return
+    }
+    val d = declOf(k)
+    if (d != null && d.pkg == "kogo.time" && d.name == "Instant") {
+        return
+    }
+    error(at, "sort-key", "this $what is a ${k.text()}, and ${f.name} $orders an Int, a Long, a Double, a String, a Char, a Boolean or an Instant$may: ${fix.replace("%[2]s", k.text())} (spec 12)")
+}
+
+// setOperand refuses a Set's + or - of one element, arg, where that
+// is a List or a Set (spec.md 12): Kotlin reads such an operand as the
+// elements to add or remove, through its Iterable<Any> overload. A
+// List's + of one element is refused so too, with list-operand.
+fun Ctx.setOperand(at: Pos, call: CallFact, arg: Expr) {
+    val k = call.fn ?: return
+    val f = decls.funs[k] ?: return
+    val r = f.receiver
+    if (f.vis.pkg != "kogo" || r !is Named || f.name != "plus" && f.name != "minus" || f.params.size != 1) {
+        return
+    }
+    var code = "set-operand"
+    var what = "a Set's + or -"
+    var does = "add or remove"
+    when {
+        r.decl == prelude("List") && f.name == "plus" -> {
+            code = "list-operand"
+            what = "a List's +"
+            does = "add"
+        }
+        r.decl != prelude("Set") -> return
+        else -> {}
+    }
+    if (f.params[0].type !is Param) {
+        return
+    }
+    val n = facts.types[exprNode(arg)]
+    if (n is Named && (n.decl == prelude("List") || n.decl == prelude("Set"))) {
+        error(at, code, "this is a ${n.text()}, and Kotlin takes a List or a Set after $what as the elements to $does: write ${typeSym(r.decl).name.lowercase()}Of(...) around it to $does it whole (spec 12)")
+    }
+}
+
+// offsetID is java.time's rule for an ID that ZoneId.of reads as an
+// offset: Z, a sign, or UTC, GMT or UT and then a sign.
+val offsetID: Re2 = Re2("^(Z$|[+-]|(UTC|GMT|UT)[+-])")
+
+// holds reports whether name is a val: a property of a value of type
+// rt, or when the call names no receiver, a top-level val.
+fun Ctx.holds(rt: Ty?, written: Boolean, name: String): Boolean {
+    if (rt is Named && typeSym(rt.decl).props.any { it.name == name }) {
+        return true
+    }
+    return !written && homes(name).any { globalVal(it.pkg, it.name) != null }
+}
+
+// invoked reports whether Kotlin calls name(...) as a val that holds a
+// function, before any fun of that name not a member (spec.md 5.2): a
+// property of rt; or, when the call names no receiver and rt has no
+// such property, the first of homes' levels with a function-typed val
+// and no receiver-less fun, top. clash is an import that holds both,
+// whose fun Kotlin calls only where it fits: its package's name.
+fun Ctx.invoked(rt: Ty?, written: Boolean, name: String): Triple<Boolean, VarSym?, String?> {
+    if (rt is Named) {
+        val d = typeSym(rt.decl)
+        for (v in d.props) {
+            if (v.name == name) {
+                val ok = subst(v.type, bind(d.params, rt.args)) is FuncTy
+                if (ok || written) {
+                    return Triple(ok, null, null)
+                }
+            }
+        }
+    }
+    if (written) {
+        return Triple(false, null, null)
+    }
+    for (p in homes(name)) {
+        val fun0 = (decls.funcs[p] ?: listOf()).mapNotNull { decls.funs[it] }.any { it.kind == FuncKind.Fun && it.receiver == null && visible(it.vis) }
+        val g = globalVal(p.pkg, p.name)
+        val v = if (g != null && g.type is FuncTy) g else null
+        when {
+            fun0 && v != null && p == decls.imports[Imp(file, name)] && p.pkg != pkg -> return Triple(false, null, p.pkg)
+            fun0 -> return Triple(false, null, null)
+            v != null -> return Triple(true, v, null)
+            else -> {}
+        }
+    }
+    return Triple(false, null, null)
+}
+
+// noFunc reports a call of a name that no function in scope has.
+fun Ctx.noFunc(at: Pos, name: String, rt: Ty?, member: Boolean): Ty {
+    for (p in homes(name)) {
+        for (f in (decls.funcs[p] ?: listOf()).mapNotNull { decls.funs[it] }) {
+            if (!visible(f.vis)) {
+                see(at, name, f.vis)
+                return unknown
+            }
+        }
+    }
+    val (d, a0) = findType(name)
+    var a = a0
+    for (k in decls.pkgList.toList().sortedBy { it }) { // an alias not imported
+        val pa = decls.aliases[Qual(k, name)]
+        if (d == null && a == null && pa != null && visible(pa.vis)) {
+            a = pa
+        }
+    }
+    val alias = a
+    when {
+        member && (notKogo[name]?.first ?: "") == "" -> {
+            val found = decls.pkgList.toList().filter { p ->
+                (decls.funcs[Qual(p, name)] ?: listOf()).mapNotNull { decls.funs[it] }.any { receives(it, rt, true) != null && visible(it.vis) }
+            }.map { "$it.$name" }.sortedBy { it }
+            if (found.isNotEmpty()) {
+                return error(at, "unknown-name", "a ${rt?.text()} has no function $name: add import ${found.joinToString(" or import ")}")
+            }
+            return error(at, "unknown-name", "a ${rt?.text()} has no function $name")
+        }
+        alias != null && !member -> {
+            val t = aliased(alias)
+            val n = declOf(t)
+            val written = if (n != null) typeSym(n).name else t.text()
+            return error(at, "unknown-name", "$name is a typealias, which builds nothing: write $written, the type's own name")
+        }
+        member || d == null -> return missing(at, name)
+        else -> {}
+    }
+    val ck = d?.ctor
+    val ctor = if (ck != null) decls.funs[ck] else null
+    if (ctor != null) {
+        see(at, "$name's constructor", ctor.vis)
+        return unknown
+    }
+    return error(at, "not-callable", "$name is a type with no constructor: only a data class is made by calling its name")
+}
+
+// methods gives the members called name of a value of type rt: its
+// interfaces' funs, and a data class's copy and toString, made when
+// first called under its class's node.
+fun Ctx.methods(rt: Ty, name: String): List<FunSym> {
+    if (rt !is Named) {
+        return listOf()
+    }
+    val d = typeSym(rt.decl)
+    val all = listOf(d) + d.supers.map { typeSym(it.decl) }
+    val out = all.flatMap { t -> t.methods.mapNotNull { decls.funs[it] }.filter { it.kind == FuncKind.Method && it.name == name } }
+    val n = d.decl
+    if (out.isNotEmpty() || d.kind != "data class" || name != "copy" && name != "toString" || n == null) {
+        return out
+    }
+    val q = d.qual()
+    val ctor = d.ctor
+    val made = if (ctor != null) decls.funs[ctor] else null
+    val copyKey = Node(n.file, n.offset, "copy")
+    val textKey = Node(n.file, n.offset, "toString")
+    val f = FunSym(FuncKind.Copy, "copy", typeParams = d.params, receiver = self(q, d), owner = q, decl = copyKey, vis = d.vis, owners = d.params.size)
+    // copy builds a value, as the constructor does
+    val copied = decls.funs.getOrPut(copyKey) { f.copy(vis = made?.vis ?: d.vis, params = d.props, result = self(q, d)) }
+    val text = decls.funs.getOrPut(textKey) { f.copy(kind = FuncKind.ToString, name = "toString", decl = textKey, result = tString) }
+    return listOf(if (name == "toString") text else copied)
+}
+
+// callValue checks a call of a value of a function type.
+fun Ctx.callValue(e: Call, t: Ty): Ty {
+    val named = e.args.any { it.name != "" }
+    if (t == unknown) {
+        loose(e.args, null)
+        return unknown
+    }
+    if (t !is FuncTy) {
+        loose(e.args, null)
+        return error(e.fn.at(), "not-callable", "this is a ${t.text()}, which is not a function and cannot be called")
+    }
+    if (e.args.size != t.params.size || named || e.typeArgs.isNotEmpty()) {
+        loose(e.args, null)
+        return error(e.fn.at(), "arguments", "this ${t.text()} is called with its ${t.params.size} arguments in order, with no names and no type arguments")
+    }
+    for ((i, a) in e.args.withIndex()) {
+        value(a.value, t.params[i])
+    }
+    facts.calls.put(exprNode(e), CallFact(null, listOf(), null, e.args.map { listOf(exprNode(it.value)) }))
+    return t.result
+}
+
+// loose checks the arguments of a call that failed, each on its own,
+// leaving out those in done.
+fun Ctx.loose(args: List<Arg>, done: Table<Node, Ty>?) {
+    for (a in args) {
+        val n = exprNode(a.value)
+        if (done != null && done[n] != null) {
+            continue
+        }
+        val l = a.value
+        if (l is Lambda) {
+            val params = (if (l.params.isEmpty()) listOf(l.pos) else l.params.map { it.pos }).map { unknown }
+            // it may be a raise scope's block: say no more
+            copy(raise = unknown).lambda(l, params, null)
+        } else {
+            val t = expr(a.value, null)
+            if (done != null) {
+                done.put(n, t)
+            }
+        }
+    }
+}
+
+// A candidate is a function that a call may mean, the type parameters
+// settled for it so far, and what fills each of its parameters.
+data class Candidate(val f: FunSym, val b: Cell<Binding>, val placed: List<List<Expr>>)
+
+// rebind is the Go's b[p] = t on a binding.
+fun rebind(b: Binding, p: Param, t: Ty?): Binding =
+    if (b.any { it.first == p }) b.map { if (it.first == p) p to t else it } else b + (p to t)
+
+// settleIn is the Go's b[p] = t from inside unify, whose map then
+// holds p settled: the first type found stands.
+fun settleIn(b: Cell<Binding>, p: Param, t: Ty) {
+    if (bound(b.get(), p) == null) {
+        b.set(rebind(b.get(), p, t))
+    }
+}
+
+// resolve chooses among the functions called name the one that a call
+// means (spec.md 5.2), settles its type arguments (5.1) and gives the
+// call's type. at is the call, where is its name, recv its receiver
+// when one is written, and rt the type it is called on, or nil.
+fun Ctx.resolve(at: Node, wpos: Pos, name: String, cands: List<FunSym>, recv: Expr?, rt: Ty?, typeArgs: List<Type>, args: List<Arg>, want: Ty?): Ty {
+    // Keep the candidates whose receiver fits, and the count and the
+    // names of whose arguments fit.
+    var left = listOf<Candidate>()
+    var why = "" // why one dropped out
+    var bare = false // whether one would fit the receiver were it not null
+    for (f in cands) {
+        val b = receives(f, rt, recv != null)
+        if (b == null && rt is Nullable && !bare) {
+            bare = receives(f, nonNull(rt), recv != null) != null
+        }
+        if (b == null) {
+            why = if (rt == null) "is called on a value" else "is not called on a ${rt.text()}"
+            continue
+        }
+        val (placed, fault) = place(f, args)
+        if (fault != "") {
+            why = fault
+            continue
+        }
+        left = left + Candidate(f, cell(b), placed)
+    }
+    // When several are left, Kotlin's order may choose; else the types
+    // of the arguments that are not lambdas; else what one lambda returns.
+    val typed = table<Node, Ty>()
+    val r = ranked(left, args)
+    if (r != null) {
+        left = listOf(r.first)
+        typed.put(exprNode(args[0].value), r.second)
+    }
+    if (left.size > 1) {
+        for (a in args) {
+            if (a.value !is Lambda) {
+                typed.put(exprNode(a.value), expr(a.value, null))
+            }
+        }
+        left = left.filter { accepts(it, typed) }
+        if (left.size > 1 && !left.any { !fromPrelude(it) }) {
+            left = byLambda(left, typed) // only the prelude's, as only Kotlin's library (spec.md 5.2)
+        }
+    }
+    fun sigs(fs: List<FunSym>): String = fs.joinToString("; ") { describe(it, listOf()) } // for the errors only
+    fun vague(t: Ty?): Boolean = t == unknown || t is FuncTy && t.result == unknown
+    when {
+        left.size == 1 -> return apply(at, wpos, left[0], recv, typeArgs, typed, want)
+        left.size > 1 && typed.toMap().keys.toList().any { vague(typed[it]) } -> {
+            loose(args, typed)
+            return unknown // an argument failed, so nothing chooses: say no more
+        }
+        left.size > 1 -> {
+            loose(args, typed)
+            val fs = left.map { it.f }
+            if (fs.any { form(it) } && fs.any { it.kind == FuncKind.Method }) {
+                return error(wpos, "ambiguous-call", "both the raise scope's $name and ${rt?.text()}'s fit this call, and nothing ranks them: rename ${rt?.text()}'s $name")
+            }
+            return error(wpos, "ambiguous-call", "${left.size} declarations of $name fit this call and nothing ranks them: rename one of ${sigs(fs)}")
+        }
+        bare -> {
+            loose(args, typed)
+            return error(wpos, "nullable", "this ${rt?.text()} may be null: ${nullFix(recv, "write ?.$name, or test it for null first")}")
+        }
+        cands.size == 1 -> {
+            loose(args, typed)
+            return error(wpos, "arguments", "$name $why: it is ${sigs(cands)}")
+        }
+        else -> {}
+    }
+    loose(args, typed)
+    if ((name == "toString" || name == "joinToString") && rt != null && charText(wpos, rt, "by $name()")) {
+        return unknown
+    }
+    val types = args.map { a ->
+        val v = a.value
+        val got = typed[exprNode(v)]
+        if (v !is Lambda) {
+            got?.text() ?: "?"
+        } else if (got is FuncTy) {
+            "a lambda giving " + got.result.text()
+        } else {
+            "a lambda"
+        }
+    }
+    var on = ""
+    if (rt != null && !cands.any { receives(it, rt, recv != null) != null }) {
+        on = " on a ${rt.text()}" // no candidate takes this receiver: say which it is
+    }
+    return error(wpos, "no-overload", "no $name$on fits this call with (${types.joinToString(", ")}): the candidates are ${sigs(cands)}")
+}
+
+fun fromPrelude(k: Candidate): Boolean = k.f.vis.pkg == "kogo" || k.f.vis.pkg.startsWith("kogo.")
+
+// ranked takes Kotlin's order where the prelude's forms of one
+// parameter left include an element form, a bare T, as a List's +
+// and a Set's + and - do (spec.md 5.2): the operand is read as each
+// collection form wants it, in the order declared, and the first it
+// fits without an error is taken. A form it does not fit leaves no
+// error behind, and the operand is read again as resolve reads it.
+// The operand is read on trial (doc/plans/checker-port.md, section 2):
+// its facts stay, for the next reading to write over, and its errors
+// and action flag are the trial's own.
+fun Ctx.ranked(left: List<Candidate>, args: List<Arg>): Pair<Candidate, Ty>? {
+    fun elem(k: Candidate): Boolean = k.f.params[0].type is Param
+    fun other(k: Candidate): Boolean = !fromPrelude(k) || k.f.params.size != 1
+    if (args.size != 1 || !left.any { elem(it) } || left.any { other(it) }) {
+        return null
+    } else if (args[0].value is Lambda) {
+        return null
+    }
+    for (k in left) {
+        val want = subst(k.f.params[0].type, k.b.get())
+        if (elem(k) || open(want, k.b.get())) {
+            continue
+        }
+        val tried = trial()
+        val t = tried.expr(args[0].value, want)
+        val typed = table<Node, Ty>()
+        typed.put(exprNode(args[0].value), t)
+        if (tried.errs.size == 0 && accepts(k, typed)) {
+            keep(tried)
+            return k to t
+        }
+    }
+    return null
+}
+
+// trial is a place to read an operand on trial: its facts stay, and
+// the next reading of the operand writes over them, but its errors
+// and action flag are its own. The SQL literals and the refused Tx
+// calls it would keep too are slice 4's and 6's.
+fun Ctx.trial(): Ctx = copy(errs = pile(), acted = cell(false))
+
+// keep takes a trial's flag once its form is taken: only a trial
+// that raised no error is, so there are no errors to take.
+fun Ctx.keep(tried: Ctx) {
+    if (tried.acted.get()) {
+        acted.set(true)
+    }
+}
+
+// receives reports whether f can be called on a receiver of type rt,
+// nil when there is none, and settles the type parameters that the
+// receiver mentions (spec.md 5.1, rule 1). It gives the binding, or
+// nil where it cannot: the Go's false.
+fun Ctx.receives(f: FunSym, rt: Ty?, written: Boolean): Binding? {
+    val b = cell<Binding>(f.typeParams.map { it to null })
+    val e = either(result)
+    if (e != null && txRaise(f)) {
+        b.set(rebind(b.get(), f.typeParams[0], e)) // the enclosing fun's (spec.md 10.7)
+    }
+    val fr = f.receiver
+    val r = raised(fr)
+    val scope = raise
+    when {
+        fr == null -> return if (!written) b.get() else null
+        fr == unknown -> return b.get() // its declaration failed: say no more
+        !written && r != null -> {
+            // Called on the raise scope around the call; fails checks it.
+            if (scope != null) {
+                unify(r, scope, b.get()) { p, t -> settleIn(b, p, t) }
+            }
+            return b.get()
+        }
+        rt == null -> return null
+        else -> {}
+    }
+    if (fr == null || rt == null) {
+        return null
+    }
+    unify(fr, rt, b.get()) { p, t -> settleIn(b, p, t) }
+    return if (fits(rt, subst(fr, b.get()))) b.get() else null
+}
+
+fun Ctx.vararg(p: VarSym): Boolean {
+    val d = p.decl ?: return false
+    return decls.params[d]?.vararg == true
+}
+
+// place gives what fills each parameter of f, or says why the count
+// or the names of the arguments do not fit it.
+fun Ctx.place(f: FunSym, args: List<Arg>): Pair<List<List<Expr>>, String> {
+    val placed = table<Int, List<Expr>>()
+    var next = 0
+    var moved = false // a named argument stood out of its place
+    val none = listOf<List<Expr>>()
+    for ((n, a) in args.withIndex()) {
+        var i = next
+        when {
+            a.name != "" -> {
+                i = indexFunc(f.params) { it.name == a.name }
+                if (i < 0) {
+                    return none to "has no parameter named " + a.name
+                }
+                moved = moved || i != n
+            }
+            moved && !a.trailing -> return none to "is given an argument by place after one named out of its place, which kotlinc refuses: name this one too"
+            a.trailing -> i = f.params.size - 1
+            i < f.params.size && !vararg(f.params[i]) -> next += 1
+            else -> {}
+        }
+        if (i < 0 || i >= f.params.size) {
+            return none to "takes ${f.params.size} arguments, and ${args.size} are written"
+        }
+        if (placed[i] != null && !vararg(f.params[i])) {
+            return none to "is given " + f.params[i].name + " twice"
+        }
+        placed.put(i, (placed[i] ?: listOf()) + a.value)
+    }
+    for ((i, p) in f.params.withIndex()) {
+        val k = p.decl
+        val d = if (k != null) decls.params[k] else null
+        if (placed[i] == null && f.kind != FuncKind.Copy && !vararg(p) && (d == null || d.default == null)) {
+            return none to "needs an argument for " + p.name
+        }
+    }
+    return f.params.mapIndexed { i, _ -> placed[i] ?: listOf() } to ""
+}
+
+// lambdaParam gives the function type of a parameter that a lambda
+// fills, or nil when the argument is not a lambda or the parameter
+// not of a function type.
+fun lambdaParam(p: VarSym, a: Expr): FuncTy? {
+    val ft = nonNull(p.type)
+    return if (a is Lambda && ft is FuncTy) ft else null
+}
+
+// settle applies rule 2 of spec.md 5.1: the arguments already read
+// settle the type parameters they mention, several by their common
+// type. It gives a type parameter whose arguments have none.
+fun Ctx.settle(k: Candidate, typed: Table<Node, Ty>): Pair<Param, List<Ty>>? {
+    val found = table<String, List<Ty>>()
+    for ((i, p) in k.f.params.withIndex()) {
+        for (a in k.placed[i]) {
+            val t = typed[exprNode(a)]
+            if (t != null && lambdaParam(p, a) == null) {
+                unify(p.type, t, k.b.get()) { tp, x -> found.put(tp.owner + " " + tp.name, (found[tp.owner + " " + tp.name] ?: listOf()) + x) }
+            }
+        }
+    }
+    for (tp in k.f.typeParams) {
+        val ts = found[tp.owner + " " + tp.name] ?: continue
+        var all = ts[0]
+        for (t in ts.drop(1)) {
+            all = join(all, t) ?: return tp to ts
+        }
+        k.b.set(rebind(k.b.get(), tp, all))
+    }
+    return null
+}
+
+// wholeLiteral reports whether e is a whole-number literal, which is
+// a Long where one is expected (spec.md section 3).
+fun wholeLiteral(e: Expr): Boolean {
+    val x = if (e is Unary && e.op == "-") e.x else e
+    return x is Literal && x.kind == "Int"
+}
+
+// accepts reports whether the arguments read so far fit a candidate:
+// a lambda fits any parameter of a function type.
+fun Ctx.accepts(k: Candidate, typed: Table<Node, Ty>): Boolean {
+    if (settle(k, typed) != null) {
+        return false
+    }
+    for ((i, p) in k.f.params.withIndex()) {
+        val want = subst(p.type, k.b.get())
+        for (a in k.placed[i]) {
+            val t = typed[exprNode(a)]
+            val lambda = a is Lambda
+            val generic = p.type is Param
+            when {
+                lambda && lambdaParam(p, a) == null && !generic -> return false
+                t != null && !fits(t, want) && !(wholeLiteral(a) && fits(tLong, want)) -> return false
+                else -> {}
+            }
+        }
+    }
+    return true
+}
+
+// byLambda chooses among candidates that differ only in what one
+// lambda returns, as sumOf's do: it reads the lambda once, and what
+// it returns chooses; of several it fits, the narrowest, as ifEmpty's
+// String before its String? (spec.md 5.2).
+fun Ctx.byLambda(left: List<Candidate>, typed: Table<Node, Ty>): List<Candidate> {
+    var found: Lambda? = null
+    for (args in left[0].placed) {
+        for (a in args) {
+            if (a is Lambda && found != null) {
+                return left
+            } else if (a is Lambda) {
+                found = a
+            }
+        }
+    }
+    val l = found ?: return left
+    val ln = exprNode(l)
+    val fts = pile<FuncTy>() // for each candidate, the type of the parameter that the lambda fills
+    for (k in left) {
+        val i = indexFunc(k.placed) { args -> args.any { exprNode(it) == ln } }
+        if (i < 0) {
+            return left
+        }
+        val lp = lambdaParam(k.f.params[i], l) ?: return left
+        val ft = subst(lp, k.b.get())
+        if (ft !is FuncTy) {
+            return left
+        }
+        val firstFt = fts.toList().firstOrNull()
+        if (open(FuncTy(null, ft.params, tUnit), k.b.get()) || firstFt != null && list("", ft.params, "") != list("", firstFt.params, "")) {
+            return left
+        }
+        fts.add(ft)
+    }
+    val all = fts.toList()
+    val got = lambda(l, all[0].params, null)
+    typed.put(ln, got)
+    val fit = left.mapIndexed { i, _ -> i }.filter { fits(got.result, all[it].result) }
+    val out = fit.filter { i -> !fit.any { j -> !fits(all[i].result, all[j].result) } }.map { left[it] }
+    if (out.isEmpty()) { // the narrowest: its result fits every other's
+        return fit.map { left[it] }
+    }
+    return out
+}
+
+// apply settles a function's type arguments in the order of spec.md
+// 5.1, checks every argument against them, records the call and
+// gives its type. typed holds the arguments read while choosing.
+fun Ctx.apply(at: Node, wpos: Pos, k: Candidate, recv: Expr?, typeArgs: List<Type>, typed: Table<Node, Ty>, want: Ty?): Ty {
+    val f = k.f
+    val b = k.b
+    val params = handlesOf(k)
+    fun now(p: Param, t: Ty) {
+        settleIn(b, p, t)
+    }
+    val own = f.typeParams.drop(f.owners)
+    if (typeArgs.isNotEmpty() && typeArgs.size != own.size) {
+        error(wpos, "type-arguments", "${f.name} has ${own.size} type parameters: write all of its type arguments, or none")
+        for (p in own) {
+            b.set(rebind(b.get(), p, unknown))
+        }
+    } else if (typeArgs.isNotEmpty()) {
+        for ((i, p) in own.withIndex()) {
+            b.set(rebind(b.get(), p, typ(typeArgs[i])))
+        }
+    }
+    // Rule 2: the arguments that are not lambdas.
+    for ((i, p) in params.withIndex()) {
+        for (a in k.placed[i]) {
+            if (typed[exprNode(a)] != null || lambdaParam(p, a) != null) {
+                continue
+            }
+            val w = if (!open(p.type, b.get())) subst(p.type, b.get()) else null
+            typed.put(exprNode(a), expr(a, w))
+        }
+    }
+    val unsettled = settle(k, typed)
+    if (unsettled != null) {
+        val (tp, ts) = unsettled
+        var fix = "there is no Any"
+        if (ts.any { whole(it) } && !ts.any { !whole(it) }) {
+            fix = "write each whole number as a Long, 1L"
+        }
+        error(wpos, "no-common-type", "the arguments that settle ${tp.name} are ${list("", ts, "")}, which have no common type: $fix")
+        b.set(rebind(b.get(), tp, unknown))
+    }
+    // Rule 3: the type the result must have.
+    if (want != null) {
+        unify(f.result, want, b.get()) { p, t -> now(p, t) }
+    }
+    // Rule 4: what each lambda returns, left to right. Its own
+    // parameters are settled by now, or it states them.
+    for ((i, p) in params.withIndex()) {
+        for (a in k.placed[i]) {
+            val ft = lambdaParam(p, a) ?: continue
+            if (a !is Lambda) {
+                continue
+            }
+            val read = typed[exprNode(a)]
+            val got = if (read is FuncTy) read else {
+                val lps = ft.params.map { pt -> if (!open(pt, b.get())) subst(pt, b.get()) else null }
+                val w = if (!open(ft.result, b.get())) subst(ft.result, b.get()) else null
+                val r = raised(ft.receiver)
+                val made = if (r == null) lambda(a, lps, w) else {
+                    if (open(r, b.get())) { // it says what may be raised in the block
+                        error(wpos, "type-arguments", "nothing settles ${f.name}'s type parameter ${r.text()} before its block is read: write its type arguments, ${f.name}<...> { ... }")
+                        unify(r, unknown, b.get()) { p2, t -> now(p2, t) }
+                    }
+                    raiseBlock(a, subst(ft.receiver ?: unknown, b.get()), lps, w)
+                }
+                typed.put(exprNode(a), made)
+                made
+            }
+            for (j in 0 until min(ft.params.size, got.params.size)) {
+                unify(ft.params[j], got.params[j], b.get()) { p2, t -> now(p2, t) }
+            }
+            unify(ft.result, got.result, b.get()) { p2, t -> now(p2, t) }
+        }
+    }
+    for (p in f.typeParams) {
+        if (bound(b.get(), p) == null) {
+            error(wpos, "type-arguments", "nothing settles ${f.name}'s type parameter ${p.name}: write its type arguments, ${f.name}<...>")
+            b.set(rebind(b.get(), p, unknown))
+        }
+    }
+    // Every argument is checked against what was settled.
+    for ((i, p) in params.withIndex()) {
+        val pt = subst(p.type, b.get())
+        for (a in k.placed[i]) {
+            kept(f, a)
+            // ran is action.go's: slice 4.
+            val t = typed[exprNode(a)] ?: unknown
+            when {
+                f.vis.pkg == "kogo" && f.name == "padStart" && p.name == "padChar" && !charLit(a) && charText(a.at(), t, "as padStart's padChar") -> {}
+                fits(t, pt) -> {}
+                wholeLiteral(a) && fits(tLong, pt) -> expr(a, tLong)
+                serializable(pt) && isTx(t) -> error(a.at(), "needs-serializable", "${f.name} takes a SerializableTx and this is a Tx, which is not rerun on a conflict: call a function that locks, take a SerializableTx, or open the transaction with db.tx(serializable = true) (spec.md 10.7)")
+                else -> mismatch(a.at(), a, t, pt)
+            }
+        }
+    }
+    val call = CallFact(f.decl, f.typeParams.map { bound(b.get(), it) ?: unknown }, if (recv != null) exprNode(recv) else null, k.placed.map { args -> args.map { exprNode(it) } })
+    facts.calls.put(at, call)
+    // plain-serve reads the test at hand: tests.go's, slice 4.
+    if (f.vis.pkg == "kogo.test" && (f.name == "assertEquals" || f.name == "assertNotEquals") && f.typeParams.size == 1) {
+        // They compare as == does, so they refuse what == refuses.
+        val t = bound(b.get(), f.typeParams[0]) ?: unknown
+        funcEquality(wpos, f.name, t, t)
+    }
+    val owner = f.owner
+    if (f.kind == FuncKind.Copy && owner != null) {
+        builds(wpos, typeSym(owner))
+    } else {
+        val fr = f.receiver
+        if (f.kind == FuncKind.ToString && fr != null && !charText(wpos, subst(fr, b.get()), "by toString()")) {
+            functionText(wpos, subst(fr, b.get()), "in toString()")
+        }
+        // demand is marker.go's: slice 3.
+    }
+    // acts is action.go's, and outlives, of db.tx's type parameters, held.go's: slice 4.
+    return subst(f.result, b.get())
+}

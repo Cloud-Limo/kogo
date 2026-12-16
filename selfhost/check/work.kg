@@ -1,0 +1,23 @@
+// What slice 2 needs of check/work.go: that a queue's name is a value.
+// The rest, the queue's parts and its Env, is slice 5's.
+package selfhost.check
+
+// works declares each queue of the program as a val of its package,
+// as the Go's works does once it has read the queue, so that a test's
+// serve(db, env, queue) reads it. Until slice 5 its type is unknown,
+// which says no more.
+fun Ctx.works() {
+    for (i in program until files.size) {
+        val cx = enter(i)
+        for (d in files[i].queues) {
+            val q = Qual(cx.pkg, d.name)
+            if (decls.vals[q] == null) {
+                val n = cx.node(d.pos, "Queue")
+                val v = VarSym(VarKind.Global, d.name, unknown, decl = n, vis = Vis(cx.pkg, i))
+                decls.valKeys.add(q)
+                decls.vals.put(q, v)
+                facts.vars.put(n, listOf(v))
+            }
+        }
+    }
+}

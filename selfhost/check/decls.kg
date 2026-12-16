@@ -3,6 +3,7 @@
 // (doc/plans/checker-port.md, sections 1 and 4).
 package selfhost.check
 
+import kogo.table.Cell
 import kogo.table.Pile
 import kogo.table.Table
 import kogo.table.cell
@@ -16,9 +17,11 @@ import selfhost.syntax.File
 import selfhost.syntax.FuncType
 import selfhost.syntax.FunDecl
 import selfhost.syntax.Import
+import selfhost.syntax.Ident
 import selfhost.syntax.NamedType
 import selfhost.syntax.Param as SyntaxParam
 import selfhost.syntax.Pos
+import selfhost.syntax.Select
 import selfhost.syntax.Type
 import selfhost.syntax.TypeAlias
 import selfhost.syntax.TypeParam
@@ -73,7 +76,9 @@ fun checkWith(core: File, prelude: List<File>, ext: List<File>, program: List<Fi
     c.extensions()
     c.overloads()
     c.internals()
-    // apis, commandLists and works are slice 5's.
+    // apis and commandLists are slice 5's, and of works, all but a
+    // queue's name as a value.
+    c.works()
     for (i in 0 until files.size) {
         val cx = c.enter(i)
         files[i].decls.forEach { cx.bodies(it, "") }
@@ -103,6 +108,28 @@ data class Ctx(
     val within: Qual? = null,        // the type whose declaration is being read
     val owner: Node? = null,         // the val whose value, or the fun whose body, is being read
     val typeParams: List<Param> = listOf(), // the scope's type parameters, the innermost last
+    val scope: Scope = Scope(null, 0, table(), cell<Known>(listOf())),
+    val result: Ty? = null,          // what the enclosing fun returns
+    val loops: Int = 0,              // the loops around this place, inside its fun or lambda
+    val raise: Ty? = null,           // the E of the raise scope around this place, or nil
+    val recv: Node? = null,          // the receiver of a call or a select being read
+    val raiseThis: Boolean = false,  // a raise scope's block lies between here and the this in scope
+    val unready: List<SyntaxParam> = listOf(), // a default's own parameter and those after it, which it may not read
+    val lambdas: List<Node> = listOf(), // the lambdas around this place
+    val acted: Cell<Boolean> = cell(false), // the fun at hand has called an action
+    val inTx: Int = 0,               // how many of lambdas are handed a Tx
+    val txScope: Int = 0,            // the depth of the scope of the innermost lambda handed a Tx
+    val raiseDepth: Int = 0,         // how many of lambdas are outside the raise scope
+    val forIter: Node? = null,       // the subject of the for being checked: withIndex's one place
+    // A jump stands only where a value goes straight to a val, an
+    // assignment, a return or a result (spec.md 6). straight is the
+    // expression about to be read that does; buried says that this
+    // place is inside one that does not, within its fun or lambda,
+    // and buriedLoop within its loop.
+    val straight: Node? = null,
+    val buried: Boolean = false,
+    val buriedLoop: Boolean = false,
+    val inLambda: Boolean = false,   // inside a lambda of the fun at hand, which holds no return
 )
 
 // The Go's pkg, one table per kind of declaration keyed by its
@@ -123,6 +150,11 @@ data class Decls(
     val imports: Table<Imp, Qual>,             // what each file's imports bring, by the name it gives each
     val apiNames: Table<String, Node>,         // each api list by its package and name
     val places: Table<Node, Pos>,              // where each declaration is, for an error read from its symbol
+    val params: Table<Node, SyntaxParam>,      // each parameter's declaration, for its default and vararg
+    val reads: Table<Node, List<Ref>>,         // the top-level vals and the funs each val's value and each fun refers to
+    val unread: Table<VarKey, Boolean>,        // the local vals that hold an Either and that nothing has read yet
+    val paths: Table<PathKey, VarSym>,         // each path of properties a test may narrow, as a name of its own
+    val lists: Table<Imp, Node>,               // the api lists each test file imports, by the name it gives each
     // The keys of funcs, vals, types and members, in the order each
     // came: the Go ranges over its maps.
     val funcKeys: Pile<Qual>,
@@ -131,7 +163,7 @@ data class Decls(
     val memberKeys: Pile<String>,
 )
 
-fun newDecls(): Decls = Decls(table(), pile(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), pile(), pile(), pile(), pile())
+fun newDecls(): Decls = Decls(table(), pile(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), pile(), pile(), pile(), pile())
 
 data class AliasSym(val decl: TypeAlias, val node: Node, val params: List<Param>, val vis: Vis)
 
@@ -153,6 +185,7 @@ fun Ctx.declNode(d: Decl): Node {
 fun Ctx.paramNode(p: SyntaxParam): Node {
     val n = node(p.pos, "Param")
     decls.places.put(n, p.pos)
+    decls.params.put(n, p)
     return n
 }
 
@@ -178,7 +211,7 @@ fun Ctx.named(p: String, name: String): List<Vis> {
 
 fun Ctx.enter(f: Int): Ctx {
     pkgOf(files[f].pkg.name)
-    return copy(file = f, pkg = files[f].pkg.name, owner = null, typeParams = listOf())
+    return copy(file = f, pkg = files[f].pkg.name, owner = null, typeParams = listOf(), scope = Scope(null, 0, table(), cell<Known>(listOf())))
 }
 
 // errorf reports an error at a node of the file at hand and gives the
@@ -247,7 +280,22 @@ fun Ctx.missing(at: Pos, name: String): Ty {
     return error(at, "unknown-name", "nothing named $name is declared here, in package $pkg or in the prelude")
 }
 
-// packaged, which reads a Select, is slice 2's (expr.go).
+// packaged reports a select whose names, from the first, spell a
+// package.
+fun Ctx.packaged(e: Select): Boolean {
+    var name = e.name
+    var x = e.x
+    while (true) {
+        val s = x
+        if (s !is Select) {
+            break
+        }
+        name = s.name + "." + name
+        x = s.x
+    }
+    val id = x
+    return id is Ident && prefixed(id.pos, id.name + "." + name)
+}
 
 // prefixed reports a dotted name, in code or as a type, whose head
 // names nothing in scope and whose front is a package: Kogo writes it
@@ -255,8 +303,7 @@ fun Ctx.missing(at: Pos, name: String): Ty {
 fun Ctx.prefixed(at: Pos, name: String): Boolean {
     val parts = name.split(".")
     val head = parts[0]
-    // The scope's names are slice 2's: here it holds type parameters alone.
-    if (homes(head).any { named(it.pkg, it.name).isNotEmpty() }) {
+    if (scope.lookup(head) != null || homes(head).any { named(it.pkg, it.name).isNotEmpty() }) {
         return false
     }
     for (k in 1 until parts.size) { // from the longest front, as the Go's LastIndexByte walk
@@ -344,7 +391,9 @@ fun Ctx.importAll(f: File) {
                 error(at, "duplicate", "$local is already imported from package ${had.pkg}: give one another name, import $full as Other (spec.md 2)")
             else -> {
                 decls.imports.put(Imp(file, local), Qual(from, name))
-                // The api lists a test file imports are slice 5's.
+                if (list != null) {
+                    decls.lists.put(Imp(file, local), list)
+                }
                 val all = named(from, name)
                 if (all.isNotEmpty() && all.none { visible(it) }) {
                     see(at, name, all[0])
@@ -530,19 +579,44 @@ fun Ctx.bodies(d: Decl, outer: String) {
                     bodies(m, outer + d.name + ".")
                 }
             }
-            val td = registered(Qual(pkg, outer + d.name), n)
+            val q = Qual(pkg, outer + d.name)
+            if (d.kind != "external object" || registered(q, n) != null) {
+                for (m in d.body) {
+                    if (m is FunDecl) {
+                        decls.funs[declNode(m)]?.let { body(it, m) }
+                    }
+                }
+            }
+            val td = registered(q, n)
             if (td != null && (d.kind == "data class" || d.kind == "data object")) {
                 conform(d, td)
             }
         }
+        is FunDecl -> {
+            val f = decls.funs[n]
+            if (f != null) {
+                body(f, d)
+            }
+        }
         is ValDecl -> {
             val f = decls.funs[n]
-            if (d.receiver != null && f != null && !(d.getter != null && d.value == null) && !f.external) {
-                error(d.pos, "val-type", "an extension val has a getter and no value: val ${(f.receiver ?: unknown).text()}.${f.name}: ${f.result.text()}\n    get() = ...")
+            if (d.receiver != null && f != null) {
+                val cx = copy(owner = f.decl).open(f.typeParams).push(listOf())
+                cx.define(d.pos, "this", VarRef(VarSym(VarKind.Param, "this", f.receiver ?: unknown)))
+                val getter = d.getter
+                if (getter != null && d.value == null) {
+                    cx.copy(straight = cx.exprNode(getter)).value(getter, f.result)
+                } else if (!f.external) {
+                    error(d.pos, "val-type", "an extension val has a getter and no value: val ${(f.receiver ?: unknown).text()}.${f.name}: ${f.result.text()}\n    get() = ...")
+                }
             }
-            if (d.receiver == null && d.destructure.isEmpty() && d.value == null && !d.mods.isExternal) {
+            if (d.receiver == null && d.destructure.isEmpty()) {
                 val g = facts.vars[n]?.first()
-                if (g != null) {
+                // hostsNoFun is marker.go's, keptTable table.go's, constant kotlin.go's: slices 3 and 4.
+                val v = d.value
+                if (g != null && v != null) {
+                    copy(owner = n).value(v, g.type)
+                } else if (g != null && !d.mods.isExternal) {
                     error(d.pos, "val-type", "the val ${d.name} needs a value: val ${d.name}: ${g.type.text()} = ...")
                 }
             }
@@ -799,7 +873,8 @@ fun Ctx.getter(f: FunSym, d: ValDecl) {
             error(d.pos, "type-params", "${p.name} is not in the receiver's type, which kotlinc refuses for a val's type parameter: use it there, or remove it")
         }
     }
-    // exposed is kotlin.go's, failing raise.go's: slices 3 and 2.
+    // exposed is kotlin.go's: slice 3.
+    failing(f.decl, g)
     putFunc(g)
 }
 
@@ -819,11 +894,57 @@ fun Ctx.signature(f: FunSym, d: FunDecl, owner: TypeSym?): FunSym {
         v
     }
     val result = d.result?.let { cx.typ(it) } ?: tUnit
-    // failing is raise.go's: slice 2.
-    return f.copy(owner = owner?.qual() ?: f.owner, typeParams = tps, owners = owner?.params?.size ?: 0, receiver = recv, params = params, result = result)
+    val g = f.copy(owner = owner?.qual() ?: f.owner, typeParams = tps, owners = owner?.params?.size ?: 0, receiver = recv, params = params, result = result)
+    failing(f.decl, g)
+    return g
 }
 
-// body, which checks a fun's default values and its body, is slice 2's.
+// body checks a fun's default values and its body. Where its receiver
+// is a Raise<E>, refused, what it raises says no more.
+fun Ctx.body(f: FunSym, d: FunDecl) {
+    var cx = copy(owner = f.decl, within = f.owner).open(f.typeParams).push(listOf())
+    var raise: Ty? = null
+    val recv = f.receiver
+    if (recv != null) {
+        cx.define(d.pos, "this", VarRef(VarSym(VarKind.Param, "this", recv)))
+        cx = cx.copy(raiseThis = false)
+    }
+    val written = d.receiver
+    if (written is NamedType && recv == unknown) {
+        val t = cx.findType(written.name).first
+        if (t != null && t.qual() == prelude("Raise")) {
+            raise = unknown
+        }
+    }
+    for ((i, p) in d.params.withIndex()) {
+        val v = p.default
+        if (v != null) {
+            cx.copy(unready = d.params.drop(i)).value(v, f.params[i].type)
+        }
+        cx.define(p.pos, p.name, VarRef(f.params[i]))
+    }
+    cx = cx.copy(result = f.result, loops = 0, raise = raise, raiseDepth = lambdas.size, buried = false, buriedLoop = false, inLambda = false, acted = cell(false), inTx = 0)
+    // actionKept and acts are action.go's, so idle-action, which reads
+    // what acts sets, waits for slice 4.
+    val x = d.expr
+    val b = d.body
+    when {
+        x != null && d.result == null -> {
+            val t = cx.copy(straight = cx.exprNode(x)).expr(x, null)
+            if (!fits(t, tUnit)) {
+                cx.error(d.pos, "return-type", "${d.name} gives a ${t.text()}: state its return type, fun ${d.name}(...): ${t.text()}")
+            }
+        }
+        x != null -> cx.copy(straight = cx.exprNode(x)).value(x, f.result)
+        b != null -> {
+            val t = cx.block(b, null, false, listOf())
+            if (!isType(t, tNothing) && !fits(tUnit, f.result)) {
+                cx.error(d.pos, "missing-return", "${d.name} can reach its end without a value: end it with return and a ${f.result.text()}")
+            }
+        }
+        else -> {}
+    }
+}
 
 // class reads what a type declares: the interfaces it implements, its
 // properties, its constants and its members.
@@ -954,13 +1075,19 @@ fun Ctx.classOf(d: ClassDecl, n: Node, q: Qual) {
 // conform checks that a data class or a data object implements every
 // member of its interfaces, and overrides nothing else.
 fun Ctx.conform(d: ClassDecl, td: TypeSym) {
+    val cx = open(td.params).push(listOf()).copy(owner = td.ctor)
     // A default reads the properties before it as the call gives
     // them: each is a parameter here, the second Var of its Param.
-    for (p in d.params) {
+    for ((i, p) in d.params.withIndex()) {
         val pn = paramNode(p)
         val v = facts.vars[pn]?.first() ?: continue
-        // A default's value is slice 2's.
-        facts.vars.put(pn, listOf(v, VarSym(VarKind.Param, p.name, v.type, owner = td.qual(), decl = pn)))
+        val dv = p.default
+        if (dv != null) {
+            cx.copy(unready = d.params.drop(i)).value(dv, v.type)
+        }
+        val arg = VarSym(VarKind.Param, p.name, v.type, owner = td.qual(), decl = pn)
+        facts.vars.put(pn, listOf(v, arg))
+        cx.scope.names.put(p.name, VarRef(arg))
     }
     fun override(v: VarSym): Boolean = d.params.any { it.isOverride && paramNode(it) == v.decl }
     val used = table<Node, Boolean>()

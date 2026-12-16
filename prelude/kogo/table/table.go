@@ -35,7 +35,7 @@ type index struct {
 	longs   map[int64]int
 	strings map[string]int
 	uuids   map[kogo.Uuid]int
-	typed   any // a data class's map[K]int, which only Keyed_ funs read
+	typed   any // a data class's map[K]int, nil while small, which only Keyed_ funs read
 }
 
 func Table_fun[K, V any]() Table[K, V] {
@@ -131,32 +131,78 @@ func null[V any](v V) bool {
 
 // Keyed_fun is table() where the emitter knows the key is a data
 // class, as are Keyed_Get, Keyed_Put and Keyed_GetOrPut get, put and
-// getOrPut; toMap reads no map.
+// getOrPut; toMap reads no map. Most such tables keep a few keys, so
+// one holds a nil map and finds a key by == among the small it may
+// hold; the put of one more key makes the map.
 func Keyed_fun[K comparable, V any]() Table[K, V] {
-	return Table[K, V]{&entries[K, V]{at: index{kind: reflect.Struct, typed: map[K]int{}}}}
+	return Table[K, V]{&entries[K, V]{at: index{kind: reflect.Struct, typed: map[K]int(nil)}}}
 }
 
+// small is how many keys a table under a data class key holds before
+// it makes its map.
+const small = 8
+
+// Keyed_Get is inlined, as Table_Get is, so its scan is written out
+// here and not called: any call stops Go inlining it, and its rt.Ptr
+// then goes to the heap. A nil map answers -1 for every key, and the
+// keys differ, so at most one matches. *&key keeps key whole in
+// memory, so that the map hashes it in place, as it did before the
+// scan, where a plain key is split into its fields and stored again
+// first: a lookup in a large table took 39 ns against 21. Check both
+// with go build -gcflags=-m and a benchmark.
 func Keyed_Get[K comparable, V any](this Table[K, V], key K) *V {
-	if i := this.at.typed.(map[K]int)[key] - 1; i >= 0 {
+	m := this.at.typed.(map[K]int)
+	i := m[key] - 1
+	if m == nil {
+		for j := range this.keys {
+			if this.keys[j] == *&key {
+				i = j
+			}
+		}
+	}
+	if i >= 0 {
 		return rt.Ptr(this.values[i])
 	}
 	return nil
 }
 
-func Keyed_Put[K comparable, V any](this Table[K, V], key K, value V) rt.Unit {
+// keyed is the place of key in a table under a data class key, or -1.
+func keyed[K comparable, V any](this Table[K, V], key K) int {
 	m := this.at.typed.(map[K]int)
-	if i := m[key] - 1; i >= 0 {
-		this.values[i] = value
-	} else {
-		m[key] = len(this.keys) + 1
-		this.keys = append(this.keys, key)
-		this.values = append(this.values, value)
+	if m != nil {
+		return m[key] - 1
 	}
+	for i, k := range this.keys {
+		if k == key {
+			return i
+		}
+	}
+	return -1
+}
+
+func Keyed_Put[K comparable, V any](this Table[K, V], key K, value V) rt.Unit {
+	if i := keyed(this, key); i >= 0 {
+		this.values[i] = value
+		return rt.Unit{}
+	}
+	m := this.at.typed.(map[K]int)
+	if m == nil && len(this.keys) == small {
+		m = map[K]int{}
+		for i, k := range this.keys {
+			m[k] = i + 1
+		}
+		this.at.typed = m
+	}
+	if m != nil {
+		m[key] = len(this.keys) + 1
+	}
+	this.keys = append(this.keys, key)
+	this.values = append(this.values, value)
 	return rt.Unit{}
 }
 
 func Keyed_GetOrPut[K comparable, V any](this Table[K, V], key K, made func() V) V {
-	if i := this.at.typed.(map[K]int)[key] - 1; i >= 0 && !null(this.values[i]) {
+	if i := keyed(this, key); i >= 0 && !null(this.values[i]) {
 		return this.values[i]
 	}
 	v := made()

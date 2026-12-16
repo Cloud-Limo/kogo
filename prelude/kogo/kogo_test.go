@@ -997,3 +997,35 @@ func TestCharTables(t *testing.T) {
 		}
 	}
 }
+
+// owned is a data class as the emitter writes it, with its own ==,
+// which counts its calls; foreign is a type Go implements, whose Equal
+// is not Kotlin's ==.
+type owned struct {
+	_ struct{} `kogo:"Owned"`
+	N int32    `kogo:"n"`
+}
+
+var ownedCalls int
+
+func (a owned) Equal(b owned) bool { ownedCalls++; return a.N == b.N }
+
+type foreign struct{ N int32 }
+
+func (a foreign) Equal(b foreign) bool { return true }
+
+// contains, distinct, a set's and a map's keys compare a data class by
+// its own ==, and a type Go implements by rt.Equal, whatever its Equal.
+func TestOwnEqual(t *testing.T) {
+	ownedCalls = 0
+	xs := List[owned]{{N: 1}, {N: 2}, {N: 1}}
+	got := fmt.Sprint(List_Contains(xs, owned{N: 2}), List_Contains(xs, owned{N: 3}), len(List_Distinct(xs)),
+		Set_Contains(SetOf(xs...), owned{N: 2}), Map_Get(MapOf(Pair[owned, int32]{owned{N: 1}, 7}), owned{N: 1}) != nil)
+	if want := "true false 2 true true"; got != want || ownedCalls == 0 {
+		t.Errorf("got %s, %d calls of Equal; want %s and some", got, ownedCalls, want)
+	}
+	fs := List[foreign]{{N: 1}, {N: 2}}
+	if List_Contains(fs, foreign{N: 3}) || len(List_Distinct(fs)) != 2 {
+		t.Error("a type Go implements is compared by its Equal")
+	}
+}

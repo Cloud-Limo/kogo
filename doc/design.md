@@ -297,7 +297,10 @@ string, a `Boolean`, an enum or a data object. Two values of a data
 class or a sealed interface of the program's that some `==` compares
 are compared by the type's own `==`, written field by field: the data
 class's method `Equal`, the sealed interface's function `Name_equal`.
-Everywhere else one runtime function walks both values: Go compares a
+A `T?` of either is a nil test and then the type's own, by
+`rt.EqualBy(a, b, Pos.Equal)`, and the prelude compares the elements
+of `contains`, `distinct`, a `Set` and a `Map`'s keys by a data class's
+`Equal` where it has one. Everywhere else one runtime function walks both values: Go compares a
 pointer by address and does not compare slices. The same walk gives
 `toString()` its text. Go has no
 wider type for a container, so a `List<Ok<Int>>` used as a

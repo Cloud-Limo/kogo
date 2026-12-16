@@ -316,13 +316,26 @@ func (e *emitter) equality(t check.Type) *check.TypeDecl {
 	return nil
 }
 
+// elementwise names the prelude's funs that compare their elements
+// or keys by ==: the type argument a call of one compares, its K's if
+// it has one and else its T's, gets its own ==.
+var elementwise = map[string]bool{
+	"contains": true, "distinct": true, "distinctBy": true, "minus": true, "toSet": true, "setOf": true,
+	"mapOf": true, "toMap": true, "groupBy": true, "associate": true, "associateBy": true,
+}
+
 // compares marks the types whose own == compares their values: each
-// that an == or a != compares with a value of its own type, or a
-// when with a constant, and each that a property of a marked data
-// class holds or a variant of a marked sealed interface is.
+// that an == or a != compares with a value of its own type or its T?,
+// or a when with a constant, each that a call of the prelude's that
+// compares elements is given, and each that a property of a marked
+// data class holds, as a T or a T?, or a variant of a marked sealed
+// interface is.
 func (e *emitter) compares(program []*syntax.File) {
 	var mark func(t check.Type)
 	mark = func(t check.Type) {
+		if n, ok := t.(*check.Nullable); ok {
+			t = n.Elem
+		}
 		td := e.equality(t)
 		if td == nil || e.compared[td] {
 			return
@@ -339,11 +352,33 @@ func (e *emitter) compares(program []*syntax.File) {
 			mark(&check.Named{Decl: v})
 		}
 	}
+	named := func(t check.Type) (*check.Named, bool) {
+		if n, ok := t.(*check.Nullable); ok {
+			t = n.Elem
+		}
+		n, ok := t.(*check.Named)
+		return n, ok
+	}
 	both := func(a, b syntax.Expr) {
-		x, okx := e.info.Types[a].(*check.Named)
-		y, oky := e.info.Types[b].(*check.Named)
+		x, okx := named(e.info.Types[a])
+		y, oky := named(e.info.Types[b])
 		if okx && oky && x.Decl == y.Decl {
 			mark(x)
+		}
+	}
+	// The prelude compares the elements of a list's contains and
+	// distinct, and the keys of a set or a map, by their own == where
+	// they have one.
+	for _, c := range e.info.Calls {
+		if c.Func == nil || !c.Func.External || !elementwise[c.Func.Name] {
+			continue
+		}
+		key := slices.IndexFunc(c.Func.TypeParams, func(p *check.TypeParam) bool { return p.Name == "K" })
+		if key < 0 {
+			key = slices.IndexFunc(c.Func.TypeParams, func(p *check.TypeParam) bool { return p.Name == "T" })
+		}
+		if key >= 0 && key < len(c.TypeArgs) {
+			mark(c.TypeArgs[key])
 		}
 	}
 	for _, f := range program {

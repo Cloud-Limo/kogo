@@ -53,6 +53,15 @@ func EqualDouble(a, b *float64) bool {
 	return *a == *b
 }
 
+// EqualBy is a == b for two T? values, each a T that has its own ==,
+// eq: a null is equal to null alone, and two values are compared by eq.
+func EqualBy[T any](a, b *T, eq func(T, T) bool) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return eq(*a, *b)
+}
+
 // SameDouble is a == b for two Doubles as a data class's == compares
 // them, by Kotlin's equals: NaN is equal to NaN, and 0.0 is not equal
 // to -0.0.
@@ -156,6 +165,12 @@ func equal(a, b reflect.Value) bool {
 // package cannot import.
 func isBytes(v reflect.Value) bool {
 	return v.Kind() == reflect.Slice && v.Type().Name() == "ByteArray" && v.Type().PkgPath() == "github.com/Cloud-Limo/kogo/prelude/kogo"
+}
+
+// IsData reports whether t is a data class's struct: its first field
+// blank and tagged kogo:"Name".
+func IsData(t reflect.Type) bool {
+	return t.Kind() == reflect.Struct && t.NumField() > 0 && t.Field(0).Name == "_" && t.Field(0).Tag.Get("kogo") != ""
 }
 
 // isHandle reports whether a struct is no value of Kogo's, whose fields

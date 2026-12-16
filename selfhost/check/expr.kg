@@ -15,9 +15,7 @@ import selfhost.syntax.Call
 import selfhost.syntax.ClassRef
 import selfhost.syntax.Cond
 import selfhost.syntax.Expr
-import selfhost.syntax.For
 import selfhost.syntax.FuncRef
-import selfhost.syntax.FunDecl
 import selfhost.syntax.Ident
 import selfhost.syntax.If
 import selfhost.syntax.Index
@@ -29,13 +27,10 @@ import selfhost.syntax.NamedType
 import selfhost.syntax.Pos
 import selfhost.syntax.SQL
 import selfhost.syntax.Select
-import selfhost.syntax.Stmt
 import selfhost.syntax.StringLit
 import selfhost.syntax.Type
 import selfhost.syntax.Unary
-import selfhost.syntax.ValDecl
 import selfhost.syntax.When
-import selfhost.syntax.While
 import selfhost.syntax.at
 
 // facts are what is known of names at some place: the type each is
@@ -703,10 +698,8 @@ fun Ctx.binary(e: Binary, want: Ty?): Ty {
                 }
                 yt = copy(straight = exprNode(e.y)).value(e.y, want)
             }
-            val y = e.y
-            if (y is Call && isError(facts.calls[exprNode(y)])) {
-                // panicsOnInput reads the api lists' inputs: slice 5.
-            }
+            // panicsOnInput, on x ?: error(...), reads the operations'
+            // inputs: api.go's, slice 5.
             return common(e.pos, want, listOf(nonNull(xt), yt))
         }
         "==", "!=" -> {

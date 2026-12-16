@@ -185,9 +185,8 @@ fun Ctx.call(e: Call, want: Ty?): Ty {
         // thisMember is kotlin.go's: slice 3.
         fails(e, call, f)
         zoneOffset(e, f)
-        regexPattern(e, f)
-        layoutExample(e, f)
-        momentText(e, f)
+        // regexPattern, layoutExample and momentText read Go's own
+        // regexp and time: not yet ported (decisions.md).
         sortKey(e, call, f)
         if (isWithIndex(call) && forIter != exprNode(e)) {
             error(e.fn.at(), "with-index", "withIndex() is only the subject of a for, as for ((i, x) in xs.withIndex()): Kotlin's gives an Iterable of IndexedValue, which Kogo has not; use mapIndexed { i, x -> ... }")
@@ -262,25 +261,10 @@ fun Ctx.zoneOffset(e: Call, f: FunSym) {
     }
 }
 
-// regexPattern refuses kogo.text's Re2 on a string literal that
-// Go's regexp, which reads the pattern when the program runs, cannot
-// compile (spec.md 12); a pattern built by a template is not read.
-// Its message is Go's regexp's own error, which no binding gives Kogo
-// yet: not yet ported.
-fun Ctx.regexPattern(e: Call, f: FunSym) {
-}
-
-// layoutExample holds kogo.time's layout to its limits (prelude/time.kg).
-// It reads its example a byte at a time, as Go's Format does: not yet
-// ported.
-fun Ctx.layoutExample(e: Call, f: FunSym) {
-}
-
-// momentText holds kogo.time's moment to a string literal that Go's
-// time.Parse reads as RFC 3339, and its message is time.Parse's own
-// error, which no binding gives Kogo yet: not yet ported.
-fun Ctx.momentText(e: Call, f: FunSym) {
-}
+// regexPattern, whose message is Go's regexp's own error, layoutExample
+// and layoutPiece, which read a byte at a time as Go's Format does, and
+// momentText, whose message is time.Parse's own error, are not yet
+// ported: no binding gives Kogo those errors (decisions.md).
 
 // sortKey refuses the prelude's sortedBy, sortedByDescending, minBy,
 // maxByOrNull and minByOrNull on a key, and maxOrNull and minOrNull on

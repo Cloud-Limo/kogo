@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -109,6 +110,24 @@ func run(t *testing.T, src string) (*Info, []*syntax.Error) {
 	}
 	corpus(t, sources)
 	return Check(pre, program, signature)
+}
+
+// preludeCorpus hands corpus a case checked against the real prelude,
+// as preludeCases and TestLayout check it: its one file is t.kg.
+func preludeCorpus(t *testing.T, text string) {
+	if os.Getenv("KOGO_CHECK_CORPUS") == "" {
+		return
+	}
+	names, _ := filepath.Glob("../prelude/*.kg")
+	sources := map[string][]source{"program": {{"t.kg", text}}}
+	for _, n := range names {
+		b, err := os.ReadFile(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sources["prelude"] = append(sources["prelude"], source{"prelude/" + filepath.Base(n), string(b)})
+	}
+	corpus(t, sources)
 }
 
 // A source is a file of a case, as corpus writes it.
@@ -517,6 +536,7 @@ func TestLayout(t *testing.T) {
 		{`layout(t, ‸"15:4")`, "layout-word", `"4" is no piece`},
 		{`layout(d, ‸"Janet 2")`, "layout-word", `"J" is no piece`},
 		{`layout(d, ‸"Janpm 2")`, "layout-word", `"J" is no piece`},
+		{`layout(d, ‸"2 Jan, Ünter")`, "layout-word", `"Ü" is no piece`},
 		{`layout(d, ‸"_2 Jan")`, "layout-word", `"_2" is no piece`},
 		{`layout(d, ‸"__2006")`, "layout-word", `"__2" is no piece`},
 		{`layout(d, ‸"002 2006")`, "layout-word", `"0" is no piece`},
@@ -540,6 +560,7 @@ func TestLayout(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		preludeCorpus(t, strings.Replace(src, "‸", "", 1))
 		_, errs := Check(pre, []*syntax.File{f}, nil)
 		if c[1] == "" && errs != nil || c[1] != "" && (len(errs) != 1 || !strings.HasPrefix(errs[0].Error(), want) || !strings.Contains(errs[0].Message, c[2])) {
 			t.Errorf("%s\n got %v\nwant %s...%s", c[0], errs, want, c[2])
@@ -605,6 +626,7 @@ func preludeCases(t *testing.T, cases [][2]string) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		preludeCorpus(t, "package t\n"+c[0])
 		_, errs := Check(pre, []*syntax.File{f}, nil)
 		if c[1] == "" && errs != nil || c[1] != "" && (len(errs) != 1 || !strings.HasPrefix(errs[0].Error(), c[1])) {
 			t.Errorf("%s\n got %v\nwant %q", c[0], errs, c[1])

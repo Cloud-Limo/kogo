@@ -1,0 +1,51 @@
+// What slice 2 needs of check/sql.go: the head of sql, which reads
+// the receiver, the row type and the parameters and gives the call's
+// type, so that what follows a query is typed. Its query, signed by
+// the SQL pass, is slice 6's.
+package selfhost.check
+
+import selfhost.syntax.Call
+import selfhost.syntax.SQL
+import selfhost.syntax.Select
+import selfhost.syntax.at
+
+fun Ctx.sql(e: Call, lit: SQL): Ty {
+    val sel = e.fn
+    if (sel !is Select) {
+        return unknown
+    }
+    val tx = Named(prelude("Tx") ?: Qual("kogo", "Tx"))
+    val rt = expr(sel.x, null)
+    if (!fits(rt, tx)) {
+        mismatch(sel.x.at(), sel.x, rt, tx)
+    }
+    // info.SQL and the owner's literals, for gate.go, are slice 6's and 4's.
+    var result: Ty = unknown
+    when (sel.name) {
+        "exists" -> result = tBoolean
+        "execute" -> result = tInt
+        "refusal", "attempt" -> {
+            val refusal = Qual("kogo.test", "Refusal")
+            if (decls.pkgs["kogo.test"] != null && decls.types[refusal] != null) {
+                result = if (sel.name == "refusal") nullable(Named(refusal)) else Named(prelude("Either") ?: Qual("kogo", "Either"), listOf(Named(refusal), tInt))
+            }
+            if (!isTest(file) || decls.pkgs["kogo.test"] == null || decls.types[refusal] == null) {
+                result = error(sel.pos, "test-only", "tx.${sel.name} is a test file's, one named _test.kg: here a statement Postgres refuses is a bug, so say an expected conflict in the statement, as on conflict do nothing (spec.md 10.6)")
+            }
+        }
+        else -> {
+            val row = typ(e.typeArgs[0])
+            result = when (sel.name) {
+                "query" -> Named(prelude("List") ?: Qual("kogo", "List"), listOf(row))
+                "queryOne" -> nullable(row)
+                else -> row
+            }
+        }
+    }
+    for (p in lit.params) {
+        expr(p.expr, null)
+    }
+    // The rest, the parameters' types and the statement the SQL pass
+    // signs, is slice 6's.
+    return result
+}

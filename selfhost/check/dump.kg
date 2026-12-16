@@ -2,11 +2,12 @@
 // for each fact, as check_test.go's dump writes the Go checker's,
 // keyed by the node's offset and kind where it writes the line and
 // column. selfhost/out/checkcmp compares the two (doc/plans/checker-port.md,
-// section 5); it sorts both. Slice 1 writes the tables it covers,
-// Types, Vars, Funcs and Classes, for the nodes it reads; each slice
-// widens the walk to the nodes it reads.
+// section 5); it sorts both, and keeps the nodes the slices cover.
+// Slice 2 writes every table check_test.go's dump writes, for every
+// node of a file's declarations.
 package selfhost.check
 
+import kogo.table.Pile
 import kogo.table.pile
 import kogo.text.utf8
 import selfhost.syntax.ClassDecl
@@ -19,6 +20,28 @@ import selfhost.syntax.Param as SyntaxParam
 import selfhost.syntax.Type
 import selfhost.syntax.TypeAlias
 import selfhost.syntax.ValDecl
+import selfhost.syntax.Block
+import selfhost.syntax.Expr
+import selfhost.syntax.Stmt
+import selfhost.syntax.Ident
+import selfhost.syntax.Literal
+import selfhost.syntax.StringLit
+import selfhost.syntax.SQL
+import selfhost.syntax.Unary
+import selfhost.syntax.Binary
+import selfhost.syntax.Is
+import selfhost.syntax.Call
+import selfhost.syntax.Select
+import selfhost.syntax.Index
+import selfhost.syntax.Lambda
+import selfhost.syntax.If
+import selfhost.syntax.When
+import selfhost.syntax.FuncRef
+import selfhost.syntax.ClassRef
+import selfhost.syntax.Jump
+import selfhost.syntax.Assign
+import selfhost.syntax.For
+import selfhost.syntax.While
 import selfhost.syntax.parse
 
 // parsed reads a file with the Kogo parser, or gives null where it
@@ -48,62 +71,208 @@ fun funText(f: FunSym): String {
 }
 
 // dump gives a line for each fact the tables hold for the nodes of
-// one file that slice 1 reads: its declarations' heads, with their
-// written types and parameters.
+// one file's declarations, as check_test.go's dump writes them.
 fun dump(c: Checked, file: Int): List<String> {
-    val lines = pile<String>()
-    fun facts(n: Node) {
-        val at = "${n.offset} ${n.kind} "
-        c.facts.types[n]?.let { lines.add(at + ": " + it.text()) }
-        (c.facts.vars[n] ?: listOf()).forEach { v -> lines.add(at + "declares " + objectText(v) + ": " + v.type.text()) }
-        c.facts.funcs[n]?.let { k -> c.decls.funs[k]?.let { lines.add(at + "declares " + funText(it)) } }
-        c.facts.classes[n]?.let { lines.add(at + "declares type " + it.name) }
+    val d = Dumper(c, file, pile())
+    c.files[file].decls.forEach { d.decl(it) }
+    return d.lines.toList()
+}
+
+// A Dumper is where dump is: the checked program, the file and the
+// lines so far.
+data class Dumper(val c: Checked, val file: Int, val lines: Pile<String>)
+
+fun Dumper.refText(o: Ref): String = when (o) {
+    is VarRef -> objectText(o.v)
+    is FunRef -> c.decls.funs[o.fn]?.let { funText(it) } ?: ""
+    is TypeRef -> "type " + o.decl.name
+    is RowRef -> ""
+}
+fun Dumper.facts(n: Node) {
+    val at = "${n.offset} ${n.kind} "
+    c.facts.types[n]?.let { lines.add(at + ": " + it.text()) }
+    val use = c.facts.uses[n]
+    if (use != null) {
+        lines.add(at + "is " + refText(use))
     }
-    fun type(t: Type) {
-        when (t) {
-            is NamedType -> {
-                facts(Node(file, t.pos.offset, "NamedType"))
-                t.args.forEach { type(it) }
+    val narrowed = c.facts.narrowed[n]
+    if (narrowed != null && use is VarRef) {
+        lines.add(at + "narrowed from " + use.v.type.text())
+    }
+    val call = c.facts.calls[n]
+    if (call != null) {
+        val k = call.fn
+        val f = if (k != null) c.decls.funs[k] else null
+        val args = call.args.joinToString(" ") { "${it.size}" }
+        if (f == null) {
+            lines.add(at + "calls a value, arguments per parameter [" + args + "]")
+        } else {
+            val r = f.receiver
+            val on = when {
+                call.receiver != null -> "on its receiver"
+                r is Named && r.decl.name == "Raise" -> "on the raise scope"
+                r != null -> "on this"
+                else -> "no receiver"
             }
-            is FuncType -> {
-                facts(Node(file, t.pos.offset, "FuncType"))
-                t.receiver?.let { type(it) }
-                t.params.forEach { type(it) }
-                type(t.result)
-            }
+            lines.add(at + "calls " + funText(f) + list(" with <", call.typeArgs, ">") + ", " + on + ", arguments per parameter [" + args + "]")
         }
     }
-    fun params(ps: List<SyntaxParam>) {
-        for (p in ps) {
-            facts(Node(file, p.pos.offset, "Param"))
-            type(p.type)
+    (c.facts.vars[n] ?: listOf()).forEach { v -> lines.add(at + "declares " + objectText(v) + ": " + v.type.text()) }
+    c.facts.funcs[n]?.let { k -> c.decls.funs[k]?.let { lines.add(at + "declares " + funText(it)) } }
+    c.facts.classes[n]?.let { lines.add(at + "declares type " + it.name) }
+    c.facts.fails[n]?.let { lines.add(at + "fails with " + it.text()) }
+}
+fun Dumper.type(t: Type) {
+    when (t) {
+        is NamedType -> {
+            facts(Node(file, t.pos.offset, "NamedType"))
+            t.args.forEach { type(it) }
+        }
+        is FuncType -> {
+            facts(Node(file, t.pos.offset, "FuncType"))
+            t.receiver?.let { type(it) }
+            t.params.forEach { type(it) }
+            type(t.result)
         }
     }
-    fun decl(d: Decl) {
-        when (d) {
-            is ClassDecl -> {
-                facts(Node(file, d.pos.offset, "ClassDecl"))
-                params(d.params)
-                d.supers.forEach { type(it) }
-                d.body.forEach { decl(it) }
+}
+fun Dumper.expr(e: Expr) {
+    when (e) {
+        is Ident -> facts(Node(file, e.pos.offset, "Ident"))
+        is Literal -> facts(Node(file, e.pos.offset, "Literal"))
+        is StringLit -> {
+            facts(Node(file, e.pos.offset, "StringLit"))
+            e.parts.forEach { expr(it) }
+        }
+        is SQL -> {
+            facts(Node(file, e.pos.offset, "SQL"))
+            e.params.forEach { expr(it.expr) }
+        }
+        is Unary -> {
+            facts(Node(file, e.pos.offset, "Unary"))
+            expr(e.x)
+        }
+        is Binary -> {
+            facts(Node(file, e.pos.offset, "Binary"))
+            expr(e.x)
+            expr(e.y)
+        }
+        is Is -> {
+            facts(Node(file, e.pos.offset, "Is"))
+            expr(e.x)
+            type(e.type)
+        }
+        is Call -> {
+            facts(Node(file, e.pos.offset, "Call"))
+            expr(e.fn)
+            e.typeArgs.forEach { type(it) }
+            e.args.forEach { expr(it.value) }
+        }
+        is Select -> {
+            facts(Node(file, e.pos.offset, "Select"))
+            expr(e.x)
+        }
+        is Index -> {
+            facts(Node(file, e.pos.offset, "Index"))
+            expr(e.x)
+            expr(e.index)
+        }
+        is Lambda -> {
+            facts(Node(file, e.pos.offset, "Lambda"))
+            for (p in e.params) {
+                facts(Node(file, p.pos.offset, "LambdaParam"))
+                p.type?.let { type(it) }
             }
-            is FunDecl -> {
-                facts(Node(file, d.pos.offset, "FunDecl"))
-                d.receiver?.let { type(it) }
-                params(d.params)
-                d.result?.let { type(it) }
-            }
-            is ValDecl -> {
-                facts(Node(file, d.pos.offset, "ValDecl"))
-                d.receiver?.let { type(it) }
-                d.type?.let { type(it) }
-            }
-            is TypeAlias -> {
-                facts(Node(file, d.pos.offset, "TypeAlias"))
-                type(d.type)
+            block(e.body)
+        }
+        is If -> {
+            facts(Node(file, e.pos.offset, "If"))
+            expr(e.cond)
+            block(e.then)
+            e.otherwise?.let { block(it) }
+        }
+        is When -> {
+            facts(Node(file, e.pos.offset, "When"))
+            e.subject?.let { expr(it) }
+            for (b in e.branches) {
+                for (cond in b.conds) {
+                    cond.x?.let { expr(it) }
+                    cond.type?.let { type(it) }
+                }
+                block(b.body)
             }
         }
+        is FuncRef -> facts(Node(file, e.pos.offset, "FuncRef"))
+        is ClassRef -> facts(Node(file, e.pos.offset, "ClassRef"))
+        is Jump -> {
+            facts(Node(file, e.pos.offset, "Jump"))
+            e.value?.let { expr(it) }
+        }
     }
-    c.files[file].decls.forEach { decl(it) }
-    return lines.toList()
+}
+fun Dumper.stmt(s: Stmt) {
+    val e = s.asExpr()
+    if (e != null) {
+        expr(e)
+        return
+    }
+    when (s) {
+        is FunDecl -> decl(s)
+        is ValDecl -> decl(s)
+        is Assign -> {
+            facts(Node(file, s.pos.offset, "Assign"))
+            expr(s.target)
+            expr(s.value)
+        }
+        is For -> {
+            facts(Node(file, s.pos.offset, "For"))
+            expr(s.iter)
+            block(s.body)
+        }
+        is While -> {
+            facts(Node(file, s.pos.offset, "While"))
+            expr(s.cond)
+            block(s.body)
+        }
+        else -> {}
+    }
+}
+fun Dumper.block(b: Block) {
+    b.stmts.forEach { stmt(it) }
+}
+fun Dumper.params(ps: List<SyntaxParam>) {
+    for (p in ps) {
+        facts(Node(file, p.pos.offset, "Param"))
+        type(p.type)
+        p.default?.let { expr(it) }
+    }
+}
+fun Dumper.decl(d: Decl) {
+    when (d) {
+        is ClassDecl -> {
+            facts(Node(file, d.pos.offset, "ClassDecl"))
+            params(d.params)
+            d.supers.forEach { type(it) }
+            d.body.forEach { decl(it) }
+        }
+        is FunDecl -> {
+            facts(Node(file, d.pos.offset, "FunDecl"))
+            d.receiver?.let { type(it) }
+            params(d.params)
+            d.result?.let { type(it) }
+            d.body?.let { block(it) }
+            d.expr?.let { expr(it) }
+        }
+        is ValDecl -> {
+            facts(Node(file, d.pos.offset, "ValDecl"))
+            d.receiver?.let { type(it) }
+            d.type?.let { type(it) }
+            d.value?.let { expr(it) }
+            d.getter?.let { expr(it) }
+        }
+        is TypeAlias -> {
+            facts(Node(file, d.pos.offset, "TypeAlias"))
+            type(d.type)
+        }
+    }
 }

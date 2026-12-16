@@ -33,17 +33,30 @@ import (
 
 const root = "../../.."
 
-// covered holds the codes slice 1 raises: the declarations'. An error
-// of one of them is compared where it stands at a node the slice
-// reads (coveredNodes); any other is not yet covered.
-// extension-marker is not yet: it reads the markers marks reads, slice 3's.
+// covered holds the codes slices 1 and 2 raise: the declarations',
+// and the expressions', calls' and statements'. An error of one of
+// them is compared where it stands at a node the slices read
+// (coveredNodes); any other is not yet covered. extension-marker is
+// not yet: it reads the markers marks reads, slice 3's. Of slice 2's
+// files, regex-pattern and moment-text read Go's own regexp and
+// time, panics-on-input and plain-serve slice 4's and 5's
+// facts, and idle-action what action.go's acts sets: not yet.
 var covered = codes("kogo-package", "external", "extension-decl", "extension-action",
 	"extension-handle", "duplicate", "unknown-import", "test-import", "test-only", "own-import", "member-import",
 	"nested-type", "marker", "for-host", "change-word", "val-type", "internal", "type-params", "override",
 	"action-kept", "external-object", "interface-fun", "go-name", "variance", "function-receiver",
 	"type-arguments", "raise-receiver", "not-a-type", "unknown-name", "not-visible", "typealias", "nested-short",
 	"import-cycle", "kotlin-scope-function", "nullable-receiver", "kotlin-not-null-assertion", "with-error",
-	"kotlin-regex")
+	"kotlin-regex",
+	// slice 2's
+	"ambiguous-call", "arguments", "buried-jump", "bytes-text", "char-text", "class-ref",
+	"destructure", "either-constructor", "either-dropped", "either-unread", "function-equality",
+	"function-text", "handle-text", "if-needs-else", "is-variant", "layout-empty", "layout-kind", "layout-literal", "layout-word", "kotlin-lambda-return", "lambda-parameters",
+	"local-fun", "moment-literal", "needs-serializable", "no-common-type", "no-overload", "not-a-value",
+	"not-callable", "nullable", "number-mix", "number-range", "outside-loop", "raise-escape", "raise-scope",
+	"raise-this", "raise-type", "range-not-value", "sort-key", "sql-placement", "underscore", "uninitialized",
+	"val-assigned", "value-unused", "var-in-tx", "when-branch", "when-needs-else", "when-not-exhaustive",
+	"with-index", "zone-offset", "missing-return", "return-type")
 
 // notYet holds what begins or ends the message of each error a later
 // slice raises at a declaration with a code of covered: its fun is
@@ -56,16 +69,16 @@ var notYet = []string{
 	" twice: rename one", " twice: name it once", // kotlin.go's twice
 	"declares a marker, and goes only on one", "is not a marker: a ", // marker.go's marks
 	"and a private val is its file's alone", "Go's own already: take @ForHost off", // marker.go's hosts
-	"its type holds a function, which Go could call", // marker.go's hostsNoFun
+	"its type holds a function, which Go could call",             // marker.go's hostsNoFun
+	", a var declared outside this block, which holds a Tx",      // table.go's txCalls, slice 4
+	"an action, and is not passed straight to a parameter",       // action.go's acting, slice 4
+	"takes its return type from a fun that takes its own from",   // cycles.go's inferredCycles
+	"and a queue's name is a value, which a test hands to serve", // work.go's works, slice 5
 }
 
 func later(message string) bool {
 	return slices.ContainsFunc(notYet, func(s string) bool { return strings.Contains(message, s) })
 }
-
-// The fact tables slice 1 fills, by the word the dump begins a fact
-// of each with.
-var tables = []string{": ", "declares "}
 
 func codes(cs ...string) map[string]bool {
 	m := map[string]bool{}
@@ -172,85 +185,52 @@ func inputs(t *testing.T) []input {
 	return in
 }
 
-// coveredNodes gives the nodes of a file whose facts and errors slice
-// 1 makes: its package and imports, and each declaration's head, its
-// written types and parameters, but no body, value or default.
+// coveredNodes gives the nodes of a file whose facts and errors
+// slices 1 and 2 make: its package and imports, and every node of its
+// declarations, bodies, values and defaults included.
 func coveredNodes(f *syntax.File) []syntax.Node {
 	nodes := []syntax.Node{f.Package}
 	for _, imp := range f.Imports {
 		nodes = append(nodes, imp)
 	}
-	var typ func(t syntax.Type)
-	typ = func(t syntax.Type) {
-		if t == nil || t == syntax.Type(nil) {
-			return
-		}
-		nodes = append(nodes, t)
-		switch t := t.(type) {
-		case *syntax.NamedType:
-			for _, a := range t.Args {
-				typ(a)
+	// The markers a declaration in a body carries are marker.go's
+	// marks, slice 3's; slice 1 reads a class's.
+	read := map[*syntax.Annotation]bool{}
+	for _, d := range f.Decls {
+		syntax.Walk(d, func(n syntax.Node) {
+			if c, ok := n.(*syntax.ClassDecl); ok {
+				for _, a := range c.Mods.Annotations {
+					read[a] = true
+				}
 			}
-		case *syntax.FuncType:
-			if t.Receiver != nil {
-				typ(t.Receiver)
-			}
-			for _, p := range t.Params {
-				typ(p)
-			}
-			typ(t.Result)
-		}
-	}
-	mods := func(m syntax.Modifiers) {
-		for _, a := range m.Annotations {
-			nodes = append(nodes, a)
-		}
-	}
-	params := func(ps []*syntax.Param) {
-		for _, p := range ps {
-			nodes = append(nodes, p)
-			typ(p.Type)
-		}
-	}
-	var decl func(d syntax.Decl)
-	decl = func(d syntax.Decl) {
-		nodes = append(nodes, d)
-		switch d := d.(type) {
-		case *syntax.ClassDecl:
-			mods(d.Mods)
-			params(d.Params)
-			for _, s := range d.Supers {
-				typ(s)
-			}
-			for _, m := range d.Body {
-				decl(m)
-			}
-			for _, e := range d.Entries {
-				nodes = append(nodes, e)
-			}
-		case *syntax.FunDecl:
-			if d.Receiver != nil {
-				typ(d.Receiver)
-			}
-			params(d.Params)
-			if d.Result != nil {
-				typ(d.Result)
-			}
-		case *syntax.ValDecl:
-			if d.Receiver != nil {
-				typ(d.Receiver)
-			}
-			if d.Type != nil {
-				typ(d.Type)
-			}
-		case *syntax.TypeAlias:
-			typ(d.Type)
-		}
+		})
 	}
 	for _, d := range f.Decls {
-		decl(d)
+		syntax.Walk(d, func(n syntax.Node) {
+			if a, ok := n.(*syntax.Annotation); !ok || read[a] {
+				nodes = append(nodes, n)
+			}
+		})
 	}
 	return nodes
+}
+
+// apiValues reports whether a file names an api list or its row, or
+// a queue, as a value, whose type api.go's operations or work.go's
+// queue give: slice 5's.
+func apiValues(info *check.Info, f *syntax.File) bool {
+	found := false
+	syntax.Walk(f, func(n syntax.Node) {
+		if _, ok := info.Uses[n].(*check.Row); ok {
+			found = true
+		}
+		if v, ok := info.Uses[n].(*check.Var); ok {
+			if _, queue := v.Decl.(*syntax.Queue); queue {
+				found = true
+			}
+		}
+	})
+	return found
 }
 
 func kind(n syntax.Node) string { return fmt.Sprintf("%T", n)[len("*syntax."):] }
@@ -295,14 +275,48 @@ func allFacts(info *check.Info, program []*syntax.File) int {
 	return n
 }
 
-// goDump is check_test.go's dump of the tables slice 1 fills, a line
-// for each fact, keyed by the node's offset and kind.
+// goDump is check_test.go's dump, a line for each fact, keyed by the
+// node's offset and kind.
 func goDump(info *check.Info, nodes []syntax.Node) []string {
 	var lines []string
 	for _, n := range nodes {
 		key := fmt.Sprintf("%d %s ", n.At().Offset, kind(n))
 		if t, ok := info.Types[n]; ok {
 			lines = append(lines, key+": "+t.String())
+		}
+		if o, ok := info.Uses[n]; ok {
+			lines = append(lines, key+"is "+object(o))
+		}
+		if _, ok := info.Narrowed[n]; ok {
+			lines = append(lines, key+"narrowed from "+info.Uses[n].(*check.Var).Type.String())
+		}
+		if call := info.Calls[n]; call != nil {
+			on := "no receiver"
+			if call.Receiver != nil {
+				on = "on its receiver"
+			} else if call.Func != nil && call.Func.Receiver != nil {
+				on = "on this"
+				if r, ok := call.Func.Receiver.(*check.Named); ok && r.Decl.Name == "Raise" {
+					on = "on the raise scope"
+				}
+			}
+			var args []string
+			for _, as := range call.Args {
+				args = append(args, fmt.Sprint(len(as)))
+			}
+			if call.Func == nil {
+				lines = append(lines, key+"calls a value, arguments per parameter ["+strings.Join(args, " ")+"]")
+			} else {
+				with := ""
+				if len(call.TypeArgs) > 0 {
+					var ts []string
+					for _, t := range call.TypeArgs {
+						ts = append(ts, t.String())
+					}
+					with = " with <" + strings.Join(ts, ", ") + ">"
+				}
+				lines = append(lines, key+"calls "+object(call.Func)+with+", "+on+", arguments per parameter ["+strings.Join(args, " ")+"]")
+			}
 		}
 		for _, v := range info.Vars[n] {
 			lines = append(lines, key+"declares "+object(v)+": "+v.Type.String())
@@ -312,6 +326,9 @@ func goDump(info *check.Info, nodes []syntax.Node) []string {
 		}
 		if d, ok := n.(*syntax.ClassDecl); ok && info.Classes[d] != nil {
 			lines = append(lines, key+"declares type "+info.Classes[d].Name)
+		}
+		if t, ok := info.Fails[n]; ok {
+			lines = append(lines, key+"fails with "+t.String())
 		}
 	}
 	return lines
@@ -327,6 +344,8 @@ func object(o check.Object) string {
 		return kind + " " + o.Name
 	case *check.Func:
 		return []string{"", "", "method ", "constructor ", "copy ", "toString ", ""}[o.Kind] + check.Describe(o)
+	case *check.TypeDecl:
+		return "type " + o.Name
 	}
 	return ""
 }
@@ -410,7 +429,7 @@ var core = func() string {
 // differences in what slice 1 covers, and the count not covered.
 // uncovered counts the errors not yet covered, and on an input with
 // no error the facts.
-func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, uncovered int, skip string) {
+func compare(in input, kogoTime *time.Duration, leftOut *int) (diffs []string, errs, facts, uncovered int, skip string) {
 	pre, err := parseGo(in.prelude)
 	if err != nil {
 		return nil, 0, 0, 0, "the Go parser refuses it"
@@ -451,7 +470,18 @@ func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, un
 	keep := func(file string, line, column int, code string) bool {
 		return covered[code] && places[place{file, line, column}]
 	}
-	keepErr := func(e *syntax.Error) bool { return keep(e.File, e.Line, e.Column, e.Code) && !later(e.Message) }
+	// A queue's name is a value once work.go's works has read the
+	// queue: the Kogo checker declares no queue until slice 5.
+	var queues []string
+	for _, f := range program {
+		for _, q := range f.Queues {
+			queues = append(queues, "nothing named "+q.Name+" is declared here")
+		}
+	}
+	keepErr := func(e *syntax.Error) bool {
+		return keep(e.File, e.Line, e.Column, e.Code) && !later(e.Message) &&
+			!slices.ContainsFunc(queues, func(q string) bool { return strings.HasPrefix(e.Message, q) })
+	}
 	var want, got []string
 	for _, e := range goErrs {
 		if keepErr(e) {
@@ -488,6 +518,10 @@ func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, un
 	// Facts, where there is no error.
 	for i, f := range program {
 		index := int32(1 + len(pre) + len(ext) + i)
+		if apiValues(info, f) {
+			*leftOut++ // its facts are counted below as not yet covered
+			continue
+		}
 		mine := map[string]bool{}
 		for _, n := range nodes[f.Name] {
 			mine[fmt.Sprintf("%d %s", n.At().Offset, kind(n))] = true
@@ -529,18 +563,20 @@ func TestSameCheck(t *testing.T) {
 	skips := map[string]int{}
 	start := time.Now()
 	for _, in := range inputs(t) {
-		diffs, errs, facts, uncovered, skip := compare(in, &kogoTime)
+		leftOut := 0
+		diffs, errs, facts, uncovered, skip := compare(in, &kogoTime, &leftOut)
 		group := strings.SplitN(in.name, " ", 2)[0]
 		if strings.Contains(in.name, "/") {
 			group = strings.SplitN(in.name, "/", 2)[0] + "/"
 		}
 		if in.name == "selfhost" || strings.HasPrefix(in.name, "cusoon2") {
-			t.Logf("%s: %d errors and %d facts compared, %d errors or facts not yet covered, %d differences%s", in.name, errs, facts, uncovered, len(diffs), map[bool]string{true: ", skipped: " + skip}[skip != ""])
+			t.Logf("%s: %d errors and %d facts compared, %d errors or facts not yet covered, %d differences, facts left out, slice 5: %d files%s", in.name, errs, facts, uncovered, len(diffs), leftOut, map[bool]string{true: ", skipped: " + skip}[skip != ""])
 		}
 		totals[group+" inputs"]++
 		totals[group+" errors"] += errs
 		totals[group+" facts"] += facts
 		totals[group+" uncovered"] += uncovered
+		totals[group+" left out"] += leftOut
 		if skip != "" {
 			totals[group+" skipped"]++
 			skips[group+" "+skip]++
@@ -555,8 +591,8 @@ func TestSameCheck(t *testing.T) {
 	}
 	for _, g := range []string{"case", "examples/", "kotlin/", "selfhost", "cusoon2's"} {
 		if totals[g+" inputs"] > 0 {
-			t.Logf("%-10s %4d inputs, %d differing, %d skipped: %d errors and %d facts compared, %d errors or facts not yet covered",
-				g, totals[g+" inputs"], totals[g+" differing"], totals[g+" skipped"], totals[g+" errors"], totals[g+" facts"], totals[g+" uncovered"])
+			t.Logf("%-10s %4d inputs, %d differing, %d skipped, facts left out, slice 5: %d files: %d errors and %d facts compared, %d errors or facts not yet covered",
+				g, totals[g+" inputs"], totals[g+" differing"], totals[g+" skipped"], totals[g+" left out"], totals[g+" errors"], totals[g+" facts"], totals[g+" uncovered"])
 		}
 	}
 	for _, why := range slices.Sorted(maps.Keys(skips)) {

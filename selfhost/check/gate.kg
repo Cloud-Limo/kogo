@@ -1,8 +1,8 @@
-// A port of check/gate.go: its comments, its rule waiting on what it
-// reads.
+// A port of check/gate.go.
 package selfhost.check
 
 import kogo.table.table
+import selfhost.syntax.Pos
 
 // A gate reads and decides; it does not write (spec/15-operations.md 15.3;
 // doc/gates.md). The server holds a gate on a SerializableTx to it
@@ -19,16 +19,51 @@ import kogo.table.table
 // SerializableTx; a utility statement is sql-utility's, wherever it
 // is. A statement is refused once, for the first gate that reaches
 // it.
-// Kogo's: the statements each object holds and strays, which read
-// what the SQL pass signs, are slice 6's: until then a gate's walk
-// finds no statement.
+// Kogo's: the literals each owner holds are stmtsOf's, read once.
 fun Ctx.gateWrites() {
+    val said = table<Node, Boolean>()
+    val by = stmtsOf()
     for (i in program until files.size) {
         for (d in files[i].apis) {
             for (op in facts.apis[Node(i, d.pos.offset, "API")]?.ops ?: listOf()) {
                 val g = op.gate ?: continue
-                walk(g, table(), { })
+                walk(g, table(), { o ->
+                    for (s in by[o]?.toList() ?: listOf()) {
+                        val st = facts.sql[s.lit]?.stmt
+                        if (st != null && said[s.lit] == null) {
+                            said.put(s.lit, enter(s.lit.file).strays(s.pos, st, op))
+                        }
+                    }
+                })
             }
         }
     }
+}
+
+// strays reports whether the statement of lit does what op's gate
+// must not, and says so of the first table it does it to.
+// Kogo's: it takes the literal's place and its statement, the Go's q.
+fun Ctx.strays(pos: Pos, st: Statement, op: OpFact): Boolean {
+    for (t in st.tables) {
+        for (need in t.needs) {
+            when {
+                need == "lock" && op.serializable -> {
+                    error(pos, "gate-writes", "this statement locks ${t.name}, and a gate on a SerializableTx only reads: lock it in the work (the gate ${op.gateName} reaches it; spec/15-operations.md 15.3)")
+                    return true
+                }
+                need != "lock" -> {
+                    val does = when (need) {
+                        "insert" -> "inserts into"
+                        "update" -> "updates"
+                        "delete" -> "deletes from"
+                        else -> ""
+                    }
+                    error(pos, "gate-writes", "this statement $does ${t.name}, and a gate only reads: move it to the work (the gate ${op.gateName} reaches it; spec/15-operations.md 15.3)")
+                    return true
+                }
+                else -> {}
+            }
+        }
+    }
+    return false
 }

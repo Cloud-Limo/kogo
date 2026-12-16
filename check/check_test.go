@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/Cloud-Limo/kogo/prelude"
-	"github.com/Cloud-Limo/kogo/sqlpass"
 	"github.com/Cloud-Limo/kogo/syntax"
 )
 
@@ -108,8 +107,9 @@ func run(t *testing.T, src string) (*Info, []*syntax.Error) {
 			sources["program"] = append(sources["program"], source{f.Name, text})
 		}
 	}
+	sources["signer"] = []source{{"TestSignature", ""}} // checkcmp signs with it too
 	corpus(t, sources)
-	return Check(pre, program, signature)
+	return Check(pre, program, TestSignature)
 }
 
 // preludeCorpus hands corpus a case checked against the real prelude,
@@ -147,86 +147,6 @@ func corpus(t *testing.T, sources map[string][]source) {
 	if err := os.WriteFile(fmt.Sprintf("%s/%x.json", dir, sha256.Sum256(b)), b, 0o644); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// signature answers for the SQL pass in the tests: a literal's text is
-// its own signature, as "$a: Int, ${b.c}: Kind{x y} -> id: Uuid, n:
-// List<Long>?", the parameters in the pass's order, a name once,
-// Kind{x y} an enum of the constants x and y, and t(a: Int, b: Uuid?)
-// the composite type t of fields a and b; a column of a type T?? is
-// null only through an outer join. A literal holding « is
-// refused there. A word @person:update says the statement needs
-// update of the table person, and @person that it reads it;
-// @utility:LOCKSTMT that it is the utility statement Postgres tags so.
-func signature(lit *syntax.SQL) (*sqlpass.Statement, error) {
-	if st, err, ok := tableSelect(lit); ok {
-		return st, err
-	}
-	if i := strings.Index(lit.Text, "«"); i >= 0 {
-		return nil, &sqlpass.Error{Offset: i, Code: "sql-rejected", Message: "Postgres refused this"}
-	}
-	// split cuts a list at the commas outside parentheses.
-	split := func(s string) (parts []string) {
-		depth, start := 0, 0
-		for i, r := range s {
-			switch {
-			case r == '(':
-				depth++
-			case r == ')':
-				depth--
-			case r == ',' && depth == 0:
-				parts, start = append(parts, s[start:i]), i+1
-			}
-		}
-		return append(parts, s[start:])
-	}
-	var typ func(string) sqlpass.Type
-	var columns func(string) []sqlpass.Column
-	typ = func(s string) sqlpass.Type {
-		if name, fields, ok := strings.Cut(s, "("); ok {
-			return sqlpass.Type{Name: name, Fields: columns(strings.TrimSuffix(fields, ")"))}
-		}
-		if elem, ok := strings.CutPrefix(s, "List<"); ok {
-			t := typ(strings.TrimSuffix(elem, ">"))
-			t.List = true
-			return t
-		}
-		if name, labels, ok := strings.Cut(s, "{"); ok {
-			return sqlpass.Type{Name: name, Enum: true, Labels: strings.Fields(strings.TrimSuffix(labels, "}"))}
-		}
-		return sqlpass.Type{Name: s}
-	}
-	columns = func(s string) []sqlpass.Column {
-		cols := []sqlpass.Column{}
-		for _, col := range split(s) {
-			if name, t, ok := strings.Cut(strings.TrimSpace(col), ": "); ok {
-				t, joined := strings.CutSuffix(t, "??")
-				base, null := strings.CutSuffix(t, "?")
-				col := sqlpass.Column{Name: name, Type: typ(base), Nullable: null || joined, Joined: joined}
-				if joined {
-					col.Joins = []string{"t"}
-				}
-				cols = append(cols, col)
-			}
-		}
-		return cols
-	}
-	text, tables, utility := lit.Text, []sqlpass.Table(nil), ""
-	for _, w := range strings.Fields(text) {
-		if name, need, _ := strings.Cut(w, ":"); name == "@utility" {
-			utility, text = need, strings.Replace(text, w, "", 1)
-		} else if w[0] == '@' {
-			tables, text = append(tables, sqlpass.Table{Name: name[1:], Needs: strings.Fields(need), Reads: need == ""}), strings.Replace(text, w, "", 1)
-		}
-	}
-	params, cols, _ := strings.Cut(text, "->")
-	st := &sqlpass.Statement{SQL: lit.Text, Columns: columns(cols), Tables: tables, Utility: utility}
-	for _, p := range strings.Split(params, ",") {
-		if source, t, ok := strings.Cut(strings.TrimSpace(p), ": "); ok {
-			st.Params = append(st.Params, sqlpass.Param{Source: source, Type: typ(t)})
-		}
-	}
-	return st, nil
 }
 
 // refused checks that each program is refused once, where ‸ stands,

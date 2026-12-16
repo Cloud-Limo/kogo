@@ -7,7 +7,9 @@ import kogo.table.pile
 import kogo.table.table
 import selfhost.syntax.Ident
 import selfhost.syntax.Part
+import selfhost.syntax.Pos
 import selfhost.syntax.Queue
+import selfhost.syntax.SQL
 import selfhost.syntax.Work
 
 // Workers (spec/18-workers.md). A job and an effect each name
@@ -15,8 +17,7 @@ import selfhost.syntax.Work
 // queues a worker serves and the fun that alerts.
 
 // A Queue is a job or an effect as the checker read it.
-// Kogo's: QueueFact, in info.kg; its Select, which the SQL pass
-// signs, is slice 6's.
+// Kogo's: QueueFact, in info.kg.
 
 // A WorkList is a work list as the checker read it.
 // Kogo's: WorkFact, in info.kg.
@@ -142,24 +143,32 @@ fun Ctx.works(program: Int, kept: Pile<Kept>) {
 // 15.8): the tables, by Postgres's answer, of each statement reached;
 // and each fun of the program that calls Http.ask, true where a Tx is
 // open, or an action binding, named <package's last name>.<name>.
-// Kogo's: Reads, Writes and Locks, the statements', are slice 6's.
-data class Reached(val asks: Table<String, Boolean>, val askKeys: Pile<String>, val acts: Pile<String>)
+data class Reached(
+    val reads: Pile<String>,
+    val writes: Pile<String>,
+    val locks: Pile<String>,
+    val asks: Table<String, Boolean>,
+    val askKeys: Pile<String>,
+    val acts: Pile<String>,
+)
 
-fun reached(): Reached = Reached(table(), pile(), pile())
+fun reached(): Reached = Reached(pile(), pile(), pile(), table(), pile(), pile())
 
 // reaches sets what each queue's funs reach, each operation, its
 // gate and its list's check, and each command. It reads every body,
 // so it runs after them.
 // Kogo's: it puts each fact again with what it reached, read in the
-// files' order, the tables' keys.
+// files' order, the tables' keys; the literals each owner holds are
+// read once, for collect.
 fun Ctx.reaches() {
+    val by = stmtsOf()
     for (i in program until files.size) {
         for (d in files[i].queues) {
             val qn = Node(i, d.pos.offset, "Queue")
             val q = facts.queues[qn] ?: continue
             val r = reached()
             for ((word, f) in q.funcs) {
-                collect(r, f, word != "act", word != "act")
+                collect(r, f, word != "act", word != "act", by)
             }
             facts.queues.put(qn, q.copy(reached = r.done()))
         }
@@ -170,7 +179,7 @@ fun Ctx.reaches() {
             var checkReads: Done? = null
             if (k != null) {
                 val r = reached()
-                collect(r, k, true, true)
+                collect(r, k, true, true, by)
                 checkReads = r.done()
             }
             // Gated work runs in its gate's transaction, but for an action
@@ -179,12 +188,12 @@ fun Ctx.reaches() {
             val ops = l.ops.map { op ->
                 val r = reached()
                 val action = decls.funs[op.fn]?.action ?: false
-                collect(r, op.fn, op.gate != null && !action || op.tx, true)
+                collect(r, op.fn, op.gate != null && !action || op.tx, true, by)
                 val g = op.gate
                 var gr: Done? = null
                 if (g != null) {
                     val r2 = reached()
-                    collect(r2, g, true, true)
+                    collect(r2, g, true, true, by)
                     gr = r2.done()
                 }
                 op.copy(reached = r.done(), gateReached = gr)
@@ -196,7 +205,7 @@ fun Ctx.reaches() {
             val l = facts.commands[cn] ?: continue
             val cmds = l.commands.map { cmd ->
                 val r = reached()
-                collect(r, cmd.fn, false, true)
+                collect(r, cmd.fn, false, true, by)
                 cmd.copy(reached = r.done())
             }
             facts.commands.put(cn, l.copy(commands = cmds))
@@ -205,24 +214,51 @@ fun Ctx.reaches() {
 }
 
 // Kogo's: Done is a Reached read out, its asks sorted by name and
-// its acts sorted.
-data class Done(val asks: List<Pair<String, Boolean>>, val acts: List<String>)
+// its lists sorted.
+data class Done(
+    val reads: List<String>,
+    val writes: List<String>,
+    val locks: List<String>,
+    val asks: List<Pair<String, Boolean>>,
+    val acts: List<String>,
+)
 
-fun Reached.done(): Done = Done(askKeys.toList().sortedBy { it }.map { it to (asks[it] ?: false) }, acts.toList().sortedBy { it })
+fun Reached.done(): Done = Done(
+    reads.toList().sortedBy { it },
+    writes.toList().sortedBy { it },
+    locks.toList().sortedBy { it },
+    askKeys.toList().sortedBy { it }.map { it to (asks[it] ?: false) },
+    acts.toList().sortedBy { it },
+)
 
 // collect adds to r what f reaches: the tables of each statement where
 // tables is set, and each call to ask, in a transaction where inTx is
 // set or the fun that asks takes a Tx.
-// Kogo's: what the statements reach is slice 6's, so tables is read
-// by none yet.
-fun Ctx.collect(r: Reached, f: Node, inTx: Boolean, tables: Boolean) {
+// Kogo's: by holds the literals each owner holds, stmtsOf's.
+fun Ctx.collect(r: Reached, f: Node, inTx: Boolean, tables: Boolean, by: Table<Node, Pile<Lit>>) {
     fun add(list: Pile<String>, name: String) {
         if (!list.toList().contains(name)) {
             list.add(name)
         }
     }
     walk(f, table(), { o ->
-        // The tables of the statements o holds are slice 6's.
+        for (s in by[o]?.toList() ?: listOf()) {
+            val st = facts.sql[s.lit]?.stmt
+            if (tables && st != null) {
+                for (t in st.tables) {
+                    if (t.reads) {
+                        add(r.reads, t.name)
+                    }
+                    for (need in t.needs) {
+                        if (need == "lock") {
+                            add(r.locks, t.name)
+                        } else {
+                            add(r.writes, t.name)
+                        }
+                    }
+                }
+            }
+        }
         val fn = decls.funs[o]
         if (fn != null && fn.vis.file >= program) {
             val name = fn.vis.pkg.split(".").last() + "." + fn.name
@@ -355,6 +391,7 @@ fun Ctx.queue(d: Queue): QueueFact? {
     var qResult: Ty? = null
     var qValue: Ty? = null
     var qSerializable = false
+    var sel: Query? = null
     val kind = if (d.effect) "effect" else "job"
     val a = if (d.effect) "an" else "a"
     val words = if (d.effect) effectWords else jobWords
@@ -544,7 +581,7 @@ fun Ctx.queue(d: Queue): QueueFact? {
             gives("recovery", recovery, words2, "an effect's recovery")
         }
         if (errs.size == errs0) {
-            table(d)
+            sel = table(d, qRow, parts["soonest"])
         }
     }
     if (errs.size > errs0) {
@@ -553,7 +590,7 @@ fun Ctx.queue(d: Queue): QueueFact? {
     return QueueFact(
         env = qEnv, row = qRow, funcs = qFuncs.toList(), prepared = qPrepared, result = qResult,
         value = qValue, attempts = parts["attempts"]?.attempts ?: 0, soonest = parts["soonest"]?.name?.name ?: "",
-        serializable = qSerializable, pkg = pkg,
+        serializable = qSerializable, pkg = pkg, select = sel,
     )
 }
 
@@ -589,10 +626,74 @@ fun Ctx.reachesDb(t: Ty, seen: Table<Qual, Boolean>): String {
 // runner's columns, work.Columns, soonest names a timestamptz of it,
 // and the row's properties are its columns. Each is a statement the
 // SQL pass prepares and never runs.
-// Kogo's: the SQL pass is slice 6's, which this waits on; until then
-// it says what the Go's says with no database, and with one, nothing.
-fun Ctx.table(d: Queue) {
-    if (!db) {
-        error(d.table?.pos ?: d.pos, "sql-check", "there is no database to check effect ${d.name}'s table against")
+// Kogo's: it takes the row and gives the Select, the Go's q.Select,
+// which the QueueFact is made with; table is tableName, since table
+// names the fun that makes a Table.
+fun Ctx.table(d: Queue, qRow: Ty?, soonest: Part?): Query? {
+    val tableName = d.table?.name ?: ""
+    // asked gives the signature of a select of cols from the table, or
+    // nil with the fault reported at at.
+    fun asked(at: Pos, code: String, cols: String, what: String): Pair<SQL, Statement>? {
+        val lit = SQL(at, "querySingle", "select " + cols + " from " + tableName, at, listOf())
+        val sign = signer
+        if (sign == null) {
+            error(at, "sql-check", "there is no database to check effect ${d.name}'s table against")
+            return null
+        }
+        val signed = sign(SqlAt(lit.text, listOf(), true))
+        val fault = signed.fault
+        val st = signed.stmt
+        if (fault != null) {
+            error(at, code, "$what: Postgres refuses select $cols from $tableName: ${fault.message}")
+            return null
+        }
+        if (st == null) {
+            error(at, "sql-check", "effect ${d.name}'s table could not be checked: ${signed.failure}")
+            return null
+        }
+        return lit to st
     }
+    val at = d.table?.pos ?: d.pos
+    val names = runnerColumns.map { it.first }.joinToString(", ")
+    val first = asked(at, "effect-table", names, "an effect's table has the runner's columns, $names")
+    if (first != null) {
+        for ((i, col) in first.second.columns.take(runnerColumns.size).withIndex()) {
+            val spec = runnerColumns[i].second
+            val null_ = spec.endsWith("?")
+            val want = if (null_) spec.substring(0, spec.length - 1) else spec
+            val got = col.type.text() + (if (col.nullable) "?" else "")
+            // A column the runner sets to null must take one, and one it
+            // compares must hold a value, or its rows are never claimed.
+            if (want != "" && (col.type.name != want || col.type.list || col.nullable != null_) || want == "" && col.nullable) {
+                error(at, "effect-table", "$tableName.${col.name} is a $got, and the runner's ${col.name} is a ${spec.ifEmpty { "column that is not null" }}: an effect's table declares it so, not null where there is no ?")
+            }
+        }
+    }
+    val sn = soonest?.name
+    if (sn != null) {
+        val st = asked(sn.pos, "soonest", sn.name, "soonest names a column of the effect's table")?.second
+        if (st != null && st.columns.size == 1 && (st.columns[0].type.name != "Instant" || st.columns[0].type.list)) {
+            error(sn.pos, "soonest", "$tableName.${sn.name} is a ${st.columns[0].type.text()}, and soonest names a timestamptz: rows with a time there go first, the soonest first")
+        }
+    }
+    val r = qRow ?: unknown
+    val cls = dataClass(r)
+    val td = if (cls != null) decls.types[cls.decl] else null
+    if (cls == null || td == null || r is Nullable) {
+        error(at, "effect-row", "effect ${d.name}'s steps take the row as a ${r.text()}: the row is a data class the application declares, whose properties are columns of $tableName, which the runner reads by id and locks")
+        return null
+    }
+    val cols = td.props.map { snake(it.name) }.joinToString(", ")
+    val sel = asked(at, "effect-row", cols, "the properties of ${r.text()}, the row effect ${d.name}'s steps take, are plain columns of its table") ?: return null
+    val paths = table<Int, List<Int>>()
+    row(sel.first, r, sel.second, paths)
+    return Query(sel.second, r, listOf(), sel.second.columns.mapIndexed { i, _ -> paths[i] })
 }
+
+// runnerColumns is work.Columns, the runner's columns of an effect's
+// table, each with its Kogo type, "" for any, and ? where it may be
+// null.
+// Kogo's: the prelude's Go holds them, which the checker reads; here
+// they are written out, and the comparison holds them to it.
+val runnerColumns: List<Pair<String, String>> = listOf("id" to "", "attempts" to "Int", "next_attempt_at" to "Instant", "claimed_at" to "Instant?",
+    "last_error" to "String?", "failed" to "Boolean", "done_at" to "Instant?", "not_after" to "Instant?")

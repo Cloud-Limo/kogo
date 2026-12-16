@@ -8,11 +8,13 @@
 # every input. KOGO_CHECK_PORT names cusoon2's port, which joins the
 # inputs, and KOGO_CHECK_EXT its binding files:
 # KOGO_CHECK_PORT=../cusoon2/kogo/port KOGO_CHECK_EXT=../cusoon2/kogo/go mise run selfhost-check.
-# KOGO_CHECK_DATABASE, a database URL, lets the Go checker sign the
-# port's literals, so that an error-free port's facts are compared.
+# KOGO_CHECK_DATABASE, a database URL, lets both checkers sign the
+# port's literals, so that their errors and facts are compared there.
+# selfhost/ext is the Kogo checker's own extension (Go's regexp and
+# time), handed to kogo emit as -ext.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-go run ./cmd/kogo emit selfhost selfhost/out
+go run ./cmd/kogo emit -ext selfhost/ext selfhost selfhost/out
 corpus=$(mktemp -d)
 trap 'rm -rf "$corpus"' EXIT
 KOGO_CHECK_CORPUS=$corpus go test -count=1 ./check >/dev/null

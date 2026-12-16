@@ -2,9 +2,14 @@
 // arguments settle in (doc/plans/checker-port.md, sections 1, 2 and 4).
 // A candidate's binding is a cell, written as the Go writes its map:
 // what accepts settles, apply reads.
+@file:OptIn(Engine::class)
+
 package selfhost.check
 
 import kogo.table.Cell
+import selfhost.engine.Engine
+import selfhost.engine.regexError
+import selfhost.engine.rfc3339Error
 import kogo.table.Table
 import kogo.table.cell
 import kogo.table.pile
@@ -193,7 +198,7 @@ fun Ctx.call(e: Call, want: Ty?): Ty {
         }
         fails(e, call, f)
         zoneOffset(e, f)
-        // regexPattern reads Go's own regexp: not yet ported (decisions.md).
+        regexPattern(e, f)
         layoutExample(e, f)
         momentText(e, f)
         sortKey(e, call, f)
@@ -299,8 +304,26 @@ fun Ctx.zoneOffset(e: Call, f: FunSym) {
     }
 }
 
-// regexPattern, whose message is Go's regexp's own error, is not yet
-// ported: no binding gives Kogo that error (decisions.md).
+// regexPattern refuses kogo.text's Re2 on a string literal that
+// Go's regexp, which reads the pattern when the program runs, cannot
+// compile (spec.md 12); a pattern built by a template is not read.
+// Kogo's: what Go's regexp says is the checker's extension's,
+// selfhost/ext/engine.
+fun Ctx.regexPattern(e: Call, f: FunSym) {
+    if (f.vis.pkg != "kogo.text" || f.owner != null || f.receiver != null || f.name != "Re2" || e.args.size != 1) {
+        return
+    }
+    val s = e.args[0].value
+    if (s is StringLit && s.parts.size == 1) {
+        val l = s.parts[0]
+        if (l is Literal) {
+            val err = regexError(l.value)
+            if (err != null) {
+                error(s.pos, "regex-pattern", "Go cannot read this pattern: $err. An Re2's pattern is RE2's, as Go reads it, not Kotlin's: write it in Go's syntax (spec 12)")
+            }
+        }
+    }
+}
 
 // layoutExample holds kogo.time's layout to its limits (prelude/time.kg):
 // its example is a literal, read here as Go's Format reads it, a piece
@@ -359,8 +382,8 @@ fun Ctx.layoutExample(e: Call, f: FunSym) {
 // momentText holds kogo.time's moment to a string literal, with no
 // template in it, that Go's time.Parse reads as RFC 3339: the one call
 // Moment makes when the program runs (prelude/time.kg).
-// Its moment-text, whose message is time.Parse's own error, is not
-// yet ported: no binding gives Kogo that error (decisions.md).
+// Kogo's: what time.Parse says is the checker's extension's,
+// selfhost/ext/engine.
 fun Ctx.momentText(e: Call, f: FunSym) {
     if (f.vis.pkg != "kogo.time" || f.name != "moment" || f.receiver != null || f.owner != null || e.args.size != 1) {
         return
@@ -370,6 +393,12 @@ fun Ctx.momentText(e: Call, f: FunSym) {
     if (s !is StringLit || s.parts.size > 1 || s.parts.any { it !is Literal }) {
         error(e.args[0].value.at(), "moment-literal", "moment takes its text as a string literal with no template in it, $shown")
         return
+    }
+    val l = s.parts.firstOrNull()
+    val text = if (l is Literal) l.value else ""
+    val why = rfc3339Error(text)
+    if (why != null) {
+        error(s.pos, "moment-text", "Go cannot read this as RFC 3339 ($why): write a date, a time to the second and an offset, $shown")
     }
 }
 
@@ -799,15 +828,19 @@ fun Ctx.ranked(left: List<Candidate>, args: List<Arg>): Pair<Candidate, Ty>? {
 
 // trial is a place to read an operand on trial: its facts stay, and
 // the next reading of the operand writes over them, but its errors,
-// action flag and names of tables from outside a Tx block are its
-// own. The SQL literals it would keep too are slice 6's.
-fun Ctx.trial(): Ctx = copy(errs = pile(), acted = cell(false), txNames = pile(), trials = trials + 1)
+// action flag, SQL literals and names of tables from outside a Tx
+// block are its own.
+fun Ctx.trial(): Ctx = copy(errs = pile(), acted = cell(false), stmts = pile(), txNames = pile(), trials = trials + 1)
 
-// keep takes a trial's flag and names once its form is taken: only a
-// trial that raised no error is, so there are no errors to take.
+// keep takes a trial's flag, literals and names once its form is
+// taken: only a trial that raised no error is, so there are no errors
+// to take.
 fun Ctx.keep(tried: Ctx) {
     if (tried.acted.get()) {
         acted.set(true)
+    }
+    for (s in tried.stmts.toList()) {
+        stmts.add(s)
     }
     for (n in tried.txNames.toList()) {
         txNames.add(n)

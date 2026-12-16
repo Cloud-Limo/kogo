@@ -39,12 +39,11 @@ data class Checked(val facts: Facts, val decls: Decls, val errs: List<Error>, va
 // binding files, read as the prelude's are and held to an
 // extension's rules (spec/13-bindings.md). core is check/core.kg,
 // which the Go embeds and the caller parses here.
-// Kogo's: db says whether the SQL pass has a database, where the Go
-// takes its Signatures: slice 6's, whose function value replaces it.
-fun checkWith(core: File, prelude: List<File>, ext: List<File>, program: List<File>, db: Boolean): Checked {
+// Kogo's: sigs is a function value, null where the Go's is nil.
+fun checkWith(core: File, prelude: List<File>, ext: List<File>, program: List<File>, sigs: ((SqlAt) -> Signed)?): Checked {
     val pre = listOf(core) + prelude + ext
     val files = pre + program
-    val c = Ctx(newDecls(), facts(), pile(), files, prelude.size + 1, pre.size, db = db)
+    val c = Ctx(newDecls(), facts(), pile(), files, prelude.size + 1, pre.size, signer = sigs)
     for ((i, f) in files.withIndex()) {
         val cx = c.enter(i)
         val name = f.pkg.name
@@ -122,7 +121,8 @@ data class Ctx(
     val files: List<File>,
     val ext: Int,                    // the index of the first of the application's files, bindings and program
     val program: Int,                // the index of the program's first file
-    val db: Boolean = false,         // the SQL pass has a database: slice 6's signer stands in
+    val signer: ((SqlAt) -> Signed)? = null, // the SQL pass, or nil where there is no database
+    val stmts: Pile<Lit> = pile(),   // the sql literals in each val's value and each fun's body, for gate.go
     // Where the checker is.
     val file: Int = 0,
     val pkg: String = "",

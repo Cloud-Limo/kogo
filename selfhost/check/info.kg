@@ -106,11 +106,23 @@ data class CallFact(
     val args: List<List<Node>>, // for each parameter, what fills it: nothing where its default does, several for a vararg
 )
 
-// Query is sql.go's, slice 6's.
-data class Query(val row: Ty)
+// A Query is a sql literal as the checker matched it with the Kogo
+// around it (spec.md section 10).
+data class Query(
+    val stmt: Statement?, // what to send and its signature; nil when it was refused
+    val row: Ty?,         // R of query, queryOne and querySingle; nil for exists and execute
+    // Args holds what each parameter of Stmt binds: $1 binds Args[0].
+    val args: List<Node?>,
+    // Paths holds, for each column of Stmt, the property it fills:
+    // the indexes of the properties from R down, as [2 0] for the
+    // first property of R's third. A scalar R is filled by its one
+    // column, whose path is empty. A column of a composite type fills
+    // a data class, whose properties take the fields of their names.
+    val paths: List<List<Int>?>,
+)
 
 // An API is an api list as the checker read it (api.go). Its funs
-// are keys; CheckReads, which the SQL pass gives, is slice 6's.
+// are keys.
 data class ApiFact(
     val pkg: String,              // the package that declares it
     val env: Ty?,                 // the environment every fun of the list takes
@@ -147,6 +159,10 @@ data class QueueFact(
     val soonest: String,               // an effect's column, or ""
     val serializable: Boolean,         // a job's transactions, as next's first parameter says
     val pkg: String,
+    // Select reads an effect's row from its table, select <columns>
+    // from <table>, to which the runner adds where id = $1 for update:
+    // built from the row's properties, and checked by Postgres.
+    val select: Query? = null,
     val reached: Done? = null,         // set once the program has no error
 )
 

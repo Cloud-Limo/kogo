@@ -11216,3 +11216,16 @@ its tests and 18 `syntax/`, and each would be made twice. Not taken:
 the plan's lean, the merge check from slice 6.
 
 Reopens when a switch is weighed, as above.
+
+## Table.getOrPut reads a null value as no value (DEV-1824), 16 Dec 2026
+
+`getOrPut` on a `Table<K, V?>` whose key holds null runs its block
+and puts what it gives, as Kotlin's `MutableMap.getOrPut` does, since
+its meaning is Kotlin's. The Go asks whether a found value is a nil
+pointer only where `V`'s Go type is a pointer, which a nullable is,
+so a table of a type that is never null pays a type's kind and no
+more. Not taken: a null put counted as a value, which is Go's map and
+not Kotlin's. Its block is listed as run in place, once at most, in
+`TestBindingsRunTheirLambdas`, so a lambda there may act.
+
+Reopens if a nullable's Go is ever not a pointer.

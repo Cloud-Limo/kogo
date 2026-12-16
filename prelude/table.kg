@@ -21,6 +21,11 @@ external fun <K, V> Table<K, V>.get(key: K): V?        // t[k]
 // A copy: a value from here on, which a later put does not change.
 external fun <K, V> Table<K, V>.toMap(): Map<K, V>
 change external fun <K, V> Table<K, V>.put(key: K, value: V)
+// Kotlin's MutableMap.getOrPut: key's value, or, where it has none or
+// null, what defaultValue gives, put and answered. defaultValue runs
+// only then, and once; were it to put key itself, this put lands last.
+// A write, so held to put's rules.
+change external fun <K, V> Table<K, V>.getOrPut(key: K, defaultValue: () -> V): V
 
 external class Pile<T>
 external fun <T> pile(): Pile<T>

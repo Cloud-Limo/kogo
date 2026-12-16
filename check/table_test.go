@@ -46,6 +46,7 @@ func TestTables(t *testing.T) {
 		{head + "fun f(db: Db, p: Pile<Int>): Int = db.tx { tx -> listOf(1).forEach { ‸p.add(it) }\n    1\n}" + pkg, "table-in-tx", "p is from outside this block"},
 		{head + kept + "fun g(k: Kept): Int = 1\nfun f(db: Db, k: Kept): Int = db.tx { tx -> g(‸k) }" + pkg, "table-in-tx", "k is from outside this block, which holds a Tx, and is a Kept, and Kept's property counts holds a Table"},
 		{head + kept + "fun f(db: Db, k: Kept): Int = db.tx { tx ->\n    ‸k.counts.put(\"a\", 1)\n    1\n}" + pkg, "table-in-tx", "hand it to nothing, and write it after the block"},
+		{head + "fun f(db: Db, t: Table<String, Int>): Int = db.tx { tx ->\n    ‸t.getOrPut(\"a\") { 1 }\n}" + pkg, "table-in-tx", "t is from outside this block, which holds a Tx, and is a Table<String, Int>"},
 		{head + "fun Cell<Int>.bump(): Int = 1\nfun f(db: Db, c: Cell<Int>): Int = db.tx { tx -> ‸c.bump() }" + pkg, "table-in-tx", "c is from outside"},
 		// What a read answers that holds a handle is read so in turn, and
 		// a handle inside a List or a Map is handed on by its reads.

@@ -2589,6 +2589,55 @@ fun shown(): Map<Qual, Int> {
 `)
 }
 
+// getOrPut runs its block once for a key not there and not at all for
+// one there, on a String key, a data class key and a null value, and
+// its own put lands after the block's put of the same key, as Kotlin's
+// getOrPut does (prelude/table.kg).
+func TestTableGetOrPut(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{{"t.Plain()", "[1, 1, 1, 2]"}, {"t.Keyed()", "[1, 1, 1, 2]"}, {"t.Last()", "{a=2}"}, {"t.Nulls()", "[5, 1]"}}, `package t
+
+import kogo.table.Table
+import kogo.table.table
+import kogo.table.cell
+
+data class Qual(val pkg: String, val name: String)
+
+fun plain(): List<Int> {
+    val t = table<String, Int>()
+    val runs = cell(0)
+    val a = t.getOrPut("a") { runs.set(runs.get() + 1); 1 }
+    val again = t.getOrPut("a") { runs.set(runs.get() + 1); 9 }
+    return listOf(a, again, runs.get(), t.getOrPut("b") { 2 })
+}
+
+fun keyed(): List<Int> {
+    val t: Table<Qual, Int> = table()
+    val runs = cell(0)
+    val a = t.getOrPut(Qual("p", "a")) { runs.set(runs.get() + 1); 1 }
+    val again = t.getOrPut(Qual("p", "a")) { runs.set(runs.get() + 1); 9 }
+    return listOf(a, again, runs.get(), t.getOrPut(Qual("p", "b")) { 2 })
+}
+
+fun last(): Map<String, Int> {
+    val t = table<String, Int>()
+    t.getOrPut("a") {
+        t.put("a", 1)
+        2
+    }
+    return t.toMap()
+}
+
+fun nulls(): List<Int?> {
+    val t = table<String, Int?>()
+    t.put("a", null)
+    val runs = cell(0)
+    val a = t.getOrPut("a") { runs.set(runs.get() + 1); 5 }
+    return listOf(a, runs.get())
+}
+`)
+}
+
 // A fun whose body is one either has a twin, which takes the raise
 // handle of the scope a bind on its call is in: a failure raised
 // three twins down, or in another package, reaches that scope, and a

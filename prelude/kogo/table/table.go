@@ -110,8 +110,28 @@ func Table_Put[K, V any](this Table[K, V], key K, value V) rt.Unit {
 	return rt.Unit{}
 }
 
+// Table_GetOrPut answers key's value, or, where it has none or null,
+// puts what made gives and answers that, as Kotlin's getOrPut does:
+// made runs once a key is found absent, so a put of its own to the key
+// is overwritten.
+func Table_GetOrPut[K, V any](this Table[K, V], key K, made func() V) V {
+	if i := this.at.find(unsafe.Pointer(&key)); i >= 0 && !null(this.values[i]) {
+		return this.values[i]
+	}
+	v := made()
+	Table_Put(this, key, v)
+	return v
+}
+
+// null tells whether v is a null of a nullable V, which Go writes as a
+// pointer; a V of any other kind is never null.
+func null[V any](v V) bool {
+	return reflect.TypeFor[V]().Kind() == reflect.Pointer && *(*unsafe.Pointer)(unsafe.Pointer(&v)) == nil
+}
+
 // Keyed_fun is table() where the emitter knows the key is a data
-// class, as are Keyed_Get and Keyed_Put get and put; toMap reads no map.
+// class, as are Keyed_Get, Keyed_Put and Keyed_GetOrPut get, put and
+// getOrPut; toMap reads no map.
 func Keyed_fun[K comparable, V any]() Table[K, V] {
 	return Table[K, V]{&entries[K, V]{at: index{kind: reflect.Struct, typed: map[K]int{}}}}
 }
@@ -133,6 +153,15 @@ func Keyed_Put[K comparable, V any](this Table[K, V], key K, value V) rt.Unit {
 		this.values = append(this.values, value)
 	}
 	return rt.Unit{}
+}
+
+func Keyed_GetOrPut[K comparable, V any](this Table[K, V], key K, made func() V) V {
+	if i := this.at.typed.(map[K]int)[key] - 1; i >= 0 && !null(this.values[i]) {
+		return this.values[i]
+	}
+	v := made()
+	Keyed_Put(this, key, v)
+	return v
 }
 
 // A Pile keeps its elements in the order added.

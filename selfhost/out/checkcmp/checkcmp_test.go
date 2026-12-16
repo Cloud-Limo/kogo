@@ -33,12 +33,11 @@ import (
 
 const root = "../../.."
 
-// covered holds the codes slices 1 and 2 raise: the declarations',
-// and the expressions', calls' and statements'. An error of one of
-// them is compared where it stands at a node the slices read
-// (coveredNodes); any other is not yet covered. extension-marker is
-// not yet: it reads the markers marks reads, slice 3's. Of slice 2's
-// files, regex-pattern and moment-text read Go's own regexp and
+// covered holds the codes slices 1 to 3 raise: the declarations',
+// the expressions', calls' and statements', and the markers' and
+// Kotlin's refusals. An error of one of them is compared where it
+// stands at a node the slices read (coveredNodes); any other is not
+// yet covered. Of slice 2's files, regex-pattern and moment-text read Go's own regexp and
 // time, panics-on-input and plain-serve slice 4's and 5's
 // facts, and idle-action what action.go's acts sets: not yet.
 var covered = codes("kogo-package", "external", "extension-decl", "extension-action",
@@ -56,23 +55,17 @@ var covered = codes("kogo-package", "external", "extension-decl", "extension-act
 	"not-callable", "nullable", "number-mix", "number-range", "outside-loop", "raise-escape", "raise-scope",
 	"raise-this", "raise-type", "range-not-value", "sort-key", "sql-placement", "underscore", "uninitialized",
 	"val-assigned", "value-unused", "var-in-tx", "when-branch", "when-needs-else", "when-not-exhaustive",
-	"with-index", "zone-offset", "missing-return", "return-type")
+	"with-index", "zone-offset", "missing-return", "return-type",
+	// slice 3's
+	"extension-marker", "opt-in", "const", "exposed", "visibility", "data-class",
+	"extension-member", "this-member", "val-order")
 
 // notYet holds what begins or ends the message of each error a later
 // slice raises at a declaration with a code of covered: its fun is
 // not yet ported. Each slice takes off the lines of its funs.
 var notYet = []string{
-	"not a typealias: remove @",                  // kotlin.go's topLevel, slice 3
-	"override goes on a data class's member",     // kotlin.go's topLevel
-	"an interface's member is not external",      // kotlin.go's interfaceMember
-	"which this would hide without override",     // kotlin.go's interfaceMember
-	" twice: rename one", " twice: name it once", // kotlin.go's twice
-	"declares a marker, and goes only on one", "is not a marker: a ", // marker.go's marks
-	"and a private val is its file's alone", "Go's own already: take @ForHost off", // marker.go's hosts
-	"its type holds a function, which Go could call",             // marker.go's hostsNoFun
 	", a var declared outside this block, which holds a Tx",      // table.go's txCalls, slice 4
 	"an action, and is not passed straight to a parameter",       // action.go's acting, slice 4
-	"takes its return type from a fun that takes its own from",   // cycles.go's inferredCycles
 	"and a queue's name is a value, which a test hands to serve", // work.go's works, slice 5
 }
 
@@ -140,7 +133,8 @@ func thePrelude(t *testing.T) []source {
 // inputs are section 5's: the cases check's tests hand to run, which
 // mise run selfhost-check writes to $KOGO_CHECK_CORPUS; each example,
 // as TestFacts reads them; each of kotlin/refused; selfhost, the Kogo
-// parser and checker; and cusoon2's port under $KOGO_CHECK_PORT.
+// parser and checker; testdata/bindings, a program with a binding
+// file; and cusoon2's port under $KOGO_CHECK_PORT.
 func inputs(t *testing.T) []input {
 	var in []input
 	if dir := os.Getenv("KOGO_CHECK_CORPUS"); dir != "" {
@@ -163,6 +157,9 @@ func inputs(t *testing.T) []input {
 		}
 	}
 	in = append(in, input{"selfhost", pre, nil, kgFiles(t, filepath.Join(root, "selfhost"), root), nil})
+	// A program with a binding file, as kogo check -ext reads one.
+	bindings := filepath.Join(root, "testdata", "bindings")
+	in = append(in, input{"testdata/bindings", pre, kgFiles(t, filepath.Join(bindings, "ext"), bindings), kgFiles(t, filepath.Join(bindings, "program"), bindings), nil})
 	if dir := os.Getenv("KOGO_CHECK_PORT"); dir != "" {
 		var ext []source // its binding files, as kogo check -ext reads them
 		if e := os.Getenv("KOGO_CHECK_EXT"); e != "" {
@@ -186,31 +183,19 @@ func inputs(t *testing.T) []input {
 }
 
 // coveredNodes gives the nodes of a file whose facts and errors
-// slices 1 and 2 make: its package and imports, and every node of its
-// declarations, bodies, values and defaults included.
+// slices 1 to 3 make: its opt-ins, package and imports, and every node
+// of its declarations, bodies, values, defaults and markers included.
 func coveredNodes(f *syntax.File) []syntax.Node {
-	nodes := []syntax.Node{f.Package}
+	var nodes []syntax.Node
+	for _, a := range f.OptIn {
+		syntax.Walk(a, func(n syntax.Node) { nodes = append(nodes, n) })
+	}
+	nodes = append(nodes, f.Package)
 	for _, imp := range f.Imports {
 		nodes = append(nodes, imp)
 	}
-	// The markers a declaration in a body carries are marker.go's
-	// marks, slice 3's; slice 1 reads a class's.
-	read := map[*syntax.Annotation]bool{}
 	for _, d := range f.Decls {
-		syntax.Walk(d, func(n syntax.Node) {
-			if c, ok := n.(*syntax.ClassDecl); ok {
-				for _, a := range c.Mods.Annotations {
-					read[a] = true
-				}
-			}
-		})
-	}
-	for _, d := range f.Decls {
-		syntax.Walk(d, func(n syntax.Node) {
-			if a, ok := n.(*syntax.Annotation); !ok || read[a] {
-				nodes = append(nodes, n)
-			}
-		})
+		syntax.Walk(d, func(n syntax.Node) { nodes = append(nodes, n) })
 	}
 	return nodes
 }
@@ -589,7 +574,7 @@ func TestSameCheck(t *testing.T) {
 			}
 		}
 	}
-	for _, g := range []string{"case", "examples/", "kotlin/", "selfhost", "cusoon2's"} {
+	for _, g := range []string{"case", "examples/", "kotlin/", "selfhost", "testdata/", "cusoon2's"} {
 		if totals[g+" inputs"] > 0 {
 			t.Logf("%-10s %4d inputs, %d differing, %d skipped, facts left out, slice 5: %d files: %d errors and %d facts compared, %d errors or facts not yet covered",
 				g, totals[g+" inputs"], totals[g+" differing"], totals[g+" skipped"], totals[g+" left out"], totals[g+" errors"], totals[g+" facts"], totals[g+" uncovered"])

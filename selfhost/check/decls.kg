@@ -18,6 +18,7 @@ import selfhost.syntax.FuncType
 import selfhost.syntax.FunDecl
 import selfhost.syntax.Import
 import selfhost.syntax.Ident
+import selfhost.syntax.Modifiers
 import selfhost.syntax.NamedType
 import selfhost.syntax.Param as SyntaxParam
 import selfhost.syntax.Pos
@@ -59,13 +60,16 @@ fun checkWith(core: File, prelude: List<File>, ext: List<File>, program: List<Fi
             if (i >= pre.size && external(d)) {
                 cx.error(d.at(), "external", "only the prelude and an application's binding files declare bindings (spec/13-bindings.md): give this a body in Kogo, or move it to a binding file under kogo -ext <dir>")
             }
-            // topLevel is kotlin.go's, slice 3.
+            if (i >= pre.size) {
+                cx.topLevel(d)
+            }
             cx.declare(d, "")
         }
     }
     for (i in 0 until files.size) {
-        c.enter(i).importAll(files[i])
-        // optIn is marker.go's, slice 3.
+        val cx = c.enter(i)
+        cx.importAll(files[i])
+        cx.optIn(i)
     }
     c.cycles(pre.size)
     // tests is tests.go's, slice 4.
@@ -81,9 +85,10 @@ fun checkWith(core: File, prelude: List<File>, ext: List<File>, program: List<Fi
         val cx = c.enter(i)
         files[i].decls.forEach { cx.bodies(it, "") }
     }
-    // keyCalls, vals, inferredCycles, gateWrites and reaches read the
-    // bodies: vals and inferredCycles are slice 3's, keyCalls and
-    // gateWrites slice 4's, reaches slice 5's.
+    // keyCalls, gateWrites and reaches read the bodies: keyCalls and
+    // gateWrites are slice 4's, reaches slice 5's.
+    c.vals(c.program)
+    c.inferredCycles()
     val order = files.mapIndexed { i, f -> f.name to i }.toMap()
     val errs = c.errs.toList().sortedBy { e ->
         (order[e.file] ?: 0).toLong() * 1099511627776L + e.line.toLong() * 1048576L + e.column.toLong()
@@ -154,6 +159,8 @@ data class Decls(
     val unread: Table<VarKey, Boolean>,        // the local vals that hold an Either and that nothing has read yet
     val paths: Table<PathKey, VarSym>,         // each path of properties a test may narrow, as a name of its own
     val lists: Table<Imp, Node>,               // the api lists each test file imports, by the name it gives each
+    val optIns: Table<OptIn, Boolean>,         // the markers each file opts in to
+    val inferred: Pile<Node>,                  // the funs with an = body and no stated result, for inferredCycles
     // The keys of funcs, vals, types and members, in the order each
     // came: the Go ranges over its maps.
     val funcKeys: Pile<Qual>,
@@ -162,7 +169,7 @@ data class Decls(
     val memberKeys: Pile<String>,
 )
 
-fun newDecls(): Decls = Decls(table(), pile(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), pile(), pile(), pile(), pile())
+fun newDecls(): Decls = Decls(table(), pile(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), pile(), pile(), pile(), pile(), pile())
 
 data class AliasSym(val decl: TypeAlias, val node: Node, val params: List<Param>, val vis: Vis)
 
@@ -551,16 +558,20 @@ fun Ctx.sigs(d: Decl, outer: String) {
         is TypeAlias -> aliased(decls.aliases[Qual(pkg, d.name)]?.takeIf { it.node == n } ?: AliasSym(d, n, typeParams("alias ${n.file}:${n.offset}", d.typeParams), Vis(pkg, file, d.mods.visibility)))
         is FunDecl -> {
             val f = decls.funs[n] ?: return
-            // marks is marker.go's, shows kotlin.go's, keepsOut action.go's: slices 3 and 4.
-            putFunc(signature(f, d, null))
+            val g = signature(f.copy(vis = f.vis.copy(markers = marks(d.mods))), d, null)
+            shows(g, g.vis)
+            // keepsOut is action.go's: slice 4.
+            putFunc(g)
         }
         is ValDecl -> when {
             d.destructure.isNotEmpty() -> {}
             d.receiver != null -> decls.funs[n]?.let { getter(it, d) }
             else -> {
                 val g = facts.vars[n]?.first() ?: return
-                // marks and hosts are marker.go's, exposed kotlin.go's: slice 3.
-                putGlobal(g.copy(type = declared(d)))
+                val m = marks(hosts(d))
+                val h = g.copy(type = declared(d), vis = g.vis.copy(markers = m))
+                exposed(n, h.vis, h.type)
+                putGlobal(h)
             }
         }
     }
@@ -611,12 +622,18 @@ fun Ctx.bodies(d: Decl, outer: String) {
             }
             if (d.receiver == null && d.destructure.isEmpty()) {
                 val g = facts.vars[n]?.first()
-                // hostsNoFun is marker.go's, keptTable table.go's, constant kotlin.go's: slices 3 and 4.
+                if (g != null) {
+                    hostsNoFun(d, g.type)
+                }
+                // keptTable is table.go's: slice 4.
                 val v = d.value
                 if (g != null && v != null) {
                     copy(owner = n).value(v, g.type)
                 } else if (g != null && !d.mods.isExternal) {
                     error(d.pos, "val-type", "the val ${d.name} needs a value: val ${d.name}: ${g.type.text()} = ...")
+                }
+                if (g != null && d.mods.isConst) {
+                    constant(d, g.type)
                 }
             }
         }
@@ -866,15 +883,18 @@ fun Ctx.getter(f: FunSym, d: ValDecl) {
     val written = d.receiver ?: return
     val recv = cx.typ(written)
     val g = f.copy(receiver = recv, result = cx.declared(d))
-    // overMember is kotlin.go's, marks marker.go's: slice 3.
+    overMember(f.decl, d.name, recv, true)
+    val marked = g.copy(vis = g.vis.copy(markers = marks(d.mods)))
     for (p in g.typeParams) {
         if (!mentions(recv, p)) {
             error(d.pos, "type-params", "${p.name} is not in the receiver's type, which kotlinc refuses for a val's type parameter: use it there, or remove it")
         }
     }
-    // exposed is kotlin.go's: slice 3.
-    failing(f.decl, g)
-    putFunc(g)
+    for (t in listOf(recv, marked.result)) {
+        exposed(f.decl, marked.vis, t)
+    }
+    failing(f.decl, marked)
+    putFunc(marked)
 }
 
 // signature reads a fun's type parameters, receiver, parameters and
@@ -884,8 +904,11 @@ fun Ctx.signature(f: FunSym, d: FunDecl, owner: TypeSym?): FunSym {
     val tps = (owner?.params ?: listOf()) + typeParams(funOwner(f.decl), d.typeParams)
     val cx = copy(within = owner?.qual()).open(tps)
     val own = if (owner != null && owner.kind != "external object") self(owner.qual(), owner) else null
-    // overMember is kotlin.go's: slice 3.
-    val recv = d.receiver?.let { cx.typ(it) } ?: own
+    val written = d.receiver?.let { cx.typ(it) }
+    if (written != null) {
+        cx.overMember(f.decl, d.name, written, false)
+    }
+    val recv = written ?: own
     val params = d.params.map { p ->
         val n = paramNode(p)
         val v = VarSym(VarKind.Param, p.name, cx.typ(p.type), decl = n)
@@ -901,6 +924,9 @@ fun Ctx.signature(f: FunSym, d: FunDecl, owner: TypeSym?): FunSym {
 // body checks a fun's default values and its body. Where its receiver
 // is a Raise<E>, refused, what it raises says no more.
 fun Ctx.body(f: FunSym, d: FunDecl) {
+    if (d.expr != null && d.result == null) {
+        decls.inferred.add(f.decl)
+    }
     var cx = copy(owner = f.decl, within = f.owner).open(f.typeParams).push(listOf())
     var raise: Ty? = null
     val recv = f.receiver
@@ -988,8 +1014,9 @@ fun Ctx.classOf(d: ClassDecl, n: Node, q: Qual) {
     val props = pile<VarSym>()
     for (p in d.params) {
         val pn = paramNode(p)
-        // marks is marker.go's, exposed kotlin.go's: slice 3.
-        val v = VarSym(VarKind.Property, p.name, cx.typ(p.type), owner = q, decl = pn)
+        val v0 = VarSym(VarKind.Property, p.name, cx.typ(p.type), owner = q, decl = pn)
+        val v = v0.copy(vis = v0.vis.copy(markers = marks(Modifiers(annotations = p.marks))))
+        exposed(pn, shown, v.type)
         props.add(v)
         facts.vars.put(pn, listOf(v))
     }
@@ -997,8 +1024,8 @@ fun Ctx.classOf(d: ClassDecl, n: Node, q: Qual) {
     when (d.kind) {
         "data class" -> {
             val ctorVis = if (d.ctor.visibility != "") td.vis.copy(visibility = d.ctor.visibility) else td.vis
-            // marks is marker.go's: slice 3.
-            putFunc(FunSym(FuncKind.Constructor, td.name, td.params, params = td.props, result = self(q, td), owner = q, decl = n, vis = ctorVis))
+            val marked = ctorVis.copy(markers = marks(d.ctor))
+            putFunc(FunSym(FuncKind.Constructor, td.name, td.params, params = td.props, result = self(q, td), owner = q, decl = n, vis = marked))
             td = td.copy(ctor = n)
         }
         "enum class" -> td = td.copy(
@@ -1023,8 +1050,10 @@ fun Ctx.classOf(d: ClassDecl, n: Node, q: Qual) {
                     continue
                 }
                 val mn = declNode(m)
-                // marks is marker.go's, interfaceMember and exposed kotlin.go's: slice 3.
-                val v = VarSym(VarKind.Property, m.name, cx.declared(m), owner = q, decl = mn)
+                val v0 = VarSym(VarKind.Property, m.name, cx.declared(m), owner = q, decl = mn)
+                val v = v0.copy(vis = v0.vis.copy(markers = marks(m.mods)))
+                interfaceMember(m.pos, m.mods, m.name, -1)
+                exposed(mn, shown, v.type)
                 variance(m.pos, v.type, true, m.name)
                 td = td.copy(props = td.props + v)
                 facts.vars.put(mn, listOf(v))
@@ -1035,10 +1064,10 @@ fun Ctx.classOf(d: ClassDecl, n: Node, q: Qual) {
                 }
                 val mn = declNode(m)
                 var f = FunSym(FuncKind.Fun, m.name, external = d.kind == "external object", decl = mn, vis = td.vis)
-                // marks is marker.go's: slice 3.
+                f = f.copy(vis = f.vis.copy(markers = marks(m.mods)))
                 if (d.kind == "interface" || d.kind == "sealed interface") {
                     f = f.copy(kind = FuncKind.Method)
-                    // interfaceMember is kotlin.go's: slice 3.
+                    interfaceMember(m.pos, m.mods, m.name, m.params.size)
                     if (m.typeParams.isNotEmpty()) {
                         error(m.pos, "interface-fun", "an interface's fun takes no type parameters (spec.md 3.4): make ${m.name} a top-level fun that takes the value")
                     }
@@ -1053,7 +1082,7 @@ fun Ctx.classOf(d: ClassDecl, n: Node, q: Qual) {
                 }
                 facts.funcs.put(mn, mn)
                 val sig = signature(f, m, td)
-                // shows is kotlin.go's: slice 3.
+                shows(sig, shown)
                 for ((i, p) in sig.params.withIndex()) {
                     variance(m.params[i].pos, p.type, false, m.name)
                 }
@@ -1065,7 +1094,7 @@ fun Ctx.classOf(d: ClassDecl, n: Node, q: Qual) {
         }
     }
     td = td.copy(methods = methods.toList())
-    // twice is kotlin.go's: slice 3.
+    twice(td, d)
     if (registered(q, n) != null) {
         if (d.kind == "external object") decls.objects.put(q, td) else decls.types.put(q, td)
     }
@@ -1107,7 +1136,7 @@ fun Ctx.conform(d: ClassDecl, td: TypeSym) {
                 continue
             }
             v.decl?.let { used.put(it, true) }
-            // demand is marker.go's: slice 3.
+            v.decl?.let { cx.demand(decls.places[it] ?: d.pos, p.name, p.vis) }
         }
         for (m in sd.methods.mapNotNull { decls.funs[it] }) {
             val want = describe(m, b)
@@ -1121,7 +1150,7 @@ fun Ctx.conform(d: ClassDecl, td: TypeSym) {
             }
             val f = same ?: named ?: continue
             used.put(f.decl, true)
-            // demand is marker.go's: slice 3.
+            cx.demand(decls.places[f.decl] ?: d.pos, m.name, m.vis)
         }
     }
     for (v in td.props) {

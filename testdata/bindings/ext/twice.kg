@@ -1,0 +1,6 @@
+// A binding file with a refusal topLevel would add on the program's
+// files alone: the Go checker gives extension-marker here, and not
+// override.
+package acme.twice
+
+override external fun twice(n: Int): Int

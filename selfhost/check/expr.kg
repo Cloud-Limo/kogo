@@ -340,7 +340,7 @@ fun Ctx.expr1(e: Expr, want: Ty?): Ty {
             }
             val f = found[0]
             facts.uses.put(exprNode(e), FunRef(f.decl))
-            // demand is marker.go's: slice 3.
+            demand(e.pos, e.name, f.vis)
             if (f.vis.pkg == "kogo.time" && f.name == "moment") {
                 error(e.pos, "moment-literal", "::${e.name} would take its text when the program runs, and moment takes a string literal: call moment(\"2025-07-31T14:01:00Z\") where the instant is wanted (prelude/time.kg)")
             }
@@ -436,8 +436,9 @@ fun Ctx.ident(e: Ident): Ty {
     for (p in homes(e.name)) {
         val v = globalVal(p.pkg, p.name)
         if (v != null) {
-            // thisMember is kotlin.go's, demand marker.go's: slice 3.
+            thisMember(e.pos, e.name, true, v.vis)
             see(e.pos, e.name, v.vis)
+            demand(e.pos, e.name, v.vis)
             facts.uses.put(n, VarRef(v))
             return v.type
         }
@@ -527,7 +528,7 @@ fun Ctx.member(at: Expr, recv: Expr?, rt: Ty, name: String): Ty? {
         for (v in d.props) {
             if (v.name == name) {
                 facts.uses.put(n, VarRef(v))
-                // demand is marker.go's: slice 3.
+                demand(at.at(), name, v.vis)
                 return subst(v.type, bind(d.params, rt.args))
             }
         }

@@ -1842,6 +1842,9 @@ func TestKotlinRefuses(t *testing.T) {
 		{"fun f(): Int = when {\n    ‸is Int -> 33\n    else -> 34\n}", "when-branch", "is tests a when's subject, and this when has none"},
 		{"fun f(g: () -> Int): String = \"${‸g}\"", "function-text", "a () -> Int in a template writes a function as Kotlin writes its class and an identity that changes every run: write a name"},
 		{"val a: Int = 1\n‸fun f() = a + 1", "return-type", "state its return type, fun f(...): Int"},
+		// A local fun in a lambda that a failed trial reads again is
+		// refused once.
+		{"fun f(xs: List<Int>): List<Int> {\n    return xs + listOf(2).map { n ->\n        ‸fun g() = g()\n        n\n    }.size\n}\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>", "return-type", "g takes its return type from a fun that takes its own from g"},
 		{"fun <A> f(a: A?): Int = 1\n---\npackage t\n‸fun <B> f(b: B): Int = 2", "duplicate", "rename one"},
 		{"fun pick(f: () -> Int): Int = f()\nfun pick(f: () -> String): String = f()\nfun g(): Int = ‸pick { 1 }", "ambiguous-call", "rename one of"},
 		{rule + "fun f(r: Rule): String = r.‸toString()", "function-text", "a Rule in toString() writes a function as Kotlin writes its class and an identity that changes every run, and Rule's property test holds one"},

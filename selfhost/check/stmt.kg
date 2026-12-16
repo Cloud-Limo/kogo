@@ -261,7 +261,11 @@ fun Ctx.destructure(at: Node, pos: Pos, names: List<String>, t: Ty) {
     val n = if (t is Named) t else null
     if (n != null && typeSym(n.decl).kind == "data class") {
         val d = typeSym(n.decl)
-        // demand is marker.go's: slice 3. Kotlin asks the opt-in of a _ too.
+        for ((i, p) in d.props.withIndex()) {
+            if (i < names.size) {
+                demand(pos, p.name, p.vis) // Kotlin asks the opt-in of a _ too
+            }
+        }
         parts = d.props.map { subst(it.type, bind(d.params, n.args)) }
     } else if (n != null && (n.decl == prelude("Pair") || n.decl == prelude("Triple"))) {
         parts = n.args

@@ -179,31 +179,19 @@ func inputs(t *testing.T) []input {
 }
 
 // coveredNodes gives the nodes of a file whose facts and errors
-// slices 1 and 2 make: its package and imports, and every node of its
-// declarations, bodies, values and defaults included.
+// slices 1 to 3 make: its opt-ins, package and imports, and every node
+// of its declarations, bodies, values, defaults and markers included.
 func coveredNodes(f *syntax.File) []syntax.Node {
-	nodes := []syntax.Node{f.Package}
+	var nodes []syntax.Node
+	for _, a := range f.OptIn {
+		syntax.Walk(a, func(n syntax.Node) { nodes = append(nodes, n) })
+	}
+	nodes = append(nodes, f.Package)
 	for _, imp := range f.Imports {
 		nodes = append(nodes, imp)
 	}
-	// The markers a declaration in a body carries are marker.go's
-	// marks, slice 3's; slice 1 reads a class's.
-	read := map[*syntax.Annotation]bool{}
 	for _, d := range f.Decls {
-		syntax.Walk(d, func(n syntax.Node) {
-			if c, ok := n.(*syntax.ClassDecl); ok {
-				for _, a := range c.Mods.Annotations {
-					read[a] = true
-				}
-			}
-		})
-	}
-	for _, d := range f.Decls {
-		syntax.Walk(d, func(n syntax.Node) {
-			if a, ok := n.(*syntax.Annotation); !ok || read[a] {
-				nodes = append(nodes, n)
-			}
-		})
+		syntax.Walk(d, func(n syntax.Node) { nodes = append(nodes, n) })
 	}
 	return nodes
 }

@@ -132,8 +132,8 @@ func null[V any](v V) bool {
 // Keyed_fun is table() where the emitter knows the key is a data
 // class, as are Keyed_Get, Keyed_Put and Keyed_GetOrPut get, put and
 // getOrPut; toMap reads no map. Most such tables keep a few keys, so
-// one holds a nil map and finds a key by == among the small it may
-// hold; the put of one more key makes the map.
+// one holds a nil map and finds a key by == among the small keys or
+// fewer it holds; the put of one more key makes the map.
 func Keyed_fun[K comparable, V any]() Table[K, V] {
 	return Table[K, V]{&entries[K, V]{at: index{kind: reflect.Struct, typed: map[K]int(nil)}}}
 }
@@ -144,12 +144,13 @@ const small = 8
 
 // Keyed_Get is inlined, as Table_Get is, so its scan is written out
 // here and not called: any call stops Go inlining it, and its rt.Ptr
-// then goes to the heap. A nil map answers -1 for every key, and the
-// keys differ, so at most one matches. *&key keeps key whole in
-// memory, so that the map hashes it in place, as it did before the
-// scan, where a plain key is split into its fields and stored again
-// first: a lookup in a large table took 39 ns against 21. Check both
-// with go build -gcflags=-m and a benchmark.
+// then goes to the heap. A nil map's m[key] - 1 is -1 for every key,
+// and the keys differ, so the scan replaces at most that miss. *&key
+// is key, but written so Go keeps it whole in memory and the map
+// hashes it in place: with a plain key Go splits it into its fields
+// and stores it again first, and a lookup in a large table took 39 ns
+// against 21 (Go 1.27.5). Check both with go build -gcflags=-m and a
+// benchmark.
 func Keyed_Get[K comparable, V any](this Table[K, V], key K) *V {
 	m := this.at.typed.(map[K]int)
 	i := m[key] - 1

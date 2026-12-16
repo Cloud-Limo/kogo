@@ -1,0 +1,446 @@
+// A port of check/api.go.
+package selfhost.check
+
+import kogo.table.Pile
+import kogo.table.Table
+import kogo.table.pile
+import kogo.table.table
+import kogo.text.fromCodePoint
+import kogo.text.unicodeLower
+import kogo.text.unicodeUpper
+import kogo.text.utf8
+import selfhost.syntax.FunDecl
+import selfhost.syntax.Pos
+import selfhost.syntax.Ident
+import selfhost.syntax.Row
+
+// Operations (spec/15-operations.md): an api list names top-level funs, each of
+// the shape its place in the list gives it (15.2), and an operation's
+// input and answer cross the wire (15.4).
+
+// An API is an api list as the checker read it.
+// Kogo's: ApiFact, in info.kg, holds what it holds; its funs are keys.
+
+// An Op is an operation.
+// Kogo's: OpFact, in info.kg.
+
+// isRefused reports whether t is kogo.rpc's Refused.
+fun isRefused(t: Ty): Boolean {
+    val d = declOf(t)
+    return d != null && d.pkg == "kogo.rpc" && d.name == "Refused"
+}
+
+// reply gives A where t is kogo.rpc's Reply<A>, and nil otherwise.
+fun reply(t: Ty): Ty? = if (t is Named && t.decl.pkg == "kogo.rpc" && t.decl.name == "Reply") t.args[0] else null
+
+// A role is the shape of a fun that an api list names (spec/15-operations.md 15.2).
+data class Role(
+    val code: String,
+    val what: String,        // as a message names it
+    val kinds: List<String>, // of its parameters: tx, handle (a Tx or a Db), env, request, or "" for any type
+    val as_: String,         // its parameters as an author writes them, and what else a message says
+    val gives: String,       // what it returns
+)
+
+val ungatedRole: Role = Role("operation", "an ungated operation", listOf("handle", "env", "request", ""),
+    "tx: Tx, env: Env, request: Request, input: Input), with a Db for the Tx to open its own transactions and Unit for no input; work that takes what a gate answers names the gate in its row, with gatedBy", "Either<String, A> or Either<Refused, A>")
+val workRole: Role = Role("operation", "gated work", listOf("env", "", ""),
+    "env: Env, call: Call, input: Input), with what its gate answers for the Call and Unit for no input: the gate has read the Request, and its answer is all the work is handed", "Either<String, A> or Either<Refused, A>")
+val gateRole: Role = Role("gate", "a gate", listOf("tx", "env", "request"),
+    "tx: Tx, env: Env, request: Request), and its operation's input fourth where it reads it", "Either<String, Call>")
+val inputGateRole: Role = Role("gate", "a gate", listOf("tx", "env", "request", ""), gateRole.as_, gateRole.gives)
+val checkRole: Role = Role("check-shape", "a list's check", listOf("tx", "env", "request"),
+    "tx: Tx, env: Env, request: Request)", "Either<String, Unit>")
+
+// Kogo's: the list first declared under a name, and where.
+data class First(val name: String, val at: String)
+
+// apis checks the api lists of the program.
+// Kogo's: each list's environment is read for a table kept with the
+// bodies (keptEnv), so its place and type go on kept.
+fun Ctx.apis(program: Int, kept: Pile<Kept>) {
+    val lists = table<String, First>() // by name in lower case, the list first declared and where
+    for (i in program until files.size) {
+        val f = files[i]
+        val cx = enter(i)
+        for (d in f.apis) {
+            val key = d.name.lowercase()
+            val e = lists[key]
+            if (e == null) {
+                lists.put(key, First(d.name, "${f.name}:${d.pos.line}"))
+            } else if (e.name == d.name) {
+                cx.error(d.pos, "duplicate", "api ${d.name} is already declared at ${e.at}: kogo ts writes each list to the file of its name, ${d.name}.ts, so rename one (spec/15-operations.md 15.1)")
+            } else {
+                cx.error(d.pos, "duplicate", "api ${d.name} is declared at ${e.at} as api ${e.name}: kogo ts writes each list to the file of its name, and ${d.name}.ts and ${e.name}.ts are one file where case is ignored, as on macOS, so rename one (spec/15-operations.md 15.1)")
+            }
+            if (iface(d.name) == "Outcome") {
+                cx.error(d.pos, "wire-name", "api ${d.name}'s interface in TypeScript would be Outcome, the answer's own type: rename the list (spec/15-operations.md 15.1)")
+            }
+            if (d.rows.isEmpty()) {
+                cx.error(d.pos, "operation", "api ${d.name} names no fun: name its operations, as api ${d.name} unchecked { f ungated } (spec/15-operations.md 15.1)")
+            }
+            if (d.check == null && !d.unchecked) {
+                cx.error(d.pos, "no-check", "api ${d.name} names no check: write api ${d.name} checkedBy <check>, with the fun the server runs before every row, or api ${d.name} unchecked for a list that no browser calls (spec/15-operations.md 15.1)")
+            }
+            // Kogo's: the Go's a, an *API filled in as the rows are
+            // read, is these, made an ApiFact at the end.
+            var aEnv: Ty? = null
+            var aCheck: Node? = null
+            val ops = pile<OpFact>()
+            val types = pile<Qual>()
+            // env holds every fun of the list to one environment: the
+            // first that states one sets it.
+            var envOf: Ident? = null
+            fun env(id: Ident, fn: FunSym, r: Role) {
+                val t = fn.params[indexFunc(r.kinds) { it == "env" }].type
+                val first = envOf
+                val had = aEnv
+                if (first == null || had == null) {
+                    aEnv = t
+                    envOf = id
+                    kept.add(Kept(i, id.pos, t))
+                } else if (!cx.same(t, had)) {
+                    cx.error(id.pos, r.code, "${id.name} takes the environment ${t.text()}, and ${first.name} takes ${had.text()}: the funs of one list take one environment type (spec/15-operations.md 15.2)")
+                }
+            }
+            val check = d.check
+            if (check != null) {
+                val (fn, gives) = cx.shaped(check, checkRole)
+                if (fn != null) {
+                    env(check, fn, checkRole)
+                    if (!isType(gives, tUnit) && gives != unknown) {
+                        cx.error(check.pos, "check-shape", "${check.name} returns ${fn.result.text()}: a list's check returns Either<String, Unit>, a refusal or nothing (spec/15-operations.md 15.2)")
+                    }
+                    aCheck = fn.decl
+                }
+            }
+            val w = Reach(d.name, table(), table(), types)
+            val listed = table<String, Boolean>()
+            val gates = table<Node, String>() // by gate, the first operation that names it
+            for (row in d.rows) {
+                val id = row.op
+                if (listed[id.name] != null) {
+                    cx.error(id.pos, "duplicate", "${id.name} is already in api ${d.name}: a fun's name is its operation's name on the wire, so name it once")
+                    continue
+                }
+                listed.put(id.name, true)
+                val op = cx.operation(row, { x, fn, r -> env(x, fn, r) }, gates) ?: continue
+                ops.add(op)
+                if (!isType(op.input, tUnit)) {
+                    cx.wire(id, "input", op.input, w)
+                }
+                if (!isType(op.answer, tUnit)) {
+                    cx.wire(id, "answer", op.answer, w)
+                }
+            }
+            facts.apis.put(Node(i, d.pos.offset, "API"), ApiFact(pkg = cx.pkg, env = aEnv, check = aCheck, ops = ops.toList(), types = types.toList()))
+        }
+    }
+}
+
+// Kogo's: a table kept with the bodies, of an environment at a
+// place of a file.
+data class Kept(val file: Int, val at: Pos, val t: Ty)
+
+// same reports whether a and b are one type.
+fun Ctx.same(a: Ty, b: Ty): Boolean = fits(a, b) && fits(b, a)
+
+// operation checks a row: that each fun it names has its role's
+// shape, and that what one stage answers is what the next takes. env
+// holds a fun to the list's environment, and gates has the list's
+// gates so far. It gives nil where it reports an error.
+fun Ctx.operation(row: Row, env: (Ident, FunSym, Role) -> Unit, gates: Table<Node, String>): OpFact? {
+    val id = row.op
+    val errs0 = errs.size
+    val gate = row.gate
+    if (gate == null) {
+        val (fn, answer) = shaped(id, ungatedRole)
+        if (fn == null) {
+            return null
+        }
+        env(id, fn, ungatedRole)
+        decls.inputs.put(fn.decl, fn.params[3])
+        return OpFact(fn = fn.decl, name = fn.name, tx = declOf(fn.params[0].type) != prelude("Db"), serializable = serializable(fn.params[0].type),
+            input = fn.params[3].type, answer = reply(answer) ?: answer)
+    }
+    val (g, given) = shaped(gate, gateRole)
+    val (fn, answer) = shaped(id, workRole)
+    if (g == null || fn == null) {
+        return null
+    }
+    env(gate, g, gateRole)
+    env(id, fn, workRole)
+    decls.inputs.put(fn.decl, fn.params[2])
+    val op = OpFact(fn = fn.decl, name = fn.name, gate = g.decl, gateName = g.name, serializable = serializable(g.params[0].type), given = given, input = fn.params[2].type, answer = answer)
+    val d = declOf(given)
+    if (d != null && (isTx(given) || d == prelude("Db") || d.pkg == "kogo.rpc" && d.name == "Request")) {
+        error(gate.pos, "gate", "${g.name} answers a ${given.text()}: gated work is handed no bare transaction, Db or Request, so answer a call, a data class that holds the transaction and what the gate found, or the facts alone (spec/15-operations.md 15.2)")
+    } else if (fn.action) {
+        outlives(gate.pos, "action-gate", "${id.name} is an action fun, and its gate ${g.name} answers", given,
+            "the server ends the gate's transaction before work that is an action fun runs, so name a gate that answers the facts ${id.name} needs, or make ${id.name} a fun, which runs in the transaction (spec/15-operations.md 15.7)")
+    }
+    val t = fn.params[1].type
+    if (!same(t, given)) {
+        error(id.pos, "operation", "${id.name} takes a ${t.text()} second, and its gate ${g.name} answers a ${given.text()}: gated work takes what its gate answers, so take a ${given.text()} or name the gate that answers a ${t.text()} (spec/15-operations.md 15.2)")
+    }
+    if (g.params.size == 4) {
+        decls.inputs.put(g.decl, g.params[3])
+        val gt = g.params[3].type
+        if (!same(gt, op.input)) {
+            error(gate.pos, "gate", "${g.name} reads a ${gt.text()}, and ${id.name}'s input is a ${op.input.text()}: a gate that reads an input takes its operation's (spec/15-operations.md 15.2)")
+        }
+        val other = gates[g.decl]
+        if (other != null) {
+            error(gate.pos, "gate", "${g.name} is ${other}'s gate too, and it reads an input: a gate that more than one row names reads none, so write ${id.name} a gate of its own or take the input out of ${g.name} (spec/15-operations.md 15.2)")
+        }
+    }
+    if (gates[g.decl] == null) {
+        gates.put(g.decl, id.name)
+    }
+    if (errs.size > errs0) {
+        return null
+    }
+    return op
+}
+
+// named gives the declaration of a named type, or nil.
+// Kogo's: declOf, slice 2's, in expr.kg.
+
+// shaped finds the one fun that an api list names at id and checks
+// that it has the shape of r, but for a gate's fourth parameter and
+// what a check gives, which the list fits. It gives the fun
+// and the A of its Either<String, A>, or of an operation's
+// Either<Refused, A>, or nil where it reports an error.
+fun Ctx.shaped(id: Ident, r0: Role): Pair<FunSym?, Ty> {
+    val fs = funcs(id.name).filter { it.kind == FuncKind.Fun && it.receiver == null }
+    if (fs.size != 1) {
+        noOperation(id, fs.size, r0)
+        return null to unknown
+    }
+    val f = fs[0]
+    val errs0 = errs.size
+    facts.uses.put(node(id.pos, "Ident"), FunRef(f.decl))
+    if (f.name != id.name && r0 == commandRole) {
+        error(id.pos, "command", "${f.name} is imported as ${id.name}: a list names a command by its fun's own name, the name it is run by, so write ${f.name} in a file that imports it by that name (spec/17-commands.md)")
+        return null to unknown
+    } else if (f.name != id.name && r0.code == "operation") {
+        error(id.pos, "operation", "${f.name} is imported as ${id.name}: a list names an operation by its fun's own name, its name on the wire, so write ${f.name} in a file that imports it by that name (spec.md 2)")
+        return null to unknown
+    }
+    val r = if (r0 == gateRole && f.params.size == 4) inputGateRole else r0
+    val section = if (r == commandRole) "spec/17-commands.md" else "spec/15-operations.md 15.2"
+    fun bad(msg: String) {
+        error(id.pos, r.code, "${id.name} $msg ($section)")
+    }
+    if (f.typeParams.isNotEmpty()) {
+        bad("has type parameters: ${r.what} has none, so write its types out")
+    }
+    for (p in f.params) {
+        val k = p.decl
+        val sp = if (k != null) decls.params[k] else null
+        if (sp != null && sp.default != null) {
+            bad("gives ${sp.name} a default value: ${r.what} has none, so remove it")
+        }
+    }
+    if (f.params.size != r.kinds.size) {
+        val n = if (r.kinds.size == 3) "three" else "four"
+        bad("takes ${f.params.size} parameters: ${r.what} takes $n, as fun ${id.name}(${r.as_}")
+        return null to unknown
+    }
+    for ((i, kind) in r.kinds.withIndex()) {
+        val t = f.params[i].type
+        val nth = listOf("first", "second", "third")[if (i < 2) i else 2]
+        val d = declOf(t)
+        val ds = if (d != null) typeSym(d) else null
+        when {
+            t == unknown || kind == "" -> {}
+            kind == "db" && d != prelude("Db") ->
+                bad("takes a ${t.text()} $nth: ${r.what} takes a Db, with which it opens its own transactions")
+            kind == "handle" && !isTx(t) && d != prelude("Db") ->
+                bad("takes a ${t.text()} $nth: ${r.what} takes a SerializableTx or a Tx, or a Db to open its own transactions")
+            kind == "tx" && r == checkRole && d != prelude("Tx") ->
+                bad("takes a ${t.text()} $nth: ${r.what} takes a Tx, the transaction the server runs it in, which is not rerun on a conflict")
+            kind == "tx" && !isTx(t) ->
+                bad("takes a ${t.text()} $nth: ${r.what} takes a SerializableTx or a Tx, the transaction the server runs it in")
+            kind == "env" && (ds == null || ds.kind != "data class") ->
+                bad("takes a ${t.text()} $nth: ${r.what} takes the list's environment there, a data class of the application's, of what lives as long as the server")
+            kind == "request" && (d == null || d.pkg != "kogo.rpc" || d.name != "Request") ->
+                bad("takes a ${t.text()} $nth: ${r.what} takes a Request, with import kogo.rpc.Request")
+            else -> {}
+        }
+    }
+    var gives: Ty = unknown
+    val fd = funTree(f.decl)
+    val e = either(f.result)
+    val res = f.result
+    if (e != null && res is Named && (isType(e, tString) || r.code == "operation" && isRefused(e))) {
+        gives = res.args[1]
+    } else if (fd != null && fd.result == null && fd.expr != null) {
+        bad("does not state its return type: ${r.what} returns ${r.gives}, so write it, fun ${id.name}(...): ${r.gives}")
+    } else if (f.result != unknown) {
+        bad("returns ${f.result.text()}: ${r.what} returns ${r.gives}, its refusal in words; turn any other failure into words with mapLeft")
+    }
+    if (errs.size > errs0) {
+        return null to unknown
+    }
+    return f to gives
+}
+
+// Kogo's: funTree finds the tree of a top-level fun by its node, the
+// Go's f.Decl.(*syntax.FunDecl), among its file's declarations.
+fun Ctx.funTree(n: Node): FunDecl? {
+    for (d in files[n.file].decls) {
+        if (d is FunDecl && d.pos.offset == n.offset) {
+            return d
+        }
+    }
+    return null
+}
+
+// noOperation reports a name in an api or a commands list, as r says,
+// that is not one fun in scope: n funs of the name are.
+fun Ctx.noOperation(id: Ident, n: Int, r: Role) {
+    val cmd = r == commandRole
+    val code = if (cmd) "command" else "operation"
+    val list = if (cmd) "a commands list" else "an api list"
+    val section = if (cmd) "spec/17-commands.md" else "spec/15-operations.md 15.1"
+    if (n > 1) {
+        error(id.pos, code, "$n funs called ${id.name} are in scope, and $list names a fun by its name alone: rename all but one")
+        return
+    }
+    fun notFun() {
+        error(id.pos, code, "${id.name} is not a top-level fun: $list names funs declared in a file, with no receiver ($section)")
+    }
+    for (p in homes(id.name)) {
+        for (k in decls.funcs[p] ?: listOf()) {
+            val f = decls.funs[k] ?: continue
+            if (!visible(f.vis)) {
+                see(id.pos, id.name, f.vis)
+                return
+            }
+        }
+        if (named(p.pkg, p.name).isNotEmpty()) {
+            notFun()
+            return
+        }
+    }
+    if ((decls.members[id.name] ?: listOf()).isNotEmpty()) {
+        notFun()
+        return
+    }
+    missing(id.pos, id.name)
+}
+
+// Interface gives the name of the TypeScript interface of the api
+// list called list (spec/15-operations.md 15.6): Ops for ops.
+// Kogo's: iface, since interface is Kotlin's word; an empty list,
+// which the parser never gives, stays empty, where the Go's is U+FFFD.
+fun iface(list: String): String {
+    if (list.isEmpty()) {
+        return list
+    }
+    val text = utf8(list)
+    return (fromCodePoint(unicodeUpper(text.codePointAt(0))) ?: "") + text.slice(text.codePointSize(0), text.size)
+}
+
+// A reach is the wire types an api list reaches so far.
+data class Reach(
+    val list: String,
+    val seen: Table<Qual, Boolean>,
+    val names: Table<String, Qual>, // by simple name, the first of each
+    val types: Pile<Qual>,          // the API's Types
+)
+
+// add puts d in w.Types, reporting a name that TypeScript would take
+// twice.
+fun Ctx.add(id: Ident, what: String, w: Reach, d: TypeSym) {
+    w.seen.put(d.qual(), true)
+    val e = w.names[d.simple()]
+    if (e != null) {
+        error(id.pos, "wire-name", "${id.name}'s $what reaches ${d.vis.pkg}.${d.name}, and api ${w.list} reaches ${e.pkg}.${e.name}: two wire types of one name in a list are one type in TypeScript, so rename one (spec/15-operations.md 15.4)")
+    } else {
+        w.names.put(d.simple(), d.qual())
+    }
+    if (d.simple() == "Outcome") {
+        error(id.pos, "wire-name", "${id.name}'s $what reaches ${d.name}, and Outcome is the answer's own type in TypeScript: rename it (spec/15-operations.md 15.4)")
+    }
+    if (d.simple().isNotEmpty() && unicodeLower(utf8(d.simple()).codePointAt(0))) {
+        error(id.pos, "wire-name", "${id.name}'s $what reaches ${d.name}, and a wire type's name begins with an upper-case letter, so that TypeScript does not keep it for its own, as it keeps string: rename it (spec/15-operations.md 15.4)")
+    }
+    val s = iface(w.list)
+    if (d.simple() == s) {
+        error(id.pos, "wire-name", "${id.name}'s $what reaches ${d.name}, and $s is api ${w.list}'s interface in TypeScript: rename it (spec/15-operations.md 15.4)")
+    }
+    w.types.add(d.qual())
+}
+
+// wireTime says whether d is one of the two types of kogo.time that
+// cross the wire as their text, LocalDate and LocalTime (spec/15-operations.md 15.4).
+fun wireTime(d: TypeSym): Boolean =
+    d.vis.pkg == "kogo.time" && d.kind == "external class" && (d.name == "LocalDate" || d.name == "LocalTime")
+
+// wire checks that whole, the input or the answer of the operation at
+// id, crosses the wire (spec/15-operations.md 15.4), and adds the types it reaches
+// to w. An answer does not read a type the list already reached; an
+// input reads every type it reaches, so a marked, private or internal
+// constructor behind one reached earlier is found. Each walk reads a
+// type once, so a type that holds itself ends.
+fun Ctx.wire(id: Ident, what: String, whole: Ty, w: Reach) {
+    fun place(t: Ty, path: String): String = when {
+        path != "" -> "holds " + path + ": " + t.text()
+        t != whole -> "holds a " + t.text()
+        else -> "is a " + t.text()
+    }
+    fun bad(t: Ty, path: String, why: String) {
+        error(id.pos, "wire", "${id.name}'s $what ${place(t, path)}, $why (spec/15-operations.md 15.4)")
+    }
+    val been = table<Qual, Boolean>() // this walk's, for the input's marks
+    fun walkTy(t: Ty, path0: String) {
+        if (t == unknown) {
+            return
+        }
+        val n = nonNull(t)
+        if (n !is Named) {
+            bad(t, path0, "which does not cross the wire: send text the server has formatted")
+            return
+        }
+        val d = typeSym(n.decl)
+        val ctor = d.ctor?.let { decls.funs[it] }
+        val ctorVis = ctor?.vis ?: Vis()
+        when {
+            isType(n, tBoolean) || number(n) || isType(n, tString) || n.decl == prelude("Uuid") || wireTime(d) -> {}
+            n.decl == prelude("List") -> walkTy(n.args[0], path0)
+            n.decl == prelude("ByteArray") ->
+                bad(t, path0, "and bytes do not cross the wire: keep them in a row, and answer what the page shows of them")
+            d.kind == "sealed interface" || d.supers.any { typeSym(it.decl).kind == "sealed interface" } ->
+                bad(t, path0, "and no sealed interface or variant of one crosses the wire: send a data class, with an enum that says which case it is")
+            d.kind == "data object" ->
+                bad(t, path0, "which does not cross the wire: send an enum, or Unit as the whole input or answer")
+            d.kind != "enum class" && d.kind != "data class" || d.vis.pkg == "kogo.time" -> // DayOfWeek is an enum
+                bad(t, path0, "which does not cross the wire: send text the server has formatted")
+            reply(n) != null ->
+                bad(t, path0, "and only an ungated operation answers with a Reply, its whole answer: answer the value, and set cookies from an ungated operation")
+            d.params.isNotEmpty() ->
+                bad(t, path0, "and a type on the wire has no type parameters: declare one type for each use")
+            what == "input" && d.kind == "data class" && (ctorVis.markers.isNotEmpty() || ctorVis.visibility != "") -> {
+                val wall = if (ctorVis.markers.isNotEmpty()) "marked @" + ctorVis.markers[0].name else ctorVis.visibility
+                bad(t, path0, "whose constructor is $wall, and no request makes one: take the id or the slug in the input and make the value with the function that checks it")
+            }
+            row(d) -> rowOnWire(id, what, place(t, path0), d)
+            been[n.decl] != null || w.seen[n.decl] != null && what != "input" -> {}
+            else -> {
+                been.put(n.decl, true)
+                if (w.seen[n.decl] == null) {
+                    add(id, what, w, d)
+                }
+                val path = if (path0 == "") d.name else path0
+                if (d.kind == "data class") {
+                    for (p in ctor?.params ?: listOf()) {
+                        walkTy(p.type, path + "." + p.name)
+                    }
+                }
+            }
+        }
+    }
+    walkTy(whole, "")
+}

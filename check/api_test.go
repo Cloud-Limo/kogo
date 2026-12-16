@@ -103,6 +103,9 @@ func TestOperations(t *testing.T) {
 		{rpc() + "api ops unchecked { ‸f ungated }\ndata class Outcome(val n: Int)\n" + op("Unit", "Outcome"), "wire-name", "Outcome is the answer's own type in TypeScript"},
 		{rpc() + "api ops unchecked { ‸f ungated }\ndata class In(val ops: Ops)\nenum class Ops { One }\n" + op("In", "Unit"), "wire-name", "f's input reaches Ops, and Ops is api ops's interface in TypeScript: rename it"},
 		{rpc() + "api ops unchecked { ‸f ungated }\ndata class string(val n: Int)\n" + op("string", "Unit"), "wire-name", "f's input reaches string, and a wire type's name begins with an upper-case letter"},
+		// Case is Unicode's: é is lower case, and api élan's interface is Élan.
+		{rpc() + "api ops unchecked { ‸f ungated }\ndata class élan(val n: Int)\n" + op("élan", "Unit"), "wire-name", "f's input reaches élan, and a wire type's name begins with an upper-case letter"},
+		{rpc() + "api élan unchecked { ‸f ungated }\ndata class Élan(val n: Int)\n" + op("Élan", "Unit"), "wire-name", "f's input reaches Élan, and Élan is api élan's interface in TypeScript: rename it"},
 	})
 }
 
@@ -256,6 +259,9 @@ func TestPanicsOnInput(t *testing.T) {
 			"panics-on-input", "?: error panics on what g's caller sent"},
 		// check panics as require does.
 		{share("    ‸check(input.n > 0) { \"n\" }\n    \"\"") + checks, "panics-on-input", "check panics on what f's caller sent, and the server answers a 500: refuse instead, with ensure,"},
+		// Read on trial, as the argument of List's plus: refused once.
+		{share("    val xs = listOf(\"a\") + listOf(input.note ?: ‸error(\"Enter a note.\"))\n    xs.first()") + "\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>",
+			"panics-on-input", "?: error panics on what f's caller sent"},
 	})
 }
 

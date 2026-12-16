@@ -478,8 +478,6 @@ fun Ctx.ident(e: Ident): Ty {
 // local, member of this or top-level val has its name: the list as an
 // ApiList, or its row as a Row<Env, Input, Answer> (spec/16-tests.md
 // 16.5), each a test file's alone. It gives nil where e is neither.
-// A list's operations, which give a row's type, are api.go's, slice
-// 5: here a list's value is unknown.
 fun Ctx.apiValue(e: Expr, id: Ident, row: String): Ty? {
     val d = decls.lists[Imp(file, id.name)] ?: decls.apiNames[pkg + "." + id.name]
     if (d == null || shadowed(id.name) || decls.pkgs["kogo.rpc"] == null || decls.types[Qual("kogo.rpc", "Row")] == null) {
@@ -492,7 +490,21 @@ fun Ctx.apiValue(e: Expr, id: Ident, row: String): Ty? {
     if (!isTest(file)) {
         return error(e.at(), "test-only", "$what is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)")
     }
-    return unknown
+    val a = facts.apis[d]
+    if (row == "") {
+        facts.uses.put(exprNode(e), RowRef(d, null))
+        return Named(Qual("kogo.rpc", "ApiList"))
+    }
+    val names = pile<String>()
+    for (op in a?.ops ?: listOf()) {
+        names.add(op.name)
+        if (op.name == row) {
+            val env = a?.env ?: return unknown // refused where the list was checked
+            facts.uses.put(exprNode(e), RowRef(d, op.fn))
+            return Named(Qual("kogo.rpc", "Row"), listOf(env, op.input, op.answer))
+        }
+    }
+    return error(e.at(), "unknown-name", "api ${id.name} has no operation $row: its operations are ${names.toList().joinToString(", ")}")
 }
 
 // shadowed reports whether ident reads name before an api list of
@@ -710,8 +722,10 @@ fun Ctx.binary(e: Binary, want: Ty?): Ty {
                 }
                 yt = copy(straight = exprNode(e.y)).value(e.y, want)
             }
-            // panicsOnInput, on x ?: error(...), reads the operations'
-            // inputs: api.go's, slice 5.
+            val y = e.y
+            if (y is Call && isError(facts.calls[exprNode(y)])) {
+                panicsOnInput(y.fn.at(), "?: error", e.x, "?: raise, which")
+            }
             return common(e.pos, want, listOf(nonNull(xt), yt))
         }
         "==", "!=" -> {

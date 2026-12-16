@@ -108,6 +108,9 @@ func TestWork(t *testing.T) {
 		with("fun quiet(env: Env, alert: Alert): Either<String, Unit> = either { }\n")+plain+job+"work w alertedBy quiet { e, j }\n",
 		// A queue's name is a value of type Queue<Env>.
 		with("fun named(): Queue<Env> = e\n")+plain+job+list,
+		// A job's name is one too, and needs no database, where an effect's
+		// table is read by Postgres.
+		with("fun named(): Queue<Env> = j\n")+job+"work w alertedBy tell { j }\n",
 		// A list names a queue of another package by its name alone.
 		with(plain+job+"---\npackage u\nimport t.tell\nwork w alertedBy tell { e, j }\n"),
 		// A file that opts in names a marked fun.

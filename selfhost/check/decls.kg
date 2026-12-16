@@ -39,10 +39,12 @@ data class Checked(val facts: Facts, val decls: Decls, val errs: List<Error>, va
 // binding files, read as the prelude's are and held to an
 // extension's rules (spec/13-bindings.md). core is check/core.kg,
 // which the Go embeds and the caller parses here.
-fun checkWith(core: File, prelude: List<File>, ext: List<File>, program: List<File>): Checked {
+// Kogo's: db says whether the SQL pass has a database, where the Go
+// takes its Signatures: slice 6's, whose function value replaces it.
+fun checkWith(core: File, prelude: List<File>, ext: List<File>, program: List<File>, db: Boolean): Checked {
     val pre = listOf(core) + prelude + ext
     val files = pre + program
-    val c = Ctx(newDecls(), facts(), pile(), files, prelude.size + 1, pre.size)
+    val c = Ctx(newDecls(), facts(), pile(), files, prelude.size + 1, pre.size, db = db)
     for ((i, f) in files.withIndex()) {
         val cx = c.enter(i)
         val name = f.pkg.name
@@ -82,17 +84,27 @@ fun checkWith(core: File, prelude: List<File>, ext: List<File>, program: List<Fi
     c.extensions()
     c.overloads()
     c.internals()
-    // apis, commandLists and works are slice 5's.
+    val kept = pile<Kept>()
+    c.apis(c.program, kept)
+    c.commandLists(c.program, kept)
+    c.works(c.program, kept)
     c.testBodies(c.program)
     for (i in 0 until files.size) {
         val cx = c.enter(i)
         files[i].decls.forEach { cx.bodies(it, "") }
     }
+    // Kogo's: what keptEnv queues with the bodies, after the
+    // declarations' and the tests'.
+    for (k in kept.toList()) {
+        c.enter(k.file).keptTable(k.at, k.t, "this environment")
+    }
     c.keyCalls()
     c.vals(c.program)
     c.inferredCycles()
     c.gateWrites()
-    // reaches reads the bodies: slice 5's.
+    if (c.errs.size == 0) {
+        c.reaches()
+    }
     val order = files.mapIndexed { i, f -> f.name to i }.toMap()
     val errs = c.errs.toList().sortedBy { e ->
         (order[e.file] ?: 0).toLong() * 1099511627776L + e.line.toLong() * 1048576L + e.column.toLong()
@@ -110,6 +122,7 @@ data class Ctx(
     val files: List<File>,
     val ext: Int,                    // the index of the first of the application's files, bindings and program
     val program: Int,                // the index of the program's first file
+    val db: Boolean = false,         // the SQL pass has a database: slice 6's signer stands in
     // Where the checker is.
     val file: Int = 0,
     val pkg: String = "",
@@ -177,6 +190,7 @@ data class Decls(
     val keyCallList: Pile<KeyCall>,            // each call of a generic fun, for keyCalls
     val keyCallSeen: Table<Node, Boolean>,     // the calls in keyCallList
     val keyRefused: Table<Node, Boolean>,      // the calls tableKey refused, which keyCalls leaves
+    val inputs: Table<Node, VarSym>,           // the input parameter of each operation's work, ungated fun or gate that reads it
     // The keys of funcs, vals, types and members, in the order each
     // came: the Go ranges over its maps.
     val funcKeys: Pile<Qual>,
@@ -185,7 +199,7 @@ data class Decls(
     val memberKeys: Pile<String>,
 )
 
-fun newDecls(): Decls = Decls(table(), pile(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), pile(), table(), table(), table(), table(), pile(), table(), table(), pile(), pile(), pile(), pile())
+fun newDecls(): Decls = Decls(table(), pile(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), pile(), table(), table(), table(), table(), pile(), table(), table(), table(), pile(), pile(), pile(), pile())
 
 data class AliasSym(val decl: TypeAlias, val node: Node, val params: List<Param>, val vis: Vis)
 

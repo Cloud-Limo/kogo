@@ -11449,6 +11449,56 @@ made in slice 4:
 
 Reopens if slice 5 or 6 needs a queue of bodies after all.
 
+## The checker's port, slice 5: the application's lists (DEV-1835), 16 Dec 2026
+
+Choices `doc/plans/checker-port.md` and slices 1 to 4 left open,
+made in slice 5:
+
+- `checkWith` takes `db`, whether the SQL pass has a database, until
+  slice 6 gives it the signer. The Go's `table` refuses every effect
+  with `sql-check` where it has no signer, which leaves the queue nil
+  and changes what `works` says of it; the Kogo's `table` says the
+  same where `db` is false, and nothing where it is true, so the port,
+  checked with a database, keeps its effects. Not taken: a `table`
+  that never refuses, which differs from the Go on every input
+  without a database that holds an effect.
+- What `keptEnv` queues with the bodies goes on a `Pile<Kept>` that
+  `apis`, `commandLists` and `works` fill, read after the
+  declarations' bodies, where the Go's queue runs it. Not taken:
+  calling `keptTable` at once, which puts `table-kept` before the
+  body's errors at one place.
+- The Go's `*API`, `*Queue` and `*WorkList`, filled in as a list is
+  read, are locals made an `ApiFact`, a `QueueFact` or a `WorkFact`
+  at the end; `reaches` puts each again with what its funs reach.
+  A local fun assigns the locals it captures, as the Go's closures do.
+- `Reached` holds the asks and the acts; its tables, `Reads`,
+  `Writes` and `Locks`, read the statements the SQL pass signs and
+  are slice 6's, with `table`'s statements, `gateWrites`'s walk's
+  body and `strays`. `walk` and `overrides` are ported, and
+  `gateWrites` walks each gate.
+- `Interface` is `iface`, and it and `add`'s `wire-name` test tell a
+  letter's case as the Go does, by Go's Unicode table, through two
+  names of Kogo's own in `kogo.text`: `unicodeLower(code: Int):
+  Boolean`, Go's `unicode.IsLower`, and `unicodeUpper(code: Int):
+  Int`, Go's `unicode.ToUpper`. Greg's, 16 Dec 2026, on the review's
+  question: they are Kogo's own and not Kotlin's `isLowerCase` or
+  `uppercaseChar` for `unicodeLetter`'s reason (DEV-1747), a case
+  table moves with the JDK's Unicode. A wire type `élan`, and a type
+  `Élan` reached by `api élan`, are cases in `check`'s tests. Not
+  taken: the rule narrowed to a to z in the Go checker and
+  `spec/15-operations.md`, which changes what the language refuses
+  for a port's sake; ASCII kept in the port as a written difference.
+- `shaped` finds a fun's tree, for `fd.Result` and `fd.Expr`, by
+  `funTree`, among its file's declarations by offset: a `FunSym`
+  holds its node, not its tree. Not taken: a table of every fun's
+  tree in `Decls`.
+- The comparison walks each file's lists, jobs and effects too, and
+  both dumps write a line for each list, operation, queue, work list
+  and command, so `api.go`'s, `work.go`'s and `commands.go`'s tables
+  are compared; `apiValues`, the queue filter and `notYet`'s line go.
+
+Reopens if slice 6's signer does not fit where `db` stands.
+
 ## The Kogo lexer steps a sql literal a character at a time (DEV-1830), 16 Dec 2026
 
 Where the Go's `sql` steps past a byte that is no template with

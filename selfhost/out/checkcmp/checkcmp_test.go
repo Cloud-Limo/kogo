@@ -33,14 +33,15 @@ import (
 
 const root = "../../.."
 
-// covered holds the codes slices 1 to 4 raise: the declarations',
+// covered holds the codes slices 1 to 5 raise: the declarations',
 // the expressions', calls' and statements', the markers' and
-// Kotlin's refusals, and the effects'. An error of one of them is compared where it
-// stands at a node the slices read (coveredNodes); any other is not
-// yet covered. Of slice 2's files, regex-pattern and moment-text read Go's own regexp and
-// time, and panics-on-input slice 5's facts: not yet. Of slice 4's,
-// gate-writes reads slice 5's lists and slice 6's statements, and
-// wire-row, action-gate and holds-tx are raised by slice 5's files.
+// Kotlin's refusals, the effects' and the application's lists'. An
+// error of one of them is compared where it stands at a node the
+// slices read (coveredNodes); any other is not yet covered. Of slice
+// 2's files, regex-pattern and moment-text read Go's own regexp and
+// time: not yet. Of slice 4's, gate-writes reads slice 6's
+// statements; of slice 5's, effect-table, soonest, effect-row and
+// sql-check are the SQL pass's, slice 6's.
 var covered = codes("kogo-package", "external", "extension-decl", "extension-action",
 	"extension-handle", "duplicate", "unknown-import", "test-import", "test-only", "own-import", "member-import",
 	"nested-type", "marker", "for-host", "change-word", "val-type", "internal", "type-params", "override",
@@ -62,14 +63,16 @@ var covered = codes("kogo-package", "external", "extension-decl", "extension-act
 	"extension-member", "this-member", "val-order",
 	// slice 4's
 	"unmarked-action", "action-in-tx", "action-tx", "idle-action", "tx-escapes", "table-kept",
-	"table-key", "table-in-tx", "test-file", "environment", "env-db", "duplicate-test", "plain-serve")
+	"table-key", "table-in-tx", "test-file", "environment", "env-db", "duplicate-test", "plain-serve",
+	// slice 5's
+	"panics-on-input", "wire-row", "action-gate", "holds-tx", "wire-name", "operation", "no-check",
+	"check-shape", "gate", "wire", "command", "command-input", "alert", "work", "unserved", "clock",
+	"step", "queue-part", "part-order", "tx-kind", "act-db")
 
 // notYet holds what begins or ends the message of each error a later
 // slice raises at a declaration with a code of covered: its fun is
 // not yet ported. Each slice takes off the lines of its funs.
-var notYet = []string{
-	"and a queue's name is a value, which a test hands to serve", // work.go's works, slice 5
-}
+var notYet = []string{}
 
 func later(message string) bool {
 	return slices.ContainsFunc(notYet, func(s string) bool { return strings.Contains(message, s) })
@@ -185,9 +188,9 @@ func inputs(t *testing.T) []input {
 }
 
 // coveredNodes gives the nodes of a file whose facts and errors
-// slices 1 to 4 make: its opt-ins, package and imports, every node
+// slices 1 to 5 make: its opt-ins, package and imports, every node
 // of its declarations, bodies, values, defaults and markers included,
-// and its environment and tests.
+// its environment and tests, and its lists, jobs and effects.
 func coveredNodes(f *syntax.File) []syntax.Node {
 	var nodes []syntax.Node
 	for _, a := range f.OptIn {
@@ -206,31 +209,17 @@ func coveredNodes(f *syntax.File) []syntax.Node {
 	for _, t := range f.Tests {
 		syntax.Walk(t, func(n syntax.Node) { nodes = append(nodes, n) })
 	}
+	for _, l := range []any{f.APIs, f.Queues, f.Works, f.Cmds} {
+		syntax.Walk(l, func(n syntax.Node) { nodes = append(nodes, n) })
+	}
 	return nodes
-}
-
-// apiValues reports whether a file names an api list or its row, or
-// a queue, as a value, whose type api.go's operations or work.go's
-// queue give: slice 5's.
-func apiValues(info *check.Info, f *syntax.File) bool {
-	found := false
-	syntax.Walk(f, func(n syntax.Node) {
-		if _, ok := info.Uses[n].(*check.Row); ok {
-			found = true
-		}
-		if v, ok := info.Uses[n].(*check.Var); ok {
-			if _, queue := v.Decl.(*syntax.Queue); queue {
-				found = true
-			}
-		}
-	})
-	return found
 }
 
 func kind(n syntax.Node) string { return fmt.Sprintf("%T", n)[len("*syntax."):] }
 
 // allFacts counts the facts the Go checker holds for the nodes of
-// the program's files, in every table check_test.go's dump writes.
+// the program's files, in every table check_test.go's dump writes,
+// and the lines of Envs and of the application's tables.
 func allFacts(info *check.Info, program []*syntax.File) int {
 	mine := map[syntax.Node]bool{}
 	for _, f := range program {
@@ -265,6 +254,12 @@ func allFacts(info *check.Info, program []*syntax.File) int {
 	}
 	for at := range info.Fails {
 		count(at, 1)
+	}
+	for _, f := range program {
+		if _, ok := info.Envs[f]; ok {
+			n++
+		}
+		n += len(lists(info, f))
 	}
 	return n
 }
@@ -423,7 +418,7 @@ var core = func() string {
 // differences in what slice 1 covers, and the count not covered.
 // uncovered counts the errors not yet covered, and on an input with
 // no error the facts.
-func compare(in input, kogoTime *time.Duration, leftOut *int) (diffs []string, errs, facts, uncovered int, skip string) {
+func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, uncovered int, skip string) {
 	pre, err := parseGo(in.prelude)
 	if err != nil {
 		return nil, 0, 0, 0, "the Go parser refuses it"
@@ -470,17 +465,8 @@ func compare(in input, kogoTime *time.Duration, leftOut *int) (diffs []string, e
 	keep := func(file string, line, column int, code string) bool {
 		return covered[code] && places[place{file, line, column}]
 	}
-	// A queue's name is a value once work.go's works has read the
-	// queue: the Kogo checker declares no queue until slice 5.
-	var queues []string
-	for _, f := range program {
-		for _, q := range f.Queues {
-			queues = append(queues, "nothing named "+q.Name+" is declared here")
-		}
-	}
 	keepErr := func(e *syntax.Error) bool {
-		return keep(e.File, e.Line, e.Column, e.Code) && !later(e.Message) &&
-			!slices.ContainsFunc(queues, func(q string) bool { return strings.HasPrefix(e.Message, q) })
+		return keep(e.File, e.Line, e.Column, e.Code) && !later(e.Message)
 	}
 	var want, got []string
 	for _, e := range goErrs {
@@ -494,7 +480,7 @@ func compare(in input, kogoTime *time.Duration, leftOut *int) (diffs []string, e
 	var checked kg.Checked
 	if p := func() (p any) {
 		defer func() { p = recover() }()
-		checked = kg.CheckWith(*kcore, kpre, kext, kprogram)
+		checked = kg.CheckWith(*kcore, kpre, kext, kprogram, in.sigs != nil)
 		return nil
 	}(); p != nil {
 		return []string{fmt.Sprintf("the Kogo checker panics: %v", p)}, 0, 0, uncovered, ""
@@ -518,10 +504,6 @@ func compare(in input, kogoTime *time.Duration, leftOut *int) (diffs []string, e
 	// Facts, where there is no error.
 	for i, f := range program {
 		index := int32(1 + len(pre) + len(ext) + i)
-		if apiValues(info, f) {
-			*leftOut++ // its facts are counted below as not yet covered
-			continue
-		}
 		mine := map[string]bool{}
 		for _, n := range nodes[f.Name] {
 			mine[fmt.Sprintf("%d %s", n.At().Offset, kind(n))] = true
@@ -530,6 +512,7 @@ func compare(in input, kogoTime *time.Duration, leftOut *int) (diffs []string, e
 		if t, ok := info.Envs[f]; ok { // tests.go's table, keyed by the file
 			want = append(want, fmt.Sprintf("%d Environment env: %s", f.Env.At().Offset, t))
 		}
+		want = append(want, lists(info, f)...)
 		var got []string
 		for _, line := range kg.Dump(checked, index) {
 			parts := strings.SplitN(line, " ", 3)
@@ -550,6 +533,89 @@ func compare(in input, kogoTime *time.Duration, leftOut *int) (diffs []string, e
 	return diffs, errs, facts, uncovered + allFacts(info, program) - facts, ""
 }
 
+// lists writes a line for each entry of the application's tables,
+// APIs, Queues, Works and Commands, and for each operation and
+// command, as the Kogo's dump.kg writes them: what slice 5 covers.
+// What the statements reach is slice 6's.
+func lists(info *check.Info, f *syntax.File) []string {
+	ty := func(t check.Type) string {
+		if t == nil {
+			return "-"
+		}
+		return t.String()
+	}
+	fn := func(f *check.Func) string {
+		if f == nil {
+			return "-"
+		}
+		return f.Name
+	}
+	decls := func(ds []*check.TypeDecl) string {
+		var out []string
+		for _, d := range ds {
+			out = append(out, d.Pkg+"."+d.Name)
+		}
+		return strings.Join(out, " ")
+	}
+	done := func(r check.Reached, set bool) string {
+		if !set {
+			return ""
+		}
+		var asks []string
+		for _, k := range slices.Sorted(maps.Keys(r.Asks)) {
+			asks = append(asks, fmt.Sprintf("%s=%t", k, r.Asks[k]))
+		}
+		return fmt.Sprintf(", asks [%s], acts [%s]", strings.Join(asks, " "), strings.Join(r.Acts, " "))
+	}
+	var out []string
+	for _, d := range f.APIs {
+		a := info.APIs[d]
+		if a == nil {
+			continue
+		}
+		out = append(out, fmt.Sprintf("%d API api %s: env %s, check %s, types [%s], pkg %s", d.Offset, d.Name, ty(a.Env), fn(a.Check), decls(a.Types), a.Pkg))
+		for _, op := range a.Ops {
+			set := op.Reached.Asks != nil
+			out = append(out, fmt.Sprintf("%d API op %s: gate %s, tx %t, serializable %t, given %s, input %s, answer %s%s%s", d.Offset, op.Func.Name, fn(op.Gate), op.Tx, op.Serializable, ty(op.Given), ty(op.Input), ty(op.Answer), done(op.Reached, set), done(op.GateReached, set && op.Gate != nil)))
+		}
+	}
+	for _, d := range f.Queues {
+		q := info.Queues[d]
+		if q == nil {
+			continue
+		}
+		var funcs []string
+		for w, g := range q.Funcs {
+			funcs = append(funcs, w+"="+g.Name)
+		}
+		slices.Sort(funcs)
+		r := check.Reached{Asks: q.Asks, Acts: q.Acts}
+		out = append(out, fmt.Sprintf("%d Queue queue: env %s, row %s, value %s, prepared %s, result %s, attempts %d, soonest %s, serializable %t, pkg %s, funcs [%s]%s", d.Offset, ty(q.Env), ty(q.Row), ty(q.Value), ty(q.Prepared), ty(q.Result), q.Attempts, q.Soonest, q.Serializable, q.Pkg, strings.Join(funcs, " "), done(r, q.Asks != nil)))
+	}
+	for _, d := range f.Works {
+		l := info.Works[d]
+		if l == nil {
+			continue
+		}
+		var names []string
+		for _, q := range l.Queues {
+			names = append(names, q.Name)
+		}
+		out = append(out, fmt.Sprintf("%d Work work: env %s, alert %s, queues [%s]", d.Offset, ty(l.Env), fn(l.Alert), strings.Join(names, " ")))
+	}
+	for _, d := range f.Cmds {
+		l := info.Commands[d]
+		if l == nil {
+			continue
+		}
+		out = append(out, fmt.Sprintf("%d Commands commands: env %s, enums [%s], pkg %s", d.Offset, ty(l.Env), decls(l.Enums), l.Pkg))
+		for _, cmd := range l.Commands {
+			out = append(out, fmt.Sprintf("%d Commands command %s: input %s%s", d.Offset, cmd.Func.Name, ty(cmd.Input), done(cmd.Reached, cmd.Reached.Asks != nil)))
+		}
+	}
+	return out
+}
+
 func at(lines []string, i int) string {
 	if i < len(lines) {
 		return lines[i]
@@ -566,20 +632,18 @@ func TestSameCheck(t *testing.T) {
 	skips := map[string]int{}
 	start := time.Now()
 	for _, in := range inputs(t) {
-		leftOut := 0
-		diffs, errs, facts, uncovered, skip := compare(in, &kogoTime, &leftOut)
+		diffs, errs, facts, uncovered, skip := compare(in, &kogoTime)
 		group := strings.SplitN(in.name, " ", 2)[0]
 		if strings.Contains(in.name, "/") {
 			group = strings.SplitN(in.name, "/", 2)[0] + "/"
 		}
 		if in.name == "selfhost" || strings.HasPrefix(in.name, "cusoon2") {
-			t.Logf("%s: %d errors and %d facts compared, %d errors or facts not yet covered, %d differences, facts left out, slice 5: %d files%s", in.name, errs, facts, uncovered, len(diffs), leftOut, map[bool]string{true: ", skipped: " + skip}[skip != ""])
+			t.Logf("%s: %d errors and %d facts compared, %d errors or facts not yet covered, %d differences%s", in.name, errs, facts, uncovered, len(diffs), map[bool]string{true: ", skipped: " + skip}[skip != ""])
 		}
 		totals[group+" inputs"]++
 		totals[group+" errors"] += errs
 		totals[group+" facts"] += facts
 		totals[group+" uncovered"] += uncovered
-		totals[group+" left out"] += leftOut
 		if skip != "" {
 			totals[group+" skipped"]++
 			skips[group+" "+skip]++
@@ -594,8 +658,8 @@ func TestSameCheck(t *testing.T) {
 	}
 	for _, g := range []string{"case", "examples/", "kotlin/", "selfhost", "testdata/", "cusoon2's"} {
 		if totals[g+" inputs"] > 0 {
-			t.Logf("%-10s %4d inputs, %d differing, %d skipped, facts left out, slice 5: %d files: %d errors and %d facts compared, %d errors or facts not yet covered",
-				g, totals[g+" inputs"], totals[g+" differing"], totals[g+" skipped"], totals[g+" left out"], totals[g+" errors"], totals[g+" facts"], totals[g+" uncovered"])
+			t.Logf("%-10s %4d inputs, %d differing, %d skipped: %d errors and %d facts compared, %d errors or facts not yet covered",
+				g, totals[g+" inputs"], totals[g+" differing"], totals[g+" skipped"], totals[g+" errors"], totals[g+" facts"], totals[g+" uncovered"])
 		}
 	}
 	for _, why := range slices.Sorted(maps.Keys(skips)) {

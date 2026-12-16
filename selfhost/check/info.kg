@@ -106,12 +106,58 @@ data class CallFact(
     val args: List<List<Node>>, // for each parameter, what fills it: nothing where its default does, several for a vararg
 )
 
-// What the five application tables hold comes with their slices (doc/plans/checker-port.md, section 4).
+// Query is sql.go's, slice 6's.
 data class Query(val row: Ty)
-data class ApiFact(val ops: List<Node>)
-data class QueueFact(val name: String)
-data class WorkFact(val queues: List<Node>)
-data class CommandFact(val funcs: List<Node>)
+
+// An API is an api list as the checker read it (api.go). Its funs
+// are keys; CheckReads, which the SQL pass gives, is slice 6's.
+data class ApiFact(
+    val pkg: String,              // the package that declares it
+    val env: Ty?,                 // the environment every fun of the list takes
+    val check: Node?,             // the list's check; nil in an unchecked list
+    val ops: List<OpFact>,        // in the list's order
+    val types: List<Qual>,        // the wire types the operations reach, enums and data classes, in the order first reached
+    val checkReads: Done? = null, // what the check reaches, set once the program has no error
+)
+
+// An Op is an operation.
+data class OpFact(
+    val fn: Node,
+    val name: String,
+    val tx: Boolean = false,           // ungated, it takes a Tx; otherwise a Db
+    val serializable: Boolean,
+    val gate: Node? = null,            // nil for an ungated operation
+    val gateName: String = "",
+    val given: Ty? = null,             // what the gate answers and the work takes
+    val input: Ty,                     // Unit for none
+    val answer: Ty,                    // the A of its Either<String, A> or Either<Refused, A>, or of an ungated one's Reply<A>
+    val reached: Done? = null,         // what the work reaches, and the gate, set once the program has no error
+    val gateReached: Done? = null,
+)
+
+// A Queue is a job or an effect as the checker read it (work.go).
+data class QueueFact(
+    val env: Ty?,                      // the environment every fun of the queue takes
+    val row: Ty?,                      // the row its steps take
+    val funcs: List<Pair<String, Node>>, // by its part's word, in the order read
+    val prepared: Ty?,                 // an effect's: what prepare gives and act takes
+    val result: Ty?,                   // an effect's: the R of act's Act<R>, which record takes
+    val value: Ty?,                    // what over lists and enter takes; nil where the queue names neither
+    val attempts: Int,                 // an effect's; 0 for unlimited
+    val soonest: String,               // an effect's column, or ""
+    val serializable: Boolean,         // a job's transactions, as next's first parameter says
+    val pkg: String,
+    val reached: Done? = null,         // set once the program has no error
+)
+
+// A WorkList is a work list as the checker read it.
+data class WorkFact(val env: Ty?, val alert: Node?, val queues: List<Node>)
+
+// A CommandList is a commands list as the checker read it (commands.go).
+data class CommandFact(val env: Ty?, val commands: List<CmdFact>, val enums: List<Qual>, val pkg: String)
+
+// A Command is one entry of a commands list.
+data class CmdFact(val fn: Node, val name: String, val input: Ty, val reached: Done? = null)
 
 enum class VarKind {
     Local,    // a val or a var in a body, a for's name, a lambda's parameter, it

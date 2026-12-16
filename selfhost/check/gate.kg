@@ -2,6 +2,8 @@
 // reads.
 package selfhost.check
 
+import kogo.table.table
+
 // A gate reads and decides; it does not write (spec/15-operations.md 15.3;
 // doc/gates.md). The server holds a gate on a SerializableTx to it
 // when it runs; this holds every gate to it when it compiles, by what
@@ -17,7 +19,16 @@ package selfhost.check
 // SerializableTx; a utility statement is sql-utility's, wherever it
 // is. A statement is refused once, for the first gate that reaches
 // it.
-// Kogo's: it reads an api list's operations and walk, which are slice
-// 5's, and the statement the SQL pass signs, with the literals each
-// owner reaches, which are slice 6's: it and strays wait on slice 6.
-fun Ctx.gateWrites() {}
+// Kogo's: the statements each object holds and strays, which read
+// what the SQL pass signs, are slice 6's: until then a gate's walk
+// finds no statement.
+fun Ctx.gateWrites() {
+    for (i in program until files.size) {
+        for (d in files[i].apis) {
+            for (op in facts.apis[Node(i, d.pos.offset, "API")]?.ops ?: listOf()) {
+                val g = op.gate ?: continue
+                walk(g, table(), { })
+            }
+        }
+    }
+}

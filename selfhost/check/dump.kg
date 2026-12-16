@@ -88,8 +88,71 @@ fun dump(c: Checked, file: Int): List<String> {
         d.expr(t.sentence)
         d.expr(t.body)
     }
+    d.lists()
     return d.lines.toList()
 }
+
+// lists writes the facts of the names an api, a commands or a work
+// list and a job or an effect name, and a line for each entry of the
+// application's tables, APIs, Queues, Works and Commands, and for each
+// operation and command: what slice 5 covers.
+fun Dumper.lists() {
+    val f = c.files[file]
+    fun id(x: Ident?) {
+        if (x != null) {
+            facts(Node(file, x.pos.offset, "Ident"))
+        }
+    }
+    for (a in f.apis) {
+        val n = Node(file, a.pos.offset, "API")
+        facts(n)
+        id(a.check)
+        a.rows.forEach { id(it.op); id(it.gate) }
+        val l = c.facts.apis[n] ?: continue
+        val check = l.check?.let { c.decls.funs[it]?.name } ?: "-"
+        lines.add("${a.pos.offset} API api ${a.name}: env ${tyOr(l.env)}, check $check, types [${l.types.joinToString(" ") { it.pkg + "." + it.name }}], pkg ${l.pkg}")
+        for (op in l.ops) {
+            val gate = if (op.gate != null) op.gateName else "-"
+            lines.add("${a.pos.offset} API op ${op.name}: gate $gate, tx ${op.tx}, serializable ${op.serializable}, given ${tyOr(op.given)}, input ${op.input.text()}, answer ${op.answer.text()}${doneText(op.reached)}${doneText(op.gateReached)}")
+        }
+    }
+    for (q in f.queues) {
+        val n = Node(file, q.pos.offset, "Queue")
+        facts(n)
+        id(q.table)
+        q.parts.forEach { id(it.name) }
+        val l = c.facts.queues[n] ?: continue
+        val funcs = l.funcs.map { it.first + "=" + (c.decls.funs[it.second]?.name ?: "") }.sortedBy { it }
+        lines.add("${q.pos.offset} Queue queue: env ${tyOr(l.env)}, row ${tyOr(l.row)}, value ${tyOr(l.value)}, prepared ${tyOr(l.prepared)}, result ${tyOr(l.result)}, attempts ${l.attempts}, soonest ${l.soonest}, serializable ${l.serializable}, pkg ${l.pkg}, funcs [${funcs.joinToString(" ")}]${doneText(l.reached)}")
+    }
+    for (w in f.works) {
+        val n = Node(file, w.pos.offset, "Work")
+        facts(n)
+        id(w.alert)
+        w.queues.forEach { id(it) }
+        val l = c.facts.works[n] ?: continue
+        val alert = l.alert?.let { c.decls.funs[it]?.name } ?: "-"
+        val names = l.queues.map { q -> c.files[q.file].queues.firstOrNull { it.pos.offset == q.offset }?.name ?: "" }
+        lines.add("${w.pos.offset} Work work: env ${tyOr(l.env)}, alert $alert, queues [${names.joinToString(" ")}]")
+    }
+    for (m in f.cmds) {
+        val n = Node(file, m.pos.offset, "Commands")
+        facts(n)
+        m.funcs.forEach { id(it) }
+        val l = c.facts.commands[n] ?: continue
+        lines.add("${m.pos.offset} Commands commands: env ${tyOr(l.env)}, enums [${l.enums.joinToString(" ") { it.pkg + "." + it.name }}], pkg ${l.pkg}")
+        for (cmd in l.commands) {
+            lines.add("${m.pos.offset} Commands command ${cmd.name}: input ${cmd.input.text()}${doneText(cmd.reached)}")
+        }
+    }
+}
+
+fun tyOr(t: Ty?): String = t?.text() ?: "-"
+
+// doneText writes what funs reach, where it is set: the asks and the
+// acts (the tables are slice 6's).
+fun doneText(r: Done?): String =
+    if (r == null) "" else ", asks [${r.asks.joinToString(" ") { it.first + "=" + (if (it.second) "true" else "false") }}], acts [${r.acts.joinToString(" ")}]"
 
 // A Dumper is where dump is: the checked program, the file and the
 // lines so far.

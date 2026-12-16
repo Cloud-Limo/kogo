@@ -1597,6 +1597,7 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `BigDecimal.valueOf(x).stripTrailingZeros().toPlainString()` | `plain(x)`, from `kogo.text`, not `Decimal` |
 | `MessageDigest.getInstance("SHA-256")` on a token's bytes, written as hex | `sha256(token)`, from `kogo.text`; a password's hash is not this |
 | `c.isLetter()`, whose table moves with the JDK's Unicode | `unicodeLetter(c.code)`, from `kogo.text`, Go's table: it answers some letters Java 21's does not, as U+A7CB |
+| `c.isLowerCase()`, `c.uppercaseChar()`, whose tables move with the JDK's Unicode | `unicodeLower(c.code)` and `unicodeUpper(c.code)`, from `kogo.text`, Go's tables, a code point in and out |
 | `Instant.parse("2025-07-31T14:01:00Z")` | `moment("2025-07-31T14:01:00Z")`, a literal Go reads as RFC 3339 (`prelude/time.kg`) |
 | `OffsetDateTime`, `LocalDateTime` | `Instant`, or `ZonedDateTime` with a named zone |
 | jOOQ (`ctx.select...`, records, `.store()`, `into(X::class.java)`) | `sql"""` and a data class |

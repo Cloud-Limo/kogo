@@ -1,0 +1,39 @@
+// A port of syntax/walk.go.
+package selfhost.syntax
+
+// walk visits each statement and expression in ss, a parent before
+// its children, as a field comes in its tree. Kogo's: the Go's
+// syntax.Walk, which reads the tree by reflection.
+fun walk(ss: List<Stmt>, visit: (Stmt) -> Unit) {
+    for (s in ss) {
+        visit(s)
+        walk(children(s), visit)
+    }
+}
+
+// children gives what walk visits under s, in its fields' order.
+fun children(s: Stmt): List<Stmt> = when (s) {
+    is FunDecl -> s.params.mapNotNull { it.default }.map { asStmt(it) } + (s.body?.stmts ?: listOf()) + exprs(listOfNotNull(s.expr))
+    is ValDecl -> exprs(listOfNotNull(s.value, s.getter))
+    is Assign -> exprs(listOf(s.target, s.value))
+    is For -> exprs(listOf(s.iter)) + s.body.stmts
+    is While -> exprs(listOf(s.cond)) + s.body.stmts
+    is Ident -> listOf()
+    is Literal -> listOf()
+    is StringLit -> exprs(s.parts)
+    is SQL -> exprs(s.params.map { it.expr })
+    is Unary -> exprs(listOf(s.x))
+    is Binary -> exprs(listOf(s.x, s.y))
+    is Is -> exprs(listOf(s.x))
+    is Call -> exprs(listOf(s.fn) + s.args.map { it.value })
+    is Select -> exprs(listOf(s.x))
+    is Index -> exprs(listOf(s.x, s.index))
+    is Lambda -> s.body.stmts
+    is If -> exprs(listOf(s.cond)) + s.then.stmts + (s.otherwise?.stmts ?: listOf())
+    is When -> exprs(listOfNotNull(s.subject)) + s.branches.flatMap { b -> exprs(b.conds.mapNotNull { it.x }) + b.body.stmts }
+    is FuncRef -> listOf()
+    is ClassRef -> listOf()
+    is Jump -> exprs(listOfNotNull(s.value))
+}
+
+fun exprs(xs: List<Expr>): List<Stmt> = xs.map { asStmt(it) }

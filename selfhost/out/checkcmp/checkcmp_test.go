@@ -448,6 +448,12 @@ func compare(in input, kogoTime *time.Duration, leftOut *int) (diffs []string, e
 		return nil, 0, 0, 0, "the Kogo parser refuses it"
 	}
 	info, goErrs := check.CheckWith(pre, ext, program, in.sigs)
+	// A database that refuses the program's SQL leaves every literal
+	// an error and no fact to compare: the comparison would pass empty.
+	if i := slices.IndexFunc(goErrs, func(e *syntax.Error) bool { return e.Code == "sql-rejected" }); in.sigs != nil && i >= 0 {
+		e := goErrs[i]
+		return []string{fmt.Sprintf("the database of $KOGO_CHECK_DATABASE does not answer the program's SQL, as at %s:%d:%d: %s; look at its search_path and the role's grants", e.File, e.Line, e.Column, e.Message)}, 0, 0, 0, ""
+	}
 	// The places slice 1 reads, by file name, and the nodes of the
 	// program's files.
 	places := map[place]bool{}

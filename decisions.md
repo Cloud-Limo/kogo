@@ -11418,7 +11418,9 @@ made in slice 4:
   holds its declaration's node, not its tree.
 - `walk` and `children` stand in for `syntax.Walk`, which reads the
   tree by reflection: they visit each statement and expression, a
-  parent first, in its fields' order. `nodes` adds the nodes a local
+  parent first, in its fields' order. They are in
+  `selfhost/syntax/walk.kg`, the Go's file name, for `table.kg` and
+  slice 5's `call.go` both to call. `nodes` adds the nodes a local
   is declared at that are no statement, a lambda's and a fun's
   parameters. `txBreach`'s `own` is the list of the node sets of its
   chain, not one set copied and grown.
@@ -11431,12 +11433,21 @@ made in slice 4:
 - The comparison now walks each test file's environment and tests,
   and both dumps write `Envs`, a line for the file's environment, so
   that `tests.go`'s errors and facts are compared. Read twice by
-  `ranked`'s trial, a table read in a `db.tx` block, a local fun
-  that writes one, a generic call keying a `Table` and an acting
-  lambda each have a case in `check`'s tests.
+  `ranked`'s trial, with a second `List.plus` so that the trial
+  runs, a table read in a `db.tx` block and an acting lambda each
+  have a case in `check`'s tests, beside the generic call keying a
+  `Table`.
+- The Go checker's `ranked` now undoes `txNames` with the errors, by
+  two lines, though the brief left the Go alone (the Ruling on the
+  Review): a form not taken left its `t` noted, and the second
+  reading noted it again, so an author saw `table-in-tx` twice. The
+  Kogo's `trial` keeps its own `txNames`, which `keep` takes.
+- The comparison fails an input given a database where the Go checker
+  gives `sql-rejected`: a database lacking the program's `search_path`
+  or the role's grants rejects every literal, and the comparison
+  passed comparing no facts. Not taken: a count of facts compared.
 
-Reopens if slice 5 or 6 needs a queue of bodies after all, or the
-selfhost syntax gets a walk of its own.
+Reopens if slice 5 or 6 needs a queue of bodies after all.
 
 ## The Kogo lexer steps a sql literal a character at a time (DEV-1830), 16 Dec 2026
 

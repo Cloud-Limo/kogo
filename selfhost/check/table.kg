@@ -6,32 +6,17 @@ import kogo.table.Table
 import kogo.table.pile
 import kogo.table.table
 import selfhost.syntax.Assign
-import selfhost.syntax.Binary
 import selfhost.syntax.Block
 import selfhost.syntax.Call
-import selfhost.syntax.ClassRef
 import selfhost.syntax.Expr
-import selfhost.syntax.For
-import selfhost.syntax.FuncRef
 import selfhost.syntax.FunDecl
 import selfhost.syntax.Ident
-import selfhost.syntax.If
-import selfhost.syntax.Index
-import selfhost.syntax.Is
-import selfhost.syntax.Jump
 import selfhost.syntax.Lambda
-import selfhost.syntax.Literal
 import selfhost.syntax.Pos
-import selfhost.syntax.SQL
 import selfhost.syntax.Select
 import selfhost.syntax.Stmt
-import selfhost.syntax.StringLit
-import selfhost.syntax.Unary
-import selfhost.syntax.ValDecl
-import selfhost.syntax.asStmt
-import selfhost.syntax.When
-import selfhost.syntax.While
 import selfhost.syntax.at
+import selfhost.syntax.walk
 
 // The rules of kogo.table's handles (spec.md 7.2; prelude/table.kg).
 
@@ -475,40 +460,3 @@ fun Ctx.mark(n: List<Stmt>, set: Table<Node, Boolean>) {
         }
     }
 }
-
-// walk visits each statement and expression in ss, a parent before
-// its children, as a field comes in its tree. Kogo's: the Go's
-// syntax.Walk, which reads the tree by reflection.
-fun walk(ss: List<Stmt>, visit: (Stmt) -> Unit) {
-    for (s in ss) {
-        visit(s)
-        walk(children(s), visit)
-    }
-}
-
-// children gives what walk visits under s, in its fields' order.
-fun children(s: Stmt): List<Stmt> = when (s) {
-    is FunDecl -> s.params.mapNotNull { it.default }.map { asStmt(it) } + (s.body?.stmts ?: listOf()) + exprs(listOfNotNull(s.expr))
-    is ValDecl -> exprs(listOfNotNull(s.value, s.getter))
-    is Assign -> exprs(listOf(s.target, s.value))
-    is For -> exprs(listOf(s.iter)) + s.body.stmts
-    is While -> exprs(listOf(s.cond)) + s.body.stmts
-    is Ident -> listOf()
-    is Literal -> listOf()
-    is StringLit -> exprs(s.parts)
-    is SQL -> exprs(s.params.map { it.expr })
-    is Unary -> exprs(listOf(s.x))
-    is Binary -> exprs(listOf(s.x, s.y))
-    is Is -> exprs(listOf(s.x))
-    is Call -> exprs(listOf(s.fn) + s.args.map { it.value })
-    is Select -> exprs(listOf(s.x))
-    is Index -> exprs(listOf(s.x, s.index))
-    is Lambda -> s.body.stmts
-    is If -> exprs(listOf(s.cond)) + s.then.stmts + (s.otherwise?.stmts ?: listOf())
-    is When -> exprs(listOfNotNull(s.subject)) + s.branches.flatMap { b -> exprs(b.conds.mapNotNull { it.x }) + b.body.stmts }
-    is FuncRef -> listOf()
-    is ClassRef -> listOf()
-    is Jump -> exprs(listOfNotNull(s.value))
-}
-
-fun exprs(xs: List<Expr>): List<Stmt> = xs.map { asStmt(it) }

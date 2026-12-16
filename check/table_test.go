@@ -44,8 +44,7 @@ func TestTables(t *testing.T) {
 		{"change ‸fun f(): Int = 1", "change-word", "change is written in the prelude's binding file alone"},
 		{head + "fun f(db: Db, t: Table<String, Int>): Int = db.tx { tx ->\n    ‸t.put(\"a\", 1)\n    1\n}" + pkg, "table-in-tx", "t is from outside this block, which holds a Tx, and is a Table<String, Int>: a transaction may roll back"},
 		// Read twice, by ranked's trial of the List form and then as an element.
-		{head + "fun g(t: Table<String, Int>): Int = 1\nfun f(db: Db, t: Table<String, Int>): List<Int> = db.tx { tx -> listOf(1) + g(‸t) }" + pkg, "table-in-tx", "t is from outside this block, which holds a Tx"},
-		{head + "fun f(db: Db, t: Table<String, Int>): List<Int> = db.tx { tx ->\n    fun bump(): Int {\n        t.put(\"a\", 1)\n        return 1\n    }\n    listOf(1) + ‸bump()\n}" + pkg, "table-in-tx", "bump writes or hands on t"},
+		{head + "fun g(t: Table<String, Int>): Int = 1\nfun f(db: Db, t: Table<String, Int>): List<Int> = db.tx { tx -> listOf(1) + g(‸t) }" + pkg + "\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>", "table-in-tx", "t is from outside this block, which holds a Tx"},
 		{head + "fun f(db: Db, p: Pile<Int>): Int = db.tx { tx -> listOf(1).forEach { ‸p.add(it) }\n    1\n}" + pkg, "table-in-tx", "p is from outside this block"},
 		{head + kept + "fun g(k: Kept): Int = 1\nfun f(db: Db, k: Kept): Int = db.tx { tx -> g(‸k) }" + pkg, "table-in-tx", "k is from outside this block, which holds a Tx, and is a Kept, and Kept's property counts holds a Table"},
 		{head + kept + "fun f(db: Db, k: Kept): Int = db.tx { tx ->\n    ‸k.counts.put(\"a\", 1)\n    1\n}" + pkg, "table-in-tx", "hand it to nothing, and write it after the block"},

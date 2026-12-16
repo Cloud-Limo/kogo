@@ -43,7 +43,7 @@ func TestActions(t *testing.T) {
 		{head + "fun later(block: () -> Unit) = block()\naction fun g(b: Bell) = later ‸{ f(b) }", "action-kept", "this lambda calls f, an action, and is not passed straight to a parameter of function type of a fun of the prelude"},
 		{head + "action fun g(b: Bell) {\n    val h = ‸{ f(b) }\n    h()\n}", "action-kept", "this lambda calls f, an action"},
 		// Read twice, by ranked's trial of the List form and then as an element.
-		{head + "fun later(block: () -> Int): Int = block()\naction fun g(b: Bell): List<Int> = listOf(1) + later ‸{\n    f(b)\n    1\n}", "action-kept", "this lambda calls f, an action"},
+		{head + "fun later(block: () -> Int): Int = block()\naction fun g(b: Bell): List<Int> = listOf(1) + later ‸{\n    f(b)\n    1\n}" + "\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>", "action-kept", "this lambda calls f, an action"},
 		{head + "action fun g(b: Bell) {\n    val hs = listOf(‸{ f(b) })\n    hs.forEach { it() }\n}", "action-kept", "this lambda calls f, an action, and is not passed straight to a parameter of function type of a fun of the prelude"},
 		{head + "action fun g(b: Bell) {\n    val p = 1 to ‸{ f(b) }\n    f(b)\n}", "action-kept", "this lambda calls f, an action"},
 		// act { }, decided on 1 Dec 2026 and not built, as a binding: a lambda around it still acts.

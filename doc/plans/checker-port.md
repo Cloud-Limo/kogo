@@ -5,9 +5,10 @@ ruled on 16 Dec 2026 that the port goes ahead, on DEV-1811's sketch:
 the shape is clean and well under 3 times the Go checker's time. His
 rule for what it asks of Kogo: "We should make any change to Kogo
 required to facilitate the port of the checker that does not make
-gross Kogo, or pushes hard against its existing nature." This plan
-proposes each change and marks whose it is; it settles none of
-Greg's.
+gross Kogo, or pushes hard against its existing nature." Greg ruled
+on each of the plan's choices on 16 Dec 2026, in the sitting of
+DEV-1813's `Guide:` note, and the plan is folded to his rulings,
+listed at its end.
 
 Read at `main` efde0f2, the sketch at `research-dev-1811` fb83fa0
 (`selfhost/check/*.kg`, 939 lines), cusoon2 `renew` 6f852350821b.
@@ -230,83 +231,76 @@ neither the count nor its bound.
 
 Sizes are code / tests. Kinds: (K) a name of Kotlin's with Kotlin's
 meaning; (S) a limit of the subset; (O) a name or form of Kogo's own;
-(E) what the emitter writes; (G) the prelude's Go alone. Filed already,
-named and not planned: DEV-1814 (K), `withIndex`, `dropLast`,
-`lastOrNull`, `toMap`, for the sketch's ten `mapIndexed { i, x -> i to
-x }`; DEV-1815 (G), `Table`'s Go map keyed by `K`, the sketch's largest
+(E) what the emitter writes; (G) the prelude's Go alone. Landed, and
+not planned here: DEV-1814 (K), `withIndex`, `dropLast`, `lastOrNull`,
+`toMap`, for the sketch's ten `mapIndexed { i, x -> i to x }`;
+DEV-1815 (G), `Table`'s Go map keyed by `K`, the sketch's largest
 cost.
 
-**C1. A `Table` keyed by a data class. (O) Greg's; lean yes.** Use:
-`facts.types.put(Node(file, e.at().offset, kindOf(e)), t)`, and `Imp`
-and `Qual` as keys, in most of the checker's tables. Today: the sketch's
-`file.toLong() * 1099511627776L + offset.toLong() * 32L + kind`,
-unpacked for the dump, and `"$file:$local"` strings. Change: `table-key`
-takes a data class whose every property is a non-null key of a kind it
-takes today, or such a data class. A data class is emitted as a Go
-struct, and such a struct compares by Go's `==` as Kotlin's `equals`
-does; a nullable property (a pointer, compared by address), a `Double`
-(`NaN`) and a `List` stay refused. No emitted Go moves. Spec 7.2 and
-`prelude/table.kg`'s comment change. 15 / 25.
+**C1. A `Table` keyed by a data class. (O) and (E). Ruled yes,
+DEV-1821.** Use: `facts.types.put(Node(file, e.at().offset,
+kindOf(e)), t)`, and `Imp` and `Qual` as keys, in most of the checker's
+tables. Today: the sketch's `file.toLong() * 1099511627776L +
+offset.toLong() * 32L + kind`, unpacked for the dump, and
+`"$file:$local"` strings. Change, the whole rule: a key is a `String`,
+an `Int`, a `Long`, a `Uuid`, an enum, or a data class whose every
+property is a key, so a key inside a key is one; a nullable property,
+a `Double` and a `List` stay refused. Where the table's type names a
+data class as its key, the emitter writes the key's type, and the
+prelude's Go keeps a real `map[K]int` for it (`Keyed_fun`,
+`Keyed_Get`, `Keyed_Put`); a table keyed as today keeps `Table_fun`,
+`Table_Get` and `Table_Put` untouched. Not through a generic fun's
+type parameter, whose type the emitter cannot write: `table-key` goes
+on refusing a generic fun's call that binds a keying parameter to a
+data class (DEV-1816), said in spec 7.2 and the error. Measured in a
+scratch copy, a `get` by a three-`Int` key takes 10.8 ns and a `Long`
+key's does not slow. Spec 7.2 and `prelude/table.kg`'s comment
+change. About 65 / 60.
 
 **C2. `Table.getOrPut(key) { default }`. (O, on `MutableMap`'s name
-and meaning.) Greg's; lean yes, small.** Use: the Go's three symbols
-"made when first called" (`copy`, `toString`, `valueOf`) and an
-alias's type once read, `made.getOrPut(key) { copyOf(d) }`. Today:
-`made[key] ?: copyOf(d).also { made.put(key, it) }`, one line that
-reads well enough. It does not mend the sketch's own case, a list
-appended under a key, which stays `t.put(k, (t[k] ?: listOf()) + f)`.
-Change: a `change external fun` with a lambda. 12 / 15.
+and meaning.) Ruled yes, DEV-1824, after DEV-1821.** Use: the Go's
+three symbols "made when first called" (`copy`, `toString`,
+`valueOf`) and an alias's type once read, `made.getOrPut(key) {
+copyOf(d) }`. Today: `made[key] ?: copyOf(d).also { made.put(key, it)
+}`. It does not mend the sketch's own case, a list appended under a
+key, which stays `t.put(k, (t[k] ?: listOf()) + f)`. Change: a `change
+external fun` with a lambda, run only when the key is not there, whose
+result is stored and answered, held to `put`'s rules; its Go is
+written for `Table_` and `Keyed_` both, so it follows C1. About 18 /
+20.
 
-**C3. `!is`. (S) Greg's; lean yes.** Use: `if (a !is Lambda) return
-null`, where the Go has about 20 `x, ok := e.(*T)` lines tested by
-`!ok`. Today: `!(a is Lambda)`, which already narrows after the
-`return`. Change: `!is` in the lexer and both parsers (the Go one and
-the Kogo one kept equal), in an expression and a `when` branch, read
-by the checker as `!(x is T)` with its narrowing; spec 6's "There is
-no ... `!is`" goes. 30 / 35.
+**C3. `!is`. (S) Ruled yes, in an expression only, DEV-1822.** Use:
+`if (a !is Lambda) return null`, where the Go has about 20 `x, ok :=
+e.(*T)` lines tested by `!ok`. Today: `!(a is Lambda)`, which already
+narrows after the `return`. Change: `x !is T` in an expression is
+parsed to the tree `!(x is T)` gives, as `!in` is, in both parsers
+kept equal; the checker and the emitter learn nothing. As a branch of
+a `when` it stays refused. Spec 6's "There is no ... `!is`" changes.
+About 20 / 25.
 
-**C4. `is` on a sealed interface that is not a variant. (S) and (E).
-Greg's; lean yes.** Use: a `Stmt` that is an `Expr`, as
-`check/stmt.go`'s `s.(syntax.Expr)` and `case syntax.Expr:` and
-`check/expr.go`'s `at.(syntax.Expr)`; today `s is Expr` is `is-variant`.
-Today: the sketch's `Stmt.asExpr()`, 20 lines, one branch per variant.
-Change: `is I` is taken where `I` is a sealed interface every variant of
-which is the subject's; it narrows to `I` and, in a `when`, covers those
-variants. The emitted Go must change with it: a sealed interface with no
-members is emitted as `type Expr interface {}` (`emit/decls.go`), and
-`is` as `rt.Is[T](x)`, a Go type assertion, so `rt.Is[Expr](s)` would
-hold for every `Stmt` not null, a `For` included. So `is I` is emitted
-as a test over `I`'s variants, a type switch listing them, and a `when`
-branch as a `case` listing them. That moves no Go emitted today; a
-marker method on every sealed interface, the alternative, would move
-each. 70 / 60.
+**C4. `is` on a sealed interface that is not a variant. Ruled no.**
+Kogo is not changed. Where the Go has `s.(syntax.Expr)`, `case
+syntax.Expr:` and `at.(syntax.Expr)`, the port writes `fun
+Stmt.asExpr(): Expr?`, a `when` with a line for each variant, `this`
+for each of the 16 kinds of expression and `null` for each statement,
+and no `else`: so a new variant of `Stmt` is refused by
+`when-not-exhaustive` until it has a line, where the sketch's `else ->
+null` hid it.
 
-**C5. A field-by-field `==` for data classes. (E) No change to the
-language; lean: before slice 2.** Use: `unify`, `fits` and `join`
-compare `Ty`s constantly; `rt.Equal` by reflection was 9 to 13% of the
-sketch's time, and DEV-1772's ruling 8 waits on this. Change: for each
-data class some `==` compares, the emitter writes a method comparing
-field by field (Go's `==` on a plain field, the method on a data class,
-a type switch on a sealed interface, `rt.Equal` kept for a type
-parameter or a collection), and such an `==` or `!=` calls it. A test
-holds it to `rt.Equal` on the same values, `Double`s and `null`s
-included. What it moves: cusoon2's port's emitted Go (15,884 lines)
-calls `rt.Equal` 80 times, and a sample of 20 found most to compare a
-nullable plain value, an enum or a `Uuid`, which this leaves alone; it
-moves the few `==` on a data class and adds a method for each class so
-compared. Its PR gives `mise run kogo-emit-diff`'s count. 80 / 70.
+**C5. A field-by-field `==` for data classes. (E) Landed as
+DEV-1819.** `unify`, `fits` and `join` compare `Ty`s constantly, and
+`rt.Equal` by reflection was 9 to 13% of the sketch's time; an `==` on
+a data class or a sealed interface now calls its own.
 
-**C6. `Pile.size`. (O, on `MutableList`'s name.) Greg's; lean yes.**
+**C6. `Pile.size`. (O, on `MutableList`'s name.) Ruled yes, DEV-1823.**
 Use: `if (cx.errs.size == before)`, the Go's seven places, and a trial's
 "raised no error". Today: `errs.toList().size`, a copy of the pile at
 each local `val` (`check/stmt.go`), quadratic in a program with many
-errors; or a `Cell<Int>` counted beside the pile. 4 / 6.
+errors. Change: `external val <T> Pile<T>.size: Int`, a read, allowed
+wherever `toList()` is. 4 / 6.
 
-**C7. `String.replace(regex) { m -> ... }`. (K) The lead's, by
-principle 3, as DEV-1814's; lean yes, beside DEV-1814.** Use: the Go's
-`an`, in every message. Today: a loop over `Regex.find` from an
-offset, which the prelude also lacks. 10 / 12, a declaration and its
-Go.
+**C7. `String.replace(regex) { m -> ... }`. (K) Landed as DEV-1818.**
+For the Go's `an`, in every message.
 
 **No change needed.** A smart cast after an early `return`: spec 4 has
 it, and a probe at efde0f2 passes `kogo check` with `if (!(e is Lit)) {
@@ -316,11 +310,10 @@ narrowing there, and in part from type parameters it left unbound. A
 smart cast on a local `var` stays refused (spec 4); the port binds a
 `val`.
 
-**Proposed and leaned against: Kotlin's inference of `listOf()` from
-an `if`'s other branch** (sketch gap 8, `type-arguments`). (S),
-Greg's. It needs a second reading of a branch, a new trial site with
-its cost, and `listOf<Ty>()` is plain Kotlin, needed twice in 939
-lines.
+**Ruled no: Kotlin's inference of `listOf()` from an `if`'s other
+branch** (sketch gap 8, `type-arguments`). (S) Kogo stays as it is.
+It needs a second reading of a branch, a new trial site with its
+cost, and `listOf<Ty>()` is plain Kotlin, needed twice in 939 lines.
 
 ## 4. The slices, in order
 
@@ -333,8 +326,8 @@ line with the Go it replaces, as the sketch's projection (6,000 to
 
 | # | Covers | Go it replaces, lines without comments | Size | Waits on |
 | --- | --- | --- | --- | --- |
-| 1 | The frame: `Node`, `Ctx`, the fourteen tables, `error`, the dump. The declarations: packages, imports, visibility, `declare`, signatures, classes, `conform`, `overloads`, `internals`, aliases, written types, import cycles, binding files | `info`, `decls`, `types`, `cycles`, `extension`: 1,752 | 1,800 / 300 | C1 (or the packed `Long`), DEV-1815, DEV-1814 |
-| 2 | Expressions, calls and statements: names, operators, narrowing, `when`, overloads and `ranked`'s trial, lambdas, raise scopes, `Fails` | `expr`, `call`, `stmt`, `raise`: 2,573 | 2,500 / 60 | C5; C3, C4, C6, C7 soft |
+| 1, DEV-1825 | The frame: `Node`, `Ctx`, the fourteen tables, `error`, the dump. The declarations: packages, imports, visibility, `declare`, signatures, classes, `conform`, `overloads`, `internals`, aliases, written types, import cycles, binding files | `info`, `decls`, `types`, `cycles`, `extension`: 1,752 | 1,800 / 300 | C1 (or the packed `Long`) |
+| 2 | Expressions, calls and statements: names, operators, narrowing, `when`, overloads and `ranked`'s trial, lambdas, raise scopes, `Fails` | `expr`, `call`, `stmt`, `raise`: 2,573 | 2,500 / 60 | C3, C6 soft |
 | 3 | Markers and Kotlin's refusals, with the two generated tables, which `members.kt` and `receivers.kt` would write as `.kg` too | `marker`, `kotlin`, the two `_gen`: 407 | 400 / 30 | none |
 | 4 | The effects: actions, `Table`'s rules, transactions held too long, gates, rows, tests | `action`, `table`, `held`, `gate`, `rows`, `tests`: 427 | 450 / 20 | none |
 | 5 | The application's lists | `api`, `work`, `commands`: 1,030 | 1,000 / 40 | none |
@@ -346,10 +339,10 @@ reports through its `error`, and copies its form: the keys, `Ctx`, the
 dump's line, the harness. Its facts are also the ones the sketch got
 wrong. Slice 2 is the largest and may land as two PRs split by file
 (`expr`, `stmt` and `raise`, then `call`), the first held to its
-agreement rising until the second lands. Its wait on C3, C4, C6 and
-C7 is soft: on a no it writes today's form (`!(x is T)`,
-`Stmt.asExpr()`, a count in a `Cell<Int>`, a loop over `find`), so
-only C5 holds it.
+agreement rising until the second lands. Its wait on C3 and C6 is
+soft: should either not have landed, it writes today's form (`!(x is
+T)`, `errs.toList().size`). `Stmt.asExpr()` is its form, C4 being
+refused.
 
 **The sketch's code is written again, not grown.** Its keys, its
 flat lookup and its `Ty(name, args)` all change under section 1, so
@@ -358,9 +351,9 @@ sketch's `apply` and `unify` are the starting draft for theirs.
 
 **The pace**, from the log: the sketch's 939 lines took one run of 11
 minutes, so the writing does not set the time. What the pace does not
-shrink: Greg's calls (C1 to C4, C6, the merge check), and a cost that
-lasts, two checkers kept in step until a switch or until the Kogo one
-is dropped.
+shrink: Greg's calls, all made on 16 Dec 2026 but the switch's, and
+a cost that lasts, two checkers kept in step until a switch or until
+the Kogo one is dropped.
 
 **Where this departs from `doc/porting.md`.** Its rule is to
 transliterate, and this port cannot: the Go's shape is what Kogo
@@ -407,13 +400,16 @@ estimate and have not measured, about 30 s cold: an emit and build of
 some 10,000 lines of emitted Go, and two checks of about 800 small
 programs.
 
-**Greg's: whether it joins the merge check.** DEV-1772's ruling 6 kept
-the parsers' comparison out. Lean: out until slice 6, each slice's PR
-first bringing the landed slices back to no differences with the Go
-checker of the day; from slice 6, the clerk runs it for every PR that
-touches `check/` or `selfhost/check/`, so a rule changed in Go is
-changed in Kogo in the same PR. That doubling of each checker change
-is the lasting cost named in section 4.
+**The merge check, as Greg ruled.** It stays out until he is weighing
+a switch, as DEV-1772's ruling 6 kept the parsers' comparison out.
+Each slice's PR runs it first, mends whatever has drifted from the Go
+checker of the day, and gives the result in its handoff; so does the
+first PR of any later work on the Kogo compiler. When a switch is
+weighed, it joins the merge check for every PR that touches either
+checker or either parser (the checker comparison reads the Kogo
+parser's tree), for a stretch Greg names before the switch (section
+6, item 5). From then each checker change is made twice: the lasting
+cost named in section 4.
 
 ## 6. The gate
 
@@ -444,12 +440,16 @@ files, directories, processes and exit codes, which DEV-1668 found to
 be a package of Kogo's own, not a new form. Each waits on the gate and
 wants its own plan.
 
-## Greg's choices, with the plan's lean
+## Greg's rulings, 16 Dec 2026
 
-1. C1, a `Table` keyed by a data class: yes.
-2. C2, `Table.getOrPut`: yes.
-3. C3, `!is`: yes.
-4. C4, `is` on a sealed interface that is not a variant: yes.
-5. C6, `Pile.size`: yes.
-6. `listOf()` inferred from the other branch: no.
-7. The comparison in the merge check: from slice 6.
+1. C1, a `Table` keyed by a data class: yes, the whole rule. DEV-1821.
+2. C4, `is` on a sealed interface not a variant: no. `decisions.md`.
+3. C3, `!is`: yes, in an expression only. DEV-1822.
+4. C6, `Pile.size`: yes. DEV-1823.
+5. C2, `Table.getOrPut`: yes, after C1. DEV-1824.
+6. `listOf()` inferred from the other branch: no. `decisions.md`.
+7. The comparison in the merge check: out until a switch is weighed.
+   `decisions.md`.
+
+Not Greg's, and landed: C5 (DEV-1819), C7 (DEV-1818). Slice 1 is
+DEV-1825.

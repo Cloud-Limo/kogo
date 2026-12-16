@@ -126,7 +126,7 @@ func (c *checker) expr(e syntax.Expr, want Type) Type {
 	if call := c.info.Calls[e]; call != nil && call.Func != nil {
 		c.read(call.Func)
 		c.tableKey(e, t)
-		c.tableKeyed(call)
+		c.tableKeyed(e, call)
 		if len(call.Func.TypeParams) > 0 && !c.keyCallSeen[e] {
 			c.keyCallSeen[e] = true
 			c.keyCallList = append(c.keyCallList, keyCall{e, c.file, c.pkg})

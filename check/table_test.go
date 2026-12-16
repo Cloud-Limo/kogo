@@ -29,6 +29,8 @@ func TestTables(t *testing.T) {
 		// A data class whose every property is a key keys a Table, where
 		// the Table's type names it.
 		head+nodes+"data class Qual(val pkg: String, val name: String)\ndata class Use(val at: Node, val index: Int)\nenum class Kind { A }\ndata class Box<T>(val held: T)\nfun f(a: Table<Node, Int>, b: Table<Qual, Int>, c: Table<Use, Kind>, d: Table<Box<Kind>, Int>): Int? = a[Node(1, 2, 3)] ?: b[Qual(\"p\", \"n\")] ?: d[Box(c[Use(Node(1, 2, 3), 0)] ?: Kind.A)]\nfun g(): Table<Box<Uuid>, Int> = table()"+pkg,
+		// A data class that holds itself in a growing type ends, as a value.
+		head+"data class B<T>(val x: B<B<T>>)\nfun f(): Table<Int, B<Int>> = table()"+pkg,
 		head+kept+"fun f(k: Kept): Int {\n    val p: Pile<Kept> = pile()\n    p.add(k)\n    val c = cell(k)\n    c.set(Kept(\"b\", table()))\n    k.counts.put(\"a\", 1)\n    return p.toList().size + (k.counts[\"a\"] ?: 0)\n}"+pkg,
 		// In a block handed a Tx, a handle from outside is read by a
 		// binding not marked change, and a property of what holds one
@@ -75,6 +77,9 @@ func TestTables(t *testing.T) {
 		{head + "data class P(val n: Int)\nfun f(): Int = thrice‸(listOf(P(1)))\nfun <A> thrice(xs: List<A>): Int = twice(xs)\nfun <T> twice(xs: List<T>): Int = distinct(xs)\nfun <K> distinct(xs: List<K>): Int {\n    val t = table<K, Int>()\n    return 0\n}" + pkg, "table-key", "thrice keys a Table by its A in distinct, which this call makes P"},
 		// A generic fun that reads a Table handed in keys it by its K.
 		{head + nodes + "fun <K, V> look(t: Table<K, V>, k: K): V? = t[k]\nfun f(t: Table<Node, Int>): Int? = look‸(t, Node(1, 2, 3))" + pkg, "table-key", "look keys a Table by its K, which this call makes Node"},
+		// One whose key holds its type parameter is refused at the read.
+		{head + "data class Wrap<T>(val held: T)\nfun <K, V> look(t: Table<Wrap<K>, V>, k: K): V? = t‸[Wrap(k)]" + pkg, "table-key", "and Wrap<K> is none: its property held is a K"},
+		{head + "data class B<T>(val x: B<B<T>>)\nfun f(): Table<B<Int>, Int> = table‸()" + pkg, "table-key", "and B<Int> is none: its property x is a B<B<Int>>"},
 		// ranked reads an operand twice; the call is refused once.
 		{head + "data class P(val n: Int)\nfun <K> keep(x: K, f: (K) -> K): K {\n    val t = table<K, Int>()\n    return f(x)\n}\nfun f(xs: List<P>, p: P): List<P> = xs + keep‸(p) { it }" + pkg + "\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>", "table-key", "keep keys a Table by its K, which this call makes P"},
 		{strings.Replace(cmd("Unit"), "data class Env(val n: Int)", head+"data class Env(val n: Int, val seen: Table<String, Int>)", 1) + "commands admin { ‸none }" + pkg, "table-kept", "Env's property seen holds a Table"},

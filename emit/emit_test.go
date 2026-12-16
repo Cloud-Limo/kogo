@@ -2549,7 +2549,7 @@ fun missing(): Boolean {
 // value made apart (spec.md 7.2).
 func TestTableKeyed(t *testing.T) {
 	t.Parallel()
-	expect(t, [][2]string{{"t.Found()", "[1, 2, 3, null]"}, {"t.Shown()", "{Qual(pkg=a, name=b)=1, Qual(pkg=a, name=c)=2}"}}, `package t
+	expect(t, [][2]string{{"t.Found()", "[1, 2, 3, null]"}, {"t.Shown()", "{Qual(pkg=a, name=b)=3, Qual(pkg=a, name=c)=2}"}}, `package t
 
 import kogo.table.Table
 import kogo.table.table
@@ -2577,7 +2577,7 @@ fun shown(): Map<Qual, Int> {
     val quals = table<Qual, Int>()
     quals.put(Qual("a", "b"), 1)
     quals.put(Qual("a", "c"), 2)
-    quals.put(Qual("a", "b"), 1)
+    quals.put(Qual("a", "b"), 3)
     return quals.toMap()
 }
 `)

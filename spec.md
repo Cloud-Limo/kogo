@@ -764,8 +764,8 @@ kept value each see a later write.
   check it makes at best, so a map may instead be quietly wrong, and a
   `Pile`'s slice is not checked at all.
 - A `Table`'s key is a `String`, an `Int`, a `Long`, a `Uuid`, an
-  enum, or a data class whose every property is a key, a data class
-  with type arguments as they make its properties (`table-key`). A
+  enum, or a data class whose every property is a key, its type
+  arguments put in for its type parameters (`table-key`). A
   nullable property, a `Double` and a `List` are none, and the error
   names the property. A generic fun that keys a `Table` by its type
   parameter, in its body, by reading or writing one handed in, or

@@ -11085,6 +11085,11 @@ the Table's type names a data class as its key.
   `Double` and a `List` each say why, and any other names its type.
 - **`toMap` stays `Table_ToMap`** for both, reading `keys` and
   `values` alone.
+- **A key's data classes are looked into 8 deep and no further**
+  (`keyDepth`), so one that holds itself in a growing type, as
+  `data class B<T>(val x: B<B<T>>)`, ends refused. Not taken: refusing
+  a property whose declared type names a data class it is in, which
+  ends sooner with a shorter message but costs a walk of each type.
 
 Reopens DEV-1815's "Reopens if a key of another kind is let in by
 `table-key`": done here. Reopens if a generic fun needs a data class

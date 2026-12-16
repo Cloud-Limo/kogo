@@ -60,12 +60,18 @@ func (c *checker) tableKey(at syntax.Node, t Type) {
 		if p := c.pkgs["kogo.table"]; len(t.Args) != 2 || p == nil || t.Decl != p.types["Table"] {
 			return
 		}
-		if !c.keyParam(t.Args[0]) {
-			return
-		} else if no, why := c.keyRefusal(t.Args[0], nil); no {
-			c.keyRefused[at] = true
-			c.errorf(at, "table-key", "%s, and %s is none%s (spec.md 7.2): key it by one, such as a number given to each", keyRule, t.Args[0], why)
-		}
+		c.key(at, t.Args[0])
+	}
+}
+
+// key refuses k, a Table's key at at, where it is no key, once
+// keyParam has noted a type parameter.
+func (c *checker) key(at syntax.Node, k Type) {
+	if !c.keyParam(k) {
+		return
+	} else if no, why := c.keyRefusal(k, nil); no {
+		c.keyRefused[at] = true
+		c.errorf(at, "table-key", "%s, and %s is none%s (spec.md 7.2): key it by one, such as a number given to each", keyRule, k, why)
 	}
 }
 
@@ -83,12 +89,21 @@ func (c *checker) keyParam(k Type) bool {
 }
 
 // tableKeyed notes the type parameter that keys the Table a call of
-// kogo.table's reads or writes, as keyParam does.
-func (c *checker) tableKeyed(call *Call) {
-	if call.Func.Pkg == "kogo.table" && call.Func.Receiver != nil && len(call.TypeArgs) == 2 {
-		c.keyParam(call.TypeArgs[0])
+// kogo.table's reads or writes, as keyParam does, and refuses its key
+// where that holds the fun's type parameter, as Wrap<K>, which Go
+// cannot hash; any other key was checked where its Table's type was.
+func (c *checker) tableKeyed(at syntax.Node, call *Call) {
+	if call.Func.Pkg != "kogo.table" || call.Func.Receiver == nil || len(call.TypeArgs) != 2 {
+		return
+	}
+	k := call.TypeArgs[0]
+	if f, ok := c.owner.(*Func); c.keyParam(k) && ok && slices.ContainsFunc(f.TypeParams, func(p *TypeParam) bool { return mentions(k, p) }) {
+		c.key(at, k)
 	}
 }
+
+// keyDepth is how deep in data classes a key's property is looked for.
+const keyDepth = 8
 
 // keyRule is what a Table's key may be, as keyRefusal has it.
 const keyRule = "a Table's key is a String, an Int, a Long, a Uuid, an enum, or a data class whose every property is one"
@@ -97,10 +112,14 @@ const keyRule = "a Table's key is a String, an Int, a Long, a Uuid, an enum, or 
 // place that says what a key may be, and why: for a data class, its
 // first property that is no key, and what that is. Go's == on each
 // key compares as Kotlin's equals does. seen holds the data
-// classes the property is in, so one that holds itself ends.
+// classes the property is in, so one that holds itself ends, and
+// keyDepth ends one that holds itself in a growing type, as
+// data class B<T>(val x: B<B<T>>).
 func (c *checker) keyRefusal(k Type, seen []string) (no bool, why string) {
 	n, ok := k.(*Named)
 	switch {
+	case len(seen) == keyDepth:
+		return true, fmt.Sprintf(", %d data classes down", keyDepth)
 	case ok && (n.Decl.Kind == "enum class" || n.Decl == c.prelude("Uuid") || n.Decl.Kind == "builtin" && (n.Decl.Name == "String" || n.Decl.Name == "Int" || n.Decl.Name == "Long")):
 		return false, ""
 	case !ok || n.Decl.Kind != "data class" || slices.Contains(seen, n.String()):
@@ -163,11 +182,14 @@ func (c *checker) keyCalls() {
 		call := c.keyCallOf(k)
 		for i, p := range call.Func.TypeParams[:min(len(call.Func.TypeParams), len(call.TypeArgs))] {
 			a := call.TypeArgs[i]
+			if c.keyed[p] == "" || c.keyRefused[k.at] || isTypeParam(a) || a == unknown {
+				continue
+			}
 			no, why := c.keyRefusal(a, nil)
 			if n, ok := a.(*Named); ok && !no && n.Decl.Kind == "data class" {
 				no, why = true, "; a data class keys one only where the Table's type names it"
 			}
-			if c.keyed[p] != "" && !c.keyRefused[k.at] && !isTypeParam(a) && a != unknown && no {
+			if no {
 				in := ""
 				if c.keyed[p] != call.Func.Name {
 					in = " in " + c.keyed[p]

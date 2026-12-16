@@ -11276,3 +11276,19 @@ not Kotlin's. Its block is listed as run in place, once at most, in
 `TestBindingsRunTheirLambdas`, so a lambda there may act.
 
 Reopens if a nullable's Go is ever not a pointer.
+
+## The Kogo lexer steps a sql literal a character at a time (DEV-1830), 16 Dec 2026
+
+Where the Go's `sql` steps past a byte that is no template with
+`l.off++`, the Kogo steps the whole character, as its `str` does:
+`template` asks `pos` for the column of the offset it is at, and
+`Utf8.codePointCount` refuses an offset inside a character where Go's
+`utf8.RuneCountInString` counts the stray bytes. A step lands on the
+same offsets at every `$`, `"` and newline, since none is a byte of a
+wider character. Not taken: a `Source.pos` that counts a part of a
+character as Go does, which keeps the Go's line but gives Kogo's text
+a rule its `Utf8` refuses everywhere else. `selfhost/out/checkcmp`
+keeps its skip of a source the Kogo parser panics on, which names no
+case: the two of `check`'s cases leave it by parsing.
+
+Reopens if `Utf8.codePointCount` comes to count a part of a character.

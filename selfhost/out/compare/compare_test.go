@@ -113,6 +113,18 @@ func cuts(files []input) []input {
 	return in
 }
 
+// wide holds literals with a character of more than one byte before a
+// $ template and at the literal's end, raw sql and strings both: the
+// Kogo lexer once stepped a sql literal a byte at a time, and placed
+// its template in the middle of the character (DEV-1830).
+var wide = []input{
+	{"sql-select.kg", []byte("package t\nfun f() {\n    tx.execute(sql\"\"\"\n    select\n    «\"\"\")\n}")},
+	{"sql-where.kg", []byte("package t\nfun f() {\n    tx.execute(sql\"\"\"where id = «$cart.\"id\"\"\"\")\n}")},
+	{"sql-plain.kg", []byte("package t\nfun f() {\n    tx.execute(sql\"é $a ${b} é\")\n}")},
+	{"string.kg", []byte("package t\nval s = \"é $a ${b} é\"")},
+	{"raw-string.kg", []byte("package t\nval s = \"\"\"é $a ${b} «\"\"\"")},
+}
+
 func goTree(name string, src []byte) string {
 	f, err := syntax.Parse(name, src)
 	if err != nil {
@@ -133,7 +145,7 @@ func kogoTree(name string, src []byte) (s string) {
 // Both parsers print the same tree, or the same error, for every input.
 func TestSameTree(t *testing.T) {
 	files := kgFiles(t, append([]string{root}, extra()...)...)
-	inputs := slices.Concat(files, snippets(t), cuts(files))
+	inputs := slices.Concat(files, snippets(t), cuts(files), wide)
 	t.Logf("%d files of Kogo, %d inputs in all", len(files), len(inputs))
 	failed, seen := 0, map[string]bool{}
 	for _, in := range inputs {

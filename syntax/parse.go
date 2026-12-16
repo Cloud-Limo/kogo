@@ -1506,7 +1506,7 @@ func (p *parser) when() *When {
 					for !p.at("->") {
 						c := &Cond{Pos: p.tok.pos}
 						if p.at("!") && p.peek(1).text == "is" {
-							p.fail(c.Pos, "when-branch", "a when has no !is branch: write the is branch before it, or give the when no subject and test !(x is T)")
+							p.fail(c.Pos, "when-branch", "a when has no !is branch: write the is branch before it, or give the when no subject and test x !is T")
 						}
 						p.refuseNot()
 						switch {

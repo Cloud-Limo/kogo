@@ -1655,7 +1655,7 @@ fun Parser.whenExpr(): Either<Error, When> = either {
             while (!at("->")) {
                 val cpos = tok.get().pos
                 if (at("!") && peek(1).text == "is") {
-                    raise(fail(cpos, "when-branch", "a when has no !is branch: write the is branch before it, or give the when no subject and test !(x is T)"))
+                    raise(fail(cpos, "when-branch", "a when has no !is branch: write the is branch before it, or give the when no subject and test x !is T"))
                 }
                 refuseNot().bind()
                 val c = when {

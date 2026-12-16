@@ -11288,7 +11288,8 @@ same offsets at every `$`, `"` and newline, since none is a byte of a
 wider character. Not taken: a `Source.pos` that counts a part of a
 character as Go does, which keeps the Go's line but gives Kogo's text
 a rule its `Utf8` refuses everywhere else. `selfhost/out/checkcmp`
-keeps its skip of a source the Kogo parser panics on, which names no
-case: the two of `check`'s cases leave it by parsing.
+now counts a source the Kogo parser panics on as a difference, not a
+skip, since the parsers' comparison is not handed `check`'s sources
+and so never saw this panic.
 
 Reopens if `Utf8.codePointCount` comes to count a part of a character.

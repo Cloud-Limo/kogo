@@ -500,7 +500,10 @@ line that says `fable high` is not his naming it.
   comments, then each other issue the brief or the description names;
   a Code review, Review or Fix gets only those its brief names, and no
   document when it names none. A key written between backticks is
-  named and not exported (`doc/clerk.md`, Launching a run).
+  named and not exported (`doc/clerk.md`, Launching a run). A Kogo
+  run has a cusoon2 checkout at `~/cusoon2`, on `renew`, with a
+  migrated `cusoon` database, so checking a Kogo change against
+  cusoon2's port is no reason for a local run.
 - **On paper first**, as a `pr` run, when a piece changes the
   form of a port that later pieces will copy, while its answers and
   rows stay the same: no test tells one form from another, so a
@@ -518,10 +521,8 @@ line that says `fable high` is not his naming it.
   only when it needs this VM's data, a stack Greg will walk through,
   this VM itself, a workflow file to push, or a PR in the other
   repository, and the brief of a local `Start:` names which in a
-  line; a lead who cannot name one launches async. Until DEV-1685 has merged, one more reason stands and is
-  named the same way: the run must check a Kogo change against
-  cusoon2's port. Words after the phrase change the model, effort or
-  cap.
+  line; a lead who cannot name one launches async. Words after the
+  phrase change the model, effort or cap.
   A step that lands in both repositories makes a PR in each, both with
   "Fixes DEV-NNN", so the issue closes at the last merge. A Kogo issue
   whose change moves what the emitter writes for existing programs is

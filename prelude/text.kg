@@ -44,6 +44,21 @@ external fun fromCodePoint(code: Int): String?
 // Go's answers some characters Java 21's does not, as U+A7CB.
 external fun unicodeLetter(code: Int): Boolean
 
+// Whether the code point is a lower-case letter, of Unicode's Ll, by
+// Go's table (Go's unicode.IsLower); false for a code that is no
+// character. A Char is passed as c.code. Kogo's own and not Kotlin's
+// isLowerCase, for unicodeLetter's reason: a case table moves with
+// the JDK's Unicode, and a rule that reads one stays the same on every
+// JDK only on Go's.
+external fun unicodeLower(code: Int): Boolean
+
+// The upper case of the code point by Go's table (Go's
+// unicode.ToUpper): unicodeUpper('é'.code) is 'É'.code. A code with no
+// upper case, or that is no character, comes back as it is. Kogo's own
+// and not Kotlin's uppercaseChar, for unicodeLower's reason; text goes
+// back with fromCodePoint.
+external fun unicodeUpper(code: Int): Int
+
 // A text read by byte offset: the String's UTF-8 as Go holds it, so
 // src[off] costs what Go's own index does, where a String's text[i]
 // counts UTF-16 units from the start at each call (spec.md section 3).

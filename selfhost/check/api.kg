@@ -5,6 +5,10 @@ import kogo.table.Pile
 import kogo.table.Table
 import kogo.table.pile
 import kogo.table.table
+import kogo.text.fromCodePoint
+import kogo.text.unicodeLower
+import kogo.text.unicodeUpper
+import kogo.text.utf8
 import selfhost.syntax.FunDecl
 import selfhost.syntax.Pos
 import selfhost.syntax.Ident
@@ -329,18 +333,15 @@ fun Ctx.noOperation(id: Ident, n: Int, r: Role) {
 
 // Interface gives the name of the TypeScript interface of the api
 // list called list (spec/15-operations.md 15.6): Ops for ops.
-// Kogo's: iface, since interface is Kotlin's word; it upper-cases an
-// ASCII letter alone, where the Go's unicode.ToUpper takes any.
+// Kogo's: iface, since interface is Kotlin's word; an empty list,
+// which the parser never gives, stays empty, where the Go's is U+FFFD.
 fun iface(list: String): String {
     if (list.isEmpty()) {
         return list
     }
-    val i = lowers.indexOf(list.substring(0, 1))
-    return if (i < 0) list else uppers.substring(i, i + 1) + list.substring(1)
+    val text = utf8(list)
+    return (fromCodePoint(unicodeUpper(text.codePointAt(0))) ?: "") + text.slice(text.codePointSize(0), text.size)
 }
-
-const val lowers: String = "abcdefghijklmnopqrstuvwxyz"
-const val uppers: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 // A reach is the wire types an api list reaches so far.
 data class Reach(
@@ -363,7 +364,7 @@ fun Ctx.add(id: Ident, what: String, w: Reach, d: TypeSym) {
     if (d.simple() == "Outcome") {
         error(id.pos, "wire-name", "${id.name}'s $what reaches ${d.name}, and Outcome is the answer's own type in TypeScript: rename it (spec/15-operations.md 15.4)")
     }
-    if (lowers.contains(d.simple().take(1)) && d.simple().isNotEmpty()) {
+    if (d.simple().isNotEmpty() && unicodeLower(utf8(d.simple()).codePointAt(0))) {
         error(id.pos, "wire-name", "${id.name}'s $what reaches ${d.name}, and a wire type's name begins with an upper-case letter, so that TypeScript does not keep it for its own, as it keeps string: rename it (spec/15-operations.md 15.4)")
     }
     val s = iface(w.list)

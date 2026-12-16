@@ -92,3 +92,24 @@ func TestUnicodeLetter(t *testing.T) {
 		}
 	}
 }
+
+// unicodeLower and unicodeUpper are Go's tables: a letter past ASCII
+// has its case, a title-case letter is not lower, and a code with no
+// upper case or no character comes back as it is.
+func TestUnicodeCase(t *testing.T) {
+	for _, c := range []struct {
+		code  int32
+		lower bool
+		upper int32
+	}{
+		{'a', true, 'A'}, {'é', true, 'É'}, {'É', false, 'É'}, {'ǅ', false, 'Ǆ'},
+		{0x1D41A, true, 0x1D41A}, {'7', false, '7'}, {'_', false, '_'}, {-1, false, -1}, {0x110000, false, 0x110000},
+	} {
+		if got := UnicodeLower(c.code); got != c.lower {
+			t.Errorf("unicodeLower(%U) = %v, want %v", c.code, got, c.lower)
+		}
+		if got := UnicodeUpper(c.code); got != c.upper {
+			t.Errorf("unicodeUpper(%U) = %U, want %U", c.code, got, c.upper)
+		}
+	}
+}

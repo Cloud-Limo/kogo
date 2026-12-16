@@ -110,7 +110,7 @@ fun Dumper.lists() {
         a.rows.forEach { id(it.op); id(it.gate) }
         val l = c.facts.apis[n] ?: continue
         val check = l.check?.let { c.decls.funs[it]?.name } ?: "-"
-        lines.add("${a.pos.offset} API api ${a.name}: env ${tyOr(l.env)}, check $check, types [${l.types.joinToString(" ") { it.pkg + "." + it.name }}]")
+        lines.add("${a.pos.offset} API api ${a.name}: env ${tyOr(l.env)}, check $check, types [${l.types.joinToString(" ") { it.pkg + "." + it.name }}], pkg ${l.pkg}")
         for (op in l.ops) {
             val gate = if (op.gate != null) op.gateName else "-"
             lines.add("${a.pos.offset} API op ${op.name}: gate $gate, tx ${op.tx}, serializable ${op.serializable}, given ${tyOr(op.given)}, input ${op.input.text()}, answer ${op.answer.text()}${doneText(op.reached)}${doneText(op.gateReached)}")

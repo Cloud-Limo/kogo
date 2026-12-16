@@ -56,6 +56,13 @@ func FromCodePoint(code int32) *string {
 // is false for a half of a pair and for no code point at all.
 func UnicodeLetter(code int32) bool { return unicode.IsLetter(rune(code)) }
 
+// UnicodeLower is unicodeLower(code): Go's unicode.IsLower.
+func UnicodeLower(code int32) bool { return unicode.IsLower(rune(code)) }
+
+// UnicodeUpper is unicodeUpper(code): Go's unicode.ToUpper, which
+// gives back a code with no upper case, or no character, as it is.
+func UnicodeUpper(code int32) int32 { return int32(unicode.ToUpper(rune(code))) }
+
 // A Utf8 is the String's own bytes, so == and text are the String's.
 type Utf8 string
 

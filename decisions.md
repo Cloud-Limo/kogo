@@ -11476,11 +11476,18 @@ made in slice 5:
   are slice 6's, with `table`'s statements, `gateWrites`'s walk's
   body and `strays`. `walk` and `overrides` are ported, and
   `gateWrites` walks each gate.
-- `Interface` is `iface`, and upper-cases an ASCII letter alone: the
-  prelude has no `uppercase` on a `Char` or a `String`. `add` tells a
-  lower-case first letter the same way. An identifier that begins
-  with a letter outside ASCII would differ; Kogo's lexer reads one,
-  and no test or program has one.
+- `Interface` is `iface`, and it and `add`'s `wire-name` test tell a
+  letter's case as the Go does, by Go's Unicode table, through two
+  names of Kogo's own in `kogo.text`: `unicodeLower(code: Int):
+  Boolean`, Go's `unicode.IsLower`, and `unicodeUpper(code: Int):
+  Int`, Go's `unicode.ToUpper`. Greg's, 16 Dec 2026, on the review's
+  question: they are Kogo's own and not Kotlin's `isLowerCase` or
+  `uppercaseChar` for `unicodeLetter`'s reason (DEV-1747), a case
+  table moves with the JDK's Unicode. A wire type `élan`, and a type
+  `Élan` reached by `api élan`, are cases in `check`'s tests. Not
+  taken: the rule narrowed to a to z in the Go checker and
+  `spec/15-operations.md`, which changes what the language refuses
+  for a port's sake; ASCII kept in the port as a written difference.
 - `shaped` finds a fun's tree, for `fd.Result` and `fd.Expr`, by
   `funTree`, among its file's declarations by offset: a `FunSym`
   holds its node, not its tree. Not taken: a table of every fun's

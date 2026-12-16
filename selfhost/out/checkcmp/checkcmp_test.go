@@ -573,7 +573,7 @@ func lists(info *check.Info, f *syntax.File) []string {
 		if a == nil {
 			continue
 		}
-		out = append(out, fmt.Sprintf("%d API api %s: env %s, check %s, types [%s]", d.Offset, d.Name, ty(a.Env), fn(a.Check), decls(a.Types)))
+		out = append(out, fmt.Sprintf("%d API api %s: env %s, check %s, types [%s], pkg %s", d.Offset, d.Name, ty(a.Env), fn(a.Check), decls(a.Types), a.Pkg))
 		for _, op := range a.Ops {
 			set := op.Reached.Asks != nil
 			out = append(out, fmt.Sprintf("%d API op %s: gate %s, tx %t, serializable %t, given %s, input %s, answer %s%s%s", d.Offset, op.Func.Name, fn(op.Gate), op.Tx, op.Serializable, ty(op.Given), ty(op.Input), ty(op.Answer), done(op.Reached, set), done(op.GateReached, set && op.Gate != nil)))

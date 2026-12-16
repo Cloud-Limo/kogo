@@ -1465,9 +1465,9 @@ what the prelude declares").
 `Regex`: `Re2("[0-9]{11}").matches(abn)`, with `import kogo.text.Re2`.
 The name says the pattern is RE2's, as Go's `regexp` reads it, and
 nothing of Kotlin's is promised for it; its functions, `matches`,
-`find`, `replace` and `split`, and `groupValues` of the
-`MatchResult` that `find` gives, also `kogo.text`'s, keep the names and meanings of Kotlin's `Regex`'s, in the same form:
-`re.replace(input, text)`, `re.replace(input) { m -> ... }`,
+`find`, `replace` and `split`, and `groupValues` of the `MatchResult`
+that `find` gives, also `kogo.text`'s, keep the names and meanings of
+Kotlin's `Regex`'s, in the same form: `re.replace(input, text)`, `re.replace(input) { m -> ... }`,
 `re.split(input)`. No member of `String` takes a pattern. `Regex`,
 called or written as a type, is refused at `kogo check` with
 `kotlin-regex`, which names `Re2`. A pattern Go cannot read
@@ -1477,19 +1477,19 @@ and otherwise panics when the `Re2` is made. A pattern ported from
 Kotlin may mean something else in Go; these are the cases known, and
 not a promise that they are all:
 
-  | Pattern | Input | Kotlin | Kogo |
-  | -- | -- | -- | -- |
-  | `a.c` matches | `a\rc` | false | true: `.` stops only at `\n`; Kotlin's also at `\r`, U+0085, U+2028, U+2029 |
-  | `\s` matches | U+000B | true | false |
-  | `(?i)k` matches | U+212A | false | true: Go folds case by Unicode, Kotlin by ASCII |
-  | `[[:alpha:]]` matches | `z` | false | true: a POSIX class in Go, a nested class in Kotlin |
-  | `[a-c&&[b]]` matches | `a]` | false | true: Kotlin's `&&` intersects; Go reads the characters |
-  | `(?U)\w` matches | `é` | true | false: Kotlin's Unicode classes; Go's ungreedy flag |
-  | replace `$` with `!` | `ab\n` | `ab!\n!` | `ab\n!`: Kotlin's `$` also stands before a final line break |
+| Pattern | Input | Kotlin | Kogo |
+| -- | -- | -- | -- |
+| `a.c` matches | `a\rc` | false | true: `.` stops only at `\n`; Kotlin's also at `\r`, U+0085, U+2028, U+2029 |
+| `\s` matches | U+000B | true | false |
+| `(?i)k` matches | U+212A | false | true: Go folds case by Unicode, Kotlin by ASCII |
+| `[[:alpha:]]` matches | `z` | false | true: a POSIX class in Go, a nested class in Kotlin |
+| `[a-c&&[b]]` matches | `a]` | false | true: Kotlin's `&&` intersects; Go reads the characters |
+| `(?U)\w` matches | `é` | true | false: Kotlin's Unicode classes; Go's ungreedy flag |
+| replace `$` with `!` | `ab\n` | `ab!\n!` | `ab\n!`: Kotlin's `$` also stands before a final line break |
 
-  Postgres's `~` reads a pattern differently again: U+000B is `\s`
-  in Postgres and not in Go; `é` is `\w` in Postgres, but under the
-  `C` collation, and not in Go; `^[0-9]{11}$` agrees.
+Postgres's `~` reads a pattern differently again: U+000B is `\s`
+in Postgres and not in Go; `é` is `\w` in Postgres, but under the
+`C` collation, and not in Go; `^[0-9]{11}$` agrees.
 
 **Where the prelude differs from Kotlin.** A name that Kotlin has means
 what Kotlin's means in ordinary use. The corners where it does not are

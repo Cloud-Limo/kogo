@@ -82,6 +82,9 @@ fun Ctx.stmt(s: Stmt, unit: Boolean): Ty {
             val errs0 = errs.size
             val n = node(s.pos, "ValDecl")
             val v = s.value
+            if (v is Lambda && !s.isVar) {
+                decls.keptLambdas.put(n, v) // what callee finds the lambda by
+            }
             val written = s.type
             when {
                 s.receiver != null -> error(s.pos, "val-type", "an extension val is declared at the top level of a file")
@@ -108,7 +111,7 @@ fun Ctx.stmt(s: Stmt, unit: Boolean): Ty {
             val f = FunSym(FuncKind.Fun, s.name, decl = n, vis = Vis(pkg, file))
             facts.funcs.put(n, n)
             decls.funs.put(n, f)
-            // localFuns is table.go's: slice 4.
+            decls.localFuns.put(n, s)
             if (s.receiver != null) {
                 error(s.pos, "unknown-name", "a local fun has no receiver: declare an extension at the top level")
             }

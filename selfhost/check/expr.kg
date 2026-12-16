@@ -129,7 +129,12 @@ fun Ctx.expr(e: Expr, want: Ty?): Ty {
     val f = if (k != null) decls.funs[k] else null
     if (call != null && f != null) {
         read(FunRef(f.decl))
-        // tableKey, tableKeyed and keyCallList are table.go's: slice 4.
+        tableKey(e, t)
+        tableKeyed(e, call, f)
+        if (f.typeParams.isNotEmpty() && decls.keyCallSeen[n] == null) {
+            decls.keyCallSeen.put(n, true)
+            decls.keyCallList.add(KeyCall(n, e.at(), file))
+        }
         if (f.kind == FuncKind.Method) {
             readOverride(call, f)
         }
@@ -403,7 +408,9 @@ fun Ctx.ident(e: Ident): Ty {
         if (t != o.v.type) {
             facts.narrowed.put(n, t)
         }
-        // txHandle is table.go's: slice 4.
+        if (inTx > 0 && !declaredInTx(e.name, o)) {
+            txHandle(e, t)
+        }
         return t
     }
     if (o is FunRef) {
@@ -429,7 +436,7 @@ fun Ctx.ident(e: Ident): Ty {
         val t = member(e, null, me, e.name)
         if (t != null) {
             narrowedThis(e)
-            // txHandle is table.go's: slice 4.
+            txHandle(e, t) // this is from outside any lambda
             return t
         }
     }
@@ -1255,6 +1262,7 @@ fun Ctx.cond(cond: Cond, st: Ty?, subject: VarSym?, covered: Table<String, Boole
 // is the type its result must have, when that is known.
 fun Ctx.lambda(l: Lambda, given: List<Ty?>, want: Ty?): FuncTy {
     val ln = exprNode(l)
+    decls.places.put(ln, l.pos) // where actionKept says it is
     val cx0 = push(listOf()).copy(lambdas = lambdas + ln)
     var params = given
     val ft = pile<Ty?>()
@@ -1304,13 +1312,16 @@ fun Ctx.lambda(l: Lambda, given: List<Ty?>, want: Ty?): FuncTy {
     var cx = cx0.copy(loops = 0, buried = false, buriedLoop = false, inLambda = true)
     val tx = fts.any { it != null && isTx(nonNull(it)) }
     if (tx) {
-        cx = cx.copy(inTx = inTx + 1, txScope = cx0.scope.depth)
+        cx = cx.copy(inTx = inTx + 1, txScope = cx0.scope.depth, txNames = pile())
     }
     var r = cx.block(l.body, want, true, listOf())
     if (want != null) {
         r = want
     }
-    // txTables and txCalls are table.go's: slice 4.
+    if (tx) {
+        cx.txTables(l.body, cx.txNames.toList())
+        cx.txCalls(l.body)
+    }
     val f = FuncTy(null, fts.map { it ?: unknown }, r)
     facts.types.put(ln, f)
     return f

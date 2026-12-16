@@ -71,14 +71,23 @@ fun funText(f: FunSym): String {
 }
 
 // dump gives a line for each fact the tables hold for the nodes of
-// one file's opt-ins and declarations, as check_test.go's dump writes
-// them.
+// one file's opt-ins, declarations, environment and tests, as
+// check_test.go's dump writes them.
 fun dump(c: Checked, file: Int): List<String> {
     val d = Dumper(c, file, pile())
     for (a in c.files[file].optIn) {
         a.args.forEach { d.expr(it) }
     }
     c.files[file].decls.forEach { d.decl(it) }
+    val e = c.files[file].env
+    if (e != null) {
+        d.type(e.type)
+        c.facts.envs[file]?.let { d.lines.add("${e.pos.offset} Environment env: ${it.text()}") }
+    }
+    for (t in c.files[file].tests) {
+        d.expr(t.sentence)
+        d.expr(t.body)
+    }
     return d.lines.toList()
 }
 

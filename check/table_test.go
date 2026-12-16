@@ -43,6 +43,9 @@ func TestTables(t *testing.T) {
 	refused(t, [][3]string{
 		{"change ‸fun f(): Int = 1", "change-word", "change is written in the prelude's binding file alone"},
 		{head + "fun f(db: Db, t: Table<String, Int>): Int = db.tx { tx ->\n    ‸t.put(\"a\", 1)\n    1\n}" + pkg, "table-in-tx", "t is from outside this block, which holds a Tx, and is a Table<String, Int>: a transaction may roll back"},
+		// Read twice, by ranked's trial of the List form and then as an element.
+		{head + "fun g(t: Table<String, Int>): Int = 1\nfun f(db: Db, t: Table<String, Int>): List<Int> = db.tx { tx -> listOf(1) + g(‸t) }" + pkg, "table-in-tx", "t is from outside this block, which holds a Tx"},
+		{head + "fun f(db: Db, t: Table<String, Int>): List<Int> = db.tx { tx ->\n    fun bump(): Int {\n        t.put(\"a\", 1)\n        return 1\n    }\n    listOf(1) + ‸bump()\n}" + pkg, "table-in-tx", "bump writes or hands on t"},
 		{head + "fun f(db: Db, p: Pile<Int>): Int = db.tx { tx -> listOf(1).forEach { ‸p.add(it) }\n    1\n}" + pkg, "table-in-tx", "p is from outside this block"},
 		{head + kept + "fun g(k: Kept): Int = 1\nfun f(db: Db, k: Kept): Int = db.tx { tx -> g(‸k) }" + pkg, "table-in-tx", "k is from outside this block, which holds a Tx, and is a Kept, and Kept's property counts holds a Table"},
 		{head + kept + "fun f(db: Db, k: Kept): Int = db.tx { tx ->\n    ‸k.counts.put(\"a\", 1)\n    1\n}" + pkg, "table-in-tx", "hand it to nothing, and write it after the block"},
@@ -76,6 +79,7 @@ func TestTables(t *testing.T) {
 		{head + distinct + "data class P(val n: Int)\nfun f(): Int = distinct‸(listOf(P(1)))" + pkg, "table-key", "distinct keys a Table by its K, which this call makes P, and a Table's key is a String, an Int, a Long, a Uuid, an enum, or a data class whose every property is one; a data class keys one only where the Table's type names it (spec.md 7.2): call it with one"},
 		{head + distinct + "data class P(val n: Double)\nfun f(): Int = distinct‸(listOf(P(1.0)))" + pkg, "table-key", "which this call makes P, and a Table's key is a String, an Int, a Long, a Uuid, an enum, or a data class whose every property is one: its property n is a Double"},
 		{head + distinct + "data class P(val n: Int)\nfun f(): Int = twice‸(listOf(P(1)))" + pkg, "table-key", "twice keys a Table by its T in distinct, which this call makes P"},
+		{head + distinct + "data class P(val n: Int)\nfun f(): List<Int> = listOf(1) + distinct‸(listOf(P(1)))" + pkg, "table-key", "distinct keys a Table by its K, which this call makes P"},
 		{head + "data class P(val n: Int)\nfun f(): Int = thrice‸(listOf(P(1)))\nfun <A> thrice(xs: List<A>): Int = twice(xs)\nfun <T> twice(xs: List<T>): Int = distinct(xs)\nfun <K> distinct(xs: List<K>): Int {\n    val t = table<K, Int>()\n    return 0\n}" + pkg, "table-key", "thrice keys a Table by its A in distinct, which this call makes P"},
 		// A generic fun that reads a Table handed in keys it by its K.
 		{head + nodes + "fun <K, V> look(t: Table<K, V>, k: K): V? = t[k]\nfun f(t: Table<Node, Int>): Int? = look‸(t, Node(1, 2, 3))" + pkg, "table-key", "look keys a Table by its K, which this call makes Node"},

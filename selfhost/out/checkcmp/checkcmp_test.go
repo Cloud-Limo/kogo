@@ -33,13 +33,14 @@ import (
 
 const root = "../../.."
 
-// covered holds the codes slices 1 to 3 raise: the declarations',
-// the expressions', calls' and statements', and the markers' and
-// Kotlin's refusals. An error of one of them is compared where it
+// covered holds the codes slices 1 to 4 raise: the declarations',
+// the expressions', calls' and statements', the markers' and
+// Kotlin's refusals, and the effects'. An error of one of them is compared where it
 // stands at a node the slices read (coveredNodes); any other is not
 // yet covered. Of slice 2's files, regex-pattern and moment-text read Go's own regexp and
-// time, panics-on-input and plain-serve slice 4's and 5's
-// facts, and idle-action what action.go's acts sets: not yet.
+// time, and panics-on-input slice 5's facts: not yet. Of slice 4's,
+// gate-writes reads slice 5's lists and slice 6's statements, and
+// wire-row, action-gate and holds-tx are raised by slice 5's files.
 var covered = codes("kogo-package", "external", "extension-decl", "extension-action",
 	"extension-handle", "duplicate", "unknown-import", "test-import", "test-only", "own-import", "member-import",
 	"nested-type", "marker", "for-host", "change-word", "val-type", "internal", "type-params", "override",
@@ -58,14 +59,15 @@ var covered = codes("kogo-package", "external", "extension-decl", "extension-act
 	"with-index", "zone-offset", "missing-return", "return-type",
 	// slice 3's
 	"extension-marker", "opt-in", "const", "exposed", "visibility", "data-class",
-	"extension-member", "this-member", "val-order")
+	"extension-member", "this-member", "val-order",
+	// slice 4's
+	"unmarked-action", "action-in-tx", "action-tx", "idle-action", "tx-escapes", "table-kept",
+	"table-key", "table-in-tx", "test-file", "environment", "env-db", "duplicate-test", "plain-serve")
 
 // notYet holds what begins or ends the message of each error a later
 // slice raises at a declaration with a code of covered: its fun is
 // not yet ported. Each slice takes off the lines of its funs.
 var notYet = []string{
-	", a var declared outside this block, which holds a Tx",      // table.go's txCalls, slice 4
-	"an action, and is not passed straight to a parameter",       // action.go's acting, slice 4
 	"and a queue's name is a value, which a test hands to serve", // work.go's works, slice 5
 }
 
@@ -183,8 +185,9 @@ func inputs(t *testing.T) []input {
 }
 
 // coveredNodes gives the nodes of a file whose facts and errors
-// slices 1 to 3 make: its opt-ins, package and imports, and every node
-// of its declarations, bodies, values, defaults and markers included.
+// slices 1 to 4 make: its opt-ins, package and imports, every node
+// of its declarations, bodies, values, defaults and markers included,
+// and its environment and tests.
 func coveredNodes(f *syntax.File) []syntax.Node {
 	var nodes []syntax.Node
 	for _, a := range f.OptIn {
@@ -196,6 +199,12 @@ func coveredNodes(f *syntax.File) []syntax.Node {
 	}
 	for _, d := range f.Decls {
 		syntax.Walk(d, func(n syntax.Node) { nodes = append(nodes, n) })
+	}
+	if f.Env != nil {
+		syntax.Walk(f.Env, func(n syntax.Node) { nodes = append(nodes, n) })
+	}
+	for _, t := range f.Tests {
+		syntax.Walk(t, func(n syntax.Node) { nodes = append(nodes, n) })
 	}
 	return nodes
 }
@@ -512,6 +521,9 @@ func compare(in input, kogoTime *time.Duration, leftOut *int) (diffs []string, e
 			mine[fmt.Sprintf("%d %s", n.At().Offset, kind(n))] = true
 		}
 		want := goDump(info, nodes[f.Name])
+		if t, ok := info.Envs[f]; ok { // tests.go's table, keyed by the file
+			want = append(want, fmt.Sprintf("%d Environment env: %s", f.Env.At().Offset, t))
+		}
 		var got []string
 		for _, line := range kg.Dump(checked, index) {
 			parts := strings.SplitN(line, " ", 3)

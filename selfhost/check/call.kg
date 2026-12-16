@@ -768,9 +768,9 @@ fun Ctx.ranked(left: List<Candidate>, args: List<Arg>): Pair<Candidate, Ty>? {
 
 // trial is a place to read an operand on trial: its facts stay, and
 // the next reading of the operand writes over them, but its errors
-// and action flag are its own. The SQL literals and the refused Tx
-// calls it would keep too are slice 4's and 6's.
-fun Ctx.trial(): Ctx = copy(errs = pile(), acted = cell(false))
+// and action flag are its own. The SQL literals it would keep too
+// are slice 6's.
+fun Ctx.trial(): Ctx = copy(errs = pile(), acted = cell(false), trials = trials + 1)
 
 // keep takes a trial's flag once its form is taken: only a trial
 // that raised no error is, so there are no errors to take.
@@ -1049,7 +1049,7 @@ fun Ctx.apply(at: Node, wpos: Pos, k: Candidate, recv: Expr?, typeArgs: List<Typ
         val pt = subst(p.type, b.get())
         for (a in k.placed[i]) {
             kept(f, a)
-            // ran is action.go's: slice 4.
+            ran(f, p, a)
             val t = typed[exprNode(a)] ?: unknown
             when {
                 f.vis.pkg == "kogo" && f.name == "padStart" && p.name == "padChar" && !charLit(a) && charText(a.at(), t, "as padStart's padChar") -> {}
@@ -1062,7 +1062,12 @@ fun Ctx.apply(at: Node, wpos: Pos, k: Candidate, recv: Expr?, typeArgs: List<Typ
     }
     val call = CallFact(f.decl, f.typeParams.map { bound(b.get(), it) ?: unknown }, if (recv != null) exprNode(recv) else null, k.placed.map { args -> args.map { exprNode(it) } })
     facts.calls.put(at, call)
-    // plain-serve reads the test at hand: tests.go's, slice 4.
+    val test = inTest
+    if (f.vis.pkg == "kogo.test" && (f.name == "serve" || f.name == "serveEach") && test != null && !test.committing) {
+        // The runner commits each transaction it opens, and a plain
+        // test's own is one that rolls back.
+        error(wpos, "plain-serve", "${f.name} commits the transactions the runner opens, and a plain test's writes roll back: make this test committing, as committing \"...\" { db, env -> ... }, and hand ${f.name} its db (spec/16-tests.md 16.6)")
+    }
     if (f.vis.pkg == "kogo.test" && (f.name == "assertEquals" || f.name == "assertNotEquals") && f.typeParams.size == 1) {
         // They compare as == does, so they refuse what == refuses.
         val t = bound(b.get(), f.typeParams[0]) ?: unknown
@@ -1078,6 +1083,13 @@ fun Ctx.apply(at: Node, wpos: Pos, k: Candidate, recv: Expr?, typeArgs: List<Typ
         }
         demand(wpos, f.name, f.vis)
     }
-    // acts is action.go's, and outlives, of db.tx's type parameters, held.go's: slice 4.
+    acts(wpos, f)
+    if (f.vis.file == 0 && f.name == "tx") {
+        for (p in f.typeParams) { // the second form's E, raised, as well as its A
+            val who = if (p.name == "E") "this db.tx block raises" else "this db.tx block answers"
+            outlives(wpos, "tx-escapes", who, bound(b.get(), p) ?: unknown,
+                "the transaction ends with the block, so answer the facts the lines after it need (spec.md 10.7)")
+        }
+    }
     return subst(f.result, b.get())
 }

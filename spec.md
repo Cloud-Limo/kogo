@@ -753,7 +753,7 @@ kept value each see a later write.
   handle's type in its signature, or a type that holds one, shows it.
 - In a block handed a `Tx`, a handle from outside the block, or a
   value from outside that holds one, is read by a binding not marked
-  `change` (`t[k]`, `toMap()`, `get()`) and handed to nothing else, as
+  `change` (`t[k]`, `toMap()`, `size`, `get()`) and handed to nothing else, as
   a value or inside one (`table-in-tx`): the block may roll back or run
   again, as for `var-in-tx` (10.7). A read whose answer holds a handle
   is read so in turn, and a call on an unwritten `this` that holds one

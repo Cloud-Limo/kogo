@@ -1115,8 +1115,7 @@ fun Ctx.findType(name: String): Pair<TypeSym?, AliasSym?> {
             return d to null
         }
     }
-    val b = if (name in builtinNames) TypeSym("builtin", name, vis = Vis("kogo")) else null
-    return b to null
+    return (if (name in builtinNames) TypeSym("builtin", name, vis = Vis("kogo")) else null) to null
 }
 
 // aliased gives what a typealias names, over the alias's parameters.

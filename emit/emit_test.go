@@ -2497,7 +2497,7 @@ fun counted(n: Int): Int {
 // copy of a handle is the one handle (prelude/table.kg).
 func TestTable(t *testing.T) {
 	t.Parallel()
-	expect(t, [][2]string{{"t.Tally()", "{a=3, b=1}"}, {"t.Order()", "[b, a, b]"}, {"t.Count()", "3"}, {"t.Missing()", "true"}}, `package t
+	expect(t, [][2]string{{"t.Tally()", "{a=3, b=1}"}, {"t.Order()", "[b, a, b]"}, {"t.Count()", "3"}, {"t.Missing()", "true"}, {"t.Sized()", "3"}}, `package t
 
 import kogo.table.Table
 import kogo.table.table
@@ -2529,6 +2529,15 @@ fun order(): List<String> {
     val shown = p.toList()
     p.add("b")
     return if (shown.size == 2) p.toList() else shown
+}
+
+fun sized(): Int {
+    val p: Pile<String> = pile()
+    val before = p.size
+    p.add("a")
+    p.add("b")
+    p.add("a")
+    return before + p.size
 }
 
 fun count(): Int {

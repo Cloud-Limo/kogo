@@ -181,7 +181,7 @@ fun substAll(ts: List<Ty>, b: Binding): List<Ty> = ts.map { subst(it, b) }
 
 // open reports whether t mentions a type parameter that b has not
 // settled.
-fun Ctx.openIn(t: Ty, b: Binding): Boolean {
+fun Ctx.open(t: Ty, b: Binding): Boolean {
     val found = cell(false)
     unify(t, t, b) { _, _ -> found.set(true) }
     return found.get()

@@ -2,13 +2,23 @@
 // for each fact, as check_test.go's dump writes the Go checker's,
 // keyed by the node's offset and kind where it writes the line and
 // column. selfhost/out/checkcmp compares the two (doc/plans/checker-port.md,
-// section 5); it sorts both. Slice 1 writes the tables it covers:
-// Types, Vars, Funcs and Classes.
+// section 5); it sorts both. Slice 1 writes the tables it covers,
+// Types, Vars, Funcs and Classes, for the nodes it reads; each slice
+// widens the walk to the nodes it reads.
 package selfhost.check
 
 import kogo.table.pile
 import kogo.text.utf8
+import selfhost.syntax.ClassDecl
+import selfhost.syntax.Decl
 import selfhost.syntax.File
+import selfhost.syntax.FunDecl
+import selfhost.syntax.FuncType
+import selfhost.syntax.NamedType
+import selfhost.syntax.Param as SyntaxParam
+import selfhost.syntax.Type
+import selfhost.syntax.TypeAlias
+import selfhost.syntax.ValDecl
 import selfhost.syntax.parse
 
 // parsed reads a file with the Kogo parser, or gives null where it
@@ -37,20 +47,63 @@ fun funText(f: FunSym): String {
     return kind + describe(f, listOf())
 }
 
+// dump gives a line for each fact the tables hold for the nodes of
+// one file that slice 1 reads: its declarations' heads, with their
+// written types and parameters.
 fun dump(c: Checked, file: Int): List<String> {
     val lines = pile<String>()
-    fun add(n: Node, fact: String) {
-        if (n.file == file) {
-            lines.add("${n.offset} ${n.kind} $fact")
+    fun facts(n: Node) {
+        val at = "${n.offset} ${n.kind} "
+        c.facts.types[n]?.let { lines.add(at + ": " + it.text()) }
+        (c.facts.vars[n] ?: listOf()).forEach { v -> lines.add(at + "declares " + objectText(v) + ": " + v.type.text()) }
+        c.facts.funcs[n]?.let { k -> c.decls.funs[k]?.let { lines.add(at + "declares " + funText(it)) } }
+        c.facts.classes[n]?.let { lines.add(at + "declares type " + it.name) }
+    }
+    fun type(t: Type) {
+        when (t) {
+            is NamedType -> {
+                facts(Node(file, t.pos.offset, "NamedType"))
+                t.args.forEach { type(it) }
+            }
+            is FuncType -> {
+                facts(Node(file, t.pos.offset, "FuncType"))
+                t.receiver?.let { type(it) }
+                t.params.forEach { type(it) }
+                type(t.result)
+            }
         }
     }
-    val types = c.facts.types.toMap()
-    types.keys.forEach { n -> add(n, ": " + (types[n] ?: unknown).text()) }
-    val vars = c.facts.vars.toMap()
-    vars.keys.forEach { n -> (vars[n] ?: listOf()).forEach { v -> add(n, "declares " + objectText(v) + ": " + v.type.text()) } }
-    val funcs = c.facts.funcs.toMap()
-    funcs.keys.forEach { n -> funcs[n]?.let { k -> c.decls.funs[k]?.let { add(n, "declares " + funText(it)) } } }
-    val classes = c.facts.classes.toMap()
-    classes.keys.forEach { n -> classes[n]?.let { add(n, "declares type " + it.name) } }
+    fun params(ps: List<SyntaxParam>) {
+        for (p in ps) {
+            facts(Node(file, p.pos.offset, "Param"))
+            type(p.type)
+        }
+    }
+    fun decl(d: Decl) {
+        when (d) {
+            is ClassDecl -> {
+                facts(Node(file, d.pos.offset, "ClassDecl"))
+                params(d.params)
+                d.supers.forEach { type(it) }
+                d.body.forEach { decl(it) }
+            }
+            is FunDecl -> {
+                facts(Node(file, d.pos.offset, "FunDecl"))
+                d.receiver?.let { type(it) }
+                params(d.params)
+                d.result?.let { type(it) }
+            }
+            is ValDecl -> {
+                facts(Node(file, d.pos.offset, "ValDecl"))
+                d.receiver?.let { type(it) }
+                d.type?.let { type(it) }
+            }
+            is TypeAlias -> {
+                facts(Node(file, d.pos.offset, "TypeAlias"))
+                type(d.type)
+            }
+        }
+    }
+    c.files[file].decls.forEach { decl(it) }
     return lines.toList()
 }

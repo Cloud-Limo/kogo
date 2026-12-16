@@ -6,15 +6,19 @@
 # directory of its own, and runs the harness in selfhost/out/checkcmp:
 # both checkers give the same errors and facts the slices cover, on
 # every input. KOGO_CHECK_PORT names cusoon2's port, which joins the
-# inputs: KOGO_CHECK_PORT=../cusoon2/kogo mise run selfhost-check.
+# inputs, and KOGO_CHECK_EXT its binding files:
+# KOGO_CHECK_PORT=../cusoon2/kogo/port KOGO_CHECK_EXT=../cusoon2/kogo/go mise run selfhost-check.
+# KOGO_CHECK_DATABASE, a database URL, lets the Go checker sign the
+# port's literals, so that an error-free port's facts are compared.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 go run ./cmd/kogo emit selfhost selfhost/out
 corpus=$(mktemp -d)
 trap 'rm -rf "$corpus"' EXIT
 KOGO_CHECK_CORPUS=$corpus go test -count=1 ./check >/dev/null
-if [ -n "${KOGO_CHECK_PORT:-}" ]; then
-	KOGO_CHECK_PORT=$(cd "$KOGO_CHECK_PORT" && pwd)
-	export KOGO_CHECK_PORT
-fi
+for v in KOGO_CHECK_PORT KOGO_CHECK_EXT; do # the harness runs in its own directory
+	if [ -n "${!v:-}" ]; then
+		export "$v=$(cd "${!v}" && pwd)"
+	fi
+done
 KOGO_CHECK_CORPUS=$corpus go test -count=1 -tags selfhost -v -run TestSameCheck ./selfhost/out/checkcmp

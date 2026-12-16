@@ -123,9 +123,15 @@ data class Decls(
     val imports: Table<Imp, Qual>,             // what each file's imports bring, by the name it gives each
     val apiNames: Table<String, Node>,         // each api list by its package and name
     val places: Table<Node, Pos>,              // where each declaration is, for an error read from its symbol
+    // The keys of funcs, vals, types and members, in the order each
+    // came: the Go ranges over its maps.
+    val funcKeys: Pile<Qual>,
+    val valKeys: Pile<Qual>,
+    val typeKeys: Pile<Qual>,
+    val memberKeys: Pile<String>,
 )
 
-fun newDecls(): Decls = Decls(table(), pile(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table())
+fun newDecls(): Decls = Decls(table(), pile(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), pile(), pile(), pile(), pile())
 
 data class AliasSym(val decl: TypeAlias, val node: Node, val params: List<Param>, val vis: Vis)
 
@@ -293,7 +299,7 @@ fun Ctx.homes(name: String): List<Qual> {
     val parts = name.split(".")
     val imported = decls.imports[Imp(file, parts[0])]?.let { Qual(it.pkg, (listOf(it.name) + parts.drop(1)).joinToString(".")) }
     val out = listOfNotNull(imported, Qual(pkg, name), Qual("kogo", name)).filter { decls.pkgs[it.pkg] != null }
-    return out.distinctBy { it.pkg }
+    return out.distinct()
 }
 
 fun Ctx.importAll(f: File) {
@@ -428,6 +434,7 @@ fun Ctx.declare(d: Decl, outer: String) {
                 }
                 decls.objects.put(q, td)
             } else if (!taken(td.name)) {
+                decls.typeKeys.add(q)
                 decls.types.put(q, td)
             }
             for (m in d.body) {
@@ -470,6 +477,7 @@ fun Ctx.declare(d: Decl, outer: String) {
                     if (u != null && dv.visibility == "private" && u.vis.visibility == "private" && u.vis.file != file && decls.privs[Imp(file, d.name)] == null) {
                         decls.privs.put(Imp(file, d.name), g)
                     } else if (!taken(d.name)) {
+                        decls.valKeys.add(q)
                         decls.vals.put(q, g)
                         if (dv.visibility == "private") {
                             decls.privs.put(Imp(file, d.name), g)
@@ -590,27 +598,24 @@ data class Shared(val vis: Vis, val at: Node?, val name: String, val call: Boole
 // the module's, so another package's call of that name could mean the
 // internal one in Kotlin and never does in Kogo.
 fun Ctx.internals() {
-    val funcs = decls.funcs.toMap()
-    val vals = decls.vals.toMap()
-    val types = decls.types.toMap()
     for (p in decls.pkgList.toList()) {
         val all = pile<Shared>()
-        for (q in funcs.keys.filter { it.pkg == p }) {
-            for (n in funcs[q] ?: listOf()) {
+        for (q in decls.funcKeys.toList().filter { it.pkg == p }) {
+            for (n in decls.funcs[q] ?: listOf()) {
                 val f = decls.funs[n] ?: continue
                 all.add(Shared(f.vis, f.decl, q.name, f.kind != FuncKind.Getter))
             }
         }
-        for (q in vals.keys.filter { it.pkg == p }) {
-            val v = vals[q] ?: continue
+        for (q in decls.valKeys.toList().filter { it.pkg == p }) {
+            val v = decls.vals[q] ?: continue
             all.add(Shared(v.vis, v.decl, q.name, false))
             // Kotlin calls a val that holds a function, as a fun.
             if (nonNull(v.type) is FuncTy) {
                 all.add(Shared(v.vis, v.decl, q.name, true))
             }
         }
-        for (q in types.keys.filter { it.pkg == p }) {
-            val d = types[q] ?: continue
+        for (q in decls.typeKeys.toList().filter { it.pkg == p }) {
+            val d = decls.types[q] ?: continue
             if (d.ctor != null || d.kind == "data object") {
                 all.add(Shared(d.vis, d.decl, q.name, d.ctor != null))
             }
@@ -639,18 +644,15 @@ fun Ctx.internals() {
 // an interface's funs are compared among themselves.
 fun Ctx.overloads() {
     val groups = pile<List<FunSym>>()
-    val funcs = decls.funcs.toMap()
-    val types = decls.types.toMap()
-    val members = decls.members.toMap()
-    members.keys.forEach { name -> groups.add((members[name] ?: listOf()).mapNotNull { decls.funs[it] }) }
+    decls.memberKeys.toList().forEach { name -> groups.add((decls.members[name] ?: listOf()).mapNotNull { decls.funs[it] }) }
     for (p in decls.pkgList.toList()) {
-        for (q in funcs.keys.filter { it.pkg == p }) {
-            val fs = (funcs[q] ?: listOf()).mapNotNull { decls.funs[it] }
-            val ctor = types[q]?.ctor?.let { decls.funs[it] }
+        for (q in decls.funcKeys.toList().filter { it.pkg == p }) {
+            val fs = (decls.funcs[q] ?: listOf()).mapNotNull { decls.funs[it] }
+            val ctor = decls.types[q]?.ctor?.let { decls.funs[it] }
             groups.add(if (ctor != null) listOf(ctor) + fs else fs)
         }
-        for (q in types.keys.filter { it.pkg == p }) {
-            val d = types[q] ?: continue
+        for (q in decls.typeKeys.toList().filter { it.pkg == p }) {
+            val d = decls.types[q] ?: continue
             if (d.kind.endsWith("interface")) {
                 val methods = d.methods.mapNotNull { decls.funs[it] }
                 methods.map { it.name }.distinct().forEach { name -> groups.add(methods.filter { it.name == name }) }
@@ -661,13 +663,16 @@ fun Ctx.overloads() {
         val seen = table<String, List<FunSym>>()
         val erased = table<String, List<FunSym>>()
         for (f in fs) {
-            val s = shape(f, false) ?: continue
+            val (s, ok) = shape(f, false)
+            if (!ok) {
+                continue
+            }
             if (f.vis.pkg != "kogo" && !f.vis.pkg.startsWith("kogo.")) {
                 // As the JVM has them (spec.md 5.2), which kotlinc refuses.
                 // Each file is its own JVM class, so two files never clash.
-                val e = shape(f, true) ?: ""
+                val e = shape(f, true).first
                 val before = erased[e] ?: listOf()
-                val clash = before.firstOrNull { g -> shape(g, false) != s && f.vis.file == g.vis.file }
+                val clash = before.firstOrNull { g -> shape(g, false).first != s && f.vis.file == g.vis.file }
                 erased.put(e, before + f)
                 if (clash != null) {
                     errorAt(f.decl, "duplicate", "${describe(clash, listOf())}, in this file, has these parameter types and result once their type arguments and ? are dropped, as Kotlin compiles them, and kotlinc refuses the two: rename one")
@@ -694,11 +699,12 @@ fun Ctx.overloads() {
 // they are vals, their receiver and parameter types, each declared
 // type by its identity and each type parameter by its first use,
 // a ? on one dropped. erase gives them as the JVM has them, with the
-// result, type arguments and most ? dropped (spec.md 5.2). It is null
-// when one of those types failed to read.
-fun shape(f: FunSym, erase: Boolean): String? {
+// result, type arguments and most ? dropped (spec.md 5.2). ok is
+// false when one of those types failed to read.
+fun shape(f: FunSym, erase: Boolean): Pair<String, Boolean> {
     val b = pile<String>()
     val used = table<String, Int>()
+    val count = cell(0)
     val ok = cell(true)
     fun put(t: Ty) {
         when (t) {
@@ -706,8 +712,11 @@ fun shape(f: FunSym, erase: Boolean): String? {
                 b.add("#")
             } else {
                 val key = "${t.owner} ${t.name}"
-                val n = used[key] ?: used.toMap().size
-                used.put(key, n)
+                val n = used[key] ?: count.get()
+                if (used[key] == null) {
+                    used.put(key, n)
+                    count.set(n + 1)
+                }
                 b.add("#$n")
             }
             is Nullable -> {
@@ -756,7 +765,7 @@ fun shape(f: FunSym, erase: Boolean): String? {
         b.add(" : ")
         put(f.result)
     }
-    return if (ok.get()) b.toList().joinToString("") else null
+    return b.toList().joinToString("") to ok.get()
 }
 
 // primitive names the types the JVM tells from their nullable forms.
@@ -766,9 +775,15 @@ fun Ctx.addFunc(f: FunSym, receiver: Boolean) {
     facts.funcs.put(f.decl, f.decl)
     decls.funs.put(f.decl, f)
     if (f.external && receiver) {
+        if (decls.members[f.name] == null) {
+            decls.memberKeys.add(f.name)
+        }
         decls.members.put(f.name, (decls.members[f.name] ?: listOf()) + f.decl)
     } else {
         val q = Qual(pkg, f.name)
+        if (decls.funcs[q] == null) {
+            decls.funcKeys.add(q)
+        }
         decls.funcs.put(q, (decls.funcs[q] ?: listOf()) + f.decl)
     }
 }
@@ -1033,35 +1048,34 @@ fun Ctx.typ(t: Type): Ty {
     return r
 }
 
-fun Ctx.typ1(t: Type): Ty = when (t) {
-    is FuncType -> {
-        if (t.receiver != null && file != 0) {
-            error(t.pos, "function-receiver", "a function type has no receiver (spec.md 5): take the value as a parameter, or for Raise<E> return an Either<E, A>")
-        } else {
+fun Ctx.typ1(t: Type): Ty {
+    when (t) {
+        is FuncType -> {
+            if (t.receiver != null && file != 0) {
+                return error(t.pos, "function-receiver", "a function type has no receiver (spec.md 5): take the value as a parameter, or for Raise<E> return an Either<E, A>")
+            }
             val result = typ(t.result)
             val recv = t.receiver?.let { typ(it) }
             val f = FuncTy(recv, t.params.map { typ(it) }, result)
-            if (t.nullable) nullable(f) else f
+            return if (t.nullable) nullable(f) else f
+        }
+        is NamedType -> {
+            val args = t.args.map { typ(it) }
+            val (r, params) = named(t.pos, t.name)
+            if (r == unknown) {
+                return r
+            }
+            if (args.size != params.size) {
+                return error(t.pos, "type-arguments", "${t.name} takes ${params.size} type arguments, and ${args.size} are written here")
+            }
+            val s = subst(r, bind(params, args))
+            val e = raised(s)
+            if (e != null && file != 0) {
+                return error(t.pos, "raise-receiver", "${s.text()} is not written in a program (spec.md 9): return an Either<${e.text()}, A> from either<${e.text()}, A> { ... }, and bind it where it is called")
+            }
+            return if (t.nullable) nullable(s) else s
         }
     }
-    is NamedType -> namedType(t)
-}
-
-fun Ctx.namedType(t: NamedType): Ty {
-    val args = t.args.map { typ(it) }
-    val (r, params) = named(t.pos, t.name)
-    if (r == unknown) {
-        return r
-    }
-    if (args.size != params.size) {
-        return error(t.pos, "type-arguments", "${t.name} takes ${params.size} type arguments, and ${args.size} are written here")
-    }
-    val s = subst(r, bind(params, args))
-    val e = raised(s)
-    if (e != null && file != 0) {
-        return error(t.pos, "raise-receiver", "${s.text()} is not written in a program (spec.md 9): return an Either<${e.text()}, A> from either<${e.text()}, A> { ... }, and bind it where it is called")
-    }
-    return if (t.nullable) nullable(s) else s
 }
 
 // named finds the type called name: the type over its own parameters,

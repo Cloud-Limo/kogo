@@ -20,6 +20,7 @@ fun Ctx.declareMarker(d: ClassDecl, n: Node, name: String, v: Vis, taken: (Strin
     val td = TypeSym(d.kind, name, decl = n, vis = v)
     facts.classes.put(n, Qual(pkg, name))
     if (!taken(name)) {
+        decls.typeKeys.add(Qual(pkg, name))
         decls.types.put(Qual(pkg, name), td)
     }
 }

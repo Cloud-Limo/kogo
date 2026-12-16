@@ -12,9 +12,11 @@
 package checkcmp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,9 +25,9 @@ import (
 	"time"
 
 	"github.com/Cloud-Limo/kogo/check"
-	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	kg "github.com/Cloud-Limo/kogo/selfhost/out/internal/selfhost/check"
 	kgsyntax "github.com/Cloud-Limo/kogo/selfhost/out/internal/selfhost/syntax"
+	"github.com/Cloud-Limo/kogo/sqlpass"
 	"github.com/Cloud-Limo/kogo/syntax"
 )
 
@@ -34,7 +36,8 @@ const root = "../../.."
 // covered holds the codes slice 1 raises: the declarations'. An error
 // of one of them is compared where it stands at a node the slice
 // reads (coveredNodes); any other is not yet covered.
-var covered = codes("kogo-package", "external", "extension-decl", "extension-action", "extension-marker",
+// extension-marker is not yet: it reads the markers marks reads, slice 3's.
+var covered = codes("kogo-package", "external", "extension-decl", "extension-action",
 	"extension-handle", "duplicate", "unknown-import", "test-import", "test-only", "own-import", "member-import",
 	"nested-type", "marker", "for-host", "change-word", "val-type", "internal", "type-params", "override",
 	"action-kept", "external-object", "interface-fun", "go-name", "variance", "function-receiver",
@@ -76,8 +79,9 @@ type source struct{ Name, Text string }
 
 // An input is one check: the prelude's files, and the program's.
 type input struct {
-	name             string
-	prelude, program []source
+	name                  string
+	prelude, ext, program []source
+	sigs                  check.Signatures // nil, or the port's database
 }
 
 func read(t *testing.T, path string) string {
@@ -134,7 +138,7 @@ func inputs(t *testing.T) []input {
 			if err := json.Unmarshal([]byte(read(t, n)), &c); err != nil {
 				t.Fatal(err)
 			}
-			in = append(in, input{"case " + filepath.Base(n)[:12], c["prelude"], c["program"]})
+			in = append(in, input{"case " + filepath.Base(n)[:12], c["prelude"], nil, c["program"], nil})
 		}
 	}
 	pre := thePrelude(t)
@@ -142,12 +146,28 @@ func inputs(t *testing.T) []input {
 		names, _ := filepath.Glob(filepath.Join(root, dir, "*.kg"))
 		for _, n := range names {
 			name := dir + "/" + filepath.Base(n)
-			in = append(in, input{name, pre, []source{{filepath.Base(n), read(t, n)}}})
+			in = append(in, input{name, pre, nil, []source{{filepath.Base(n), read(t, n)}}, nil})
 		}
 	}
-	in = append(in, input{"selfhost", pre, kgFiles(t, filepath.Join(root, "selfhost"), root)})
+	in = append(in, input{"selfhost", pre, nil, kgFiles(t, filepath.Join(root, "selfhost"), root), nil})
 	if dir := os.Getenv("KOGO_CHECK_PORT"); dir != "" {
-		in = append(in, input{"cusoon2's port", pre, kgFiles(t, dir, dir)})
+		var ext []source // its binding files, as kogo check -ext reads them
+		if e := os.Getenv("KOGO_CHECK_EXT"); e != "" {
+			ext = kgFiles(t, e, e)
+		}
+		port := input{"cusoon2's port", pre, ext, kgFiles(t, dir, dir), nil}
+		// The Go checker asks the database of $KOGO_CHECK_DATABASE for
+		// its literals' signatures, so that its facts are compared.
+		if url := os.Getenv("KOGO_CHECK_DATABASE"); url != "" {
+			ctx := context.Background()
+			db, err := sqlpass.Connect(ctx, url)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { db.Close(ctx) })
+			port.sigs = check.Signer(ctx, db)
+		}
+		in = append(in, port)
 	}
 	return in
 }
@@ -322,26 +342,45 @@ func errLine(file string, line, column int, code, message string) string {
 	return string(b)
 }
 
+// Each parser reads a source once: the prelude is every input's.
+var goParsed, kogoParsed = map[source]*syntax.File{}, map[source]*kgsyntax.File{}
+
 func parseGo(srcs []source) ([]*syntax.File, error) {
 	var out []*syntax.File
 	for _, s := range srcs {
-		f, err := syntax.Parse(s.Name, []byte(s.Text))
-		if err != nil {
-			return nil, err
+		f, seen := goParsed[s]
+		if !seen {
+			f, _ = syntax.Parse(s.Name, []byte(s.Text))
+			goParsed[s] = f
+		}
+		if f == nil {
+			return nil, fmt.Errorf("refused")
 		}
 		out = append(out, f)
 	}
 	return out, nil
 }
 
+// panicked holds the sources the Kogo parser panics on: a fault of
+// its own, which the parsers' comparison is to hold.
+var panicked = map[source]bool{}
+
 func parseKogo(srcs []source) (out []kgsyntax.File, ok bool) {
+	var at source
 	defer func() {
-		if recover() != nil { // a fault of the Kogo parser's, which selfhost/out/compare holds
+		if recover() != nil {
+			panicked[at] = true
 			out, ok = nil, false
 		}
 	}()
 	for _, s := range srcs {
-		f := kg.Parsed(s.Name, s.Text)
+		f, seen := kogoParsed[s]
+		at = s
+		if !seen {
+			kogoParsed[s] = nil // should it panic
+			f = kg.Parsed(s.Name, s.Text)
+			kogoParsed[s] = f
+		}
 		if f == nil {
 			return nil, false
 		}
@@ -369,18 +408,26 @@ func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, un
 	if err != nil {
 		return nil, 0, 0, 0, "the Go parser refuses it"
 	}
+	ext, err := parseGo(in.ext)
+	if err != nil {
+		return nil, 0, 0, 0, "the Go parser refuses it"
+	}
 	kpre, ok1 := parseKogo(in.prelude)
+	kext, ok3 := parseKogo(in.ext)
 	kprogram, ok2 := parseKogo(in.program)
 	kcore := kg.Parsed("check/core.kg", core)
-	if !ok1 || !ok2 || kcore == nil {
+	if slices.ContainsFunc(slices.Concat(in.prelude, in.ext, in.program), func(s source) bool { return panicked[s] }) {
+		return nil, 0, 0, 0, "the Kogo parser panics"
+	}
+	if !ok1 || !ok2 || !ok3 || kcore == nil {
 		return nil, 0, 0, 0, "the Kogo parser refuses it"
 	}
-	info, goErrs := check.Check(pre, program, nil)
+	info, goErrs := check.CheckWith(pre, ext, program, in.sigs)
 	// The places slice 1 reads, by file name, and the nodes of the
 	// program's files.
 	places := map[place]bool{}
 	nodes := map[string][]syntax.Node{}
-	for _, f := range slices.Concat(pre, program) {
+	for _, f := range slices.Concat(pre, ext, program) {
 		for _, n := range coveredNodes(f) {
 			p := n.At()
 			places[place{f.Name, p.Line, p.Column}] = true
@@ -405,7 +452,7 @@ func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, un
 	var checked kg.Checked
 	if p := func() (p any) {
 		defer func() { p = recover() }()
-		checked = kg.CheckWith(*kcore, kpre, nil, kprogram)
+		checked = kg.CheckWith(*kcore, kpre, kext, kprogram)
 		return nil
 	}(); p != nil {
 		return []string{fmt.Sprintf("the Kogo checker panics: %v", p)}, 0, 0, uncovered, ""
@@ -428,7 +475,7 @@ func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, un
 	}
 	// Facts, where there is no error.
 	for i, f := range program {
-		index := int32(1 + len(pre) + i)
+		index := int32(1 + len(pre) + len(ext) + i)
 		mine := map[string]bool{}
 		for _, n := range nodes[f.Name] {
 			mine[fmt.Sprintf("%d %s", n.At().Offset, kind(n))] = true
@@ -461,14 +508,13 @@ func at(lines []string, i int) string {
 	return "(the end)"
 }
 
-var _ = kogo.List[int](nil)
-
 // Both checkers give the same covered errors, in order, and the same
 // covered facts, on every input.
 func TestSameCheck(t *testing.T) {
 	failed := 0
 	totals := map[string]int{}
 	var kogoTime time.Duration
+	skips := map[string]int{}
 	start := time.Now()
 	for _, in := range inputs(t) {
 		diffs, errs, facts, uncovered, skip := compare(in, &kogoTime)
@@ -485,6 +531,7 @@ func TestSameCheck(t *testing.T) {
 		totals[group+" uncovered"] += uncovered
 		if skip != "" {
 			totals[group+" skipped"]++
+			skips[group+" "+skip]++
 			continue
 		}
 		if len(diffs) > 0 {
@@ -499,6 +546,9 @@ func TestSameCheck(t *testing.T) {
 			t.Logf("%-10s %4d inputs, %d differing, %d skipped: %d errors and %d facts compared, %d errors not yet covered",
 				g, totals[g+" inputs"], totals[g+" differing"], totals[g+" skipped"], totals[g+" errors"], totals[g+" facts"], totals[g+" uncovered"])
 		}
+	}
+	for _, why := range slices.Sorted(maps.Keys(skips)) {
+		t.Logf("skipped, %s: %d", why, skips[why])
 	}
 	t.Logf("in all %v, the Kogo checker %v of it", time.Since(start).Round(time.Millisecond), kogoTime.Round(time.Millisecond))
 	if failed > 20 {

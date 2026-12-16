@@ -33,12 +33,11 @@ import (
 
 const root = "../../.."
 
-// covered holds the codes slices 1 and 2 raise: the declarations',
-// and the expressions', calls' and statements'. An error of one of
-// them is compared where it stands at a node the slices read
-// (coveredNodes); any other is not yet covered. extension-marker is
-// not yet: it reads the markers marks reads, slice 3's. Of slice 2's
-// files, regex-pattern and moment-text read Go's own regexp and
+// covered holds the codes slices 1 to 3 raise: the declarations',
+// the expressions', calls' and statements', and the markers' and
+// Kotlin's refusals. An error of one of them is compared where it
+// stands at a node the slices read (coveredNodes); any other is not
+// yet covered. Of slice 2's files, regex-pattern and moment-text read Go's own regexp and
 // time, panics-on-input and plain-serve slice 4's and 5's
 // facts, and idle-action what action.go's acts sets: not yet.
 var covered = codes("kogo-package", "external", "extension-decl", "extension-action",
@@ -56,23 +55,17 @@ var covered = codes("kogo-package", "external", "extension-decl", "extension-act
 	"not-callable", "nullable", "number-mix", "number-range", "outside-loop", "raise-escape", "raise-scope",
 	"raise-this", "raise-type", "range-not-value", "sort-key", "sql-placement", "underscore", "uninitialized",
 	"val-assigned", "value-unused", "var-in-tx", "when-branch", "when-needs-else", "when-not-exhaustive",
-	"with-index", "zone-offset", "missing-return", "return-type")
+	"with-index", "zone-offset", "missing-return", "return-type",
+	// slice 3's
+	"extension-marker", "opt-in", "const", "exposed", "visibility", "data-class",
+	"extension-member", "this-member", "val-order")
 
 // notYet holds what begins or ends the message of each error a later
 // slice raises at a declaration with a code of covered: its fun is
 // not yet ported. Each slice takes off the lines of its funs.
 var notYet = []string{
-	"not a typealias: remove @",                  // kotlin.go's topLevel, slice 3
-	"override goes on a data class's member",     // kotlin.go's topLevel
-	"an interface's member is not external",      // kotlin.go's interfaceMember
-	"which this would hide without override",     // kotlin.go's interfaceMember
-	" twice: rename one", " twice: name it once", // kotlin.go's twice
-	"declares a marker, and goes only on one", "is not a marker: a ", // marker.go's marks
-	"and a private val is its file's alone", "Go's own already: take @ForHost off", // marker.go's hosts
-	"its type holds a function, which Go could call",             // marker.go's hostsNoFun
 	", a var declared outside this block, which holds a Tx",      // table.go's txCalls, slice 4
 	"an action, and is not passed straight to a parameter",       // action.go's acting, slice 4
-	"takes its return type from a fun that takes its own from",   // cycles.go's inferredCycles
 	"and a queue's name is a value, which a test hands to serve", // work.go's works, slice 5
 }
 

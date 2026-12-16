@@ -68,7 +68,7 @@ fun Ctx.call(e: Call, want: Ty?): Ty {
                         }
                         v != null -> {
                             see(fn.pos, name, v.vis)
-                            // demand is marker.go's: slice 3.
+                            demand(fn.pos, name, v.vis)
                             facts.uses.put(exprNode(fn), VarRef(v))
                             facts.types.put(exprNode(fn), v.type)
                             read(VarRef(v))
@@ -186,7 +186,9 @@ fun Ctx.call(e: Call, want: Ty?): Ty {
     val f = if (k != null) decls.funs[k] else null
     if (call != null && f != null) {
         facts.uses.put(exprNode(e.fn), FunRef(f.decl))
-        // thisMember is kotlin.go's: slice 3.
+        if (recv == null && !local && f.kind == FuncKind.Fun && f.receiver == null && f.owner == null) {
+            thisMember(e.fn.at(), name, false, f.vis)
+        }
         fails(e, call, f)
         zoneOffset(e, f)
         // regexPattern reads Go's own regexp: not yet ported (decisions.md).
@@ -1074,7 +1076,7 @@ fun Ctx.apply(at: Node, wpos: Pos, k: Candidate, recv: Expr?, typeArgs: List<Typ
         if (f.kind == FuncKind.ToString && fr != null && !charText(wpos, subst(fr, b.get()), "by toString()")) {
             functionText(wpos, subst(fr, b.get()), "in toString()")
         }
-        // demand is marker.go's: slice 3.
+        demand(wpos, f.name, f.vis)
     }
     // acts is action.go's, and outlives, of db.tx's type parameters, held.go's: slice 4.
     return subst(f.result, b.get())

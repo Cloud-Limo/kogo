@@ -1,11 +1,11 @@
-// A port of check/cycles.go's import cycles. Its vals and
-// inferredCycles read the graph the bodies make: slice 3's.
+// A port of check/cycles.go.
 package selfhost.check
 
 import kogo.table.Table
 import kogo.table.pile
 import kogo.table.table
 import selfhost.syntax.Ident
+import selfhost.syntax.ValDecl
 
 // A step is what one file takes from another package: its imports
 // of that package, the first one first.
@@ -117,3 +117,221 @@ fun Ctx.cycles(first: Int) {
         cx.error((imps[best] ?: listOf())[0].pos, "import-cycle", "packages import each other: ${told.joinToString("; ")}; move what one package takes from another into a package both may import")
     }
 }
+
+// vals refuses a top-level val whose value refers, directly or through
+// the vals and funs it refers to, to itself or to a val declared below
+// it in its file, and the files of a package whose vals use each other
+// (spec.md 6). Kotlin reads such a val before it holds its value, or
+// refuses it; Go orders the vals by what they refer to and refuses a
+// cycle. A cycle of vals is told once, at its first val; a cycle of
+// files at the val that leads out of its first file.
+// Kogo's: an Object is the Node that declares it, and program the
+// index of the program's first file.
+fun Ctx.vals(program: Int) {
+    // The program's top-level vals, in order, and the file of each
+    // top-level val and fun: what Kotlin sets up a file's vals to use.
+    val vals = pile<Node>()
+    val top = table<Node, Int>()
+    for (fi in program until files.size) {
+        val cx = enter(fi)
+        for (d in files[fi].decls) {
+            val n = cx.declNode(d)
+            if (facts.funcs[n] != null) {
+                top.put(n, fi)
+            }
+            if (d is ValDecl && (facts.vars[n] ?: listOf()).isNotEmpty()) {
+                top.put(n, fi)
+                vals.add(n)
+            }
+        }
+    }
+    // A call of an interface's fun may be the fun of that name in any
+    // type that implements it: each counts as read through it.
+    // Kogo's: a Func with an Owner is one of its type's Methods, read
+    // from each type, where the Go ranges over Funcs; Table's toMap
+    // would take time in the square of its size.
+    val impls = table<Node, List<Node>>()
+    val implKeys = pile<Node>()
+    val owners = table<Qual, Boolean>()
+    for (q in decls.typeKeys.toList()) {
+        val td = decls.types[q] ?: continue
+        if (owners[q] != null) {
+            continue
+        }
+        owners.put(q, true)
+        for (fn in td.methods) {
+            val f = decls.funs[fn] ?: continue
+            for (s in td.supers) {
+                for (m in typeSym(s.decl).methods) {
+                    if (decls.funs[m]?.name == f.name) {
+                        if (impls[m] == null) {
+                            implKeys.add(m)
+                        }
+                        impls.put(m, (impls[m] ?: listOf()) + fn)
+                    }
+                }
+            }
+        }
+    }
+    for (m in implKeys.toList()) {
+        impls.put(m, (impls[m] ?: listOf()).sortedBy { it.offset }.sortedBy { files[it.file].name })
+    }
+    // A search from each val: the way to each object it reaches, those
+    // in the order reached, and the way back to itself, if any.
+    val way = table<Way, Node>()
+    val order = table<Node, List<Node>>()
+    val cycle = table<Node, List<String>>()
+    for (g in vals.toList()) {
+        way.put(Way(g, g), g)
+        val queue = table<Int, Node>()
+        queue.put(0, g)
+        var size = 1
+        var i = 0
+        val reached = pile<Node>()
+        while (i < size) {
+            val at = queue[i] ?: g
+            i += 1
+            for (r in readsOf(at) + (impls[at] ?: listOf())) {
+                if (r == g && cycle[g] == null) {
+                    cycle.put(g, trail(way, g, at))
+                }
+                if (way[Way(g, r)] == null) {
+                    way.put(Way(g, r), at)
+                    queue.put(size, r)
+                    size += 1
+                    reached.add(r)
+                }
+            }
+        }
+        order.put(g, reached.toList())
+    }
+    val links = table<Int, List<Link>>()
+    val linked = table<FilePair, Boolean>()
+    val told = table<Node, Boolean>()
+    for (g in vals.toList()) {
+        val f = top[g] ?: continue
+        val cx = enter(f)
+        val gName = objName(g)
+        val through = cycle[g]
+        val onCycle = through != null
+        if (through != null && told[g] == null) {
+            for (v in vals.toList()) {
+                if (way[Way(g, v)] != null && way[Way(v, g)] != null) {
+                    told.put(v, true)
+                }
+            }
+            cx.errorAt(g, "val-order", "the value of $gName refers to $gName itself${by(through)} (spec.md 6): compute it without $gName, or make one of these a fun")
+        }
+        for (r in order[g] ?: listOf()) {
+            if (decls.funs[r] == null && r.file == f && r.offset > g.offset) {
+                if (way[Way(r, g)] == null) {
+                    val vName = objName(r)
+                    cx.errorAt(g, "val-order", "the value of $gName refers to $vName${by(trail(way, g, way[Way(g, r)] ?: g))}, which is declared below it in this file (spec.md 6): declare $vName above $gName")
+                    break
+                }
+            }
+        }
+        // A val on a cycle is refused already, so uses no file.
+        for (r in order[g] ?: listOf()) {
+            val to = top[r]
+            if (!onCycle && to != null && to != f && files[to].pkg.name == files[f].pkg.name && linked[FilePair(f, to)] == null) {
+                linked.put(FilePair(f, to), true)
+                links.put(f, (links[f] ?: listOf()) + Link(g, r, trail(way, g, way[Way(g, r)] ?: g)))
+            }
+        }
+    }
+    // The shortest cycle of files from each file on none told yet.
+    val done = table<Int, Boolean>()
+    for (f in program until files.size) {
+        var last: Link? = null
+        val from = table<Int, Link>()
+        val seen = table<Int, Boolean>()
+        seen.put(f, true)
+        val queue = table<Int, Int>()
+        queue.put(0, f)
+        var size = 1
+        var i = 0
+        while (i < size && last == null && done[f] == null) {
+            val at = queue[i] ?: f
+            i += 1
+            for (l in links[at] ?: listOf()) {
+                val to = top[l.r] ?: -1
+                if (to == f) {
+                    last = l
+                    break
+                } else if (seen[to] == null) {
+                    seen.put(to, true)
+                    from.put(to, l)
+                    queue.put(size, to)
+                    size += 1
+                }
+            }
+        }
+        val end = last ?: continue
+        var names = listOf<String>()
+        var steps = listOf<String>()
+        var first = end
+        var next: Link? = end
+        while (true) {
+            val l = next ?: break
+            val lf = top[l.g] ?: f
+            done.put(lf, true)
+            names = listOf(files[lf].name) + names
+            steps = listOf("${objName(l.g)} refers to ${objName(l.r)} in ${files[top[l.r] ?: f].name}${by(l.through)}") + steps
+            first = l
+            next = from[lf]
+        }
+        enter(f).errorAt(first.g, "val-order", "the vals of ${names.joinToString(", ")} use each other's files (spec.md 6): ${steps.joinToString("; ")}; Kotlin sets up a file's vals when it first uses the file, so one may be read before it holds its value: move these vals into one file, or make one of them a fun")
+    }
+}
+
+// A Way is a step of vals' search from the val g: the object o was
+// reached from what the table holds. Kogo's: the Go's way[g][o].
+data class Way(val g: Node, val o: Node)
+
+// A Link is the Go's link: g uses r, in another file of its package.
+data class Link(val g: Node, val r: Node, val through: List<String>)
+
+// readsOf gives the objects the val or fun at o refers to. Kogo's:
+// the Go's c.reads[o], whose Objects are pointers.
+fun Ctx.readsOf(o: Node): List<Node> = (decls.reads[o] ?: listOf()).mapNotNull { r ->
+    when (r) {
+        is VarRef -> r.v.decl
+        is FunRef -> r.fn
+        else -> null
+    }
+}
+
+// trail names the objects on the way from g to o, o last, g not.
+fun Ctx.trail(way: Table<Way, Node>, g: Node, o: Node): List<String> {
+    var names = listOf<String>()
+    var at = o
+    while (at != g) {
+        names = listOf(objName(at)) + names
+        at = way[Way(g, at)] ?: g
+    }
+    return names
+}
+
+// objName is the Go's name, whose name Kogo's ext funs would shadow.
+fun Ctx.objName(o: Node): String {
+    val f = decls.funs[o]
+    val owner = f?.owner
+    if (f != null && owner != null && f.kind != FuncKind.Constructor) {
+        return owner.name + "." + f.name
+    } else if (f != null) {
+        return f.name
+    }
+    return facts.vars[o]?.firstOrNull()?.name ?: ""
+}
+
+fun by(through: List<String>): String {
+    if (through.isEmpty()) {
+        return ""
+    }
+    return ", through " + through.joinToString(", ")
+}
+
+// A FilePair is the Go's [2]*syntax.File: vals' linked, a file that
+// uses another.
+data class FilePair(val from: Int, val to: Int)

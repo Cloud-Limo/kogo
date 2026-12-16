@@ -1,0 +1,62 @@
+// What slice 1 needs of check/expr.go, in its order: the scope's type
+// parameters, the prelude's types, and holdsFunc. The rest is slice 2's.
+package selfhost.check
+
+import kogo.table.Table
+import kogo.table.table
+
+// open begins a scope that holds a declaration's type parameters.
+fun Ctx.open(tps: List<Param>): Ctx = copy(typeParams = typeParams + tps)
+
+fun Ctx.typeParam(name: String): Param? = typeParams.lastOrNull { it.name == name }
+
+// prelude gives a type of package kogo that the core knows by name:
+// List, Set, Map, Pair and Triple, and the core's own Either and Raise.
+fun Ctx.prelude(name: String): Qual? = if (decls.types[Qual("kogo", name)] != null) Qual("kogo", name) else null
+
+// holdsFunc names where a value of t holds a function (spec.md 3): a
+// declaration's property, "it" for t or a type argument itself, or ""
+// for nowhere; or, given the ByteArray's, the Re2's or the Char's
+// declaration, where it holds one of those instead. A declaration is
+// read unsubstituted, once, and its type arguments apart, so a type
+// that refers to itself ends.
+fun Ctx.holdsFunc(t: Ty, bytes: Qual?, seen: Table<Qual, Boolean>): String {
+    when (t) {
+        is FuncTy -> if (bytes == null) {
+            return "it"
+        }
+        is Nullable -> return holdsFunc(t.elem, bytes, seen)
+        is Named -> {
+            if (bytes != null && t.decl == bytes) {
+                return "it"
+            }
+            for (a in t.args) {
+                val where = holdsFunc(a, bytes, seen)
+                if (where != "") {
+                    return where
+                }
+            }
+            if (seen[t.decl] != null) {
+                return ""
+            }
+            seen.put(t.decl, true)
+            val d = typeSym(t.decl)
+            for (v in d.variants) {
+                val where = holdsFunc(Named(v), bytes, seen)
+                if (where != "") {
+                    return where
+                }
+            }
+            for (p in d.props) {
+                val where = holdsFunc(p.type, bytes, seen)
+                if (where == "it") {
+                    return d.name + "'s property " + p.name
+                } else if (where != "") {
+                    return where
+                }
+            }
+        }
+        else -> {}
+    }
+    return ""
+}

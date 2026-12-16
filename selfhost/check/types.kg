@@ -1,0 +1,232 @@
+// A port of check/types.go: the checker's types, and how one fits,
+// joins and binds another (doc/plans/checker-port.md, section 1).
+package selfhost.check
+
+import kogo.table.cell
+
+// A Ty is a Named, a Nullable, a FuncTy or a Param.
+sealed interface Ty
+
+// A Named is a declared type with its type arguments, one for each
+// of its parameters: Int, List<T>, Outcome.Ok<Int>. A typealias is
+// already replaced by what it names.
+data class Named(val decl: Qual, val args: List<Ty> = listOf()) : Ty
+
+// A Nullable is T?. Its Elem is never a Nullable; null itself is
+// Nothing?.
+data class Nullable(val elem: Ty) : Ty
+
+// A FuncType is (A, B) -> R, or the block of a raise scope,
+// Raise<E>.() -> R, whose Receiver is Raise<E>.
+data class FuncTy(val receiver: Ty?, val params: List<Ty>, val result: Ty) : Ty
+
+// A TypeParam is a type parameter of a declaration, read inside it.
+data class Param(val owner: String, val name: String, val out: Boolean) : Ty
+
+// unknown is the type of an expression that failed to check. It fits
+// anything, so that one error does not cause others.
+data object Unknown : Ty
+
+val unknown: Ty = Unknown
+
+fun Ty.text(): String = when (this) {
+    is Unknown -> "?"
+    is Param -> name
+    is Named -> decl.name + list("<", args, ">")
+    is FuncTy -> {
+        val s = "(" + list("", params, "") + ") -> " + result.text()
+        val r = receiver
+        if (r != null) r.text() + "." + s else s
+    }
+    is Nullable -> if (elem is FuncTy) "(" + elem.text() + ")?" else elem.text() + "?"
+}
+
+// list prints ts between open and close, or nothing when there are
+// none and open is set.
+fun list(open: String, ts: List<Ty>, close: String): String =
+    if (ts.isEmpty() && open != "") "" else open + ts.joinToString(", ") { it.text() } + close
+
+// The builtins' declarations, each in package kogo.
+val builtinNames: List<String> = listOf("Boolean", "Int", "Long", "Double", "String", "Char", "Unit", "Nothing")
+
+fun builtin(name: String): Named = Named(Qual("kogo", name))
+
+val tBoolean: Named = builtin("Boolean")
+val tInt: Named = builtin("Int")
+val tLong: Named = builtin("Long")
+val tDouble: Named = builtin("Double")
+val tString: Named = builtin("String")
+val tChar: Named = builtin("Char")
+val tUnit: Named = builtin("Unit")
+val tNothing: Named = builtin("Nothing")
+val tNull: Ty = Nullable(tNothing)
+
+fun isType(t: Ty, n: Named): Boolean = t is Named && t.decl == n.decl
+
+// whole reports whether t is Int or Long.
+fun whole(t: Ty): Boolean = isType(t, tInt) || isType(t, tLong)
+
+fun nullable(t: Ty): Ty = if (t is Nullable || t == unknown) t else Nullable(t)
+
+fun nonNull(t: Ty): Ty = if (t is Nullable) t.elem else t
+
+// fits reports whether a value of type got may stand where want is
+// wanted (spec.md 5.1).
+fun Ctx.fits(got: Ty, want: Ty): Boolean {
+    if (got == unknown || want == unknown || isType(got, tNothing)) {
+        return true
+    }
+    if (want is Nullable) {
+        return fits(nonNull(got), want.elem)
+    }
+    return when (got) {
+        is Named -> {
+            if (want !is Named) {
+                return false
+            }
+            val g = lift(got, want.decl) ?: return false
+            val ps = typeSym(want.decl).params
+            ps.mapIndexed { i, p -> i to p }.all { (i, p) -> fits(g.args[i], want.args[i]) && (p.out || fits(want.args[i], g.args[i])) }
+        }
+        is FuncTy -> {
+            if (want !is FuncTy || got.params.size != want.params.size || !fits(got.result, want.result) || (got.receiver == null) != (want.receiver == null)) {
+                return false
+            }
+            val gr = got.receiver
+            val wr = want.receiver
+            if (gr != null && wr != null && !fits(gr, wr)) {
+                return false
+            }
+            got.params.zip(want.params).all { (g, w) -> fits(w, g) }
+        }
+        else -> got == want
+    }
+}
+
+// lift gives n as the type target that it implements, or nil: an
+// Outcome.Ok<Int> as an Outcome<Int>.
+fun Ctx.lift(n: Named, target: Qual): Named? {
+    if (n.decl == target) {
+        return n
+    }
+    val d = typeSym(n.decl)
+    for (s in d.supers) {
+        val r = lift(Named(s.decl, substAll(s.args, bind(d.params, n.args))), target)
+        if (r != null) {
+            return r
+        }
+    }
+    return null
+}
+
+// join gives the common type of a and b (spec.md 5.1): the wider when
+// one fits the other, and the sealed interface of two of its variants.
+fun Ctx.join(a: Ty, b: Ty): Ty? {
+    if (fits(a, b)) {
+        return b
+    }
+    if (fits(b, a)) {
+        return a
+    }
+    val an = nonNull(a)
+    val bn = nonNull(b)
+    if (an != a || bn != b) {
+        val t = join(an, bn)
+        return if (t == null) null else nullable(t)
+    }
+    if (a !is Named || b !is Named) {
+        return null
+    }
+    for (s in typeSym(a.decl).supers) {
+        val sd = typeSym(s.decl)
+        val sx = lift(a, s.decl)
+        val sy = lift(b, s.decl)
+        if (sd.kind != "sealed interface" || sx == null || sy == null) {
+            continue
+        }
+        val args = sd.params.mapIndexed { i, p ->
+            val t = join(sx.args[i], sy.args[i])
+            if (t == null || !p.out && !fits(t, sx.args[i])) null else t
+        }
+        if (args.all { it != null }) {
+            return Named(s.decl, args.filterNotNull())
+        }
+    }
+    return null
+}
+
+// A binding gives the type that stands for each type parameter. In a
+// call, a parameter not yet settled is there with no type.
+typealias Binding = List<Pair<Param, Ty?>>
+
+fun bind(params: List<Param>, args: List<Ty>): Binding = params.zip(args)
+
+// bound gives what b settles p to, null where b holds p unsettled or
+// does not hold it: Go's b[p].
+fun bound(b: Binding, p: Param): Ty? = b.firstOrNull { it.first == p }?.second
+
+fun subst(t: Ty, b: Binding): Ty = when (t) {
+    is Param -> bound(b, t) ?: t
+    is Nullable -> nullable(subst(t.elem, b))
+    is Named -> if (t.args.isNotEmpty() && b.isNotEmpty()) Named(t.decl, substAll(t.args, b)) else t
+    is FuncTy -> FuncTy(t.receiver?.let { subst(it, b) }, substAll(t.params, b), subst(t.result, b))
+    is Unknown -> t
+}
+
+// Subst gives t with each of params replaced by the type of args in
+// its place: a declaration's type as one use of it reads.
+fun substOf(t: Ty, params: List<Param>, args: List<Ty>): Ty = subst(t, bind(params, args))
+
+fun substAll(ts: List<Ty>, b: Binding): List<Ty> = ts.map { subst(it, b) }
+
+// open reports whether t mentions a type parameter that b has not
+// settled.
+fun Ctx.open(t: Ty, b: Binding): Boolean {
+    val found = cell(false)
+    unify(t, t, b) { _, _ -> found.set(true) }
+    return found.get()
+}
+
+// unify matches the pattern p against the type a, and calls found for
+// each type parameter of p that b has not settled, with the type that
+// a has in its place.
+fun Ctx.unify(p: Ty, a: Ty, b: Binding, found: (Param, Ty) -> Unit) {
+    if (a == unknown) { // what failed settles them as unknown, to say no more
+        if (p != unknown) {
+            unify(p, p, b) { tp, _ -> found(tp, unknown) }
+        }
+        return
+    }
+    when (p) {
+        is Param -> if (b.any { it.first == p && it.second == null }) {
+            found(p, a)
+        }
+        is Nullable -> unify(p.elem, nonNull(a), b, found)
+        is Named -> {
+            val an = nonNull(a)
+            if (an !is Named) {
+                return
+            }
+            val up = lift(an, p.decl)
+            val down = lift(p, an.decl)
+            if (up != null) {
+                p.args.zip(up.args).forEach { (x, y) -> unify(x, y, b, found) }
+            } else if (down != null) {
+                down.args.zip(an.args).forEach { (x, y) -> unify(x, y, b, found) }
+            }
+        }
+        is FuncTy -> {
+            val af = nonNull(a)
+            if (af is FuncTy && af.params.size == p.params.size) {
+                val pr = p.receiver
+                val ar = af.receiver
+                if (pr != null && ar != null) {
+                    unify(pr, ar, b, found)
+                }
+                p.params.zip(af.params).forEach { (x, y) -> unify(x, y, b, found) }
+                unify(p.result, af.result, b, found)
+            }
+        }
+        is Unknown -> {}
+    }
+}

@@ -11217,6 +11217,53 @@ the plan's lean, the merge check from slice 6.
 
 Reopens when a switch is weighed, as above.
 
+## The checker's port, slice 1: keys and the comparison (DEV-1825), 16 Dec 2026
+
+Choices `doc/plans/checker-port.md` left open, made in slice 1:
+
+- `Node.kind` is a `String`, the tree type's Go name (`FunDecl`), as
+  the dump prints it. Not taken: an enum, which the dump would map
+  back to the same text.
+- A type parameter is `Param(owner, name, out)`, `owner` a `String`
+  naming its declaration (`fun 3:120`, `type kogo.List`, `alias
+  3:40`). Not taken: a sealed key, a type with three variants for one
+  comparison.
+- A fun is keyed by the node that declares it, a constructor by its
+  class's; `Funcs` holds that key. `copy`, `toString` and `valueOf`
+  come with slice 2, under the class's node with a kind of their own.
+- An import is `Imp(file, local)` to `Qual(pkg, name)`; one with `as`
+  is told by `name != local`, where the Go compares a renamed copy of
+  the package.
+- `Decls.places` keeps each declaration's `Pos`, for an error read
+  from a symbol in another file (`internals`, `overloads`, `conform`),
+  where the Go sets `c.file` and reads the node.
+- `funcs`, `vals`, `types` and `members` keep their keys in a `Pile`
+  each. Kogo's `Map` keyed by a data class is a list, so `toMap()` on
+  a `Node`- or `Qual`-keyed table is quadratic: the dump by `toMap()`
+  took the comparison 82 s, by walking the file's nodes 2 s. Not
+  taken: `toMap()`, until a `Map` keyed by a data class hashes.
+- `checkWith` takes `check/core.kg` parsed by its caller: the Go
+  embeds it, which Kogo cannot.
+- The comparison covers an error when its code is one slice 1 raises,
+  it stands at a node slice 1 reads, and its message is not one of
+  `notYet`'s, those a later slice's fun raises with the same code at a
+  declaration (`twice`, `topLevel`, `marks`). Each slice widens the
+  walk and shortens the list. `extension-marker` waits for `marks`.
+- `KOGO_CHECK_EXT` hands the port's binding files to both checkers,
+  and `KOGO_CHECK_DATABASE` lets the Go checker sign the port's
+  literals, so that an error-free port's facts are compared before
+  slice 6. Not taken: the port's facts compared only from slice 6.
+- Where a Go name cannot stand in Kogo, the port renames it: `val` is
+  `globalVal` and `class` is `classOf`, both Kogo's words; `is` is
+  `isType`, a word too; `Subst` is `substOf`, since it and `subst`
+  would emit one Go name; `builtins` is `builtinNames`, a list of
+  names whose `TypeSym`s are made on lookup; `ForHost` is `forHost`,
+  a fun's name beginning lower case; and a type's `String()` is
+  `text()`, as the plan says. Not taken: the Go's names, which Kogo
+  refuses or emits twice.
+
+Reopens if a later slice finds a key here that it cannot extend.
+
 ## Table.getOrPut reads a null value as no value (DEV-1824), 16 Dec 2026
 
 `getOrPut` on a `Table<K, V?>` whose key holds null runs its block

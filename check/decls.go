@@ -1157,6 +1157,9 @@ func misplaced(t Type, out bool) *TypeParam {
 	return nil
 }
 
+// Describe is describe unbound, for a comparison outside this package.
+func Describe(f *Func) string { return describe(f, nil) }
+
 // describe prints a function as it is declared, without its receiver
 // when it is a member: fun fee(distance: Long): Long.
 func describe(f *Func, b binding) string {

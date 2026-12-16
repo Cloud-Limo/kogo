@@ -11348,6 +11348,47 @@ Reopens if slice 3 or a later one finds a scope, a binding or a key
 here that it cannot extend, or a binding for Go's `regexp` and
 `time.Parse` errors lands.
 
+## The checker's port, slice 3: markers, refusals and vals (DEV-1833), 16 Dec 2026
+
+Choices `doc/plans/checker-port.md` and slices 1 and 2 left open,
+made in slice 3:
+
+- A symbol's markers are set in its `Vis` before it is put, by
+  `copy`, where the Go sets `markers` on the pointer after making it:
+  a fun's before `signature`, a val's with its type, a property's and
+  a constructor's as they are made. Not taken: a table of markers by
+  node, which `demand` would read beside the `Vis` it is given.
+- A file's opt-ins are `Decls.optIns`, a `Table<OptIn, Boolean>` keyed
+  by `OptIn(file, marker)`, the Go's `optIns[f][d]`.
+- `inferredCycles` reads `Decls.inferred`, a `Pile` of the funs whose
+  body is `=` with no stated result, which `body` adds to: the Go
+  reads each `Func`'s `Decl`, and a `FunSym` holds only its node. A
+  local fun is in it, as the Go's `Funcs` has one. Not taken: walking
+  the files' declarations, which misses local funs (the comparison's
+  `n8b-self-inference.kg`).
+- `vals` keys an object by the node that declares it; its search
+  keeps a queue in a `Table<Int, Node>` with a count, `way` in a
+  `Table<Way, Node>` keyed by `Way(g, o)`, and reads the funs with an
+  owner from each type's `methods`. `Table.toMap()` and a `List`
+  grown by `+` take time in the square of their size: by them, the
+  Kogo checker took 7.6 s of the comparison, against 1.8 s by these.
+- Two local funs that call themselves, `hostsNoFun`'s and `constant`'s
+  `fixed`, are top-level funs, `holdsFun` and `fixed`, since Kogo's
+  local funs do not call themselves; `name` is `objName`, beside the
+  many `name`s Kogo's scope holds.
+- `members.kt` and `receivers.kt` write the Kogo tables given `kg`,
+  into `selfhost/check/members_gen.kg` and `receivers_gen.kg`;
+  `check`'s `TestGeneratedKogo` holds them to the Go tables name for
+  name, so a table made again for one and not the other fails
+  `go test`. Not taken: the comparison reading the tables, which only
+  `mise run selfhost-check` runs.
+- The comparison now walks every marker and the file's `@file:OptIn`
+  lines, and the Kogo dump the opt-ins' `ClassRef`s: `notYet` keeps
+  slices 4's and 5's messages alone.
+
+Reopens if a later slice needs a symbol's markers before its
+signature is read, or Kogo's `Map` keyed by a data class hashes.
+
 ## The Kogo lexer steps a sql literal a character at a time (DEV-1830), 16 Dec 2026
 
 Where the Go's `sql` steps past a byte that is no template with

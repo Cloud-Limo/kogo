@@ -299,7 +299,8 @@ each local `val` (`check/stmt.go`), quadratic in a program with many
 errors. Change: `external val <T> Pile<T>.size: Int`, a read, allowed
 wherever `toList()` is. 4 / 6.
 
-**C7. `String.replace(regex) { m -> ... }`. (K) Landed as DEV-1818.**
+**C7. `String.replace(regex) { m -> ... }`. (K) Landed as DEV-1818;
+moved onto `Re2` as `re.replace(input) { m -> ... }` by DEV-1354.**
 For the Go's `an`, in every message.
 
 **No change needed.** A smart cast after an early `return`: spec 4 has

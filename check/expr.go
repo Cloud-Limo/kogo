@@ -1337,14 +1337,14 @@ func (c *checker) funcEquality(at syntax.Node, op string, x, y Type) {
 	for _, t := range []Type{x, y} {
 		where := holdsFunc(t, nil, map[*TypeDecl]bool{})
 		if where == "" {
-			// Nor is a ByteArray, a Regex, a MatchResult, a TemporalAdjuster
+			// Nor is a ByteArray, an Re2, a MatchResult, a TemporalAdjuster
 			// (a function in java.time) or a handle, which Kotlin compares
 			// by identity; a handle's name is under kogo, after its package.
 			handle := "what it holds: compare the other properties, or what the handle answers"
 			ids := [][3]string{
 				{"ByteArray", "bytes", "its bytes: compare the other properties, or what the bytes were made from"},
-				{"Regex", "regex", "its pattern: compare the patterns, as strings"},
-				{"MatchResult", "regex", "its groupValues: compare those"},
+				{"text.Re2", "regex", "its pattern: compare the patterns, as strings"},
+				{"text.MatchResult", "regex", "its groupValues: compare those"},
 				{"time.TemporalAdjuster", "function", "the DayOfWeek it was made from: compare those"},
 			}
 			for _, h := range handles {
@@ -1373,7 +1373,7 @@ func (c *checker) funcEquality(at syntax.Node, op string, x, y Type) {
 }
 
 // holdsPrelude reports whether t is or holds the prelude's type id, an entry
-// of handles or ByteArray, Regex or MatchResult, with its name and the
+// of handles or ByteArray, Re2 or MatchResult, with its name and the
 // clause that says where t holds it: "" where t is it.
 func (c *checker) holdsPrelude(t Type, id string) (name, held string, ok bool) {
 	pkg, name := handlePkg(id)
@@ -1438,7 +1438,7 @@ func charLit(e syntax.Expr) bool {
 
 // holdsFunc names where a value of t holds a function (spec.md 3): a
 // declaration's property, "it" for t or a type argument itself, or ""
-// for nowhere; or, given the ByteArray's, the Regex's or the Char's
+// for nowhere; or, given the ByteArray's, the Re2's or the Char's
 // declaration, where it holds one of those instead. A declaration is
 // read unsubstituted, once, and its type arguments apart, so a type
 // that refers to itself ends.

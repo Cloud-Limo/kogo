@@ -257,8 +257,9 @@ var an = regexp.MustCompile("`[^`]*`|\"[^\"]*\"|\\ba [AEIO]")
 var notNull = [2]string{"kotlin-not-null-assertion", `write x ?: error("why"), or assertNotNull(x) in a test file`}
 
 // Kotlin's scope functions that section 6 leaves out, its two not-null
-// checks, which section 8 does, and Arrow's withError, which section 9
-// does: each name's code and fix.
+// checks, which section 8 does, Arrow's withError, which section 9
+// does, and Kotlin's Regex, which section 12 names Re2: each name's
+// code and fix.
 var notKogo = map[string][2]string{
 	"apply": {"kotlin-scope-function", "name the value and call it"}, "run": {"kotlin-scope-function", "name the value and call it"},
 	"with": {"kotlin-scope-function", "name the value and call it"}, "takeUnless": {"kotlin-scope-function", "use takeIf and turn the test around"},
@@ -266,6 +267,7 @@ var notKogo = map[string][2]string{
 	"isNullOrBlank":  {"nullable-receiver", "write x == null || x.isBlank()"},
 	"requireNotNull": notNull, "checkNotNull": notNull,
 	"withError": {"with-error", "convert the failure of a block with either<E2, A> { ... }.mapLeft { e -> ... }.bind()"},
+	"Regex":     {"kotlin-regex", "write Re2, with import kogo.text.Re2, whose pattern is RE2's, as Go reads it, and not Kotlin's; s.replace(regex, t) is re.replace(s, t) (spec 12)"},
 }
 
 // missing reports a name that nothing in scope declares. One that

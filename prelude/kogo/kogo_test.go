@@ -107,37 +107,6 @@ func TestAsKotlin(t *testing.T) {
 			t.Errorf("%q.lowercase() is %q, want %q", c.s, got, c.want)
 		}
 	}
-	re := Regex_fun("[0-9]{2}|a")
-	if !Regex_Matches(re, "12") || Regex_Matches(re, "123") || Regex_Matches(re, "ab") {
-		t.Error("matches is of the whole input")
-	}
-	if m := Regex_Find(Regex_fun("(b)|(c)"), "acb"); m == nil || !slices.Equal(MatchResult_GroupValues(*m), []string{"c", "", "c"}) {
-		t.Errorf("find is %v, want the first match, and \"\" for b's group", m)
-	}
-	if m := Regex_Find(re, "b"); m != nil {
-		t.Errorf("find with no match is %v, want nil", m)
-	}
-	// Kotlin's answers, from a Kotlin 2.4 run, but for the two spec.md
-	// 12 names: an empty match where a match ends, and in a pair.
-	show := func(m MatchResult) string { return "<" + m.groups[0] + ">" }
-	for _, c := range []struct{ s, re, want string }{
-		{"abc", "x", "abc"},
-		{"aaa", "a", "<a><a><a>"},
-		{"abc", "x*", "<>a<>b<>c<>"},
-		{"", "x*", "<>"},
-		{"abca", "a", "<a>bc<a>"},
-		{"aa", "a*", "<aa>"},
-		{"abc", "b*", "<>a<b>c<>"}, // Kotlin's <>a<b><>c<>
-		{"😀", "", "<>😀<>"},         // Kotlin's holds each half apart
-	} {
-		if got := String_Replace_Regex_MatchResultToString(c.s, Regex_fun(c.re), show); got != c.want {
-			t.Errorf("%q.replace(Regex(%q)) { <it> } is %q, want %q", c.s, c.re, got, c.want)
-		}
-	}
-	groups := func(m MatchResult) string { return fmt.Sprint(m.groups) + "$1\\" }
-	if got := String_Replace_Regex_MatchResultToString("a1b", Regex_fun(`([a-z])|(\d+)`), groups); got != `[a a ]$1\[1  1]$1\[b b ]$1\` {
-		t.Errorf("replace with groups is %q: want each group, \"\" for one that took no part, and $ and \\ as they are", got)
-	}
 }
 
 func TestLists(t *testing.T) {
@@ -545,38 +514,10 @@ func TestEither(t *testing.T) {
 	}
 }
 
-// A Regex's pattern is Go's: Kogo's column of spec.md 12's table of
-// patterns both engines read and Kotlin reads otherwise.
-func TestRegexIsGos(t *testing.T) {
-	for _, c := range []struct {
-		pattern, input string
-		want           bool
-	}{
-		{"a.c", "a\rc", true},
-		{`\s`, "\v", false},
-		{"(?i)k", "\u212A", true},
-		{"[[:alpha:]]", "z", true},
-		{"[a-c&&[b]]", "a]", true},
-		{`(?U)\w`, "é", false},
-	} {
-		if got := Regex_Matches(Regex_fun(c.pattern), c.input); got != c.want {
-			t.Errorf("Regex(%q).matches(%q) is %v, want %v", c.pattern, c.input, got, c.want)
-		}
-	}
-	if got := String_Replace("ab\n", Regex_fun("$"), "!"); got != "ab\n!" {
-		t.Errorf("replace of $ is %q, want %q", got, "ab\n!")
-	}
-}
-
 // What the stage-1 ports call, each giving what Kotlin 2.4 gives.
 func TestPortCalls(t *testing.T) {
-	re := func(p string) Regex { return Regex_fun(p) }
 	ws := func(c rt.Char) bool { return Char_IsWhitespace(c) }
 	for _, c := range [][2]string{
-		{String_Replace("a1b22", re(`([a-z])(\d+)`), `<$2\$1>`), "<1$1><22$1>"},
-		{String_Replace("a1b22", re(`(?P<l>[a-z])(\d+)`), `${l}$12`), "aa2bb2"},
-		{String_Replace("Heron Draft", re(`\bdraft$`), ""), "Heron Draft"},
-		{String_Replace("heron draft", re(`\bdraft$`), "") + "|" + String_Replace("herondraft", re(`\bdraft$`), ""), "heron |herondraft"},
 		{String_Trim_Char("--a-b--", '-'), "a-b"},
 		{String_Trim_Char("😀", 0xD83D) + String_Trim_Char("😀", 0xDE00), "\uFFFD\uFFFD"},
 		{String_IfEmpty("", func() string { return "e" }) + String_IfEmpty("x", func() string { return "e" }), "ex"},
@@ -597,9 +538,6 @@ func TestPortCalls(t *testing.T) {
 		{rt.ToString(List_ToSet(ListOf[int32](2, 1, 2, 3))), "[2, 1, 3]"},
 		{rt.ToString(A_To[int32, string](1, "a")), "(1, a)"},
 		{rt.ToString(Decimal("1.50")) + " " + rt.ToString(Decimal_ToDouble(Decimal("1.50"))), "1.50 1.5"},
-		// Go's regexp skips an empty match just after a match, where
-		// Kotlin's gives "-a--c-" (spec.md 12).
-		{String_Replace("abc", re("b*"), "-"), "-a-c-"},
 	} {
 		if c[0] != c[1] {
 			t.Errorf("got %q, want %q", c[0], c[1])
@@ -649,25 +587,33 @@ func TestPortCalls(t *testing.T) {
 	if got := RequireNotNull(rt.Ptr("x"), func() string { return "" }); got != "x" {
 		t.Errorf("RequireNotNull gives %q", got)
 	}
-	for _, c := range []struct{ replacement, panic string }{
-		{"$9", "no group 9"}, {"$x", "illegal group reference"}, {`x\`, "character to be escaped is missing"},
-		{"${y}", "no group"}, {"${l", "no group"},
-	} {
-		func() {
-			defer func() {
-				if p, _ := recover().(string); !strings.Contains(strings.ToLower(p), c.panic) {
-					t.Errorf("replace with %q panics with %q, want %q", c.replacement, p, c.panic)
-				}
-			}()
-			String_Replace("ab", re("(?P<l>a)"), c.replacement)
-		}()
-	}
 	defer func() {
 		if recover() == nil {
 			t.Error("RequireNotNull of nil does not panic")
 		}
 	}()
 	RequireNotNull[int](nil, func() string { return "gone" })
+}
+
+// replace(oldValue, newValue) reads no pattern, and an empty oldValue
+// stands before every UTF-16 unit and at the end, each as Kotlin 2.4
+// gives it but for the pair, whose halves Kotlin's holds apart and a
+// Kogo String never holds (spec 3).
+func TestStringReplace(t *testing.T) {
+	for _, c := range [][4]string{
+		{"a.b.c", ".", "-", "a-b-c"},
+		{"aaa", "aa", "b", "ba"},
+		{"a\nb\n", "\n", "<br>", "a<br>b<br>"},
+		{"$1 x", "$1", `\`, `\ x`},
+		{"abc", "x", "-", "abc"},
+		{"ab", "", "-", "-a-b-"},
+		{"", "", "-", "-"},
+		{"😀", "", "-", "-\uFFFD-\uFFFD-"},
+	} {
+		if got := String_Replace(c[0], c[1], c[2]); got != c[3] {
+			t.Errorf("%q.replace(%q, %q) is %q, want %q", c[0], c[1], c[2], got, c[3])
+		}
+	}
 }
 
 // split, padStart, toIntOrNull and toLongOrNull at their corners, each
@@ -957,18 +903,6 @@ func TestCheckPool(t *testing.T) {
 	}
 }
 
-// == on a Regex panics where the checker cannot see one compared, as
-// in a list's contains: Kotlin compares two by identity, not pattern.
-func TestRegexEqual(t *testing.T) {
-	defer func() {
-		if p := recover(); p != "a Regex cannot be compared: Kotlin compares it by identity, not by what it holds" {
-			t.Errorf("== on two Regexes panics with %v", p)
-		}
-	}()
-	List_Contains(ListOf(Regex_fun("a+")), Regex_fun("a+"))
-	t.Error("== on two Regexes answers")
-}
-
 // db.tx, both forms, reruns once on a unique violation (spec.md 10.7).
 func TestTxRerunsUniqueOnce(t *testing.T) {
 	ctx, pool := testPool(t)
@@ -998,10 +932,6 @@ func TestDaemonPdfStripeNames(t *testing.T) {
 		{rt.ToString(Long_CoerceIn(5, 0, 3)) + rt.ToString(Long_CoerceIn(-5, 0, 3)) + rt.ToString(Int_CoerceIn(2, 2, 2)), "302"},
 		{rt.ToString(MinOf(0.0, math.Copysign(0, -1))) + " " + rt.ToString(MinOf(math.Copysign(0, -1), 0.0)) + " " + rt.ToString(MinOf(1, math.NaN())), "-0.0 -0.0 NaN"},
 		{rt.ToString(String_Lines("a\r\nb\rc\n")) + rt.ToString(String_Lines("")) + rt.ToString(String_Lines("\r\r\n\n")), "[a, b, c, ][][, , , ]"},
-		{rt.ToString(Regex_fun(`\s+`).Split(" a  b ")) + rt.ToString(Regex_fun("a").Split("")) + rt.ToString(Regex_fun(",").Split("x")), "[, a, b, ][][x]"},
-		{fmt.Sprint(len(String_Lines("")), len(Regex_fun("a").Split(""))), "1 1"},
-		{rt.ToString(Regex_fun("b*").Split("abc")), "[, a, c, ]"},
-		{rt.ToString(Regex_fun("").Split("😀")), "[, 😀, ]"},
 		{Uuid_ToString(*id), "01934f2a-bcde-7f01-89ab-cdef01234567"},
 	} {
 		if c[0] != c[1] {

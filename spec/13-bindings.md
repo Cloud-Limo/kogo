@@ -112,7 +112,7 @@ data class Polygon(val name: String, val corners: List<Corner>)
   - A Go name is the Kogo name with its first letter in upper case
     (`area` is `Area`, `polygon.corners` is `Corners`); a type nested
     in another joins it with `_` (`HttpFailure_NotSent`). Where names
-    would meet in Go, a lone function takes `_fun` (`Regex_fun`); of
+    would meet in Go, a lone function takes `_fun` (`Re2_fun`); of
     overloads, the first declared keeps its name (`Max`) and each later
     one is spelled with its types (`Max_Long_Long`), so a new overload
     goes after the ones it joins.

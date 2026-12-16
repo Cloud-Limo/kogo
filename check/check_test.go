@@ -223,7 +223,9 @@ func TestNames(t *testing.T) {
 		"package a\nimport kogo.time.ZoneId\nfun f(s: String): List<ZoneId> = listOf(ZoneId.of(\"Zulu\"), ZoneId.of(\"UTC\"), ZoneId.of(s), ZoneId.of(\"$s+1\"))\n---\npackage kogo.time\nexternal class ZoneId\nexternal object ZoneId {\n    fun of(name: String): ZoneId\n}",
 		"package a\nimport kogo.time.Stamp\nfun f(s: Stamp, xs: List<Int>): Int = s.seconds() + xs.size\n---\npackage kogo.time\nexternal class Stamp\nexternal fun Stamp.seconds(): Int",
 		"package a\nimport kogo.time.Instant\nfun f(xs: List<Instant>): Instant? = xs.sortedBy { it }.maxByOrNull { it } ?: xs.minByOrNull { it } ?: xs.maxOrNull() ?: xs.minBy { it }\nfun g(ys: List<Instant?>): List<Instant?> = ys.sortedByDescending { it }\n---\npackage kogo\nexternal fun <T, R> List<T>.sortedBy(selector: (T) -> R): List<T>\nexternal fun <T, R> List<T>.sortedByDescending(selector: (T) -> R): List<T>\nexternal fun <T, R> List<T>.maxByOrNull(selector: (T) -> R): T?\nexternal fun <T, R> List<T>.minByOrNull(selector: (T) -> R): T?\nexternal fun <T> List<T>.maxOrNull(): T?\nexternal fun <T, R> List<T>.minBy(selector: (T) -> R): T\n---\npackage kogo.time\nexternal class Instant",
-		"package a\nfun f(s: String): List<Regex> = listOf(Regex(\"(?=$s)\"), Regex(s), Regex(\"[a-z]+\"))\n---\npackage kogo\nexternal class Regex\nexternal fun Regex(pattern: String): Regex",
+		"package a\nimport kogo.text.Re2\nfun f(s: String): List<Re2> = listOf(Re2(\"(?=$s)\"), Re2(s), Re2(\"[a-z]+\"))\n---\npackage kogo.text\nexternal class Re2\nexternal fun Re2(pattern: String): Re2",
+		// A program's own Regex is its own, and not refused as Kotlin's.
+		"data class Regex(val p: String)\nfun f(r: Regex): Regex = Regex(r.p)",
 		// One table of names (spec.md 2): a file's private val is its own,
 		// and the package's own val or type is meant before the prelude's.
 		"private val limit: Int = 50\nfun f(): Int = limit\n---\npackage t\nprivate val limit: String = \"\"\nfun g(): String = limit",
@@ -252,9 +254,13 @@ func TestNames(t *testing.T) {
 		{"package a\nimport kogo.time.ZoneId\nfun f(): ZoneId = ZoneId.of(‸\"+05:30\")\n---\npackage kogo.time\nexternal class ZoneId\nexternal object ZoneId {\n    fun of(name: String): ZoneId\n}", "zone-offset", "ZoneId.of takes a region name, such as Australia/Melbourne; offsets are not supported (prelude/time.kg)"},
 		{"package a\nimport kogo.time.ZoneId\nfun f(): ZoneId = ZoneId.of(‸\"Z\")\n---\npackage kogo.time\nexternal class ZoneId\nexternal object ZoneId {\n    fun of(name: String): ZoneId\n}", "zone-offset", "offsets are not supported"},
 		// A literal pattern is compiled by Go's regexp at check (spec.md 12).
-		{"package a\nfun f(): Regex = Regex(‸\"a(?=b)\")\n---\npackage kogo\nexternal class Regex\nexternal fun Regex(pattern: String): Regex", "regex-pattern", "Go cannot read this pattern: invalid or unsupported Perl syntax: `(?=`. A Regex's pattern is Go's, not Kotlin's: write it in Go's syntax (spec 12)"},
-		{"package a\nfun f(): Regex = Regex(‸\"\"\"(a)\\1\"\"\")\n---\npackage kogo\nexternal class Regex\nexternal fun Regex(pattern: String): Regex", "regex-pattern", "invalid escape sequence: `\\1`"},
-		{"package a\nfun f(): Regex = Regex(‸\"[a A\")\n---\npackage kogo\nexternal class Regex\nexternal fun Regex(pattern: String): Regex", "regex-pattern", "missing closing ]: `[a A`"},
+		{"package a\nimport kogo.text.Re2\nfun f(): Re2 = Re2(‸\"a(?=b)\")\n---\npackage kogo.text\nexternal class Re2\nexternal fun Re2(pattern: String): Re2", "regex-pattern", "Go cannot read this pattern: invalid or unsupported Perl syntax: `(?=`. An Re2's pattern is RE2's, as Go reads it, not Kotlin's: write it in Go's syntax (spec 12)"},
+		{"package a\nimport kogo.text.Re2\nfun f(): Re2 = Re2(‸\"\"\"(a)\\1\"\"\")\n---\npackage kogo.text\nexternal class Re2\nexternal fun Re2(pattern: String): Re2", "regex-pattern", "invalid escape sequence: `\\1`"},
+		{"package a\nimport kogo.text.Re2\nfun f(): Re2 = Re2(‸\"[a A\")\n---\npackage kogo.text\nexternal class Re2\nexternal fun Re2(pattern: String): Re2", "regex-pattern", "missing closing ]: `[a A`"},
+		// Kotlin's Regex is refused, naming Kogo's Re2 (spec.md 12), as a
+		// call and as a type; a program's own Regex is its own.
+		{"fun f(): Boolean = ‸Regex(\"a+\").matches(\"aa\")\n---\npackage kogo.text\nexternal class Re2\nexternal fun Re2(pattern: String): Re2", "kotlin-regex", "Regex is not Kogo: write Re2, with import kogo.text.Re2, whose pattern is RE2's, as Go reads it, and not Kotlin's; s.replace(regex, t) is re.replace(s, t) (spec 12)"},
+		{"fun f(r: ‸Regex): Int = 1\n---\npackage kogo.text\nexternal class Re2\nexternal fun Re2(pattern: String): Re2", "kotlin-regex", "Regex is not Kogo: write Re2"},
 		// Section 12: sortedBy orders by a key of these types alone.
 		{"data class P(val n: Int)\nfun f(xs: List<P>): List<P> = xs.sortedBy ‸{ it }\n---\npackage kogo\nexternal fun <T, R> List<T>.sortedBy(selector: (T) -> R): List<T>", "sort-key", "this key is a P, and sortedBy orders only by an Int, a Long, a Double, a String, a Char, a Boolean or an Instant, or one of these that may be null: give it one of these, such as a field of the P (spec 12)"},
 		{"enum class E { a }\nfun f(xs: List<Int>): List<Int> = xs.sortedBy(selector = ‸{ E.a })\n---\npackage kogo\nexternal fun <T, R> List<T>.sortedBy(selector: (T) -> R): List<T>", "sort-key", "this key is an E"},
@@ -754,16 +760,16 @@ func TestCharText(t *testing.T) {
 	}
 }
 
-// Nor is a Regex, which Kotlin compares by identity (spec.md 14).
+// Nor is an Re2, as Kotlin compares a Regex by identity (spec.md 14).
 func TestRegexEquality(t *testing.T) {
-	re := "\n---\npackage kogo\nexternal class Regex\nexternal fun Regex(pattern: String): Regex"
-	rule := "data class Rule(val name: String, val re: Regex)\n"
-	passes(t, rule+"fun f(a: Rule, b: Regex?): Boolean = a.name == \"x\" && b != null && \"$b\" == \"a+\""+re)
+	re := "\n---\npackage kogo.text\nexternal class Re2\nexternal fun Re2(pattern: String): Re2\nexternal class MatchResult"
+	rule := "import kogo.text.Re2\nimport kogo.text.MatchResult\ndata class Rule(val name: String, val re: Re2)\n"
+	passes(t, rule+"fun f(a: Rule, b: Re2?): Boolean = a.name == \"x\" && b != null && \"$b\" == \"a+\""+re)
 	refused(t, [][3]string{
-		{"fun f(): Boolean = Regex(\"a+\") ‸== Regex(\"a+\")" + re, "regex-equality", "== compares a Regex, which Kotlin compares by identity, not by its pattern: compare the patterns, as strings"},
-		{rule + "fun f(a: Rule, b: Rule): Boolean = a ‸!= b" + re, "regex-equality", "!= compares a Rule, and Rule's property re holds a Regex"},
-		{rule + "fun f(a: List<Rule>, b: List<Rule>): Boolean = a ‸== b" + re, "regex-equality", "Rule's property re holds a Regex"},
-		{"fun f(a: MatchResult?, b: MatchResult?): Boolean = a ‸== b" + re + "\nexternal class MatchResult", "regex-equality", "== compares a MatchResult?, which Kotlin compares by identity, not by its groupValues: compare those"},
+		{rule + "fun f(): Boolean = Re2(\"a+\") ‸== Re2(\"a+\")" + re, "regex-equality", "== compares a Re2, which Kotlin compares by identity, not by its pattern: compare the patterns, as strings"},
+		{rule + "fun f(a: Rule, b: Rule): Boolean = a ‸!= b" + re, "regex-equality", "!= compares a Rule, and Rule's property re holds a Re2"},
+		{rule + "fun f(a: List<Rule>, b: List<Rule>): Boolean = a ‸== b" + re, "regex-equality", "Rule's property re holds a Re2"},
+		{rule + "fun f(a: MatchResult?, b: MatchResult?): Boolean = a ‸== b" + re, "regex-equality", "== compares a MatchResult?, which Kotlin compares by identity, not by its groupValues: compare those"},
 	})
 }
 

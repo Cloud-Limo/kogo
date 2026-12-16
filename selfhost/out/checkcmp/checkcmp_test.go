@@ -326,41 +326,9 @@ func object(o check.Object) string {
 		}
 		return kind + " " + o.Name
 	case *check.Func:
-		return []string{"", "", "method ", "constructor ", "copy ", "toString ", ""}[o.Kind] + describe(o)
+		return []string{"", "", "method ", "constructor ", "copy ", "toString ", ""}[o.Kind] + check.Describe(o)
 	}
 	return ""
-}
-
-// describe is check's, read from Func's exported fields: of a member's
-// type parameters, its owner's come first, but for a constructor's.
-func describe(f *check.Func) string {
-	s := "fun "
-	if f.Kind == check.Getter {
-		s = "val "
-	}
-	owners := 0
-	if f.Owner != nil && f.Kind != check.Constructor {
-		owners = len(f.Owner.Params)
-	}
-	var tps []string
-	for _, p := range f.TypeParams[owners:] {
-		tps = append(tps, p.String())
-	}
-	if len(tps) > 0 {
-		s += "<" + strings.Join(tps, ", ") + "> "
-	}
-	if f.Receiver != nil && f.Owner == nil {
-		s += f.Receiver.String() + "."
-	}
-	s += f.Name
-	if f.Kind != check.Getter {
-		var ps []string
-		for _, p := range f.Params {
-			ps = append(ps, p.Name+": "+p.Type.String())
-		}
-		s += "(" + strings.Join(ps, ", ") + ")"
-	}
-	return s + ": " + f.Result.String()
 }
 
 // A result is what one checker said of an input: its covered errors

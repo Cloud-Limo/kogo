@@ -34,11 +34,15 @@ import selfhost.syntax.When
 import selfhost.syntax.at
 
 // facts are what is known of names at some place: the type each is
-// narrowed to (spec.md section 4). A later pair overrides an earlier.
+// narrowed to (spec.md section 4).
+// Kogo's: a list of pairs for the Go's map, a later pair overriding
+// an earlier.
 typealias Known = List<Pair<VarSym, Ty>>
 
 // A scope is the names a block or a declaration brings in, and what
-// is known inside it. depth tells one scope from another on a chain.
+// is known inside it.
+// Kogo's: depth tells one scope from another on a chain, where the Go
+// compares pointers.
 data class Scope(
     val parent: Scope?,
     val depth: Int,
@@ -906,9 +910,10 @@ fun Ctx.narrowable(e: Expr): VarSym? {
 // path: the root's declaration and name, and the property's.
 data class PathKey(val root: Node, val rootName: String, val prop: Node, val propName: String)
 
-// pathKey gives the path e is, or nil when a test cannot narrow it: a
-// property is a data class's constructor val, read with no ?. from a
-// name or a path that narrows. pathRoot gives its root's Var.
+// pathKey gives the path e is, or the zero path when a test cannot
+// narrow it: a property is a data class's constructor val, read with
+// no ?. from a name or a path that narrows.
+// Kogo's: null for the zero path.
 fun Ctx.pathKey(e: Select): PathKey? {
     val o = facts.uses[exprNode(e)]
     if (o !is VarRef || e.safe || o.v.kind != VarKind.Property || o.v.owner == null || typeSym(o.v.owner).kind != "data class") {

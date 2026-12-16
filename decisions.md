@@ -11312,17 +11312,25 @@ slice 2:
   once, so a reading on trial undoes nothing it declared: `trial()`
   gives an operand its own errors and action flag, and `tried` and
   `trials` go (the plan, section 2).
-- Five funs of slice 2's files stay empty or out: `regexPattern` and
-  `momentText`, whose messages are Go's `regexp` and `time.Parse`
-  errors, which no binding gives Kogo; `layoutExample` with
-  `layoutPiece`, which read a byte at a time as Go's `Format` does;
-  and `panicsOnInput`, which reads slice 5's operation inputs. The
-  comparison leaves their codes out.
+- Two funs of slice 2's files stay out, and a part of a third:
+  `regexPattern`, and `momentText`'s `moment-text`, whose messages
+  are Go's `regexp` and `time.Parse` errors, which no binding gives
+  Kogo; and `panicsOnInput`, which reads slice 5's operation inputs.
+  The comparison leaves their codes out. `layoutExample` and
+  `layoutPiece` are ported (the Review's item 3): they read the
+  example's bytes through `kogo.text`'s `Utf8`, a character at a time
+  as the Go does, and a letter by `unicodeLetter`, Go's table. A
+  digit is `selfhost.syntax`'s `isDigit`, which is false past U+FFFF
+  where Go's `unicode.IsDigit` is true for a few: such a digit in an
+  example is a `layout-word` in the Go and passes in Kogo. Not taken:
+  a binding for Go's `unicode.IsDigit`, for a character no layout
+  holds.
 - What slice 2 needs of other slices' files is ported where it goes,
   marked so: the head of `sql` (receiver, row type, parameters,
-  result), the queue names `works` makes values (typed unknown until
-  slice 5), `builds` without `demand`, and the api lists a test file
-  imports. Without the first, nothing after a query is typed.
+  result), `builds` without `demand`, and the api lists a test file
+  imports. The queue names `works` makes values are not: the
+  comparison leaves out a file that names a queue as a value, and an
+  error naming one, so a stand-in compared nothing. Without the first, nothing after a query is typed.
 - The comparison covers every node of a file's declarations, bodies
   included, but the markers on a declaration that is not a class
   (`marks`, slice 3's). It leaves out the facts of a file that names
@@ -11339,6 +11347,7 @@ slice 2:
 Reopens if slice 3 or a later one finds a scope, a binding or a key
 here that it cannot extend, or a binding for Go's `regexp` and
 `time.Parse` errors lands.
+
 ## The Kogo lexer steps a sql literal a character at a time (DEV-1830), 16 Dec 2026
 
 Where the Go's `sql` steps past a byte that is no template with

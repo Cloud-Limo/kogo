@@ -10,6 +10,8 @@ import kogo.table.cell
 import kogo.table.pile
 import kogo.table.table
 import kogo.text.Re2
+import kogo.text.unicodeLetter
+import kogo.text.utf8
 import selfhost.syntax.Arg
 import selfhost.syntax.Call
 import selfhost.syntax.Expr
@@ -23,6 +25,8 @@ import selfhost.syntax.StringLit
 import selfhost.syntax.Type
 import selfhost.syntax.Unary
 import selfhost.syntax.at
+import selfhost.syntax.isDigit
+import selfhost.syntax.quote
 
 // call checks a call: of a value of a function type, of a local fun,
 // or of the one function its name and arguments choose.
@@ -185,8 +189,9 @@ fun Ctx.call(e: Call, want: Ty?): Ty {
         // thisMember is kotlin.go's: slice 3.
         fails(e, call, f)
         zoneOffset(e, f)
-        // regexPattern, layoutExample and momentText read Go's own
-        // regexp and time: not yet ported (decisions.md).
+        // regexPattern reads Go's own regexp: not yet ported (decisions.md).
+        layoutExample(e, f)
+        momentText(e, f)
         sortKey(e, call, f)
         if (isWithIndex(call) && forIter != exprNode(e)) {
             error(e.fn.at(), "with-index", "withIndex() is only the subject of a for, as for ((i, x) in xs.withIndex()): Kotlin's gives an Iterable of IndexedValue, which Kogo has not; use mapIndexed { i, x -> ... }")
@@ -261,10 +266,110 @@ fun Ctx.zoneOffset(e: Call, f: FunSym) {
     }
 }
 
-// regexPattern, whose message is Go's regexp's own error, layoutExample
-// and layoutPiece, which read a byte at a time as Go's Format does, and
-// momentText, whose message is time.Parse's own error, are not yet
-// ported: no binding gives Kogo those errors (decisions.md).
+// regexPattern, whose message is Go's regexp's own error, is not yet
+// ported: no binding gives Kogo that error (decisions.md).
+
+// layoutExample holds kogo.time's layout to its limits (prelude/time.kg):
+// its example is a literal, read here as Go's Format reads it, a piece
+// at a time and the longest first, and holds only the pieces Kogo
+// lists, at least one, and none its first argument's type lacks.
+fun Ctx.layoutExample(e: Call, f: FunSym) {
+    if (f.vis.pkg != "kogo.time" || f.name != "layout" || f.receiver != null || f.params.size != 2 || e.args.size != 2) {
+        return
+    }
+    val at = f.params[0].type
+    if (at !is Named) {
+        return
+    }
+    val arg = if (e.args[0].name == "example") e.args[0] else e.args[1]
+    val s = arg.value
+    if (s !is StringLit || s.parts.any { it !is Literal }) {
+        error(arg.value.at(), "layout-literal", "layout takes its example as a string literal with no template in it, as layout(day, \"02 Jan 2006\"): put any words in a template around the call (prelude/time.kg)")
+        return
+    }
+    val text = utf8(s.parts.joinToString("") { if (it is Literal) it.value else "" })
+    val pieces = pile<String>()
+    var stray = ""
+    var i = 0
+    while (i < text.size) {
+        val p = layoutPiece(text.slice(i, text.size))
+        val r = text.codePointAt(i)
+        var n = text.codePointSize(i)
+        if (p != "") {
+            pieces.add(p)
+            n = p.length
+        } else if (r == '_'.code && text.startsWith("_2", i + 1)) {
+            stray = stray.ifEmpty { "__2" }
+        } else if (r == '_'.code && text.startsWith("2", i + 1) && !text.startsWith("2006", i + 1)) {
+            stray = stray.ifEmpty { "_2" }
+        } else if (unicodeLetter(r) || isDigit(r)) {
+            stray = stray.ifEmpty { text.slice(i, i + n) }
+        }
+        i += n
+    }
+    if (pieces.size == 0) {
+        error(s.pos, "layout-empty", "layout's example holds no piece of Go's reference layout, the moment Monday 2 January 2006, 3:04:05 pm, MST, -0700 written the way the answer should look, as \"02 Jan 2006\" (prelude/time.kg)")
+        return
+    } else if (stray != "") {
+        error(s.pos, "layout-word", quote(stray) + " is no piece of layout's example, which holds only the pieces prelude/time.kg lists, spaces and punctuation (Go would read the 5 of \"Top 5\" as the second): put the words in a template around the call, as \"Top 5 for \${layout(day, \"2 Jan\")}\"")
+        return
+    }
+    for (p in pieces.toList()) {
+        val kind = layoutKinds[p]
+        if ((at.decl.name == "LocalDate" && kind != "date") || (at.decl.name == "LocalTime" && kind != "time")) {
+            error(s.pos, "layout-kind", "a ${at.decl.name} has no $kind, and $p in layout's example writes one: take it out, or write a ZonedDateTime (prelude/time.kg)")
+            return
+        }
+    }
+}
+
+// momentText holds kogo.time's moment to a string literal, with no
+// template in it, that Go's time.Parse reads as RFC 3339: the one call
+// Moment makes when the program runs (prelude/time.kg).
+// Its moment-text, whose message is time.Parse's own error, is not
+// yet ported: no binding gives Kogo that error (decisions.md).
+fun Ctx.momentText(e: Call, f: FunSym) {
+    if (f.vis.pkg != "kogo.time" || f.name != "moment" || f.receiver != null || f.owner != null || e.args.size != 1) {
+        return
+    }
+    val shown = "as moment(\"2025-07-31T14:01:00Z\") or moment(\"2016-05-01T00:00:00+10:00\") (prelude/time.kg)"
+    val s = e.args[0].value
+    if (s !is StringLit || s.parts.size > 1 || s.parts.any { it !is Literal }) {
+        error(e.args[0].value.at(), "moment-literal", "moment takes its text as a string literal with no template in it, $shown")
+        return
+    }
+}
+
+// layoutKinds are the pieces of Go's reference layout that Kogo takes,
+// each with what it writes.
+val layoutKinds: Map<String, String> = mapOf(
+    "2006" to "date", "06" to "date", "January" to "date", "Jan" to "date", "01" to "date", "1" to "date",
+    "02" to "date", "2" to "date", "Monday" to "date", "Mon" to "date",
+    "15" to "time", "03" to "time", "3" to "time", "04" to "time", "05" to "time", "PM" to "time", "pm" to "time",
+    "MST" to "zone", "-07:00" to "zone", "-0700" to "zone", "-07" to "zone",
+)
+
+// layoutPiece gives the piece of Kogo's list that text begins with, by
+// Go's rules (time.nextStdChunk): the longest first, and Jan or Mon only
+// when no lower-case letter follows. Any other of Go's pieces begins
+// with a letter or digit that is none of Kogo's, but _2 and __2.
+fun layoutPiece(text: String): String {
+    for (p in listOf("January", "Monday", "MST", "2006", "-07:00", "-0700", "-07", "15", "PM", "pm")) {
+        if (text.startsWith(p)) {
+            return p
+        }
+    }
+    for (p in listOf("Jan", "Mon")) {
+        if (text.startsWith(p) && (text.length == 3 || text[3].code < 'a'.code || text[3].code > 'z'.code)) {
+            return p
+        }
+    }
+    return when {
+        text.length >= 2 && text[0] == '0' && text[1].code >= '1'.code && text[1].code <= '6'.code -> text.substring(0, 2)
+        text[0] == '1' || text[0] == '2' || text[0] == '3' -> text.substring(0, 1)
+        else -> ""
+    }
+}
 
 // sortKey refuses the prelude's sortedBy, sortedByDescending, minBy,
 // maxByOrNull and minByOrNull on a key, and maxOrNull and minOrNull on
@@ -365,7 +470,8 @@ fun Ctx.holds(rt: Ty?, written: Boolean, name: String): Boolean {
 // property of rt; or, when the call names no receiver and rt has no
 // such property, the first of homes' levels with a function-typed val
 // and no receiver-less fun, top. clash is an import that holds both,
-// whose fun Kotlin calls only where it fits: its package's name.
+// whose fun Kotlin calls only where it fits.
+// Kogo's: clash is its package's name, for the Go's *pkg.
 fun Ctx.invoked(rt: Ty?, written: Boolean, name: String): Triple<Boolean, VarSym?, String?> {
     if (rt is Named) {
         val d = typeSym(rt.decl)
@@ -443,8 +549,9 @@ fun Ctx.noFunc(at: Pos, name: String, rt: Ty?, member: Boolean): Ty {
 }
 
 // methods gives the members called name of a value of type rt: its
-// interfaces' funs, and a data class's copy and toString, made when
-// first called under its class's node.
+// interfaces' funs, and a data class's copy and toString.
+// Kogo's: copy and toString are made when first called, under their
+// class's node.
 fun Ctx.methods(rt: Ty, name: String): List<FunSym> {
     if (rt !is Named) {
         return listOf()

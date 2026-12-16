@@ -36,7 +36,10 @@ Kogo checker does each another way, as the sketch did:
 it left out, `Uses`, `Calls`, `Vars`, `Funcs` and `Narrowed`;
 `check/info.go` has fourteen, and all are ported under their Go names,
 keyed by `Node`. `Types`, `Narrowed` and `Fails` hold a `Ty`; `Uses` a
-`Ref` (`VarRef`, `FunRef`, `TypeRef` or `RowRef`, each a key);
+`Ref` (`VarRef`, `FunRef`, `TypeRef` or `RowRef`, each a key but
+`VarRef`, which slice 2 built holding the `VarSym` itself, since an
+enum's entries, `this` and a path of properties have no node to key
+it by; a `Var` is found by `==`, field by field);
 `Calls` a `CallFact` (the fun's key, type arguments, receiver node,
 argument nodes per parameter); `Vars` a `List<VarSym>`, always put
 whole and never appended (section 2); `Funcs` and `Classes` the
@@ -55,7 +58,11 @@ literals and the calls refused in a `Tx` (`txCalled`). Where the checker
 is: the Go struct's other fields (file, package, owner, `result`,
 `raise`, `inTx`, `straight`, `buried`, `lambdas` and the rest), plain
 properties changed by `copy` on the way down. The scope: locals and what
-is known of them, a block's `val` being `cx = cx.with(name, v)`. So
+is known of them, which slice 2 built as a `Scope` in `Ctx`, pushed
+by `copy` on the way down, whose `names` `Table` and `known` `Cell` a
+block's statements write as the Go writes its scope's maps, so that
+`stmt` gives a type alone, not a `Ctx` beside it as the
+`cx = cx.with(name, v)` first planned here would. So
 `push`/`pop`, `defer` and the queued closures (`later`, `sigs`,
 `bodies`) go. The phases are loops over the declarations in
 `CheckWith`'s order (declare; imports and opt-ins; import cycles; tests;

@@ -76,15 +76,14 @@ fun checkWith(core: File, prelude: List<File>, ext: List<File>, program: List<Fi
     c.extensions()
     c.overloads()
     c.internals()
-    // apis and commandLists are slice 5's, and of works, all but a
-    // queue's name as a value.
-    c.works()
+    // apis, commandLists and works are slice 5's.
     for (i in 0 until files.size) {
         val cx = c.enter(i)
         files[i].decls.forEach { cx.bodies(it, "") }
     }
     // keyCalls, vals, inferredCycles, gateWrites and reaches read the
-    // bodies: slices 2 and 4.
+    // bodies: vals and inferredCycles are slice 3's, keyCalls and
+    // gateWrites slice 4's, reaches slice 5's.
     val order = files.mapIndexed { i, f -> f.name to i }.toMap()
     val errs = c.errs.toList().sortedBy { e ->
         (order[e.file] ?: 0).toLong() * 1099511627776L + e.line.toLong() * 1048576L + e.column.toLong()

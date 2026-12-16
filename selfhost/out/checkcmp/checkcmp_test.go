@@ -38,8 +38,8 @@ const root = "../../.."
 // them is compared where it stands at a node the slices read
 // (coveredNodes); any other is not yet covered. extension-marker is
 // not yet: it reads the markers marks reads, slice 3's. Of slice 2's
-// files, regex-pattern, moment-text and layout's four read Go's own
-// regexp and time, panics-on-input and plain-serve slice 4's and 5's
+// files, regex-pattern and moment-text read Go's own regexp and
+// time, panics-on-input and plain-serve slice 4's and 5's
 // facts, and idle-action what action.go's acts sets: not yet.
 var covered = codes("kogo-package", "external", "extension-decl", "extension-action",
 	"extension-handle", "duplicate", "unknown-import", "test-import", "test-only", "own-import", "member-import",
@@ -49,9 +49,9 @@ var covered = codes("kogo-package", "external", "extension-decl", "extension-act
 	"import-cycle", "kotlin-scope-function", "nullable-receiver", "kotlin-not-null-assertion", "with-error",
 	"kotlin-regex",
 	// slice 2's
-	"action-kept", "ambiguous-call", "arguments", "buried-jump", "bytes-text", "char-text", "class-ref",
+	"ambiguous-call", "arguments", "buried-jump", "bytes-text", "char-text", "class-ref",
 	"destructure", "either-constructor", "either-dropped", "either-unread", "function-equality",
-	"function-text", "handle-text", "if-needs-else", "is-variant", "kotlin-lambda-return", "lambda-parameters",
+	"function-text", "handle-text", "if-needs-else", "is-variant", "layout-empty", "layout-kind", "layout-literal", "layout-word", "kotlin-lambda-return", "lambda-parameters",
 	"local-fun", "moment-literal", "needs-serializable", "no-common-type", "no-overload", "not-a-value",
 	"not-callable", "nullable", "number-mix", "number-range", "outside-loop", "raise-escape", "raise-scope",
 	"raise-this", "raise-type", "range-not-value", "sort-key", "sql-placement", "underscore", "uninitialized",
@@ -69,17 +69,16 @@ var notYet = []string{
 	" twice: rename one", " twice: name it once", // kotlin.go's twice
 	"declares a marker, and goes only on one", "is not a marker: a ", // marker.go's marks
 	"and a private val is its file's alone", "Go's own already: take @ForHost off", // marker.go's hosts
-	"its type holds a function, which Go could call", // marker.go's hostsNoFun
-	", a var declared outside this block, which holds a Tx", // table.go's txCalls, slice 4
-	"an action, and is not passed straight to a parameter", // action.go's acting, slice 4
-	"takes its return type from a fun that takes its own from", // cycles.go's inferredCycles
+	"its type holds a function, which Go could call",             // marker.go's hostsNoFun
+	", a var declared outside this block, which holds a Tx",      // table.go's txCalls, slice 4
+	"an action, and is not passed straight to a parameter",       // action.go's acting, slice 4
+	"takes its return type from a fun that takes its own from",   // cycles.go's inferredCycles
 	"and a queue's name is a value, which a test hands to serve", // work.go's works, slice 5
 }
 
 func later(message string) bool {
 	return slices.ContainsFunc(notYet, func(s string) bool { return strings.Contains(message, s) })
 }
-
 
 func codes(cs ...string) map[string]bool {
 	m := map[string]bool{}
@@ -430,7 +429,7 @@ var core = func() string {
 // differences in what slice 1 covers, and the count not covered.
 // uncovered counts the errors not yet covered, and on an input with
 // no error the facts.
-func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, uncovered int, skip string) {
+func compare(in input, kogoTime *time.Duration, leftOut *int) (diffs []string, errs, facts, uncovered int, skip string) {
 	pre, err := parseGo(in.prelude)
 	if err != nil {
 		return nil, 0, 0, 0, "the Go parser refuses it"
@@ -472,7 +471,7 @@ func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, un
 		return covered[code] && places[place{file, line, column}]
 	}
 	// A queue's name is a value once work.go's works has read the
-	// queue, slice 5's: the Kogo checker declares it unread.
+	// queue: the Kogo checker declares no queue until slice 5.
 	var queues []string
 	for _, f := range program {
 		for _, q := range f.Queues {
@@ -520,7 +519,8 @@ func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, un
 	for i, f := range program {
 		index := int32(1 + len(pre) + len(ext) + i)
 		if apiValues(info, f) {
-			continue // counted below as not yet covered
+			*leftOut++ // its facts are counted below as not yet covered
+			continue
 		}
 		mine := map[string]bool{}
 		for _, n := range nodes[f.Name] {
@@ -563,18 +563,20 @@ func TestSameCheck(t *testing.T) {
 	skips := map[string]int{}
 	start := time.Now()
 	for _, in := range inputs(t) {
-		diffs, errs, facts, uncovered, skip := compare(in, &kogoTime)
+		leftOut := 0
+		diffs, errs, facts, uncovered, skip := compare(in, &kogoTime, &leftOut)
 		group := strings.SplitN(in.name, " ", 2)[0]
 		if strings.Contains(in.name, "/") {
 			group = strings.SplitN(in.name, "/", 2)[0] + "/"
 		}
 		if in.name == "selfhost" || strings.HasPrefix(in.name, "cusoon2") {
-			t.Logf("%s: %d errors and %d facts compared, %d errors or facts not yet covered, %d differences%s", in.name, errs, facts, uncovered, len(diffs), map[bool]string{true: ", skipped: " + skip}[skip != ""])
+			t.Logf("%s: %d errors and %d facts compared, %d errors or facts not yet covered, %d differences, facts left out, slice 5: %d files%s", in.name, errs, facts, uncovered, len(diffs), leftOut, map[bool]string{true: ", skipped: " + skip}[skip != ""])
 		}
 		totals[group+" inputs"]++
 		totals[group+" errors"] += errs
 		totals[group+" facts"] += facts
 		totals[group+" uncovered"] += uncovered
+		totals[group+" left out"] += leftOut
 		if skip != "" {
 			totals[group+" skipped"]++
 			skips[group+" "+skip]++
@@ -589,8 +591,8 @@ func TestSameCheck(t *testing.T) {
 	}
 	for _, g := range []string{"case", "examples/", "kotlin/", "selfhost", "cusoon2's"} {
 		if totals[g+" inputs"] > 0 {
-			t.Logf("%-10s %4d inputs, %d differing, %d skipped: %d errors and %d facts compared, %d errors or facts not yet covered",
-				g, totals[g+" inputs"], totals[g+" differing"], totals[g+" skipped"], totals[g+" errors"], totals[g+" facts"], totals[g+" uncovered"])
+			t.Logf("%-10s %4d inputs, %d differing, %d skipped, facts left out, slice 5: %d files: %d errors and %d facts compared, %d errors or facts not yet covered",
+				g, totals[g+" inputs"], totals[g+" differing"], totals[g+" skipped"], totals[g+" left out"], totals[g+" errors"], totals[g+" facts"], totals[g+" uncovered"])
 		}
 	}
 	for _, why := range slices.Sorted(maps.Keys(skips)) {

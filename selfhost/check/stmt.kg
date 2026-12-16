@@ -42,7 +42,7 @@ fun Ctx.block(b: Block, want: Ty?, used: Boolean, known: Known): Ty {
     var value = false
     var dead = false
     for ((i, s) in b.stmts.withIndex()) {
-        // with no else and nothing wanted an if is a statement, as in Kotlin
+        // with no else and nothing wanted it is a statement, as in Kotlin
         val e = if (s is If && s.otherwise == null && want == null) null else s.asExpr()
         value = e != null && usedValue && i == b.stmts.size - 1
         if (value && e != null) {

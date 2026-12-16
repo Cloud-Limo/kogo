@@ -8,8 +8,11 @@
 // handle is not kept are spec.md 7.2.
 package kogo.table
 
-// A Table's key is a String, an Int, a Long, a Uuid or an enum, a value
-// Go's map hashes as Kotlin's equals compares it (table-key); its
+// A Table's key is a String, an Int, a Long, a Uuid, an enum, or a
+// data class whose every property is a key: a value Go's map hashes as
+// Kotlin's equals compares it (table-key). A nullable property, a
+// Double and a List are none. A data class keys a Table only where the
+// Table's type names it, not as a generic fun's type parameter. Its
 // entries keep the order their keys were first put, as Kotlin's
 // mutableMapOf does.
 external class Table<K, V>

@@ -11066,6 +11066,22 @@ own `==`, and a nil test before the method, are the next step.
 
 Reopens with the two corners of `replace(regex, text)`.
 
+## `!is` in an expression (DEV-1822), 16 Dec 2026
+
+- **`!is` is the `!` with `is` right after it, no space**, as `!in`
+  is; `! is` is refused and says to close the space. Not taken:
+  taking `! is` too, which kotlinc refuses.
+- **The tree's `Is` takes the position of the `!`**, as `!in`'s
+  `Binary` does, so an error on the test points at the operator's
+  start. Not taken: the `is` one character on.
+- **A `when` branch that starts `!is` or `! is` is refused as
+  `when-branch`**, saying to write the `is` branch or a `when` with no
+  subject, rather than first asking to close the space and then
+  refusing the branch.
+
+Reopens if a `when` branch `!is T` is wanted (Greg's ruling 3 on
+DEV-1813 kept it out).
+
 ## `is` stays on a sealed interface's variants (DEV-1813), 16 Dec 2026
 
 Greg's ruling 2 on the checker's port: `s is Expr`, where `Expr` is a

@@ -160,6 +160,9 @@ func TestExpressions(t *testing.T) {
 		// a !in c is the tree !(a in c) gives, at in's precedence.
 		{"x + 1 !in a..b == c", `[(Binary == (Unary ! (Binary in (Binary + (Ident x) (Literal Int 1)) (Binary .. (Ident a) (Ident b)))) (Ident c))]`},
 		{"x !in xs ?: ys && !inside", `[(Binary && (Unary ! (Binary in (Ident x) (Binary ?: (Ident xs) (Ident ys)))) (Unary ! (Ident inside)))]`},
+		// a !is T is the tree !(a is T) gives, at is's precedence.
+		{"x + 1 !is T == c", `[(Binary == (Unary ! (Is (Binary + (Ident x) (Literal Int 1)) (NamedType T))) (Ident c))]`},
+		{"x !is T && !isY", `[(Binary && (Unary ! (Is (Ident x) (NamedType T))) (Unary ! (Ident isY)))]`},
 		{"x is T && !y", `[(Binary && (Is (Ident x) (NamedType T)) (Unary ! (Ident y)))]`},
 		{"-a * - -b", `[(Binary * (Unary - (Ident a)) (Unary - (Unary - (Ident b))))]`},
 		{"a?.b.c(d)[e]", `[(Index (Call (Select (Select (Ident a) Safe b) c) [(Arg (Ident d))]) (Ident e))]`},

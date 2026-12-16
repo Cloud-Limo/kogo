@@ -1056,7 +1056,7 @@ func (p *parser) forStmt() *For {
 // Binary operators by precedence, as Kotlin's: a higher number binds
 // tighter. Comparison (4) does not chain.
 var precedence = map[string]int{
-	"||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, ">": 4, "<=": 4, ">=": 4, "in": 5, "!in": 5, "is": 5,
+	"||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, ">": 4, "<=": 4, ">=": 4, "in": 5, "!in": 5, "is": 5, "!is": 5,
 	"?:": 6, "until": 7, "to": 7, "..": 8, "+": 9, "-": 9, "*": 10, "/": 10, "%": 10,
 }
 
@@ -1075,6 +1075,8 @@ func (p *parser) binary(min int) Expr {
 		op := t.text
 		if p.notIn() {
 			op = "!in"
+		} else if p.notIs() {
+			op = "!is"
 		}
 		level := precedence[op]
 		if t.kind != tOp && t.kind != tIdent || level == 0 || level < min ||
@@ -1087,6 +1089,11 @@ func (p *parser) binary(min int) Expr {
 		}
 		if t.text == "is" {
 			x = &Is{t.pos, x, p.typ()}
+			continue
+		}
+		if op == "!is" { // !(a is T), the tree that form gives
+			p.want("is")
+			x = &Unary{t.pos, "!", &Is{t.pos, x, p.typ()}}
 			continue
 		}
 		if op == "!in" { // !(a in c), the tree that form gives
@@ -1143,19 +1150,22 @@ func (p *parser) refuseOperator() {
 
 // notIn reports whether the token is the ! of !in: as in Kotlin, one
 // with no space before the in.
-func (p *parser) notIn() bool {
+func (p *parser) notIn() bool { return p.notWord("in") }
+
+// notIs reports whether the token is the ! of !is, as notIn does.
+func (p *parser) notIs() bool { return p.notWord("is") }
+
+func (p *parser) notWord(w string) bool {
 	next := p.peek(1)
-	return p.at("!") && next.kind == tIdent && next.text == "in" && next.pos.Offset == p.tok.pos.Offset+1
+	return p.at("!") && next.kind == tIdent && next.text == w && next.pos.Offset == p.tok.pos.Offset+1
 }
 
-// refuseNot rejects !is, and a ! apart from the in after it.
+// refuseNot rejects a ! apart from the in or is after it.
 func (p *parser) refuseNot() {
 	switch next := p.peek(1); {
-	case !p.at("!") || next.nl || p.notIn():
-	case next.text == "is":
-		p.fail(p.tok.pos, "syntax", "there is no !is: write !(x is y)")
-	case next.text == "in":
-		p.fail(p.tok.pos, "syntax", "kotlinc reads ! and in apart: write !in, with no space")
+	case !p.at("!") || next.nl || p.notIn() || p.notIs():
+	case next.text == "in" || next.text == "is":
+		p.fail(p.tok.pos, "syntax", "kotlinc reads ! and %s apart: write !%s, with no space", next.text, next.text)
 	}
 }
 
@@ -1495,6 +1505,9 @@ func (p *parser) when() *When {
 					}
 					for !p.at("->") {
 						c := &Cond{Pos: p.tok.pos}
+						if p.at("!") && p.peek(1).text == "is" {
+							p.fail(c.Pos, "when-branch", "a when has no !is branch: write the is branch before it, or give the when no subject and test x !is T")
+						}
 						p.refuseNot()
 						switch {
 						case p.got("is"):

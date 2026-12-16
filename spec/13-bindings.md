@@ -56,8 +56,8 @@ external fun List<Long>.sum(): Long
   Any other binding says nothing, `Console.readln`, `Clock.now` and
   `Http.ask` among them, and nothing checks that it is right to.
 - `change external fun` marks a binding of the prelude's that writes
-  a `Table`, a `Pile` or a `Cell` (spec.md 7.2): `put`, `add` and
-  `set`. No other file writes the word (`change-word`).
+  a `Table`, a `Pile` or a `Cell` (spec.md 7.2): `put`, `getOrPut`,
+  `add` and `set`. No other file writes the word (`change-word`).
 - `@go("package")` names the Go package of the declaration it precedes.
 
 Bindings are written by whoever maintains the prelude, and by an

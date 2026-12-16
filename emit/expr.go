@@ -848,11 +848,11 @@ func (e *emitter) copied(c *check.Call, recv string, t check.Type) string {
 	return e.closure("func() "+e.typ(t), body) + "()"
 }
 
-// keyed gives the Go name of table(), get or put on a Table keyed by a
-// data class, whose Go map Go keys by the key's own type, written in
-// the call: Keyed_fun for Table_fun. Any other call keeps name.
+// keyed gives the Go name of table(), get, put or getOrPut on a Table
+// keyed by a data class, whose Go map Go keys by the key's own type,
+// written in the call: Keyed_fun for Table_fun. Any other call keeps name.
 func keyed(f *check.Func, args []check.Type, name string) string {
-	if f.Pkg != "kogo.table" || len(args) != 2 || f.Name != "table" && f.Name != "get" && f.Name != "put" {
+	if f.Pkg != "kogo.table" || len(args) != 2 || !slices.Contains([]string{"table", "get", "put", "getOrPut"}, f.Name) {
 		return name
 	}
 	if k, ok := args[0].(*check.Named); ok && k.Decl.Kind == "data class" {

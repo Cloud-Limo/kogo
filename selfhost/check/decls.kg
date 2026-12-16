@@ -166,10 +166,7 @@ fun Ctx.typeNode(t: Type): Node = when (t) {
 fun Ctx.globalVal(p: String, name: String): VarSym? = decls.privs[Imp(file, name)] ?: decls.vals[Qual(p, name)]
 
 fun Ctx.pkgOf(name: String) {
-    if (decls.pkgs[name] == null) {
-        decls.pkgs.put(name, true)
-        decls.pkgList.add(name)
-    }
+    decls.pkgs.getOrPut(name) { decls.pkgList.add(name); true }
 }
 
 // named gives where each declaration called name lives.
@@ -655,7 +652,7 @@ fun Ctx.overloads() {
             val d = decls.types[q] ?: continue
             if (d.kind.endsWith("interface")) {
                 val methods = d.methods.mapNotNull { decls.funs[it] }
-                methods.map { it.name }.distinct().forEach { name -> groups.add(methods.filter { it.name == name }) }
+                byName(methods).forEach { groups.add(it) }
             }
         }
     }
@@ -694,6 +691,8 @@ fun Ctx.overloads() {
         }
     }
 }
+
+fun byName(fs: List<FunSym>): List<List<FunSym>> = fs.map { it.name }.distinct().map { n -> fs.filter { it.name == n } }
 
 // shape gives what tells two functions of one name apart: whether
 // they are vals, their receiver and parameter types, each declared
@@ -775,16 +774,10 @@ fun Ctx.addFunc(f: FunSym, receiver: Boolean) {
     facts.funcs.put(f.decl, f.decl)
     decls.funs.put(f.decl, f)
     if (f.external && receiver) {
-        if (decls.members[f.name] == null) {
-            decls.memberKeys.add(f.name)
-        }
-        decls.members.put(f.name, (decls.members[f.name] ?: listOf()) + f.decl)
+        decls.members.put(f.name, decls.members.getOrPut(f.name) { decls.memberKeys.add(f.name); listOf() } + f.decl)
     } else {
         val q = Qual(pkg, f.name)
-        if (decls.funcs[q] == null) {
-            decls.funcKeys.add(q)
-        }
-        decls.funcs.put(q, (decls.funcs[q] ?: listOf()) + f.decl)
+        decls.funcs.put(q, decls.funcs.getOrPut(q) { decls.funcKeys.add(q); listOf() } + f.decl)
     }
 }
 
@@ -970,7 +963,7 @@ fun Ctx.conform(d: ClassDecl, td: TypeSym) {
         facts.vars.put(pn, listOf(v, VarSym(VarKind.Param, p.name, v.type, owner = td.qual(), decl = pn)))
     }
     fun override(v: VarSym): Boolean = d.params.any { it.isOverride && paramNode(it) == v.decl }
-    val used = table<String, Boolean>()
+    val used = table<Node, Boolean>()
     val methods = td.methods.mapNotNull { decls.funs[it] }
     for (s in td.supers) {
         val sd = typeSym(s.decl)
@@ -987,7 +980,7 @@ fun Ctx.conform(d: ClassDecl, td: TypeSym) {
                 error(d.pos, "override", "${td.name} implements ${s.text()}: $fix")
                 continue
             }
-            used.put("val ${v.name}", true)
+            v.decl?.let { used.put(it, true) }
             // demand is marker.go's: slice 3.
         }
         for (m in sd.methods.mapNotNull { decls.funs[it] }) {
@@ -1001,18 +994,18 @@ fun Ctx.conform(d: ClassDecl, td: TypeSym) {
                 continue
             }
             val f = same ?: named ?: continue
-            used.put("fun ${f.decl.offset}", true)
+            used.put(f.decl, true)
             // demand is marker.go's: slice 3.
         }
     }
     for (v in td.props) {
-        if (override(v) && used["val ${v.name}"] == null) {
-            val at = v.decl ?: continue
+        val at = v.decl ?: continue
+        if (override(v) && used[at] == null) {
             errorAt(at, "override", "no interface of ${td.name} declares a val ${v.name} of this type: remove override")
         }
     }
     for (f in methods) {
-        if (used["fun ${f.decl.offset}"] == null) {
+        if (used[f.decl] == null) {
             errorAt(f.decl, "override", "no interface of ${td.name} declares ${describe(f, listOf())}: a data class holds only its interfaces' funs")
         }
     }
@@ -1082,9 +1075,7 @@ fun Ctx.typ1(t: Type): Ty {
 // and those parameters.
 fun Ctx.named(at: Pos, name: String): Pair<Ty, List<Param>> {
     val tp = typeParam(name)
-    if (tp != null) {
-        return tp to listOf<Param>()
-    }
+    if (tp != null) return tp to listOf<Param>()
     if (shortVariant(at, name)) {
         return unknown to listOf<Param>()
     }

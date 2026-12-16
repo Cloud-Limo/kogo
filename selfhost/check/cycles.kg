@@ -60,16 +60,14 @@ fun Ctx.cycles(first: Int) {
         }
         val d = table<String, Int>()
         d.put(s.from, 0)
-        val queue = pile<String>()
-        queue.add(s.from)
-        var head = 0
-        while (head < queue.size) {
-            val at = queue.toList()[head]
-            head += 1
+        var queue = listOf(s.from)
+        while (queue.isNotEmpty()) {
+            val at = queue[0]
+            queue = queue.drop(1)
             for (n in into[at] ?: listOf()) {
                 if (d[steps[n].from] == null) {
                     d.put(steps[n].from, (d[at] ?: 0) + 1)
-                    queue.add(steps[n].from)
+                    queue = queue + steps[n].from
                 }
             }
         }

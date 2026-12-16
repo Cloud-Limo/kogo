@@ -10,9 +10,11 @@ fun Ctx.open(tps: List<Param>): Ctx = copy(typeParams = typeParams + tps)
 
 fun Ctx.typeParam(name: String): Param? = typeParams.lastOrNull { it.name == name }
 
+// prelude gives a type of package kogo that the core knows by name:
+// List, Set, Map, Pair and Triple, and the core's own Either and Raise.
 fun Ctx.prelude(name: String): Qual? = if (decls.types[Qual("kogo", name)] != null) Qual("kogo", name) else null
 
-// holdsFunc gives where t holds a function, as the name of a
+// holdsFunc names where a value of t holds a function (spec.md 3): a
 // declaration's property, "it" for t or a type argument itself, or ""
 // for nowhere; or, given the ByteArray's, the Re2's or the Char's
 // declaration, where it holds one of those instead. A declaration is

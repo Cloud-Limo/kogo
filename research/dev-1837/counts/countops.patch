@@ -1,0 +1,55 @@
+diff --git a/prelude/kogo/table/table.go b/prelude/kogo/table/table.go
+index 6af53c7..029b828 100644
+--- a/prelude/kogo/table/table.go
++++ b/prelude/kogo/table/table.go
+@@ -85,6 +85,7 @@ func (x *index) add(p unsafe.Pointer, i int) {
+ // Table_Get is inlined, so the pointer it answers can stay on its
+ // caller's stack: keep it under Go's budget (go build -gcflags=-m).
+ func Table_Get[K, V any](this Table[K, V], key K) *V {
++	count[K]("get")
+ 	if i := this.at.find(unsafe.Pointer(&key)); i >= 0 {
+ 		return rt.Ptr(this.values[i])
+ 	}
+@@ -100,6 +101,7 @@ func Table_ToMap[K, V any](this Table[K, V]) kogo.Map[K, V] {
+ }
+ 
+ func Table_Put[K, V any](this Table[K, V], key K, value V) rt.Unit {
++	count[K]("put")
+ 	if i := this.at.find(unsafe.Pointer(&key)); i >= 0 {
+ 		this.values[i] = value
+ 	} else {
+diff --git a/selfhost/out/checkcmp/bench_test.go b/selfhost/out/checkcmp/bench_test.go
+index d55a169..c689c6a 100644
+--- a/selfhost/out/checkcmp/bench_test.go
++++ b/selfhost/out/checkcmp/bench_test.go
+@@ -8,6 +8,7 @@ package checkcmp
+ 
+ import (
+ 	"context"
++	"maps"
+ 	"os"
+ 	"runtime"
+ 	"slices"
+@@ -17,6 +18,7 @@ import (
+ 	"time"
+ 
+ 	"github.com/Cloud-Limo/kogo/check"
++	"github.com/Cloud-Limo/kogo/prelude/kogo/table"
+ 	kg "github.com/Cloud-Limo/kogo/selfhost/out/internal/selfhost/check"
+ 	kgsyntax "github.com/Cloud-Limo/kogo/selfhost/out/internal/selfhost/syntax"
+ 	"github.com/Cloud-Limo/kogo/sqlpass"
+@@ -107,6 +109,14 @@ func TestBench(t *testing.T) {
+ 	if only != "" {
+ 		names = strings.Split(only, ",")
+ 	}
++	if os.Getenv("KOGO_BENCH_COUNT") != "" {
++		before := maps.Clone(table.OpCounts())
++		runs["kogo"]()
++		for k, v := range table.OpCounts() {
++			t.Logf("COUNT %-24s %9d", k, v-before[k])
++		}
++		return
++	}
+ 	for _, name := range names {
+ 		run := runs[name]
+ 		run() // warm

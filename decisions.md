@@ -11105,7 +11105,7 @@ When a switch is to be proposed, it joins the merge check for PRs that
 touch either checker or either parser, for a stretch Greg names. The
 reason is DEV-1772's ruling 6 for the parsers, extended: of 130 PRs
 merged in the 14 days to 16 Dec 2026, 36 changed `check/` outside
-its tests and 18 `syntax/`, and each would be made twice. Not taken: the plan's lean,
-the merge check from slice 6.
+its tests and 18 `syntax/`, and each would be made twice. Not taken:
+the plan's lean, the merge check from slice 6.
 
 Reopens when a switch is weighed, as above.

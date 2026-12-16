@@ -1,0 +1,462 @@
+// A port of check/table.go.
+package selfhost.check
+
+import kogo.table.Pile
+import kogo.table.Table
+import kogo.table.pile
+import kogo.table.table
+import selfhost.syntax.Assign
+import selfhost.syntax.Block
+import selfhost.syntax.Call
+import selfhost.syntax.Expr
+import selfhost.syntax.FunDecl
+import selfhost.syntax.Ident
+import selfhost.syntax.Lambda
+import selfhost.syntax.Pos
+import selfhost.syntax.Select
+import selfhost.syntax.Stmt
+import selfhost.syntax.at
+import selfhost.syntax.walk
+
+// The rules of kogo.table's handles (spec.md 7.2; prelude/table.kg).
+
+// tableHandles are kogo.table's three, as handles names them.
+val tableHandles: List<String> = listOf("table.Table", "table.Pile", "table.Cell")
+
+// holdsTable gives the name of the kogo.table handle that t is or holds
+// and the clause that says where, as holdsPrelude does; or "".
+fun Ctx.holdsTable(t: Ty?): Pair<String, String> {
+    if (t == null) {
+        return "" to ""
+    }
+    for (h in tableHandles) {
+        val (name, held, ok) = holdsPrelude(t, h)
+        if (ok) {
+            return name to held
+        }
+    }
+    return "" to ""
+}
+
+// keptEnv and keptTable refuse a table held where it outlives one request: a
+// top-level val, or an environment, as what names. An environment's
+// properties are read once they have their types.
+// Kogo's: keptEnv's caller reads it with the bodies, where the Go's
+// keptEnv queues it there.
+fun Ctx.keptEnv(at: Pos, t: Ty) {
+    keptTable(at, t, "this environment")
+}
+
+fun Ctx.keptTable(at: Pos, t: Ty, what: String) {
+    val (name, held) = holdsTable(t)
+    if (name != "") {
+        error(at, "table-kept", "$what is a ${t.text()}$held: it outlives one request, and two requests at once would write one Go map, which takes no lock, so make the $name in a fun and pass it (spec.md 7.2)")
+    }
+}
+
+// tableKey refuses a Table, in t or in its type arguments, whose key
+// Go's map would not hash as Kotlin's equals compares it. A call's type
+// is checked, so a generic fun's Table is checked where it is called;
+// and one a generic fun keeps to itself is checked by keyCalls.
+fun Ctx.tableKey(at: Expr, t: Ty) {
+    when (t) {
+        is Nullable -> tableKey(at, t.elem)
+        is FuncTy -> {
+            for (p in t.params) {
+                tableKey(at, p)
+            }
+            tableKey(at, t.result)
+        }
+        is Named -> {
+            for (a in t.args) {
+                tableKey(at, a)
+            }
+            if (t.args.size != 2 || decls.pkgs["kogo.table"] == null || t.decl != Qual("kogo.table", "Table")) {
+                return
+            }
+            key(at, t.args[0])
+        }
+        else -> {}
+    }
+}
+
+// key refuses k, a Table's key at at, where it is no key, once
+// keyParam has noted a type parameter.
+fun Ctx.key(at: Expr, k: Ty) {
+    if (!keyParam(k)) {
+        return
+    }
+    val (no, why) = keyRefusal(k, listOf())
+    if (no) {
+        decls.keyRefused.put(exprNode(at), true)
+        error(at.at(), "table-key", "$keyRule, and ${k.text()} is none$why (spec.md 7.2): key it by one, such as a number given to each")
+    }
+}
+
+// keyParam notes k, where it is a type parameter of the fun being
+// read, as keying a Table in its body, for keyCalls, and tells whether
+// k is a type to check as a key. A Table of a data class key is read
+// by funs of its own in Go, so a generic fun that only reads or puts
+// to a Table handed in keys it too (tableKeyed).
+fun Ctx.keyParam(k: Ty): Boolean {
+    val o = owner
+    val f = if (o != null) decls.funs[o] else null
+    if (k is Param && f != null && (decls.keyed[paramKey(k)] ?: "") == "") {
+        decls.keyed.put(paramKey(k), f.name) // the fun's caller names K: keyCalls
+    }
+    return k !is Param
+}
+
+// tableKeyed notes the type parameter that keys the Table a call of
+// kogo.table's reads or writes, as keyParam does, and refuses its key
+// where that holds the fun's type parameter, as Wrap<K>, which Go
+// cannot hash; any other key was checked where its Table's type was.
+fun Ctx.tableKeyed(at: Expr, call: CallFact, f: FunSym) {
+    if (f.vis.pkg != "kogo.table" || f.receiver == null || call.typeArgs.size != 2) {
+        return
+    }
+    val k = call.typeArgs[0]
+    val o = owner
+    val g = if (o != null) decls.funs[o] else null
+    if (keyParam(k) && g != null && g.typeParams.any { mentions(k, it) }) {
+        key(at, k)
+    }
+}
+
+// keyDepth is how deep in data classes a key's property is looked for.
+const val keyDepth: Int = 8
+
+// keyRule is what a Table's key may be, as keyRefusal has it.
+const val keyRule: String = "a Table's key is a String, an Int, a Long, a Uuid, an enum, or a data class whose every property is one"
+
+// keyRefusal tells whether a Table may not be keyed by k, the one
+// place that says what a key may be, and why: for a data class, its
+// first property that is no key, and what that is. Go's == on each
+// key compares as Kotlin's equals does. seen holds the data
+// classes the property is in, so one that holds itself ends, and
+// keyDepth ends one that holds itself in a growing type, as
+// data class B<T>(val x: B<B<T>>).
+fun Ctx.keyRefusal(k: Ty, seen: List<String>): Pair<Boolean, String> {
+    if (seen.size == keyDepth) {
+        return true to ", $keyDepth data classes down"
+    }
+    if (k !is Named) {
+        return true to ""
+    }
+    val d = typeSym(k.decl)
+    if (d.kind == "enum class" || k.decl == prelude("Uuid") || d.kind == "builtin" && (d.name == "String" || d.name == "Int" || d.name == "Long")) {
+        return false to ""
+    }
+    if (d.kind != "data class" || k.text() in seen) {
+        return true to ""
+    }
+    val inside = seen + k.text()
+    for (p in d.props) {
+        val t = substOf(p.type, d.params, k.args)
+        val (no, inner) = keyRefusal(t, inside)
+        if (!no) {
+            continue
+        }
+        val why = when {
+            t is Nullable -> ", and a null is no key"
+            isNamed(t, "Double") -> ", whose NaN Go's == finds unequal to itself, as Kotlin's equals does not"
+            isNamed(t, "List") -> ", which Go cannot hash"
+            else -> inner
+        }
+        return true to ": its property ${p.name} is a ${t.text()}$why"
+    }
+    return false to ""
+}
+
+fun isNamed(t: Ty, name: String): Boolean = t is Named && t.decl.name == name
+
+// A keyCall is a call of a generic fun, read again by keyCalls: a call
+// in a trial reading may be read again as another fun's, so its Call is
+// taken from info then.
+data class KeyCall(val at: Node, val pos: Pos, val file: Int)
+
+// keyCalls refuses, once every body is read, a call that binds a type
+// parameter keying a Table in the fun's body, directly or through a
+// generic fun it hands it to, to a type no key may be. A parameter is
+// keyed once tableKey meets it as a Table's key, or a call binds a
+// keyed one to it; keyed names the fun whose body keys the Table.
+fun Ctx.keyCalls() {
+    val list = decls.keyCallList.toList()
+    var more = true
+    while (more) {
+        more = false
+        for (k in list) {
+            val (call, f) = keyCallOf(k)
+            for ((i, p) in f.typeParams.take(call.typeArgs.size).withIndex()) {
+                val q = call.typeArgs[i]
+                val kp = decls.keyed[paramKey(p)] ?: ""
+                if (q is Param && kp != "" && (decls.keyed[paramKey(q)] ?: "") == "") {
+                    decls.keyed.put(paramKey(q), kp)
+                    more = true
+                }
+            }
+        }
+    }
+    for (k in list) {
+        val (call, f) = keyCallOf(k)
+        for ((i, p) in f.typeParams.take(call.typeArgs.size).withIndex()) {
+            val a = call.typeArgs[i]
+            val kp = decls.keyed[paramKey(p)] ?: ""
+            if (kp == "" || decls.keyRefused[k.at] != null || isTypeParam(a) || a == unknown) {
+                continue
+            }
+            val (no0, why0) = keyRefusal(a, listOf())
+            val dataKey = a is Named && !no0 && typeSym(a.decl).kind == "data class"
+            val no = no0 || dataKey
+            val why = if (dataKey) "; a data class keys one only where the Table's type names it" else why0
+            if (no) {
+                val inn = if (kp != f.name) " in $kp" else ""
+                enter(k.file).error(k.pos, "table-key", "${f.name} keys a Table by its ${p.name}$inn, which this call makes ${a.text()}, and $keyRule$why (spec.md 7.2): call it with one, such as a number given to each")
+                break
+            }
+        }
+    }
+}
+
+// keyCallOf gives k's Call, or one of no type parameters.
+// Kogo's: with its fun, which the Go's Call points to.
+fun Ctx.keyCallOf(k: KeyCall): Pair<CallFact, FunSym> {
+    val call = facts.calls[k.at]
+    val fn = call?.fn
+    val f = if (fn != null) decls.funs[fn] else null
+    if (call != null && f != null) {
+        return call to f
+    }
+    return CallFact(null, listOf(), null, listOf()) to FunSym(FuncKind.Fun, "", decl = Node(-1, 0, ""))
+}
+
+fun isTypeParam(t: Ty): Boolean = t is Param
+
+// paramKey is keyed's key for p. Kogo's: a Param holds a Boolean,
+// which keys no Table, where the Go's map is keyed by its pointer.
+fun paramKey(p: Param): String = p.owner + " " + p.name
+
+// txHandle notes a name read in a block handed a Tx that is, or holds,
+// a handle of kogo.table from outside the block, for txTables.
+fun Ctx.txHandle(e: Ident, t: Ty) {
+    if (inTx > 0) {
+        val (name, _) = holdsTable(t)
+        if (name != "") {
+            txNames.add(e)
+        }
+    }
+}
+
+// tableRead tells whether call, at n, is a binding of kogo.table not
+// marked change whose answer holds no handle: a read that lets nothing
+// out. One whose answer holds a handle is a read only if what it
+// answers is read so in turn, as ok says.
+fun Ctx.tableRead(call: CallFact?, n: Node, ok: Table<Node, Boolean>): Boolean {
+    val fn = call?.fn
+    val f = if (fn != null) decls.funs[fn] else null
+    if (f == null || f.vis.pkg != "kogo.table" || f.change) {
+        return false
+    }
+    val (name, _) = holdsTable(facts.types[n])
+    return name == "" || ok[n] != null
+}
+
+// txTables refuses each name txHandle noted in body, a block handed a
+// Tx, but where it is read by a binding of kogo.table not marked
+// change: its receiver, or a property read on the way there, or a
+// property whose value holds no handle. A call on an unwritten this
+// that holds a handle is refused but for such a read.
+fun Ctx.txTables(body: Block, names: List<Ident>) {
+    val me = thisType()
+    val (thisHolds, held) = holdsTable(me)
+    if (names.isEmpty() && thisHolds == "") {
+        return
+    }
+    val ok = tableReads(body.stmts, thisHolds) { at, f ->
+        error(at, "table-in-tx", "${f.name} is called on this, which is from outside this block, which holds a Tx, and is a ${(me ?: unknown).text()}$held: a transaction may roll back or run again and a write is not undone, so read it here by a binding not marked change, hand it to nothing, and write it after the block with what the block answers (spec.md 7.2)")
+    }
+    for (e in names) {
+        if (ok[exprNode(e)] == null) {
+            val t = facts.types[exprNode(e)] ?: unknown
+            val (_, eheld) = holdsTable(t)
+            error(e.pos, "table-in-tx", "${e.name} is from outside this block, which holds a Tx, and is a ${t.text()}$eheld: a transaction may roll back or run again and a write is not undone, so read it here by a binding not marked change, hand it to nothing, and write it after the block with what the block answers (spec.md 7.2)")
+        }
+    }
+}
+
+// tableReads marks each node of body read as txTables allows, and hands
+// refused each call on an unwritten this that holds a handle, as
+// thisHolds says, that is no such read.
+fun Ctx.tableReads(body: List<Stmt>, thisHolds: String, refused: (Pos, FunSym) -> Unit): Table<Node, Boolean> {
+    val ok = table<Node, Boolean>()
+    val callee = table<Node, Boolean>()
+    walk(body) { s -> // a parent before its children
+        val n = stmtNode(s)
+        val call = facts.calls[n]
+        val fn = call?.fn
+        val f = if (fn != null) decls.funs[fn] else null
+        val r = call?.receiver
+        if (r != null && tableRead(call, n, ok)) {
+            ok.put(r, true)
+        }
+        val fr = f?.receiver
+        if (call != null && r == null && f != null && fr != null && declOf(nonNull(fr)) != prelude("Raise") && thisHolds != "" && !tableRead(call, n, ok)) {
+            refused(if (s is Call) s.fn.at() else stmtPos(s), f)
+        }
+        if (s is Call) {
+            callee.put(exprNode(s.fn), true)
+        } else if (s is Select && callee[n] == null && facts.calls[n] == null) {
+            val (name, _) = holdsTable(facts.types[n])
+            if (ok[n] != null || name == "") {
+                ok.put(exprNode(s.x), true)
+            }
+        }
+    }
+    return ok
+}
+
+// txCalls refuses a call, in body, a block handed a Tx, of a local fun
+// or a lambda kept in a val made outside the block, whose body, or that
+// of one it calls so, does what var-in-tx or table-in-tx refuse written
+// in the block. A function handed in as a parameter is not seen into.
+fun Ctx.txCalls(body: Block) {
+    val block = nodes(body.stmts)
+    walk(body.stmts) { s ->
+        if (s is Call && decls.txCalled[exprNode(s)] == null) {
+            val (name, d) = callee(s, block)
+            if (d != null) {
+                val (code, what) = txBreach(d, block, listOf(), listOf())
+                if (code != "") {
+                    if (trials == 0) { // a trial that errs is undone, and its reading again must err too
+                        decls.txCalled.put(exprNode(s), true)
+                    }
+                    error(s.fn.at(), code, "$name $what, which holds a Tx: a transaction may roll back or run again and ${txFix[code] ?: ""}")
+                }
+            }
+        }
+    }
+}
+
+// txFix ends txCalls' error for each code, as the rule says.
+val txFix: Map<String, String> = mapOf(
+    "var-in-tx" to "the assignment is not undone, so answer the value from the block and assign it after (spec.md 10.7)",
+    "table-in-tx" to "a write is not undone, so answer from the block what it reads and write it after the block (spec.md 7.2)",
+)
+
+// callee gives the name and declaration of the local fun, or the lambda
+// kept in a val and made outside block, that cl calls; or nil.
+// Kogo's: the declaration is the tree, found by its node in the
+// tables stmt fills, localFuns and keptLambdas, where the Go's Func
+// and Var point to it.
+fun Ctx.callee(cl: Call, block: Table<Node, Boolean>): Pair<String, Stmt?> {
+    val call = facts.calls[exprNode(cl)]
+    val fn = call?.fn
+    if (call != null && fn != null) {
+        val d = decls.localFuns[fn]
+        if (d != null) {
+            return d.name to d
+        }
+        return "" to null
+    }
+    val id = cl.fn
+    val o = facts.uses[exprNode(id)]
+    val decl = if (id is Ident && o is VarRef && o.v.kind == VarKind.Local) o.v.decl else null
+    val l = if (decl != null) decls.keptLambdas[decl] else null
+    if (id is Ident && l != null && block[exprNode(l)] == null) {
+        return id.name to l
+    }
+    return "" to null
+}
+
+// txBreach gives the code and what for the error when d, a local fun or a
+// kept lambda called in block, or one it calls, assigns a var or uses a
+// handle declared outside block and outside each of them other than as
+// table-in-tx allows. chain holds those that call d, and own their
+// nodes. A local fun nested in d is read only where it is called.
+// Kogo's: own is the node set of each of chain, not one set copied.
+fun Ctx.txBreach(d: Stmt, block: Table<Node, Boolean>, chain: List<Node>, own: List<Table<Node, Boolean>>): Pair<String, String> {
+    val dn = stmtNode(d)
+    if (dn in chain) {
+        return "" to "" // recursion: d is read already
+    }
+    val chain2 = chain + dn
+    val own2 = own + nodes(listOf(d))
+    fun outside(decl: Node?): Boolean = decl == null || block[decl] == null && own2.none { it[decl] != null }
+    val names = pile<Ident>()
+    val skip = table<Node, Boolean>()
+    var code = ""
+    var what = ""
+    walk(listOf(d)) { n ->
+        if (n is FunDecl && n != d) {
+            mark(listOf(n), skip)
+        }
+        when {
+            code != "" || skip[stmtNode(n)] != null -> {}
+            n is Assign -> {
+                val o = facts.uses[exprNode(n.target)]
+                if (o is VarRef && o.v.kind == VarKind.Local && o.v.mutable && outside(o.v.decl)) {
+                    code = "var-in-tx"
+                    what = "assigns " + o.v.name + ", a var declared outside this block"
+                }
+            }
+            n is Ident -> {
+                val o = facts.uses[exprNode(n)]
+                if (o is VarRef && outside(o.v.decl)) {
+                    val (name, _) = holdsTable(facts.types[exprNode(n)])
+                    if (name != "") {
+                        names.add(n)
+                    }
+                }
+            }
+            n is Call -> {
+                val (name, inner) = callee(n, block)
+                if (inner != null) {
+                    val (c, w) = txBreach(inner, block, chain2, own2)
+                    code = c
+                    what = if (c != "") "calls $name, which $w" else w
+                }
+            }
+            else -> {}
+        }
+    }
+    if (code != "") {
+        return code to what
+    }
+    val me = thisType()
+    val (thisHolds, _) = holdsTable(me)
+    val ok = tableReads(listOf(d), thisHolds) { _, f ->
+        if (code == "") {
+            code = "table-in-tx"
+            what = "calls " + f.name + ", no read, on this, a " + (me ?: unknown).text() + " from outside this block"
+        }
+    }
+    for (e in names.toList()) {
+        if (ok[exprNode(e)] == null && code == "") {
+            code = "table-in-tx"
+            what = "writes or hands on " + e.name + ", a " + (facts.types[exprNode(e)] ?: unknown).text() + " from outside this block"
+        }
+    }
+    return code to what
+}
+
+// nodes gives the set of the nodes in n, n with them.
+// Kogo's: with the nodes a local is declared at that are no
+// statement, a lambda's and a fun's parameters, through mark.
+fun Ctx.nodes(n: List<Stmt>): Table<Node, Boolean> {
+    val set = table<Node, Boolean>()
+    mark(n, set)
+    return set
+}
+
+// mark puts each node in n into set. Kogo's: nodes' walk, which
+// txBreach's skip shares.
+fun Ctx.mark(n: List<Stmt>, set: Table<Node, Boolean>) {
+    walk(n) { s ->
+        set.put(stmtNode(s), true)
+        if (s is Lambda) {
+            s.params.forEach { set.put(node(it.pos, "LambdaParam"), true) }
+        } else if (s is FunDecl) {
+            s.params.forEach { set.put(node(it.pos, "Param"), true) }
+        }
+    }
+}

@@ -11396,6 +11396,59 @@ made in slice 3:
 Reopens if a later slice needs a symbol's markers before its
 signature is read, or Kogo's `Map` keyed by a data class hashes.
 
+## The checker's port, slice 4: the effects (DEV-1834), 16 Dec 2026
+
+Choices `doc/plans/checker-port.md` and slices 1 to 3 left open,
+made in slice 4:
+
+- What the Go's `tests` queues with the bodies (`keptEnv`, `env-db`
+  and each test's block) is `testBodies`, a loop run before the
+  bodies', in the order the Go queues it; so `keptEnv` reads at once,
+  and slice 5's callers, `api` and `work`, read it with the bodies
+  too. Not taken: a queue of closures, which section 1 drops.
+- `reachesDb`, which `env-db` reads, is ported now into `work.kg`,
+  its Go's file, the rest of which is slice 5's.
+- `acting` is a `Table<Node, String>` with a `Pile` of its keys, made
+  for each body; `ran` writes `""` where the Go deletes, as a `Table`
+  has no delete. Not taken: a `Pile` of the lambdas `ran` passed,
+  read against at the end.
+- `txCalls` finds a local fun's tree by `Decls.localFuns`, a
+  `Table<Node, FunDecl>`, and a lambda kept in a val by
+  `Decls.keptLambdas`, filled where `stmt` reads the val: a `VarSym`
+  holds its declaration's node, not its tree.
+- `walk` and `children` stand in for `syntax.Walk`, which reads the
+  tree by reflection: they visit each statement and expression, a
+  parent first, in its fields' order. They are in
+  `selfhost/syntax/walk.kg`, the Go's file name, for `table.kg` and
+  slice 5's `call.go` both to call. `nodes` adds the nodes a local
+  is declared at that are no statement, a lambda's and a fun's
+  parameters. `txBreach`'s `own` is the list of the node sets of its
+  chain, not one set copied and grown.
+- `keyed` is keyed by `paramKey`, the type parameter's owner and
+  name: a `Param` holds a `Boolean`, which keys no `Table`.
+- `gateWrites` and `strays` wait on slice 6: they read an api list's
+  operations and `walk` (slice 5's) and the statement the SQL pass
+  signs (slice 6's). `rowOnWire`'s callers are slice 5's; it reads
+  `snake`, the Go's `Snake`, put now into `sql.kg`.
+- The comparison now walks each test file's environment and tests,
+  and both dumps write `Envs`, a line for the file's environment, so
+  that `tests.go`'s errors and facts are compared. Read twice by
+  `ranked`'s trial, with a second `List.plus` so that the trial
+  runs, a table read in a `db.tx` block and an acting lambda each
+  have a case in `check`'s tests, beside the generic call keying a
+  `Table`.
+- The Go checker's `ranked` now undoes `txNames` with the errors, by
+  two lines, though the brief left the Go alone (the Ruling on the
+  Review): a form not taken left its `t` noted, and the second
+  reading noted it again, so an author saw `table-in-tx` twice. The
+  Kogo's `trial` keeps its own `txNames`, which `keep` takes.
+- The comparison fails an input given a database where the Go checker
+  gives `sql-rejected`: a database lacking the program's `search_path`
+  or the role's grants rejects every literal, and the comparison
+  passed comparing no facts. Not taken: a count of facts compared.
+
+Reopens if slice 5 or 6 needs a queue of bodies after all.
+
 ## The Kogo lexer steps a sql literal a character at a time (DEV-1830), 16 Dec 2026
 
 Where the Go's `sql` steps past a byte that is no template with

@@ -4,6 +4,7 @@
 // the SQL pass, is slice 6's.
 package selfhost.check
 
+import kogo.text.Re2
 import selfhost.syntax.Call
 import selfhost.syntax.SQL
 import selfhost.syntax.Select
@@ -48,4 +49,15 @@ fun Ctx.sql(e: Call, lit: SQL): Ty {
     // The rest, the parameters' types and the statement the SQL pass
     // signs, is slice 6's.
     return result
+}
+
+// upper finds each capital letter, for snake.
+val upper: Re2 = Re2("\\p{Lu}")
+
+// snake is the Go's Snake, which rows.go's rowOnWire reads: the
+// name of the table a row class is. The rest of sql.go is slice 6's.
+// Kogo's: a Re2 replaces the Go's loop over runes, as an does.
+fun snake(name: String): String {
+    val s = upper.replace(name) { m -> "_" + m.groupValues[0] }.lowercase()
+    return if (s.startsWith("_") && !name.startsWith("_")) s.substring(1) else s
 }

@@ -18,11 +18,13 @@ import selfhost.syntax.FuncType
 import selfhost.syntax.FunDecl
 import selfhost.syntax.Import
 import selfhost.syntax.Ident
+import selfhost.syntax.Lambda
 import selfhost.syntax.Modifiers
 import selfhost.syntax.NamedType
 import selfhost.syntax.Param as SyntaxParam
 import selfhost.syntax.Pos
 import selfhost.syntax.Select
+import selfhost.syntax.Test
 import selfhost.syntax.Type
 import selfhost.syntax.TypeAlias
 import selfhost.syntax.TypeParam
@@ -72,7 +74,7 @@ fun checkWith(core: File, prelude: List<File>, ext: List<File>, program: List<Fi
         cx.optIn(i)
     }
     c.cycles(pre.size)
-    // tests is tests.go's, slice 4.
+    c.tests(c.program)
     for (i in 0 until files.size) {
         val cx = c.enter(i)
         files[i].decls.forEach { cx.sigs(it, "") }
@@ -81,14 +83,16 @@ fun checkWith(core: File, prelude: List<File>, ext: List<File>, program: List<Fi
     c.overloads()
     c.internals()
     // apis, commandLists and works are slice 5's.
+    c.testBodies(c.program)
     for (i in 0 until files.size) {
         val cx = c.enter(i)
         files[i].decls.forEach { cx.bodies(it, "") }
     }
-    // keyCalls, gateWrites and reaches read the bodies: keyCalls and
-    // gateWrites are slice 4's, reaches slice 5's.
+    c.keyCalls()
     c.vals(c.program)
     c.inferredCycles()
+    c.gateWrites()
+    // reaches reads the bodies: slice 5's.
     val order = files.mapIndexed { i, f -> f.name to i }.toMap()
     val errs = c.errs.toList().sortedBy { e ->
         (order[e.file] ?: 0).toLong() * 1099511627776L + e.line.toLong() * 1048576L + e.column.toLong()
@@ -121,6 +125,11 @@ data class Ctx(
     val unready: List<SyntaxParam> = listOf(), // a default's own parameter and those after it, which it may not read
     val lambdas: List<Node> = listOf(), // the lambdas around this place
     val acted: Cell<Boolean> = cell(false), // the fun at hand has called an action
+    val acting: Table<Node, String> = table(), // each lambda of the fun at hand that calls an action, with its name: "" once ran passed it on
+    val actingKeys: Pile<Node> = pile(), // acting's keys, in the order each came
+    val inTest: Test? = null,        // the test whose block is being read
+    val trials: Int = 0,             // how many trial readings this place is in
+    val txNames: Pile<Ident> = pile(), // names of tables from outside the innermost of them: txTables
     val inTx: Int = 0,               // how many of lambdas are handed a Tx
     val txScope: Int = 0,            // the depth of the scope of the innermost lambda handed a Tx
     val raiseDepth: Int = 0,         // how many of lambdas are outside the raise scope
@@ -161,6 +170,13 @@ data class Decls(
     val lists: Table<Imp, Node>,               // the api lists each test file imports, by the name it gives each
     val optIns: Table<OptIn, Boolean>,         // the markers each file opts in to
     val inferred: Pile<Node>,                  // the funs with an = body and no stated result, for inferredCycles
+    val localFuns: Table<Node, FunDecl>,       // each local fun, for txCalls
+    val keptLambdas: Table<Node, Lambda>,      // each local val whose value is a lambda, by its declaration, for txCalls
+    val txCalled: Table<Node, Boolean>,        // each call txCalls refused outside a trial, refused once in nested blocks
+    val keyed: Table<String, String>,          // the type parameters (paramKey) that key a Table, and the fun whose body keys it: keyCalls
+    val keyCallList: Pile<KeyCall>,            // each call of a generic fun, for keyCalls
+    val keyCallSeen: Table<Node, Boolean>,     // the calls in keyCallList
+    val keyRefused: Table<Node, Boolean>,      // the calls tableKey refused, which keyCalls leaves
     // The keys of funcs, vals, types and members, in the order each
     // came: the Go ranges over its maps.
     val funcKeys: Pile<Qual>,
@@ -169,7 +185,7 @@ data class Decls(
     val memberKeys: Pile<String>,
 )
 
-fun newDecls(): Decls = Decls(table(), pile(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), pile(), pile(), pile(), pile(), pile())
+fun newDecls(): Decls = Decls(table(), pile(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), pile(), table(), table(), table(), table(), pile(), table(), table(), pile(), pile(), pile(), pile())
 
 data class AliasSym(val decl: TypeAlias, val node: Node, val params: List<Param>, val vis: Vis)
 
@@ -560,7 +576,7 @@ fun Ctx.sigs(d: Decl, outer: String) {
             val f = decls.funs[n] ?: return
             val g = signature(f.copy(vis = f.vis.copy(markers = marks(d.mods))), d, null)
             shows(g, g.vis)
-            // keepsOut is action.go's: slice 4.
+            keepsOut(g, d)
             putFunc(g)
         }
         is ValDecl -> when {
@@ -625,7 +641,9 @@ fun Ctx.bodies(d: Decl, outer: String) {
                 if (g != null) {
                     hostsNoFun(d, g.type)
                 }
-                // keptTable is table.go's: slice 4.
+                if (g != null) {
+                    keptTable(d.pos, g.type, "the top-level val " + d.name)
+                }
                 val v = d.value
                 if (g != null && v != null) {
                     copy(owner = n).value(v, g.type)
@@ -948,9 +966,8 @@ fun Ctx.body(f: FunSym, d: FunDecl) {
         }
         cx.define(p.pos, p.name, VarRef(f.params[i]))
     }
-    cx = cx.copy(result = f.result, loops = 0, raise = raise, raiseDepth = lambdas.size, buried = false, buriedLoop = false, inLambda = false, acted = cell(false), inTx = 0)
-    // actionKept and acts are action.go's, so idle-action, which reads
-    // what acts sets, waits for slice 4.
+    cx = cx.copy(result = f.result, loops = 0, raise = raise, raiseDepth = lambdas.size, buried = false, buriedLoop = false, inLambda = false, acted = cell(false), inTx = 0, acting = table(), actingKeys = pile())
+    val errs0 = errs.size
     val x = d.expr
     val b = d.body
     when {
@@ -968,6 +985,10 @@ fun Ctx.body(f: FunSym, d: FunDecl) {
             }
         }
         else -> {}
+    }
+    cx.actionKept()
+    if (f.action && !f.external && !cx.acted.get() && errs.size == errs0) {
+        cx.error(d.pos, "idle-action", "${d.name} is an action fun and calls no action: leave the word out, fun ${d.name}, so that it may run in a transaction (spec.md 7.1)")
     }
 }
 

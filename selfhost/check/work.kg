@@ -1,0 +1,33 @@
+// What slice 4 needs of check/work.go: reachesDb, which tests.go's
+// env-db reads. The rest is slice 5's.
+package selfhost.check
+
+import kogo.table.Table
+
+// reachesDb gives the path to a Db or a Tx that a value of the type t
+// holds in a property, or "" where it holds none.
+fun Ctx.reachesDb(t: Ty, seen: Table<Qual, Boolean>): String {
+    val n = nonNull(t)
+    if (n !is Named || seen[n.decl] != null) {
+        return ""
+    }
+    seen.put(n.decl, true)
+    if (n.decl == prelude("Db") || isTx(n)) {
+        return n.decl.name
+    }
+    for (a in n.args) {
+        val path = reachesDb(a, seen)
+        if (path != "") {
+            return path
+        }
+    }
+    val d = typeSym(n.decl)
+    if (d.kind == "data class") {
+        for (p in d.props) {
+            if (reachesDb(p.type, seen) != "") {
+                return d.name + "." + p.name
+            }
+        }
+    }
+    return ""
+}

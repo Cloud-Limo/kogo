@@ -1,0 +1,79 @@
+// A port of check/held.go.
+package selfhost.check
+
+import selfhost.syntax.Pos
+
+// A transaction used after it ended (spec/15-operations.md 15.7; doc/gates.md). A
+// value may hold its transaction in a plain property and pass it on.
+// What is refused is the two places a value outlives the transaction
+// it holds: the answer of a gate whose work is an action fun, and
+// the answer of a db.tx block.
+
+// holdsTx spells the path, as call.tx or Tx, by which t holds a
+// transaction, and the type whose property it is, nil for a type
+// argument or a function's result; or gives "". It looks at any
+// depth: properties, type arguments, a sealed interface's variants
+// and a function's result.
+// Kogo's: the type is given by its name, all the error says of it.
+fun Ctx.holdsTx(t: Ty, seen0: List<String>): Pair<String, String?> {
+    var seen = seen0 // Kogo's: a parameter is not assigned
+    fun held(t: Ty, name: String, holder: String?): Pair<String, String?> {
+        if (isTx(nonNull(t))) {
+            return (if (name != "") name else t.text()) to holder
+        }
+        val (path, inn) = holdsTx(t, seen)
+        if (path == "") {
+            return "" to null
+        }
+        return "$name.$path".replace(".()", "()").trim('.') to inn
+    }
+    val nt = nonNull(t)
+    when (nt) {
+        is FuncTy -> return held(nt.result, "()", null)
+        is Named -> {
+            // Keyed on the type with its arguments: List<List<Call>> reads
+            // its inner List. Properties are read before substitution, so
+            // a type that holds itself, X<List<T>> in X<T>, still ends.
+            if (nt.text() in seen) {
+                return "" to null
+            }
+            seen = seen + nt.text()
+            for (a in nt.args) {
+                val (path, inn) = held(a, "", null)
+                if (path != "") {
+                    return path to inn
+                }
+            }
+            val d = typeSym(nt.decl)
+            for (p in d.props) {
+                val (path, inn) = held(p.type, p.name, d.name)
+                if (path != "") {
+                    return path to inn
+                }
+            }
+            for (v in d.variants) {
+                val (path, inn) = holdsTx(Named(v), seen)
+                if (path != "") {
+                    return path to inn
+                }
+            }
+        }
+        else -> {}
+    }
+    return "" to null
+}
+
+// outlives refuses t, the answer that outlives its transaction, where
+// it is one or holds one. who is what answers or raises it, at at, with
+// its verb, and why says
+// when the transaction ends and what to answer.
+fun Ctx.outlives(at: Pos, code: String, who: String, t: Ty, why: String) {
+    val (held, inn) = holdsTx(t, listOf())
+    val path = when {
+        isTx(nonNull(t)) -> "the transaction itself"
+        held == "" -> return
+        inn == null -> "which holds a transaction, $held"
+        else -> "which holds a transaction, $held, a property of $inn"
+    }
+    error(at, code, "$who ${t.text()}, $path: $why")
+}

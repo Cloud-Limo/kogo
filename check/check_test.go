@@ -1,13 +1,9 @@
 package check
 
 import (
-	"crypto/sha256"
-	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -95,7 +91,6 @@ func run(t *testing.T, src string) (*Info, []*syntax.Error) {
 		t.Fatal(err)
 	}
 	pre, program := []*syntax.File{either}, []*syntax.File(nil)
-	sources := map[string][]source{"prelude": {{"prelude/either.kg", string(text)}}}
 	for i, text := range append([]string{bindings}, split(src)...) {
 		f, err := syntax.Parse(fileName(i, text), []byte(text))
 		if err != nil {
@@ -103,70 +98,11 @@ func run(t *testing.T, src string) (*Info, []*syntax.Error) {
 		}
 		if name := f.Package.Name; name == "kogo" || strings.HasPrefix(name, "kogo.") {
 			pre = append(pre, f)
-			sources["prelude"] = append(sources["prelude"], source{f.Name, text})
 		} else {
 			program = append(program, f)
-			sources["program"] = append(sources["program"], source{f.Name, text})
 		}
 	}
-	// The corpus holds each answer signature gave, by the literal's
-	// text, for checkcmp to hand the checker written in Kogo.
-	signed := map[string]bool{}
-	sources["signatures"] = []source{}
-	sign := func(lit *syntax.SQL) (*sqlpass.Statement, error) {
-		st, err := signature(lit)
-		if !signed[lit.Text] {
-			signed[lit.Text] = true
-			var fault *sqlpass.Error
-			errors.As(err, &fault)
-			b, _ := json.Marshal(struct {
-				Stmt  *sqlpass.Statement
-				Fault *sqlpass.Error
-			}{st, fault})
-			sources["signatures"] = append(sources["signatures"], source{lit.Text, string(b)})
-		}
-		return st, err
-	}
-	info, errs := Check(pre, program, sign)
-	corpus(t, sources)
-	return info, errs
-}
-
-// preludeCorpus hands corpus a case checked against the real prelude,
-// as preludeCases and TestLayout check it: its one file is t.kg.
-func preludeCorpus(t *testing.T, text string) {
-	if os.Getenv("KOGO_CHECK_CORPUS") == "" {
-		return
-	}
-	names, _ := filepath.Glob("../prelude/*.kg")
-	sources := map[string][]source{"program": {{"t.kg", text}}}
-	for _, n := range names {
-		b, err := os.ReadFile(n)
-		if err != nil {
-			t.Fatal(err)
-		}
-		sources["prelude"] = append(sources["prelude"], source{"prelude/" + filepath.Base(n), string(b)})
-	}
-	corpus(t, sources)
-}
-
-// A source is a file of a case, as corpus writes it.
-type source struct{ Name, Text string }
-
-// corpus writes the files of a case, when $KOGO_CHECK_CORPUS names a
-// directory, for selfhost/out/checkcmp to check with both checkers.
-func corpus(t *testing.T, sources map[string][]source) {
-	dir := os.Getenv("KOGO_CHECK_CORPUS")
-	if dir == "" {
-		return
-	}
-	b, err := json.Marshal(sources)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(fmt.Sprintf("%s/%x.json", dir, sha256.Sum256(b)), b, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	return Check(pre, program, signature)
 }
 
 // signature answers for the SQL pass in the tests: a literal's text is
@@ -580,7 +516,6 @@ func TestLayout(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		preludeCorpus(t, strings.Replace(src, "‸", "", 1))
 		_, errs := Check(pre, []*syntax.File{f}, nil)
 		if c[1] == "" && errs != nil || c[1] != "" && (len(errs) != 1 || !strings.HasPrefix(errs[0].Error(), want) || !strings.Contains(errs[0].Message, c[2])) {
 			t.Errorf("%s\n got %v\nwant %s...%s", c[0], errs, want, c[2])
@@ -646,7 +581,6 @@ func preludeCases(t *testing.T, cases [][2]string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		preludeCorpus(t, "package t\n"+c[0])
 		_, errs := Check(pre, []*syntax.File{f}, nil)
 		if c[1] == "" && errs != nil || c[1] != "" && (len(errs) != 1 || !strings.HasPrefix(errs[0].Error(), c[1])) {
 			t.Errorf("%s\n got %v\nwant %q", c[0], errs, c[1])

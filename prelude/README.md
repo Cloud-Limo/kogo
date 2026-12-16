@@ -15,7 +15,6 @@ its file: its declarations, and its rules in the comments beside them.
 | `kogo.math` | `math.kg` | Kotlin's kotlin.math names |
 | `kogo.password` | `password.kg` | hashing a password, and checking one against its hash |
 | `kogo.rpc` | `rpc.kg` | what an operation is handed of a request, and answers |
-| `kogo.table` | `table.kg` | state that changes: a Table, a Pile and a Cell, made in a fun and passed |
 | `kogo.test` | `test.kg` | what a test file is written with |
 | `kogo.text` | `text.kg` | text that Kotlin would have Java's library write |
 | `kogo.time` | `time.kg` | java.time's instants, durations, dates and zones |

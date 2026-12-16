@@ -726,7 +726,7 @@ func (e *emitter) call(at syntax.Node, c *check.Call, recv *operand, rt check.Ty
 				name += "[" + e.typs(c.TypeArgs) + "]"
 			}
 		} else if name == "" {
-			name = e.qualify(f.Pkg, keyed(f, c.TypeArgs, e.names[f]))
+			name = e.qualify(f.Pkg, e.names[f])
 			if len(c.TypeArgs) > 0 {
 				name += "[" + e.typs(c.TypeArgs) + bind + "]"
 			}
@@ -879,17 +879,4 @@ func (e *emitter) copied(c *check.Call, recv string, t check.Type) string {
 		e.w("return %s", tmp)
 	})
 	return e.closure("func() "+e.typ(t), body) + "()"
-}
-
-// keyed gives the Go name of table(), get, put or getOrPut on a Table
-// keyed by a data class, whose Go map Go keys by the key's own type,
-// written in the call: Keyed_fun for Table_fun. Any other call keeps name.
-func keyed(f *check.Func, args []check.Type, name string) string {
-	if f.Pkg != "kogo.table" || len(args) != 2 || !slices.Contains([]string{"table", "get", "put", "getOrPut"}, f.Name) {
-		return name
-	}
-	if k, ok := args[0].(*check.Named); ok && k.Decl.Kind == "data class" {
-		return strings.Replace(name, "Table_", "Keyed_", 1)
-	}
-	return name
 }

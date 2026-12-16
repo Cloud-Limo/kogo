@@ -152,7 +152,6 @@ type Func struct {
 	Result     Type
 	External   bool        // a binding: Go provides it
 	Action     bool        // an action fun: it changes something outside (spec.md 7.1)
-	Change     bool        // a binding that writes a table, a pile or a cell (spec.md 7.2)
 	Owner      *TypeDecl   // of a Method, a Constructor, a Copy, a ToString, a ValueOf, an override and an object's fun
 	Decl       syntax.Node // a *syntax.FunDecl, a *syntax.ValDecl or a *syntax.ClassDecl; nil for Copy, ToString and ValueOf
 	vis

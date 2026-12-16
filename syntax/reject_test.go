@@ -74,8 +74,6 @@ func TestFaults(t *testing.T) {
 		{"val s = ‸sql\"select 1\"", "sql-placement", "only the argument of tx.query<R>"},
 		{"enum class Kind { ‸entries, b }", "duplicate", "every enum has entries already"},
 		{"‸action val x = 1", "syntax", "action goes before fun, and before nothing else"},
-		{"‸change val x = 1", "syntax", "change goes before fun, and before nothing else"},
-		{"action ‸change external fun Bell.ring()", "modifier", "action and change are both written: a binding is an action or a change"},
 		{"‸lookup fun g(): Boolean = true", "syntax", "lookup is no word of Kogo's before fun: leave it out"},
 		{"external ‸lookup fun g(): Boolean", "syntax", "lookup is no word of Kogo's before fun: leave it out"},
 		{"action ‸lookup fun g()", "syntax", "lookup is no word of Kogo's before fun: leave it out"},

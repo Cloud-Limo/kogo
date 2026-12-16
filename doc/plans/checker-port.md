@@ -290,7 +290,7 @@ null` hid it.
 **C5. A field-by-field `==` for data classes. (E) Landed as
 DEV-1819.** `unify`, `fits` and `join` compare `Ty`s constantly, and
 `rt.Equal` by reflection was 9 to 13% of the sketch's time; an `==` on
-a data class or a sealed interface now calls its own.
+a data class or a sealed interface now compares field by field.
 
 **C6. `Pile.size`. (O, on `MutableList`'s name.) Ruled yes, DEV-1823.**
 Use: `if (cx.errs.size == before)`, the Go's seven places, and a trial's

@@ -1152,7 +1152,7 @@ fun Parser.forStmt(): Either<Error, For> = either {
 // Binary operators by precedence, as Kotlin's: a higher number binds
 // tighter. Comparison (4) does not chain.
 val precedence: Map<String, Int> = mapOf(
-    "||" to 1, "&&" to 2, "==" to 3, "!=" to 3, "<" to 4, ">" to 4, "<=" to 4, ">=" to 4, "in" to 5, "!in" to 5, "is" to 5,
+    "||" to 1, "&&" to 2, "==" to 3, "!=" to 3, "<" to 4, ">" to 4, "<=" to 4, ">=" to 4, "in" to 5, "!in" to 5, "is" to 5, "!is" to 5,
     "?:" to 6, "until" to 7, "to" to 7, ".." to 8, "+" to 9, "-" to 9, "*" to 10, "/" to 10, "%" to 10,
 )
 
@@ -1171,6 +1171,8 @@ fun Parser.binary(min: Int): Either<Error, Expr> = either {
         var op = t.text
         if (notIn()) {
             op = "!in"
+        } else if (notIs()) {
+            op = "!is"
         }
         val level = precedence[op] ?: 0
         if (t.kind != Kind.tOp && t.kind != Kind.tIdent || level == 0 || level < min ||
@@ -1184,6 +1186,9 @@ fun Parser.binary(min: Int): Either<Error, Expr> = either {
         }
         if (t.text == "is") {
             x = Is(t.pos, x, typ().bind())
+        } else if (op == "!is") { // !(a is T), the tree that form gives
+            want("is").bind()
+            x = Unary(t.pos, "!", Is(t.pos, x, typ().bind()))
         } else if (op == "!in") { // !(a in c), the tree that form gives
             want("in").bind()
             x = Unary(t.pos, "!", Binary(t.pos, "in", x, binary(level + 1).bind()))
@@ -1241,18 +1246,23 @@ fun Parser.refuseOperator(): Either<Error, Unit> = either {
 
 // notIn reports whether the token is the ! of !in: as in Kotlin, one
 // with no space before the in.
-fun Parser.notIn(): Boolean {
+fun Parser.notIn(): Boolean = notWord("in")
+
+// notIs reports whether the token is the ! of !is, as notIn does.
+fun Parser.notIs(): Boolean = notWord("is")
+
+fun Parser.notWord(w: String): Boolean {
     val after = peek(1)
-    return at("!") && after.kind == Kind.tIdent && after.text == "in" && after.pos.offset == tok.get().pos.offset + 1
+    return at("!") && after.kind == Kind.tIdent && after.text == w && after.pos.offset == tok.get().pos.offset + 1
 }
 
-// refuseNot refuses !is, and a ! apart from the in after it.
+// refuseNot refuses a ! apart from the in or is after it.
 fun Parser.refuseNot(): Either<Error, Unit> = either {
     val after = peek(1)
     when {
-        !at("!") || after.nl || notIn() -> {}
-        after.text == "is" -> raise(fail(tok.get().pos, "syntax", "there is no !is: write !(x is y)"))
-        after.text == "in" -> raise(fail(tok.get().pos, "syntax", "kotlinc reads ! and in apart: write !in, with no space"))
+        !at("!") || after.nl || notIn() || notIs() -> {}
+        after.text == "in" || after.text == "is" ->
+            raise(fail(tok.get().pos, "syntax", "kotlinc reads ! and ${after.text} apart: write !${after.text}, with no space"))
         else -> {}
     }
 }
@@ -1644,6 +1654,9 @@ fun Parser.whenExpr(): Either<Error, When> = either {
             }
             while (!at("->")) {
                 val cpos = tok.get().pos
+                if (at("!") && peek(1).text == "is") {
+                    raise(fail(cpos, "when-branch", "a when has no !is branch: write the is branch before it, or give the when no subject and test x !is T"))
+                }
                 refuseNot().bind()
                 val c = when {
                     got("is") -> Cond(cpos, "is", null, typ().bind())

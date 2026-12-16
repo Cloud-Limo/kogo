@@ -2534,7 +2534,7 @@ fun order(): List<String> {
     p.add("a")
     val shown = p.toList()
     p.add("b")
-    return if (shown.size == 2) p.toList() else shown
+    return if (shown.size == 2 && p.size == 3) p.toList() else shown
 }
 
 fun count(): Int {

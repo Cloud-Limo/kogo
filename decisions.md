@@ -5407,7 +5407,9 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
 - **`!in` is Kotlin's form, `a !in c` meaning `!(a in c)`**: approved
   on DEV-1146 (the lead's call 3, 24 Nov 2026) and built on Greg's word
   of 27 Nov 2026, for the booker's write check (`state !in states`).
-  `!is` stays refused. Reopens if `!is` is wanted too.
+  `!is` stays refused. Reopens if `!is` is wanted too: it was, in an
+  expression, by Greg's ruling 3 on DEV-1813 of 16 Dec 2026, built by
+  DEV-1822 (`doc/plans/checker-port.md`, C3).
 - **The parser makes `a !in c` the tree `!(a in c)` gives**, a `Unary`
   `!` over the `Binary` `in`, so the checker and the emitter learn
   nothing for it. A `when` branch `!in a..b` is a `Cond` with `Op`
@@ -10996,7 +10998,9 @@ replaces DEV-1746's "The Go keeps keys as `any`".
   inlined (cost 74 of 80).
 
 Reopens if a key of another kind is let in by `table-key`, or if Go
-lets a type parameter of `any` be a map's key.
+lets a type parameter of `any` be a map's key. The first is, a data
+class, by Greg's ruling 1 on DEV-1813 of 16 Dec 2026, built by
+DEV-1821 (`doc/plans/checker-port.md`, C1).
 
 ## A field-by-field `==` for data classes (DEV-1819), 16 Dec 2026
 
@@ -11094,3 +11098,63 @@ the Table's type names a data class as its key.
 Reopens DEV-1815's "Reopens if a key of another kind is let in by
 `table-key`": done here. Reopens if a generic fun needs a data class
 key: a slower general `get` for generic funs only, as the note says.
+
+## `!is` in an expression (DEV-1822), 16 Dec 2026
+
+- **`!is` is the `!` with `is` right after it, no space**, as `!in`
+  is; `! is` is refused and says to close the space. Not taken:
+  taking `! is` too, which kotlinc refuses.
+- **The tree's `Is` takes the position of the `!`**, as `!in`'s
+  `Binary` does, so an error on the test points at the operator's
+  start. Not taken: the `is` one character on.
+- **A `when` branch that starts `!is` or `! is` is refused as
+  `when-branch`**, saying to write the `is` branch or a `when` with no
+  subject, rather than first asking to close the space and then
+  refusing the branch.
+
+Reopens if a `when` branch `!is T` is wanted (Greg's ruling 3 on
+DEV-1813 kept it out).
+
+## `is` stays on a sealed interface's variants (DEV-1813), 16 Dec 2026
+
+Greg's ruling 2 on the checker's port: `s is Expr`, where `Expr` is a
+sealed interface and not a variant of `Stmt`, stays `is-variant`. The
+port writes `Stmt.asExpr()`, a `when` with a line for each variant and
+no `else`, so that a new variant is refused by `when-not-exhaustive`
+until it has one. Not taken: `is I` over a second sealed interface,
+about 70 / 60 and a second way `is` is emitted (Go's type assertion
+holds for every variant of an empty interface, so it would be a type
+switch over `I`'s variants), which saves those 20 lines and catches
+nothing. Should it come back, Kotlin keeps `s` a `Stmt` after `s is
+Expr`, so the narrowing would hold both.
+
+Reopens if ported code tests against a sealed interface in so many
+places that a fun like `asExpr` for each becomes the cost.
+
+## `listOf()` is not typed from an `if`'s other branch (DEV-1813), 16 Dec 2026
+
+Greg's ruling 6 on the checker's port: Kogo stays as it is, and
+`if (c) xs else listOf()` with nothing to type `listOf()` is still
+`type-arguments`; the port writes `listOf<Ty>()`. Not taken: Kotlin's
+inference from the other branch, which needs a second reading of a
+branch, a new trial site with its cost, for a form the sketch needed
+twice in 939 lines.
+
+Reopens if ported code needs it often enough that `listOf<T>()` reads
+as noise.
+
+## The checker comparison stays out of the merge check (DEV-1813), 16 Dec 2026
+
+Greg's ruling 7 on the checker's port: `mise run selfhost-check`
+joins no check the clerk runs until Greg is weighing a switch to the
+Kogo checker. Each slice's PR runs it first, mends whatever has
+drifted from the Go checker of the day, and gives the result in its
+handoff; so does the first PR of any later work on the Kogo compiler.
+When a switch is to be proposed, it joins the merge check for PRs that
+touch either checker or either parser, for a stretch Greg names. The
+reason is DEV-1772's ruling 6 for the parsers, extended: of 130 PRs
+merged in the 14 days to 16 Dec 2026, 36 changed `check/` outside
+its tests and 18 `syntax/`, and each would be made twice. Not taken:
+the plan's lean, the merge check from slice 6.
+
+Reopens when a switch is weighed, as above.

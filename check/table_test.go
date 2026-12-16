@@ -38,6 +38,7 @@ func TestTables(t *testing.T) {
 		// A local fun that only reads a table, or writes its own, is called freely.
 		head+"fun f(db: Db, t: Table<String, Int>): Int {\n    fun read(): Int = t[\"a\"] ?: 0\n    fun own(): Int {\n        val o = table<String, Int>()\n        o.put(\"a\", read())\n        return o[\"a\"] ?: 0\n    }\n    return db.tx { tx -> read() + own() }\n}"+pkg,
 		head+kept+"enum class Kind { A }\nfun f(db: Db, k: Kept, c: Cell<Int>): Int = db.tx { tx ->\n    val own = table<Int, Int>()\n    own.put(1, c.get())\n    listOf(1).forEach { k.counts.get(\"a\") }\n    (k.counts[k.name] ?: 0) + c.get() + listOf(k.counts.toMap()).size\n}\nfun g(db: Db, kinds: Table<Kind, Long>): Long? = db.tx { tx -> kinds[Kind.A] }"+pkg,
+		tx("p: Pile<Int>", "val n: Int = p.size + p.toList().size"),
 	)
 	refused(t, [][3]string{
 		{"change ‸fun f(): Int = 1", "change-word", "change is written in the prelude's binding file alone"},

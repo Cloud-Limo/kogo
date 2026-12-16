@@ -814,6 +814,8 @@ func TestNarrowing(t *testing.T) {
 		"fun f(x: Int?): Int = (x ?: error(\"none\")) + 1",
 		"fun f(x: Int?): Int {\n    x ?: error(\"none\")\n    return x + 1\n}",
 		"sealed interface S {\n    data class A(val n: Int) : S\n    data object B : S\n}\nfun f(s: S?): Int = if (s is S.A) s.n else 0\nfun g(s: S): Int {\n    if (s is S.B) return 0\n    return 1\n}",
+		// x !is T is !(x is T), and narrows as it does.
+		"sealed interface S {\n    data class A(val n: Int) : S\n    data object B : S\n}\nfun f(s: S): Int? {\n    if (s !is S.A) return null\n    return s.n\n}\nfun g(s: S): Int = if (s !is S.A) 0 else s.n",
 		// A path of properties read from a name narrows as the name does.
 		"data class P(val n: Int?)\nfun f(p: P): Int = if (p.n != null) p.n else 0",
 		"data class P(val n: Int?)\nfun f(p: P): Int = if (p.n == null || p.n < 0) 0 else p.n",

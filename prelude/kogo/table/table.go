@@ -144,6 +144,8 @@ func Pile_ToList[T any](this Pile[T]) kogo.List[T] {
 	return append(kogo.List[T]{}, *this.elements...)
 }
 
+func Pile_Size[T any](this Pile[T]) int32 { return int32(len(*this.elements)) }
+
 func Pile_Add[T any](this Pile[T], element T) rt.Unit {
 	*this.elements = append(*this.elements, element)
 	return rt.Unit{}

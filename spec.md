@@ -599,7 +599,11 @@ declaration, or pass the value in as a parameter.
   `when (x)` needs `else` where it is used as a value. Branch conditions:
   constants, `is Type`, `in range`, `!in range`, comma-separated
   alternatives.
-- `is` checks and smart casts work on sealed interfaces.
+- `is` checks and smart casts work on sealed interfaces. In an
+  expression `x !is T` is `!(x is T)`, written with no space inside
+  `!is`, and narrows as that does: after `if (x !is T) return`, `x` is
+  a `T`. A `when` branch is not `!is T`: write the `is T` branch, or a
+  `when` with no subject and `x !is T`.
 - Loops: `for (x in list)`, `for (i in 0 until n)`, `for ((k, v) in map)`,
   `while`. `break` and `continue` without labels. A `for` over a `Map`
   takes each entry apart, as `for ((k, v) in map)`: Kotlin's entry is a
@@ -654,10 +658,11 @@ the parser.
   lambda starts on the line of what it applies to.
 - Precedence, tightest first, as in Kotlin: postfix (`.`, `?.`, a call,
   `[i]`); prefix `-` and `!`; `* / %`; `+ -`; `..`; `until` and `to`;
-  `?:`; `in`, `!in` and `is`; `< <= > >=`; `== !=`; `&&`; `||`. Binary
-  operators group to the left; comparisons do not chain (`a < b < c` is
+  `?:`; `in`, `!in`, `is` and `!is`; `< <= > >=`; `== !=`; `&&`;
+  `||`. Binary operators group to the left; comparisons do not chain (`a < b < c` is
   an error). Unary minus is an operator, so `-1` is `-` applied to `1`.
-  There is no unary `+`, `++`, `--`, `!is`, `as` or `===`.
+  There is no unary `+`, `++`, `--`, `as` or `===`, and no `!is` as a
+  `when` branch (see `is` above).
 - After a name, `<` opens type arguments when what follows reads as
   types closed by `>` and then `(` or `{`, as in `tx.query<Row>(...)`
   and `either<E, A> { }`; otherwise it is less than. As in Kotlin,
@@ -748,7 +753,7 @@ kept value each see a later write.
   handle's type in its signature, or a type that holds one, shows it.
 - In a block handed a `Tx`, a handle from outside the block, or a
   value from outside that holds one, is read by a binding not marked
-  `change` (`t[k]`, `toMap()`, `get()`) and handed to nothing else, as
+  `change` (`t[k]`, `toMap()`, `size`, `get()`) and handed to nothing else, as
   a value or inside one (`table-in-tx`): the block may roll back or run
   again, as for `var-in-tx` (10.7). A read whose answer holds a handle
   is read so in turn, and a call on an unwritten `this` that holds one

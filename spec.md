@@ -164,12 +164,12 @@ are errors.
 A handle of the prelude's (`Db`, `Tx`, `SerializableTx`, `Http`,
 `Console`, `Log`, `Clock`, `Request`, `Raise`, `Smtp`), an `Re2`, a
 `MatchResult` and a `TemporalAdjuster` are the exception: Kotlin
-compares each by identity (an `Re2` as its `Regex`), so `==` on one, or on a value whose type
-holds one, is an error where check sees it (`handle-equality`,
-`regex-equality`, `function-equality`), as for a `ByteArray` below, and
-panics where it does not (section 14). A handle has no text: in a
-template or `toString()`, a handle or a value whose type holds one is
-an error (`handle-text`), and panics where check does not see it,
+compares each by identity (an `Re2` as its `Regex`), so `==` on one,
+or on a value whose type holds one, is an error where check sees it
+(`handle-equality`, `regex-equality`, `function-equality`), as for a
+`ByteArray` below, and panics where it does not (section 14). A
+handle has no text: in a template or `toString()`, a handle or a value
+whose type holds one is an error (`handle-text`), and panics where check does not see it,
 behind a type parameter: write what the handle answers, or the other
 properties. The prelude's other types with no text of their own
 (`MatchResult`, `TemporalAdjuster`, `rpc.Row`, and `kogo.test`'s
@@ -1472,15 +1472,15 @@ The name says the pattern is RE2's, as Go's `regexp` reads it, and
 nothing of Kotlin's is promised for it; its functions, `matches`,
 `find`, `replace` and `split`, and `groupValues` of the `MatchResult`
 that `find` gives, also `kogo.text`'s, keep the names and meanings of
-Kotlin's `Regex`'s, in the same form: `re.replace(input, text)`, `re.replace(input) { m -> ... }`,
-`re.split(input)`. No member of `String` takes a pattern. `Regex`,
-called or written as a type, is refused at `kogo check` with
-`kotlin-regex`, which names `Re2`. A pattern Go cannot read
-(lookaround, a backreference, a possessive repeat) is refused with
-`regex-pattern` when it is a string literal with no template in it,
-and otherwise panics when the `Re2` is made. A pattern ported from
-Kotlin may mean something else in Go; these are the cases known, and
-not a promise that they are all:
+Kotlin's `Regex`'s, in the same form: `re.replace(input, text)`,
+`re.replace(input) { m -> ... }`, `re.split(input)`. No member of
+`String` takes a pattern. `Regex`, called or written as a type, is
+refused at `kogo check` with `kotlin-regex`, which names `Re2`. A
+pattern Go cannot read (lookaround, a backreference, a possessive
+repeat) is refused with `regex-pattern` when it is a string literal
+with no template in it, and otherwise panics when the `Re2` is made.
+A pattern ported from Kotlin may mean something else in Go; these are
+the cases known, and not a promise that they are all:
 
 | Pattern | Input | Kotlin | Kogo |
 | -- | -- | -- | -- |
@@ -1519,10 +1519,6 @@ all listed here:
   `replace(input, text)` is read as Kotlin reads it: `$1` and
   `${name}` are groups, and a backslash takes the next character as
   it is.
-- A `String`'s `replace(oldValue, newValue)` with an empty `oldValue`
-  puts `newValue` before every UTF-16 unit and at the end, as
-  Kotlin's does, so it parts a surrogate pair, whose halves become
-  U+FFFD (section 3): `"😀".replace("", "-")` is `"-\uFFFD-\uFFFD-"`.
 - `sortedBy` and `sortedByDescending` order by an `Int`, a `Long`, a
   `Double`, a `String`, a `Char`, a `Boolean` or an `Instant`, or one
   of these that may be null, as Kotlin does. A key of any other type,

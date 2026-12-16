@@ -224,6 +224,8 @@ func TestNames(t *testing.T) {
 		"package a\nimport kogo.time.Stamp\nfun f(s: Stamp, xs: List<Int>): Int = s.seconds() + xs.size\n---\npackage kogo.time\nexternal class Stamp\nexternal fun Stamp.seconds(): Int",
 		"package a\nimport kogo.time.Instant\nfun f(xs: List<Instant>): Instant? = xs.sortedBy { it }.maxByOrNull { it } ?: xs.minByOrNull { it } ?: xs.maxOrNull() ?: xs.minBy { it }\nfun g(ys: List<Instant?>): List<Instant?> = ys.sortedByDescending { it }\n---\npackage kogo\nexternal fun <T, R> List<T>.sortedBy(selector: (T) -> R): List<T>\nexternal fun <T, R> List<T>.sortedByDescending(selector: (T) -> R): List<T>\nexternal fun <T, R> List<T>.maxByOrNull(selector: (T) -> R): T?\nexternal fun <T, R> List<T>.minByOrNull(selector: (T) -> R): T?\nexternal fun <T> List<T>.maxOrNull(): T?\nexternal fun <T, R> List<T>.minBy(selector: (T) -> R): T\n---\npackage kogo.time\nexternal class Instant",
 		"package a\nimport kogo.text.Re2\nfun f(s: String): List<Re2> = listOf(Re2(\"(?=$s)\"), Re2(s), Re2(\"[a-z]+\"))\n---\npackage kogo.text\nexternal class Re2\nexternal fun Re2(pattern: String): Re2",
+		// A program's own Regex is its own, and not refused as Kotlin's.
+		"data class Regex(val p: String)\nfun f(r: Regex): Regex = Regex(r.p)",
 		// One table of names (spec.md 2): a file's private val is its own,
 		// and the package's own val or type is meant before the prelude's.
 		"private val limit: Int = 50\nfun f(): Int = limit\n---\npackage t\nprivate val limit: String = \"\"\nfun g(): String = limit",
@@ -257,7 +259,7 @@ func TestNames(t *testing.T) {
 		{"package a\nimport kogo.text.Re2\nfun f(): Re2 = Re2(‸\"[a A\")\n---\npackage kogo.text\nexternal class Re2\nexternal fun Re2(pattern: String): Re2", "regex-pattern", "missing closing ]: `[a A`"},
 		// Kotlin's Regex is refused, naming Kogo's Re2 (spec.md 12), as a
 		// call and as a type; a program's own Regex is its own.
-		{"fun f(): Boolean = ‸Regex(\"a+\").matches(\"aa\")\n---\npackage kogo.text\nexternal class Re2\nexternal fun Re2(pattern: String): Re2", "kotlin-regex", "Regex is not Kogo: write Re2, with import kogo.text.Re2, whose pattern is RE2's, as Go reads it, and not Kotlin's (spec 12)"},
+		{"fun f(): Boolean = ‸Regex(\"a+\").matches(\"aa\")\n---\npackage kogo.text\nexternal class Re2\nexternal fun Re2(pattern: String): Re2", "kotlin-regex", "Regex is not Kogo: write Re2, with import kogo.text.Re2, whose pattern is RE2's, as Go reads it, and not Kotlin's; s.replace(regex, t) is re.replace(s, t) (spec 12)"},
 		{"fun f(r: ‸Regex): Int = 1\n---\npackage kogo.text\nexternal class Re2\nexternal fun Re2(pattern: String): Re2", "kotlin-regex", "Regex is not Kogo: write Re2"},
 		// Section 12: sortedBy orders by a key of these types alone.
 		{"data class P(val n: Int)\nfun f(xs: List<P>): List<P> = xs.sortedBy ‸{ it }\n---\npackage kogo\nexternal fun <T, R> List<T>.sortedBy(selector: (T) -> R): List<T>", "sort-key", "this key is a P, and sortedBy orders only by an Int, a Long, a Double, a String, a Char, a Boolean or an Instant, or one of these that may be null: give it one of these, such as a field of the P (spec 12)"},

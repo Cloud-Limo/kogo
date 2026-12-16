@@ -112,11 +112,11 @@ expressions (DEV-1326).
 **Read each pattern as Go's.** A Kotlin `Regex` is `kogo.text`'s
 `Re2`, whose pattern is RE2's, as Go reads it (`spec.md` section 12):
 `s.replace(Regex(p), t)` is `Re2(p).replace(s, t)`, `s.split(Regex(p))`
-is `Re2(p).split(s)`, and a pattern that is only literal text is
-`s.replace(old, new)`. The port reads each pattern against that
-section's list and writes it in a form Go reads as the Kotlin meant: where a vertical tab
-can come, Kotlin's `\s` is `[\s\v]`. The Code review reads each pattern
-so.
+is `Re2(p).split(s)`, and a pattern that is only literal text, with
+a replacement holding no `$` or `\`, is `s.replace(old, new)`. The
+port reads each pattern against that section's list and writes it in
+a form Go reads as the Kotlin meant: where a vertical tab can come,
+Kotlin's `\s` is `[\s\v]`. The Code review reads each pattern so.
 
 **Name the row in a panic, and keep a failure's type.** A panic's
 message names the row it broke on (`spec.md` section 8), as

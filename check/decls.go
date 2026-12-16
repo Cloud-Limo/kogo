@@ -267,7 +267,7 @@ var notKogo = map[string][2]string{
 	"isNullOrBlank":  {"nullable-receiver", "write x == null || x.isBlank()"},
 	"requireNotNull": notNull, "checkNotNull": notNull,
 	"withError": {"with-error", "convert the failure of a block with either<E2, A> { ... }.mapLeft { e -> ... }.bind()"},
-	"Regex":     {"kotlin-regex", "write Re2, with import kogo.text.Re2, whose pattern is RE2's, as Go reads it, and not Kotlin's (spec 12)"},
+	"Regex":     {"kotlin-regex", "write Re2, with import kogo.text.Re2, whose pattern is RE2's, as Go reads it, and not Kotlin's; s.replace(regex, t) is re.replace(s, t) (spec 12)"},
 }
 
 // missing reports a name that nothing in scope declares. One that

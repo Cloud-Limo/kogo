@@ -1002,6 +1002,18 @@ func String_Split(this, delimiter string) List[string] {
 	return append(out, "")
 }
 
+// String_Replace is Kotlin's replace(oldValue, newValue): each
+// oldValue, from the left, by newValue. An empty oldValue is found
+// where split's empty delimiter is, before every UTF-16 unit and at
+// the end, so newValue goes between each two characters and at both
+// ends.
+func String_Replace(this, oldValue, newValue string) string {
+	if oldValue != "" {
+		return strings.ReplaceAll(this, oldValue, newValue)
+	}
+	return strings.Join(String_Split(this, ""), newValue)
+}
+
 // String_Lines splits at \r\n, \n and \r, as Kotlin's lines(): a
 // line break at the end leaves a last "".
 func String_Lines(this string) List[string] {
@@ -1109,138 +1121,6 @@ func Char_IsWhitespace(this rt.Char) bool { return isWhitespace(rune(this)) }
 func Char_IsDigit(this rt.Char) bool { return unicode.IsDigit(rune(this)) }
 
 func Char_Code(this rt.Char) int32 { return int32(this) }
-
-// A Regex is RE2, as Go's is. Kotlin compares two by identity, so its
-// fields are unexported and rt's == panics on one.
-type Regex struct {
-	pattern   string
-	whole, re *regexp.Regexp
-}
-
-func (r Regex) String() string { return r.pattern }
-
-// Regex_fun is the fun Regex(pattern), named apart from the type.
-func Regex_fun(pattern string) Regex {
-	return Regex{pattern, regexp.MustCompile(`\A(?:` + pattern + `)\z`), regexp.MustCompile(pattern)}
-}
-
-// Split is Kotlin's split(regex) of input: the text before each
-// match, and after the last, an empty string at either end included.
-// As in String_Replace, an empty match that starts where a match ends
-// is skipped. The Go of String.split(regex).
-func (r Regex) Split(input string) List[string] {
-	out, last := List[string]{}, 0
-	for _, m := range r.re.FindAllStringIndex(input, -1) {
-		out, last = append(out, input[last:m[0]]), m[1]
-	}
-	return append(out, input[last:])
-}
-
-// String_Split_Regex is Kotlin's split(regex), which Regex.Split
-// states.
-func String_Split_Regex(this string, regex Regex) List[string] { return regex.Split(this) }
-
-func Regex_Matches(this Regex, input string) bool { return this.whole.MatchString(input) }
-
-// A MatchResult is what Regex_Find found. Kotlin compares two by
-// identity, as a Regex.
-type MatchResult struct{ groups List[string] }
-
-// Regex_Find is the first match, as Kotlin's find from the start, or
-// nil.
-func Regex_Find(this Regex, input string) *MatchResult {
-	if m := this.re.FindStringSubmatch(input); m != nil {
-		return &MatchResult{m}
-	}
-	return nil
-}
-
-// MatchResult_GroupValues is the whole match and then each group, ""
-// for one that took no part, as Kotlin's.
-func MatchResult_GroupValues(this MatchResult) List[string] { return this.groups }
-
-// String_Replace reads replacement as Java does: $n is
-// group n, ${name} a named group, and a backslash takes the character
-// after it as it is. Go's own expansion differs in each.
-func String_Replace(this string, regex Regex, replacement string) string {
-	var b strings.Builder
-	last := 0
-	for _, m := range regex.re.FindAllStringSubmatchIndex(this, -1) {
-		b.WriteString(this[last:m[0]])
-		expand(&b, regex.re, replacement, this, m)
-		last = m[1]
-	}
-	b.WriteString(this[last:])
-	return b.String()
-}
-
-// String_Replace_Regex_MatchResultToString replaces each match, the
-// same matches as String_Replace's, by what transform gives for it.
-func String_Replace_Regex_MatchResultToString(this string, regex Regex, transform func(MatchResult) string) string {
-	var b strings.Builder
-	last := 0
-	for _, m := range regex.re.FindAllStringSubmatchIndex(this, -1) {
-		groups := make(List[string], len(m)/2)
-		for i := range groups {
-			if m[2*i] >= 0 {
-				groups[i] = this[m[2*i]:m[2*i+1]]
-			}
-		}
-		b.WriteString(this[last:m[0]])
-		b.WriteString(transform(MatchResult{groups}))
-		last = m[1]
-	}
-	b.WriteString(this[last:])
-	return b.String()
-}
-
-func expand(b *strings.Builder, re *regexp.Regexp, replacement, s string, m []int) {
-	group := func(n int) {
-		if m[2*n] >= 0 {
-			b.WriteString(s[m[2*n]:m[2*n+1]])
-		}
-	}
-	for i := 0; i < len(replacement); i++ {
-		switch c := replacement[i]; {
-		case c == '\\' && i+1 < len(replacement):
-			i++
-			b.WriteByte(replacement[i])
-		case c == '\\':
-			panic("character to be escaped is missing")
-		case c != '$':
-			b.WriteByte(c)
-		case i+1 < len(replacement) && replacement[i+1] == '{':
-			end := strings.IndexByte(replacement[i:], '}')
-			n := -1
-			if end > 0 {
-				n = re.SubexpIndex(replacement[i+2 : i+end])
-			}
-			if n < 0 {
-				panic("no group in " + strconv.Quote(replacement) + " at " + strconv.Itoa(i))
-			}
-			group(n)
-			i += end
-		case i+1 < len(replacement) && '0' <= replacement[i+1] && replacement[i+1] <= '9':
-			// As Java: the first digit, then each next digit while the
-			// number still names a group.
-			i++
-			n := int(replacement[i] - '0')
-			if n > re.NumSubexp() {
-				panic("no group " + strconv.Itoa(n))
-			}
-			for i+1 < len(replacement) && '0' <= replacement[i+1] && replacement[i+1] <= '9' {
-				next := n*10 + int(replacement[i+1]-'0')
-				if next > re.NumSubexp() {
-					break
-				}
-				n, i = next, i+1
-			}
-			group(n)
-		default:
-			panic("illegal group reference in " + strconv.Quote(replacement))
-		}
-	}
-}
 
 func Int_ToLong(this int32) int64      { return int64(this) }
 func Long_ToDouble(this int64) float64 { return float64(this) }

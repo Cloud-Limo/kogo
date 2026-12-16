@@ -10,7 +10,8 @@ must refuse. It needs a JVM and is not part of `go test ./...`.
 - `builtins/*.kg` is the shared source: Kogo, and Kotlin unchanged
   (kotlinc is given the same bytes under a `.kt` name, `time.kt`,
   which names `java.time`'s types `kogo.time`'s, `kogo.kt`, which
-  names Kotlin's `Uuid` Kogo's, `math.kt`, which names `kotlin.math`'s
+  names Kotlin's `Uuid` Kogo's, `text.kt`, which names Kotlin's `Regex`
+  `kogo.text`'s `Re2`, `math.kt`, which names `kotlin.math`'s
   functions `kogo.math`'s, `round.kt`, which gives `roundToLong`, `max`
   and `min` the import kotlinc needs and Kogo does not, and `arrow.kt`,
   which gives Arrow's `Either` the names Kogo's prelude needs no

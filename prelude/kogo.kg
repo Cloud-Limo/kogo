@@ -27,12 +27,6 @@ external class Triple<out A, out B, out C>
 // nothing promises it.
 external class Set<out T>
 external class Map<K, out V>
-// A Regex's pattern is read as Go's regexp reads it (RE2), and nothing
-// of Kotlin's is promised for it: spec.md 12, "Where the prelude
-// differs from Kotlin", has what is known to differ.
-external class Regex
-
-external class MatchResult
 // Ids. Uuid is Kotlin's name and needs no import. Uuid.parseOrNull
 // reads 36 characters, hyphens at 8, 13, 18 and 23 and hex digits of
 // either case elsewhere, and gives null for any other text:
@@ -193,11 +187,12 @@ external fun String.indexOf(char: Char, startIndex: Int = 0): Int
 external fun String.indexOf(string: String, startIndex: Int = 0): Int
 
 external fun String.endsWith(suffix: String): Boolean
-external fun String.replace(regex: Regex, replacement: String): String
-// Kotlin's: each match of regex, from the left, by what transform
-// gives for it, taken as it is ($ and \ mean nothing). The matches
-// are replace(regex, text)'s, spec.md 12.
-external fun String.replace(regex: Regex, transform: (MatchResult) -> String): String
+// Kotlin's: each oldValue, from the left, by newValue, with no
+// pattern read in either. An empty oldValue is found before every
+// UTF-16 unit and at the end, as Kotlin's, so "ab".replace("", "-") is
+// "-a-b-"; a half of a pair it parts becomes U+FFFD (spec.md 3). A
+// pattern is kogo.text's Re2, whose replace takes the text.
+external fun String.replace(oldValue: String, newValue: String): String
 external fun String.filter(predicate: (Char) -> Boolean): String
 external fun String.filterNot(predicate: (Char) -> Boolean): String
 // Case conversion never reads a locale.
@@ -217,10 +212,6 @@ external fun String.substringAfter(delimiter: String): String
 external fun String.take(n: Int): String
 
 external fun String.split(delimiter: String): List<String>
-// Kotlin's split at each match of regex. It gives the text between
-// matches, with an empty string at either end where a match touches
-// it, and takes no limit.
-external fun String.split(regex: Regex): List<String>
 // Cut at \r\n, \n and \r, so a line break at the end leaves a last "".
 external fun String.lines(): List<String>
 
@@ -242,11 +233,6 @@ external fun Char.isWhitespace(): Boolean
 external fun Char.isDigit(): Boolean
 external val Char.code: Int
 
-external fun Regex(pattern: String): Regex
-external fun Regex.matches(input: String): Boolean
-external fun Regex.find(input: String): MatchResult?          // the first match, or null
-// The whole match and then each group, "" for a group that took no part.
-external val MatchResult.groupValues: List<String>
 
 external fun Int.toLong(): Long
 external fun Int.toDouble(): Double

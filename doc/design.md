@@ -63,17 +63,13 @@ constraints) is worth typing.
       `sql` statement runs on, part of the language as the literal is
       (spec 10.7). `newId`, `randomString`, `randomDigits` and
       `Decimal` are the exception (spec 12).
-   7. `Regex` is the one place this is broken, which DEV-1354 mends
-      after the port: the name and its functions are Kotlin's, the
-      pattern language is Go's (spec 12), so it breaks point 2, its
-      subset included.
-   8. Text is the worked case of a limit. A `String` counts as
+   7. Text is the worked case of a limit. A `String` counts as
       Kotlin's does and cannot hold half of a surrogate pair, so
       application code never makes a `String` from a `Char`; the
       prelude's own functions that rebuild text give Kotlin's; and a
       cut through a pair writes U+FFFD, the one deviation, kept by
       name (spec 3).
-   9. Kogo is built for web backends on Postgres; to the world it
+   8. Kogo is built for web backends on Postgres; to the world it
       promises point 2 and nothing about the JVM. Kogo source need not
       compile under kotlinc, and nothing runs it on the JVM
       (`decisions.md`, DEV-894).
@@ -100,13 +96,15 @@ constraints) is worth typing.
    An engine:
 
    ```kotlin
-   "abc".replace(Regex("b*"), "-")  // "-a-c-" on Go's engine
+   Re2("b*").replace("abc", "-")  // "-a-c-" on Go's engine
    sin(1e10)  // -0.48750602508751073 in Go
    ```
 
-   Kotlin's engine gives `"-a--c-"`, which is how `Regex` breaks point
-   2 (point 7); Java's `sin` gives `-0.4875060250875107`, a different
-   last digit, so `sin` is `kogo.math`'s.
+   Kotlin's `Regex` gives `"-a--c-"`, so a pattern is `kogo.text`'s
+   `Re2`, and `kogo check` refuses `Regex`; Java's `sin` gives
+   `-0.4875060250875107`, a different last digit, so `sin` is
+   `kogo.math`'s. Each keeps the names of its rules, `replace` and
+   `sin`, on a type or in a package of Kogo's own.
 
    The test: a rule can be stated in a sentence and never changes; data
    or an engine would mean copying a file or rewriting a library.
@@ -352,7 +350,7 @@ calls), and `prelude/kogo` and `prelude/kogo/time` hold the Go behind
 the declarations of Kogo's packages `kogo` and `kogo.time`. One test
 emits a file that uses every declaration of `prelude/`
 and compiles it. It depends on nothing but the Postgres driver: ids and
-times are small types of our own over the standard library, `Regex` is
+times are small types of our own over the standard library, `Re2` is
 Go's, and `Decimal` holds what Postgres sent and has no arithmetic.
 `Map` and `Set` are one ordered implementation that compares keys by the
 runtime walk of `==`, so no key type is refused. Go has no overloading;

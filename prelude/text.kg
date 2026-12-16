@@ -81,3 +81,34 @@ external fun Utf8.indexOf(text: String, off: Int): Int
 // The text of the bytes from start to end, which neither cuts a
 // character; with no copy.
 external fun Utf8.slice(start: Int, end: Int): String
+
+// A pattern, read as Go's regexp reads it: RE2's syntax, which
+// Kotlin's Regex does not read the same (spec.md 12 lists what is
+// known to differ). Kogo's own name, so that no habit of Kotlin's
+// attaches to the pattern: kogo check refuses Regex, naming this. Its
+// functions keep the names and meanings of Kotlin's Regex, as sin
+// keeps its name in kogo.math; the engine is Go's. Re2(pattern)
+// panics where Go cannot read pattern, and kogo check refuses such a
+// string literal (regex-pattern). "$re" is the pattern. == on two is
+// refused (regex-equality), as Kotlin compares its Regex by identity.
+external class Re2
+// What find found. == on two is refused (regex-equality).
+external class MatchResult
+external fun Re2(pattern: String): Re2
+// Whether the whole input matches; Go's own MatchString asks whether
+// input holds a match anywhere.
+external fun Re2.matches(input: String): Boolean
+external fun Re2.find(input: String): MatchResult?          // the first match, or null
+// The whole match and then each group, "" for a group that took no part.
+external val MatchResult.groupValues: List<String>
+// Each match, from the left, by replacement, read as Kotlin reads it:
+// $1 and ${name} are groups, and a backslash takes the next character
+// as it is. An empty match that starts where a match ends is skipped,
+// as Go's walk skips it, where Kotlin's is not (spec.md 12).
+external fun Re2.replace(input: String, replacement: String): String
+// Each match by what transform gives for it, taken as it is ($ and \
+// mean nothing): the same matches as replace(input, replacement).
+external fun Re2.replace(input: String, transform: (MatchResult) -> String): String
+// The text between matches, with an empty string at either end where
+// a match touches it, from the same matches; it takes no limit.
+external fun Re2.split(input: String): List<String>

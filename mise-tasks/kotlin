@@ -27,7 +27,7 @@ fi
 # A directory under builtins is a package of its own (DEV-1780,
 # DEV-1793).
 for f in builtins/*.kg builtins/*/*.kg; do cp "$f" "_work/$(basename "$f" .kg).kt"; done
-kotlinc -nowarn -cp "$arrow" _work/*.kt main.kt kogo.kt time.kt math.kt round.kt arrow.kt wire.kt -d _work/kotlin.jar
+kotlinc -nowarn -cp "$arrow" _work/*.kt main.kt kogo.kt text.kt time.kt math.kt round.kt arrow.kt wire.kt -d _work/kotlin.jar
 kotlin -cp "_work/kotlin.jar:$arrow" MainKt _work/cases > _work/kotlin
 
 # The wire's text of a LocalDate and a LocalTime, read and written as

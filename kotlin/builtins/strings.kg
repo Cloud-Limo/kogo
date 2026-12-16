@@ -1,5 +1,8 @@
-// The prelude's string, Char and Regex functions (see lists.kg).
+// The prelude's string and Char functions, and kogo.text's Re2's (see
+// lists.kg); for Kotlin, text.kt names Kotlin's Regex Re2.
 package builtins
+
+import kogo.text.Re2
 
 fun strings(f: String, s: String, t: String, n: Int, m: Int): String? = when (f) {
     "length" -> "${s.length} ${s.isNotEmpty()}"
@@ -33,19 +36,20 @@ fun strings(f: String, s: String, t: String, n: Int, m: Int): String? = when (f)
     "indexOf" -> "${s.indexOf(t, n)} ${s.indexOf(t)} ${(s + t).indexOf(t, m)} ${t.map { s.indexOf(it, n) }} ${s.map { (t + s).indexOf(it) }}"
     "startsWithAt" -> "${s.startsWith(t, n)} ${(s + t).startsWith(t, s.length)} ${(s + t).startsWith(t, m)} ${(t + s).startsWith(s, t.length - n)}"
     "charClass" -> "${s.map { it.isDigit() }} ${s.map { it.code }}"
-    "matches" -> "${Regex("[a-z ]*").matches(s)} ${Regex("a|.b").matches(s)}"
-    "replace" -> (s + "bc").replace(Regex("(b+)|(?<c>c)"), t)
-    "replaceWith" -> "${(s + "bc" + t).replace(Regex("(b+)|(?<c>c)")) { "<${it.groupValues}\$1\\>" }} ${"abc".replace(Regex("x*")) { m -> "-" + m.groupValues[0] }} ${"a Int, a Long".replace(Regex("\\ba ([AEIOU])")) { "an " + it.groupValues[1] }}"
-    "regexFind" -> "${Regex("(b+)|(?<c>c)").find(s + "bc")?.groupValues} ${Regex("[a-c]+(x)?").find(s)?.groupValues} ${Regex("([0-9])|(a)").find(t)?.groupValues} ${Regex("x").find(t + s)?.groupValues?.size}"
-    "regexText" -> "${Regex("[a-z]+")} ${"${Regex("a+")}" == "a+" + s}"
+    "matches" -> "${Re2("[a-z ]*").matches(s)} ${Re2("a|.b").matches(s)}"
+    "replace" -> Re2("(b+)|(?<c>c)").replace(s + "bc", t)
+    "replaceWith" -> "${Re2("(b+)|(?<c>c)").replace(s + "bc" + t) { "<${it.groupValues}\$1\\>" }} ${Re2("x*").replace("abc") { m -> "-" + m.groupValues[0] }} ${Re2("\\ba ([AEIOU])").replace("a Int, a Long") { "an " + it.groupValues[1] }}"
+    "regexFind" -> "${Re2("(b+)|(?<c>c)").find(s + "bc")?.groupValues} ${Re2("[a-c]+(x)?").find(s)?.groupValues} ${Re2("([0-9])|(a)").find(t)?.groupValues} ${Re2("x").find(t + s)?.groupValues?.size}"
+    "regexText" -> "${Re2("[a-z]+")} ${"${Re2("a+")}" == "a+" + s}"
     "trimSubstring" -> "<${s.trim().substring(n).trim('a')}>"
     "substringPlus" -> s.substring(0, n) + t + s.substring(n)
     "lowercaseContains" -> "${s.lowercase().contains(t.lowercase())} ${(s + t).lowercase()}"
+    "replaceText" -> "<${s.replace(t, "<>")}> <${(s + t + s).replace(s, t)}> <${s.replace("a", "\$1\\")}> <${(s + t).replace("", "-")}>"
     "split" -> "${s.split(t)} ${(t + s + t).split(t)} ${s.split(t).size}"
     "lines" -> "${s.lines()} ${(s + "\r\n" + t + "\r" + s + "\n").lines()} ${"".lines()} ${"".lines().size} ${(t + "\n\r\n").lines().size} ${"\r\r\n\n".lines()}"
-    "splitRegex" -> "${(" " + s + " " + t + " ").split(Regex("\\s+"))} ${s.split(Regex("[ab]"))} ${(t + "," + s).split(Regex(","))} ${"".split(Regex("a"))} ${"".split(Regex("a")).size}"
+    "splitRegex" -> "${Re2("\\s+").split(" " + s + " " + t + " ")} ${Re2("[ab]").split(s)} ${Re2(",").split(t + "," + s)} ${Re2("a").split("")} ${Re2("a").split("").size}"
     "padStart" -> "<${s.padStart(n % 9)}> <${s.padStart(m % 9, '0')}> <${s.padStart(m % 9, '\u00e9')}> <${s.padStart(m % 9, '\uFF21')}>"
-    "pairs" -> (" a😀b&" + s + "😀" + t + "a ").let { p -> "<${p.filter { it != 'b' }}> <${p.filterNot { it.isWhitespace() }}> <${p.trim()}> <${p.trim('a')}> <${p.trimEnd()}> <${p.padStart(p.length + n % 9)}> ${p.split("b").joinToString("b")} ${p.split(t)} <${p.replace(Regex("&"), "&amp;")}> <${p.lowercase()}> <${p.substringAfter("a")}> <${p.substring(1, p.length)}> <${p.take(m % 9)}> <${p + t}>" }
+    "pairs" -> (" a😀b&" + s + "😀" + t + "a ").let { p -> "<${p.filter { it != 'b' }}> <${p.filterNot { it.isWhitespace() }}> <${p.trim()}> <${p.trim('a')}> <${p.trimEnd()}> <${p.padStart(p.length + n % 9)}> ${p.split("b").joinToString("b")} ${p.split(t)} <${p.replace("&", "&amp;")}> <${p.lowercase()}> <${p.substringAfter("a")}> <${p.substring(1, p.length)}> <${p.take(m % 9)}> <${p + t}>" }
     "toIntOrNull" -> "${s.toIntOrNull()} ${"$n".toIntOrNull()} ${"${n}0".toIntOrNull()} ${"+$m".toIntOrNull()} ${"$t$n".toIntOrNull()}"
     "toLongOrNull" -> "${s.toLongOrNull()} ${"$n$m".toLongOrNull()} ${"${n}0000000000".toLongOrNull()} ${"-$m$n$m".toLongOrNull()}"
     "toDoubleOrNull" -> "${s.toDoubleOrNull()} ${"$n.$m".toDoubleOrNull()} ${"${n}e$m".toDoubleOrNull()} ${"${n}f".toDoubleOrNull()} ${"$t$n".toDoubleOrNull()} ${(t + s + t).toDoubleOrNull()}"

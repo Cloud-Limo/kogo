@@ -109,9 +109,12 @@ the Kotlin reads two answers through one class around a row
 once, as an extension of the row that takes the call, never as two
 expressions (DEV-1326).
 
-**Read each pattern as Go's.** A `Regex`'s pattern is Go's (`spec.md`
-section 12), so the port reads each one against that section's list and
-writes it in a form Go reads as the Kotlin meant: where a vertical tab
+**Read each pattern as Go's.** A Kotlin `Regex` is `kogo.text`'s
+`Re2`, whose pattern is RE2's, as Go reads it (`spec.md` section 12):
+`s.replace(Regex(p), t)` is `Re2(p).replace(s, t)`, `s.split(Regex(p))`
+is `Re2(p).split(s)`, and a pattern that is only literal text is
+`s.replace(old, new)`. The port reads each pattern against that
+section's list and writes it in a form Go reads as the Kotlin meant: where a vertical tab
 can come, Kotlin's `\s` is `[\s\v]`. The Code review reads each pattern
 so.
 

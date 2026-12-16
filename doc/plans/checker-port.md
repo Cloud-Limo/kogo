@@ -302,7 +302,7 @@ Use: `if (cx.errs.size == before)`, the Go's seven places, and a trial's
 each local `val` (`check/stmt.go`), quadratic in a program with many
 errors; or a `Cell<Int>` counted beside the pile. 4 / 6.
 
-**C7. `String.replace(regex) { m -> ... }`. (K) The lead's, by
+**C7. `re.replace(input) { m -> ... }`, Kotlin's `String.replace(regex) { m -> ... }` (DEV-1354). (K) The lead's, by
 principle 3, as DEV-1814's; lean yes, beside DEV-1814.** Use: the Go's
 `an`, in every message. Today: a loop over `Regex.find` from an
 offset, which the prelude also lacks. 10 / 12, a declaration and its

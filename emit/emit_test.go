@@ -1777,10 +1777,16 @@ func TestPortCalls(t *testing.T) {
 		{`t.Handle(" Blue Heron Draft ")`, "blue-heron"},
 		{`t.Handle("!!")`, "untitled"},
 		{`t.Tally([]string{"a", " ", "b"})`, "(2, a b)"},
+		{`t.Words("a_b, 12,c")`, "a b|#12|c"},
 	}, `package t
 
+import kogo.text.Re2
+
 fun handle(name: String): String =
-    name.trim().lowercase().replace(Regex("""\bdraft$"""), "").replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "untitled" }
+    Re2("[^a-z0-9]+").replace(Re2("""\bdraft$""").replace(name.trim().lowercase(), ""), "-").trim('-').ifEmpty { "untitled" }
+
+fun words(s: String): String =
+    Re2(",\\s*").split(Re2("[0-9]+").replace(s.replace("_", " ")) { "#" + it.groupValues[0] }).joinToString("|")
 
 fun tally(words: List<String>): Pair<Int, String> {
     var n = 0

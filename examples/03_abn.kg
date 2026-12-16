@@ -2,8 +2,10 @@
 // no mutable collections, so the first digit is adjusted with mapIndexed.
 package cusoon.model
 
+import kogo.text.Re2
+
 fun isValidAbn(abn: String): Boolean {
-    if (!Regex("[0-9]{11}").matches(abn)) return false
+    if (!Re2("[0-9]{11}").matches(abn)) return false
     val weights = listOf(10, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19)
     val digits = abn.map { it.digitToInt() }.mapIndexed { i, d -> if (i == 0) d - 1 else d }
     return digits.zip(weights).sumOf { (d, w) -> d * w } % 89 == 0

@@ -162,9 +162,9 @@ its two sides must fit where the other's type is wanted (section 5.1),
 `?` aside, so `x == null` passes and `Int == Long` and `String == Int`
 are errors.
 A handle of the prelude's (`Db`, `Tx`, `SerializableTx`, `Http`,
-`Console`, `Log`, `Clock`, `Request`, `Raise`, `Smtp`), a `Regex`, a
+`Console`, `Log`, `Clock`, `Request`, `Raise`, `Smtp`), an `Re2`, a
 `MatchResult` and a `TemporalAdjuster` are the exception: Kotlin
-compares each by identity, so `==` on one, or on a value whose type
+compares each by identity (an `Re2` as its `Regex`), so `==` on one, or on a value whose type
 holds one, is an error where check sees it (`handle-equality`,
 `regex-equality`, `function-equality`), as for a `ByteArray` below, and
 panics where it does not (section 14). A handle has no text: in a
@@ -235,7 +235,7 @@ outcomes:
   build the text from the `String` the `Char` came from, with
   `replace`, `filter`, `take` or `substring`: the walk
   `value.map { if (it == '&') "&amp;" else "$it" }.joinToString("")`
-  is `value.replace(Regex("&"), "&amp;")`.
+  is `value.replace("&", "&amp;")`.
 - **A panic that names the limit.** Half of a pair made into text where
   the type does not show the `Char`, behind a type parameter or an
   interface: `fun <T> show(x: T) = "$x"` given one. A whole character
@@ -1455,22 +1455,27 @@ overloads included: `List<Long>.sum()` is, `List<Int>.sum()` is not.
 An operator is the function section 6 names, and an enum's `valueOf`
 is the language's (section 3.3).
 
-**Approved for a port and not built yet**: `containsMatchIn`,
-`sorted`, `uppercase`, a `Map`'s `values` and a `String`'s
-`replace(oldValue, newValue)`. Each is Kotlin's, with Kotlin's meaning,
-and goes into `prelude/kogo.kg` when a program first needs it
-(`doc/porting.md`, "Add what the prelude declares").
+**Approved for a port and not built yet**: an `Re2`'s
+`containsMatchIn`, `sorted`, `uppercase` and a `Map`'s `values`. Each
+is Kotlin's, with Kotlin's meaning, and goes into its package's file
+in `prelude/` when a program first needs it (`doc/porting.md`, "Add
+what the prelude declares").
 
-**Where the prelude differs from Kotlin.** A name that Kotlin has means
-what Kotlin's means in ordinary use. The corners where it does not are
-all listed here, but for a `Regex`'s pattern, whose list is what we know
-and not a promise that it is all:
-
-- A `Regex`'s pattern is Go's, not Kotlin's. One Go cannot read
-  (lookaround, a backreference, a possessive repeat) is refused at
-  `kogo check` with `regex-pattern` when it is a string literal with no
-  template in it, and otherwise panics when the `Regex` is made. One
-  both read may mean something else in each:
+**A pattern is an `Re2`**, from `kogo.text`, and not Kotlin's
+`Regex`: `Re2("[0-9]{11}").matches(abn)`, with `import kogo.text.Re2`.
+The name says the pattern is RE2's, as Go's `regexp` reads it, and
+nothing of Kotlin's is promised for it; its functions, `matches`,
+`find`, `replace` and `split`, and `groupValues` of the
+`MatchResult` that `find` gives, also `kogo.text`'s, keep the names and meanings of Kotlin's `Regex`'s, in the same form:
+`re.replace(input, text)`, `re.replace(input) { m -> ... }`,
+`re.split(input)`. No member of `String` takes a pattern. `Regex`,
+called or written as a type, is refused at `kogo check` with
+`kotlin-regex`, which names `Re2`. A pattern Go cannot read
+(lookaround, a backreference, a possessive repeat) is refused with
+`regex-pattern` when it is a string literal with no template in it,
+and otherwise panics when the `Re2` is made. A pattern ported from
+Kotlin may mean something else in Go; these are the cases known, and
+not a promise that they are all:
 
   | Pattern | Input | Kotlin | Kogo |
   | -- | -- | -- | -- |
@@ -1485,6 +1490,11 @@ and not a promise that it is all:
   Postgres's `~` reads a pattern differently again: U+000B is `\s`
   in Postgres and not in Go; `é` is `\w` in Postgres, but under the
   `C` collation, and not in Go; `^[0-9]{11}$` agrees.
+
+**Where the prelude differs from Kotlin.** A name that Kotlin has means
+what Kotlin's means in ordinary use. The corners where it does not are
+all listed here:
+
 - A `String` never holds half of a surrogate pair: section 3 gives
   the four outcomes of a `Char` made into text, and a cut through a
   pair, as `"😀".take(1)`, leaves U+FFFD where Kotlin's leaves the half.
@@ -1492,18 +1502,22 @@ and not a promise that it is all:
   (section 3), where Kotlin's two made apart are not.
 - `lowercase()` does not read the letters either side: a final `Σ`
   becomes `σ` where Kotlin's is `ς`.
-- `replace(regex, text)`, `replace(regex) { ... }` and `split(regex)`
-  skip an empty match that starts where a match ends (Kotlin's
-  `replace(regex) { ... }` skips it too when that match ends the
-  text):
-  `"abc".replace(Regex("b*"), "-")` is `"-a-c-"` where Kotlin's is
-  `"-a--c-"`, and `"abc".split(Regex("b*"))` is `[, a, c, ]` where
+- An `Re2`'s `replace(input, text)`, `replace(input) { ... }` and
+  `split(input)` skip an empty match that starts where a match ends,
+  as Go's walk does, where those of Kotlin's `Regex` do not (its
+  `replace(input) { ... }` skips it too when that match ends the
+  text): `Re2("b*").replace("abc", "-")` is `"-a-c-"` where Kotlin's is
+  `"-a--c-"`, and `Re2("b*").split("abc")` is `[, a, c, ]` where
   Kotlin's is `[, a, , c, ]`. None finds an empty match between the
-  halves of a surrogate pair: `"😀".split(Regex(""))` is `[, 😀, ]`
+  halves of a surrogate pair: `Re2("").split("😀")` is `[, 😀, ]`
   where Kotlin's holds each half apart. The text of
-  `replace(regex, text)` is read as Kotlin reads it: `$1` and
+  `replace(input, text)` is read as Kotlin reads it: `$1` and
   `${name}` are groups, and a backslash takes the next character as
   it is.
+- A `String`'s `replace(oldValue, newValue)` with an empty `oldValue`
+  puts `newValue` before every UTF-16 unit and at the end, as
+  Kotlin's does, so it parts a surrogate pair, whose halves become
+  U+FFFD (section 3): `"😀".replace("", "-")` is `"-\uFFFD-\uFFFD-"`.
 - `sortedBy` and `sortedByDescending` order by an `Int`, a `Long`, a
   `Double`, a `String`, a `Char`, a `Boolean` or an `Instant`, or one
   of these that may be null, as Kotlin does. A key of any other type,
@@ -1522,8 +1536,9 @@ and not a promise that it is all:
   `listOf(x)`.
 - `trim(char)` takes one `Char`, where Kotlin's takes any number.
 - `split(delimiter)` takes one `String`, where Kotlin's also takes
-  several, a `Char`, `ignoreCase` and `limit`; `split(regex)` takes no
-  `limit`.
+  several, a `Char`, `ignoreCase` and `limit`; an `Re2`'s
+  `split(input)` takes no `limit`, and `replace(oldValue, newValue)`
+  no `ignoreCase`.
 - A bug's message is Kotlin's but for these four. Kotlin words an index
   outside a list by the list's class, so `emptyList<Int>()[0]` is
   `Empty list doesn't contain element at index 0.` there and `Index 0
@@ -1564,7 +1579,8 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `Sequence`, `generateSequence`, `MutableList`, arrays | a `while` loop with a local `var`, or the list functions |
 | `bytes[i]`, `bytes.size`, `byteArrayOf(...)`, `a == b` on a `ByteArray` | none: a `ByteArray` is carried, and a binding reads it (section 3) |
 | `"$c"`, `c.toString()`, and a walk by `Char` that builds text, as `s.map { if (it == '&') "&amp;" else "$it" }.joinToString("")` (`char-text`) | `replace`, `filter`, `take` or `substring` on the `String` the `Char` came from (section 3) |
-| `a == b` on a `Regex` or a `MatchResult`, or on a value that holds one (`regex-equality`), which Kotlin compares by identity | compare the patterns, as strings, or the `groupValues`; where check cannot see one, `==` panics (section 3) |
+| `Regex("…")`, or the type `Regex` (`kotlin-regex`); `s.replace(regex, text)`, `s.split(regex)` | `Re2("…")`, from `kogo.text`, whose pattern is RE2's, as Go reads it; `re.replace(s, text)`, `re.split(s)` (section 12) |
+| `a == b` on an `Re2` or a `MatchResult`, or on a value that holds one (`regex-equality`), which Kotlin compares by identity, as its `Regex` | compare the patterns, as strings, or the `groupValues`; where check cannot see one, `==` panics (section 3) |
 | `a == b` on a handle (`Db`, `Clock`, `Table`, ...), or on a value that holds one (`handle-equality`), which Kotlin compares by identity | compare the other properties; where check cannot see one, `==` panics (section 3) |
 | `"$x"` or `x.toString()` where `x` is or holds a handle (`handle-text`), which has no text | write what the handle answers, or the other properties; where check cannot see one, it panics (section 3) |
 | `java.time.*`, `java.util.UUID`, `BigDecimal` | `kogo.time.*`, `Uuid`, `Decimal` |

@@ -14,7 +14,7 @@ import (
 // other fields are tagged with their property's name. A type that Go
 // implements is compared by its exported fields, unless it embeds
 // Unordered, and has a String method for its text. One with fields
-// and none exported, a handle or a Regex, is compared by identity in
+// and none exported, a handle or an Re2, is compared by identity in
 // Kotlin and panics here: no two of them are quietly equal.
 
 // Unordered, embedded in a collection that Go implements, has == compare
@@ -36,7 +36,7 @@ type unordered interface {
 // Double as Kotlin's equals compares it, so NaN is equal to NaN and
 // 0.0 is not equal to -0.0. A ByteArray is equal only to itself, as
 // Kotlin compares one by identity: the same bytes in memory, and any
-// two of no bytes, which Go cannot tell apart. A function, a Regex, a
+// two of no bytes, which Go cannot tell apart. A function, an Re2, a
 // MatchResult or a handle panics, as Kotlin compares none by what it
 // holds. The checker refuses == where it sees any of these, and cannot
 // see one behind a type parameter or in a contains, an in, or a Set's

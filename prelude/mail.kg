@@ -21,7 +21,7 @@ import kogo.time.Instant
 // atext and dots with one @, so that none ends its header or names a
 // second recipient. One that does not is a bug in the caller, and eml
 // panics (spec.md 8). An address a person typed is checked against
-// this rule, with Regex, where the application takes it, so that the
+// this rule, with an Re2, where the application takes it, so that the
 // person meets a refusal there and never the panic; an application's
 // own rule is no wider than this one. An address outside ASCII (an IDN
 // domain, a UTF-8 local part) is refused: a customer who has one

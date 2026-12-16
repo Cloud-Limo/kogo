@@ -76,8 +76,8 @@ func TestEqual(t *testing.T) {
 	}
 }
 
-// handle is a type Go implements with no exported field, as a Db or a
-// Regex is: Kotlin compares one by identity, so == panics on it rather
+// handle is a type Go implements with no exported field, as a Db or an
+// Re2 is: Kotlin compares one by identity, so == panics on it rather
 // than answer true for any two.
 type handle struct{ name string }
 

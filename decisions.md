@@ -4370,6 +4370,9 @@ Greg's ruling, 22 Nov 2026: a regex is a language of its own.
   for `lowercase`, `replace` and now `Regex`. Not taken: leaving the sentence to be read
   as limited by section 12.
 
+Reversed by DEV-1354, 16 Dec 2026: the name is `kogo.text`'s `Re2`, and `Regex` is
+refused; the pattern stays Go's, the check and the table stand.
+
 ## An unread default, and an interface's `string()` (DEV-1085), 22 Nov 2026
 
 - **A defaulted parameter's local is read once (`_ = y_`)**, as a local `val`'s is, so a
@@ -6396,7 +6399,8 @@ What the issue left to the run:
   `"abc".split(Regex("b*"))` is `[, a, c, ]` where Kotlin's is
   `[, a, , c, ]` (spec 12 says so beside `replace`). It takes no
   `limit`. Not taken: a match loop of Java's own over RE2, which Go's
-  `regexp` offers no start offset for.
+  `regexp` offers no start offset for. (Moved by DEV-1354: it is
+  `Re2.split(input)` in `kogo.text`.)
 - **`minusDays(Long.MIN_VALUE)` is `plusDays(Long.MAX_VALUE).plusDays(1)`**,
   as `java.time` writes it, so for a date after 1970 it says `long
   overflow` as Kotlin does, and not the epoch day's range that
@@ -11060,4 +11064,59 @@ own `==`, and a nil test before the method, are the next step.
   Kotlin's walk for this form alone, which would make the two
   replaces find different matches on the same pattern.
 
-Reopens with the two corners of `replace(regex, text)`.
+Reopens with the two corners of `replace(regex, text)`. (Moved by DEV-1354: it is
+`Re2.replace(input) { ... }` in `kogo.text`.)
+
+## A pattern is kogo.text's Re2 (DEV-1354), 16 Dec 2026
+
+Greg, 16 Dec 2026, chose `Re2` over `Pattern`: it names the pattern
+language, RE2's as Go reads it; no habit attaches to it, where
+`Pattern` is Java's name for the engine behind Kotlin's `Regex`; and
+`Utf8` sits beside it in `kogo.text`, spelt the same way. This
+reverses the ruling of 22 Nov 2026 (DEV-1083) that the name stays
+Kotlin's: under a name of Kogo's own the pattern is simply Go's, and
+`doc/design.md`, principle 3, states no exception.
+
+- **`Re2` and `MatchResult` are declared in `kogo.text`**, and
+  imported by name. `MatchResult` goes with `Re2`, as Kotlin's is in
+  `kotlin.text` beside its `Regex`, and its Go with `Re2`'s, which
+  builds it. Not taken: `MatchResult` left in `kogo` with no import,
+  which would need an exported constructor across the two Go packages
+  for a type only `Re2.find` and `Re2.replace` make.
+- **What moved onto `Re2`, each in the form of Kotlin's `Regex`**:
+  `replace(input, replacement)`, `replace(input) { ... }` and
+  `split(input)`. Their Go is `text.Re2_Replace`,
+  `text.Re2_Replace_String_MatchResultToString` and `text.Re2_Split`;
+  `Re2(pattern)`, `matches`, `find` and `groupValues` are
+  `text.Re2_fun`, `text.Re2_Matches`, `text.Re2_Find` and
+  `text.MatchResult_GroupValues`. No member of `String` takes an `Re2`.
+- **`containsMatchIn` is not built**: the lead's list names it among
+  the names that keep Kotlin's, but nothing calls it, and spec 12
+  keeps it among those approved and not built, now as an `Re2`'s.
+- **`Regex` is refused with a code of its own, `kotlin-regex`**, from
+  `check/decls.go`'s table of Kotlin's names that Kogo has not, so it
+  is refused as a call and as a type, and only where no package of the
+  program declares a `Regex` of its own. Not taken: `unknown-name`,
+  whose message would not name `Re2`.
+- **`regex-pattern` and `regex-equality` keep their spelling**: each
+  names what is wrong, a pattern and the comparing of one, and neither
+  names the type an author writes. The equality's message still says
+  Kotlin compares by identity, true of the `Regex` an author has in
+  mind.
+- **`String.replace(oldValue, newValue)` is built**, as the brief
+  says, with Kotlin's empty `oldValue`: the new text before every
+  UTF-16 unit and at the end, as `split("")` finds it, so a pair it
+  parts leaves U+FFFD (spec 12 lists it). Not taken: Go's
+  `strings.ReplaceAll`, which puts it between code points and so
+  answers `"-😀-"` where Kotlin's run prints `"-\uFFFD-\uFFFD-"`.
+  It takes no `ignoreCase`. Its Go is `kogo.String_Replace`, the name
+  the `Regex` form had.
+- **The table of patterns that read otherwise stays in spec 12**,
+  above "Where the prelude differs from Kotlin" and no longer in it,
+  as what a port reads a Kotlin pattern against; Go's walk over empty
+  matches stays among the differences, said of `Re2`'s functions,
+  which keep Kotlin's names. `kotlin/text.kt` names Kotlin's `Regex`
+  `Re2` for kotlinc, so `kotlin/builtins` keeps its cases.
+- **cusoon2's emitted Go moves**: each call becomes `text.Re2_*` and
+  the patterns' arguments change places. Its port is not changed
+  here; it switches at its pin's next move.

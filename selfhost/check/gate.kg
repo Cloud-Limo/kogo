@@ -44,6 +44,7 @@ fun Ctx.gateWrites() {
 // must not, and says so of the first table it does it to.
 // Kogo's: it takes the literal's place and its statement, the Go's q.
 fun Ctx.strays(pos: Pos, st: Statement, op: OpFact): Boolean {
+    val does = mapOf("insert" to "inserts into", "update" to "updates", "delete" to "deletes from")
     for (t in st.tables) {
         for (need in t.needs) {
             when {
@@ -52,13 +53,7 @@ fun Ctx.strays(pos: Pos, st: Statement, op: OpFact): Boolean {
                     return true
                 }
                 need != "lock" -> {
-                    val does = when (need) {
-                        "insert" -> "inserts into"
-                        "update" -> "updates"
-                        "delete" -> "deletes from"
-                        else -> ""
-                    }
-                    error(pos, "gate-writes", "this statement $does ${t.name}, and a gate only reads: move it to the work (the gate ${op.gateName} reaches it; spec/15-operations.md 15.3)")
+                    error(pos, "gate-writes", "this statement ${does[need]} ${t.name}, and a gate only reads: move it to the work (the gate ${op.gateName} reaches it; spec/15-operations.md 15.3)")
                     return true
                 }
                 else -> {}

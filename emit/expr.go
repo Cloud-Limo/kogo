@@ -374,20 +374,41 @@ func plain(t check.Type) bool {
 
 // equal gives x == y for two values of the type t as a data class
 // compares its properties: by the type's own == where compares marked
-// it, by Go's == for a plain value but a Double, which Kotlin's equals
-// compares, and by rt.Equal for any other.
+// it, and so for a T? of such a type once neither is null, by Go's ==
+// for a plain value but a Double, which Kotlin's equals compares, and
+// by rt.Equal for any other.
 func (e *emitter) equal(x, y string, t check.Type) string {
 	switch td := e.equality(t); {
 	case td != nil && e.compared[td] && td.Kind == "sealed interface":
 		return e.qualify(td.Pkg, e.names[equalFn{td}]) + "(" + x + ", " + y + ")"
 	case td != nil && e.compared[td]:
 		return x + ".Equal(" + y + ")"
+	case e.own(t) != "":
+		return e.rt() + ".EqualBy(" + x + ", " + y + ", " + e.own(t) + ")"
 	case builtin(t, "Double"):
 		return e.rt() + ".SameDouble(" + x + ", " + y + ")"
 	case plain(t):
 		return x + " == " + y
 	}
 	return e.rt() + ".Equal(" + x + ", " + y + ")"
+}
+
+// own gives the Go function that compares two values of t, a T? whose
+// T has its own ==, once neither is null: the data class's method
+// Equal, as T.Equal, or the sealed interface's function. It gives ""
+// for any other type.
+func (e *emitter) own(t check.Type) string {
+	n, ok := t.(*check.Nullable)
+	if !ok {
+		return ""
+	}
+	switch td := e.equality(n.Elem); {
+	case td == nil || !e.compared[td]:
+		return ""
+	case td.Kind == "sealed interface":
+		return e.qualify(td.Pkg, e.names[equalFn{td}])
+	}
+	return e.typ(n.Elem) + ".Equal"
 }
 
 // double gives t's Double when t is Double or Double?, and nil when
@@ -402,11 +423,20 @@ func double(t check.Type) check.Type {
 	return nil
 }
 
+// nullable gives t as a T?: t itself when it is one.
+func nullable(t check.Type) check.Type {
+	if _, ok := t.(*check.Nullable); ok || t == nil {
+		return t
+	}
+	return &check.Nullable{Elem: t}
+}
+
 // equals gives a op y, a being Go of the type at and op == or !=.
 // Two values that are each a Double or a Double? are compared by
 // IEEE's ==, as Kotlin compares them, once neither is null. Two plain
 // values are compared by Go's == or !=, which is its negation, and two
-// of a type that compares marked by the type's own ==. Anything else
+// of a type that compares marked by the type's own ==, once neither is
+// null where either is a T?, by rt.EqualBy. Anything else
 // is compared by rt's walk: Go compares a pointer by its address, and
 // slices not at all.
 func (e *emitter) equals(a string, at check.Type, op string, y syntax.Expr) string {
@@ -424,6 +454,9 @@ func (e *emitter) equals(a string, at check.Type, op string, y syntax.Expr) stri
 		code = e.rt() + ".EqualDouble(" + e.convert(a, at, opt) + ", " + e.convert(b, bt, opt) + ")"
 	case td != nil && e.compared[td] && e.same(at, bt):
 		code = e.equal(a, b, at)
+	case e.own(nullable(at)) != "" && e.same(nullable(at), nullable(bt)):
+		opt := nullable(at)
+		code = e.equal(e.convert(a, at, opt), e.convert(b, bt, opt), opt)
 	default:
 		code = e.rt() + ".Equal(" + a + ", " + b + ")"
 	}

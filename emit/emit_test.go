@@ -953,12 +953,113 @@ sealed interface G {
 
 fun sameG(a: G, b: G): Boolean = a == b
 `)
-	// A package whose == is all its own imports no rt.
+	// A package whose == is all its own uses rt only to record it.
 	expect(t, [][2]string{{"t.Same(t.P{X: 1}, t.P{X: 1})", "true"}}, `package t
 
 data class P(val x: Int)
 
 fun same(a: P, b: P): Boolean = a == b
+`)
+}
+
+// A T? of a data class or a sealed interface is compared by a nil test
+// and the type's own ==, and so are the elements of contains, distinct,
+// a set and a map's keys: the answers are rt.Equal's on every pair, a
+// null on either side or both, a NaN and a -0.0 among them, and no
+// rt.Equal is left in the package's Go.
+func TestNullableEquality(t *testing.T) {
+	t.Parallel()
+	const src = `package t
+
+sealed interface Sh {
+    data object Dot : Sh
+    data class Line(val n: Double) : Sh
+}
+
+data class P(val x: Int, val d: Double, val sh: Sh?)
+
+fun same(a: P?, b: P?): Boolean = a == b
+fun differ(a: P?, b: P?): Boolean = a != b
+fun sameLeft(a: P?, b: P): Boolean = a == b
+fun sameRight(a: P, b: P?): Boolean = b == a
+fun sameSh(a: Sh?, b: Sh?): Boolean = a == b
+fun has(xs: List<P>, x: P): Boolean = xs.contains(x)
+fun hasIn(xs: List<P>, x: P): Boolean = x in xs.toSet()
+fun kinds(xs: List<P>): Int = xs.distinct().size + 10 * xs.groupBy { it }.size
+`
+	_, files, errs := emit(t, t.TempDir(), src)
+	if errs != nil {
+		t.Fatal(errs)
+	}
+	all := ""
+	for name, b := range files {
+		if strings.Contains(string(b), "rt.Equal(") {
+			t.Errorf("%s compares by rt.Equal:\n%s", name, b)
+		}
+		all += string(b)
+	}
+	// The prelude compares a P's and a Sh's elements by these.
+	for _, own := range []string{"rt.Own(P.Equal)", "rt.Own(Sh_equal)"} {
+		if !strings.Contains(all, own) {
+			t.Errorf("no file records %s", own)
+		}
+	}
+	const more = `
+func values() []*t.P {
+	zero := 0.0
+	nan := zero / zero
+	p := func(x int32, d float64, sh t.Sh) *t.P { return &t.P{X: x, D: d, Sh: rt.Ptr(sh)} }
+	return []*t.P{nil, p(1, 1, t.Sh_Dot{}), p(2, 1, t.Sh_Dot{}), p(1, nan, t.Sh_Dot{}), p(1, zero, t.Sh_Dot{}), p(1, -zero, t.Sh_Dot{}),
+		p(1, 1, t.Sh_Line{N: nan}), p(1, 1, t.Sh_Line{N: -zero}), {X: 1, D: 1}}
+}
+
+func agree() string {
+	xs, ys := values(), values()
+	agreed, equal, n := 0, 0, 0
+	for _, x := range xs {
+		for _, y := range ys {
+			want := rt.Equal(x, y)
+			n++
+			ok := t.Same(x, y) == want && t.Differ(x, y) != want
+			if y != nil {
+				ok = ok && t.SameLeft(x, *y) == want && t.SameRight(*y, x) == want
+			}
+			if x != nil && y != nil {
+				ok = ok && t.SameSh(x.Sh, y.Sh) == rt.Equal(x.Sh, y.Sh)
+				ok = ok && t.Has([]t.P{*x}, *y) == want && t.HasIn([]t.P{*x}, *y) == want
+				ok = ok && t.Kinds([]t.P{*x, *y}) == map[bool]int32{true: 11, false: 22}[want]
+			}
+			if ok {
+				agreed++
+			}
+			if want {
+				equal++
+			}
+		}
+	}
+	return fmt.Sprintf("%d of %d agree, %d equal", agreed, n, equal)
+}
+`
+	expectWith(t, more, "", [][2]string{{"agree()", "81 of 81 agree, 9 equal"}}, src)
+}
+
+// A data class whose own method equal is Go's Equal has no == of the
+// emitter's, and its elements compare by value: the prelude reads only
+// the == the emitter recorded, never a method that has its name.
+func TestUserEqual(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{{"t.Answers()", "false 2 false"}}, `package t
+
+interface Eq<T> {
+    fun equal(other: T): Boolean
+}
+
+data class P(val x: Int, val y: Int) : Eq<P> {
+    override fun equal(other: P): Boolean = x == other.x
+}
+
+fun answers(): String =
+    "${listOf(P(1, 1)).contains(P(1, 2))} ${listOf(P(1, 1), P(1, 2)).distinct().size} ${setOf(P(1, 1)).contains(P(1, 2))}"
 `)
 }
 

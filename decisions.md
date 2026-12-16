@@ -11412,3 +11412,53 @@ skip, since the parsers' comparison is not handed `check`'s sources
 and so never saw this panic.
 
 Reopens if `Utf8.codePointCount` comes to count a part of a character.
+
+## A `T?` and a collection's elements compare by the type's own `==` (DEV-1832), 16 Dec 2026
+
+DEV-1819 gave a data class and a sealed interface their own `==`, but
+a `T?` of one, and the elements `contains`, `distinct`, a `Set` and a
+`Map`'s keys compare, still went through `rt.Equal`'s reflection: 17%
+of the Kogo checker's CPU on cusoon2's port (DEV-1831). No answer
+changes.
+
+- **A `T?` is `rt.EqualBy(a, b, Pos.Equal)`**: a generic nil test that
+  then calls the type's own `==`, given as a method expression, or a
+  sealed interface's `Name_equal`. A bare `T` beside a `T?` takes its
+  address. A `T?` property inside a data class's `Equal` is compared
+  the same way. Not taken: an inline `a == nil && b == nil || a != nil
+  && b != nil && (*a).Equal(*b)`, which reads each side twice and so
+  needs temporaries; nor a function per type, `Pos_equalNullable`,
+  one more name in the package for every type compared.
+- **The emitter records each `==` it writes for the prelude**, with
+  `func init() { rt.Own(Pos.Equal) }` after a data class's `Equal`
+  and `rt.Own(Shape_equal)` after a sealed interface's, and the
+  prelude reads it with `rt.OwnEqual[T]()`, once per call or per
+  collection. So `List_Contains` and `ordered`'s walk, which every
+  `Set`, `Map`, `distinct`, `distinctBy`, `groupBy`, `associate`,
+  `associateBy`, `toMap` and `minus` goes through, are the two places
+  mended, a sealed interface's elements among them. A generic data
+  class records nothing and keeps `rt.Equal`, as does a type Go
+  implements. Not taken: the prelude finding a data class's method
+  `Equal` at run time, which cannot tell the emitter's from a user's
+  own `fun equal`, and so changed `contains`, `distinct` and a `Set`'s
+  answers for such a class; nor the emitter passing the `==` to a
+  variant of each fun (`List_ContainsBy(xs, x, Pos.Equal)`), a second
+  fun for each of a dozen, and emitted Go that differs by element type.
+- **A data class gets its `Equal` when it is the type argument that a
+  call compares, its `K` where it has one and else its `T`, of
+  `contains`, `distinct`, `distinctBy`, `minus`, `toSet`, `setOf`,
+  `mapOf`, `toMap`, `groupBy`, `associate` or `associateBy`**, as well
+  as where an `==` compares it. Not taken: every type argument of every
+  call of the prelude's, which writes an `Equal` for classes only ever
+  mapped or filtered, or held as a map's values (in cusoon2's port,
+  45 lines more, for `Tenant` and three others). A collection a call
+  outside the list builds still compares by `rt.Equal`: the answer is
+  the same, only slower.
+- **Left on `rt.Equal`**: a `T?` of a plain type (`Boolean? == true`,
+  `String? == String?`), a `List` property (`slices.EqualFunc` would
+  serve), a `List<T?>`'s elements, and `kogo.test`'s `assertEquals`
+  and `assertContains`.
+
+Reopens if an element's type that the prelude walks shows in a profile
+while it keeps `rt.Equal`, or `rt.Own`'s lookup itself does: then the
+emitter passes the `==` in.

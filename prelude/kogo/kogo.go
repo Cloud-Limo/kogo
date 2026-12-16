@@ -143,7 +143,8 @@ func List_Count[T any](this List[T], predicate func(T) bool) int32 {
 }
 
 // List_Contains compares as == does, by value: by Go's == for a plain
-// kind, which is Kotlin's there, and by rt.Equal for any other.
+// kind, which is Kotlin's there, by the == the emitter recorded for a
+// type of the program's (rt.Own), and by rt.Equal for any other.
 func List_Contains[T any](this List[T], element T) bool {
 	if plain(reflect.TypeFor[T]()) {
 		e := any(element)
@@ -153,6 +154,9 @@ func List_Contains[T any](this List[T], element T) bool {
 			}
 		}
 		return false
+	}
+	if eq := rt.OwnEqual[T](); eq != nil {
+		return slices.ContainsFunc(this, func(x T) bool { return eq(x, element) })
 	}
 	return slices.ContainsFunc(this, func(x T) bool { return rt.Equal(x, element) })
 }
@@ -587,12 +591,13 @@ func List_Associate[T, K, V any](this List[T], transform func(T) Pair[K, V]) Map
 // values, so whatever adds to a copy (a plus, say) builds its own first.
 type ordered[K any] struct {
 	keys []K
-	at   map[any]int // each key's position, or nil to walk
+	at   map[any]int     // each key's position, or nil to walk
+	eq   func(K, K) bool // the type's own == (rt.OwnEqual), which a walk compares by, or nil for rt.Equal
 }
 
 // orderedOf holds keys that are each there once already.
 func orderedOf[K any](keys []K) ordered[K] {
-	o := ordered[K]{keys: keys}
+	o := ordered[K]{keys: keys, eq: rt.OwnEqual[K]()}
 	if plain(reflect.TypeFor[K]()) {
 		o.at = make(map[any]int, len(keys))
 		for i, k := range keys {
@@ -613,6 +618,9 @@ func plain(t reflect.Type) bool {
 }
 
 func (o ordered[K]) index(k K) int {
+	if o.at == nil && o.eq != nil {
+		return slices.IndexFunc(o.keys, func(x K) bool { return o.eq(x, k) })
+	}
 	if o.at == nil {
 		return slices.IndexFunc(o.keys, func(x K) bool { return rt.Equal(x, k) })
 	}

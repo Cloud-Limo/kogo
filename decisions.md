@@ -11253,8 +11253,17 @@ Choices `doc/plans/checker-port.md` left open, made in slice 1:
   and `KOGO_CHECK_DATABASE` lets the Go checker sign the port's
   literals, so that an error-free port's facts are compared before
   slice 6. Not taken: the port's facts compared only from slice 6.
+- Where a Go name cannot stand in Kogo, the port renames it: `val` is
+  `globalVal` and `class` is `classOf`, both Kogo's words; `is` is
+  `isType`, a word too; `Subst` is `substOf`, since it and `subst`
+  would emit one Go name; `builtins` is `builtinNames`, a list of
+  names whose `TypeSym`s are made on lookup; `ForHost` is `forHost`,
+  a fun's name beginning lower case; and a type's `String()` is
+  `text()`, as the plan says. Not taken: the Go's names, which Kogo
+  refuses or emits twice.
 
 Reopens if a later slice finds a key here that it cannot extend.
+
 ## Table.getOrPut reads a null value as no value (DEV-1824), 16 Dec 2026
 
 `getOrPut` on a `Table<K, V?>` whose key holds null runs its block

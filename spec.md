@@ -763,10 +763,16 @@ kept value each see a later write.
   concurrent map writes" when two goroutines write one map at once, a
   check it makes at best, so a map may instead be quietly wrong, and a
   `Pile`'s slice is not checked at all.
-- A `Table`'s key is a `String`, an `Int`, a `Long`, a `Uuid` or an
-  enum (`table-key`). A generic fun that keys a `Table` by its type
-  parameter, in its body or through a generic fun it calls with it,
-  is refused where a call makes that parameter any other type.
+- A `Table`'s key is a `String`, an `Int`, a `Long`, a `Uuid`, an
+  enum, or a data class whose every property is a key, a data class
+  with type arguments as they make its properties (`table-key`). A
+  nullable property, a `Double` and a `List` are none, and the error
+  names the property. A generic fun that keys a `Table` by its type
+  parameter, in its body, by reading or writing one handed in, or
+  through a generic fun it calls with it, is refused where a call
+  makes that parameter any type but a `String`, an `Int`, a `Long`, a
+  `Uuid` or an enum: a data class keys a `Table` only where the
+  table's type names it.
 
 ## 8. Bugs are panics
 

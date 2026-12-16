@@ -11061,3 +11061,31 @@ own `==`, and a nil test before the method, are the next step.
   replaces find different matches on the same pattern.
 
 Reopens with the two corners of `replace(regex, text)`.
+
+## A data class keys a Table (DEV-1821), 16 Dec 2026
+
+Built from DEV-1813's `Guide:` note, ruling 1: the emitter writes the
+key's type into the Go (`Keyed_fun`, `Keyed_Get`, `Keyed_Put`) where
+the Table's type names a data class as its key.
+
+- **A data class with a type parameter keys a Table where its type
+  arguments make every property a key**: `Box<String>` does,
+  `Box<Double>` does not, and `Box<T>` in a generic fun does not,
+  since `T` is no key and Go would not compare `Box[T]`. Not taken:
+  refusing every generic data class, which the rule as Greg put it
+  does not.
+- **A generic fun that reads or writes a Table handed in keys it by
+  its type parameter**, as one that makes its own does (`keyCalls`):
+  its `t[k]` is emitted as `Table_Get`, which on a data class's
+  Table reads a key as the wrong layout. Not taken: a third set of
+  Go funs that tells the two apart at run time, which the note's
+  measure of a boxed map's cost rules out.
+- **The refusal names the first property that is no key, and through
+  a nested data class each step to it**; a nullable property, a
+  `Double` and a `List` each say why, and any other names its type.
+- **`toMap` stays `Table_ToMap`** for both, reading `keys` and
+  `values` alone.
+
+Reopens DEV-1815's "Reopens if a key of another kind is let in by
+`table-key`": done here. Reopens if a generic fun needs a data class
+key: a slower general `get` for generic funs only, as the note says.

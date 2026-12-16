@@ -2544,6 +2544,45 @@ fun missing(): Boolean {
 `)
 }
 
+// A data class whose every property is a key keys a Table, a key
+// inside a key and a generic one too, and is found again by an equal
+// value made apart (spec.md 7.2).
+func TestTableKeyed(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{{"t.Found()", "[1, 2, 3, null]"}, {"t.Shown()", "{Qual(pkg=a, name=b)=1, Qual(pkg=a, name=c)=2}"}}, `package t
+
+import kogo.table.Table
+import kogo.table.table
+
+enum class Kind { A, B }
+data class Node(val file: Int, val offset: Long, val kind: Kind)
+data class Qual(val pkg: String, val name: String)
+data class Use(val at: Node, val index: Int)
+data class Box<T>(val held: T)
+
+fun read(t: Table<Use, Int>, u: Use): Int? = t[u]
+
+fun found(): List<Int?> {
+    val nodes: Table<Node, Int> = table()
+    nodes.put(Node(1, 2L, Kind.A), 1)
+    nodes.put(Node(1, 2L, Kind.B), 9)
+    val uses = table<Use, Int>()
+    uses.put(Use(Node(1, 2L, Kind.A), 0), 2)
+    val boxes = table<Box<String>, Int>()
+    boxes.put(Box("x"), 3)
+    return listOf(nodes[Node(1, 2L, Kind.A)], read(uses, Use(Node(1, 2L, Kind.A), 0)), boxes[Box("x")], boxes[Box("y")])
+}
+
+fun shown(): Map<Qual, Int> {
+    val quals = table<Qual, Int>()
+    quals.put(Qual("a", "b"), 1)
+    quals.put(Qual("a", "c"), 2)
+    quals.put(Qual("a", "b"), 1)
+    return quals.toMap()
+}
+`)
+}
+
 // A fun whose body is one either has a twin, which takes the raise
 // handle of the scope a bind on its call is in: a failure raised
 // three twins down, or in another package, reaches that scope, and a

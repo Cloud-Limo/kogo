@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 
@@ -59,22 +60,77 @@ func (c *checker) tableKey(at syntax.Node, t Type) {
 		if p := c.pkgs["kogo.table"]; len(t.Args) != 2 || p == nil || t.Decl != p.types["Table"] {
 			return
 		}
-		if k, ok := t.Args[0].(*TypeParam); ok {
-			if f, ok := c.owner.(*Func); ok && c.keyed[k] == "" {
-				c.keyed[k] = f.Name // the fun's caller names K: keyCalls
-			}
-		} else if !c.tableKeys(t.Args[0]) {
+		if !c.keyParam(t.Args[0]) {
+			return
+		} else if no, why := c.keyRefusal(t.Args[0], nil); no {
 			c.keyRefused[at] = true
-			c.errorf(at, "table-key", "a Table's key is a String, an Int, a Long, a Uuid or an enum, and %s is none (spec.md 7.2): key it by one, such as a number given to each", t.Args[0])
+			c.errorf(at, "table-key", "%s, and %s is none%s (spec.md 7.2): key it by one, such as a number given to each", keyRule, t.Args[0], why)
 		}
 	}
 }
 
-// tableKeys tells whether a Table may be keyed by k: the one place
-// that says what a key may be.
-func (c *checker) tableKeys(k Type) bool {
+// keyParam notes k, where it is a type parameter of the fun being
+// read, as keying a Table in its body, for keyCalls, and tells whether
+// k is a type to check as a key. A Table of a data class key is read
+// by funs of its own in Go, so a generic fun that only reads or puts
+// to a Table handed in keys it too (tableKeyed).
+func (c *checker) keyParam(k Type) bool {
+	p, ok := k.(*TypeParam)
+	if f, inFun := c.owner.(*Func); ok && inFun && c.keyed[p] == "" {
+		c.keyed[p] = f.Name // the fun's caller names K: keyCalls
+	}
+	return !ok
+}
+
+// tableKeyed notes the type parameter that keys the Table a call of
+// kogo.table's reads or writes, as keyParam does.
+func (c *checker) tableKeyed(call *Call) {
+	if call.Func.Pkg == "kogo.table" && call.Func.Receiver != nil && len(call.TypeArgs) == 2 {
+		c.keyParam(call.TypeArgs[0])
+	}
+}
+
+// keyRule is what a Table's key may be, as keyRefusal has it.
+const keyRule = "a Table's key is a String, an Int, a Long, a Uuid, an enum, or a data class whose every property is one"
+
+// keyRefusal tells whether a Table may not be keyed by k, the one
+// place that says what a key may be, and why: for a data class, its
+// first property that is no key, and what that is. Go's == on each
+// key compares as Kotlin's equals does. seen holds the data
+// classes the property is in, so one that holds itself ends.
+func (c *checker) keyRefusal(k Type, seen []string) (no bool, why string) {
 	n, ok := k.(*Named)
-	return ok && (n.Decl.Kind == "enum class" || n.Decl == c.prelude("Uuid") || n.Decl.Kind == "builtin" && (n.Decl.Name == "String" || n.Decl.Name == "Int" || n.Decl.Name == "Long"))
+	switch {
+	case ok && (n.Decl.Kind == "enum class" || n.Decl == c.prelude("Uuid") || n.Decl.Kind == "builtin" && (n.Decl.Name == "String" || n.Decl.Name == "Int" || n.Decl.Name == "Long")):
+		return false, ""
+	case !ok || n.Decl.Kind != "data class" || slices.Contains(seen, n.String()):
+		return true, ""
+	}
+	seen = append(seen, n.String())
+	for _, p := range n.Decl.Props {
+		t := Subst(p.Type, n.Decl.Params, n.Args)
+		no, inner := c.keyRefusal(t, seen)
+		if !no {
+			continue
+		}
+		switch _, null := t.(*Nullable); {
+		default:
+			why = inner
+		case null:
+			why = ", and a null is no key"
+		case isNamed(t, "Double"):
+			why = ", whose NaN Go's == finds unequal to itself, as Kotlin's equals does not"
+		case isNamed(t, "List"):
+			why = ", which Go cannot hash"
+		}
+		return true, fmt.Sprintf(": its property %s is a %s%s", p.Name, t, why)
+	}
+	return false, ""
+}
+
+func isNamed(t Type, name string) bool {
+	n, ok := t.(*Named)
+	return ok && n.Decl.Name == name
 }
 
 // A keyCall is a call of a generic fun, read again by keyCalls: a call
@@ -106,13 +162,18 @@ func (c *checker) keyCalls() {
 	for _, k := range c.keyCallList {
 		call := c.keyCallOf(k)
 		for i, p := range call.Func.TypeParams[:min(len(call.Func.TypeParams), len(call.TypeArgs))] {
-			if a := call.TypeArgs[i]; c.keyed[p] != "" && !c.keyRefused[k.at] && !isTypeParam(a) && a != unknown && !c.tableKeys(a) {
+			a := call.TypeArgs[i]
+			no, why := c.keyRefusal(a, nil)
+			if n, ok := a.(*Named); ok && !no && n.Decl.Kind == "data class" {
+				no, why = true, "; a data class keys one only where the Table's type names it"
+			}
+			if c.keyed[p] != "" && !c.keyRefused[k.at] && !isTypeParam(a) && a != unknown && no {
 				in := ""
 				if c.keyed[p] != call.Func.Name {
 					in = " in " + c.keyed[p]
 				}
 				c.enter(k.file, k.pkg)
-				c.errorf(k.at, "table-key", "%s keys a Table by its %s%s, which this call makes %s, and a Table's key is a String, an Int, a Long, a Uuid or an enum (spec.md 7.2): call it with one, such as a number given to each", call.Func.Name, p.Name, in, a)
+				c.errorf(k.at, "table-key", "%s keys a Table by its %s%s, which this call makes %s, and %s%s (spec.md 7.2): call it with one, such as a number given to each", call.Func.Name, p.Name, in, a, keyRule, why)
 				break
 			}
 		}

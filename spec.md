@@ -748,9 +748,10 @@ passes a `Db`: `Table<K, V>`, `Pile<T>` and `Cell<T>`
 kept value each see a later write.
 
 - A binding that writes one says `change` before `external`: `put`,
-  `getOrPut`, `add` and `set`. The word is the prelude's alone (`change-word`), and
-  it does not spread: a fun that calls one says nothing, since the
-  handle's type in its signature, or a type that holds one, shows it.
+  `getOrPut`, `add` and `set`. The word is the prelude's alone
+  (`change-word`), and it does not spread: a fun that calls one says
+  nothing, since the handle's type in its signature, or a type that
+  holds one, shows it.
 - In a block handed a `Tx`, a handle from outside the block, or a
   value from outside that holds one, is read by a binding not marked
   `change` (`t[k]`, `toMap()`, `size`, `get()`) and handed to nothing else, as

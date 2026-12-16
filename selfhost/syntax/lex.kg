@@ -446,7 +446,7 @@ fun Lexer.sql(token: Token): Either<Error, Token> = either {
         if (p != null) {
             parts.add(p)
         } else {
-            off.set(off.get() + 1)
+            off.set(off.get() + text.codePointSize(off.get())) // the Go's l.off++; a whole character, for pos
         }
     }
     token.copy(kind = Kind.tSQL, value = value, textPos = textPos, parts = parts.toList())

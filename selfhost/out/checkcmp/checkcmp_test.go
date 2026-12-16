@@ -389,8 +389,9 @@ func parseGo(srcs []source) ([]*syntax.File, error) {
 	return out, nil
 }
 
-// panicked holds the sources the Kogo parser panics on: a fault of
-// its own, which the parsers' comparison is to hold.
+// panicked holds the sources the Kogo parser panics on: a difference,
+// not a skip, since the parsers' comparison is not handed every source
+// this one reads.
 var panicked = map[source]bool{}
 
 func parseKogo(srcs []source) (out []kgsyntax.File, ok bool) {
@@ -446,8 +447,9 @@ func compare(in input, kogoTime *time.Duration) (diffs []string, errs, facts, un
 	kext, ok3 := parseKogo(in.ext)
 	kprogram, ok2 := parseKogo(in.program)
 	kcore := kg.Parsed("check/core.kg", core)
-	if slices.ContainsFunc(slices.Concat(in.prelude, in.ext, in.program), func(s source) bool { return panicked[s] }) {
-		return nil, 0, 0, 0, "the Kogo parser panics"
+	all := slices.Concat(in.prelude, in.ext, in.program)
+	if i := slices.IndexFunc(all, func(s source) bool { return panicked[s] }); i >= 0 {
+		return []string{"the Kogo parser panics on " + all[i].Name}, 0, 0, 0, ""
 	}
 	if !ok1 || !ok2 || !ok3 || kcore == nil {
 		return nil, 0, 0, 0, "the Kogo parser refuses it"

@@ -123,7 +123,7 @@ fun Dumper.lists() {
         q.parts.forEach { id(it.name) }
         val l = c.facts.queues[n] ?: continue
         val funcs = l.funcs.map { it.first + "=" + (c.decls.funs[it.second]?.name ?: "") }.sortedBy { it }
-        lines.add("${q.pos.offset} Queue queue: env ${tyOr(l.env)}, row ${tyOr(l.row)}, value ${tyOr(l.value)}, prepared ${tyOr(l.prepared)}, result ${tyOr(l.result)}, attempts ${l.attempts}, soonest ${l.soonest}, serializable ${l.serializable}, pkg ${l.pkg}, funcs [${funcs.joinToString(" ")}]${doneText(l.reached)}")
+        lines.add("${q.pos.offset} Queue queue: env ${tyOr(l.env)}, row ${tyOr(l.row)}, value ${tyOr(l.value)}, prepared ${tyOr(l.prepared)}, result ${tyOr(l.result)}, attempts ${l.attempts}, soonest ${l.soonest}, serializable ${l.serializable}, pkg ${l.pkg}, funcs [${funcs.joinToString(" ")}], select ${l.select?.let { queryText(it) } ?: "-"}${doneText(l.reached)}")
     }
     for (w in f.works) {
         val n = Node(file, w.pos.offset, "Work")

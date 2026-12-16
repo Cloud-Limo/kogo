@@ -120,7 +120,7 @@ func kgFiles(t *testing.T, dir, from string) []source {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && path != dir && (d.Name() == "node_modules" || d.Name() == ".git" || d.Name() == "out" || d.Name() == "ext") {
+		if d.IsDir() && path != dir && (d.Name() == "node_modules" || d.Name() == ".git" || d.Name() == "out" || path == filepath.Join(root, "selfhost", "ext")) {
 			return filepath.SkipDir
 		}
 		if !d.IsDir() && strings.HasSuffix(path, ".kg") {
@@ -724,7 +724,11 @@ func lists(info *check.Info, f *syntax.File) []string {
 		}
 		slices.Sort(funcs)
 		r := check.Reached{Reads: q.Reads, Writes: q.Writes, Locks: q.Locks, Asks: q.Asks, Acts: q.Acts}
-		out = append(out, fmt.Sprintf("%d Queue queue: env %s, row %s, value %s, prepared %s, result %s, attempts %d, soonest %s, serializable %t, pkg %s, funcs [%s]%s", d.Offset, ty(q.Env), ty(q.Row), ty(q.Value), ty(q.Prepared), ty(q.Result), q.Attempts, q.Soonest, q.Serializable, q.Pkg, strings.Join(funcs, " "), done(r, q.Asks != nil)))
+		sel := "-"
+		if q.Select != nil {
+			sel = query(q.Select)
+		}
+		out = append(out, fmt.Sprintf("%d Queue queue: env %s, row %s, value %s, prepared %s, result %s, attempts %d, soonest %s, serializable %t, pkg %s, funcs [%s], select %s%s", d.Offset, ty(q.Env), ty(q.Row), ty(q.Value), ty(q.Prepared), ty(q.Result), q.Attempts, q.Soonest, q.Serializable, q.Pkg, strings.Join(funcs, " "), sel, done(r, q.Asks != nil)))
 	}
 	for _, d := range f.Works {
 		l := info.Works[d]

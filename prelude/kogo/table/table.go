@@ -191,3 +191,40 @@ func Cell_Set[T any](this Cell[T], value T) rt.Unit {
 	*this.value = value
 	return rt.Unit{}
 }
+
+// Scratch for DEV-1837, not for main: a table keyed by a packed
+// 16-byte key, beside the key itself, to measure what packing Node
+// into a Long saves without rewriting the checker.
+type Packed struct{ A, B uint64 }
+
+func Packed_fun[K, V any]() Table[K, V] {
+	return Table[K, V]{&entries[K, V]{at: index{kind: reflect.Struct, typed: map[Packed]int{}}}}
+}
+
+func Packed_Get[K, V any](this Table[K, V], p Packed) *V {
+	if i := this.at.typed.(map[Packed]int)[p] - 1; i >= 0 {
+		return rt.Ptr(this.values[i])
+	}
+	return nil
+}
+
+func Packed_Put[K, V any](this Table[K, V], key K, p Packed, value V) rt.Unit {
+	m := this.at.typed.(map[Packed]int)
+	if i := m[p] - 1; i >= 0 {
+		this.values[i] = value
+	} else {
+		m[p] = len(this.keys) + 1
+		this.keys = append(this.keys, key)
+		this.values = append(this.values, value)
+	}
+	return rt.Unit{}
+}
+
+func Packed_GetOrPut[K, V any](this Table[K, V], key K, p Packed, made func() V) V {
+	if i := this.at.typed.(map[Packed]int)[p] - 1; i >= 0 && !null(this.values[i]) {
+		return this.values[i]
+	}
+	v := made()
+	Packed_Put(this, key, p, v)
+	return v
+}

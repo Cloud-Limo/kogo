@@ -1,6 +1,9 @@
 package check
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // A gate only reads (spec/15-operations.md 15.3): each statement it reaches, in a
 // fun it calls, a local fun, a lambda, a fun it names or an override
@@ -47,5 +50,9 @@ fun seen(tx: Tx): Int = tx.execute(sql"@person @session:lock")
 		// the trial taken read is kept, and refused once.
 		{head + "fun g(tx: Tx, env: Env, request: Request): Either<String, P> = either { P((listOf(1) + listOf(tx.execute(‸sql\"@person:update\"))).size) }\napi ops unchecked { v gatedBy g }\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>",
 			"gate-writes", "this statement updates person, and a gate only reads"},
+		// Found clean for a gate on a Tx, and checked again for one
+		// on a SerializableTx that reaches it later.
+		{rpc() + strings.Replace(rest, "sql\"@person @session:lock", "‸sql\"@person @session:lock", 1) + "fun g(tx: SerializableTx, env: Env, request: Request): Either<String, P> = either { P(seen(tx)) }\napi ops unchecked { v gatedBy plain }\napi more unchecked { v gatedBy g }",
+			"gate-writes", "this statement locks session, and a gate on a SerializableTx only reads"},
 	})
 }

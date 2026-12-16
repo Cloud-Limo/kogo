@@ -30,7 +30,7 @@ fun Ctx.gateWrites() {
                 walk(g, table(), { o ->
                     for (s in by[o]?.toList() ?: listOf()) {
                         val st = facts.sql[s.lit]?.stmt
-                        if (st != null && said[s.lit] == null) {
+                        if (st != null && said[s.lit] != true) {
                             said.put(s.lit, enter(s.lit.file).strays(s.pos, st, op))
                         }
                     }

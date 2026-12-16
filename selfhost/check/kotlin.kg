@@ -1,0 +1,38 @@
+// What slice 1 needs of check/kotlin.go, in its order. The rest is
+// slice 3's.
+package selfhost.check
+
+import selfhost.syntax.Pos
+
+// narrower reports whether visibility a is narrower than b.
+fun narrower(a: String, b: String): Boolean {
+    val rank = mapOf("" to 0, "internal" to 1, "private" to 2)
+    return (rank[a] ?: 0) > (rank[b] ?: 0)
+}
+
+// mentions reports whether t holds the type parameter p.
+fun mentions(t: Ty, p: Param): Boolean = when (t) {
+    is Param -> t == p
+    is Nullable -> mentions(t.elem, p)
+    is Named -> t.args.any { mentions(it, p) }
+    is FuncTy -> (t.params + listOfNotNull(t.receiver) + t.result).any { mentions(it, p) }
+    is Unknown -> false
+}
+
+// shortVariant refuses a short name, in the declaration of a sealed
+// interface or of a type nested in it, that is also a type nested
+// there (spec.md 3.2): Kotlin reads it as the nested one, and Kogo as
+// whatever else has the name.
+fun Ctx.shortVariant(at: Pos, name: String): Boolean {
+    val w = within ?: return false
+    if (file < ext || name.contains(".")) {
+        return false
+    }
+    val root = w.name.split(".")[0]
+    val d = findType("$root.$name").first
+    if (d == null || d.vis.pkg != w.pkg) {
+        return false
+    }
+    error(at, "nested-short", "in the body of $root Kotlin reads $name as $root.$name, nested there, and Kogo reads a short name as no nested type: write $root.$name in full (spec.md 3.2)")
+    return true
+}

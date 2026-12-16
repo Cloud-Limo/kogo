@@ -1,0 +1,34 @@
+// What slice 1 needs of check/marker.go, in its order: a marker's
+// declaration. The rest is slice 3's.
+package selfhost.check
+
+import selfhost.syntax.Annotation
+import selfhost.syntax.ClassDecl
+
+// Markers (spec.md section 11). A marker is declared @RequiresOptIn
+// annotation class Name; a fun, a val or a constructor that carries
+// it may be used only in a file that begins with
+// @file:OptIn(Name::class).
+
+fun Ctx.declareMarker(d: ClassDecl, n: Node, name: String, v: Vis, taken: (String) -> Boolean) {
+    if (d.name == forHost) {
+        error(d.pos, "marker", "ForHost is Kogo's own annotation (spec/13-bindings.md 13.2): name the marker otherwise")
+    }
+    if (d.mods.annotations.size != 1 || d.mods.annotations[0].name != "RequiresOptIn") {
+        error(d.pos, "marker", "a marker is declared with @RequiresOptIn and nothing else: @RequiresOptIn annotation class ${d.name}")
+    }
+    val td = TypeSym(d.kind, name, decl = n, vis = v)
+    facts.classes.put(n, Qual(pkg, name))
+    if (!taken(name)) {
+        decls.types.put(Qual(pkg, name), td)
+    }
+}
+
+// ForHost is the annotation that puts a top-level val in the package
+// an application's Go may name (spec/13-bindings.md 13.2). It is no
+// marker, and the emitter reads it.
+val forHost: String = "ForHost"
+
+fun Ctx.forHostOnlyOnVal(a: Annotation) {
+    error(a.pos, "for-host", "@ForHost goes only on a top-level val, which the application's Go reads: put the value in one, @ForHost val name: Type = ..., or take @ForHost off")
+}

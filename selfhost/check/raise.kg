@@ -1,0 +1,5 @@
+// What slice 1 needs of check/raise.go: raised. The rest is slice 2's.
+package selfhost.check
+
+// raised gives E when t is Raise<E>, and nil otherwise.
+fun Ctx.raised(t: Ty): Ty? = if (t is Named && t.decl == prelude("Raise")) t.args[0] else null

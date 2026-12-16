@@ -1,0 +1,62 @@
+// A port of check/extension.go.
+package selfhost.check
+
+import kogo.table.table
+import selfhost.syntax.ClassDecl
+import selfhost.syntax.FunDecl
+import selfhost.syntax.at
+
+// handles are the prelude's handles, each after its package under kogo.
+val handles: List<String> = listOf("Db", "Tx", "SerializableTx", "Raise", "http.Http", "io.Console", "log.Log", "time.Clock", "rpc.Request", "mail.Smtp", "table.Table", "table.Pile", "table.Cell")
+
+// handlePkg splits a name of handles into its package and its name.
+fun handlePkg(h: String): Qual {
+    val parts = h.split(".")
+    return if (parts.size > 1) Qual("kogo." + parts.dropLast(1).joinToString("."), parts.last()) else Qual("kogo", h)
+}
+
+// extensions holds an application's binding files to spec/13-bindings.md: each
+// declares marked, pure external funs, and the types they take.
+fun Ctx.extensions() {
+    for (i in ext until program) {
+        val cx = enter(i)
+        val f = files[i]
+        val name = f.pkg.name
+        if (name == "kogo" || name.startsWith("kogo.") || name == "kotlin" || name.startsWith("kotlin.")) {
+            cx.error(f.pkg.pos, "kogo-package", "package $name is the prelude's or Kotlin's, and an extension's is not kogo, kotlin or under them: rename it")
+        }
+        for (d in f.decls) {
+            if (d !is FunDecl || !d.mods.isExternal) {
+                if (d !is ClassDecl || !(d.kind == "data class" || d.kind == "data object" || d.kind == "enum class" || d.kind == "sealed interface" || d.kind == "annotation class")) {
+                    cx.error(d.at(), "extension-decl", "an application's binding file declares external funs, data classes and objects, enums, sealed interfaces and markers alone (spec/13-bindings.md): move this into the program")
+                    continue
+                }
+                for (m in d.body) {
+                    if (m is FunDecl) {
+                        cx.error(m.pos, "extension-decl", "a type in an application's binding file has no funs, since their Go has no rule (spec/13-bindings.md 13.1): make it a top-level external fun")
+                    }
+                }
+                continue
+            }
+            val fn = decls.funs[cx.declNode(d)] ?: continue
+            if (fn.action) {
+                cx.error(d.pos, "extension-action", "an extension is pure, and ${d.name} cannot be an action fun (spec/13-bindings.md): remove action, and leave what changes something outside to the prelude")
+            }
+            if (fn.vis.markers.isEmpty()) {
+                cx.error(d.pos, "extension-marker", "an extension carries a marker of the application's (spec/13-bindings.md): put @Name before it, Name declared @RequiresOptIn annotation class Name")
+            }
+            if (fn.typeParams.isNotEmpty()) {
+                cx.error(d.pos, "extension-handle", "an extension takes values and no handle, and ${d.name}'s type parameter could be handed one (spec/13-bindings.md): name the type it takes")
+            }
+            val types = listOfNotNull(fn.receiver, fn.result) + fn.params.map { it.type }
+            for (t in types) {
+                for (h in handles) {
+                    val q = handlePkg(h)
+                    if (decls.types[q] != null && cx.holdsFunc(t, q, table()) != "") {
+                        cx.error(d.pos, "extension-handle", "an extension takes and gives values and no handle, and ${d.name} takes or gives a ${q.name} (spec/13-bindings.md): pass it, or have it give, what the ${q.name} answers instead")
+                    }
+                }
+            }
+        }
+    }
+}

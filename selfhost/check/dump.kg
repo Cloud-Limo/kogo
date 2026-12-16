@@ -1,0 +1,56 @@
+// The dump: what the tables hold for the nodes of one file, a line
+// for each fact, as check_test.go's dump writes the Go checker's,
+// keyed by the node's offset and kind where it writes the line and
+// column. selfhost/out/checkcmp compares the two (doc/plans/checker-port.md,
+// section 5); it sorts both. Slice 1 writes the tables it covers:
+// Types, Vars, Funcs and Classes.
+package selfhost.check
+
+import kogo.table.pile
+import kogo.text.utf8
+import selfhost.syntax.File
+import selfhost.syntax.parse
+
+// parsed reads a file with the Kogo parser, or gives null where it
+// refuses it: what the comparison hands checkWith.
+fun parsed(name: String, src: String): File? = parse(name, utf8(src)).fold({ null }, { it })
+
+fun objectText(v: VarSym): String {
+    val kind = when (v.kind) {
+        VarKind.Local -> "local"
+        VarKind.Param -> "parameter"
+        VarKind.Property -> "property"
+        VarKind.Global -> "top-level val"
+        VarKind.Entry -> "constant"
+    }
+    return if (v.owner != null) "$kind ${v.owner.name}.${v.name}" else "$kind ${v.name}"
+}
+
+fun funText(f: FunSym): String {
+    val kind = when (f.kind) {
+        FuncKind.Method -> "method "
+        FuncKind.Constructor -> "constructor "
+        FuncKind.Copy -> "copy "
+        FuncKind.ToString -> "toString "
+        else -> ""
+    }
+    return kind + describe(f, listOf())
+}
+
+fun dump(c: Checked, file: Int): List<String> {
+    val lines = pile<String>()
+    fun add(n: Node, fact: String) {
+        if (n.file == file) {
+            lines.add("${n.offset} ${n.kind} $fact")
+        }
+    }
+    val types = c.facts.types.toMap()
+    types.keys.forEach { n -> add(n, ": " + (types[n] ?: unknown).text()) }
+    val vars = c.facts.vars.toMap()
+    vars.keys.forEach { n -> (vars[n] ?: listOf()).forEach { v -> add(n, "declares " + objectText(v) + ": " + v.type.text()) } }
+    val funcs = c.facts.funcs.toMap()
+    funcs.keys.forEach { n -> funcs[n]?.let { k -> c.decls.funs[k]?.let { add(n, "declares " + funText(it)) } } }
+    val classes = c.facts.classes.toMap()
+    classes.keys.forEach { n -> classes[n]?.let { add(n, "declares type " + it.name) } }
+    return lines.toList()
+}

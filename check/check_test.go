@@ -1,6 +1,8 @@
 package check
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -91,6 +93,7 @@ func run(t *testing.T, src string) (*Info, []*syntax.Error) {
 		t.Fatal(err)
 	}
 	pre, program := []*syntax.File{either}, []*syntax.File(nil)
+	sources := map[string][]source{"prelude": {{"prelude/either.kg", string(text)}}}
 	for i, text := range append([]string{bindings}, split(src)...) {
 		f, err := syntax.Parse(fileName(i, text), []byte(text))
 		if err != nil {
@@ -98,11 +101,33 @@ func run(t *testing.T, src string) (*Info, []*syntax.Error) {
 		}
 		if name := f.Package.Name; name == "kogo" || strings.HasPrefix(name, "kogo.") {
 			pre = append(pre, f)
+			sources["prelude"] = append(sources["prelude"], source{f.Name, text})
 		} else {
 			program = append(program, f)
+			sources["program"] = append(sources["program"], source{f.Name, text})
 		}
 	}
+	corpus(t, sources)
 	return Check(pre, program, signature)
+}
+
+// A source is a file of a case, as corpus writes it.
+type source struct{ Name, Text string }
+
+// corpus writes the files of a case, when $KOGO_CHECK_CORPUS names a
+// directory, for selfhost/out/checkcmp to check with both checkers.
+func corpus(t *testing.T, sources map[string][]source) {
+	dir := os.Getenv("KOGO_CHECK_CORPUS")
+	if dir == "" {
+		return
+	}
+	b, err := json.Marshal(sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fmt.Sprintf("%s/%x.json", dir, sha256.Sum256(b)), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // signature answers for the SQL pass in the tests: a literal's text is

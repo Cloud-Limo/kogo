@@ -1,0 +1,121 @@
+// A port of check/cycles.go's import cycles. Its vals and
+// inferredCycles read the graph the bodies make: slice 2's.
+package selfhost.check
+
+import kogo.table.Table
+import kogo.table.pile
+import kogo.table.table
+import selfhost.syntax.Ident
+
+// A step is what one file takes from another package: its imports
+// of that package, the first one first.
+data class Step(val file: Int, val from: String, val to: String)
+
+// cycles reports each group of the program's packages that import
+// each other, directly or through others (spec.md 2), once, at the
+// shortest cycle in it. Steps rank in the order the files were given,
+// then by line. Of the shortest cycles it tells the one through the
+// first-ranked step on any, and from there, at each package, the
+// first-ranked step that keeps it shortest, so that a program always
+// gets the same error. Only the program's files take steps, so the
+// prelude's own packages are on no cycle.
+fun Ctx.cycles(first: Int) {
+    // The steps, in rank order, and those into and out of each package.
+    val all = pile<Step>()
+    val imps = table<Int, List<Ident>>()
+    val into = table<String, List<Int>>()
+    val out = table<String, List<Int>>()
+    for (fi in first until files.size) {
+        val f = files[fi]
+        val own = f.pkg.name
+        val byPkg = table<String, Int>()
+        for (imp in f.imports) {
+            val parts = imp.ident.name.split(".")
+            if (parts.size < 2) {
+                continue
+            }
+            val to = decls.imports[Imp(fi, imp.alias?.name ?: parts.last())]
+            if (to == null || to.pkg != parts.dropLast(1).joinToString(".") || to.pkg == own) {
+                continue
+            }
+            // not what an import with as brings: the package by its name
+            if (byPkg[to.pkg] == null) {
+                val s = all.size
+                all.add(Step(fi, own, to.pkg))
+                byPkg.put(to.pkg, s)
+                into.put(to.pkg, (into[to.pkg] ?: listOf()) + s)
+                out.put(own, (out[own] ?: listOf()) + s)
+            }
+            val s = byPkg[to.pkg] ?: continue
+            imps.put(s, (imps[s] ?: listOf()) + imp.ident)
+        }
+    }
+    val steps = all.toList()
+    // back[p] gives each package that reaches p its least count of
+    // steps to p.
+    val back = table<String, Map<String, Int>>()
+    for (s in steps) {
+        if (back[s.from] != null) {
+            continue
+        }
+        val d = table<String, Int>()
+        d.put(s.from, 0)
+        val queue = pile<String>()
+        queue.add(s.from)
+        var head = 0
+        while (head < queue.size) {
+            val at = queue.toList()[head]
+            head += 1
+            for (n in into[at] ?: listOf()) {
+                if (d[steps[n].from] == null) {
+                    d.put(steps[n].from, (d[at] ?: 0) + 1)
+                    queue.add(steps[n].from)
+                }
+            }
+        }
+        back.put(s.from, d.toMap())
+    }
+    // length gives the shortest cycle through s, or 0 if it is on none.
+    fun length(s: Int): Int {
+        val d = back[steps[s].from]?.get(steps[s].to) ?: return 0
+        return d + 1
+    }
+    val done = table<String, Boolean>()
+    for (fs in 0 until steps.size) {
+        val firstStep = steps[fs]
+        if (length(fs) == 0 || done[firstStep.from] != null) {
+            continue
+        }
+        // The group's first-ranked step on a shortest cycle.
+        var best = fs
+        for (si in 0 until steps.size) {
+            val s = steps[si]
+            val reaches = back[firstStep.from]?.get(s.from) != null
+            val reached = back[s.from]?.get(firstStep.from) != null
+            if (reaches && reached) {
+                done.put(s.from, true)
+                val n = length(si)
+                if (n > 0 && n < length(best)) {
+                    best = si
+                }
+            }
+        }
+        val b = steps[best]
+        val d = back[b.from] ?: mapOf()
+        val cycle = pile<Int>()
+        cycle.add(best)
+        var at = b.to
+        while (at != b.from) {
+            val left = d[at] ?: 0
+            val next = (out[at] ?: listOf()).firstOrNull { n -> d[steps[n].to] == left - 1 } ?: break
+            cycle.add(next)
+            at = steps[next].to
+        }
+        val told = cycle.toList().map { n ->
+            val is_ = imps[n] ?: listOf()
+            "${files[steps[n].file].name}:${is_[0].pos.line} in ${steps[n].from} imports ${is_.joinToString(", ") { it.name }}"
+        }
+        val cx = enter(b.file)
+        cx.error((imps[best] ?: listOf())[0].pos, "import-cycle", "packages import each other: ${told.joinToString("; ")}; move what one package takes from another into a package both may import")
+    }
+}

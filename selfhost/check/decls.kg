@@ -1,0 +1,1125 @@
+// A port of check/decls.go: the checker's frame, and the declarations
+// of every file read into tables before any body is
+// (doc/plans/checker-port.md, sections 1 and 4).
+package selfhost.check
+
+import kogo.table.Pile
+import kogo.table.Table
+import kogo.table.cell
+import kogo.table.pile
+import kogo.table.table
+import kogo.text.Re2
+import selfhost.syntax.ClassDecl
+import selfhost.syntax.Decl
+import selfhost.syntax.Error
+import selfhost.syntax.File
+import selfhost.syntax.FuncType
+import selfhost.syntax.FunDecl
+import selfhost.syntax.Import
+import selfhost.syntax.NamedType
+import selfhost.syntax.Param as SyntaxParam
+import selfhost.syntax.Pos
+import selfhost.syntax.Type
+import selfhost.syntax.TypeAlias
+import selfhost.syntax.TypeParam
+import selfhost.syntax.ValDecl
+import selfhost.syntax.at
+
+// Checked is what checkWith gives: what it learned and the errors it
+// found, file by file, the prelude's first.
+data class Checked(val facts: Facts, val decls: Decls, val errs: List<Error>, val files: List<File>)
+
+// CheckWith checks as Check does, with ext an application's own
+// binding files, read as the prelude's are and held to an
+// extension's rules (spec/13-bindings.md). core is check/core.kg,
+// which the Go embeds and the caller parses here.
+fun checkWith(core: File, prelude: List<File>, ext: List<File>, program: List<File>): Checked {
+    val pre = listOf(core) + prelude + ext
+    val files = pre + program
+    val c = Ctx(newDecls(), facts(), pile(), files, prelude.size + 1, pre.size)
+    for ((i, f) in files.withIndex()) {
+        val cx = c.enter(i)
+        val name = f.pkg.name
+        if (i >= pre.size && (name == "kogo" || name.startsWith("kogo."))) {
+            cx.error(f.pkg.pos, "kogo-package", "package $name is the prelude's, and a program's package is not kogo or under it (spec.md 2): rename it")
+        }
+        if (i >= pre.size && (name == "kotlin" || name.startsWith("kotlin."))) {
+            cx.error(f.pkg.pos, "kogo-package", "package $name is Kotlin's standard library's, which kotlinc keeps for it: rename it")
+        }
+        for (d in f.apis) { // before imports, which may name one (spec/16-tests.md 16.5)
+            val key = f.pkg.name + "." + d.name
+            if (c.decls.apiNames[key] == null) {
+                c.decls.apiNames.put(key, Node(i, d.pos.offset, "API"))
+            }
+        }
+        for (d in f.decls) {
+            if (i >= pre.size && external(d)) {
+                cx.error(d.at(), "external", "only the prelude and an application's binding files declare bindings (spec/13-bindings.md): give this a body in Kogo, or move it to a binding file under kogo -ext <dir>")
+            }
+            // topLevel is kotlin.go's, slice 3.
+            cx.declare(d, "")
+        }
+    }
+    for (i in 0 until files.size) {
+        c.enter(i).importAll(files[i])
+        // optIn is marker.go's, slice 3.
+    }
+    c.cycles(pre.size)
+    // tests is tests.go's, slice 4.
+    for (i in 0 until files.size) {
+        val cx = c.enter(i)
+        files[i].decls.forEach { cx.sigs(it, "") }
+    }
+    c.extensions()
+    c.overloads()
+    c.internals()
+    // apis, commandLists and works are slice 5's.
+    for (i in 0 until files.size) {
+        val cx = c.enter(i)
+        files[i].decls.forEach { cx.bodies(it, "") }
+    }
+    // keyCalls, vals, inferredCycles, gateWrites and reaches read the
+    // bodies: slices 2 and 4.
+    val order = files.mapIndexed { i, f -> f.name to i }.toMap()
+    val errs = c.errs.toList().sortedBy { e ->
+        (order[e.file] ?: 0).toLong() * 1099511627776L + e.line.toLong() * 1048576L + e.column.toLong()
+    }
+    return Checked(c.facts, c.decls, errs, files)
+}
+
+// The checker's place and handles: the Go's checker struct, its
+// tables handles shared by every copy, where the checker is a
+// property changed by copy on the way down.
+data class Ctx(
+    val decls: Decls,
+    val facts: Facts,
+    val errs: Pile<Error>,
+    val files: List<File>,
+    val ext: Int,                    // the index of the first of the application's files, bindings and program
+    val program: Int,                // the index of the program's first file
+    // Where the checker is.
+    val file: Int = 0,
+    val pkg: String = "",
+    val within: Qual? = null,        // the type whose declaration is being read
+    val owner: Node? = null,         // the val whose value, or the fun whose body, is being read
+    val typeParams: List<Param> = listOf(), // the scope's type parameters, the innermost last
+)
+
+// The Go's pkg, one table per kind of declaration keyed by its
+// package and name, and the checker's tables that are no place.
+data class Decls(
+    val pkgs: Table<String, Boolean>,
+    val pkgList: Pile<String>,                 // each package in the order its first file came
+    val types: Table<Qual, TypeSym>,
+    val objects: Table<Qual, TypeSym>,         // external objects, which may share a class's name
+    val aliases: Table<Qual, AliasSym>,
+    val aliasState: Table<Node, Int>,          // 0 unread, 1 being read, 2 read
+    val aliasTypes: Table<Node, Ty>,
+    val funcs: Table<Qual, List<Node>>,        // funs and extension vals
+    val vals: Table<Qual, VarSym>,
+    val privs: Table<Imp, VarSym>,             // each file's private vals (spec.md 2)
+    val funs: Table<Node, FunSym>,             // every fun by the node that declares it
+    val members: Table<String, List<Node>>,    // the bindings with a receiver, by name: in scope everywhere
+    val imports: Table<Imp, Qual>,             // what each file's imports bring, by the name it gives each
+    val apiNames: Table<String, Node>,         // each api list by its package and name
+    val places: Table<Node, Pos>,              // where each declaration is, for an error read from its symbol
+)
+
+fun newDecls(): Decls = Decls(table(), pile(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table(), table())
+
+data class AliasSym(val decl: TypeAlias, val node: Node, val params: List<Param>, val vis: Vis)
+
+fun Ctx.isTest(file: Int): Boolean = file >= 0 && files[file].name.endsWith("_test.kg")
+
+fun Ctx.node(pos: Pos, kind: String): Node = Node(file, pos.offset, kind)
+
+fun Ctx.declNode(d: Decl): Node {
+    val n = when (d) {
+        is FunDecl -> node(d.pos, "FunDecl")
+        is ValDecl -> node(d.pos, "ValDecl")
+        is ClassDecl -> node(d.pos, "ClassDecl")
+        is TypeAlias -> node(d.pos, "TypeAlias")
+    }
+    decls.places.put(n, d.at())
+    return n
+}
+
+fun Ctx.paramNode(p: SyntaxParam): Node {
+    val n = node(p.pos, "Param")
+    decls.places.put(n, p.pos)
+    return n
+}
+
+fun Ctx.typeNode(t: Type): Node = when (t) {
+    is NamedType -> node(t.pos, "NamedType")
+    is FuncType -> node(t.pos, "FuncType")
+}
+
+// val gives the top-level val called name that the file at hand
+// means in p: its own private one first.
+fun Ctx.globalVal(p: String, name: String): VarSym? = decls.privs[Imp(file, name)] ?: decls.vals[Qual(p, name)]
+
+fun Ctx.pkgOf(name: String) {
+    if (decls.pkgs[name] == null) {
+        decls.pkgs.put(name, true)
+        decls.pkgList.add(name)
+    }
+}
+
+// named gives where each declaration called name lives.
+fun Ctx.named(p: String, name: String): List<Vis> {
+    val q = Qual(p, name)
+    return listOfNotNull(decls.types[q]?.vis, decls.objects[q]?.vis, decls.aliases[q]?.vis, decls.vals[q]?.vis) +
+        (decls.funcs[q] ?: listOf()).mapNotNull { decls.funs[it]?.vis }
+}
+
+fun Ctx.enter(f: Int): Ctx {
+    pkgOf(files[f].pkg.name)
+    return copy(file = f, pkg = files[f].pkg.name, owner = null, typeParams = listOf())
+}
+
+// errorf reports an error at a node of the file at hand and gives the
+// unknown type, for the failed expression to have.
+fun Ctx.error(pos: Pos, code: String, message: String): Ty {
+    errs.add(Error(files[file].name, pos.line, pos.column, code, articled(message)))
+    return unknown
+}
+
+// errorAt reports an error at a declaration of another file, read
+// from its symbol: the Go's c.file = d.file, then errorf.
+fun Ctx.errorAt(n: Node, code: String, message: String): Ty =
+    copy(file = n.file).error(decls.places[n] ?: Pos(n.offset, 0, 0), code, message)
+
+// an finds an "a" that stands before a type such as Int or Either, and
+// what a message quotes, which stays as it was written.
+val an: Re2 = Re2("`[^`]*`|\"[^\"]*\"|\\ba [AEIO]")
+
+fun articled(message: String): String = an.replace(message) { m ->
+    val found = m.groupValues[0]
+    if (found.startsWith("a ")) "an " + found.substring(2) else found
+}
+
+val notNull: Pair<String, String> = "kotlin-not-null-assertion" to "write x ?: error(\"why\"), or assertNotNull(x) in a test file"
+
+// Kotlin's scope functions that section 6 leaves out, its two not-null
+// checks, which section 8 does, Arrow's withError, which section 9
+// does, and Kotlin's Regex, which section 12 names Re2: each name's
+// code and fix.
+val notKogo: Map<String, Pair<String, String>> = mapOf(
+    "apply" to ("kotlin-scope-function" to "name the value and call it"), "run" to ("kotlin-scope-function" to "name the value and call it"),
+    "with" to ("kotlin-scope-function" to "name the value and call it"), "takeUnless" to ("kotlin-scope-function" to "use takeIf and turn the test around"),
+    "orEmpty" to ("nullable-receiver" to "write x ?: emptyList(), with emptyList<T>() where nothing else settles T"),
+    "isNullOrBlank" to ("nullable-receiver" to "write x == null || x.isBlank()"),
+    "requireNotNull" to notNull, "checkNotNull" to notNull,
+    "withError" to ("with-error" to "convert the failure of a block with either<E2, A> { ... }.mapLeft { e -> ... }.bind()"),
+    "Regex" to ("kotlin-regex" to "write Re2, with import kogo.text.Re2, whose pattern is RE2's, as Go reads it, and not Kotlin's; s.replace(regex, t) is re.replace(s, t) (spec 12)"),
+)
+
+// missing reports a name that nothing in scope declares. One that
+// is Kotlin's and not Kogo's is refused only where no package of the
+// program declares it.
+fun Ctx.missing(at: Pos, name: String): Ty {
+    val homes = pile<String>()
+    var tested = false // a name only a test file's package declares
+    for (p in decls.pkgList.toList()) {
+        if (named(p, name).isNotEmpty()) {
+            if (p in testOnly && !isTest(file)) {
+                tested = true
+            } else {
+                homes.add("$p.$name")
+            }
+        }
+    }
+    val found = homes.toList().sortedBy { it }
+    if (found.isEmpty() && tested) {
+        return error(at, "test-only", "$name is a test file's, one named _test.kg: use it there (spec/16-tests.md)")
+    }
+    if (found.isNotEmpty()) {
+        return error(at, "unknown-name", "$name is not in scope: add import ${found.joinToString(" or import ")}")
+    }
+    val r = notKogo[name]
+    if (r != null) {
+        return error(at, r.first, "$name is not Kogo: ${r.second}")
+    }
+    return error(at, "unknown-name", "nothing named $name is declared here, in package $pkg or in the prelude")
+}
+
+// packaged, which reads a Select, is slice 2's (expr.go).
+
+// prefixed reports a dotted name, in code or as a type, whose head
+// names nothing in scope and whose front is a package: Kogo writes it
+// bare, imported.
+fun Ctx.prefixed(at: Pos, name: String): Boolean {
+    val parts = name.split(".")
+    val head = parts[0]
+    // The scope's names are slice 2's: here it holds type parameters alone.
+    if (homes(head).any { named(it.pkg, it.name).isNotEmpty() }) {
+        return false
+    }
+    for (k in 1 until parts.size) { // from the longest front, as the Go's LastIndexByte walk
+        val i = parts.size - k
+        val front = parts.take(i).joinToString(".")
+        if (decls.pkgs[front] != null) {
+            error(at, "unknown-name", "a package is not written in code: import $front.${parts[i]} and write ${parts.drop(i).joinToString(".")}")
+            return true
+        }
+    }
+    return false
+}
+
+// visible reports whether the file at hand may name a declaration.
+fun Ctx.visible(v: Vis): Boolean {
+    if (isTest(v.file) && !isTest(file)) {
+        return false
+    }
+    return v.visibility == "" || v.visibility == "private" && v.file == file || v.visibility == "internal" && v.pkg == pkg
+}
+
+// see reports a use of a declaration that the file may not name.
+fun Ctx.see(at: Pos, name: String, v: Vis) {
+    when {
+        visible(v) -> {}
+        isTest(v.file) && !isTest(file) -> error(at, "not-visible", "$name is declared in the test file ${files[v.file].name}, which kogo emit leaves out of the program: move it out of there, or this use into a _test.kg file (spec/16-tests.md)")
+        v.visibility == "private" -> error(at, "not-visible", "$name is private to ${files[v.file].name}: remove private there, or move this use into that file")
+        else -> error(at, "not-visible", "$name is internal to package ${v.pkg}: remove internal there, or move this use into that package")
+    }
+}
+
+// homes gives the packages a name may come from, nearest first: the
+// one the file imports it from, the file's own, and kogo. Each is the
+// name there: an import with as brings what its package declares
+// under another name.
+fun Ctx.homes(name: String): List<Qual> {
+    val parts = name.split(".")
+    val imported = decls.imports[Imp(file, parts[0])]?.let { Qual(it.pkg, (listOf(it.name) + parts.drop(1)).joinToString(".")) }
+    val out = listOfNotNull(imported, Qual(pkg, name), Qual("kogo", name)).filter { decls.pkgs[it.pkg] != null }
+    return out.distinctBy { it.pkg }
+}
+
+fun Ctx.importAll(f: File) {
+    for (imp in f.imports) {
+        val full = imp.ident.name
+        val parts = full.split(".")
+        val at = imp.ident.pos
+        if (parts.size < 2) {
+            error(at, "unknown-import", "an import names a declaration in a package, as import shop.model.Order")
+            continue
+        }
+        val front = parts.dropLast(1).joinToString(".")
+        val from = if (decls.pkgs[front] != null) front else null
+        val name = parts.last()
+        val local = imp.alias?.name ?: name
+        val outer = parts.dropLast(2).joinToString(".") // before a nested type's outer one
+        // an api list from declares as name, which a test file may import
+        val list = if (from != null && (isTest(file) || named(from, name).isEmpty())) decls.apiNames["$from.$name"] else null
+        val had = decls.imports[Imp(file, local)]
+        val fix = if (from == null) kotlinFix(front, name) else ""
+        when {
+            from != null && from in testOnly && !isTest(file) ->
+                error(at, "test-import", "package $from is for test files, those named _test.kg: move what uses $name into one (spec/16-tests.md)")
+            from == null && fix != "" -> error(at, "unknown-import", "there is no package $front in Kogo: $fix")
+            from == null && parts.size > 2 && decls.pkgs[outer] != null ->
+                error(at, "unknown-import", "there is no package $front: import $front and write ${parts.drop(parts.size - 2).joinToString(".")}")
+            from == null -> error(at, "unknown-import", "there is no package $front")
+            list != null && !isTest(file) ->
+                error(at, "test-only", "api $name is a value in a test file alone, one named _test.kg, which hands it to call or uncalled: remove this import (spec/16-tests.md 16.5)")
+            list != null && from == pkg -> error(at, "own-import", "api $name is package $from's own, which needs no import: remove this import")
+            list == null && named(from, name).isEmpty() && (decls.members[name] ?: listOf()).any { decls.funs[it]?.vis?.pkg == from } ->
+                error(at, "member-import", "$name is a member, in scope wherever a value of its receiver's type is: remove this import")
+            list == null && named(from, name).isEmpty() -> error(at, "unknown-import", "package $from declares nothing named $name")
+            from == pkg && imp.alias != null -> {
+                error(at, "own-import", "$name is package $from's own, and in Kotlin a file that imports it as $local no longer sees it as $name: remove this import, and write $name")
+                decls.imports.put(Imp(file, local), Qual(from, name)) // to say no more
+            }
+            decls.types[Qual(pkg, local)] != null || decls.aliases[Qual(pkg, local)] != null || decls.vals[Qual(pkg, local)] != null || isTest(file) && decls.apiNames["$pkg.$local"] != null ->
+                if (from == pkg) {
+                    error(at, "own-import", "$local is package $from's own, which needs no import: remove this import")
+                } else {
+                    error(at, "own-import", "package $pkg declares $local, which this import would hide: give the import another name, import $full as Other, or rename one (spec.md 2)")
+                }
+            had != null && (had.pkg != from || had.name != local || imp.alias != null) ->
+                error(at, "duplicate", "$local is already imported from package ${had.pkg}: give one another name, import $full as Other (spec.md 2)")
+            else -> {
+                decls.imports.put(Imp(file, local), Qual(from, name))
+                // The api lists a test file imports are slice 5's.
+                val all = named(from, name)
+                if (all.isNotEmpty() && all.none { visible(it) }) {
+                    see(at, name, all[0])
+                }
+            }
+        }
+    }
+}
+
+// kotlinFix says what to write for an import a Kotlin program has,
+// or "" when Kogo has no such name to point to.
+fun Ctx.kotlinFix(from: String, name: String): String {
+    fun has(p: String, name: String): Boolean =
+        decls.pkgs[p] != null && (named(p, name).isNotEmpty() || (decls.members[name] ?: listOf()).any { decls.funs[it]?.vis?.pkg == p })
+    val kogo = "kogo." + from.substringAfter(".")
+    return when {
+        (from == "java.time" || from == "kotlin.test" || from == "kotlin.math") && has(kogo, name) -> "import $kogo.$name instead"
+        from == "java.util" && name == "UUID" && has("kogo", "Uuid") -> "Uuid needs no import: remove this one and write Uuid"
+        (from == "kotlin.math" || from == "arrow.core" || from.startsWith("arrow.core.")) && has("kogo", name) -> "$name needs no import: remove this one"
+        else -> ""
+    }
+}
+
+// testOnly holds the prelude's packages that only a test file imports.
+val testOnly: Set<String> = setOf("kogo.test")
+
+// typeParams reads a declaration's type parameters; owner names the
+// declaration, which tells one T from another.
+fun typeParams(owner: String, ps: List<TypeParam>): List<Param> = ps.map { Param(owner, it.name, it.out) }
+
+fun funOwner(n: Node): String = "fun ${n.file}:${n.offset}"
+
+fun typeOwner(q: Qual): String = "type ${q.pkg}.${q.name}"
+
+// self gives a declared type applied to its own parameters.
+fun self(q: Qual, d: TypeSym): Named = Named(q, d.params)
+
+fun TypeSym.qual(): Qual = Qual(vis.pkg, name)
+
+// typeSym gives the declared type a Named names: a package's, or a
+// builtin.
+fun Ctx.typeSym(q: Qual): TypeSym = decls.types[q] ?: decls.objects[q] ?: TypeSym("builtin", q.name, vis = Vis(q.pkg))
+
+// declare enters a declaration's name in its package and queues the
+// reading of its signature. outer is the name of the type it is
+// nested in, with a dot.
+fun Ctx.declare(d: Decl, outer: String) {
+    val n = declNode(d)
+    fun taken(name: String): Boolean {
+        val q = Qual(pkg, name)
+        val t = decls.types[q]
+        val a = decls.aliases[q]
+        val v = decls.vals[q]
+        // the declaration before
+        val first = t?.decl ?: a?.node ?: v?.decl
+        if (t == null && a == null && v == null) {
+            return false
+        }
+        val at = if (first != null) " at ${files[first.file].name}:${decls.places[first]?.line ?: 0}" else ""
+        error(d.at(), "duplicate", "package $pkg already declares $name$at: rename one")
+        return true
+    }
+    val v = Vis(pkg, file)
+    when (d) {
+        is ClassDecl -> {
+            val dv = v.copy(visibility = d.mods.visibility)
+            if (d.kind == "annotation class") {
+                declareMarker(d, n, outer + d.name, dv) { taken(it) }
+                return
+            }
+            for (a in d.mods.annotations) {
+                if (a.name == forHost) {
+                    forHostOnlyOnVal(a)
+                } else if (a.name != "go") {
+                    error(a.pos, "marker", "a marker goes on a fun, a val or a constructor, not a type: data class ${d.name} @${a.name} constructor(...)")
+                }
+            }
+            val q = Qual(pkg, outer + d.name)
+            val td = TypeSym(d.kind, q.name, typeParams(typeOwner(q), d.typeParams), decl = n, vis = dv)
+            facts.classes.put(n, q)
+            if (d.kind == "external object") {
+                if (decls.objects[q] != null) {
+                    error(d.pos, "duplicate", "package $pkg already declares the object ${td.name}: rename one")
+                }
+                decls.objects.put(q, td)
+            } else if (!taken(td.name)) {
+                decls.types.put(q, td)
+            }
+            for (m in d.body) {
+                when (m) {
+                    is ClassDecl -> {
+                        if (d.kind != "sealed interface") {
+                            error(m.pos, "nested-type", "only a sealed interface holds types, its variants (spec.md 3.2): declare ${m.name} at the top level")
+                        }
+                        declare(m, td.name + ".")
+                    }
+                    is TypeAlias -> error(m.pos, "nested-type", "a typealias is declared at the top level: move ${m.name} out of ${d.name}")
+                    else -> {}
+                }
+            }
+        }
+        is TypeAlias -> {
+            val a = AliasSym(d, n, typeParams("alias ${n.file}:${n.offset}", d.typeParams), v.copy(visibility = d.mods.visibility))
+            if (!taken(d.name)) {
+                decls.aliases.put(Qual(pkg, d.name), a)
+            }
+        }
+        is FunDecl -> {
+            val f = FunSym(FuncKind.Fun, d.name, external = d.mods.isExternal, action = d.mods.calls == "action", change = d.mods.calls == "change", decl = n, vis = v.copy(visibility = d.mods.visibility))
+            if (f.change && (!d.mods.isExternal || pkg != "kogo" && !pkg.startsWith("kogo."))) {
+                error(d.pos, "change-word", "change is written in the prelude's binding file alone, on a binding that writes a Table, a Pile or a Cell (spec.md 7.2): remove it; a fun that writes one says so by the handle's type in its signature")
+            }
+            addFunc(f, d.receiver != null)
+        }
+        is ValDecl -> {
+            val dv = v.copy(visibility = d.mods.visibility)
+            when {
+                d.destructure.isNotEmpty() -> error(d.pos, "val-type", "a top-level val is one name with its type: val name: Type = value")
+                d.receiver != null -> addFunc(FunSym(FuncKind.Getter, d.name, typeParams(funOwner(n), d.typeParams), external = d.mods.isExternal, decl = n, vis = dv), true)
+                else -> {
+                    val g = VarSym(VarKind.Global, d.name, unknown, decl = n, vis = dv)
+                    facts.vars.put(n, listOf(g))
+                    val q = Qual(pkg, d.name)
+                    val u = decls.vals[q]
+                    // Two private vals of two files do not meet (spec.md 2).
+                    if (u != null && dv.visibility == "private" && u.vis.visibility == "private" && u.vis.file != file && decls.privs[Imp(file, d.name)] == null) {
+                        decls.privs.put(Imp(file, d.name), g)
+                    } else if (!taken(d.name)) {
+                        decls.vals.put(q, g)
+                        if (dv.visibility == "private") {
+                            decls.privs.put(Imp(file, d.name), g)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// sigs reads the signature declare queued for each declaration, in
+// the order the Go queues them: a sealed interface's variants before
+// it.
+fun Ctx.sigs(d: Decl, outer: String) {
+    val n = declNode(d)
+    when (d) {
+        is ClassDecl -> if (d.kind != "annotation class") {
+            for (m in d.body) {
+                if (m is ClassDecl) {
+                    sigs(m, outer + d.name + ".")
+                }
+            }
+            classOf(d, n, Qual(pkg, outer + d.name))
+        }
+        is TypeAlias -> aliased(decls.aliases[Qual(pkg, d.name)]?.takeIf { it.node == n } ?: AliasSym(d, n, typeParams("alias ${n.file}:${n.offset}", d.typeParams), Vis(pkg, file, d.mods.visibility)))
+        is FunDecl -> {
+            val f = decls.funs[n] ?: return
+            // marks is marker.go's, shows kotlin.go's, keepsOut action.go's: slices 3 and 4.
+            putFunc(signature(f, d, null))
+        }
+        is ValDecl -> when {
+            d.destructure.isNotEmpty() -> {}
+            d.receiver != null -> decls.funs[n]?.let { getter(it, d) }
+            else -> {
+                val g = facts.vars[n]?.first() ?: return
+                // marks and hosts are marker.go's, exposed kotlin.go's: slice 3.
+                putGlobal(g.copy(type = declared(d)))
+            }
+        }
+    }
+}
+
+// bodies checks what declare queued once every signature is read.
+// Of a body, slice 1 reads a data class's constructor and an extension
+// val's form; the rest is slice 2's.
+fun Ctx.bodies(d: Decl, outer: String) {
+    val n = declNode(d)
+    when (d) {
+        is ClassDecl -> if (d.kind != "annotation class") {
+            for (m in d.body) {
+                if (m is ClassDecl) {
+                    bodies(m, outer + d.name + ".")
+                }
+            }
+            val td = registered(Qual(pkg, outer + d.name), n)
+            if (td != null && (d.kind == "data class" || d.kind == "data object")) {
+                conform(d, td)
+            }
+        }
+        is ValDecl -> {
+            val f = decls.funs[n]
+            if (d.receiver != null && f != null && !(d.getter != null && d.value == null) && !f.external) {
+                error(d.pos, "val-type", "an extension val has a getter and no value: val ${(f.receiver ?: unknown).text()}.${f.name}: ${f.result.text()}\n    get() = ...")
+            }
+            if (d.receiver == null && d.destructure.isEmpty() && d.value == null && !d.mods.isExternal) {
+                val g = facts.vars[n]?.first()
+                if (g != null) {
+                    error(d.pos, "val-type", "the val ${d.name} needs a value: val ${d.name}: ${g.type.text()} = ...")
+                }
+            }
+        }
+        else -> {}
+    }
+}
+
+// registered gives the type that declare entered for the class at n,
+// or null for one it refused as a duplicate.
+fun Ctx.registered(q: Qual, n: Node): TypeSym? {
+    val t = decls.types[q]
+    val o = decls.objects[q]
+    return if (t != null && t.decl == n) t else if (o != null && o.decl == n) o else null
+}
+
+// putGlobal puts a top-level val whole in each table that holds it.
+fun Ctx.putGlobal(g: VarSym) {
+    val n = g.decl ?: return
+    facts.vars.put(n, listOf(g))
+    val q = Qual(pkg, g.name)
+    if (decls.vals[q]?.decl == n) {
+        decls.vals.put(q, g)
+    }
+    if (decls.privs[Imp(file, g.name)]?.decl == n) {
+        decls.privs.put(Imp(file, g.name), g)
+    }
+}
+
+fun Ctx.putFunc(f: FunSym) {
+    decls.funs.put(f.decl, f)
+}
+
+// external reports whether a declaration is a binding.
+fun external(d: Decl): Boolean = when (d) {
+    is ClassDecl -> d.kind.startsWith("external ")
+    is FunDecl -> d.mods.isExternal
+    is ValDecl -> d.mods.isExternal
+    is TypeAlias -> false
+}
+
+// A Shared is a declaration internals weighs: the Go's local decl.
+data class Shared(val vis: Vis, val at: Node?, val name: String, val call: Boolean)
+
+// internals refuses an application's internal declaration named as a
+// public one of its package that a call or a read of the name could
+// also mean: a fun, a constructor or a val that holds a function
+// beside one of those, a val beside a val or a data object (spec.md
+// 2). Kotlin's internal is
+// the module's, so another package's call of that name could mean the
+// internal one in Kotlin and never does in Kogo.
+fun Ctx.internals() {
+    val funcs = decls.funcs.toMap()
+    val vals = decls.vals.toMap()
+    val types = decls.types.toMap()
+    for (p in decls.pkgList.toList()) {
+        val all = pile<Shared>()
+        for (q in funcs.keys.filter { it.pkg == p }) {
+            for (n in funcs[q] ?: listOf()) {
+                val f = decls.funs[n] ?: continue
+                all.add(Shared(f.vis, f.decl, q.name, f.kind != FuncKind.Getter))
+            }
+        }
+        for (q in vals.keys.filter { it.pkg == p }) {
+            val v = vals[q] ?: continue
+            all.add(Shared(v.vis, v.decl, q.name, false))
+            // Kotlin calls a val that holds a function, as a fun.
+            if (nonNull(v.type) is FuncTy) {
+                all.add(Shared(v.vis, v.decl, q.name, true))
+            }
+        }
+        for (q in types.keys.filter { it.pkg == p }) {
+            val d = types[q] ?: continue
+            if (d.ctor != null || d.kind == "data object") {
+                all.add(Shared(d.vis, d.decl, q.name, d.ctor != null))
+            }
+        }
+        val public = table<String, Boolean>()
+        for (d in all.toList()) {
+            val key = "${d.name} ${d.call}"
+            public.put(key, public[key] == true || d.vis.visibility == "")
+        }
+        val told = table<Node, Boolean>()
+        for (d in all.toList()) {
+            val at = d.at ?: continue
+            if (d.vis.visibility == "internal" && public["${d.name} ${d.call}"] == true && d.vis.file >= ext && told[at] == null) {
+                told.put(at, true)
+                errorAt(at, "internal", "${d.name} is internal and a public ${d.name} of package $p shares its name; Kotlin's internal is the module's, so another package's use of ${d.name} could mean this one in Kotlin and never does in Kogo (spec.md 2): rename it, or make it public")
+            }
+        }
+    }
+}
+
+// overloads reports a fun or an extension val with the receiver and
+// parameter types of one declared before it (spec.md 5.2): no call
+// could choose between them. Two private ones in different files do
+// not meet; bindings meet whatever their visibility, as every call
+// sees them. A fun beside a constructor is reported at the fun, and
+// an interface's funs are compared among themselves.
+fun Ctx.overloads() {
+    val groups = pile<List<FunSym>>()
+    val funcs = decls.funcs.toMap()
+    val types = decls.types.toMap()
+    val members = decls.members.toMap()
+    members.keys.forEach { name -> groups.add((members[name] ?: listOf()).mapNotNull { decls.funs[it] }) }
+    for (p in decls.pkgList.toList()) {
+        for (q in funcs.keys.filter { it.pkg == p }) {
+            val fs = (funcs[q] ?: listOf()).mapNotNull { decls.funs[it] }
+            val ctor = types[q]?.ctor?.let { decls.funs[it] }
+            groups.add(if (ctor != null) listOf(ctor) + fs else fs)
+        }
+        for (q in types.keys.filter { it.pkg == p }) {
+            val d = types[q] ?: continue
+            if (d.kind.endsWith("interface")) {
+                val methods = d.methods.mapNotNull { decls.funs[it] }
+                methods.map { it.name }.distinct().forEach { name -> groups.add(methods.filter { it.name == name }) }
+            }
+        }
+    }
+    for (fs in groups.toList()) {
+        val seen = table<String, List<FunSym>>()
+        val erased = table<String, List<FunSym>>()
+        for (f in fs) {
+            val s = shape(f, false) ?: continue
+            if (f.vis.pkg != "kogo" && !f.vis.pkg.startsWith("kogo.")) {
+                // As the JVM has them (spec.md 5.2), which kotlinc refuses.
+                // Each file is its own JVM class, so two files never clash.
+                val e = shape(f, true) ?: ""
+                val before = erased[e] ?: listOf()
+                val clash = before.firstOrNull { g -> shape(g, false) != s && f.vis.file == g.vis.file }
+                erased.put(e, before + f)
+                if (clash != null) {
+                    errorAt(f.decl, "duplicate", "${describe(clash, listOf())}, in this file, has these parameter types and result once their type arguments and ? are dropped, as Kotlin compiles them, and kotlinc refuses the two: rename one")
+                    continue
+                }
+            }
+            val before = seen[s] ?: listOf()
+            val g = before.firstOrNull { g -> f.vis.file == g.vis.file || f.vis.visibility != "private" || g.vis.visibility != "private" }
+            seen.put(s, before + f)
+            if (g == null) {
+                continue
+            }
+            val where = if (g.owner != null) g.owner.name else "package " + g.vis.pkg
+            if (g.kind == FuncKind.Constructor) {
+                errorAt(f.decl, "duplicate", "the constructor of ${g.name} takes these parameter types: rename this fun")
+            } else {
+                errorAt(f.decl, "duplicate", "${describe(g, listOf())} is already declared in $where with this receiver and these parameter types: rename one")
+            }
+        }
+    }
+}
+
+// shape gives what tells two functions of one name apart: whether
+// they are vals, their receiver and parameter types, each declared
+// type by its identity and each type parameter by its first use,
+// a ? on one dropped. erase gives them as the JVM has them, with the
+// result, type arguments and most ? dropped (spec.md 5.2). It is null
+// when one of those types failed to read.
+fun shape(f: FunSym, erase: Boolean): String? {
+    val b = pile<String>()
+    val used = table<String, Int>()
+    val ok = cell(true)
+    fun put(t: Ty) {
+        when (t) {
+            is Param -> if (erase) {
+                b.add("#")
+            } else {
+                val key = "${t.owner} ${t.name}"
+                val n = used[key] ?: used.toMap().size
+                used.put(key, n)
+                b.add("#$n")
+            }
+            is Nullable -> {
+                put(t.elem)
+                // kotlinc tells no T? from T, file or none.
+                val e = t.elem
+                if (e !is Param && (!erase || e is Named && e.decl.name in primitive)) {
+                    b.add("?")
+                }
+            }
+            is Named -> {
+                b.add("${t.decl.pkg}.${t.decl.name}<")
+                if (!erase) {
+                    t.args.forEach { a ->
+                        put(a)
+                        b.add(",")
+                    }
+                }
+                b.add(">")
+            }
+            is FuncTy -> if (erase) {
+                b.add("F${t.params.size}${t.receiver != null}")
+            } else {
+                b.add("(")
+                t.receiver?.let { r ->
+                    put(r)
+                    b.add(".")
+                }
+                t.params.forEach { p ->
+                    put(p)
+                    b.add(",")
+                }
+                b.add(")->")
+                put(t.result)
+            }
+            is Unknown -> ok.set(false)
+        }
+    }
+    b.add("${f.kind == FuncKind.Getter} ")
+    f.receiver?.let { put(it) }
+    for (p in f.params) {
+        b.add(", ")
+        put(p.type)
+    }
+    if (erase) { // the JVM's signature holds the result
+        b.add(" : ")
+        put(f.result)
+    }
+    return if (ok.get()) b.toList().joinToString("") else null
+}
+
+// primitive names the types the JVM tells from their nullable forms.
+val primitive: Set<String> = setOf("Int", "Long", "Double", "Boolean", "Char")
+
+fun Ctx.addFunc(f: FunSym, receiver: Boolean) {
+    facts.funcs.put(f.decl, f.decl)
+    decls.funs.put(f.decl, f)
+    if (f.external && receiver) {
+        decls.members.put(f.name, (decls.members[f.name] ?: listOf()) + f.decl)
+    } else {
+        val q = Qual(pkg, f.name)
+        decls.funcs.put(q, (decls.funcs[q] ?: listOf()) + f.decl)
+    }
+}
+
+// declared gives the type a top-level val states, which it must
+// (spec.md section 5: inference works inside a function body only).
+fun Ctx.declared(d: ValDecl): Ty {
+    val t = d.type ?: return error(d.pos, "val-type", "a top-level val states its type: val ${d.name}: Type")
+    return typ(t)
+}
+
+fun Ctx.getter(f: FunSym, d: ValDecl) {
+    val cx = open(f.typeParams)
+    val written = d.receiver ?: return
+    val recv = cx.typ(written)
+    val g = f.copy(receiver = recv, result = cx.declared(d))
+    // overMember is kotlin.go's, marks marker.go's: slice 3.
+    for (p in g.typeParams) {
+        if (!mentions(recv, p)) {
+            error(d.pos, "type-params", "${p.name} is not in the receiver's type, which kotlinc refuses for a val's type parameter: use it there, or remove it")
+        }
+    }
+    // exposed is kotlin.go's, failing raise.go's: slices 3 and 2.
+    putFunc(g)
+}
+
+// signature reads a fun's type parameters, receiver, parameters and
+// result. A member has its owner's type parameters before its own
+// and, unless the owner is an external object, its owner as receiver.
+fun Ctx.signature(f: FunSym, d: FunDecl, owner: TypeSym?): FunSym {
+    val tps = (owner?.params ?: listOf()) + typeParams(funOwner(f.decl), d.typeParams)
+    val cx = copy(within = owner?.qual()).open(tps)
+    val own = if (owner != null && owner.kind != "external object") self(owner.qual(), owner) else null
+    // overMember is kotlin.go's: slice 3.
+    val recv = d.receiver?.let { cx.typ(it) } ?: own
+    val params = d.params.map { p ->
+        val n = paramNode(p)
+        val v = VarSym(VarKind.Param, p.name, cx.typ(p.type), decl = n)
+        facts.vars.put(n, listOf(v))
+        v
+    }
+    val result = d.result?.let { cx.typ(it) } ?: tUnit
+    // failing is raise.go's: slice 2.
+    return f.copy(owner = owner?.qual() ?: f.owner, typeParams = tps, owners = owner?.params?.size ?: 0, receiver = recv, params = params, result = result)
+}
+
+// body, which checks a fun's default values and its body, is slice 2's.
+
+// class reads what a type declares: the interfaces it implements, its
+// properties, its constants and its members.
+fun Ctx.classOf(d: ClassDecl, n: Node, q: Qual) {
+    val first = registered(q, n) ?: TypeSym(d.kind, q.name, typeParams(typeOwner(q), d.typeParams), decl = n, vis = Vis(pkg, file, d.mods.visibility))
+    val cx = copy(within = q).open(first.params)
+    val supers = pile<Named>()
+    if (file == 0 && first.name == "SerializableTx") { // it fits a Tx (spec.md 10.7)
+        supers.add(Named(Qual("kogo", "Tx")))
+    }
+    for (s in d.supers) {
+        val st = cx.typ(s)
+        val sd = if (st is Named) typeSym(st.decl) else null
+        val sealed = sd != null && sd.kind == "sealed interface"
+        when {
+            st !is Named || sd == null -> {}
+            !sealed && sd.kind != "interface" -> cx.error(s.at(), "override", "${st.text()} is not an interface: a data class implements interfaces and extends nothing")
+            sealed && sd.vis.file != file -> cx.error(s.at(), "override", "${st.text()} is sealed: declare its variant ${q.name} in ${files[sd.vis.file].name}, where it is")
+            else -> {
+                supers.add(st)
+                if (sealed) {
+                    decls.types.put(st.decl, sd.copy(variants = sd.variants + q))
+                }
+            }
+        }
+    }
+    val td0 = (registered(q, n) ?: first).copy(supers = supers.toList())
+    val parts = q.name.split(".")
+    if (parts.size > 1) {
+        val o = decls.types[Qual(pkg, parts.dropLast(1).joinToString("."))]
+        if (o != null && o.kind == "sealed interface" && td0.supers.none { it.decl == o.qual() }) {
+            error(d.pos, "nested-type", "${q.name} is not a variant of ${o.name}, and only its variants are nested in it (spec.md 3.2): add : ${o.name}, or declare ${d.name} at the top level")
+        }
+    }
+    var shown = td0.vis // a variant is seen no wider than its sealed interface
+    for (s in td0.supers) {
+        val sd = typeSym(s.decl)
+        if (sd.kind == "sealed interface" && narrower(sd.vis.visibility, shown.visibility)) {
+            shown = sd.vis
+        }
+    }
+    val props = pile<VarSym>()
+    for (p in d.params) {
+        val pn = paramNode(p)
+        // marks is marker.go's, exposed kotlin.go's: slice 3.
+        val v = VarSym(VarKind.Property, p.name, cx.typ(p.type), owner = q, decl = pn)
+        props.add(v)
+        facts.vars.put(pn, listOf(v))
+    }
+    var td = td0.copy(props = props.toList())
+    when (d.kind) {
+        "data class" -> {
+            val ctorVis = if (d.ctor.visibility != "") td.vis.copy(visibility = d.ctor.visibility) else td.vis
+            // marks is marker.go's: slice 3.
+            putFunc(FunSym(FuncKind.Constructor, td.name, td.params, params = td.props, result = self(q, td), owner = q, decl = n, vis = ctorVis))
+            td = td.copy(ctor = n)
+        }
+        "enum class" -> td = td.copy(
+            props = listOf(VarSym(VarKind.Property, "name", tString, owner = q)),
+            entries = d.entries.map { e -> VarSym(VarKind.Entry, e.name, self(q, td), owner = q, decl = node(e.pos, "Ident")) },
+        )
+        else -> {}
+    }
+    val whole = self(q, td)
+    fun variance(at: Pos, t: Ty, out: Boolean, name: String) {
+        val p = misplaced(t, out)
+        if (p != null) {
+            error(at, "variance", "${p.name} is out in ${td.name}, so a ${td.name} gives a ${p.name} back and takes none (spec.md 3.2): remove out, or make $name an extension of ${whole.text()}")
+        }
+    }
+    val methods = pile<Node>()
+    for (m in d.body) {
+        when (m) {
+            is ValDecl -> {
+                if (d.kind == "external object") {
+                    error(m.pos, "external-object", "an external object holds funs only (spec/13-bindings.md): declare fun ${m.name}(): ... instead")
+                    continue
+                }
+                val mn = declNode(m)
+                // marks is marker.go's, interfaceMember and exposed kotlin.go's: slice 3.
+                val v = VarSym(VarKind.Property, m.name, cx.declared(m), owner = q, decl = mn)
+                variance(m.pos, v.type, true, m.name)
+                td = td.copy(props = td.props + v)
+                facts.vars.put(mn, listOf(v))
+            }
+            is FunDecl -> {
+                if (m.mods.calls != "") {
+                    error(m.pos, "action-kept", "${m.name} is a member of ${d.name}, and a member is not an ${m.mods.calls} fun: a value of the type would carry it unseen, so declare ${m.name} at the top level and pass it the value (spec.md 7.1)")
+                }
+                val mn = declNode(m)
+                var f = FunSym(FuncKind.Fun, m.name, external = d.kind == "external object", decl = mn, vis = td.vis)
+                // marks is marker.go's: slice 3.
+                if (d.kind == "interface" || d.kind == "sealed interface") {
+                    f = f.copy(kind = FuncKind.Method)
+                    // interfaceMember is kotlin.go's: slice 3.
+                    if (m.typeParams.isNotEmpty()) {
+                        error(m.pos, "interface-fun", "an interface's fun takes no type parameters (spec.md 3.4): make ${m.name} a top-level fun that takes the value")
+                    }
+                    if ((m.name == "string" || m.name == "String") && m.params.isEmpty()) {
+                        error(m.pos, "go-name", "an interface's fun ${m.name}() with no parameter becomes Go's String method, which writes a value's text: rename it")
+                    }
+                    for (p in m.params) {
+                        if (p.default != null) {
+                            error(p.pos, "interface-fun", "an interface's fun has no default values (spec.md 3.4): state ${p.name} at each call, or add a top-level fun that does")
+                        }
+                    }
+                }
+                facts.funcs.put(mn, mn)
+                val sig = signature(f, m, td)
+                // shows is kotlin.go's: slice 3.
+                for ((i, p) in sig.params.withIndex()) {
+                    variance(m.params[i].pos, p.type, false, m.name)
+                }
+                variance(m.pos, sig.result, true, m.name)
+                methods.add(mn)
+                putFunc(sig)
+            }
+            else -> {}
+        }
+    }
+    td = td.copy(methods = methods.toList())
+    // twice is kotlin.go's: slice 3.
+    if (registered(q, n) != null) {
+        if (d.kind == "external object") decls.objects.put(q, td) else decls.types.put(q, td)
+    }
+}
+
+// conform checks that a data class or a data object implements every
+// member of its interfaces, and overrides nothing else.
+fun Ctx.conform(d: ClassDecl, td: TypeSym) {
+    // A default reads the properties before it as the call gives
+    // them: each is a parameter here, the second Var of its Param.
+    for (p in d.params) {
+        val pn = paramNode(p)
+        val v = facts.vars[pn]?.first() ?: continue
+        // A default's value is slice 2's.
+        facts.vars.put(pn, listOf(v, VarSym(VarKind.Param, p.name, v.type, owner = td.qual(), decl = pn)))
+    }
+    fun override(v: VarSym): Boolean = d.params.any { it.isOverride && paramNode(it) == v.decl }
+    val used = table<String, Boolean>()
+    val methods = td.methods.mapNotNull { decls.funs[it] }
+    for (s in td.supers) {
+        val sd = typeSym(s.decl)
+        val b = bind(sd.params, s.args)
+        for (p in sd.props) {
+            val want = subst(p.type, b)
+            val v = td.props.firstOrNull { it.name == p.name && override(it) && fits(it.type, want) }
+            if (v == null) {
+                val fix = if (td.kind == "data object") {
+                    "a data object has no constructor to give val ${p.name}: make ${td.name} a data class, or ${p.name} a fun in ${sd.name}"
+                } else {
+                    "give its constructor override val ${p.name}: ${want.text()}"
+                }
+                error(d.pos, "override", "${td.name} implements ${s.text()}: $fix")
+                continue
+            }
+            used.put("val ${v.name}", true)
+            // demand is marker.go's: slice 3.
+        }
+        for (m in sd.methods.mapNotNull { decls.funs[it] }) {
+            val want = describe(m, b)
+            val same = methods.firstOrNull { describe(it, listOf()) == want }
+            val named = methods.firstOrNull { it.name == m.name }
+            if (same == null && named != null) {
+                errorAt(named.decl, "override", "this does not match ${s.text()}: write override $want")
+            } else if (same == null) {
+                error(d.pos, "override", "${td.name} implements ${s.text()}: give it override $want")
+                continue
+            }
+            val f = same ?: named ?: continue
+            used.put("fun ${f.decl.offset}", true)
+            // demand is marker.go's: slice 3.
+        }
+    }
+    for (v in td.props) {
+        if (override(v) && used["val ${v.name}"] == null) {
+            val at = v.decl ?: continue
+            errorAt(at, "override", "no interface of ${td.name} declares a val ${v.name} of this type: remove override")
+        }
+    }
+    for (f in methods) {
+        if (used["fun ${f.decl.offset}"] == null) {
+            errorAt(f.decl, "override", "no interface of ${td.name} declares ${describe(f, listOf())}: a data class holds only its interfaces' funs")
+        }
+    }
+}
+
+// misplaced gives an out type parameter that t has where a value is
+// taken rather than given back, or nil. out says which t is in: true
+// for a result or a val, false for a parameter.
+fun Ctx.misplaced(t: Ty, out: Boolean): Param? = when (t) {
+    is Param -> if (t.out && !out) t else null
+    is Nullable -> misplaced(t.elem, out)
+    is Named -> {
+        val ps = typeSym(t.decl).params
+        t.args.zip(ps).mapNotNull { (a, p) -> misplaced(a, out) ?: if (!p.out) misplaced(a, !out) else null }.firstOrNull()
+    }
+    is FuncTy -> t.params.mapNotNull { misplaced(it, !out) }.firstOrNull() ?: misplaced(t.result, out)
+    is Unknown -> null
+}
+
+// describe prints a function as it is declared, without its receiver
+// when it is a member: fun fee(distance: Long): Long.
+fun describe(f: FunSym, b: Binding): String {
+    val word = if (f.kind == FuncKind.Getter) "val " else "fun "
+    val recv = if (f.receiver != null && f.owner == null) f.receiver.text() + "." else ""
+    val params = if (f.kind != FuncKind.Getter) "(" + f.params.joinToString(", ") { it.name + ": " + subst(it.type, b).text() } + ")" else ""
+    return word + list("<", f.typeParams.drop(f.owners), "> ") + recv + f.name + params + ": " + subst(f.result, b).text()
+}
+
+// typ reads a written type.
+fun Ctx.typ(t: Type): Ty {
+    val r = typ1(t)
+    facts.types.put(typeNode(t), r)
+    return r
+}
+
+fun Ctx.typ1(t: Type): Ty = when (t) {
+    is FuncType -> {
+        if (t.receiver != null && file != 0) {
+            error(t.pos, "function-receiver", "a function type has no receiver (spec.md 5): take the value as a parameter, or for Raise<E> return an Either<E, A>")
+        } else {
+            val result = typ(t.result)
+            val recv = t.receiver?.let { typ(it) }
+            val f = FuncTy(recv, t.params.map { typ(it) }, result)
+            if (t.nullable) nullable(f) else f
+        }
+    }
+    is NamedType -> namedType(t)
+}
+
+fun Ctx.namedType(t: NamedType): Ty {
+    val args = t.args.map { typ(it) }
+    val (r, params) = named(t.pos, t.name)
+    if (r == unknown) {
+        return r
+    }
+    if (args.size != params.size) {
+        return error(t.pos, "type-arguments", "${t.name} takes ${params.size} type arguments, and ${args.size} are written here")
+    }
+    val s = subst(r, bind(params, args))
+    val e = raised(s)
+    if (e != null && file != 0) {
+        return error(t.pos, "raise-receiver", "${s.text()} is not written in a program (spec.md 9): return an Either<${e.text()}, A> from either<${e.text()}, A> { ... }, and bind it where it is called")
+    }
+    return if (t.nullable) nullable(s) else s
+}
+
+// named finds the type called name: the type over its own parameters,
+// and those parameters.
+fun Ctx.named(at: Pos, name: String): Pair<Ty, List<Param>> {
+    val tp = typeParam(name)
+    if (tp != null) {
+        return tp to listOf<Param>()
+    }
+    if (shortVariant(at, name)) {
+        return unknown to listOf<Param>()
+    }
+    val (d, a) = findType(name)
+    return when {
+        a != null -> {
+            see(at, name, a.vis)
+            aliased(a) to a.params
+        }
+        d != null && d.kind == "annotation class" -> error(at, "not-a-type", "$name is a marker, not a type: it is written only as @$name and in @file:OptIn($name::class)") to listOf<Param>()
+        d != null -> {
+            see(at, name, d.vis)
+            self(d.qual(), d) to d.params
+        }
+        prefixed(at, name) -> unknown to listOf<Param>()
+        else -> missing(at, name) to listOf<Param>()
+    }
+}
+
+fun Ctx.findType(name: String): Pair<TypeSym?, AliasSym?> {
+    for (q in homes(name)) {
+        val a = decls.aliases[q]
+        if (a != null) {
+            return null to a
+        }
+        val d = decls.types[q]
+        if (d != null) {
+            return d to null
+        }
+    }
+    val b = if (name in builtinNames) TypeSym("builtin", name, vis = Vis("kogo")) else null
+    return b to null
+}
+
+// aliased gives what a typealias names, over the alias's parameters.
+fun Ctx.aliased(a: AliasSym): Ty {
+    val state = decls.aliasState[a.node] ?: 0
+    if (state == 0) {
+        decls.aliasState.put(a.node, 1)
+        decls.aliasTypes.put(a.node, unknown)
+        val cx = enter(a.vis.file).open(a.params)
+        val t = cx.typ(a.decl.type)
+        decls.aliasTypes.put(a.node, t)
+        decls.aliasState.put(a.node, 2)
+        if (nonNull(t) is Param) {
+            cx.error(a.decl.type.at(), "typealias", "a typealias names a class or a function type, and kotlinc refuses one that is its own type parameter: write the type itself where ${a.decl.name} is written")
+        }
+    } else if (state == 1) {
+        copy(file = a.vis.file).error(a.decl.pos, "type-arguments", "typealias ${a.decl.name} names itself")
+    }
+    return decls.aliasTypes[a.node] ?: unknown
+}

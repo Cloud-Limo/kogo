@@ -11612,3 +11612,37 @@ changes.
 Reopens if an element's type that the prelude walks shows in a profile
 while it keeps `rt.Equal`, or `rt.Own`'s lookup itself does: then the
 emitter passes the `==` in.
+
+## A small table under a data class key holds no map (DEV-1840), 16 Dec 2026
+
+The checker makes about 171,000 tables under a data class key in one
+check of cusoon2's port, most of a few keys, and each made a Go map it
+barely used (DEV-1837). Such a table now holds a nil map while it has
+eight keys or fewer and finds a key by `==` over them; the put of the
+ninth makes the map from the eight. No Kogo source and no emitted Go
+moves.
+
+- **Eight.** Measured against four and sixteen on the Kogo checker over
+  the port: medians of 435.6, 436.8 and 436.6 ms, against `main`'s
+  477.7, within the noise of each other. Eight kept, as the trial had it.
+- **`Keyed_Get` scans in its own body, over the nil map's -1.** Any
+  call in it stops Go inlining it, and its `rt.Ptr` then goes to the
+  heap (DEV-1837's Gotcha); a nil map's lookup answers -1, so the scan
+  only overwrites a miss. The scan compares `*&key`, not `key`: with
+  `key` used twice Go split it into its fields and stored it again
+  before hashing, and a lookup in a large table under a key read from
+  a slice took 39 ns against `main`'s 21; with `*&key` it hashes in
+  place and takes 21. Not taken: the trial's `keyedFind` call, which
+  stopped the inlining; an untyped pointer in place of the `any`,
+  which cost more to inline, not less.
+- **`Keyed_Put` is no longer inlined** (cost 141 or more against 65),
+  and two funs of the checker that called a `get`, `Ctx.prelude` and a
+  closure in `Ctx.declare`, went over Go's budget with the larger
+  `Keyed_Get`. Neither moves anything to the heap, and the check is
+  still about 45 ms faster.
+- **A table under a plain key is left as it is.** The figures measured
+  are of data class keys; a plain key's table finds through `index`,
+  and the same change there was not tried.
+
+Reopens if a profile shows the scan, or a data class key whose `==`
+is dear enough that eight compares cost more than a map.

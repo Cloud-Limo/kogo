@@ -2,9 +2,48 @@ package check
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/Cloud-Limo/kogo/sqlpass"
+	"github.com/Cloud-Limo/kogo/syntax"
 )
+
+// The tables of these tests, by name: what the SQL pass would answer
+// for the statements the checker builds over an effect's table.
+var tables = map[string]string{
+	"q": "id: Uuid, attempts: Int, next_attempt_at: Instant, claimed_at: Instant?, last_error: String?, failed: Boolean, " +
+		"done_at: Instant?, not_after: Instant?, parcel_id: Uuid, express_since: Instant?, tracking: String?",
+	"plain": "id: Uuid, parcel_id: Uuid",
+	"odd": "id: Uuid, attempts: String, next_attempt_at: Instant, claimed_at: Instant?, last_error: String?, failed: Boolean, " +
+		"done_at: Instant?, not_after: Instant?, parcel_id: Uuid",
+	"loose": "id: Uuid, attempts: Int, next_attempt_at: Instant?, claimed_at: Instant?, last_error: String?, failed: Boolean, " +
+		"done_at: Instant?, not_after: Instant?, parcel_id: Uuid",
+}
+
+var selectFrom = regexp.MustCompile(`^select (.*) from (\w+)$`)
+
+// tableSelect answers for a statement of the checker's own, select
+// columns from table, over one of tables: a column the table lacks is
+// refused as Postgres refuses it.
+func tableSelect(lit *syntax.SQL) (*sqlpass.Statement, error, bool) {
+	m := selectFrom.FindStringSubmatch(lit.Text)
+	if m == nil || tables[m[2]] == "" {
+		return nil, nil, false
+	}
+	st := &sqlpass.Statement{SQL: lit.Text}
+	for _, name := range strings.Split(m[1], ", ") {
+		_, rest, found := strings.Cut(", "+tables[m[2]]+",", ", "+name+": ")
+		if !found {
+			return nil, &sqlpass.Error{Code: "sql-rejected", Message: `column "` + name + `" does not exist`}, true
+		}
+		t, _, _ := strings.Cut(rest, ",")
+		base, null := strings.CutSuffix(t, "?")
+		st.Columns = append(st.Columns, sqlpass.Column{Name: name, Type: sqlpass.Type{Name: base}, Nullable: null})
+	}
+	return st, nil, true
+}
 
 // workHead is a program of the funs a queue names, after the prelude's
 // part of kogo.time and kogo.work it reads.

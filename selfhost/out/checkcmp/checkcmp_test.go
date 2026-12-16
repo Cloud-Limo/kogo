@@ -161,9 +161,9 @@ func inputs(t *testing.T) []input {
 				t.Fatal(err)
 			}
 			in = append(in, input{"case " + filepath.Base(n)[:12], c["prelude"], nil, c["program"], nil, nil})
-			if len(c["signer"]) > 0 { // run's cases, which the tests' own signer signs
-				k := testSigner
-				in[len(in)-1].sigs, in[len(in)-1].ksigs = check.TestSignature, &k
+			if answers, ok := c["signatures"]; ok { // run's cases, which the tests' own signer signs
+				g, k := replay(answers)
+				in[len(in)-1].sigs, in[len(in)-1].ksigs = g, &k
 			}
 		}
 	}
@@ -364,14 +364,33 @@ func query(q *check.Query) string {
 	return fmt.Sprintf("signed %t, row %s, args [%s], paths %v", q.Stmt != nil, row, strings.Join(args, " "), q.Paths)
 }
 
-// testSigner is check.TestSignature for the Kogo checker: it reads
-// the literal's text alone.
-func testSigner(at kg.SqlAt) kg.Signed {
-	call := "execute"
-	if at.Typed {
-		call = "query"
+// replay gives the answers check's tests recorded for their cases'
+// literals, by text, to each checker: a literal they did not record
+// is a failure to ask, which the comparison shows.
+func replay(answers []source) (check.Signatures, func(kg.SqlAt) kg.Signed) {
+	byText := map[string]string{}
+	for _, a := range answers {
+		byText[a.Name] = a.Text
 	}
-	return signed(check.TestSignature(&syntax.SQL{Call: call, Text: at.Text}))
+	answer := func(text string) (*sqlpass.Statement, error) {
+		var a struct {
+			Stmt  *sqlpass.Statement
+			Fault *sqlpass.Error
+		}
+		b, ok := byText[text]
+		if !ok {
+			return nil, fmt.Errorf("check's tests recorded no answer for %q", text)
+		}
+		if err := json.Unmarshal([]byte(b), &a); err != nil {
+			return nil, err
+		}
+		if a.Fault != nil {
+			return nil, a.Fault
+		}
+		return a.Stmt, nil
+	}
+	return func(lit *syntax.SQL) (*sqlpass.Statement, error) { return answer(lit.Text) },
+		func(at kg.SqlAt) kg.Signed { return signed(answer(at.Text)) }
 }
 
 // signer is check.Signer for the Kogo checker: it asks db as the Go

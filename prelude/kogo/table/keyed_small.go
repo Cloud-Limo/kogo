@@ -28,6 +28,9 @@ func keyedFind[K comparable, V any](this Table[K, V], key K) int {
 
 func Keyed_Get[K comparable, V any](this Table[K, V], key K) *V {
 	if i := keyedFind(this, key); i >= 0 {
+		if getRef {
+			return &this.values[i]
+		}
 		return rt.Ptr(this.values[i])
 	}
 	return nil

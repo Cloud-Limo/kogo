@@ -11277,6 +11277,77 @@ not Kotlin's. Its block is listed as run in place, once at most, in
 
 Reopens if a nullable's Go is ever not a pointer.
 
+## The checker's port, slice 2: scopes, bindings and stand-ins (DEV-1831), 16 Dec 2026
+
+Choices `doc/plans/checker-port.md` and slice 1 left open, made in
+slice 2:
+
+- A scope is a value of `Ctx`, `Scope(parent, depth, names, known)`,
+  pushed by `copy` on the way down. What a block's statements declare
+  and assume is written into its handles, `names` a `Table` and
+  `known` a `Cell` of pairs, as the Go writes its scope's maps, so
+  `stmt` keeps the Go's shape and gives a type alone. Not taken: the
+  plan's `cx = cx.with(name, v)`, which would make every statement
+  give back a `Ctx` beside its type. `depth` tells the `Tx` lambda's
+  scope from the others, where the Go compares pointers.
+- `VarRef` holds the `VarSym` itself, not its declaring node and
+  index: an enum's entries, its `name` and `entries`, `this` and a
+  path of properties have no node to look up. A `Var` is found by
+  `==`, which compares it field by field. Not taken: a key per kind
+  of `Var` without a node.
+- A candidate's binding is a `Cell<Binding>`, read and written as the
+  Go's map is: what `accepts` settles, `byLambda` and `apply` read.
+  Inside `unify`, which reads its binding as given, `settleIn` lets
+  the first type found stand, as the Go's map does once it holds one.
+  Not taken: `accepts` giving back a settled candidate, which moves
+  the Go's filter into a map.
+- `resolve`, `apply`, `operator` and `operate` take the node the call
+  is recorded under and the place its errors stand, where the Go
+  takes a `syntax.Node`: Kogo's `Expr` is no `Stmt`, and a `+=`
+  records its call under the `Assign`.
+- `copy`, `toString` and `valueOf` are made when first called, keyed
+  by their class's node with the kinds `copy`, `toString` and
+  `valueOf`, as slice 1 said.
+- A local is put whole under its node, and a destructuring its list
+  once, so a reading on trial undoes nothing it declared: `trial()`
+  gives an operand its own errors and action flag, and `tried` and
+  `trials` go (the plan, section 2).
+- Two funs of slice 2's files stay out, and a part of a third:
+  `regexPattern`, and `momentText`'s `moment-text`, whose messages
+  are Go's `regexp` and `time.Parse` errors, which no binding gives
+  Kogo; and `panicsOnInput`, which reads slice 5's operation inputs.
+  The comparison leaves their codes out. `layoutExample` and
+  `layoutPiece` are ported (the Review's item 3): they read the
+  example's bytes through `kogo.text`'s `Utf8`, a character at a time
+  as the Go does, and a letter by `unicodeLetter`, Go's table. A
+  digit is `selfhost.syntax`'s `isDigit`, which is false past U+FFFF
+  where Go's `unicode.IsDigit` is true for a few: such a digit in an
+  example is a `layout-word` in the Go and passes in Kogo. Not taken:
+  a binding for Go's `unicode.IsDigit`, for a character no layout
+  holds.
+- What slice 2 needs of other slices' files is ported where it goes,
+  marked so: the head of `sql` (receiver, row type, parameters,
+  result), `builds` without `demand`, and the api lists a test file
+  imports. The queue names `works` makes values are not: the
+  comparison leaves out a file that names a queue as a value, and an
+  error naming one, so a stand-in compared nothing. Without the first, nothing after a query is typed.
+- The comparison covers every node of a file's declarations, bodies
+  included, but the markers on a declaration that is not a class
+  (`marks`, slice 3's). It leaves out the facts of a file that names
+  an api list, a row or a queue as a value, whose types slice 5
+  gives, and an error naming a queue. `notYet` gains the messages of
+  `txCalls`, `acting`, `inferredCycles` and `works` that share a
+  covered code.
+- Renamed, where Kogo cannot stand the Go's name: `this` is
+  `thisType`, `when` is `whenExpr` and `null` is `isNull`, Kogo's
+  words; `handles` is `handlesOf`, beside the list `handles`; `named`
+  is `declOf`, beside slice 1's `named`. A Go `(T, bool)` is a `T?`
+  in `member`, `receives` and `ranked`.
+
+Reopens if slice 3 or a later one finds a scope, a binding or a key
+here that it cannot extend, or a binding for Go's `regexp` and
+`time.Parse` errors lands.
+
 ## The Kogo lexer steps a sql literal a character at a time (DEV-1830), 16 Dec 2026
 
 Where the Go's `sql` steps past a byte that is no template with

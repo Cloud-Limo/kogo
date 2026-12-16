@@ -1,9 +1,10 @@
-// What slice 1 needs of check/marker.go, in its order: a marker's
-// declaration. The rest is slice 3's.
+// What slices 1 and 2 need of check/marker.go, in its order: a
+// marker's declaration, and builds. The rest is slice 3's.
 package selfhost.check
 
 import selfhost.syntax.Annotation
 import selfhost.syntax.ClassDecl
+import selfhost.syntax.Pos
 
 // Markers (spec.md section 11). A marker is declared @RequiresOptIn
 // annotation class Name; a fun, a val or a constructor that carries
@@ -23,6 +24,18 @@ fun Ctx.declareMarker(d: ClassDecl, n: Node, name: String, v: Vis, taken: (Strin
         decls.typeKeys.add(Qual(pkg, name))
         decls.types.put(Qual(pkg, name), td)
     }
+}
+
+// builds reports a value of the data class d made other than by
+// calling its constructor, by copy or from a sql row, in a file that
+// could not call it (spec.md 3.1, 10.3 and 11).
+fun Ctx.builds(at: Pos, d: TypeSym) {
+    val ctor = d.ctor
+    val f = if (ctor != null) decls.funs[ctor] else null
+    if (f != null) {
+        see(at, d.name + "'s constructor", f.vis)
+    }
+    // demand is slice 3's.
 }
 
 // ForHost is the annotation that puts a top-level val in the package

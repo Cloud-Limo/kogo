@@ -1,18 +1,1416 @@
-// What slice 1 needs of check/expr.go, in its order: the scope's type
-// parameters, the prelude's types, and holdsFunc. The rest is slice 2's.
+// A port of check/expr.go: names, operators, narrowing, when and
+// lambdas (doc/plans/checker-port.md, sections 1 and 4). A scope is a
+// value of Ctx's, pushed by copy on the way down; what it declares
+// and knows are its handles, written as the Go writes its maps.
 package selfhost.check
 
+import kogo.table.Cell
 import kogo.table.Table
+import kogo.table.cell
+import kogo.table.pile
 import kogo.table.table
+import selfhost.syntax.Arg
+import selfhost.syntax.Binary
+import selfhost.syntax.Call
+import selfhost.syntax.ClassRef
+import selfhost.syntax.Cond
+import selfhost.syntax.Expr
+import selfhost.syntax.FuncRef
+import selfhost.syntax.Ident
+import selfhost.syntax.If
+import selfhost.syntax.Index
+import selfhost.syntax.Is
+import selfhost.syntax.Jump
+import selfhost.syntax.Lambda
+import selfhost.syntax.Literal
+import selfhost.syntax.NamedType
+import selfhost.syntax.Pos
+import selfhost.syntax.SQL
+import selfhost.syntax.Select
+import selfhost.syntax.StringLit
+import selfhost.syntax.Type
+import selfhost.syntax.Unary
+import selfhost.syntax.When
+import selfhost.syntax.at
+
+// facts are what is known of names at some place: the type each is
+// narrowed to (spec.md section 4).
+// Kogo's: a list of pairs for the Go's map, a later pair overriding
+// an earlier.
+typealias Known = List<Pair<VarSym, Ty>>
+
+// A scope is the names a block or a declaration brings in, and what
+// is known inside it.
+// Kogo's: depth tells one scope from another on a chain, where the Go
+// compares pointers.
+data class Scope(
+    val parent: Scope?,
+    val depth: Int,
+    val names: Table<String, Ref>, // a VarRef, or the FunRef of a local fun
+    val known: Cell<Known>,
+)
+
+// A VarKey is a local val by where it is declared and its name: the
+// Go's *Var, for unread.
+data class VarKey(val decl: Node, val name: String)
+
+fun Ctx.push(known: Known): Ctx = copy(scope = Scope(scope, scope.depth + 1, table(), cell(known)))
 
 // open begins a scope that holds a declaration's type parameters.
 fun Ctx.open(tps: List<Param>): Ctx = copy(typeParams = typeParams + tps)
 
+fun Ctx.define(at: Pos, name: String, o: Ref) {
+    if (name == "_") { // as in Kotlin: it declares nothing, so any number stand
+        return
+    }
+    if (scope.names[name] != null) {
+        error(at, "duplicate", "$name is already declared in this block: rename one")
+    }
+    scope.names.put(name, o)
+}
+
+// local declares a name of a body: info.Vars lists it under at.
+fun Ctx.local(at: Node, pos: Pos, name: String, t: Ty, mutable: Boolean): VarSym {
+    val v = VarSym(VarKind.Local, name, t, mutable = mutable, decl = at)
+    facts.vars.put(at, listOf(v))
+    define(pos, name, VarRef(v))
+    return v
+}
+
+// assume records facts that hold for the rest of the block.
+fun Ctx.assume(known: Known) {
+    if (known.isNotEmpty()) {
+        scope.known.set(scope.known.get() + known)
+    }
+}
+
+fun Scope.lookup(name: String): Ref? {
+    val o = names[name]
+    if (o != null) {
+        return o
+    }
+    val p = parent ?: return null
+    return p.lookup(name)
+}
+
 fun Ctx.typeParam(name: String): Param? = typeParams.lastOrNull { it.name == name }
+
+// typeOf gives a name's type where the checker is: narrowed, when a
+// test has shown more than its declaration says.
+fun Ctx.typeOf(v: VarSym): Ty = knownIn(scope, v) ?: v.type
+
+fun knownIn(s: Scope, v: VarSym): Ty? {
+    val t = s.known.get().lastOrNull { it.first == v }
+    if (t != null) {
+        return t.second
+    }
+    val p = s.parent ?: return null
+    return knownIn(p, v)
+}
+
+// this gives the type of this, or nil where there is none.
+fun Ctx.thisType(): Ty? {
+    val o = scope.lookup("this")
+    return if (o is VarRef) typeOf(o.v) else null
+}
+
+// expr checks an expression that is a value and gives its type. want
+// is the type the result must have, where something states one: it
+// settles a literal and a call's type arguments (spec.md 3 and 5.1).
+// The caller checks that the type fits.
+fun Ctx.expr(e: Expr, want: Ty?): Ty {
+    val n = exprNode(e)
+    val cx = if (straight != n) copy(buried = true, buriedLoop = true) else this
+    val t = cx.expr1(e, want)
+    facts.types.put(n, t)
+    read(facts.uses[n])
+    val call = facts.calls[n]
+    val k = call?.fn
+    val f = if (k != null) decls.funs[k] else null
+    if (call != null && f != null) {
+        read(FunRef(f.decl))
+        // tableKey, tableKeyed and keyCallList are table.go's: slice 4.
+        if (f.kind == FuncKind.Method) {
+            readOverride(call, f)
+        }
+    }
+    return t
+}
+
+// readOverride records that a call of an interface's fun on a data
+// class or a data object refers to that one's override: in Go it is a
+// call on the struct, which Go follows, not through the interface.
+fun Ctx.readOverride(call: CallFact, f: FunSym) {
+    val r = call.receiver
+    val rt = if (r != null) facts.types[r] else thisType()
+    val n = if (rt != null) nonNull(rt) else null
+    if (n !is Named) {
+        return
+    }
+    val d = typeSym(n.decl)
+    if (d.kind != "data class" && d.kind != "data object") {
+        return
+    }
+    for (m in d.methods) {
+        if (decls.funs[m]?.name == f.name) {
+            read(FunRef(m))
+        }
+    }
+}
+
+// read records that the val or the fun at hand refers to o, where o
+// is a top-level val or a fun (spec.md 6).
+fun Ctx.read(o: Ref?) {
+    if (o is VarRef && o.v.kind == VarKind.Local) {
+        val d = o.v.decl
+        if (d != null && decls.unread[VarKey(d, o.v.name)] != null) {
+            decls.unread.put(VarKey(d, o.v.name), false)
+        }
+    }
+    val own = owner ?: return
+    if (o != null && (o is VarRef && o.v.kind == VarKind.Global || o is FunRef)) {
+        val rs = decls.reads[own] ?: listOf()
+        if (!rs.contains(o)) {
+            decls.reads.put(own, rs + o)
+        }
+    }
+}
+
+// value checks an expression against the type it must have.
+fun Ctx.value(e: Expr, want: Ty?): Ty {
+    val t = expr(e, want)
+    if (want != null && !fits(t, want)) {
+        mismatch(e.at(), e, t, want)
+    }
+    return t
+}
+
+fun number(t: Ty): Boolean = whole(t) || isType(t, tDouble)
+
+// literal types a whole-number literal written at, minus being "-" when
+// one is written before it. Kotlin takes the two together, so that
+// -2147483648 is an Int, but checks a Long's digits alone (spec.md 3).
+fun Ctx.literal(at: Pos, l: Literal, minus: String, want: Ty?): Ty {
+    val t = if (l.kind == "Long" || want != null && isType(nonNull(want), tLong)) tLong else tInt
+    val n = (minus + l.value).toLongOrNull()
+    when {
+        n == null || minus != "" && minus + l.value == "-9223372036854775808" -> {
+            error(at, "number-range", "$minus${l.value} is past a Long's range, as in Kotlin (spec.md 3): a whole number's digits are at most 9223372036854775807, even after a minus")
+            return unknown // its one error
+        }
+        isType(t, tInt) && (n < -2147483648L || n > 2147483647L) -> {
+            error(at, "number-range", "$minus${l.value} is past an Int's range, where Kotlin reads it as a Long (spec.md 3): write $minus${l.value}L")
+            return unknown
+        }
+        else -> {}
+    }
+    return t
+}
+
+// first gives the node an expression's text begins with: an operator
+// and a call are positioned further in.
+fun first(at: Expr): Expr = when (at) {
+    is Call -> first(at.fn)
+    is Select -> first(at.x)
+    is Binary -> first(at.x)
+    is Index -> first(at.x)
+    is Is -> first(at.x)
+    else -> at
+}
+
+// mismatch is the Go's mismatch(at, got, want): x is at when it is an
+// expression, and pos is where at is.
+fun Ctx.mismatch(pos: Pos, x: Expr?, got: Ty, want: Ty) {
+    var fix = ""
+    var why = ""
+    if (x != null && (fits(nonNull(got), want) || fits(want, got))) {
+        why = cannot(x)
+    }
+    val at = if (x != null) first(x).at() else pos
+    when {
+        why != "" -> {
+            fix = ": $why"
+            if (fits(nonNull(got), want)) {
+                fix += ", or give the value to use instead with ?:"
+            }
+        }
+        fits(nonNull(got), want) -> fix = ": it may be null, so test it first, or give the value to use instead with ?:"
+        number(got) && number(want) -> fix = ": write .to" + want.text() + "()"
+        else -> {}
+    }
+    if (isType(nonNull(want), tString) && isType(nonNull(got), tChar) && charText(at, got, "where a String is wanted")) {
+        return
+    }
+    var g = got.text()
+    var w = want.text()
+    val gd = declOf(nonNull(got))
+    val wd = declOf(nonNull(want))
+    if (g == w && gd != wd && gd != null && wd != null) {
+        g = gd.pkg + "." + g // two types of one name
+        w = wd.pkg + "." + w
+    }
+    error(at, "type-mismatch", "this is a $g where a $w is wanted$fix")
+}
+
+fun Ctx.expr1(e: Expr, want: Ty?): Ty {
+    when (e) {
+        is Literal -> return when (e.kind) {
+            "Int" -> literal(e.pos, e, "", want)
+            "Long" -> literal(e.pos, e, "", want)
+            "Double" -> tDouble
+            "Char" -> tChar
+            "Boolean" -> tBoolean
+            "Null" -> tNull
+            else -> tString
+        }
+        is StringLit -> {
+            for (p in e.parts) {
+                val t = expr(p, null)
+                if (declOf(nonNull(t)) == prelude("ByteArray")) {
+                    error(p.at(), "bytes-text", "a ${t.text()} in a template is written as Kotlin writes its identity, [B@ and a number that changes every run: write a name or a size kept beside it, or what the bytes were made from")
+                } else if (charLit(p)) { // never half of a surrogate pair (spec.md 6)
+                } else if (!charText(p.at(), t, "in a template")) {
+                    functionText(p.at(), t, "in a template")
+                }
+            }
+            return tString
+        }
+        is SQL -> // the parser reads one only as the argument of the five calls
+            return error(e.pos, "sql-placement", "a sql literal is only the argument of tx.query<R>, queryOne<R>, querySingle<R>, exists or execute")
+        is ClassRef -> // the parser reads one only in @file:OptIn(...)
+            return error(e.pos, "class-ref", "${e.name}::class is written only in @file:OptIn(...)")
+        is Ident -> return ident(e)
+        is Select -> return sel(e)
+        is Unary -> {
+            if (e.op == "!") {
+                value(e.x, tBoolean)
+                return tBoolean
+            }
+            val l = e.x
+            if (l is Literal && (l.kind == "Int" || l.kind == "Long")) {
+                val lt = literal(e.pos, l, "-", want)
+                facts.types.put(exprNode(l), lt)
+                return lt
+            }
+            val t = expr(e.x, want)
+            if (t != unknown && !number(t)) {
+                return error(e.pos, "type-mismatch", "- takes a number, and this is a ${t.text()}")
+            }
+            return t
+        }
+        is Binary -> return binary(e, want)
+        is Is -> {
+            variant(e.type, expr(e.x, null))
+            return tBoolean
+        }
+        is Call -> return call(e, want)
+        is Index -> return operator(exprNode(e), e.pos, "get", e.x, expr(e.x, null), e.index, want)
+        is Lambda -> {
+            // Here a lambda is a value, not an argument that a call runs.
+            val f = if (want != null) nonNull(want) else null
+            val ft = if (f is FuncTy) lambda(e, f.params, f.result) else lambda(e, e.params.map { null }, null)
+            val err = facts.fails[exprNode(e)]
+            if (err != null) {
+                error(e.pos, "raise-escape", "this lambda fails into the raise scope around it, and is kept as a value, which could run outside the scope: pass it straight to the call that runs it, or make it return an Either<${err.text()}, A>")
+            }
+            return ft
+        }
+        is If -> return ifExpr(e, want, true)
+        is When -> return whenExpr(e, want, true)
+        is FuncRef -> {
+            var found = listOf<FunSym>()
+            // A local fun comes first, as it does for the call name(x).
+            var s: Scope? = scope
+            while (found.isEmpty()) {
+                val at = s ?: break
+                val o = at.names[e.name]
+                if (o is FunRef) {
+                    found = listOfNotNull(decls.funs[o.fn])
+                }
+                s = at.parent
+            }
+            val local = found.isNotEmpty()
+            for (f in funcs(e.name)) {
+                if (f.kind == FuncKind.Fun && f.receiver == null && f.typeParams.isEmpty() && !local) {
+                    found = found + f
+                }
+            }
+            if (found.size != 1) {
+                return error(e.pos, "unknown-name", "::${e.name} needs one top-level fun ${e.name} with no receiver and no type parameters, and ${found.size} are in scope")
+            }
+            val f = found[0]
+            facts.uses.put(exprNode(e), FunRef(f.decl))
+            // demand is marker.go's: slice 3.
+            if (f.vis.pkg == "kogo.time" && f.name == "moment") {
+                error(e.pos, "moment-literal", "::${e.name} would take its text when the program runs, and moment takes a string literal: call moment(\"2025-07-31T14:01:00Z\") where the instant is wanted (prelude/time.kg)")
+            }
+            if (f.action) {
+                error(e.pos, "action-kept", "::${e.name} names an action fun, and an action is not kept in a value: call ${e.name} where it is wanted, in an action fun (spec.md 7.1)")
+            }
+            return FuncTy(null, f.params.map { it.type }, f.result)
+        }
+        is Jump -> {
+            val v = e.value
+            val res = result
+            when {
+                e.op == "return" && inLambda -> {
+                    error(e.pos, "kotlin-lambda-return", "a lambda holds no return (spec.md 6): end the lambda with its value, and return after the call that runs it")
+                    if (v != null) {
+                        expr(v, null)
+                    }
+                }
+                e.op == "return" && buried || e.op != "return" && buriedLoop -> {
+                    error(e.pos, "buried-jump", "this ${e.op} is buried in a larger expression, where Go has no place for it (spec.md 6): bind the value to a val first, as val v = x ?: ${e.op}, and use v")
+                    if (v != null) {
+                        expr(v, null)
+                    }
+                }
+                e.op != "return" -> if (loops == 0) {
+                    error(e.pos, "outside-loop", "${e.op} is written in a for or a while, and not in a lambda there")
+                }
+                res == null -> error(e.pos, "outside-loop", "return is written in a fun")
+                v != null -> copy(straight = exprNode(v)).value(v, res)
+                !fits(tUnit, res) -> error(e.pos, "type-mismatch", "return needs a value here: a ${res.text()}")
+                else -> {}
+            }
+            return tNothing
+        }
+    }
+}
+
+// raiseThisAt refuses a this that Kotlin reads as the raise scope
+// (spec.md 9).
+fun Ctx.raiseThisAt(e: Ident, t: Ty) {
+    var name = t.text()
+    if (t is Named) {
+        name = typeSym(t.decl).simple()
+    }
+    name = name.substring(0, 1).lowercase() + name.substring(1)
+    error(e.pos, "raise-this", "in Kotlin this inside either { } or db.tx { } is the raise scope, not this ${t.text()}: name it in a val before the block, as val $name = this, and use that (spec.md 9)")
+}
+
+// ident reads a name: a local, a member of this, a top-level val, a
+// data object or Unit.
+fun Ctx.ident(e: Ident): Ty {
+    val n = exprNode(e)
+    val o = scope.lookup(e.name)
+    if (o is VarRef) {
+        if (e.name == "this" && recv != n && raiseThis) {
+            raiseThisAt(e, o.v.type)
+        }
+        facts.uses.put(n, o)
+        val t = typeOf(o.v)
+        if (t != o.v.type) {
+            facts.narrowed.put(n, t)
+        }
+        // txHandle is table.go's: slice 4.
+        return t
+    }
+    if (o is FunRef) {
+        return error(e.pos, "not-a-value", "${e.name} is a local fun: call it, or pass a lambda that does")
+    }
+    val i = indexFunc(unready) { it.name == e.name }
+    if (i == 0) {
+        return error(e.pos, "uninitialized", "${e.name}'s default reads ${e.name} itself, which the call has not given yet, as in Kotlin: write the value it stands for")
+    } else if (i > 0) {
+        return error(e.pos, "uninitialized", "${e.name} is declared after ${unready[0].name}, and a default reads only the parameters before it, as in Kotlin: move ${e.name} before ${unready[0].name}")
+    }
+    if (e.name == "this") {
+        return error(e.pos, "unknown-name", "there is no this here: an extension and a data class's fun have one")
+    }
+    if (e.name == "_") {
+        return error(e.pos, "underscore", "_ stands for a value that is not read: give it a name to read it")
+    }
+    if (shortVariant(e.pos, e.name)) {
+        return unknown
+    }
+    val me = thisType()
+    if (me != null) {
+        val t = member(e, null, me, e.name)
+        if (t != null) {
+            narrowedThis(e)
+            // txHandle is table.go's: slice 4.
+            return t
+        }
+    }
+    for (p in homes(e.name)) {
+        val v = globalVal(p.pkg, p.name)
+        if (v != null) {
+            // thisMember is kotlin.go's, demand marker.go's: slice 3.
+            see(e.pos, e.name, v.vis)
+            facts.uses.put(n, VarRef(v))
+            return v.type
+        }
+    }
+    val api = apiValue(e, e, "")
+    if (api != null) {
+        return api
+    }
+    val (d, a) = findType(e.name)
+    when {
+        d != null && (d.kind == "data object" || d.qual() == tUnit.decl) -> {
+            see(e.pos, e.name, d.vis)
+            facts.uses.put(n, TypeRef(d.qual()))
+            return self(d.qual(), d)
+        }
+        d != null || a != null -> return error(e.pos, "not-a-value", "${e.name} is a type, not a value")
+        else -> {}
+    }
+    if (isTest(file)) { // another package's list, which a test file imports
+        val found = decls.apiNames.toMap().keys.filter { it.endsWith("." + e.name) && it != pkg + "." + e.name }.sortedBy { it }
+        if (found.isNotEmpty()) {
+            return error(e.pos, "unknown-name", "${e.name} is not in scope: add import ${found.joinToString(" or import ")}")
+        }
+    }
+    return missing(e.pos, e.name)
+}
+
+// apiValue reads list or list.row, where list names an api list the
+// file imports or of this package and ident would reach it, where no
+// local, member of this or top-level val has its name: the list as an
+// ApiList, or its row as a Row<Env, Input, Answer> (spec/16-tests.md
+// 16.5), each a test file's alone. It gives nil where e is neither.
+// A list's operations, which give a row's type, are api.go's, slice
+// 5: here a list's value is unknown.
+fun Ctx.apiValue(e: Expr, id: Ident, row: String): Ty? {
+    val d = decls.lists[Imp(file, id.name)] ?: decls.apiNames[pkg + "." + id.name]
+    if (d == null || shadowed(id.name) || decls.pkgs["kogo.rpc"] == null || decls.types[Qual("kogo.rpc", "Row")] == null) {
+        return null
+    }
+    var what = "api " + id.name
+    if (row != "") {
+        what = id.name + "." + row + " names a row of api " + id.name + " and"
+    }
+    if (!isTest(file)) {
+        return error(e.at(), "test-only", "$what is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)")
+    }
+    return unknown
+}
+
+// shadowed reports whether ident reads name before an api list of
+// that name: a local, a member of this or a top-level val has it.
+fun Ctx.shadowed(name: String): Boolean {
+    if (scope.lookup(name) != null) {
+        return true
+    }
+    val me = thisType()
+    if (me != null) {
+        if (me is Named && typeSym(me.decl).props.any { it.name == name }) {
+            return true
+        }
+        for (f in funcs(name)) {
+            if (receives(f, me, true) != null && f.kind == FuncKind.Getter) {
+                return true
+            }
+        }
+    }
+    return homes(name).any { globalVal(it.pkg, it.name) != null }
+}
+
+// narrowedThis notes that the name id reads a member of this,
+// unwritten, where this is narrowed.
+fun Ctx.narrowedThis(id: Ident) {
+    val o = scope.lookup("this")
+    if (o is VarRef && typeOf(o.v) != o.v.type) {
+        facts.narrowed.put(exprNode(id), typeOf(o.v))
+    }
+}
+
+// member reads the property or the extension val called name of a
+// value of type rt. at is the name that reads it and recv the
+// receiver, nil when it is this, unwritten. It gives nil where there
+// is none: the Go's false.
+fun Ctx.member(at: Expr, recv: Expr?, rt: Ty, name: String): Ty? {
+    val n = exprNode(at)
+    if (rt is Named) {
+        val d = typeSym(rt.decl)
+        for (v in d.props) {
+            if (v.name == name) {
+                facts.uses.put(n, VarRef(v))
+                // demand is marker.go's: slice 3.
+                return subst(v.type, bind(d.params, rt.args))
+            }
+        }
+    }
+    val cands = funcs(name).filter { receives(it, rt, true) != null && it.kind == FuncKind.Getter }
+    if (cands.isEmpty()) {
+        return null
+    }
+    val t = resolve(n, at.at(), name, cands, recv, rt, listOf(), listOf(), null)
+    val fn = facts.calls[n]?.fn
+    if (fn != null) {
+        facts.uses.put(n, FunRef(fn))
+    }
+    return t
+}
+
+// funcs gives the funs and the extension vals called name that the
+// file may name: its own package's, the ones it imports, kogo's, and
+// every binding with a receiver.
+fun Ctx.funcs(name: String): List<FunSym> {
+    val out = (decls.members[name] ?: listOf()).mapNotNull { decls.funs[it] }
+    return out + homes(name).flatMap { p -> (decls.funcs[p] ?: listOf()).mapNotNull { decls.funs[it] }.filter { visible(it.vis) } }
+}
+
+// qualifier gives the name x spells when it names a type or an object
+// and not a value: Outcome in Outcome.Ok, ZoneId in ZoneId.of.
+fun Ctx.qualifier(x: Expr): String {
+    val name = when (x) {
+        is Ident -> {
+            if (scope.lookup(x.name) != null) {
+                return ""
+            }
+            x.name
+        }
+        is Select -> {
+            val q = qualifier(x.x)
+            if (q == "" || x.safe) {
+                return ""
+            }
+            q + "." + x.name
+        }
+        else -> return ""
+    }
+    val (d, a) = findType(name)
+    val o = findObject(name)
+    if (o != null) {
+        facts.uses.put(exprNode(x), TypeRef(o.qual()))
+    } else if (d != null && d.kind != "data object" && d.kind != "builtin") {
+        facts.uses.put(exprNode(x), TypeRef(d.qual()))
+    } else if (a == null || d != null) {
+        return ""
+    }
+    return name
+}
+
+fun Ctx.findObject(name: String): TypeSym? {
+    for (q in homes(name)) {
+        val o = decls.objects[q]
+        if (o != null) {
+            return o
+        }
+    }
+    return null
+}
 
 // prelude gives a type of package kogo that the core knows by name:
 // List, Set, Map, Pair and Triple, and the core's own Either and Raise.
 fun Ctx.prelude(name: String): Qual? = if (decls.types[Qual("kogo", name)] != null) Qual("kogo", name) else null
+
+// isTx reports whether t is a transaction: a Tx or a SerializableTx.
+fun Ctx.isTx(t: Ty): Boolean {
+    val d = declOf(t)
+    return d != null && (d == prelude("Tx") || serializable(t))
+}
+
+// serializable reports whether t is a SerializableTx.
+fun Ctx.serializable(t: Ty): Boolean = declOf(t) != null && declOf(t) == prelude("SerializableTx")
+
+// sel reads x.name or x?.name that is not called.
+fun Ctx.sel(e: Select): Ty {
+    val n = exprNode(e)
+    val id = e.x
+    if (id is Ident && !e.safe) {
+        val t = apiValue(e, id, e.name)
+        if (t != null) {
+            return t
+        }
+    }
+    val q = qualifier(e.x)
+    if (q != "") {
+        val d = findType(q + "." + e.name).first
+        if (d != null) {
+            see(e.pos, d.name, d.vis)
+            if (d.kind != "data object") {
+                return error(e.pos, "not-a-value", "${d.name} is a type, not a value")
+            }
+            facts.uses.put(n, TypeRef(d.qual()))
+            return self(d.qual(), d)
+        }
+        val o = findType(q).first
+        if (o != null && o.kind == "enum class") {
+            val names = o.entries.map { it.name }
+            for (v in o.entries) {
+                if (v.name == e.name) {
+                    facts.uses.put(n, VarRef(v))
+                    return v.type
+                }
+            }
+            val list = prelude("List")
+            if (e.name == "entries" && list != null) {
+                val v = VarSym(VarKind.Property, "entries", Named(list, listOf(self(o.qual(), o))), owner = o.qual())
+                facts.uses.put(n, VarRef(v))
+                return v.type
+            }
+            return error(e.pos, "unknown-name", "$q has no constant ${e.name}: its constants are ${names.joinToString(", ")}")
+        }
+        return error(e.pos, "unknown-name", "$q has nothing named ${e.name} that is a value")
+    }
+    if (packaged(e)) {
+        return unknown
+    }
+    val rt = copy(recv = exprNode(e.x)).expr(e.x, null)
+    if (rt == unknown) {
+        return unknown
+    }
+    val base = if (e.safe) nonNull(rt) else rt
+    val t = member(e, e.x, base, e.name)
+    if (t != null) {
+        if (e.safe) {
+            return nullable(t)
+        }
+        return pathType(e, t)
+    }
+    if (base is Nullable) {
+        return error(e.pos, "nullable", "this ${rt.text()} may be null: ${nullFix(e.x, "write ?." + e.name + ", or test it for null first")}")
+    }
+    return error(e.pos, "unknown-name", "a ${base.text()} has no property ${e.name}")
+}
+
+// The bindings that stand behind the operators (spec.md section 6).
+val operators: Map<String, String> = mapOf(
+    "+" to "plus", "-" to "minus", "*" to "times", "/" to "div", "%" to "rem",
+    "<" to "compareTo", ">" to "compareTo", "<=" to "compareTo", ">=" to "compareTo", "to" to "to",
+)
+
+fun Ctx.binary(e: Binary, want: Ty?): Ty {
+    when (e.op) {
+        "&&", "||" -> {
+            value(e.x, tBoolean)
+            val (holds, not) = test(e.x)
+            val known = if (e.op == "||") not else holds
+            push(known).value(e.y, tBoolean)
+            return tBoolean
+        }
+        "?:" -> {
+            var xt: Ty = unknown
+            var yt: Ty = unknown
+            if (want == null) {
+                xt = expr(e.x, null)
+                // A call on the right with no lambda argument takes the
+                // left's type as the type its result must have (spec.md 5.1).
+                var hint: Ty? = null
+                val call = e.y
+                if (call is Call && !call.args.any { isLambda(it) } && xt != unknown && !isType(nonNull(xt), tNothing)) {
+                    hint = nonNull(xt)
+                }
+                yt = copy(straight = exprNode(e.y)).expr(e.y, hint)
+            } else {
+                xt = expr(e.x, nullable(want))
+                if (!fits(nonNull(xt), want)) {
+                    mismatch(e.x.at(), e.x, nonNull(xt), want)
+                }
+                yt = copy(straight = exprNode(e.y)).value(e.y, want)
+            }
+            // panicsOnInput, on x ?: error(...), reads the operations'
+            // inputs: api.go's, slice 5.
+            return common(e.pos, want, listOf(nonNull(xt), yt))
+        }
+        "==", "!=" -> {
+            val xt = expr(e.x, null)
+            val yt = expr(e.y, null)
+            val x = nonNull(xt)
+            val y = nonNull(yt)
+            if (!fits(x, y) && !fits(y, x)) {
+                var fix = ""
+                if (whole(x) && whole(y)) {
+                    fix = ": write the literal with L, or .toLong()"
+                }
+                error(e.pos, "type-mismatch", "${e.op} compares a ${xt.text()} with a ${yt.text()}, which are never equal$fix")
+            } else if (!isNull(e.x) && !isNull(e.y)) {
+                funcEquality(e.pos, e.op, xt, yt)
+            }
+            return tBoolean
+        }
+        "..", "until" -> {
+            rangeOf(e)
+            return error(e.pos, "range-not-value", "a range is not a value: write it after in, as x in a..b or for (i in a until b)")
+        }
+        "in" -> {
+            val r = rangeOf(e.y)
+            if (r != null) {
+                val xt = expr(e.x, null)
+                if (xt != unknown && r != unknown && !whole(xt)) {
+                    error(e.x.at(), "type-mismatch", "a range holds Ints or Longs, and this is a ${xt.text()}")
+                }
+            } else {
+                operator(exprNode(e), e.pos, "contains", e.y, expr(e.y, null), e.x, null)
+            }
+            return tBoolean
+        }
+    }
+    return operate(exprNode(e), e.pos, e.op, e.x, expr(e.x, null), e.y, want)
+}
+
+// operate types x op y, x being read already, for an arithmetic or a
+// comparison operator or to. Numbers follow spec.md section 3;
+// anything else is a binding's.
+fun Ctx.operate(at: Node, pos: Pos, op: String, x: Expr, xt: Ty, y: Expr, want: Ty?): Ty {
+    val compare = op.contains("<") || op.contains(">")
+    fun result(t: Ty): Ty = if (compare && t != unknown) tBoolean else t
+    if (!number(xt) || op == "to") {
+        val t = operator(at, pos, operators[op] ?: "", x, xt, y, want)
+        if (compare && t != unknown && !isType(t, tInt)) {
+            return error(pos, "type-mismatch", "compareTo gives an Int, and for a ${xt.text()} it gives a ${t.text()}")
+        }
+        return result(t)
+    }
+    val yt = expr(y, null)
+    return when {
+        yt == unknown -> result(unknown)
+        whole(xt) && whole(yt) -> if (isType(xt, tLong) || isType(yt, tLong)) result(tLong) else result(tInt)
+        isType(xt, tDouble) && isType(yt, tDouble) -> result(tDouble)
+        number(yt) -> error(pos, "number-mix", "$op mixes a ${xt.text()} with a ${yt.text()}: write .toDouble() on the whole number, so that the change shows")
+        else -> error(y.at(), "type-mismatch", "$op takes a number here, and this is a ${yt.text()}")
+    }
+}
+
+// operator types an operator that stands for a binding: plus,
+// compareTo, contains, get and to, with x as the receiver and y as
+// the argument. Only a binding counts, so that application code
+// defines no operator.
+fun Ctx.operator(at: Node, pos: Pos, name: String, x: Expr, xt: Ty, y: Expr, want: Ty?): Ty {
+    var bare = number(nonNull(xt)) // whether it is defined for the value when that is not null
+    val found = pile<FunSym>()
+    for (f in (decls.members[name] ?: listOf()).mapNotNull { decls.funs[it] }) {
+        if (receives(f, xt, true) != null && f.kind == FuncKind.Fun) {
+            found.add(f)
+        } else if (receives(f, nonNull(xt), true) != null) {
+            bare = true
+        }
+    }
+    val fs = found.toList()
+    when {
+        xt == unknown -> {
+            expr(y, null)
+            return unknown
+        }
+        fs.isEmpty() && xt is Nullable && bare -> {
+            expr(y, null)
+            return error(x.at(), "nullable", "this ${xt.text()} may be null: ${nullFix(x, "test it for null first, or give the value to use instead with ?:")}")
+        }
+        fs.isEmpty() -> {
+            val yt = expr(y, null)
+            if (name == "plus" && isType(yt, tString) && charText(pos, xt, "before +")) {
+                return unknown
+            }
+            return error(pos, "no-overload", "this operator is not defined for a ${xt.text()}: no binding declares $name for it")
+        }
+        else -> {}
+    }
+    val t = resolve(at, pos, name, fs, x, xt, listOf(), listOf(Arg(y.at(), "", y, false)), want)
+    val call = facts.calls[at]
+    if (call != null) {
+        setOperand(pos, call, y)
+    }
+    return t
+}
+
+// rangeOf gives the type a range holds, Int or Long, or nil when e is
+// not a range. A range is not a value: it is read only after in.
+fun Ctx.rangeOf(e: Expr): Ty? {
+    if (e !is Binary || e.op != ".." && e.op != "until") {
+        return null
+    }
+    val xt = expr(e.x, null)
+    val yt = expr(e.y, null)
+    return when {
+        xt == unknown || yt == unknown -> unknown
+        !whole(xt) || !whole(yt) -> error(e.pos, "type-mismatch", "a range runs between Ints or Longs, and these are a ${xt.text()} and a ${yt.text()}")
+        isType(xt, tLong) || isType(yt, tLong) -> tLong
+        else -> tInt
+    }
+}
+
+// common gives the type of a value that is one of several: their
+// common type, or what is wanted where that is stated and they have
+// none (spec.md 5.1).
+fun Ctx.common(at: Pos, want: Ty?, ts: List<Ty>): Ty {
+    var all: Ty = tNothing
+    for (t in ts) {
+        val so = join(all, t)
+        if (want != null && (so == null || !fits(so, want))) {
+            return want // each was checked against it
+        }
+        if (so == null) {
+            var fix = "state the type the result must have"
+            if (whole(all) && whole(t)) {
+                fix = "write the whole number as a Long, 0L"
+            }
+            return error(at, "no-common-type", "the values here are ${list("", ts, "")}, which have no common type: $fix")
+        }
+        all = so
+    }
+    return all
+}
+
+// variant reads the type of an is test on a value of type subject:
+// a variant of its sealed interface, whose type arguments the subject
+// settles.
+fun Ctx.variant(t: Type, subject: Ty): Ty {
+    val r = variant1(t, subject)
+    facts.types.put(typeNode(t), r)
+    return r
+}
+
+fun Ctx.variant1(t: Type, subject: Ty): Ty {
+    val sn = nonNull(subject)
+    if (subject == unknown) {
+        return unknown
+    }
+    if (t !is NamedType || sn !is Named || typeSym(sn.decl).kind != "sealed interface") {
+        return error(t.at(), "is-variant", "is tests for a variant of a sealed interface, and this value is a ${subject.text()}")
+    }
+    val sd = typeSym(sn.decl)
+    val d = findType(t.name).first
+    if (d == null || !sd.variants.contains(d.qual())) {
+        return error(t.pos, "is-variant", "${t.name} is not a variant of ${sd.name}: its variants are ${(cases(this, sn) ?: listOf()).joinToString(", ")}")
+    }
+    if (t.args.isNotEmpty()) {
+        val r = typ1(t)
+        if (!fits(r, sn)) {
+            mismatch(t.pos, null, r, sn)
+        }
+        return r
+    }
+    val b = cell<Binding>(d.params.map { it to null })
+    val up = lift(self(d.qual(), d), sn.decl)
+    if (up != null) {
+        unify(up, sn, b.get()) { p, a -> settleIn(b, p, a) }
+    }
+    for (p in d.params) {
+        if (bound(b.get(), p) == null) {
+            return error(t.pos, "type-arguments", "a ${subject.text()} does not settle ${d.name}'s type parameter ${p.name}: write is ${d.name}<...>")
+        }
+    }
+    return subst(self(d.qual(), d), b.get())
+}
+
+// narrowable gives the name that e is, when a test can narrow it: a
+// local val or a parameter, or a path of properties read from one,
+// which stands as a name of its own (spec.md section 4).
+fun Ctx.narrowable(e: Expr): VarSym? {
+    when (e) {
+        is Ident -> {
+            val o = facts.uses[exprNode(e)]
+            if (o is VarRef && (o.v.kind == VarKind.Local || o.v.kind == VarKind.Param) && !o.v.mutable) {
+                return o.v
+            }
+        }
+        is Select -> {
+            val k = pathKey(e) ?: return null
+            return decls.paths[k]
+        }
+        else -> {}
+    }
+    return null
+}
+
+// A path is a property read from a name that narrows, or from such a
+// path: the root's declaration and name, and the property's.
+data class PathKey(val root: Node, val rootName: String, val prop: Node, val propName: String)
+
+// pathKey gives the path e is, or the zero path when a test cannot
+// narrow it: a property is a data class's constructor val, read with
+// no ?. from a name or a path that narrows.
+// Kogo's: null for the zero path.
+fun Ctx.pathKey(e: Select): PathKey? {
+    val o = facts.uses[exprNode(e)]
+    if (o !is VarRef || e.safe || o.v.kind != VarKind.Property || o.v.owner == null || typeSym(o.v.owner).kind != "data class") {
+        return null
+    }
+    val root = narrowable(e.x) ?: return null
+    val none = Node(-1, -1, "")
+    return PathKey(root.decl ?: none, root.name, o.v.decl ?: none, o.v.name)
+}
+
+// pathType gives the type of e, declared as t, where a test has
+// narrowed it as a path of properties.
+fun Ctx.pathType(e: Select, t: Ty): Ty {
+    val k = pathKey(e) ?: return t
+    val v = decls.paths.getOrPut(k) { VarSym(VarKind.Local, k.rootName + "." + k.propName, t, decl = k.root) }
+    val n = typeOf(v)
+    if (n != v.type) {
+        facts.narrowed.put(exprNode(e), n)
+        return n
+    }
+    return t
+}
+
+// pathText gives the text of a name, a path or a call on one, or ""
+// for any other expression.
+fun pathText(e: Expr): String {
+    when (e) {
+        is Ident -> return e.name
+        is Select -> {
+            val x = pathText(e.x)
+            if (x == "") {
+                return ""
+            }
+            if (e.safe) {
+                return x + "?." + e.name
+            }
+            return x + "." + e.name
+        }
+        is Call -> {
+            val f = pathText(e.fn)
+            if (f != "" && e.args.isEmpty()) {
+                return "$f()"
+            } else if (f != "") {
+                return "$f(...)"
+            }
+        }
+        else -> {}
+    }
+    return ""
+}
+
+// nullFix gives the end of the message for x, a value that may be
+// null used where it may not: what tells why no test narrows it, or
+// plain.
+fun Ctx.nullFix(x: Expr?, plain: String): String {
+    val why = if (x != null) cannot(x) else ""
+    if (why != "") {
+        return "$why, or give the value to use instead with ?:"
+    }
+    return plain
+}
+
+// cannot says why no test narrows e and what to write instead, or
+// gives "" when unstable has no reason for it.
+fun Ctx.cannot(e: Expr): String {
+    val (why, fix) = unstable(e)
+    if (why == "") {
+        return ""
+    }
+    return "$why, so no test narrows it (spec.md 4): $fix"
+}
+
+// unstable says why no test narrows e, a name, a path or a call, and
+// what to write instead, or gives "" when e is none of those or a
+// test does narrow it (spec.md section 4).
+fun Ctx.unstable(e: Expr): Pair<String, String> {
+    val text = pathText(e)
+    if (text == "") {
+        return "" to ""
+    }
+    val bind = "bind it to a val and test that"
+    fun iface(o: Qual): Boolean = typeSym(o).kind == "interface" || typeSym(o).kind == "sealed interface"
+    when (e) {
+        is Ident -> {
+            val o = facts.uses[exprNode(e)]
+            val v = if (o is VarRef) o.v else null
+            val owner = v?.owner
+            when {
+                v == null -> {}
+                v.mutable -> return "$text is a var, which may change" to bind
+                v.kind == VarKind.Global -> return "$text is a top-level val, and only a local val or a parameter narrows" to bind
+                v.kind != VarKind.Property || owner == null -> {}
+                iface(owner) -> return "$text is an interface's val, which an override may give a getter" to bind
+                typeSym(owner).kind == "data class" -> return "$text is a member of this written bare" to "write this.$text"
+                else -> {}
+            }
+        }
+        is Call -> return "$text is a call's result, which may differ at each call" to bind
+        is Select -> {
+            if (narrowable(e) != null) {
+                return "" to ""
+            }
+            if (e.safe) {
+                return "$text has ?. in it" to bind
+            }
+            val o = facts.uses[exprNode(e)]
+            if (o is FunRef) {
+                if (decls.funs[o.fn]?.kind == FuncKind.Getter) {
+                    return "$text is an extension val, read anew each time" to bind
+                }
+            } else if (o is VarRef) {
+                val owner = o.v.owner
+                when {
+                    o.v.kind != VarKind.Property || owner == null -> {}
+                    iface(owner) -> return "$text is an interface's val, which an override may give a getter" to bind
+                    typeSym(owner).kind == "data class" -> {
+                        val (why, fix) = unstable(e.x)
+                        if (why != "") {
+                            return "in $text, $why" to fix
+                        }
+                    }
+                    else -> {}
+                }
+            }
+        }
+        else -> {}
+    }
+    return "" to ""
+}
+
+// isNull is the Go's null: whether e is the literal null.
+fun isNull(e: Expr): Boolean = e is Literal && e.kind == "Null"
+
+// test gives what a condition, already checked, shows of names when
+// it holds and when it does not (spec.md section 4).
+fun Ctx.test(e: Expr): Pair<Known, Known> {
+    var holds: Known = listOf()
+    var not: Known = listOf()
+    when (e) {
+        is Unary -> if (e.op == "!") {
+            val (h, n) = test(e.x)
+            holds = n
+            not = h
+        }
+        is Is -> {
+            val v = narrowable(e.x)
+            val t = facts.types[typeNode(e.type)]
+            if (v != null && t != null && t != unknown) {
+                holds = listOf(v to t)
+            }
+        }
+        is Binary -> {
+            val (xh, xn) = test(e.x)
+            val (yh, yn) = test(e.y)
+            when (e.op) {
+                "&&" -> holds = xh + yh
+                "||" -> not = xn + yn
+                "==", "!=" -> {
+                    var x = e.x
+                    var plain = false
+                    if (isNull(x)) {
+                        x = e.y
+                    } else if (!isNull(e.y)) {
+                        plain = true
+                    }
+                    val v = if (plain) null else narrowable(x)
+                    val n = facts.types[exprNode(x)]
+                    if (n is Nullable && v != null) {
+                        holds = listOf(v to n.elem)
+                        if (e.op == "==") {
+                            not = holds
+                            holds = listOf()
+                        }
+                    }
+                }
+            }
+        }
+        else -> {}
+    }
+    return holds to not
+}
+
+fun Ctx.ifExpr(e: If, want: Ty?, used: Boolean): Ty {
+    value(e.cond, tBoolean)
+    val (holds, not) = test(e.cond)
+    val then = block(e.then, want, used, holds)
+    val otherwise = e.otherwise
+    when {
+        otherwise == null && used -> return error(e.pos, "if-needs-else", "an if that is used as a value needs an else")
+        otherwise == null -> {
+            if (isType(then, tNothing)) {
+                assume(not)
+            }
+            return tUnit
+        }
+        else -> {}
+    }
+    val other = if (otherwise != null) block(otherwise, want, used, not) else tUnit
+    when {
+        used -> return common(e.pos, want, listOf(then, other))
+        isType(then, tNothing) && isType(other, tNothing) -> return tNothing
+        isType(then, tNothing) -> assume(not)
+        isType(other, tNothing) -> assume(holds)
+        else -> {}
+    }
+    return tUnit
+}
+
+// cases gives what a when over a value of type t must cover, or nil
+// when t is not a sealed interface, an enum or Boolean.
+fun cases(cx: Ctx, t: Ty): List<String>? {
+    val n = nonNull(t)
+    if (n !is Named) {
+        return null
+    }
+    val d = cx.typeSym(n.decl)
+    val out = when {
+        d.kind == "sealed interface" -> d.variants.map { cx.typeSym(it).name }
+        d.kind == "enum class" -> d.entries.map { it.name }
+        n.decl == tBoolean.decl -> listOf("true", "false")
+        else -> return null
+    }
+    if (t != n) {
+        return out + "null"
+    }
+    return out
+}
+
+// whenExpr is the Go's when, a word of Kotlin's.
+fun Ctx.whenExpr(e: When, want: Ty?, used: Boolean): Ty {
+    val sx = e.subject
+    val st = if (sx != null) expr(sx, null) else null
+    val subject = if (sx != null) narrowable(sx) else null
+    val cx = push(listOf()) // holds what the branches passed have ruled out
+    val covered = table<String, Boolean>()
+    var total = false
+    val types = pile<Ty>()
+    for (b in e.branches) {
+        var holds: Known = listOf()
+        var not: Known = listOf()
+        for (cond in b.conds) {
+            val (h, n) = cx.cond(cond, st, subject, covered)
+            holds = h
+            not = n
+        }
+        if (b.conds.size != 1) {
+            holds = listOf()
+            not = listOf()
+        }
+        total = total || b.conds.isEmpty()
+        types.add(cx.block(b.body, want, used, holds))
+        cx.assume(not)
+    }
+    val all = if (st != null) cases(this, st) else null
+    val need = (all ?: listOf()).filter { covered[it] != true }
+    when {
+        total || st == unknown -> {}
+        st == null -> error(e.pos, "when-needs-else", "a when with no subject needs an else branch")
+        all == null && used -> error(e.pos, "when-needs-else", "a when over a ${st.text()} that is used as a value needs an else branch")
+        need.isNotEmpty() -> {
+            var fix = "add a branch for each, or an else"
+            val why = if (sx != null) cannot(sx) else ""
+            if (why != "" && need.contains("null")) {
+                fix = "$why, or $fix"
+            }
+            error(e.pos, "when-not-exhaustive", "this when over a ${st.text()} does not cover ${need.joinToString(", ")}: $fix")
+        }
+        else -> total = all != null
+    }
+    if (used) {
+        return common(e.pos, want, types.toList())
+    }
+    if (total && !types.toList().any { !isType(it, tNothing) }) {
+        return tNothing
+    }
+    return tUnit
+}
+
+// cond checks one condition of a when's branch, notes what it covers,
+// and gives what it shows of the subject when it is a name.
+fun Ctx.cond(cond: Cond, st: Ty?, subject: VarSym?, covered: Table<String, Boolean>): Pair<Known, Known> {
+    var holds: Known = listOf()
+    var not: Known = listOf()
+    val x = cond.x
+    val ct = cond.type
+    when {
+        st == null && cond.op == "is" -> error(cond.pos, "when-branch", "is tests a when's subject, and this when has none: write when (x) { is ... }, or the test whole, x is ...")
+        st == null -> if (x != null) {
+            value(x, tBoolean)
+            return test(x)
+        }
+        cond.op == "is" -> if (ct != null) {
+            val n = variant(ct, st)
+            if (n is Named) {
+                covered.put(typeSym(n.decl).name, true)
+                if (subject != null) {
+                    holds = listOf(subject to n)
+                }
+            }
+        }
+        cond.op == "in" || cond.op == "!in" -> if (x != null) {
+            val r = rangeOf(x)
+            if (r == null) {
+                expr(x, null)
+                error(cond.pos, "range-not-value", "a when's in takes a range: in a..b")
+            } else if (st != unknown && r != unknown && !whole(st)) {
+                error(cond.pos, "type-mismatch", "a range holds Ints or Longs, and the when's subject is a ${st.text()}")
+            }
+        }
+        else -> if (x != null) {
+            val t = expr(x, null)
+            val a = nonNull(st)
+            val b = nonNull(t)
+            if (!fits(a, b) && !fits(b, a)) {
+                error(cond.pos, "type-mismatch", "this ${t.text()} is never equal to the when's subject, a ${st.text()}")
+            } else if (!isNull(x)) {
+                funcEquality(cond.pos, "this when", st, t)
+            }
+            val o = facts.uses[exprNode(x)]
+            if (o is TypeRef) {
+                covered.put(typeSym(o.decl).name, true)
+            } else if (o is VarRef) {
+                covered.put(o.v.name, covered[o.v.name] == true || o.v.kind == VarKind.Entry)
+            }
+            if (x is Literal) {
+                covered.put(x.value, covered[x.value] == true || x.kind == "Boolean" || x.kind == "Null")
+                if (st is Nullable && x.kind == "Null" && subject != null) {
+                    not = listOf(subject to st.elem)
+                }
+            }
+        }
+    }
+    return holds to not
+}
+
+// lambda checks a lambda whose parameters have the types given; one
+// that is nil is settled by nothing, so the lambda must state it. want
+// is the type its result must have, when that is known.
+fun Ctx.lambda(l: Lambda, given: List<Ty?>, want: Ty?): FuncTy {
+    val ln = exprNode(l)
+    val cx0 = push(listOf()).copy(lambdas = lambdas + ln)
+    var params = given
+    val ft = pile<Ty?>()
+    params.forEach { ft.add(it) }
+    var fts = ft.toList()
+    fun unsettled(at: Pos, name: String): Ty =
+        cx0.error(at, "lambda-parameters", "nothing settles the type of $name before this lambda is read: state it, as { $name: Type -> ... }")
+    val isGiven = l.params.size == params.size
+    when {
+        l.params.isEmpty() && params.size == 1 -> {
+            val p0 = params[0]
+            val t = p0 ?: unsettled(l.pos, "it")
+            fts = listOf(t)
+            cx0.local(ln, l.pos, "it", t, false)
+        }
+        !isGiven -> {
+            cx0.error(l.pos, "lambda-parameters", "this lambda names ${l.params.size} parameters where ${params.size} are passed to it")
+            params = l.params.map { unknown }
+            fts = fts.map { unknown }
+        }
+        else -> {}
+    }
+    for ((i, p) in l.params.withIndex()) {
+        val t = params[i]
+        val pn = cx0.node(p.pos, "LambdaParam")
+        val written = p.type
+        var pt: Ty = t ?: unknown
+        if (written != null) {
+            val stated = cx0.typ(written)
+            if (t != null && !fits(t, stated)) {
+                cx0.error(written.at(), "type-mismatch", "this parameter is passed a ${t.text()}, which is not a ${stated.text()}")
+            } else if (isGiven) {
+                fts = fts.mapIndexed { j, x -> if (j == i) stated else x }
+            }
+            pt = stated
+        } else if (t == null) {
+            val u = unsettled(p.pos, if (p.name != "") p.name else "this parameter")
+            pt = u
+            fts = fts.mapIndexed { j, x -> if (j == i) u else x }
+        }
+        if (p.destructure.isNotEmpty()) {
+            cx0.destructure(pn, p.pos, p.destructure, pt)
+        } else {
+            cx0.local(pn, p.pos, p.name, pt, false)
+        }
+    }
+    var cx = cx0.copy(loops = 0, buried = false, buriedLoop = false, inLambda = true)
+    val tx = fts.any { it != null && isTx(nonNull(it)) }
+    if (tx) {
+        cx = cx.copy(inTx = inTx + 1, txScope = cx0.scope.depth)
+    }
+    var r = cx.block(l.body, want, true, listOf())
+    if (want != null) {
+        r = want
+    }
+    // txTables and txCalls are table.go's: slice 4.
+    val f = FuncTy(null, fts.map { it ?: unknown }, r)
+    facts.types.put(ln, f)
+    return f
+}
+
+// funcEquality refuses comparing two values, of types x and y, where
+// either holds a function (spec.md 3). op says what compares them.
+fun Ctx.funcEquality(at: Pos, op: String, x: Ty, y: Ty) {
+    for (t in listOf(x, y)) {
+        val where = holdsFunc(t, null, table())
+        if (where == "") {
+            // Nor is a ByteArray, an Re2, a MatchResult, a TemporalAdjuster
+            // (a function in java.time) or a handle, which Kotlin compares
+            // by identity; a handle's name is under kogo, after its package.
+            val handle = "what it holds: compare the other properties, or what the handle answers"
+            val ids = listOf(
+                Triple("ByteArray", "bytes", "its bytes: compare the other properties, or what the bytes were made from"),
+                Triple("text.Re2", "regex", "its pattern: compare the patterns, as strings"),
+                Triple("text.MatchResult", "regex", "its groupValues: compare those"),
+                Triple("time.TemporalAdjuster", "function", "the DayOfWeek it was made from: compare those"),
+            ) + handles.map { Triple(it, "handle", handle) }
+            for (id in ids) {
+                val (_, held, ok) = holdsPrelude(t, id.first)
+                if (ok) {
+                    var by = id.third
+                    if (op.startsWith("assert") && id.first == "ByteArray" && held == "") {
+                        by = "its bytes: compare them with assertContentEquals"
+                    }
+                    error(at, id.second + "-equality", "$op compares a ${t.text()}$held, which Kotlin compares by identity, not by $by")
+                    return
+                }
+            }
+            continue
+        }
+        var msg = "$op compares a ${t.text()}, and $where holds a function, which is never compared: compare the other properties"
+        if (nonNull(t) is FuncTy && where == "it") {
+            msg = "$op compares a ${t.text()}, a function, which is never compared: compare a name kept beside it"
+        } else if (where == "it") {
+            msg = "$op compares a ${t.text()}, which holds a function, which is never compared: compare a name kept beside each function"
+        }
+        error(at, "function-equality", msg)
+        return
+    }
+}
+
+// holdsPrelude reports whether t is or holds the prelude's type id, an entry
+// of handles or ByteArray, Re2 or MatchResult, with its name and the
+// clause that says where t holds it: "" where t is it.
+fun Ctx.holdsPrelude(t: Ty, id: String): Triple<String, String, Boolean> {
+    val q = handlePkg(id)
+    val name = q.name
+    if (decls.pkgs[q.pkg] == null || decls.types[q] == null) { // holdsFunc given nil looks for a function
+        return Triple(name, "", false)
+    }
+    val where = holdsFunc(t, q, table())
+    return when {
+        where == "" -> Triple(name, "", false)
+        where == "it" && declOf(nonNull(t)) == q -> Triple(name, "", true)
+        where == "it" -> Triple(name, ", which holds a $name", true)
+        else -> Triple(name, ", and $where holds a $name", true)
+    }
+}
+
+// functionText refuses the text of a value whose type holds a
+// function, or a handle (spec.md 3), written in a template or by
+// toString().
+fun Ctx.functionText(at: Pos, t: Ty, how: String) {
+    val where = holdsFunc(t, null, table())
+    if (where == "") {
+        for (h in handles) {
+            val (name, held, ok) = holdsPrelude(t, h)
+            if (ok) {
+                error(at, "handle-text", "a ${t.text()} $how has no text$held: a $name is a handle, not a value, so write what it answers, or the other properties")
+                return
+            }
+        }
+        return
+    }
+    var held = ", and $where holds one"
+    if (where == "it") {
+        held = ""
+    }
+    error(at, "function-text", "a ${t.text()} $how writes a function as Kotlin writes its class and an identity that changes every run$held: write a name kept beside it, or the other properties")
+}
+
+// charText refuses what makes a String of a Char, which may be half
+// of a surrogate pair, where t is or holds one (spec.md 3); what
+// names how, as "in a template".
+fun Ctx.charText(at: Pos, t: Ty, how: String): Boolean {
+    val where = holdsFunc(t, tChar.decl, table())
+    if (where == "") {
+        return false
+    }
+    val said = if (where != "it") "$how ($where)" else how
+    error(at, "char-text", "a ${t.text()} $said makes a String of a Char, and a Char may be half of a surrogate pair, which no String holds: build the text from the String the Char came from, with replace, filter, take or substring (spec 3)")
+    return true
+}
+
+// charLit reports whether e is a Char literal, which is never half of
+// a surrogate pair (spec.md 6), so may become text.
+fun charLit(e: Expr): Boolean = e is Literal && e.kind == "Char"
 
 // holdsFunc names where a value of t holds a function (spec.md 3): a
 // declaration's property, "it" for t or a type argument itself, or ""
@@ -60,3 +1458,20 @@ fun Ctx.holdsFunc(t: Ty, bytes: Qual?, seen: Table<Qual, Boolean>): String {
     }
     return ""
 }
+
+// isLambda reports whether a is a lambda argument.
+fun isLambda(a: Arg): Boolean = a.value is Lambda
+
+// indexFunc is the Go's slices.IndexFunc.
+fun <T> indexFunc(xs: List<T>, f: (T) -> Boolean): Int {
+    for ((i, x) in xs.withIndex()) {
+        if (f(x)) {
+            return i
+        }
+    }
+    return -1
+}
+
+// declOf is the Go's named, a word of slice 1's: the declaration of
+// a Named, or nil.
+fun declOf(t: Ty): Qual? = if (t is Named) t.decl else null

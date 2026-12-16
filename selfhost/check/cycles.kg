@@ -1,5 +1,5 @@
 // A port of check/cycles.go's import cycles. Its vals and
-// inferredCycles read the graph the bodies make: slice 2's.
+// inferredCycles read the graph the bodies make: slice 3's.
 package selfhost.check
 
 import kogo.table.Table

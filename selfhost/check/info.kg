@@ -89,7 +89,7 @@ fun facts(): Facts = Facts(table(), table(), table(), table(), table(), table(),
 // An Object is what a name refers to: a *Var, a *Func or a *TypeDecl.
 sealed interface Ref
 
-data class VarRef(val decl: Node, val index: Int) : Ref
+data class VarRef(val v: VarSym) : Ref
 data class FunRef(val fn: Node) : Ref
 data class TypeRef(val decl: Qual) : Ref
 

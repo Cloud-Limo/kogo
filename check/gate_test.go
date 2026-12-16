@@ -43,5 +43,9 @@ fun seen(tx: Tx): Int = tx.execute(sql"@person @session:lock")
 		// Through an interface's fun, to its override in a data object.
 		{head + "interface Stamp {\n    fun stamp(tx: Tx): Int\n}\ndata object Booked : Stamp {\n    override fun stamp(tx: Tx): Int = tx.execute(‸sql\"@person:insert\")\n}\nval STAMPS: List<Stamp> = listOf(Booked)\nfun g(tx: Tx, env: Env, request: Request): Either<String, P> = either { P(STAMPS.sumOf { s -> s.stamp(tx) }) }\napi ops unchecked { v gatedBy g }",
 			"gate-writes", "this statement inserts into person, and a gate only reads"},
+		// Read on trial, as the argument of List's plus: the literal
+		// the trial taken read is kept, and refused once.
+		{head + "fun g(tx: Tx, env: Env, request: Request): Either<String, P> = either { P((listOf(1) + listOf(tx.execute(‸sql\"@person:update\"))).size) }\napi ops unchecked { v gatedBy g }\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>",
+			"gate-writes", "this statement updates person, and a gate only reads"},
 	})
 }

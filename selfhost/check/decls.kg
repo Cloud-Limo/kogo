@@ -60,7 +60,7 @@ fun checkWith(core: File, prelude: List<File>, ext: List<File>, program: List<Fi
             if (i >= pre.size && external(d)) {
                 cx.error(d.at(), "external", "only the prelude and an application's binding files declare bindings (spec/13-bindings.md): give this a body in Kogo, or move it to a binding file under kogo -ext <dir>")
             }
-            if (i >= c.ext) {
+            if (i >= pre.size) {
                 cx.topLevel(d)
             }
             cx.declare(d, "")

@@ -133,7 +133,8 @@ func thePrelude(t *testing.T) []source {
 // inputs are section 5's: the cases check's tests hand to run, which
 // mise run selfhost-check writes to $KOGO_CHECK_CORPUS; each example,
 // as TestFacts reads them; each of kotlin/refused; selfhost, the Kogo
-// parser and checker; and cusoon2's port under $KOGO_CHECK_PORT.
+// parser and checker; testdata/bindings, a program with a binding
+// file; and cusoon2's port under $KOGO_CHECK_PORT.
 func inputs(t *testing.T) []input {
 	var in []input
 	if dir := os.Getenv("KOGO_CHECK_CORPUS"); dir != "" {
@@ -156,6 +157,9 @@ func inputs(t *testing.T) []input {
 		}
 	}
 	in = append(in, input{"selfhost", pre, nil, kgFiles(t, filepath.Join(root, "selfhost"), root), nil})
+	// A program with a binding file, as kogo check -ext reads one.
+	bindings := filepath.Join(root, "testdata", "bindings")
+	in = append(in, input{"testdata/bindings", pre, kgFiles(t, filepath.Join(bindings, "ext"), bindings), kgFiles(t, filepath.Join(bindings, "program"), bindings), nil})
 	if dir := os.Getenv("KOGO_CHECK_PORT"); dir != "" {
 		var ext []source // its binding files, as kogo check -ext reads them
 		if e := os.Getenv("KOGO_CHECK_EXT"); e != "" {
@@ -570,7 +574,7 @@ func TestSameCheck(t *testing.T) {
 			}
 		}
 	}
-	for _, g := range []string{"case", "examples/", "kotlin/", "selfhost", "cusoon2's"} {
+	for _, g := range []string{"case", "examples/", "kotlin/", "selfhost", "testdata/", "cusoon2's"} {
 		if totals[g+" inputs"] > 0 {
 			t.Logf("%-10s %4d inputs, %d differing, %d skipped, facts left out, slice 5: %d files: %d errors and %d facts compared, %d errors or facts not yet covered",
 				g, totals[g+" inputs"], totals[g+" differing"], totals[g+" skipped"], totals[g+" left out"], totals[g+" errors"], totals[g+" facts"], totals[g+" uncovered"])

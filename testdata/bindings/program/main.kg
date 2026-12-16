@@ -1,0 +1,3 @@
+package acme
+
+fun four(): Int = 2 + 2

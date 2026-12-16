@@ -11361,7 +11361,10 @@ made in slice 3:
 - A file's opt-ins are `Decls.optIns`, a `Table<OptIn, Boolean>` keyed
   by `OptIn(file, marker)`, the Go's `optIns[f][d]`.
 - `inferredCycles` reads `Decls.inferred`, a `Pile` of the funs whose
-  body is `=` with no stated result, which `body` adds to: the Go
+  body is `=` with no stated result, which `body` adds to each time
+  it reads one, so its walk takes the pile's funs `distinct()`, as
+  the Go's map holds each once: a trial `ranked` reads again reads a
+  local fun's body twice. The Go
   reads each `Func`'s `Decl`, and a `FunSym` holds only its node. A
   local fun is in it, as the Go's `Funcs` has one. Not taken: walking
   the files' declarations, which misses local funs (the comparison's
@@ -11372,10 +11375,6 @@ made in slice 3:
   owner from each type's `methods`. `Table.toMap()` and a `List`
   grown by `+` take time in the square of their size: by them, the
   Kogo checker took 7.6 s of the comparison, against 1.8 s by these.
-- Two local funs that call themselves, `hostsNoFun`'s and `constant`'s
-  `fixed`, are top-level funs, `holdsFun` and `fixed`, since Kogo's
-  local funs do not call themselves; `name` is `objName`, beside the
-  many `name`s Kogo's scope holds.
 - `members.kt` and `receivers.kt` write the Kogo tables given `kg`,
   into `selfhost/check/members_gen.kg` and `receivers_gen.kg`;
   `check`'s `TestGeneratedKogo` holds them to the Go tables name for
@@ -11385,6 +11384,14 @@ made in slice 3:
 - The comparison now walks every marker and the file's `@file:OptIn`
   lines, and the Kogo dump the opt-ins' `ClassRef`s: `notYet` keeps
   slices 4's and 5's messages alone.
+- `hostsNoFun`'s local fun is `holdsFun`, where the Go's is `fun`,
+  which is Kogo's keyword.
+- The comparison reads `testdata/bindings`, a program with a binding
+  file, so that a rule the Go runs on the program alone is compared
+  on a binding file without cusoon2's port. It sits at the root, not
+  beside the harness: `kogo emit selfhost` reads every `.kg` under
+  `selfhost/`. Not taken: a case in `check`'s tests, which hand the
+  comparison no binding files.
 
 Reopens if a later slice needs a symbol's markers before its
 signature is read, or Kogo's `Map` keyed by a data class hashes.

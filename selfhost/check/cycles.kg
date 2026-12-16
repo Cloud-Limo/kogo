@@ -152,13 +152,8 @@ fun Ctx.vals(program: Int) {
     // would take time in the square of its size.
     val impls = table<Node, List<Node>>()
     val implKeys = pile<Node>()
-    val owners = table<Qual, Boolean>()
     for (q in decls.typeKeys.toList()) {
         val td = decls.types[q] ?: continue
-        if (owners[q] != null) {
-            continue
-        }
-        owners.put(q, true)
         for (fn in td.methods) {
             val f = decls.funs[fn] ?: continue
             for (s in td.supers) {
@@ -211,7 +206,7 @@ fun Ctx.vals(program: Int) {
     for (g in vals.toList()) {
         val f = top[g] ?: continue
         val cx = enter(f)
-        val gName = objName(g)
+        val gName = name(g)
         val through = cycle[g]
         val onCycle = through != null
         if (through != null && told[g] == null) {
@@ -225,7 +220,7 @@ fun Ctx.vals(program: Int) {
         for (r in order[g] ?: listOf()) {
             if (decls.funs[r] == null && r.file == f && r.offset > g.offset) {
                 if (way[Way(r, g)] == null) {
-                    val vName = objName(r)
+                    val vName = name(r)
                     cx.errorAt(g, "val-order", "the value of $gName refers to $vName${by(trail(way, g, way[Way(g, r)] ?: g))}, which is declared below it in this file (spec.md 6): declare $vName above $gName")
                     break
                 }
@@ -277,7 +272,7 @@ fun Ctx.vals(program: Int) {
             val lf = top[l.g] ?: f
             done.put(lf, true)
             names = listOf(files[lf].name) + names
-            steps = listOf("${objName(l.g)} refers to ${objName(l.r)} in ${files[top[l.r] ?: f].name}${by(l.through)}") + steps
+            steps = listOf("${name(l.g)} refers to ${name(l.r)} in ${files[top[l.r] ?: f].name}${by(l.through)}") + steps
             first = l
             next = from[lf]
         }
@@ -307,14 +302,13 @@ fun Ctx.trail(way: Table<Way, Node>, g: Node, o: Node): List<String> {
     var names = listOf<String>()
     var at = o
     while (at != g) {
-        names = listOf(objName(at)) + names
+        names = listOf(name(at)) + names
         at = way[Way(g, at)] ?: g
     }
     return names
 }
 
-// objName is the Go's name, whose name Kogo's ext funs would shadow.
-fun Ctx.objName(o: Node): String {
+fun Ctx.name(o: Node): String {
     val f = decls.funs[o]
     val owner = f?.owner
     if (f != null && owner != null && f.kind != FuncKind.Constructor) {

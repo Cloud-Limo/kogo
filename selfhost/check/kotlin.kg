@@ -49,37 +49,23 @@ fun Ctx.constant(d: ValDecl, t: Ty) {
         error(d.pos, "const", "a const val is an Int, a Long, a Double, a Boolean, a Char or a String, and this one is a ${t.text()}: remove const")
         return
     }
+    fun fixed(e: Expr): Boolean = when (e) {
+        is Literal -> true
+        is StringLit -> e.parts.all { fixed(it) }
+        is Unary -> fixed(e.x)
+        is Binary -> !listOf("?:", "..", "until", "to", "in").contains(e.op) && fixed(e.x) && fixed(e.y)
+        is Ident -> {
+            val o = facts.uses[node(e.pos, "Ident")]
+            val v = if (o is VarRef) o.v else null
+            val n = v?.decl
+            v != null && v.kind == VarKind.Global && n != null && files[n.file].decls.any { it is ValDecl && it.pos.offset == n.offset && it.mods.isConst }
+        }
+        else -> false
+    }
     val v = d.value
     if (v != null && !fixed(v)) {
         error(v.at(), "const", "a const val's value is made of literals and other const vals: remove const, or write the value")
     }
-}
-
-// fixed is constant's local fun, which calls itself: Kogo's local
-// funs do not.
-fun Ctx.fixed(e: Expr): Boolean = when (e) {
-    is Literal -> true
-    is StringLit -> e.parts.all { fixed(it) }
-    is Unary -> fixed(e.x)
-    is Binary -> !listOf("?:", "..", "until", "to", "in").contains(e.op) && fixed(e.x) && fixed(e.y)
-    is Ident -> {
-        val o = facts.uses[node(e.pos, "Ident")]
-        val v = if (o is VarRef) o.v else null
-        val n = v?.decl
-        v != null && v.kind == VarKind.Global && n != null && (valDecl(n)?.mods?.isConst ?: false)
-    }
-    else -> false
-}
-
-// valDecl finds the top-level val declared at n. Kogo's: the Go reads
-// it from the Var's Decl pointer.
-fun Ctx.valDecl(n: Node): ValDecl? {
-    for (d in files[n.file].decls) {
-        if (d is ValDecl && d.pos.offset == n.offset) {
-            return d
-        }
-    }
-    return null
 }
 
 // exposed refuses a type narrower than a declaration that shows it:
@@ -168,7 +154,7 @@ fun Ctx.inferredCycles() {
     for (f in decls.inferred.toList()) {
         inferred.put(f, true)
     }
-    for (f in decls.inferred.toList()) {
+    for (f in decls.inferred.toList().distinct()) {
         val seen = table<Node, Boolean>()
         val queue = table<Int, Ref>()
         var size = 0
@@ -257,18 +243,11 @@ fun Ctx.overMember(at: Node, name: String, recv: Ty, isVal: Boolean) {
 // componentN with N a whole number from 1 written without a leading 0,
 // and 0 for any other name.
 fun componentN(name: String): Int {
-    if (!name.startsWith("component")) {
-        return 0
-    }
-    val k = name.substring(9)
+    val k = if (name.startsWith("component")) name.substring(9) else ""
     if (k == "" || k[0] == '0') {
         return 0
     }
-    val j = k.toIntOrNull()
-    if (j == null || j < 1) {
-        return 0
-    }
-    return j
+    return k.toIntOrNull()?.takeIf { it >= 1 } ?: 0
 }
 
 // thisMember refuses a bare name, read through an implicit this, that

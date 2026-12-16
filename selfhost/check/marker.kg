@@ -101,15 +101,10 @@ fun Ctx.demand(at: Pos, name: String, v: Vis) {
 // calling its constructor, by copy or from a sql row, in a file that
 // could not call it (spec.md 3.1, 10.3 and 11).
 fun Ctx.builds(at: Pos, d: TypeSym) {
-    // Kogo's: a type with no constructor has no Ctor to read, where
-    // the Go's would be a nil pointer; the Go's callers pass a data
-    // class, which has one.
-    val ctor = d.ctor
-    val f = if (ctor != null) decls.funs[ctor] else null
-    if (f != null) {
-        see(at, d.name + "'s constructor", f.vis)
-        demand(at, d.name, f.vis)
-    }
+    val ctor = d.ctor ?: return
+    val f = decls.funs[ctor] ?: return
+    see(at, d.name + "'s constructor", f.vis)
+    demand(at, d.name, f.vis)
 }
 
 fun Ctx.forHostOnlyOnVal(a: Annotation) {
@@ -142,29 +137,27 @@ fun Ctx.hostsNoFun(d: ValDecl, t: Ty) {
     if (a == null || d.mods.visibility == "private" || d.mods.isExternal) {
         return
     }
-    if (holdsFun(t, table())) {
+    val seen = table<Qual, Boolean>()
+    fun holdsFun(t: Ty): Boolean {
+        val n = nonNull(t)
+        if (n is FuncTy) {
+            return true
+        }
+        if (n !is Named) {
+            return false
+        }
+        if (n.args.any { holdsFun(it) }) {
+            return true
+        }
+        val td = typeSym(n.decl)
+        val ctor = td.ctor
+        if (td.kind != "data class" || ctor == null || seen[n.decl] != null) {
+            return false
+        }
+        seen.put(n.decl, true)
+        return (decls.funs[ctor]?.params ?: listOf()).any { holdsFun(it.type) }
+    }
+    if (holdsFun(t)) {
         error(a.pos, "for-host", "@ForHost hands ${d.name} to the application's Go, and its type holds a function, which Go could call with a Db of its own: hand Go a value, not a fun, or take @ForHost off")
     }
-}
-
-// holdsFun is hostsNoFun's local fun, which calls itself: Kogo's
-// local funs do not.
-fun Ctx.holdsFun(t: Ty, seen: Table<Qual, Boolean>): Boolean {
-    val n = nonNull(t)
-    if (n is FuncTy) {
-        return true
-    }
-    if (n !is Named) {
-        return false
-    }
-    if (n.args.any { holdsFun(it, seen) }) {
-        return true
-    }
-    val td = typeSym(n.decl)
-    val ctor = td.ctor
-    if (td.kind != "data class" || ctor == null || seen[n.decl] != null) {
-        return false
-    }
-    seen.put(n.decl, true)
-    return (decls.funs[ctor]?.params ?: listOf()).any { holdsFun(it.type, seen) }
 }

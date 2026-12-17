@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="Vet and test kogox, the module x/, against the core beside it"
+# x/ is a module of its own, which core's go test ./... never enters.
+# cusoon2's lin merge-check runs this on a PR whose tree holds x/go.mod.
+set -euo pipefail
+cd "$(dirname "$0")/../x"
+go vet ./...
+go test -count=1 ./...

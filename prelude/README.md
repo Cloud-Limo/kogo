@@ -4,6 +4,8 @@ Every package of Kogo's library, a line each: what it is for, and
 whose meanings its names carry. A package's reference is its file: its
 declarations, and its rules in the comments beside them.
 `prelude_test.go` fails when this table and the `*.kg` files disagree.
+`kogox`'s packages, which a program opts into, are listed in
+`x/README.md`.
 
 | Package | File | For | Its names mean |
 | -- | -- | -- | -- |

@@ -60,7 +60,10 @@ pushes it (a clean merge of the base changes nothing the Review read, so
 it is yours though you write no code), runs the tests, `leaks` and,
 unless the PR changes only `.md` files, `mise run kotlin` and
 cusoon2's `mise run test-kogo` with this Kogo as `KOGO`: the port's
-Kogo tests, emit, wall and Go builds against this Kogo (DEV-1408).
+Kogo tests, emit, wall and Go builds against this Kogo (DEV-1408);
+and `mise run x`, kogox's own tests, when the tree holds `x/go.mod`
+and the PR touches `x/`, `syntax/`, `check/`, `emit/`, `rt/`,
+`prelude/`, `cmd/kogo/` or `go.mod` (DEV-1848).
 For an example's PR, as that repository has no CI, it makes or moves
 `~/Dev/kogo-examples-dev-NNN`, a clone of its own on the branch,
 merges `main` into a PR that fell behind and pushes it, and runs each

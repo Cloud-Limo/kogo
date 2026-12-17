@@ -11718,3 +11718,19 @@ and "the simplicity of the Kogo calling model seems central to me".
 Reopens if a program of the request shape needs changing state in
 memory, as a cache or a limiter, which neither Postgres nor a binding
 of the prelude's gives.
+
+## The prelude's map in spec 12 (DEV-1842), 17 Dec 2026
+
+Greg, 17 Dec 2026: an author should not pay to know what they do not
+use. Section 12 gets a table of the prelude's packages, a line each,
+with what a package is for and whose meanings its names carry; an
+author reads `prelude/kogo.kg` and the files of what a file imports.
+
+- **`prelude/README.md`'s table stays beside it**, since
+  `prelude_test.go` reads it to hold each file to a row, and this
+  issue changes no code. Not taken: cutting it and pointing the test
+  at spec 12's table, about 5 / 5, which leaves one table to keep.
+- **The table has no File column**: the paragraph above it says
+  which file a package is. Not taken: repeating that per row.
+
+Reopens if the two tables are found to disagree.

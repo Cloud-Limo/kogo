@@ -47,7 +47,8 @@ is building it because he wants to; do not argue whether it is practical.
    say what to change.
 5. A change to the language changes `spec.md`, or the `spec/` file of
    the form it touches, in the same commit; a change to a prelude
-   package changes its file's comments in the same commit.
+   package changes its file's comments in the same commit, and a new
+   package adds its row to `spec.md` section 12's table.
 6. Test what the language promises. See each new test fail with its
    fix taken out, never the old test run against the new code, and say
    how under Verified. A change does not loosen a test or a check in

@@ -23,11 +23,11 @@ each form you write:
 | 17 Commands | `spec/17-commands.md` | a `commands` list |
 | 18 Workers | `spec/18-workers.md` | a `job`, an `effect` and a `work` list |
 
-The library is not here: `prelude/README.md` lists its packages.
-Section 12 gives the prelude's rules and its corners; a package's
-reference is its file, `prelude/<name>.kg` for
-`kogo.<name>`, its declarations and the comments beside them. Read the
-file of each `kogo.` package a file imports.
+The library is not here: section 12's table lists its packages, a
+line each, with its rules and its corners; a package's reference is
+its file, `prelude/<name>.kg` for `kogo.<name>`, its declarations and
+the comments beside them. Read `prelude/kogo.kg`, and the file of each
+`kogo.` package a file imports.
 
 ## 1. The one rule
 
@@ -1425,6 +1425,24 @@ import either: `Uuid.parseOrNull` is Kotlin's own (principle 3, point
 
 Package `kogo.<name>` is `prelude/<name>.kg`, and `kogo` is
 `prelude/kogo.kg` and `prelude/either.kg`.
+
+| Package | For | Its names mean |
+| -- | -- | -- |
+| `kogo`, which every author reads and no file imports | numbers, text, collections, `Either` | Kotlin's, and Arrow's; the few Kogo's own named above |
+| `kogo.http` | calling an outside service over HTTP | Kogo's own |
+| `kogo.io` | standard input and output, as an effect | Kotlin's, on a `Console` |
+| `kogo.log` | the application's own log lines | Kogo's own |
+| `kogo.mail` | building a message, and sending it by SMTP | Kogo's own |
+| `kogo.math` | square roots and trigonometry | Kotlin's `kotlin.math`, with Go's results |
+| `kogo.password` | hashing a password, and checking one | Kogo's own, over Go's argon2 |
+| `kogo.rpc` | what an operation is handed, and answers | Kogo's own |
+| `kogo.test` | writing tests, in a test file alone | `kotlin.test`'s assertions; the rest Kogo's own |
+| `kogo.text` | numbers as text, hashes, code points, patterns | Kogo's own; a pattern is Go's RE2, under Kotlin's `Regex` names |
+| `kogo.time` | instants, durations, dates and zones | `java.time`'s; Kogo's own for Go's layouts |
+| `kogo.work` | what a worker's runner hands a queue, and its answers | Kogo's own |
+
+An author reads `prelude/kogo.kg`, and the file of each package a
+file imports; a package no file imports need not be read.
 
 **Reading a package's file.** An `external` declaration is one Go
 provides (section 13). An `external fun` or `val` with a receiver is a

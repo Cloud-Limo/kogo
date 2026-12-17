@@ -145,7 +145,8 @@ Greg. Kogo's own name over Go or Postgres, as `layout(date, "2 Jan
 2006")` for a date's words, is his to give.
 
 **Mark each departure outside SQL.** Where Kogo lacks the construct
-(`spec.md` section 14, or a name `prelude/*.kg` does not declare), the
+(`spec.md` section 14, or a name its package's file in `prelude/`,
+found by section 12's table, does not declare), the
 port says why in a one-line comment, as `// generateSequence becomes a
 while: spec 14`; adding a name to the prelude is not the port's to do
 ("Add what the prelude declares" says whose it is). The handoff lists
@@ -200,7 +201,8 @@ whole run's.
 
 **Add what the prelude declares.** What the prelude has is what
 `prelude/*.kg` declares, each package's rules in the comments beside its
-names. A name the port needs that `spec.md` section 12 approves for a
+names: `spec.md` section 12's table says which package a name is for,
+and its file is the one to read. A name the port needs that `spec.md` section 12 approves for a
 port and does not build yet (its one line, "Approved for a port and not
 built yet") is added to the prelude (DEV-875), not written around, and
 taken off that line. Any other name the prelude does not declare is one

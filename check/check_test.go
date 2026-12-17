@@ -374,12 +374,13 @@ func TestImportedInvoke(t *testing.T) {
 }
 
 // A program's file is not the prelude's for claiming its package, and
-// a program's package is not kogo or under it (spec.md 2).
+// a program's package is not kogo, or under kogo or kogox (spec.md 2).
 func TestBindingsOnlyInPrelude(t *testing.T) {
 	for src, want := range map[string][]string{
-		"package kogo\nexternal class Box\n":  {"kogo-package", "external"},
-		"package kogo.time\nval n: Int = 1\n": {"kogo-package"},
-		"package shop.kogo\nval n: Int = 1\n": nil,
+		"package kogo\nexternal class Box\n":   {"kogo-package", "external"},
+		"package kogo.time\nval n: Int = 1\n":  {"kogo-package"},
+		"package kogox.scan\nval n: Int = 1\n": {"kogo-package"},
+		"package shop.kogo\nval n: Int = 1\n":  nil,
 	} {
 		f, err := syntax.Parse("p.kg", []byte(src))
 		if err != nil {
@@ -421,6 +422,31 @@ func TestImportCycles(t *testing.T) {
 	_, errs := run(t, "package a\nimport b.g\nfun f(): Int = 1\n---\npackage b\nimport a.f\nfun g(): Int = 1\n---\npackage c\nimport d.k\nfun h(): Int = 1\n---\npackage d\nimport c.h\nfun k(): Int = 1")
 	if len(errs) != 2 || !strings.HasPrefix(errs[0].Error(), "f1.kg:2:8: import-cycle") || !strings.HasPrefix(errs[1].Error(), "f3.kg:2:8: import-cycle") {
 		t.Errorf("two separate cycles: got %v, want an error at each", errs)
+	}
+}
+
+// A kogox file is the prelude's for overloads: two that differ only in
+// a lambda's result resolve by it, as sumOf's do (spec.md 5.2, 12).
+func TestKogoxOverloads(t *testing.T) {
+	pre, err := prelude.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pkg := range []string{"kogo.sums", "kogox.sums"} {
+		var files []*syntax.File
+		for _, src := range []string{
+			"package " + pkg + "\nexternal fun total(f: (Int) -> Int): Int\nexternal fun total(f: (Int) -> Long): Long\n",
+			"package app\nimport " + pkg + ".total\nfun f(): Long = total { it.toLong() }\nfun g(): Int = total { it }\n",
+		} {
+			f, err := syntax.Parse(pkg+".kg", []byte(src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			files = append(files, f)
+		}
+		if _, errs := Check(append(slices.Clip(pre), files[0]), files[1:], nil); len(errs) > 0 {
+			t.Errorf("%s: %v", pkg, errs)
+		}
 	}
 }
 

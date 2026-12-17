@@ -50,8 +50,8 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 	for i, f := range files {
 		order[f.Name] = i
 		c.enter(f, c.pkgOf(f.Package.Name))
-		if name := f.Package.Name; i >= len(prelude) && (name == "kogo" || strings.HasPrefix(name, "kogo.")) {
-			c.errorf(f.Package, "kogo-package", "package %s is the prelude's, and a program's package is not kogo or under it (spec.md 2): rename it", name)
+		if name := f.Package.Name; i >= len(prelude) && kept(name) {
+			c.errorf(f.Package, "kogo-package", "package %s is the prelude's or kogox's, and a program's package is not kogo, or under kogo or kogox (spec.md 2): rename it", name)
 		}
 		if name := f.Package.Name; i >= len(prelude) && (name == "kotlin" || strings.HasPrefix(name, "kotlin.")) {
 			c.errorf(f.Package, "kogo-package", "package %s is Kotlin's standard library's, which kotlinc keeps for it: rename it", name)
@@ -676,7 +676,7 @@ func (c *checker) overloads() {
 			if !ok {
 				continue
 			}
-			if e, _ := shape(f, true); f.Pkg != "kogo" && !strings.HasPrefix(f.Pkg, "kogo.") {
+			if e, _ := shape(f, true); !kept(f.Pkg) {
 				// As the JVM has them (spec.md 5.2), which kotlinc refuses.
 				// Each file is its own JVM class, so two files never clash.
 				i := slices.IndexFunc(erased[e], func(g *Func) bool {

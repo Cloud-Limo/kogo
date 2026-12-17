@@ -739,7 +739,13 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 	return c.errorf(where, "no-overload", "no %s%s fits this call with (%s): the candidates are %s", name, on, strings.Join(types, ", "), sigs(cands))
 }
 
-func fromPrelude(k candidate) bool { return k.f.Pkg == "kogo" || strings.HasPrefix(k.f.Pkg, "kogo.") }
+func fromPrelude(k candidate) bool { return kept(k.f.Pkg) }
+
+// kept reports whether a package's name is the prelude's or kogox's,
+// which Kogo keeps (spec.md 12), and no program or extension takes.
+func kept(pkg string) bool {
+	return pkg == "kogo" || strings.HasPrefix(pkg, "kogo.") || strings.HasPrefix(pkg, "kogox.")
+}
 
 // ranked takes Kotlin's order where the prelude's forms of one
 // parameter left include an element form, a bare T, as a List's +

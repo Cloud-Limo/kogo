@@ -62,6 +62,10 @@ application for its own extensions (13.1). A program's code never
 contains `external` and never names a Go symbol. (`@go` is the
 binding's own syntax, not an annotation in the sense of section 11.)
 
+Kogo's `kogox` packages (section 12) are written as the prelude's
+are, and may declare what the prelude's may; 13.1's rules are an
+application's alone. `kogo` reads them only when a file imports one.
+
 ### 13.1 An application's own extensions
 
 An application may wrap Go of its own, with no effect, in binding

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -1602,13 +1603,18 @@ func TestKogox(t *testing.T) {
 	for _, c := range [][2]string{ // what go.mod requires, and the refusal
 		{"\t" + kogoModule + " " + commitA + "\n", `{"file":"app.kg","line":3,"column":8,"code":"kogox-module","message":"package kogox.scan is kogox's, which this application's go.mod (go.mod) does not require: run go get github.com/Cloud-Limo/kogo/x@aaaaaaaaaaaa there, the commit it pins github.com/Cloud-Limo/kogo at"}`},
 		{"\t" + kogoxModule + " " + commitA + "\n", `{"file":"app.kg","line":3,"column":8,"code":"kogox-module","message":"package kogox.scan is kogox's, which this application's go.mod (go.mod) does not require github.com/Cloud-Limo/kogo: run kogo as go tool kogo from the module that requires github.com/Cloud-Limo/kogo"}`},
-		{"\t" + kogoModule + " " + commitB + "\n\t" + kogoxModule + " " + commitA + "\n",`{"file":"app.kg","line":3,"column":8,"code":"kogox-version","message":"package kogox.scan is kogox's, which this application's go.mod (go.mod) requires github.com/Cloud-Limo/kogo/x at aaaaaaaaaaaa and github.com/Cloud-Limo/kogo at bbbbbbbbbbbb: kogox is read by the kogo of its own commit, so run go get github.com/Cloud-Limo/kogo/x@bbbbbbbbbbbb there"}`},
+		{"\t" + kogoModule + " " + commitB + "\n\t" + kogoxModule + " " + commitA + "\n", `{"file":"app.kg","line":3,"column":8,"code":"kogox-version","message":"package kogox.scan is kogox's, which this application's go.mod (go.mod) requires github.com/Cloud-Limo/kogo/x at aaaaaaaaaaaa and github.com/Cloud-Limo/kogo at bbbbbbbbbbbb: kogox is read by the kogo of its own commit, so run go get github.com/Cloud-Limo/kogo/x@bbbbbbbbbbbb there"}`},
 	} {
 		require, want := c[0], c[1]
 		standInX(t, require)
 		if code, out := kogo(t, program); code != 1 || out != want+"\n" {
 			t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
 		}
+	}
+	app = standInX(t, "\t"+kogoModule+" "+commitA+"\n\t"+kogoxModule+" "+commitA+"\n")
+	os.Remove(filepath.Join(filepath.Dir(app), "proxy", "github.com", "!cloud-!limo", "kogo", "x", "@v", commitA+".zip"))
+	if code, out := kogo(t, program); code != 1 || !regexp.MustCompile(`"code":"kogox-module","message":"[^"]* go mod download github.com/Cloud-Limo/kogo/x failed: [^"]*zip`).MatchString(out) {
+		t.Errorf("x's zip lost: exit %d, want 1 and go's own words\n%s", code, out)
 	}
 	t.Chdir(t.TempDir())
 	if code, out := kogo(t, program); code != 1 || !strings.Contains(out, `"code":"kogox-module","message":"kogo runs in no Go module: run it as go tool kogo`) {

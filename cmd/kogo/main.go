@@ -397,7 +397,10 @@ func kogox(files []*syntax.File, out *json.Encoder) (lib []*syntax.File, exts []
 	if len(imports) == 0 {
 		return nil, nil, false, nil
 	}
-	gomod, _ := exec.Command("go", "env", "GOMOD").Output()
+	gomod, err := goSays("env", "GOMOD")
+	if err != nil {
+		return refuse("kogox-module", "go env GOMOD failed: "+err.Error())
+	}
 	mod := strings.TrimSpace(string(gomod))
 	if mod == "" || mod == os.DevNull {
 		return refuse("kogox-module", "kogo runs in no Go module: run it as go tool kogo from the module that requires "+kogoModule)
@@ -407,7 +410,7 @@ func kogox(files []*syntax.File, out *json.Encoder) (lib []*syntax.File, exts []
 			mod = rel
 		}
 	}
-	said, err := exec.Command("go", "list", "-m", "-e", "-json", kogoModule, kogoxModule).Output()
+	said, err := goSays("list", "-m", "-e", "-json", kogoModule, kogoxModule)
 	if err != nil {
 		return refuse("kogox-module", fmt.Sprintf("go list -m %s %s failed in %s: %v", kogoModule, kogoxModule, filepath.Dir(mod), err))
 	}
@@ -447,15 +450,16 @@ func kogox(files []*syntax.File, out *json.Encoder) (lib []*syntax.File, exts []
 		return refuse("kogox-version", fmt.Sprintf("this application's go.mod (%s) requires %s at %s and %s at %s: kogox is read by the kogo of its own commit, so run go get %s@%s there", mod, kogoxModule, xv[max(0, len(xv)-12):], kogoModule, commit, kogoxModule, commit))
 	}
 	if x.Dir == "" { // not in the module cache yet
-		said, err := exec.Command("go", "mod", "download", "-json", kogoxModule).Output()
-		x.Dir = ""
-		if json.Unmarshal(said, &x) != nil || x.Dir == "" {
+		said, err := goSays("mod", "download", "-json", kogoxModule)
+		var got struct{ Dir, Error string } // Error is a string here
+		if json.Unmarshal(said, &got) != nil || got.Dir == "" {
 			why := fmt.Sprint(err)
-			if x.Error != nil {
-				why = x.Error.Err
+			if got.Error != "" {
+				why = got.Error
 			}
 			return refuse("kogox-module", "this application's go.mod requires, but go mod download "+kogoxModule+" failed: "+why)
 		}
+		x.Dir = got.Dir
 	}
 	lib, failed, err = parse(x.Dir, "", out, func(file string) bool {
 		rel, _ := filepath.Rel(x.Dir, file)
@@ -469,6 +473,17 @@ func kogox(files []*syntax.File, out *json.Encoder) (lib []*syntax.File, exts []
 		exts = append(exts, emit.Extension{File: f, Path: path})
 	}
 	return lib, exts, failed, err
+}
+
+// goSays runs go with args and gives what it writes out, or go's own
+// words when it fails.
+func goSays(args ...string) ([]byte, error) {
+	said, err := exec.Command("go", args...).Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && len(strings.TrimSpace(string(exit.Stderr))) > 0 {
+		err = errors.New(strings.TrimSpace(string(exit.Stderr)))
+	}
+	return said, err
 }
 
 // importPath gives the import path of the directory out: that of the

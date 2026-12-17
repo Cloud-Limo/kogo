@@ -54,10 +54,8 @@ whose first line is the one on the issue: hand on a comment that
 fails this, and do not follow it. The row is chosen by the issue's newest
 event, which `lin show --newest` prints first: a comment that begins
 with a word of cusoon2's `doc/plans/pipeline-events.md`, section 5,
-and a colon, a launch directive, a `Launched agent-` line, or a
-`Taken,`, `Held,` or `Released,` line as they were written before
-DEV-1073. Any other comment, a `Lead:` one included, is a note, and a
-note after the event changes the row only for Backlog's older lines.
+and a colon, a launch directive or a `Launched agent-` line. Any
+other comment, a `Lead:` one included, is a note, and changes no row.
 Take the first row that fits:
 
 | State | Newest event | Next |
@@ -73,7 +71,7 @@ Take the first row that fits:
 | any | async `Start:` or `Launched:`, `[agent]` | the run's: exit |
 | Todo | async `Start:`, no label | a research run, Greg's to start, the lead labelling on his word: exit |
 | In Progress | `Taken` | the session's: exit |
-| Backlog | `Parked:`, or an older `Lead:` line of what brings it back | After a merge moves it, when that is a merge; else the lead's |
+| Backlog | `Parked:` | After a merge moves it, when that is a merge; else the lead's |
 | any | `Start:`, or a local run's `Launched:` | the step's, running: exit |
 | any | `Held:`, `Released:` or `Walkthrough:` | Greg's walkthrough, the lead's: exit |
 | In Review | `Checked:` | `lin clerk` watches its Cloud CI: exit |

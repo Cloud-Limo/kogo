@@ -20,8 +20,8 @@ poller, which runs the old file until the lead restarts it, and a clerk
 that restarted it would stop itself.
 
 Then `LINEAR_PROJECT='Kogo,Cloud Limo Relaunch' lin list backlog`: move
-to Todo each issue whose `Parked:`, or older `Lead:` line, waits on this
-merge, with `lin comment DEV-MMM --state Todo < /dev/null`, which posts
+to Todo each issue whose `Parked:` line waits on this merge, with
+`lin comment DEV-MMM --state Todo < /dev/null`, which posts
 nothing. The lead starts it from the board.
 
 After a cusoon2 merge, catch up each other ready PR it leaves unable to

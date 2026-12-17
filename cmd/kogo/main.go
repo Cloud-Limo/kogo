@@ -425,7 +425,9 @@ func kogox(files []*syntax.File, out *json.Encoder) (lib []*syntax.File, exts []
 	if err := dec.Decode(&core); err != nil {
 		return nil, nil, false, err
 	}
-	if err := dec.Decode(&x); err != nil {
+	if err := dec.Decode(&x); err == io.EOF { // go.sum lacks Kogo's lines
+		x.Error = &struct{ Err string }{"not required"}
+	} else if err != nil {
 		return nil, nil, false, err
 	}
 	commit := version(core)

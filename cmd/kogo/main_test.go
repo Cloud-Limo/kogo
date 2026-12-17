@@ -1580,10 +1580,15 @@ func standInX(t *testing.T, require string) (app string) {
 	app = filepath.Join(dir, "app")
 	os.MkdirAll(app, 0o755)
 	os.WriteFile(filepath.Join(app, "go.mod"), []byte("module example.com/app\n\ngo 1.27\n\nrequire (\n"+require+")\n"), 0o644)
-	for k, v := range map[string]string{"GOPROXY": "file://" + filepath.Join(dir, "proxy"), "GOMODCACHE": filepath.Join(dir, "cache"), "GOFLAGS": "-mod=mod -modcacherw", "GOSUMDB": "off", "GOPRIVATE": "", "GONOPROXY": "", "GONOSUMDB": "", "GOWORK": "off", "GOTOOLCHAIN": "local"} {
+	for k, v := range map[string]string{"GOPROXY": "file://" + filepath.Join(dir, "proxy"), "GOMODCACHE": filepath.Join(dir, "cache"), "GOFLAGS": "-modcacherw", "GOSUMDB": "off", "GOPRIVATE": "", "GONOPROXY": "", "GONOSUMDB": "", "GOWORK": "off", "GOTOOLCHAIN": "local"} {
 		t.Setenv(k, v)
 	}
 	t.Chdir(app)
+	// go.sum as an application has it, from a cache then emptied
+	if said, err := exec.Command("go", "mod", "download").CombinedOutput(); err != nil {
+		t.Fatalf("go mod download: %v\n%s", err, said)
+	}
+	os.RemoveAll(filepath.Join(dir, "cache"))
 	return app
 }
 
@@ -1609,6 +1614,12 @@ func TestKogox(t *testing.T) {
 		standInX(t, require)
 		if code, out := kogo(t, program); code != 1 || out != want+"\n" {
 			t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+		}
+		if strings.Contains(want, "go get") { // go list gives no x without go.sum
+			os.Remove("go.sum")
+			if code, out := kogo(t, program); code != 1 || out != want+"\n" {
+				t.Errorf("without go.sum: exit %d, want 1\n got %s\nwant %s", code, out, want)
+			}
 		}
 	}
 	app = standInX(t, "\t"+kogoModule+" "+commitA+"\n\t"+kogoxModule+" "+commitA+"\n")

@@ -11870,7 +11870,7 @@ from `kogo.text` to `kogox.scan`, `x/scan`:
   `nameEnd`'s case had it. Not taken: keeping `nameEnd` in core on
   Kotlin's `isLetter`, which Kogo does not have.
 - `prelude/kogo.kg`'s comment on `isDigit` names `kogox.scan` and
-  `x/README.md` but not `unicodeLetter`, so that no core file names
+  `x/scan/scan.kg` but not `unicodeLetter`, so that no core file names
   the five. Not taken: `kogox.scan`'s `unicodeLetter`, as the plan's
   section 4 wrote it, which its own Done when's grep refuses.
 - `doc/plans/kogox.md` still names the five: it is the record of the

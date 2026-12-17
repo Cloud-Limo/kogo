@@ -301,6 +301,8 @@ func TestErrors(t *testing.T) {
 		{"a misspelt column, after a parameter and a non-ASCII character on its line",
 			`select 'é' from business b where b.id = $businessId and «b.legal_nam = 'x'`,
 			"sql-rejected", `column b.legal_nam does not exist. Perhaps you meant to reference the column "b.legal_name". (Postgres 42703)`},
+		{"a table the database lacks", `select id from «businesses`,
+			"sql-rejected", `relation "businesses" does not exist: spell it as the schema does, or migrate the database DATABASE_URL names`},
 		{"a mistyped comparison",
 			"select id from business\nwhere legal_name «= 42", "sql-rejected", "operator does not exist: text = integer"},
 		{"an unknown enum label",

@@ -530,7 +530,7 @@ func TestLayout(t *testing.T) {
 		{`layout(t, ‸"15:04 -0700")`, "layout-kind", "a LocalTime has no zone, and -0700"},
 		{`layout(example = ‸"02 Jan 15:04", at = d)`, "layout-kind", "a LocalDate has no time"},
 		{"package t\nimport kogo.time.ZonedDateTime\nfun f(z: ZonedDateTime): String = ‸layout(z, \"2 Jan\")", "unknown-name", "add import kogo.time.layout"},
-		{`z.‸layout("2 Jan")`, "unknown-name", "a ZonedDateTime has no function layout"},
+		{`z.‸layout("2 Jan")`, "unknown-name", "a ZonedDateTime has no function layout: the ones Kogo has are declared in prelude/time.kg"},
 	} {
 		src := head + c[0]
 		if strings.HasPrefix(c[0], "package") {
@@ -647,6 +647,8 @@ func TestTypes(t *testing.T) {
 		{"sealed interface O {\n    data class Ok(val id: Int) : O\n    ‸data class Note(val text: String)\n}", "nested-type", "O.Note is not a variant of O"},
 		{"interface I {\n    ‸typealias N = Int\n}", "nested-type", "a typealias is declared at the top level"},
 		{"fun f(n: Int): Long = ‸n", "type-mismatch", "this is an Int where a Long is wanted: write .toLong()"},
+		{"fun f(xs: List<Int>): List<Long> = ‸xs", "type-mismatch", "this is a List<Int> where a List<Long> is wanted: write each Int in it as a Long, with .toLong() where it is made"},
+		{"fun f(m: Map<String, List<Int?>>): Map<String, List<Long?>> = ‸m", "type-mismatch", "write each Int in it as a Long, with .toLong() where it is made"},
 		{"fun f(n: Long): Int = ‸n", "type-mismatch", "write .toInt()"},
 		{"fun f(): Double = ‸1", "type-mismatch", "this is an Int where a Double is wanted: write .toDouble()"},
 		{"fun f(a: Long): Boolean = a ‸== 0", "type-mismatch", "== compares a Long with an Int, which are never equal: write the literal with L"},
@@ -959,7 +961,8 @@ func TestCalls(t *testing.T) {
 		// A literal is an Int unless a Long is expected of it, and the
 		// arguments settle T before the type the result must have.
 		{"fun f(): List<Long> = ‸listOf(1, 2)", "type-mismatch", "this is a List<Int> where a List<Long> is wanted"},
-		{"fun f(n: Long): List<Long> = ‸listOf(n, 2)", "no-common-type", "the arguments that settle T are Long, Int, which have no common type: write each whole number as a Long, 1L"},
+		{"fun f(n: Long): List<Long> = ‸listOf(n, 2)", "no-common-type", "the arguments that settle T are Long, Int, which have no common type: write each Int as a Long, as 1L or n.toLong()"},
+		{"fun f(a: Int, b: Long?): List<Long?> = ‸listOf(a, b)", "no-common-type", "the arguments that settle T are Int, Long?, which have no common type: write each Int as a Long, as 1L or n.toLong()"},
 		{"fun f(c: Boolean): Int {\n    val x = ‸if (c) 1 else \"a\"\n    return 1\n}", "no-common-type", "the values here are Int, String, which have no common type: state the type the result must have"},
 		{"fun f(n: Long?): Long {\n    val x = n ‸?: 0\n    return x\n}", "no-common-type", "the values here are Long, Int, which have no common type: write the whole number as a Long, 0L"},
 		// Both errors of 5.2.
@@ -984,7 +987,8 @@ func TestCalls(t *testing.T) {
 		{"fun g(a: Int): Int = a\nfun f(): Int = ‸g(1, a = 2)", "arguments", "g is given a twice"},
 		{"fun f(xs: List<Int>): Int = xs.‸first(1)", "arguments", "first takes 0 arguments, and 1 are written"},
 		{"fun f(n: Int): Int = n.‸size", "unknown-name", "an Int has no property size"},
-		{"fun f(n: Int): Int = n.‸first()", "arguments", "first is not called on an Int"},
+		{"fun f(n: Int): Int = n.‸first()", "arguments", "an Int has no function first: Kogo's one first is fun <T> List<T>.first(): T"},
+		{"package kogo\nexternal fun <T> List<T>.drop(n: Int): List<T>\n---\nfun f(s: String): String = s.‸drop(1)", "arguments", "a String has no function drop: Kogo's one drop is fun <T> List<T>.drop(n: Int): List<T>"},
 		{"fun f(n: Int): Int = n.‸nope()", "unknown-name", "an Int has no function nope"},
 		{"fun Int.double(): Int = this * 2\nfun f(): Int = ‸double()", "arguments", "double is called on a value: it is fun Int.double(): Int"},
 		{"fun f(s: String?): Int = s.‸compareTo(\"\")", "nullable", "this String? may be null: write ?.compareTo, or test it for null first"},

@@ -213,6 +213,25 @@ func first(at syntax.Node) syntax.Node {
 	return at
 }
 
+// numberArg finds, in two types of one declaration, the number that
+// stands in got's type arguments where want's have another, as the Int
+// of a List<Int> where a List<Long> is wanted.
+func numberArg(got, want Type) (Type, Type) {
+	g, ok := nonNull(got).(*Named)
+	w, ok2 := nonNull(want).(*Named)
+	if !ok || !ok2 || g.Decl != w.Decl || len(g.Args) != len(w.Args) {
+		return nil, nil
+	}
+	for i, a := range g.Args {
+		if x, y := nonNull(a), nonNull(w.Args[i]); number(x) && number(y) && !is(x, y.(*Named)) {
+			return x, y
+		} else if x, y := numberArg(a, w.Args[i]); x != nil {
+			return x, y
+		}
+	}
+	return nil, nil
+}
+
 func (c *checker) mismatch(at syntax.Node, got, want Type) {
 	fix := ""
 	why := ""
@@ -220,6 +239,7 @@ func (c *checker) mismatch(at syntax.Node, got, want Type) {
 		why = c.cannot(x)
 	}
 	at = first(at)
+	ng, nw := numberArg(got, want)
 	switch {
 	case why != "":
 		fix = ": " + why
@@ -230,6 +250,8 @@ func (c *checker) mismatch(at syntax.Node, got, want Type) {
 		fix = ": it may be null, so test it first, or give the value to use instead with ?:"
 	case number(got) && number(want):
 		fix = ": write .to" + want.String() + "()"
+	case ng != nil:
+		fix = ": write each " + ng.String() + " in it as a " + nw.String() + ", with .to" + nw.String() + "() where it is made"
 	}
 	if is(nonNull(want), tString) && is(nonNull(got), tChar) && c.charText(at, got, "where a String is wanted") {
 		return

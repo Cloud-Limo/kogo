@@ -533,6 +533,9 @@ func (c *checker) noFunc(at syntax.Node, name string, rt Type, member bool) Type
 		if slices.Sort(homes); homes != nil {
 			return c.errorf(at, "unknown-name", "a %s has no function %s: add import %s", rt, name, strings.Join(homes, " or import "))
 		}
+		if d := named(nonNull(rt)); d != nil && d.file != nil && strings.HasPrefix(d.file.Name, "prelude/") {
+			return c.errorf(at, "unknown-name", "a %s has no function %s: the ones Kogo has are declared in %s", rt, name, d.file.Name)
+		}
 		return c.errorf(at, "unknown-name", "a %s has no function %s", rt, name)
 	case a != nil && !member:
 		t := c.aliased(a).String()
@@ -714,6 +717,9 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 	case bare:
 		c.loose(args, typed)
 		return c.errorf(where, "nullable", "this %s may be null: %s", rt, c.nullFix(recv, "write ?."+name+", or test it for null first"))
+	case len(cands) == 1 && rt != nil && strings.HasPrefix(why, "is not called on"):
+		c.loose(args, typed)
+		return c.errorf(where, "arguments", "a %s has no function %s: Kogo's one %s is %s", rt, name, name, sigs(cands))
 	case len(cands) == 1:
 		c.loose(args, typed)
 		return c.errorf(where, "arguments", "%s %s: it is %s", name, why, sigs(cands))
@@ -1019,8 +1025,8 @@ func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, ty
 	}
 	if tp, ts := settle(k, typed); tp != nil {
 		fix := "there is no Any"
-		if slices.ContainsFunc(ts, whole) && !slices.ContainsFunc(ts, func(t Type) bool { return !whole(t) }) {
-			fix = "write each whole number as a Long, 1L"
+		if !slices.ContainsFunc(ts, func(t Type) bool { return !whole(nonNull(t)) }) {
+			fix = "write each Int as a Long, as 1L or n.toLong()"
 		}
 		c.errorf(where, "no-common-type", "the arguments that settle %s are %s, which have no common type: %s", tp.Name, list("", ts, ""), fix)
 		b[tp] = unknown

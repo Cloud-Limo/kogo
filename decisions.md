@@ -604,11 +604,14 @@ Each entry: what was decided, why, and what would reopen it.
   must name another built-in.
 - **Kogo's async runs are `opus medium 40m`, `fable high 40m` for heavy design** (16 Nov
   2026). Greg set these for Kogo, reviews included at 40m; cusoon2's `pr opus high 40m` is
-  cusoon2's default, not Kogo's. `doc/lead.md` has the table.
-- **The Linear tasks run from `~/Dev/cusoon2-tasks`** (16 Nov 2026), a cusoon2 checkout on
-  `renew` used for nothing else, which the lead pulls when it starts. Not taken:
-  `~/Dev/cusoon2`, where other sessions switch branches and the tasks vanish on any branch
-  older than cusoon2 PR 1486. Reopen if the tasks move out of cusoon2.
+  cusoon2's default, not Kogo's. The pipeline's `doc/lead.md` has the table.
+- **The Linear tasks run from `~/Dev/pipeline`** (17 Dec 2026, DEV-1854), the pipeline's
+  checkout on `main`: the tasks, the steps and the lead's, clerk's and guide's pages moved
+  to `Cloud-Limo/pipeline`, and `AGENTS.md` sends a session to `../pipeline/steps.md`.
+  Before it, from 16 Nov 2026, they ran from `~/Dev/cusoon2-tasks`, a cusoon2 checkout on
+  `renew`, which stays for `test-kogo` and cusoon2's gates. Not taken: a copy of the steps
+  in each `AGENTS.md`, held by a check. Reopen if a product needs a step the other does
+  not.
 - **The lead merges** (16 Nov 2026). The step after a Review is Fix, which pushes and ends
   with a `Fixed:` comment, the issue still In Review; the lead reads the fix commits, runs
   the tests and merges. A Review covers the original diff, and the lead answers for what

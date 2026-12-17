@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="Look for secrets in HEAD's tracked files and in this branch's commits"
-# The lead runs this before every merge (doc/lead.md, Merging): Kogo is
-# public and has no CI. gitleaks is pinned in .mise.toml.
+# The clerk's merge check runs this before every merge (the pipeline's
+# doc/clerk/merge.md): Kogo is public and has no CI. gitleaks is pinned in .mise.toml.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Only what git tracks at HEAD is published: ignored local settings are not.

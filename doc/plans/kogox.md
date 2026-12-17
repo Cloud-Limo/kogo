@@ -154,7 +154,7 @@ Kogo tags releases, since a tag such as `x/v0.1.0` carries no commit.
 
 **When `x/`'s job runs: when a PR changes `x/`, or anything `x/` is
 built from.** Kogo has no CI (`mise-tasks/leaks` says so). The job is
-a step of `lin merge-check`, in cusoon2's
+a step of `lin merge-check`, in the pipeline's
 `mise-tasks/linear-merge-check`, which already picks its checks by the
 PR's paths (`md_only`). It runs `mise run x` when the diff touches
 `x/`, `syntax/`, `check/`, `emit/`, `rt/`, `prelude/`, `cmd/kogo/` or
@@ -284,7 +284,7 @@ harness `internal/kgtest` and the mise task `x`, and move Greg's ruling
 rewritten in `x/` on the harness (22). `emit_test.go`'s `TestUtf8` (88) moves, and
 `TestTextByChar` (50) splits: `nameEnd` and `escape` move, while
 `commentEnd`, `codes` and an `isDigit` case stay in core. Spec 3 and 14
-and `kogo.kg`'s comment follow, as do `doc/clerk/merge.md`'s list of
+and `kogo.kg`'s comment follow, as do the pipeline's `doc/clerk/merge.md`'s list of
 checks, `prelude/README.md`'s line and `kogo.text`'s For. *Budget:*
 written 34 / 255, and moved 184 / 164 (section 5's totals). *Done
 when:* `mise exec -- go test -count=1 ./...` passes in core and in

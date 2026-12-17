@@ -86,7 +86,7 @@ on a path that moves money does not wait: it is mended Kotlin first,
 in the slice's PR when that is a line or two with its test, or else in
 a follow-up parked on the slice's merge, which the lead files from the
 clerk's `Went ahead:` note: it does not hold the PR that found it
-(`doc/clerk.md`, On a Review). The rest are decided one by
+(the pipeline's `doc/clerk.md`, On a Review). The rest are decided one by
 one, in a sitting after the port is code complete.
 
 For one, the storefront's `bookerProfile` answers a visitor null, and

@@ -11907,3 +11907,28 @@ conditions, so that a new check is a change here (DEV-1850, ruling 6).
 
 Reopens if the clerk's check changes again before it calls this one
 (DEV-1864), or if a caller needs another base.
+
+## A run's box is set up by Kogo's own command (DEV-1866), 17 Dec 2026
+
+`mise run box-setup` does what the pipeline's wrapper did for a Kogo
+run (its `kogo_setup`), and `--beside` what it did for Kogo cloned
+beside a cusoon2 run (`kogo_beside`'s `mise install go`), so that a
+setup step added here reaches a run with no pipeline PR (DEV-1856,
+slice 1b). Nothing calls it until DEV-1856's slice 1c.
+
+- `mise trust`, the clone and the failure policy stay the wrapper's;
+  the command assumes a trusted tree. Not taken: trusting itself,
+  which is the caller's call to make.
+- It is called as `mise run --skip-tools box-setup [--beside]`, with
+  the tree as the working directory: mise's `task.run_auto_install`,
+  on by default, would install every tool `.mise.toml` pins before
+  the script starts, Java and Kotlin on a cusoon2 box that `--beside`
+  exists to keep them off, and a failed download there ends in mise
+  with no line of ours. Not taken: `task.run_auto_install = false`
+  in `.mise.toml`, which would change every Kogo task for everyone.
+- A failing step's last line of ours is `box-setup: fail: <the
+  command>` (mise adds its own after), exit 1, in `merge-check`'s
+  wording; an argument other than `--beside` is refused with exit 2.
+  Not taken: ignoring it.
+
+Reopens if Kogo beside a cusoon2 run comes to need more than Go.

@@ -22,8 +22,8 @@ func handlePkg(h string) (pkg, name string) {
 func (c *checker) extensions(ext []*syntax.File) {
 	for _, f := range ext {
 		c.file = f
-		if name := f.Package.Name; name == "kogo" || strings.HasPrefix(name, "kogo.") || name == "kotlin" || strings.HasPrefix(name, "kotlin.") {
-			c.errorf(f.Package, "kogo-package", "package %s is the prelude's or Kotlin's, and an extension's is not kogo, kotlin or under them: rename it", name)
+		if name := f.Package.Name; kept(name) || name == "kotlin" || strings.HasPrefix(name, "kotlin.") {
+			c.errorf(f.Package, "kogo-package", "package %s is the prelude's, kogox's or Kotlin's, and an extension's is not kogo, kotlin or under them or kogox: rename it", name)
 		}
 		for _, d := range f.Decls {
 			fd, ok := d.(*syntax.FunDecl)

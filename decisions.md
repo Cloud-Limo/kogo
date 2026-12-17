@@ -11879,7 +11879,7 @@ from `kogo.text` to `kogox.scan`, `x/scan`:
 - `doc/plans/kogox.md` still names the five: it is the record of the
   plan. Not taken: rewriting it to pass the grep.
 
-## Kogo's merge check is its own command (DEV-1855)
+## Kogo's merge check is its own command (DEV-1855), 17 Dec 2026
 
 `mise run merge-check` runs what the pipeline's clerk ran for a Kogo
 PR (its `linear-merge-check` at e7578f3), in its order and on its

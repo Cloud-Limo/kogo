@@ -11839,6 +11839,13 @@ Slice 1's own calls (DEV-1846):
 - Where Kogo is replaced by a directory and `x` is not required, the
   message says to require `x` and replace it by that directory's `x`,
   since there is no commit to `go get`.
+- Where go.mod does not require Kogo at all, the import is
+  `kogox-module` in the words section 3 gives outside a module: run
+  kogo as `go tool kogo` from the module that requires Kogo. Not
+  taken: `go get` Kogo, which `go tool kogo` already presumes.
+- A `go list -m` that prints no object for `x`, as it does when
+  go.sum lacks Kogo's lines, is `x` not required. Not taken: a
+  `read` failure, which says nothing an author can act on.
 
 Reopens if a program needs a kogox package pinned apart from Kogo,
 or if `go list` stops being the way an application's modules are read.

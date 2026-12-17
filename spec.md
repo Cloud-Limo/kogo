@@ -23,11 +23,12 @@ each form you write:
 | 17 Commands | `spec/17-commands.md` | a `commands` list |
 | 18 Workers | `spec/18-workers.md` | a `job`, an `effect` and a `work` list |
 
-The library is not here: `prelude/README.md` lists its packages.
-Section 12 gives the prelude's rules and its corners; a package's
-reference is its file, `prelude/<name>.kg` for
-`kogo.<name>`, its declarations and the comments beside them. Read the
-file of each `kogo.` package a file imports.
+The library is not here: section 12 gives its rules and its corners,
+and `prelude/README.md` its packages, a line each; a package's
+reference is its file, `prelude/<name>.kg` for `kogo.<name>`, its
+declarations and the comments beside them. Read `kogo`'s files,
+`prelude/kogo.kg` and `prelude/either.kg`, and the file of each
+`kogo.` package a file imports.
 
 ## 1. The one rule
 
@@ -1425,6 +1426,11 @@ import either: `Uuid.parseOrNull` is Kotlin's own (principle 3, point
 
 Package `kogo.<name>` is `prelude/<name>.kg`, and `kogo` is
 `prelude/kogo.kg` and `prelude/either.kg`.
+
+`prelude/README.md` lists the packages, a line each: what each is
+for, and whose meanings its names carry. An author reads `kogo`'s
+two files, and the file of each `kogo.` package a file imports; a
+package no file imports need not be read.
 
 **Reading a package's file.** An `external` declaration is one Go
 provides (section 13). An `external fun` or `val` with a receiver is a

@@ -11719,18 +11719,23 @@ Reopens if a program of the request shape needs changing state in
 memory, as a cache or a limiter, which neither Postgres nor a binding
 of the prelude's gives.
 
-## The prelude's map in spec 12 (DEV-1842), 17 Dec 2026
+## The prelude's map is `prelude/README.md` (DEV-1842), 17 Dec 2026
 
-Greg, 17 Dec 2026: an author should not pay to know what they do not
-use. Section 12 gets a table of the prelude's packages, a line each,
-with what a package is for and whose meanings its names carry; an
-author reads `prelude/kogo.kg` and the files of what a file imports.
+The map an author is pointed at is `prelude/README.md`'s table, by
+Greg's ruling of 11 Dec 2026 (DEV-1658: a reader finds what the
+library has in one place), which `prelude_test.go` holds to the files.
+What Greg asked for on 17 Dec 2026, that an author not pay to know
+what they do not use, adds to it a column of whose meanings a
+package's names carry, and section 12's rule: an author reads `kogo`'s
+two files and the file of each package a file imports.
 
-- **`prelude/README.md`'s table stays beside it**, since
-  `prelude_test.go` reads it to hold each file to a row, and this
-  issue changes no code. Not taken: cutting it and pointing the test
-  at spec 12's table, about 5 / 5, which leaves one table to keep.
-- **The table has no File column**: the paragraph above it says
-  which file a package is. Not taken: repeating that per row.
+- Not taken: a second table in section 12, whose descriptions drift
+  from README's, as `kogo.text`'s two already did.
+- Not taken: the tested table moved into `spec.md`, about 5 / 5,
+  since each tier's directory listing its own packages is the form
+  `kogox` copies (DEV-1843).
+- `kogo`'s two rows split the cell they shared: `kogo.kg`'s names are
+  Kotlin's, `either.kg`'s Arrow's.
 
-Reopens if the two tables are found to disagree.
+Reopens if `kogox`'s list is found to want the same table as
+`kogo`'s.

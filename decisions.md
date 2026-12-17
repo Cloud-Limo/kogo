@@ -11919,8 +11919,16 @@ slice 1b). Nothing calls it until DEV-1856's slice 1c.
 - `mise trust`, the clone and the failure policy stay the wrapper's;
   the command assumes a trusted tree. Not taken: trusting itself,
   which is the caller's call to make.
-- A failing step's last line is `box-setup: fail: <the command>`,
-  exit 1, in `merge-check`'s wording; an argument other than
-  `--beside` is refused with exit 2. Not taken: ignoring it.
+- It is called as `mise run --skip-tools box-setup [--beside]`, with
+  the tree as the working directory: mise's `task.run_auto_install`,
+  on by default, would install every tool `.mise.toml` pins before
+  the script starts, Java and Kotlin on a cusoon2 box that `--beside`
+  exists to keep them off, and a failed download there ends in mise
+  with no line of ours. Not taken: `task.run_auto_install = false`
+  in `.mise.toml`, which would change every Kogo task for everyone.
+- A failing step's last line of ours is `box-setup: fail: <the
+  command>` (mise adds its own after), exit 1, in `merge-check`'s
+  wording; an argument other than `--beside` is refused with exit 2.
+  Not taken: ignoring it.
 
 Reopens if Kogo beside a cusoon2 run comes to need more than Go.

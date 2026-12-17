@@ -196,7 +196,8 @@ calls, how many got past its door, and of those drawn for a state, how
 many reached it. Then plant one bug or more in the port (a cent off, a
 dropped `where`, a swapped share), all in one run, see the comparison
 exit 1 and name the right case for each, and say so in the handoff:
-rule 6 applied to the comparison itself. The handoff's `0 differ` is a
+the Handoff bullet of the pipeline's `steps.md`, seeing a new test
+fail, applied to the comparison itself. The handoff's `0 differ` is a
 whole run's.
 
 **Add what the prelude declares.** What the prelude has is what
@@ -231,9 +232,9 @@ Java library's function, the port asks who would see the difference if
 the short form were written: a customer, an op, a stored row, or the
 answer of an outside service. If nobody but the comparison, it writes
 the short form, leaves that difference out of the comparison on its
-case, and puts it under Decided with the form not taken; rule 6 of
-`AGENTS.md` lets Decided loosen the comparison so, and the Code review
-checks the claim of who sees it. If somebody, the
+case, and puts it under Decided with the form not taken; the Handoff
+bullet of the pipeline's `steps.md` lets Decided loosen the comparison
+so, and the Code review checks the claim of who sees it. If somebody, the
 handoff names the prelude function that would do it, of either kind
 above: the prelude may grow to keep a port short. Until it is built
 the port writes the shortest thing that keeps what is seen, under

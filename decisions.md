@@ -11850,3 +11850,28 @@ Slice 1's own calls (DEV-1846):
 
 Reopens if a program needs a kogox package pinned apart from Kogo,
 or if `go list` stops being the way an application's modules are read.
+
+Slice 2's own calls (DEV-1847), which moved `Utf8` and its ten names,
+`fromCodePoint`, `unicodeLetter`, `unicodeLower` and `unicodeUpper`
+from `kogo.text` to `kogox.scan`, `x/scan`:
+
+- `x/`'s harness, `x/internal/kgtest`, checks against the whole real
+  prelude with `x`'s files added, as `kogo` hands them over, and emits
+  with them as extensions. So `TestUtf8Byte` now runs on the real
+  prelude, where it ran on `check`'s small test prelude with
+  `text.kg` pasted in. Not taken: copying `check`'s test prelude into
+  `x/`, which is core's to change.
+- `x/README.md`'s test reads `x`'s files through the harness, which
+  takes what `kogo` takes (no `_test.kg`, nothing under `testdata`),
+  and lives at `x/`'s root, as package `x`, which holds only it. Not
+  taken: a package of its own under `internal`, away from the README.
+- The `isDigit` case that stays in core's `TestTextByChar` is a
+  function of its own, `digits`, over `x1٣_`, with U+0663 a digit as
+  `nameEnd`'s case had it. Not taken: keeping `nameEnd` in core on
+  Kotlin's `isLetter`, which Kogo does not have.
+- `prelude/kogo.kg`'s comment on `isDigit` names `kogox.scan` and
+  `x/scan/scan.kg` but not `unicodeLetter`, so that no core file names
+  the five. Not taken: `kogox.scan`'s `unicodeLetter`, as the plan's
+  section 4 wrote it, which its own Done when's grep refuses.
+- `doc/plans/kogox.md` still names the five: it is the record of the
+  plan. Not taken: rewriting it to pass the grep.

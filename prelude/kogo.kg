@@ -230,8 +230,8 @@ external fun Char.digitToInt(): Int
 external fun Char.isWhitespace(): Boolean
 // A digit is of Unicode's Nd, a half of a pair is none, and Go's table
 // agrees with Java 21's on every UTF-16 unit. Kotlin's isLetter is not
-// here: its table moves with the JDK, so a letter is kogo.text's
-// unicodeLetter(c.code), on Go's table.
+// here: its table moves with the JDK, so a letter is kogox.scan's,
+// on Go's table (x/scan/scan.kg).
 external fun Char.isDigit(): Boolean
 external val Char.code: Int
 

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+#MISE description="Make a run's box fit to build and test Kogo; --beside, to serve cusoon2's test-kogo"
+# Run as the agent user, once mise trusts this tree (DEV-1866). Plain:
+# start Postgres, mise install, mise run testdb. With --beside, said
+# when Kogo is cloned beside a cusoon2 run: mise install go, and nothing
+# else. Each step is safe to repeat; the first that fails stops it, with
+# `box-setup: fail: <step>` as the last line it prints, and exit 1.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+step() { "$@" || { echo "box-setup: fail: $*" >&2; exit 1; }; }
+case "$*" in
+  --beside) step mise install go ;;
+  "") step sudo -n systemctl start postgresql
+      step mise install
+      step mise run testdb ;;
+  *) echo "box-setup: fail: takes no argument but --beside, not $*" >&2; exit 2 ;;
+esac

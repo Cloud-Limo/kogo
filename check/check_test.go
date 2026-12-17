@@ -708,7 +708,8 @@ func TestTypes(t *testing.T) {
 		{"interface I {\n    fun card(‸key: Int = 0): Int\n}", "interface-fun", "state key at each call, or add a top-level fun that does"},
 		{"interface Texty {\n    ‸fun string(): String\n}", "go-name", "fun string() with no parameter becomes Go's String method"},
 		{"interface I {\n    ‸fun String(): String\n}", "go-name", "fun String() with no parameter becomes Go's String method"},
-	})	// Where a second type argument differs too, the number's advice would not be all of it.
+	})
+	// Where a second type argument differs too, the number's advice would not be all of it.
 	if _, errs := run(t, "fun f(m: Map<String, Int>): Map<Int, Long> = m"); len(errs) != 1 || errs[0].Message != "this is a Map<String, Int> where a Map<Int, Long> is wanted" {
 		t.Errorf("got %v, want the plain type-mismatch alone", errs)
 	}

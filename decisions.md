@@ -11952,9 +11952,12 @@ beside the one it replaces:
   number among their type arguments, at any depth: "this is a
   List<Int> where a List<Long> is wanted: write each Int in it as a
   Long, with .toLong() where it is made", for nothing after "wanted".
+  Only where the number is the one argument that differs: a
+  Map<String, Int> where a Map<Int, Long> is wanted keeps the plain
+  words.
   Not taken: `.map { it.toLong() }`, which fits a `List` alone.
 - `arguments`, where the one function of the name is called on a
-  receiver it does not take: "a String has no function drop: Kogo's one
+  receiver it does not take: "a String has no function drop: the one
   drop is fun <T> List<T>.drop(n: Int): List<T>", for "drop is not
   called on a String: it is ...". Where several of the name are
   declared, `no-overload` lists them, unchanged.
@@ -11967,7 +11970,10 @@ beside the one it replaces:
   taken: listing the functions the type has, many for `String`.
 - `sql-rejected` for Postgres's 42P01: "relation \"x\" does not exist:
   spell it as the schema does, or migrate the database DATABASE_URL
-  names", the refusal's own words kept before it. Not taken: asking
+  names, which may not have it yet", the refusal's own words kept
+  before it. Only a message beginning "relation " gets it: Postgres
+  gives 42P01 for "missing FROM-clause entry" too, which a migration
+  does not mend. Not taken: asking
   the database whether any migration ran, which the pass does not know
   how to tell.
 

@@ -708,7 +708,10 @@ func TestTypes(t *testing.T) {
 		{"interface I {\n    fun card(‸key: Int = 0): Int\n}", "interface-fun", "state key at each call, or add a top-level fun that does"},
 		{"interface Texty {\n    ‸fun string(): String\n}", "go-name", "fun string() with no parameter becomes Go's String method"},
 		{"interface I {\n    ‸fun String(): String\n}", "go-name", "fun String() with no parameter becomes Go's String method"},
-	})
+	})	// Where a second type argument differs too, the number's advice would not be all of it.
+	if _, errs := run(t, "fun f(m: Map<String, Int>): Map<Int, Long> = m"); len(errs) != 1 || errs[0].Message != "this is a Map<String, Int> where a Map<Int, Long> is wanted" {
+		t.Errorf("got %v, want the plain type-mismatch alone", errs)
+	}
 }
 
 // A value that holds a function is not compared (spec.md 3), where the
@@ -987,8 +990,8 @@ func TestCalls(t *testing.T) {
 		{"fun g(a: Int): Int = a\nfun f(): Int = ‸g(1, a = 2)", "arguments", "g is given a twice"},
 		{"fun f(xs: List<Int>): Int = xs.‸first(1)", "arguments", "first takes 0 arguments, and 1 are written"},
 		{"fun f(n: Int): Int = n.‸size", "unknown-name", "an Int has no property size"},
-		{"fun f(n: Int): Int = n.‸first()", "arguments", "an Int has no function first: Kogo's one first is fun <T> List<T>.first(): T"},
-		{"package kogo\nexternal fun <T> List<T>.drop(n: Int): List<T>\n---\nfun f(s: String): String = s.‸drop(1)", "arguments", "a String has no function drop: Kogo's one drop is fun <T> List<T>.drop(n: Int): List<T>"},
+		{"fun f(n: Int): Int = n.‸first()", "arguments", "an Int has no function first: the one first is fun <T> List<T>.first(): T"},
+		{"package kogo\nexternal fun <T> List<T>.drop(n: Int): List<T>\n---\nfun f(s: String): String = s.‸drop(1)", "arguments", "a String has no function drop: the one drop is fun <T> List<T>.drop(n: Int): List<T>"},
 		{"fun f(n: Int): Int = n.‸nope()", "unknown-name", "an Int has no function nope"},
 		{"fun Int.double(): Int = this * 2\nfun f(): Int = ‸double()", "arguments", "double is called on a value: it is fun Int.double(): Int"},
 		{"fun f(s: String?): Int = s.‸compareTo(\"\")", "nullable", "this String? may be null: write ?.compareTo, or test it for null first"},

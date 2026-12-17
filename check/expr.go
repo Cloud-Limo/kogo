@@ -222,14 +222,19 @@ func numberArg(got, want Type) (Type, Type) {
 	if !ok || !ok2 || g.Decl != w.Decl || len(g.Args) != len(w.Args) {
 		return nil, nil
 	}
+	var x, y Type
 	for i, a := range g.Args {
-		if x, y := nonNull(a), nonNull(w.Args[i]); number(x) && number(y) && !is(x, y.(*Named)) {
-			return x, y
-		} else if x, y := numberArg(a, w.Args[i]); x != nil {
-			return x, y
+		if same(a, w.Args[i]) {
+			continue
+		} else if x != nil {
+			return nil, nil // a second argument differs too
+		} else if p, q := nonNull(a), nonNull(w.Args[i]); number(p) && number(q) && !is(p, q.(*Named)) {
+			x, y = p, q
+		} else if x, y = numberArg(a, w.Args[i]); x == nil {
+			return nil, nil
 		}
 	}
-	return nil, nil
+	return x, y
 }
 
 func (c *checker) mismatch(at syntax.Node, got, want Type) {

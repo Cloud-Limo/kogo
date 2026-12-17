@@ -303,6 +303,8 @@ func TestErrors(t *testing.T) {
 			"sql-rejected", `column b.legal_nam does not exist. Perhaps you meant to reference the column "b.legal_name". (Postgres 42703)`},
 		{"a table the database lacks", `select id from «businesses`,
 			"sql-rejected", `relation "businesses" does not exist: spell it as the schema does, or migrate the database DATABASE_URL names`},
+		{"a table the query does not name", `select «x.id from business b`,
+			"sql-rejected", `missing FROM-clause entry for table "x" (Postgres 42P01)`},
 		{"a mistyped comparison",
 			"select id from business\nwhere legal_name «= 42", "sql-rejected", "operator does not exist: text = integer"},
 		{"an unknown enum label",

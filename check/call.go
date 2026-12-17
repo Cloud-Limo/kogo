@@ -719,7 +719,7 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 		return c.errorf(where, "nullable", "this %s may be null: %s", rt, c.nullFix(recv, "write ?."+name+", or test it for null first"))
 	case len(cands) == 1 && rt != nil && strings.HasPrefix(why, "is not called on"):
 		c.loose(args, typed)
-		return c.errorf(where, "arguments", "a %s has no function %s: Kogo's one %s is %s", rt, name, name, sigs(cands))
+		return c.errorf(where, "arguments", "a %s has no function %s: the one %s is %s", rt, name, name, sigs(cands))
 	case len(cands) == 1:
 		c.loose(args, typed)
 		return c.errorf(where, "arguments", "%s %s: it is %s", name, why, sigs(cands))

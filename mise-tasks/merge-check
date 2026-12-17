@@ -6,7 +6,8 @@
 #     CUSOON2=<a cusoon2 checkout> mise run merge-check
 #
 # Each check runs in this order, and the first that fails stops it, with
-# `merge-check: fail: <check>: <why>` as the last line and exit 1:
+# `merge-check: fail: <check>: <why>` as the last line it prints (mise
+# adds its own after), and exit 1:
 #
 # - mise run testdb, then go test ./... (named `go test`)
 # - mise run x, when x/go.mod is here and the diff touches x/ or what

@@ -1601,7 +1601,8 @@ func TestKogox(t *testing.T) {
 	}
 	for _, c := range [][2]string{ // what go.mod requires, and the refusal
 		{"\t" + kogoModule + " " + commitA + "\n", `{"file":"app.kg","line":3,"column":8,"code":"kogox-module","message":"package kogox.scan is kogox's, which this application's go.mod (go.mod) does not require: run go get github.com/Cloud-Limo/kogo/x@aaaaaaaaaaaa there, the commit it pins github.com/Cloud-Limo/kogo at"}`},
-		{"\t" + kogoModule + " " + commitB + "\n\t" + kogoxModule + " " + commitA + "\n", `{"file":"app.kg","line":3,"column":8,"code":"kogox-version","message":"package kogox.scan is kogox's, which this application's go.mod (go.mod) requires github.com/Cloud-Limo/kogo/x at aaaaaaaaaaaa and github.com/Cloud-Limo/kogo at bbbbbbbbbbbb: kogox is read by the kogo of its own commit, so run go get github.com/Cloud-Limo/kogo/x@bbbbbbbbbbbb there"}`},
+		{"\t" + kogoxModule + " " + commitA + "\n", `{"file":"app.kg","line":3,"column":8,"code":"kogox-module","message":"package kogox.scan is kogox's, which this application's go.mod (go.mod) does not require github.com/Cloud-Limo/kogo: run kogo as go tool kogo from the module that requires github.com/Cloud-Limo/kogo"}`},
+		{"\t" + kogoModule + " " + commitB + "\n\t" + kogoxModule + " " + commitA + "\n",`{"file":"app.kg","line":3,"column":8,"code":"kogox-version","message":"package kogox.scan is kogox's, which this application's go.mod (go.mod) requires github.com/Cloud-Limo/kogo/x at aaaaaaaaaaaa and github.com/Cloud-Limo/kogo at bbbbbbbbbbbb: kogox is read by the kogo of its own commit, so run go get github.com/Cloud-Limo/kogo/x@bbbbbbbbbbbb there"}`},
 	} {
 		require, want := c[0], c[1]
 		standInX(t, require)

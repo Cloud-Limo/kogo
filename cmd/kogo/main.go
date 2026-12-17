@@ -429,6 +429,9 @@ func kogox(files []*syntax.File, out *json.Encoder) (lib []*syntax.File, exts []
 	if len(commit) > 12 {
 		commit = commit[len(commit)-12:]
 	}
+	if core.Error != nil {
+		return refuse("kogox-module", fmt.Sprintf("this application's go.mod (%s) does not require %s: run kogo as go tool kogo from the module that requires %s", mod, kogoModule, kogoModule))
+	}
 	if missing := fmt.Sprintf("this application's go.mod (%s) does not require: ", mod); x.Error != nil && version(core) == "" {
 		return refuse("kogox-module", missing+fmt.Sprintf("require it there, and replace it by %s, the directory x of %s's", filepath.Join(core.Dir, "x"), kogoModule))
 	} else if x.Error != nil {

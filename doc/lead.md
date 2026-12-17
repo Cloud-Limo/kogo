@@ -238,7 +238,8 @@ Kotlin's meaning, that is a rule (`doc/design.md`, principle 3, point
 operator on a prelude type counts, as `compareTo` behind `<`. One
 that is data or an engine (point 5: a locale's words, a pattern
 language, a float's last digits, randomness) goes to Greg, and so
-does one that would be Kogo's own, or differ from Kotlin's in ordinary use.
+does one that would be Kogo's own, or differ from Kotlin's in ordinary
+use.
 
 A prelude gap a handoff names gets a Kogo issue at once, since adding
 a name moves no emitted Go. A Ruling that says

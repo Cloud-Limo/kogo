@@ -38,11 +38,7 @@ is building it because he wants to; do not argue whether it is practical.
    terms go anywhere, PR comments included. `mise run leaks` looks
    for secrets.
 2. Refuse features the task does not need. Every line costs, tests
-   included; give sizes (code / tests) with any proposal, in lines
-   and never in days: agents write all of Kogo, and a guess in days
-   assumes a person. Where time matters, give the pace the git log
-   shows, and name apart what that pace does not shrink: Greg's
-   calls, and a cost that lasts after the work lands.
+   included; give sizes (code / tests) with any proposal.
 3. Each component (SQL pass, parser, checker, emitter) is a separate Go
    package with its own tests, usable without the others.
 4. Errors are machine-readable (file, line, column, code, message) and
@@ -50,11 +46,7 @@ is building it because he wants to; do not argue whether it is practical.
 5. A change to the language changes `spec.md`, or the `spec/` file of
    the form it touches, in the same commit; a change to a prelude
    package changes its file's comments in the same commit.
-6. Test what the language promises. See each new test fail with its
-   fix taken out, never the old test run against the new code, and say
-   how under Verified. A change does not loosen a test or a check in
-   order to pass (an assertion, a lint, a CI step), unless the
-   handoff's Decided says so and why.
+6. Test what the language promises.
 
 ## Workflow
 

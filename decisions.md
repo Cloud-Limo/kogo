@@ -9696,6 +9696,7 @@ proposal for `doc/way.md`, which changes only on Greg's word:
 - **Sizes in lines go in `AGENTS.md`, rule 2**, which every Kogo
   session reads, an async run included. Not taken: `doc/lead.md`
   alone, since a run's Handoff or a research answer gives sizes too.
+  *Superseded 17 Dec 2026 by DEV-1857: the rule is in the pipeline's `steps.md`.*
 - **The tests for a rule of the Kogo way go in `doc/way.md`'s
   opening**, where any session that changes it reads them. Not taken:
   `doc/guide.md`, which only a sitting with Greg reads.
@@ -9793,6 +9794,7 @@ Greg's rulings:
   wrong. Kept here, with the pipeline's other reasons, so that a
   session asking the question finds the answer. Not taken: cusoon2's
   `doc/plans/linear-workflow.md`, which only cusoon2's sessions read.
+  *Superseded in part 17 Dec 2026 by DEV-1857: the sentence is in the pipeline's `steps.md`.*
 - **Reopens** on evidence of a new kind, not on the question asked
   again: a defect that reached a main line because its tests and its
   review shared one misreading of the issue; a test written to show

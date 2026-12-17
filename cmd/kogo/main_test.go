@@ -1,12 +1,14 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -1345,9 +1347,11 @@ sealed interface Shape { fun twice(): Double }
 	if n := strings.Count(out, "\n"); n != 10 {
 		t.Errorf("%d errors, want 10\n%s", n, out)
 	}
-	os.WriteFile(filepath.Join(ext, "ext.kg"), []byte(strings.Replace(binding[:strings.Index(binding, "@Extension external fun now")], "package app.ext", "package kogo.time", 1)), 0o644)
-	if _, out := kogoExt(t, ext, map[string]string{"app.kg": "package app\n"}); !strings.Contains(out, `"line":1,"column":9,"code":"kogo-package"`) {
-		t.Errorf("an extension in the prelude's package passes\n%s", out)
+	for _, pkg := range []string{"kogo.time", "kogox.scan"} {
+		os.WriteFile(filepath.Join(ext, "ext.kg"), []byte(strings.Replace(binding[:strings.Index(binding, "@Extension external fun now")], "package app.ext", "package "+pkg, 1)), 0o644)
+		if _, out := kogoExt(t, ext, map[string]string{"app.kg": "package app\n"}); !strings.Contains(out, `"line":1,"column":9,"code":"kogo-package"`) {
+			t.Errorf("an extension in %s passes\n%s", pkg, out)
+		}
 	}
 	program["app.kg"] = "@file:OptIn(Extension::class)\n\npackage app\n\nimport app.ext.Extension\nimport app.ext.Size\nimport app.ext.width\n\nfun w(): Double = width(Size(1.0))\n"
 	os.WriteFile(filepath.Join(ext, "ext.kg"), []byte(binding[:strings.Index(binding, "@Extension external fun now")]), 0o644)
@@ -1530,5 +1534,113 @@ func TestMigrate(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"migrate", dir}, &stdout, &stderr); code != 1 || !strings.Contains(stdout.String(), `"code":"migrate-ahead"`) || stderr.Len() > 0 {
 		t.Fatalf("exit %d, %s%s", code, &stdout, &stderr)
+	}
+}
+
+// kogox's two commits in standInX, A and B.
+const (
+	commitA = "v0.0.0-20261217000000-aaaaaaaaaaaa"
+	commitB = "v0.0.0-20261217010000-bbbbbbbbbbbb"
+)
+
+// standInX serves Kogo at commits A and B, and kogox at A, from a
+// file:// GOPROXY to an empty module cache, and makes kogo run in an
+// application module whose go.mod requires what require gives. kogox
+// holds package kogox.scan, with a test file and a testdata file that
+// do not parse, which kogo leaves out.
+func standInX(t *testing.T, require string) (app string) {
+	dir := t.TempDir()
+	proxy := filepath.Join(dir, "proxy", "github.com", "!cloud-!limo", "kogo")
+	serve := func(mod string, files map[string]string, versions ...string) {
+		at := filepath.Join(proxy, strings.TrimPrefix(strings.TrimPrefix(mod, kogoModule), "/"), "@v")
+		os.MkdirAll(at, 0o755)
+		os.WriteFile(filepath.Join(at, "list"), []byte(strings.Join(versions, "\n")+"\n"), 0o644)
+		for _, v := range versions {
+			os.WriteFile(filepath.Join(at, v+".info"), []byte(`{"Version":"`+v+`","Time":"2026-12-17T00:00:00Z"}`), 0o644)
+			os.WriteFile(filepath.Join(at, v+".mod"), []byte("module "+mod+"\n\ngo 1.27\n"), 0o644)
+			var z bytes.Buffer
+			w := zip.NewWriter(&z)
+			for name, text := range maps.All(files) {
+				f, _ := w.Create(mod + "@" + v + "/" + name)
+				f.Write([]byte(text))
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+			os.WriteFile(filepath.Join(at, v+".zip"), z.Bytes(), 0o644)
+		}
+	}
+	serve(kogoModule, map[string]string{"go.mod": "module " + kogoModule + "\n\ngo 1.27\n"}, commitA, commitB)
+	serve(kogoxModule, map[string]string{
+		"go.mod":            "module " + kogoxModule + "\n\ngo 1.27\n",
+		"scan/scan.kg":      "package kogox.scan\n\nexternal fun shout(text: String): String\n",
+		"scan/scan_test.kg": "not kogo",
+		"testdata/a.kg":     "not kogo",
+	}, commitA)
+	app = filepath.Join(dir, "app")
+	os.MkdirAll(app, 0o755)
+	os.WriteFile(filepath.Join(app, "go.mod"), []byte("module example.com/app\n\ngo 1.27\n\nrequire (\n"+require+")\n"), 0o644)
+	for k, v := range map[string]string{"GOPROXY": "file://" + filepath.Join(dir, "proxy"), "GOMODCACHE": filepath.Join(dir, "cache"), "GOFLAGS": "-modcacherw", "GOSUMDB": "off", "GOPRIVATE": "", "GONOPROXY": "", "GONOSUMDB": "", "GOWORK": "off", "GOTOOLCHAIN": "local"} {
+		t.Setenv(k, v)
+	}
+	t.Chdir(app)
+	// go.sum as an application has it, from a cache then emptied
+	if said, err := exec.Command("go", "mod", "download").CombinedOutput(); err != nil {
+		t.Fatalf("go mod download: %v\n%s", err, said)
+	}
+	os.RemoveAll(filepath.Join(dir, "cache"))
+	return app
+}
+
+// A program that imports a kogox package passes when its application's
+// go.mod requires kogox at Kogo's commit, which kogo downloads to an
+// empty module cache, and is refused at each such import otherwise
+// (spec.md 12).
+func TestKogox(t *testing.T) {
+	program := map[string]string{"app.kg": "package app\n\nimport kogox.scan.shout\n\nfun f(): String = shout(\"a\")\n"}
+	app := standInX(t, "\t"+kogoModule+" "+commitA+"\n\t"+kogoxModule+" "+commitA+"\n")
+	if code, out := kogo(t, program, filepath.Join(app, "out")); code != 0 || out != "" {
+		t.Errorf("exit %d, want 0\n%s", code, out)
+	}
+	if emitted, err := os.ReadFile(filepath.Join(app, "out", "internal", "app", "kogo.go")); !bytes.Contains(emitted, []byte(`"github.com/Cloud-Limo/kogo/x/scan"`)) {
+		t.Errorf("the emitted Go imports no x/scan: %v\n%s", err, emitted)
+	}
+	for _, c := range [][2]string{ // what go.mod requires, and the refusal
+		{"\t" + kogoModule + " " + commitA + "\n", `{"file":"app.kg","line":3,"column":8,"code":"kogox-module","message":"package kogox.scan is kogox's, which this application's go.mod (go.mod) does not require: run go get github.com/Cloud-Limo/kogo/x@aaaaaaaaaaaa there, the commit it pins github.com/Cloud-Limo/kogo at"}`},
+		{"\t" + kogoxModule + " " + commitA + "\n", `{"file":"app.kg","line":3,"column":8,"code":"kogox-module","message":"package kogox.scan is kogox's, which this application's go.mod (go.mod) does not require github.com/Cloud-Limo/kogo: run kogo as go tool kogo from the module that requires github.com/Cloud-Limo/kogo"}`},
+		{"\t" + kogoModule + " " + commitB + "\n\t" + kogoxModule + " " + commitA + "\n", `{"file":"app.kg","line":3,"column":8,"code":"kogox-version","message":"package kogox.scan is kogox's, which this application's go.mod (go.mod) requires github.com/Cloud-Limo/kogo/x at aaaaaaaaaaaa and github.com/Cloud-Limo/kogo at bbbbbbbbbbbb: kogox is read by the kogo of its own commit, so run go get github.com/Cloud-Limo/kogo/x@bbbbbbbbbbbb there"}`},
+	} {
+		require, want := c[0], c[1]
+		standInX(t, require)
+		if code, out := kogo(t, program); code != 1 || out != want+"\n" {
+			t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+		}
+		os.Remove("go.sum") // go list then leaves out what go.mod does not list
+		if code, out := kogo(t, program); code != 1 || out != want+"\n" {
+			t.Errorf("without go.sum: exit %d, want 1\n got %s\nwant %s", code, out, want)
+		}
+	}
+	app = standInX(t, "\t"+kogoModule+" "+commitA+"\n\t"+kogoxModule+" "+commitA+"\n")
+	os.Remove(filepath.Join(filepath.Dir(app), "proxy", "github.com", "!cloud-!limo", "kogo", "x", "@v", commitA+".zip"))
+	if code, out := kogo(t, program); code != 1 || !regexp.MustCompile(`"code":"kogox-module","message":"[^"]* go mod download github.com/Cloud-Limo/kogo/x failed: [^"]*zip`).MatchString(out) {
+		t.Errorf("x's zip lost: exit %d, want 1 and go's own words\n%s", code, out)
+	}
+	t.Chdir(t.TempDir())
+	if code, out := kogo(t, program); code != 1 || !strings.Contains(out, `"code":"kogox-module","message":"kogo runs in no Go module: run it as go tool kogo`) {
+		t.Errorf("outside a module: exit %d, want 1\n%s", code, out)
+	}
+}
+
+// A program that imports no kogox package runs no go command.
+func TestNoKogox(t *testing.T) {
+	bin := t.TempDir()
+	ran := filepath.Join(bin, "ran")
+	os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\n: >"+ran+"\nexit 1\n"), 0o755)
+	t.Setenv("PATH", bin)
+	if code, out := kogo(t, map[string]string{"app.kg": "package app\n\nimport kogo.time.Instant\n\nfun f(i: Instant): Instant = i\n"}); code != 0 || out != "" {
+		t.Errorf("exit %d, want 0\n%s", code, out)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("kogo ran go")
 	}
 }

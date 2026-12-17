@@ -28,13 +28,14 @@ and `prelude/README.md` its packages, a line each; a package's
 reference is its file, `prelude/<name>.kg` for `kogo.<name>`, its
 declarations and the comments beside them. Read `kogo`'s files,
 `prelude/kogo.kg` and `prelude/either.kg`, and the file of each
-`kogo.` package a file imports.
+`kogo.` or `kogox.` package a file imports.
 
 ## 1. The one rule
 
 Where a construct is valid in both Kotlin and Kogo it means the same thing.
 A Kogo file need not compile as Kotlin. A Kogo file imports only from
-its own application and from `kogo.` packages, whose names keep
+its own application, from `kogo.` packages and from the `kogox.`
+packages its application requires (section 12), whose names keep
 Kotlin's, `java.time`'s and Arrow's spelling and meaning, but for the
 corners section 12 lists: `kogo.time.Instant` is `java.time.Instant`,
 `kogo.test.assertEquals` is `kotlin.test.assertEquals`. Kogo has four kinds of
@@ -114,7 +115,7 @@ import kogo.time.Instant
 - The declarations of package `kogo` (section 12, and the functions of
   sections 8 and 9) are in scope in every file. The prelude's other
   packages, as `kogo.time`, are imported by name. A program's package is
-  not `kogo` or under it. A package's own type or val is meant before one
+  not `kogo`, or under `kogo` or `kogox`. A package's own type or val is meant before one
   of package `kogo` or a built-in type, as in Kotlin.
 - A file named `_test.kg` is a test file (section 16). It is in its
   package as any file is, but only a test file may name what one
@@ -1427,9 +1428,19 @@ import either: `Uuid.parseOrNull` is Kotlin's own (principle 3, point
 Package `kogo.<name>` is `prelude/<name>.kg`, and `kogo` is
 `prelude/kogo.kg` and `prelude/either.kg`.
 
+`kogox` is a library Kogo keeps outside its core, for what is general
+but outside the request shape: package `kogox.<name>` is
+`x/<name>/*.kg`, beside its Go, in the Go module
+`github.com/Cloud-Limo/kogo/x`. A program uses one in two steps: a
+file imports from it, and the application's go.mod requires that
+module at the commit it requires `github.com/Cloud-Limo/kogo` at. A
+file that imports from it without that is refused (`kogox-module`,
+`kogox-version`). Its names keep the prelude's promise, and its files
+are its reference, as the prelude's are.
+
 `prelude/README.md` lists the packages, a line each: what each is
 for, and whose meanings its names carry. An author reads `kogo`'s
-two files, and the file of each `kogo.` package a file imports; a
+two files, and the file of each `kogo.` or `kogox.` package a file imports; a
 package no file imports need not be read.
 
 **Reading a package's file.** An `external` declaration is one Go

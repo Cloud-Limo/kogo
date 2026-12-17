@@ -1,4 +1,5 @@
 /bin/
+/kogo
 /.mise.local.toml
 *.test
 *.out

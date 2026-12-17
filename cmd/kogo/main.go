@@ -18,6 +18,13 @@
 // behind each is the Go package in its own directory, so that
 // directory lies in a Go module. A program's walk passes over ext.
 //
+// A program that imports a kogox. package (spec.md 12) is checked
+// with kogox's binding files, which kogo finds with go list -m from
+// the Go module it runs in. That module requires
+// github.com/Cloud-Limo/kogo/x at the commit it requires Kogo at, and
+// kogo refuses each such import otherwise (kogox-module,
+// kogox-version). Any other program runs no go command.
+//
 // A file named _test.kg is a test file (spec/16-tests.md): check and test
 // read it, and emit and ts leave it out of the program, as Go leaves
 // out a _test.go, and so does table. test builds and runs <main>, the application's own
@@ -50,6 +57,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -133,6 +141,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fatal.Encode(syntax.Error{Code: "no-source", Message: fmt.Sprintf("no .kg file lies under %s: give the directory that holds the program", args[1])})
 		return 2
 	}
+	lib, xexts, failed, err := kogox(append(slices.Clip(extFiles), files...), out)
+	if err != nil {
+		fatal.Encode(syntax.Error{Code: "read", Message: err.Error()})
+		return 2
+	}
+	if failed { // the checker would add only unknown names
+		return 1
+	}
+	exts = append(exts, xexts...)
 	var sigs check.Signatures
 	var lost error // a failure to ask the database, which stops the check
 	// An effect's table is checked against the database too, though its
@@ -155,7 +172,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return st, err
 		}
 	}
-	info, faults := check.CheckWith(pre, extFiles, files, sigs)
+	info, faults := check.CheckWith(append(slices.Clip(pre), lib...), extFiles, files, sigs)
 	if lost != nil {
 		fatal.Encode(syntax.Error{Code: "sql-check", Message: lost.Error()})
 		return 2
@@ -336,6 +353,147 @@ func begins(file, head string) bool {
 	b := make([]byte, len(head))
 	_, err = io.ReadFull(f, b)
 	return err == nil && string(b) == head
+}
+
+// The modules of Kogo's core and of kogox, its library outside the
+// core (spec.md 12).
+const (
+	kogoModule  = "github.com/Cloud-Limo/kogo"
+	kogoxModule = "github.com/Cloud-Limo/kogo/x"
+)
+
+// A listed module, as go list -m -json gives it.
+type listed struct {
+	Path, Version, Dir string
+	Replace            *struct{ Version, Dir string }
+	Error              *struct{ Err string }
+}
+
+// kogox gives the binding files of kogox when one of files imports a
+// kogox. package, and as extensions, which the emitter takes them for.
+// It finds them from the Go module kogo runs in, which must require
+// kogox at the commit it requires Kogo at, and downloads kogox when the
+// module cache lacks it. Otherwise it writes to out one refusal an
+// import, and fails. A program that imports no kogox. package runs no
+// go command.
+func kogox(files []*syntax.File, out *json.Encoder) (lib []*syntax.File, exts []emit.Extension, failed bool, err error) {
+	var imports []syntax.Error
+	for _, f := range files {
+		for _, i := range f.Imports {
+			if strings.HasPrefix(i.Name, "kogox.") {
+				imports = append(imports, syntax.Error{File: f.Name, Line: i.Line, Column: i.Column, Message: i.Name[:strings.LastIndexByte(i.Name, '.')]})
+			}
+		}
+	}
+	refuse := func(code, why string) ([]*syntax.File, []emit.Extension, bool, error) {
+		for _, e := range imports {
+			e.Code, e.Message = code, "package "+e.Message+" is kogox's, which "+why
+			if !strings.HasPrefix(why, "this application's") {
+				e.Message = why
+			}
+			out.Encode(e)
+		}
+		return nil, nil, true, nil
+	}
+	if len(imports) == 0 {
+		return nil, nil, false, nil
+	}
+	gomod, err := goSays("env", "GOMOD")
+	if err != nil {
+		return refuse("kogox-module", "go env GOMOD failed: "+err.Error())
+	}
+	mod := strings.TrimSpace(string(gomod))
+	if mod == "" || mod == os.DevNull {
+		return refuse("kogox-module", "kogo runs in no Go module: run it as go tool kogo from the module that requires "+kogoModule)
+	}
+	if wd, err := os.Getwd(); err == nil { // as the author would find it
+		if rel, err := filepath.Rel(wd, mod); err == nil {
+			mod = rel
+		}
+	}
+	said, err := goSays("list", "-m", "-e", "-json", kogoModule, kogoxModule)
+	if err != nil {
+		return refuse("kogox-module", fmt.Sprintf("go list -m %s %s failed in %s: %v", kogoModule, kogoxModule, filepath.Dir(mod), err))
+	}
+	var core, x listed
+	version := func(m listed) string {
+		if m.Replace != nil {
+			return m.Replace.Version // "" for a directory
+		}
+		return m.Version
+	}
+	// Without go.sum's lines go list leaves out what go.mod does not
+	// list, so a module it gives no object for is not required.
+	notRequired := &struct{ Err string }{"not required"}
+	core.Error, x.Error = notRequired, notRequired
+	for dec := json.NewDecoder(bytes.NewReader(said)); dec.More(); {
+		var m listed
+		if err := dec.Decode(&m); err != nil {
+			return nil, nil, false, err
+		}
+		switch m.Path {
+		case kogoModule:
+			core = m
+		case kogoxModule:
+			x = m
+		}
+	}
+	commit := version(core)
+	if len(commit) > 12 {
+		commit = commit[len(commit)-12:]
+	}
+	if core.Error != nil {
+		return refuse("kogox-module", fmt.Sprintf("this application's go.mod (%s) does not require %s: run kogo as go tool kogo from the module that requires %s", mod, kogoModule, kogoModule))
+	}
+	if missing := fmt.Sprintf("this application's go.mod (%s) does not require: ", mod); x.Error != nil && version(core) == "" {
+		return refuse("kogox-module", missing+fmt.Sprintf("require it there, and replace it by %s, the directory x of %s's", filepath.Join(core.Dir, "x"), kogoModule))
+	} else if x.Error != nil {
+		return refuse("kogox-module", missing+fmt.Sprintf("run go get %s@%s there, the commit it pins %s at", kogoxModule, commit, kogoModule))
+	}
+	kv, xv := version(core), version(x)
+	switch {
+	case kv == "" || xv == "": // a replace by a directory
+		if kv != "" || xv != "" || !sameDir(x.Dir, filepath.Join(core.Dir, "x")) {
+			return refuse("kogox-version", fmt.Sprintf("this application's go.mod (%s) replaces %s and %s apart: kogox is read by the kogo of its own commit, so replace both, %s by the directory x of %s's", mod, kogoModule, kogoxModule, kogoxModule, kogoModule))
+		}
+	case kv != xv && (len(kv) < 12 || len(xv) < 12 || kv[len(kv)-12:] != xv[len(xv)-12:]):
+		return refuse("kogox-version", fmt.Sprintf("this application's go.mod (%s) requires %s at %s and %s at %s: kogox is read by the kogo of its own commit, so run go get %s@%s there", mod, kogoxModule, xv[max(0, len(xv)-12):], kogoModule, commit, kogoxModule, commit))
+	}
+	if x.Dir == "" { // not in the module cache yet
+		said, err := goSays("mod", "download", "-json", kogoxModule)
+		var got struct{ Dir, Error string } // Error is a string here
+		if json.Unmarshal(said, &got) != nil || got.Dir == "" {
+			why := fmt.Sprint(err)
+			if got.Error != "" {
+				why = got.Error
+			}
+			return refuse("kogox-module", "this application's go.mod requires, but go mod download "+kogoxModule+" failed: "+why)
+		}
+		x.Dir = got.Dir
+	}
+	lib, failed, err = parse(x.Dir, "", out, func(file string) bool {
+		rel, _ := filepath.Rel(x.Dir, file)
+		return !strings.HasSuffix(file, "_test.kg") && !slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), "testdata")
+	})
+	for _, f := range lib {
+		path, err := importPath(filepath.Dir(f.Name))
+		if err != nil {
+			return nil, nil, false, err
+		}
+		exts = append(exts, emit.Extension{File: f, Path: path})
+	}
+	return lib, exts, failed, err
+}
+
+// goSays runs go with args and gives what it writes out, or go's own
+// words when it fails.
+func goSays(args ...string) ([]byte, error) {
+	said, err := exec.Command("go", args...).Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && len(strings.TrimSpace(string(exit.Stderr))) > 0 {
+		err = errors.New(strings.TrimSpace(string(exit.Stderr)))
+	}
+	return said, err
 }
 
 // importPath gives the import path of the directory out: that of the

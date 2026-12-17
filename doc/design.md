@@ -143,7 +143,10 @@ a Go program, which Kogo does not aim to replace.
    column, code) and name the fix. The loop must stay no slower than
    the warm Kotlin build it replaces; speed is a floor, not a claim.
 8. **Core apart from prelude.** Nothing specific to one application
-   lives in the core.
+   lives in the core. Three tiers: core, for what a program of the
+   request shape needs; `kogox`, which Kogo keeps and a program opts
+   into, for what is general but outside that shape; an
+   application's extension for what is its own.
 
 ## Ports
 

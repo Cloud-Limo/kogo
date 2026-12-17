@@ -11739,3 +11739,114 @@ two files and the file of each package a file imports.
 
 Reopens if `kogox`'s list is found to want the same table as
 `kogo`'s.
+
+## `kogox`: packages a program opts into (DEV-1843, DEV-1846), 17 Dec 2026
+
+Greg, 17 Dec 2026: "I suspect over time we WILL need niche
+functionality, and core Kogo need not become bloated for it", and a
+part of Kogo "that can be opted into by authors on a case by case
+basis and which has its own test suite". He said "Build kogox" the
+same day, on the totals of `doc/plans/kogox.md`, section 5, which
+holds the how. Slice 1 (DEV-1846) is `kogo`'s lookup and the checker's
+`kept`; `x/` itself is slice 2's.
+
+Greg's seven rulings, 17 Dec 2026:
+
+1. The name is `kogox`, after `kotlinx.*` and `golang.org/x`: a
+   program writes `import kogox.scan.Utf8`.
+2. A directory `x/` in this repository is a Go module of its own: its
+   binding files, its Go and its tests.
+3. Core's `go test ./...` does not enter it. It has its own test run
+   and its own CI job, which runs only when it must.
+4. A program opts in twice, both visible: the import in the file, and
+   the module in the application's `go.mod`.
+5. Its files are bindings Kogo maintains, as the prelude's are, and
+   may declare what the prelude's may (`Utf8` is an `external class`,
+   which 13.1 refuses an application's extension). No marker.
+6. What goes where: core holds what a program of the request shape
+   needs; `kogox` what is general but outside that shape; an
+   application's own extension (13.1) what is one application's.
+7. `kogox.scan` is first: `Utf8` and its ten names, `fromCodePoint`
+   and the three `unicode` names, moved out of `kogo.text` with their
+   Go and tests. Nothing is cut. The Kotlin names the lexer wanted
+   (`isDigit`, `indexOf` from an offset, `Re2.replace` with a lambda
+   and the rest of `DEV-1841`'s list) stay in core.
+
+The lead's three, 17 Dec 2026, the plan's Open:
+
+- **`x` is pinned at Kogo's own commit.** `kogo` compares the last
+  twelve digits of the two versions `go list -m` gives, and refuses a
+  difference as `kogox-version`; a `replace` by a directory replaces
+  both, `x` by Kogo's directory's `x`. Not taken: letting the two
+  drift, with `x`'s require as a floor, which checks binding files of
+  one commit with the checker of another, and shows the fault as a
+  `go build` error that names nothing the author wrote. Reopens if
+  Kogo tags releases, since a tag carries no commit.
+- **`x/`'s job runs on a path list**: a PR that touches `x/`,
+  `syntax/`, `check/`, `emit/`, `rt/`, `prelude/`, `cmd/kogo/` or
+  `go.mod`, about a second on a merge check. Not taken: on `x/` alone,
+  where a core change that breaks `x/` lands green; nor on every PR
+  not only `.md`, which fails ruling 3's "only when it must".
+- **Spec section 1 takes the third source** as the plan's section 4
+  words it, which follows from rulings 1 and 4.
+
+The plan's other answers, each with what was not taken:
+
+- **`kogo` finds `x/` from the application's go.mod**, by `go list
+  -m` in the directory it runs in, which honours `replace` and
+  `-modfile`, and only when a file imports a `kogox.` package: any
+  other program runs no `go` command. It downloads `x` when the module
+  cache lacks it, since `go tool kogo` fetches Kogo's module alone.
+  Its files are the prelude's to the checker and extensions to the
+  emitter. Not taken: a second `-ext`, a third opt-in of a module
+  cache's path on every build line, under whose 13.1 rules `x/scan`
+  gave 16 refusals; a flag of its own, `-x <dir>`, the same path
+  without the refusals; embedding the files in `kogo`, which needs
+  core to require `x`, a cycle.
+- **A missing module is `kogox-module`**, at each import, before the
+  checker runs, from `cmd/kogo`, since `syntax` and `check` know no
+  go.mod (rule 3). Not taken: the checker's `unknown-import`, which
+  tells the author the package does not exist when it does.
+- **`x/`'s Go may import `rt`, `prelude/kogo/...` and another kogox
+  package's Go**, and its tests `syntax`, `check`, `emit` and
+  `prelude`; emitted Go imports `github.com/Cloud-Limo/kogo/x/<name>`.
+  Not taken: `x/` importing nothing of core, which copies
+  `prelude/kogo`; an exported test harness in core for `x/`, 109
+  lines core then keeps for `x/`'s sake.
+- **`mise run kotlin` and `mise run leaks` do not change.** Not taken:
+  teaching `kotlin` about `x/` before any kogox name takes a Kotlin
+  name.
+- **`kogox` promises what the prelude does**: a name is held to
+  principle 3. Not taken: a lesser promise, under which an import
+  would not say whether `kogox.foo.bar` means Kotlin's `bar`.
+- **One predicate, `kept`**, is the checker's test for a package Kogo
+  keeps, `kogo`, `kogo.` and `kogox.`, at its four places, so
+  overloads by a lambda's result resolve in a kogox file and no program
+  or extension takes a kogox name.
+
+Slice 1's own calls (DEV-1846):
+
+- `kogo` runs `go env GOMOD` before `go list -m`, to tell a directory
+  in no module from one that lacks `x` and to name the go.mod in the
+  message, relative to where `kogo` runs. Not taken: reading `go
+  list`'s error, whose words are `go`'s and change between releases.
+- An import of a `kogox.` package by an application's binding file
+  (`-ext`) asks for `x` as a program's does. Not taken: the program's
+  files alone, which leaves an extension's import an `unknown-import`.
+- `kept` is `kogo`, `kogo.` and `kogox.`, as the plan words it: a
+  package named `kogox` alone is a program's. Not taken: `kogox` too,
+  a name no kogox file takes.
+- Where Kogo is replaced by a directory and `x` is not required, the
+  message says to require `x` and replace it by that directory's `x`,
+  since there is no commit to `go get`.
+- Where go.mod does not require Kogo at all, the import is
+  `kogox-module` in the words section 3 gives outside a module: run
+  kogo as `go tool kogo` from the module that requires Kogo. Not
+  taken: `go get` Kogo, which `go tool kogo` already presumes.
+- A module `go list -m` gives no object for (it leaves out what
+  go.mod does not list when go.sum lacks its lines) is not required,
+  whether it is Kogo or `x`. Not taken: a `read` failure, which says
+  nothing an author can act on.
+
+Reopens if a program needs a kogox package pinned apart from Kogo,
+or if `go list` stops being the way an application's modules are read.

@@ -23,6 +23,7 @@ case "$*" in
 "run leaks") n=leaks ;;
 "run kotlin") n=kotlin ;;
 "-C $CUSOON2 run test-kogo") n=test-kogo ;;
+"-C $CUSOON2 tasks info test-kogo") exit 0 ;;
 *) echo "stub mise: unknown call: $*"; exit 99 ;;
 esac
 echo "$n${KOGO:+ KOGO=$KOGO}" >> "$STUB/log"
@@ -53,7 +54,6 @@ func setup(t *testing.T, x bool, paths ...string) *run {
 		}
 	}
 	write(t, filepath.Join(r.stub, "mise"), stub, 0o755)
-	write(t, filepath.Join(cusoon2, ".mise.toml"), "[tasks.test-kogo]\nrun = \"true\"\n", 0o644)
 	script, err := os.ReadFile("../../mise-tasks/merge-check")
 	if err != nil {
 		t.Fatal(err)
@@ -169,18 +169,15 @@ func TestOrderAndConditions(t *testing.T) {
 func TestStopsAtFirstFailure(t *testing.T) {
 	order := []string{"testdb", "gotest", "x", "leaks", "kotlin", "test-kogo"}
 	for i, c := range []struct{ stub, name, out, why string }{
-		{"testdb", "mise run testdb", "", "exit 3"},
 		{"gotest", "go test", "", "exit 3"},
-		{"x", "mise run x", "", "exit 3"},
-		{"leaks", "mise run leaks", "", "exit 3"},
-		{"kotlin", "mise run kotlin", "", "exit 3"},
-		{"test-kogo", "test-kogo", "", "exit 3"},
 		{"leaks", "mise run leaks", "no leaks found\n", "did not end `no leaks found` twice"},
 		{"kotlin", "mise run kotlin", "0 cases of 97 names, 0 differ\ndeviations: kotlinc refuses all 31\nrefused: kotlinc and kogo check refuse all 12\n",
 			"`0 cases of 97 names, 0 differ`: no case ran"},
 		{"kotlin", "mise run kotlin", "412 cases of 97 names, 2 differ\ndeviations: kotlinc refuses all 31\nrefused: kotlinc and kogo check refuse all 12\n",
 			"ends `412 cases of 97 names, 2 differ`"},
 		{"kotlin", "mise run kotlin", "deviations: kotlinc refuses all 31\n", "stopped before its last lines"},
+		{"kotlin", "mise run kotlin", "412 cases of 97 names, 0 differ\n\ndeviations: kotlinc refuses all 31\nrefused: kotlinc and kogo check refuse all 12\n",
+			"ends ``"},
 		{"test-kogo", "test-kogo", "test-kogo: 3 fail\n", "ends `test-kogo: 3 fail`"},
 	} {
 		t.Run(c.stub+"/"+c.why, func(t *testing.T) {

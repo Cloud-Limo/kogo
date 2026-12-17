@@ -44,13 +44,16 @@ check() {
 # reads the same when no case ran.
 ends() {
     local name=$1; shift
-    last=$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' "$out" | tail -n $#)
-    [ "$(printf '%s\n' "$last" | grep -c .)" -eq $# ] || fail "$name" "stopped before its last lines"
+    # Each line stripped, and the blank lines at the output's ends dropped,
+    # not those inside it, as the clerk has it.
+    last=$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/./,$!d' "$out")
+    last=$(tail -n $# <<<"$last")
+    [ -n "$last" ] && [ "$(wc -l <<<"$last")" -eq $# ] || fail "$name" "stopped before its last lines"
     local line pattern
     while IFS= read -r line; do
         pattern=$1; shift
         [[ $line =~ ^$pattern$ ]] || fail "$name" "ends \`$line\`"
-        [ "${BASH_REMATCH[1]:-1}" != 0 ] || fail "$name" "\`$line\`: no case ran"
+        (( 10#${BASH_REMATCH[1]:-1} )) || fail "$name" "\`$line\`: no case ran"
     done <<<"$last"
 }
 
@@ -62,15 +65,15 @@ while IFS= read -r path; do
     case $path in go.mod | x/* | syntax/* | check/* | emit/* | rt/* | prelude/* | cmd/kogo/*) kogox=yes ;; esac
 done <<<"$paths"
 [ -f x/go.mod ] || kogox=
-if [ -z "$md_only" ] && ! grep -qs '^\[tasks\.test-kogo\]' "${CUSOON2:-/nonexistent}/.mise.toml"; then
-    fail "test-kogo" "set CUSOON2 to a cusoon2 checkout, whose .mise.toml holds test-kogo; it is '${CUSOON2:-}'"
+if [ -z "$md_only" ] && ! { [ -n "${CUSOON2:-}" ] && mise -C "$CUSOON2" tasks info test-kogo >/dev/null 2>&1; }; then
+    fail "test-kogo" "set CUSOON2 to a cusoon2 checkout, whose mise has test-kogo; it is '${CUSOON2:-}'"
 fi
 
 check "mise run testdb" mise run testdb
 check "go test" mise exec -- go test ./...
 [ -n "$kogox" ] && check "mise run x" mise run x
 check "mise run leaks" mise run leaks
-[ "$(grep -c 'no leaks found' "$out")" -eq 2 ] || fail "mise run leaks" "did not end \`no leaks found\` twice"
+[ "$(grep -o 'no leaks found' "$out" | wc -l)" -eq 2 ] || fail "mise run leaks" "did not end \`no leaks found\` twice"
 summary=()
 if [ -n "$md_only" ]; then
     summary+=("checks skipped: the PR changes only .md files")

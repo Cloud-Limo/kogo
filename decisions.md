@@ -11761,13 +11761,16 @@ Greg's seven rulings, 17 Dec 2026:
 4. A program opts in twice, both visible: the import in the file, and
    the module in the application's `go.mod`.
 5. Its files are bindings Kogo maintains, as the prelude's are, and
-   may declare what the prelude's may. No marker.
+   may declare what the prelude's may (`Utf8` is an `external class`,
+   which 13.1 refuses an application's extension). No marker.
 6. What goes where: core holds what a program of the request shape
    needs; `kogox` what is general but outside that shape; an
    application's own extension (13.1) what is one application's.
 7. `kogox.scan` is first: `Utf8` and its ten names, `fromCodePoint`
    and the three `unicode` names, moved out of `kogo.text` with their
-   Go and tests. Nothing is cut.
+   Go and tests. Nothing is cut. The Kotlin names the lexer wanted
+   (`isDigit`, `indexOf` from an offset, `Re2.replace` with a lambda
+   and the rest of `DEV-1841`'s list) stay in core.
 
 The lead's three, 17 Dec 2026, the plan's Open:
 

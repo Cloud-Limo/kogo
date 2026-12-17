@@ -493,6 +493,8 @@ func rejected(e *pgconn.PgError, sql string, params []Param, edits []edit) *Erro
 	// of `$x is null or id = $x`, where it types $x before it is cast
 	if e.Code == "42P18" || e.Code == "42P08" {
 		code, msg = "sql-untyped-parameter", msg+": write a cast after it, as in $name::boolean"
+	} else if e.Code == "42P01" && strings.HasPrefix(e.Message, "relation ") { // undefined_table, not a missing FROM entry
+		msg += ": spell it as the schema does, or migrate the database DATABASE_URL names, which may not have it yet"
 	}
 	at, chars := 0, 0 // Position counts characters from 1; 0 means Postgres gave none
 	for i := range sql {

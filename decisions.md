@@ -11934,3 +11934,47 @@ slice 1b). Nothing calls it until DEV-1856's slice 1c.
   Not taken: ignoring it.
 
 Reopens if Kogo beside a cusoon2 run comes to need more than Go.
+
+## Five refusals say what to write (DEV-1872), 17 Dec 2026
+
+DEV-1870's read of the runs found five refusals that stood a second
+round or sent their author to a lookup. Each keeps its code and its
+place; nothing the checker accepts or refuses moves. Each new message
+beside the one it replaces:
+
+- `no-common-type`, the arguments of a call: "... are Int, Long?, which
+  have no common type: write each Int as a Long, as 1L or n.toLong()",
+  for "...: there is no Any". It now looks through `?`, as the old
+  hint "write each whole number as a Long, 1L" did not. Not taken:
+  the same change in the `if` / `?:` form ("the values here are"),
+  which the logs did not show standing; reopen when they do.
+- `type-mismatch` where two types of one declaration differ in a
+  number among their type arguments, at any depth: "this is a
+  List<Int> where a List<Long> is wanted: write each Int in it as a
+  Long, with .toLong() where it is made", for nothing after "wanted".
+  Only where the number is the one argument that differs: a
+  Map<String, Int> where a Map<Int, Long> is wanted keeps the plain
+  words.
+  Not taken: `.map { it.toLong() }`, which fits a `List` alone.
+- `arguments`, where the one function of the name is called on a
+  receiver it does not take: "a String has no function drop: the one
+  drop is fun <T> List<T>.drop(n: Int): List<T>", for "drop is not
+  called on a String: it is ...". Where several of the name are
+  declared, `no-overload` lists them, unchanged.
+- `unknown-name`, a function a prelude type lacks: "a LocalDate has no
+  function minusWeeks: the ones Kogo has are declared in
+  prelude/time.kg", the file that declares the type. The checker holds
+  no list of Kotlin's names per type for a prelude class, so it cannot
+  tell a typo from a name Kogo lacks; the file answers both. A builtin
+  (`String`, `Int`) has no file, and its message is unchanged. Not
+  taken: listing the functions the type has, many for `String`.
+- `sql-rejected` for Postgres's 42P01: "relation \"x\" does not exist:
+  spell it as the schema does, or migrate the database DATABASE_URL
+  names, which may not have it yet", the refusal's own words kept
+  before it. Only a message beginning "relation " gets it: Postgres
+  gives 42P01 for "missing FROM-clause entry" too, which a migration
+  does not mend. Not taken: asking
+  the database whether any migration ran, which the pass does not know
+  how to tell.
+
+Reopens if the logs show one of the five standing a second round again.

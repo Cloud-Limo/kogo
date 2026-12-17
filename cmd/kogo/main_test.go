@@ -1615,11 +1615,9 @@ func TestKogox(t *testing.T) {
 		if code, out := kogo(t, program); code != 1 || out != want+"\n" {
 			t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
 		}
-		if strings.Contains(want, "go get") { // go list gives no x without go.sum
-			os.Remove("go.sum")
-			if code, out := kogo(t, program); code != 1 || out != want+"\n" {
-				t.Errorf("without go.sum: exit %d, want 1\n got %s\nwant %s", code, out, want)
-			}
+		os.Remove("go.sum") // go list then leaves out what go.mod does not list
+		if code, out := kogo(t, program); code != 1 || out != want+"\n" {
+			t.Errorf("without go.sum: exit %d, want 1\n got %s\nwant %s", code, out, want)
 		}
 	}
 	app = standInX(t, "\t"+kogoModule+" "+commitA+"\n\t"+kogoxModule+" "+commitA+"\n")

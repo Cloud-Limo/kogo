@@ -11843,9 +11843,10 @@ Slice 1's own calls (DEV-1846):
   `kogox-module` in the words section 3 gives outside a module: run
   kogo as `go tool kogo` from the module that requires Kogo. Not
   taken: `go get` Kogo, which `go tool kogo` already presumes.
-- A `go list -m` that prints no object for `x`, as it does when
-  go.sum lacks Kogo's lines, is `x` not required. Not taken: a
-  `read` failure, which says nothing an author can act on.
+- A module `go list -m` gives no object for (it leaves out what
+  go.mod does not list when go.sum lacks its lines) is not required,
+  whether it is Kogo or `x`. Not taken: a `read` failure, which says
+  nothing an author can act on.
 
 Reopens if a program needs a kogox package pinned apart from Kogo,
 or if `go list` stops being the way an application's modules are read.

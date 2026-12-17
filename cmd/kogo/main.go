@@ -57,6 +57,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -421,14 +422,21 @@ func kogox(files []*syntax.File, out *json.Encoder) (lib []*syntax.File, exts []
 		}
 		return m.Version
 	}
-	dec := json.NewDecoder(strings.NewReader(string(said)))
-	if err := dec.Decode(&core); err != nil {
-		return nil, nil, false, err
-	}
-	if err := dec.Decode(&x); err == io.EOF { // go.sum lacks Kogo's lines
-		x.Error = &struct{ Err string }{"not required"}
-	} else if err != nil {
-		return nil, nil, false, err
+	// Without go.sum's lines go list leaves out what go.mod does not
+	// list, so a module it gives no object for is not required.
+	notRequired := &struct{ Err string }{"not required"}
+	core.Error, x.Error = notRequired, notRequired
+	for dec := json.NewDecoder(bytes.NewReader(said)); dec.More(); {
+		var m listed
+		if err := dec.Decode(&m); err != nil {
+			return nil, nil, false, err
+		}
+		switch m.Path {
+		case kogoModule:
+			core = m
+		case kogoxModule:
+			x = m
+		}
 	}
 	commit := version(core)
 	if len(commit) > 12 {

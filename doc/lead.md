@@ -150,7 +150,7 @@ first row that fits:
 | any, `Released:` | the walkthrough is over: as the comment before its `Held:` says |
 | Todo, async `Start:`, no label | a research run's brief, written ahead: labelled on Greg's word |
 | In Review, `Answer:`, or a comment that is no step's | a research run's answer, or a run that failed: read it |
-| Backlog, a label of `Waits on`, a `Parked:` or an older `Lead:` | Todo, at the label's phase, below, or when Greg says so; the clerk moves one that waited on a merge |
+| Backlog, a label of `Waits on` or a `Parked:` | Todo, at the label's phase, below, or when Greg says so; the clerk moves one that waited on a merge |
 | In Review, `Checked:` | waits on Cloud CI, then Greg's inbox |
 | any, `Clerk:` or `Failed:`, no label | as the comment says |
 | In Review, a step's comment that no run or clerk has followed | `lin clerk` has stopped: tell Greg |
@@ -165,7 +165,6 @@ projects as in Starting, which prints each issue's labels; each goes
 to Todo, into another issue's Scope, or is cancelled with a line
 saying why:
 
-- `port`: before the rest of the Kotlin is deleted.
 - `launch`: when the launch steps are planned.
 - `operator money`: at its re-plan.
 - `Post-launch`: after the switch to the finished system.
@@ -217,8 +216,8 @@ check before building a gap on it.
 Before you propose machinery against a failure, or pass such a
 proposal on, check that the failure can happen as things are
 deployed, and set a sentence in `spec.md` or the roadmap beside it as
-the other option, with its price. `renew` serves nobody until the
-whole port is done (`doc/roadmap.md`): until launch, a guard for a
+the other option, with its price. `renew` serves nobody until launch
+(`doc/roadmap.md`): until then, a guard for a
 live system, a rollback or staging gets the cheapest answer, which you
 take and tell him.
 
@@ -232,22 +231,18 @@ evidence there as a `Lead:` note, minutes and what landed beside any
 count of comments, and propose the measurement before the mend
 (DEV-1240 holds the baseline). Churn that is cheap is fine.
 
-A port's handoff may ask for a name the prelude does not declare
-(`doc/porting.md`, "Add what the prelude declares"). One Kotlin has,
-from its standard library or `java.time`, wanted with Kotlin's meaning,
-that is a rule (`doc/design.md`, principle 3, point 4), you approve,
-recorded as above, and tell Greg in your report; an operator on a
-prelude type counts, as `compareTo` behind `<`. One that is data or an
-engine (point 5: a locale's words, a pattern language, a float's last
-digits, randomness) goes to Greg, and so does one that would be Kogo's
-own, or differ from Kotlin's in ordinary use.
+A handoff may ask for a name the prelude does not declare. One
+Kotlin has, from its standard library or `java.time`, wanted with
+Kotlin's meaning, that is a rule (`doc/design.md`, principle 3, point
+4), you approve, recorded as above, and tell Greg in your report; an
+operator on a prelude type counts, as `compareTo` behind `<`. One
+that is data or an engine (point 5: a locale's words, a pattern
+language, a float's last digits, randomness) goes to Greg, and so
+does one that would be Kogo's own, or differ from Kotlin's in ordinary
+use.
 
-A prelude gap a port's handoff names gets a Kogo issue at once, since
-adding a name moves no emitted Go; switching the spots already
-written waits for the application's tidy after its port (cusoon2's
-DEV-1333). The Scope of a port's next slice moves the application's
-pin to Kogo's `main` as it stands when the slice is filed, and names
-the prelude issues merged since the last slice. A Ruling that says
+A prelude gap a handoff names gets a Kogo issue at once, since adding
+a name moves no emitted Go. A Ruling that says
 "later" names the issue whose Scope holds the work. A Scope that asks
 for a slow check says what it costs in minutes, as last measured and
 not as a script's text has it, and what it tells that Cloud CI and the
@@ -505,7 +500,7 @@ line that says `fable high` is not his naming it.
   migrated `cusoon` database, so checking a Kogo change against
   cusoon2's port is no reason for a local run.
 - **On paper first**, as a `pr` run, when a piece changes the
-  form of a port that later pieces will copy, while its answers and
+  form of code that later pieces will copy, while its answers and
   rows stay the same: no test tells one form from another, so a
   session coding it settles the design alone. A brief that proposes a
   rule asks for its count against every instance, not a sample: on
@@ -542,9 +537,8 @@ his, label the issue `lead` and tell him.
 A brief is written with the issue's notes in view, `lin show` first,
 since a review or a fix run is sent none of them.
 
-A port's brief names the form rule (`doc/porting.md`, "Keep the
-Kotlin's shape"), since form is caught before Greg sees it. A brief
-neither presses nor mentions time: the run's prompt carries the clock.
+A brief neither presses nor mentions time: the run's prompt carries
+the clock.
 
 A research run, one that goes looking and answers with a comment (a
 stress, an attack, a hunt, a sketch, a trial), is started on Greg's

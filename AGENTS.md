@@ -18,10 +18,12 @@ is building it because he wants to; do not argue whether it is practical.
 - `decisions.md` records each choice with its reason and what reopens it.
   Add to it whenever you choose something the spec or the issue did not.
 - `doc/design.md` is the design: principles, pipeline, the SQL pass.
-- `doc/roadmap.md` is the order of the work that moves cusoon2 onto
-  Kogo and then continues operator money, with the reasons.
+- `doc/roadmap.md` is the order of the work left to cusoon2's
+  release, operator money among it, with the reasons, and the record
+  of how cusoon2 moved onto Kogo.
 - `doc/porting.md` is how a port of a Kotlin module stays close to it
-  and is checked against it: read it before porting.
+  and is checked against it, its rules drawn from cusoon2's finished
+  port: read it before porting.
 - `doc/way.md` is how an application in Kogo is built: its schema,
   migrations, types, rules, tests and front end. Read it before
   beginning one, or changing one that was begun in Kogo.
@@ -64,8 +66,7 @@ PRs.
 a cusoon2 checkout kept on `renew` for these tasks alone: other
 sessions switch branches in `~/Dev/cusoon2`, and the tasks go missing
 with them. Since DEV-1261's switch on 26 Nov 2026 `lin` posts as the
-Linear app "Cloud Limo VM", from `~/.config/linear_vm_app`, and Greg's
-personal key is to be revoked.
+Linear app "Cloud Limo VM", from `~/.config/linear_vm_app`.
 
 <!-- Workflow, shared: begin -->
 Linear holds the state of every piece of work and GitHub holds its

@@ -36,7 +36,7 @@ an error, or, with no tidy, when the `Checked:` holds a
 `Waiting on this merge:` line, or, after a cusoon2 merge, though the
 tidy passed, when another open PR into `renew` is at `Ready to merge:`
 or `Checked:`, or an issue has a note under the step that led to
-Merging, as a port's that waits its turn has. So a PR without "Fixes
+Merging. So a PR without "Fixes
 DEV-NNN" starts no clerk at its merge, and an issue moved to Done by
 hand starts one, which fits no row and is handed on. A merge in
 Cloud-Limo/kogo-examples moves no issue, and Linear sees no PR there:
@@ -123,8 +123,8 @@ saying why, not kept; a duplicate too, the line naming the original,
 since Linear's Duplicate state needs a relation no `lin` task sets.
 
 - A phase is a label of the group `Waits on`, put on with `lin label
-  DEV-NNN <label>`: `port` (wanted before the Kotlin is deleted),
-  `launch` (wanted before the switch to the finished system),
+  DEV-NNN <label>`: `launch` (wanted before the switch to the
+  finished system),
   `"operator money"` (wanted with that work) or `Post-launch` (after
   the switch). An issue takes one, the last it waits on; the lead goes
   through a label's issues at its phase.

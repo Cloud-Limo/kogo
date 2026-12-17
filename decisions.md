@@ -11878,3 +11878,32 @@ from `kogo.text` to `kogox.scan`, `x/scan`:
   section 4 wrote it, which its own Done when's grep refuses.
 - `doc/plans/kogox.md` still names the five: it is the record of the
   plan. Not taken: rewriting it to pass the grep.
+
+## Kogo's merge check is its own command (DEV-1855)
+
+`mise run merge-check` runs what the pipeline's clerk ran for a Kogo
+PR (its `linear-merge-check` at e7578f3), in its order and on its
+conditions, so that a new check is a change here (DEV-1850, ruling 6).
+`internal/mergecheck` tests it with a stub `mise`.
+
+- The cusoon2 checkout comes from the environment, `CUSOON2`, and only
+  a PR that changes more than `.md` files needs it; without it the
+  command fails before any check, naming test-kogo. Not taken: an
+  argument, or a default path, which differs between the dev VM
+  (`~/Dev/cusoon2-tasks`) and a run's VM (`~/cusoon2`).
+- The base is `origin/main`, as `mise run leaks` has it. Not taken: an
+  argument, which no caller needs.
+- Left to the caller, as fetching and merging `main` are: `mise
+  install`, the `git pull --ff-only` of the cusoon2 checkout, and
+  `mise run kotlin` run again on `main` to tell whether the PR is the
+  cause, which needs a checkout of `main` the command does not have.
+  Not taken: each inside the command.
+- A failure's last line is `merge-check: fail: <check>: <why>`, the
+  clerk's own `fail:` wording with the check names it used (`mise run
+  testdb`, `go test`, `mise run x`, `mise run leaks`, `mise run
+  kotlin`, `test-kogo`). A pass ends with `merge-check: pass`, after
+  the lines the clerk quoted on a pass: kotlin's three counts and
+  test-kogo's last line.
+
+Reopens if the clerk's check changes again before it calls this one
+(DEV-1864), or if a caller needs another base.

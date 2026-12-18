@@ -76,9 +76,10 @@ line below as held so.
    DEV-1649 (10 / 20), DEV-1633 (25 / 40), DEV-1790 (20 / 25),
    DEV-1773 (3 / 3), DEV-1589 (15 / 5), DEV-688 (the levy, 30 / 15),
    DEV-503 (the storefront's name and logo, 80 / 30, one walk), the
-   invite form's "Outside" choice hidden until suppliers land, and DEV-1679 (the reprice of open bookings on migration day:
-   ported, 100 to 200, or its runbook step skipped, decided before
-   the migration's rehearsal).
+   invite form's "Outside" choice hidden until suppliers land, and
+   DEV-1679 (the reprice of open bookings on migration day: ported,
+   100 to 200, or its runbook step skipped, decided before the
+   migration's rehearsal).
 6. **DEV-1782's hunt**, the whole system in a browser, once the
    admins' move has landed, and again on staging.
 7. **The demo**, on staging against Stripe's sandbox, once the

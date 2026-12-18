@@ -1,36 +1,231 @@
-# Roadmap: cusoon2 onto Kogo, then operator money
+# Roadmap: cusoon2 onto Kogo, then to its release
 
-Agreed with Greg on 19 Nov 2026, from three research runs: DEV-928 (what
-Kogo lacks, ops site first), DEV-929 and DEV-938 (the test form) and
-DEV-930 (moving piece by piece, restated on 26 Nov 2026 for dev and
-CI only, DEV-1252). Every size is an estimate in code /
-test lines, from counting the Kotlin a piece replaces, from the
-designs' own guesses, or, from mail's on, from the checker's list
-over a throwaway transcription of the Kotlin (DEV-1355, DEV-1414,
-DEV-1415). The ops
-site's table marks each piece built, with its PR, or not; Linear holds
-the state of what is not. This file holds the order and the reasons,
-and is rewritten when either moves. Last rewritten 7 Dec 2026
-(DEV-1543), at the port's code complete (cusoon2 PR 1794, DEV-1480):
-what was built since 1 Dec marked, and the order of what is left
-taken from Greg's rulings on the Backlog's sort (DEV-1593's `Guide:`
-note of 7 Dec 2026). Before that, 1 Dec 2026 (DEV-1425).
+This file holds the order of the work left to cusoon2's release, with
+the reasons, and the record of how cusoon2 moved onto Kogo. Linear
+holds the state of each piece; this file is rewritten when the order
+moves. Last rewritten 18 Dec 2026 (DEV-1899), from two of Greg's
+rulings of that day: on the roadmap's review (DEV-1869's `Guide:`
+note) and on surviving a suspension of the Google account (DEV-1873's
+`Guide:` note). Before that, 7 Dec 2026 (DEV-1543, from DEV-1593's
+`Guide:` note), at the port's code complete. Every size is code /
+test lines, an estimate unless it says it was counted.
 
 ## The goal
 
-All of cusoon2's backend in Kogo, served from Go, the Kotlin and the
-JVM gone; then the operator money plan (cusoon2's
-`doc/plans/operator-money-build.md`, PRs 4 to 15) written in Kogo,
-its card money before the release and its other rows as they fit.
-The release, `renew` put in front of customers, is aimed at 31 Jan
-2027 and held lightly: Greg decides what is in and out by the middle
-of January, and what he has not walked through by then is what is cut
-(Greg, 7 Dec 2026, DEV-1593). There is no calendar: the order in
-section 4 is a sequence, each line starting when the one above allows
-("Trying to force dates is pointless"). Work that is on no board yet
-is expected before the release, a review of the booking wizard's UI
-and browser testing of the whole system among it, and is not fleshed
-out until nearer.
+C U Soon on `renew`, served from Kogo's Go, with card money: a
+customer pays by card, the sweep posts the money, the daily run pays
+the operator, and the operator sees it on the ops site, where every
+admin then works. The release is aimed at 31 Jan 2027, held lightly:
+what gives next is the date, not the scope (Greg, 18 Dec 2026). There
+is no calendar: each line below starts when what it waits on allows.
+
+The port is done. All of cusoon2's backend is in Kogo; the Kotlin,
+Gradle, jOOQ and FusionAuth are gone, and the login is our own. The
+rest of this file after "What is left" is the record of it.
+
+C U Soon goes live with no drivers in the system, as production runs
+today (Greg, 18 Dec 2026). So the supplier features, the fee invoice
+and "Paid me" come after the release. The driver pages stay in the
+product, for an operator who employs drivers.
+
+Until the demo the release has first call on Greg's sittings: Kogo's
+and the pipeline's design sittings wait unless a release build is
+blocked on one. Mike is not approached until mid-January ("we just
+cope"), so nobody chases a demo date or the migration role before
+then. Greg holds the demo and the wizard's review lightly, and every
+line below as held so.
+
+## What is left (Greg, 18 Dec 2026)
+
+### Before the demo
+
+1. **Guide DEV-1364**, the admins' move to the ops site: Greg's next
+   sitting, before the first card-money build. It brings only the
+   choices that are real.
+2. **The admins' move**, all of it, with as little ceremony as
+   nothing live allows: one build by a run from that sitting's
+   rulings, with DEV-1365 (`booker.is_admin` dropped) and DEV-1553 in
+   it, the storefront's door closed in the same step with no interim
+   of both doors and no redirects, and one rehearsed walkthrough at
+   the end. DEV-1536 and DEV-527 are read at its Handoff. About 820 /
+   905. DEV-1364's old branch is far behind `renew`, so the build is
+   made on `renew`. Not taken: releasing with both admin models, as
+   `renew` has them today, which leaves an admin two logins and two
+   passkeys on two hosts.
+3. **Card money, with Greg at the keyboard**, three builds in order,
+   DEV-1890, DEV-1891 and DEV-1892:
+   - the charge on Cloud Limo's account and the sweep, one build
+     walked once (the build file's rows 12 and 13, with DEV-1599,
+     DEV-1675 and DEV-1583; about 880 / 630). Since DEV-1845 the
+     sweep alone writes a card payment's money row, so the charge
+     alone shows nothing on any page. The build deletes the fees
+     command (`kogo/port/platform/fees.kg` and its test), which
+     would list fees the run has already taken;
+   - the daily run's payments and the transfer (row 14, about 520 /
+     375);
+   - the operator's part of the money page (of row 11, about 400 /
+     100, a guess).
+4. **Staging stood up**, on the code as it is; each build then
+   reaches it by a release cut and a deploy from Greg's Mac.
+   DEV-1131 first (his hands), DEV-1589 before releases are cut, then
+   the standup with its queued checks (cusoon2's
+   `staging-standup.md`), after the failover's DEV-1877 and DEV-1878
+   (below). DEV-796 and DEV-937 close there. Staging stays on GCP.
+5. **The small items, by runs**, no sitting: DEV-327 (1 / 1),
+   DEV-1649 (10 / 20), DEV-1633 (25 / 40), DEV-1790 (20 / 25),
+   DEV-1773 (3 / 3), DEV-1589 (15 / 5), DEV-688 (the levy, 30 / 15),
+   DEV-503 (the storefront's name and logo, 80 / 30, one walk), the
+   invite form's "Outside" choice hidden until suppliers land
+   (DEV-1893), and
+   DEV-1679 (the reprice of open bookings on migration day: ported,
+   100 to 200, or its runbook step skipped, decided before the
+   migration's rehearsal).
+6. **DEV-1782's hunt**, the whole system in a browser, once the
+   admins' move has landed, and again on staging.
+7. **The demo** (DEV-1894), on staging against Stripe's sandbox,
+   once the product is feature complete: its preparation (the box
+   seeded, a command that runs the morning on demand, the script, a
+   page of product questions for Mike and Kamran: DEV-396, DEV-354,
+   DEV-414, DEV-415, DEV-399 with DEV-416, DEV-685), its rehearsal,
+   and the demo, Greg driving on a shared screen, arranged with Mike
+   from mid-January.
+
+Code before the demo is about 3,100 / 2,150.
+
+**A walkthrough is rehearsed before Greg takes it** (DEV-1521): the
+agent that takes him through it writes the whole step list first and
+runs every step in a browser on the walkthrough's own stack; each
+Expect is what the browser showed; a step it cannot do (a real
+passkey on his device, his phone, a page of Stripe's) is marked not
+rehearsed; it then puts the stack's data back to the start. The
+demo's script is rehearsed the same way. About a page of
+`pr-browser-testing.md`, no code.
+
+**The wizard's UI review** is Greg's own: he screenshots a booking,
+talks it through with an agent and files issues. No prep run and no
+sitting.
+
+### Beside it: failover from a suspension of the Google account
+
+Full failover is available at launch (Greg, 18 Dec 2026): judged
+against the day Google shuts down the whole account and nothing works
+any more. The design is cusoon2's `doc/plans/gcp-failover.md`. It is
+a track beside the release's, all of it before launch, built by runs
+in cusoon2, one slice each, in this order:
+
+| Issue | Slice | Size |
+| --- | --- | --- |
+| DEV-1875 | Every hourly dump sent to R2 as well, encrypted, and a watcher pinged | 63–97 / 85–125 |
+| DEV-1876 | The restore script | 90–130 / 100–150 |
+| DEV-1877 | Any Debian box ours: its record, `handed.sh`, the firewall, the `PROVIDER` label | 250–400 / 200–350 |
+| DEV-1878 | Releases through R2 by links the Mac signs; `latest-release` | 110–150 / 155–225 |
+| DEV-1879 | Maps: a refusal says to call, deploy needs no keys | 40–70 / 60–90 |
+| DEV-1880 | A release built `--on <box>` | 20–35 / 40–60 |
+| DEV-1881 | The one-page runbook, and its rehearsal on a rented box | a page; Greg's time |
+
+After DEV-1875 a suspension can no longer lose the bookings. What the
+track asks of Greg: the hand steps each slice's Handoff names, click
+by click (R2's buckets with their locks and keys, the `age` key pair
+and the watcher's account; paris's lines by hand; a record for each
+box; the releases bucket), a merge for each slice, and one rehearsal:
+the runbook run top to bottom on an x86 box rented for it (whichever
+of OVH's Sydney VPS and ARP Networks is less painful, never the runs'
+box), until the site answers there from a restored dump. Staging's
+standup follows DEV-1877 and DEV-1878.
+
+Not failover and not on the release's path: the pipeline's runs on
+the rented OVH box (DEV-1883 to DEV-1887); the day's fallback for
+runs is local sessions.
+
+### After the demo
+
+1. Kamran's Stripe account (DEV-424), whose settings are fixed at
+   creation; the copy of saved cards (DEV-683) and its two A$1
+   charges; one live charge (DEV-426).
+2. The migration on production, from a fresh dump (DEV-428).
+3. Kamran's acceptance (DEV-422).
+4. Release day: DEV-429, DEV-430, DEV-512, DEV-680, DEV-684.
+
+Before the release, as the lead filed them: the admins' grants at
+the ops site written into cusoon2's migration-day runbook (DEV-1895);
+the means by which the release alerts (DEV-1896), which DEV-1827 and
+DEV-581 each wait on (DEV-581's Google alert is replaced by the
+failover's ping); the check that Cloud Limo's live platform Stripe
+account is activated (DEV-1897, DEV-683's prerequisite).
+
+### On either side of the demo
+
+Since staging is up: DEV-420's iPhone journeys; the migration
+rehearsed on staging; the failover's rehearsal (DEV-1881), once
+DEV-1875 to DEV-1880 are merged; and the research runs that attack
+the finished code, each filed when what it attacks exists, from 7
+Dec's eight (DEV-1593's Answer, section 3), each on Greg's word:
+
+1. The money paths' Go read from outside (DEV-1564; DEV-1594 is its
+   first read): the quote, the charge, the invoice, the sweep and the
+   daily run.
+2. The runner killed at every step of a charge, a transfer and an
+   ops mail: a daemon's death between Stripe's answer and our record.
+3. The ledger over generated months of jobs, charges, refunds,
+   disputes and corrections through the daily run: each of the
+   design's guarantees as a sum that must hold.
+4. The database's walls on the finished schema (DEV-1045 with
+   DEV-1026): each policy and grant beside the statements the code
+   runs.
+5. Both sites' gates from outside, once admins have moved: every
+   operation by every kind of caller, with cookies, Origin and CSRF.
+6. Our own login attacked: run, and mended (DEV-1779, DEV-1783).
+7. Migration day rehearsed end to end on a fresh production dump:
+   every migration over rows from 2018, the cards' mapping, the first
+   sweep's cursor, the account flags.
+8. A week of the live system replayed on staging in a browser: what
+   it does in a week that no test names, each role on a phone.
+
+### After the release
+
+The supplier features: the give-a-job panel; "Paid me" and "Paid by
+PayID" with the receipt's photo (row 8, with DEV-1434); extra pay,
+deductions and bank payments (row 9); the RCTI and adjustment note
+(row 10); the rest of the money page and Documents (row 11); the
+payment notice and the fee invoice (row 15). With them: telling a
+driver of a cancelled booking (what is left of DEV-358); research on a
+third kind of driver (DEV-1898), one the operator pays himself, with a
+job page, no ABN and no statement that he is an employee; DEV-1190; and
+replacing Google's addresses (DEV-1882).
+
+Cloud Limo's fee is on from the release, as built, at the figure Greg
+sets on C U Soon's row; he makes its monthly invoice by hand until
+row 15 lands.
+
+### Operator money
+
+The plan is cusoon2's `doc/plans/operator-money-build.md`, "The PRs",
+built in Kogo. Rows 6 (a supplier on a job, less the give-a-job
+panel) and 7 (the ledger's core) are built. Rows 4 and 5 are the
+admins' move; 12 to 14 and the operator's part of 11 are card money;
+both come before the demo. Rows 8 to 10, the rest of 11 and 15 come
+after the release, so the build file's "every PR here lands before
+launch" and its order of rows 8 to 11 before 12 to 15 no longer hold;
+the build file has not yet been mended, and DEV-1890, the first PR to
+touch it, mends it. Rules 12 and 13 of `operator-money-and-identity.md`
+stand as designed and are not live for C U Soon at the release. No
+professional is asked before launch (Greg, 3 Dec 2026).
+
+### Greg's sittings, counted
+
+About 21 sittings and walkthroughs. About 12 before the demo: Guide
+DEV-1364 and the move's walkthrough 2, the charge and the sweep 2 to
+3, the daily run 2, the money page 1, the storefront's name and logo
+1, staging 1 to 2, the demo's rehearsal and the demo 2. About 5 after
+it, and 4 that can fall on either side, the failover's rehearsal
+among them. Beside them, not counted: the failover's hand steps and a
+merge for each of its slices.
+
+Not ruled and not asked: the fee's figure; who comes to the demo, and
+whether one to Kamran alone would count; DEV-1582's morning line with
+the sweep. Greg's own, picked up as he goes: his moves parked with
+staging's standup (DEV-1578, DEV-1228, DEV-1729, DEV-1769, DEV-571),
+and DEV-1704, DEV-1784, DEV-1104 and DEV-1812.
 
 ## How it moves
 
@@ -57,46 +252,29 @@ out until nearer.
   `doc/plans/gates.md`, and the Kotlin was not reshaped first. So
   row-level security's slice 4 changed the statement a gate runs in
   the Kotlin first, and the marks in the port alone.
-- **The port is kept in step with Kogo the day Kogo changes**, so that
-  the port's tests run against `main`: the list in its new
-  form (cusoon2 PR 1529), with a named check (PR 1533) that became the
-  Kotlin's whole Origin and CSRF check (DEV-974, PR 1535);
-  its operations on `SerializableTx` (PR 1534). The port's rule for a
-  transaction's kind: a read with no lock, and whatever calls one,
-  takes a `SerializableTx`, as the Kotlin ran it; a one-statement
-  write and the list's check stay on a `Tx`.
-- **A change to Go cusoon2 has emitted waited for one batch after
-  the port was code complete** (Greg, 27 Nov 2026), unless a slice
-  needed it or it mended an emit that was wrong. The batch was
-  DEV-1568, DEV-1569 and DEV-1570. The rule ended when the emitted
-  Go left git (DEV-1588, cusoon2 PR 1840): its ground was the paired
-  cusoon2 PR and the re-emit, which no longer exist.
+- **The port was kept in step with Kogo the day Kogo changed**, so
+  that its tests ran against `main` (cusoon2 PR 1529, 1533, 1534,
+  1535). Its rule for a transaction's kind: a read with no lock, and
+  whatever calls one, takes a `SerializableTx`, as the Kotlin ran it;
+  a one-statement write and the list's check stay on a `Tx`. Changes
+  to emitted Go waited for one batch after code complete (Greg, 27
+  Nov 2026: DEV-1568, DEV-1569, DEV-1570), a rule that ended when the
+  emitted Go left git (DEV-1588).
 - **Piece by piece in dev and CI, one switch at launch** (DEV-930;
   Greg, 26 Nov 2026): Go served each ported list beside the JVM, on
   one database, one session table and one config file, in dev, CI and
   agent runs only, until DEV-1504 deleted the JVM. `renew` serves
-  nobody until the release, and staging is not stood up before then;
-  then staging and production get the finished system once. While
-  both served, the Kotlin changed only as the port needed (Greg, 26
-  Nov 2026: "take the path of least resistance" on what guards both
-  serving), and the session row, cookies and config file stayed alike
-  by what was there, with no freeze ("this looks fine", Greg): CI
-  refused a Kotlin change the port had not followed, the comparison
-  checked each cookie's fields and session row, and CI's browser job
-  started both servers on one config file. No per-queue lock was
-  built.
-  - *Fallen away*: a list moving in its own release, with nginx's
-    route travelling with it and a rollback by deploy (cusoon2 PR
-    1646, closed unmerged; DEV-1219 cancelled); a queue moved by a
-    two-line commit on a box; the Go unit dark beside the JVM as a
-    state of staging; both `check-config`s run on a box.
-  - *Kept*, while the Kotlin stood: the comparison of every answer
-    and row with it, and the Kotlin first for a change the comparison
-    could see. The recorded answers before an area's Kotlin was
-    deleted (DEV-894) were not built (Greg, 7 Dec 2026; DEV-1454
-    cancelled; `decisions.md`): every real test was translated, the
-    real-data comparison ran twice, and DEV-1601's count of planted
-    bugs the Kogo tests catch was read before the deletion.
+  nobody until staging is stood up before the demo (Greg, 18 Dec
+  2026); production gets the finished system once, at the release.
+  While both served, the Kotlin changed only as the port needed, and
+  the session row, cookies and config file stayed alike by what was
+  there, with no freeze: CI refused a Kotlin change the port had not
+  followed, and the comparison checked each cookie and session row.
+  No per-queue lock was built.
+  A list moving in its own release (cusoon2 PR 1646, closed unmerged;
+  DEV-1219 cancelled) fell away. The recorded answers before an
+  area's Kotlin was deleted (DEV-894) were not built (Greg, 7 Dec
+  2026; DEV-1454 cancelled; `decisions.md`).
 - **An area's Kotlin went once its Go had proven itself** (19 Nov
   2026, a): measured where it could be, but mostly time in use, in
   dev, CI and agent runs. No area's Go served production before its
@@ -109,8 +287,8 @@ out until nearer.
   compiles it emits it first,
   CI keeps its emit and sum, and the release builder emits on its own
   Postgres and refuses a sum that differs. It had been committed since
-  19 Nov 2026 (a), as jOOQ's code is. Kogo is
-  to be public under Apache-2.0, its history kept: it has its `LICENSE` (DEV-941, PR 78)
+  19 Nov 2026 (a), as jOOQ's code is. Kogo is public under
+  Apache-2.0, its history kept: it has its `LICENSE` (DEV-941, PR 78)
   and its module is `github.com/Cloud-Limo/kogo` (DEV-942, PR 86),
   which cusoon2 requires (cusoon2 PR 1527). Its runtime is an
   ordinary Go module pinned by commit, and the `kogo` tool is built
@@ -122,9 +300,9 @@ out until nearer.
 - **What may happen inside a transaction is Kogo's rule** (Greg,
   DEV-968): an action is never made inside one; a lookup may be asked
   in one, the transaction waiting for it. An operation is one of the
-  five kinds in `spec/15-operations.md` 15.1's table (PR 94), which says where it
-  may ask outside and where it may change it. Since cusoon2's DEV-991
-  the driver's job pages read a place through
+  five kinds in `spec/15-operations.md` 15.1's table (PR 94), which
+  says where it may ask outside and where it may change it. Since
+  cusoon2's DEV-991 the driver's job pages read a place through
   `PlaceModel.compositePlace`, which asks Place Details when the cache
   is cold, and show the stored address (`place.address`) in three
   cases: a parked row, a render that meets not found, and a cold cache
@@ -173,6 +351,8 @@ file as cusoon2's tests are translated (`decisions.md`).
 
 ## The work, in order
 
+The port's record: sections 1 and 2 are built. What is left is above.
+
 ### 1. The ops site from Go (about 2,000 / 1,900 Kogo, 1,500 / 800 port)
 
 Built is a merged PR, Kogo's unless it says cusoon2; "no" names the
@@ -210,27 +390,12 @@ issue where there is one.
 | 19 | cusoon2 | The ops site's Go `main` | 150 / 80 | cusoon2 PR 1611 |
 | 20 | cusoon2 | The ops site on Go in dev, the browser tests and CI | | cusoon2 PR 1649, 1658; the Lima stacks' origin and `GO_URL`, a chore with no PR (DEV-1257) |
 
-Row 20's earlier waits are over: the second stress of the Go `main`
-(DEV-1139), the trial of generated worlds (DEV-1162), and the invite's
-email queued by the port (DEV-885, cusoon2 PR 1612), so `sendInvite`
-compares its `outbound_message` rows like any other. So are its later
-ones, by 26 Nov 2026: DEV-1055's lines in the Go unit (DEV-1218,
-cusoon2 PR 1638), the mends DEV-1208, DEV-1211 and DEV-1225, and the
-lead's reading of the entries DEV-1198 marked wrong value or outage.
-Its route on a box (DEV-1219) went with the ruling of that day, and
-Greg answered that the row is now the ops site on Go in dev and CI
-("yes", 26 Nov 2026): it is built.
-
-Beside 13b to 13l, as tests in the Kotlin: the probes of each second id
-and admin-only field, the storefront's (DEV-1031, cusoon2 PR 1563)
-and then the ops site's (DEV-1038, 0 / 40).
-
-Beside it, DEV-930's pieces (about 290 / 220 as it sized them): in
-dev and CI, Go started beside the JVM and Vite's second target,
-built with row 20, and the port key, with row 18; for the finished
-system, the release carrying Go (DEV-1217, cusoon2 PR 1636), its
-unit, health probe and migrations from Go's `migrate` (DEV-1218),
-built.
+Row 20's waits, the stresses, the trials and the mends of 26 Nov 2026
+among them, are over, and Greg answered that the row is the ops site
+on Go in dev and CI ("yes", 26 Nov 2026). Beside 13b to 13l, the
+probes of each second id and admin-only field (DEV-1031, DEV-1038);
+beside it, DEV-930's pieces, among them the release carrying Go
+(DEV-1217, cusoon2 PR 1636) and its unit (DEV-1218): all built.
 
 ### 2. The rest of cusoon2
 
@@ -252,55 +417,28 @@ booking notices one queue, `bookingNotice`, and the eleven are what
 | --- | --- |
 | The `commands` list (DEV-1372, PR 235) and the nine `--op` commands, all merged, the last two by DEV-1401 (cusoon2 PR 1725); `mail-test` merged, DEV-1512 (cusoon2 PR 1774) | 350 / 180 |
 | The forms `job`, `effect` and `work`, the runner and `serve`: the runner merged, DEV-1435 (PR 262), the forms and `serve` merged, DEV-1436 (PR 267) (`spec/18-workers.md`); the runner's round after them, DEV-1558 (PR 302, cusoon2 PR 1795) and DEV-1574 (PR 304), merged | about 1,050 / 960 (DEV-1141's sketch) |
-| Mail: templates, outbox, bounces | 805 + 20 Go / 340 in the port, mail's slices 1 to 5 by DEV-1355's count, which held the run sheet's email, removed since (DEV-1419); all seven steps merged (the table below); its prelude is built (DEV-1357, DEV-1356, DEV-1358) and the SMTP binding (DEV-1439, PR 261), but for `uppercase`, which mail does not call, and `String.replace(oldValue, newValue)`, with DEV-1354; `subjectOf` became a column (DEV-1426) |
+| Mail: templates, outbox, bounces | 805 + 20 Go / 340 in the port, mail's slices 1 to 5 by DEV-1355's count, which held the run sheet's email, removed since (DEV-1419); all seven steps merged (the table below); its prelude is built (DEV-1357, DEV-1356, DEV-1358) and the SMTP binding (DEV-1439, PR 261), with `String.replace` (DEV-1354), but for `uppercase`, which mail does not call; `subjectOf` became a column (DEV-1426) |
 | The PDFs: the invoice alone, over our own writer in Go | about 505 code, `markup.kt` 55, the invoice's layout 285, its payload 165 (DEV-1414), with a comparison harness of about 200 tests; built ahead: an application's extensions (DEV-1413, PR 251), the writer (cusoon2's DEV-1416, PR 1721), the names (DEV-1418, PR 252); its four slices merged: the markup compared by its marks (DEV-1464, cusoon2 PR 1736), the layout (DEV-1465, PR 1742), the payload (DEV-1466, PR 1749), the PDF drawn from Go (DEV-1467, PR 1760) |
 | The daemon's queues, eleven, all merged, written clean from DEV-1463's draft and not compared with the Kotlin's (Greg, 2 Dec 2026; `decisions.md`): no side-by-side run, no concurrency test against the Kotlin and no Kotlin-first slice. The Kotlin is where each queue's rules are read, each kept under a test or dropped by name, and each slice translates its queue's tests. Stripe's client and its two queues fold in here. Eight slices in cusoon2, in the order they ran: the frame with `frequently` and `platformDaily` (DEV-1474, cusoon2 PR 1737); `runBatchJob` and `sendPaymentInvite` (DEV-1476, PR 1741); `bookingNotice` (DEV-1475, PR 1748); the sender (DEV-1457, PR 1752); `tenantDaily` with the outbox's report (DEV-1477, PR 1761); Stripe's client and `saveCard` (DEV-1478, PR 1778); the charge and the invoice mails (DEV-1479, PR 1783); the Kotlin's daemon gone (DEV-1480, PR 1794), the port's code complete. In Kogo, before the slice that needed each: the SMTP stand-in (DEV-1481, PR 274), the keyed call (DEV-1482, PR 273), `Act.Declined`'s detail (DEV-1483, PR 279), `soonest` in the table (DEV-1484, PR 278). The daemon's tests the Kotlin lacked: DEV-1491 (cusoon2 PR 1775) | about 715 Kogo + 45 Go / 1,110 (DEV-1463) |
 | Google's client (legacy endpoints) through `kogo.http`, with 70 / 80 in the prelude; 13k's 230 / 120 is built, in table 1, and Directions and Autocomplete beside the booker's slices 9 and 13, merged | about 370 / 180 |
 | The booker's 72 operations, all in Kotlin RPC since GraphQL left cusoon2 (DEV-893's first step, cusoon2 PR 1557), in 17 slices; its one paged list, `bookings`, seeks with a row comparison that passes `kogo check` as written (DEV-1146, "The paged list: facts") | about 3,930 / 2,860, with 225 / 295 in the prelude as DEV-1146 counted it, of which G2's 110 / 150 fell to Postgres's `pickup()` (DEV-1178); all merged |
-| Translating cusoon2's tests into the test form, area by area, one open at a time: merged, the storefront's bookings (DEV-1440, cusoon2 PR 1729, and DEV-1455, PR 1733), the ops site (DEV-1441, PR 1740), auth and session (DEV-1442, PR 1772), the storefront's profile and access (DEV-1443, PR 1784), the pricing (DEV-1444, PR 1793); the schema and row security (DEV-1445, PR 1799); places and journeys (DEV-1446), invoices and payments (DEV-1447), the daemon's and mail's (DEV-1448) | about 10,200 Kogo lines (Greg, 2 Dec 2026, DEV-1438: every test is translated unless it is spurious); a translated test is 0.62 of its Kotlin |
+| Translating cusoon2's tests into the test form, area by area, one open at a time: merged, the storefront's bookings (DEV-1440, cusoon2 PR 1729, and DEV-1455, PR 1733), the ops site (DEV-1441, PR 1740), auth and session (DEV-1442, PR 1772), the storefront's profile and access (DEV-1443, PR 1784), the pricing (DEV-1444, PR 1793); the schema and row security (DEV-1445, PR 1799); places and journeys (DEV-1446), invoices and payments (DEV-1447), the daemon's and mail's (DEV-1448), merged | about 10,200 Kogo lines (Greg, 2 Dec 2026, DEV-1438: every test is translated unless it is spurious); a translated test is 0.62 of its Kotlin |
 
 #### The order (Greg, 24 Nov 2026)
 
-All of it is merged; what is left is section 4. Three rules held,
-each against a kind of rework:
-
-1. **One booker slice was open in cusoon2 at a time**, with at most
-   one piece beside it that touched other files (the pricing, Google's
-   client, Stripe's client). Every port PR shared `schema.kg`,
-   `kogo/pins` and the comparison's Go, and one that fell behind
-   `renew` cost a Fix round.
-2. **A Kotlin-first change that altered the wire landed before the
-   first slice that met it.** A small one went into its slice's own PR.
-3. **Kogo's own work lands ahead of the slice that needs it.** The
-   clerk merges it, so it runs beside cusoon2's.
-
-In cusoon2, in this order:
-
-1. DEV-1213: the port reads a booking's price as its two columns,
-   which releases Kogo's DEV-1208.
-2. Slice 1 (DEV-1214), with the unknown storefront's 403 Kotlin first
-   in the same PR.
-3. Slices 2, 3 and 4.
-4. Slices 5 to 8, with the pricing (slice 10) beside them.
-5. Kotlin first, one PR with the frontend: a time on the wire as a
-   `LocalDate` and a `LocalTime` (Kogo's DEV-1302), so the reader's
-   own 400 covers one that does not read; `bookingStatus`'s 500; and
-   the Kotlin's `bookingTime` onto `pickup()`, which ends the port's
-   deviation from DEV-1178. It lands before slice 9, the first to
-   read a time from a caller.
-6. Slice 9, with Google's Directions and Autocomplete beside it.
-7. Slices 11 to 14.
-8. Slices 15 and 16, then slice 17 with Stripe's one plain call.
-9. Mail's slices in order, as below, with the commands beside them
-   as the one piece that touches other files: the `commands` list
-   built in Kogo first (DEV-1372), then the nine commands ported in
-   cusoon2.
-10. Mail's bounce webhook (slice 5); then the PDFs' four slices;
-   then the queues' eight slices, each after the Kogo piece it
-   waited on, the last of them the Kotlin's daemon's deletion
-   (DEV-1480, 6 Dec 2026), which made the port code complete. The
-   tests' translation started after `call` (DEV-1433), beside these,
-   and ended with DEV-1448.
+All of it is merged. Three rules held, each against a kind of
+rework: one booker slice open in cusoon2 at a time, with at most one
+piece beside it that touched other files, since every port PR shared
+`schema.kg`, `kogo/pins` and the comparison's Go; a Kotlin-first
+change that altered the wire landed before the first slice that met
+it; Kogo's own work landed ahead of the slice that needed it. The
+order ran: the booker's slices (with the pricing, Google's client and
+Stripe's one plain call beside them), mail's slices with the
+commands, mail's bounce webhook, the PDFs' four slices, then the
+queues' eight, the last of them the Kotlin's daemon's deletion
+(DEV-1480, 6 Dec 2026), which made the port code complete. The tests'
+translation started after `call` (DEV-1433), beside these, and ended
+with DEV-1448.
 
 The slices are DEV-1146's, with its later answers applied. Sizes are
 Kogo code / tests; slice 1's code is measured, the rest are the
@@ -348,175 +486,36 @@ transcription of the Kotlin:
 | 6 | The SMTP binding, `Smtp` and `send`, in Kogo; its first caller is `--op mail-test` (15 / 0), a command | 200 / 150 | merged, DEV-1439, PR 261; `mail-test` DEV-1512, cusoon2 PR 1774 |
 | 7 | The sender, the outbox's housekeeping and the ops alert, a slice each | 50 / 80, 55 / 40, 25 / 20 | merged: the sender, DEV-1457, cusoon2 PR 1752; the housekeeping as the outbox's report in `tenantDaily`, DEV-1477, PR 1761; the alert, `opsAlert`, with the queues' frame (DEV-1474, PR 1737), its send tested by DEV-1491 (PR 1775) |
 
-Slice 2's form was put on paper first, by DEV-1355, and counted
-against all twelve kinds, since slices 3 and 4 copy it. The cases
-render every kind for every booking of the worlds on both sides and
-compare the whole message, and each handoff lists by name its
-functions that hold a rule: Greg reads those and skims the wording.
-The webhook's operation answers what happened as a value and its Go
-route logs it; a line that no boundary can see is the application's,
-through `kogo.log` (DEV-1422, PR 254; Greg, 1 Dec 2026).
+Slice 2's form was put on paper first (DEV-1355) and counted against
+all twelve kinds; each handoff lists by name its functions that hold
+a rule, which Greg reads, skimming the wording.
 
-What the answers to DEV-1146 changed in the booker's slices:
+What the answers to DEV-1146 changed in the booker's slices: a
+pickup's wall time (G2) is Postgres's `pickup()` (DEV-1178), and
+`LocalDateTime` stays out; the two enums Kogo cannot name (G4) were a
+cast and a literal in the port, left to the tidy (DEV-1333, Done);
+`kogo.math` is Go's functions (Q2), arithmetic giving Kotlin's bits;
+five gates (Q3), with six rows under `maybe`.
 
-- **A pickup's wall time** (G2) is Postgres's `pickup()` (DEV-1178):
-  `kogo.time` gains none of the fourteen names, and `LocalDateTime`
-  stays out. The 14 operations that hold a row read the view; the 5
-  whose time is not yet a row ask the function once each.
-- **The two enums Kogo cannot name** (G4) are a cast and a literal in
-  the port, a deviation by name in each slice's Decided; renaming them
-  is the tidy's (DEV-1333).
-- **`kogo.math` is Go's functions** (Q2): `sin`, `cos`, `asin` and
-  their kind give Go's result, arithmetic gives Kotlin's bits, and
-  the pricing's comparison compared the area chosen, never a distance
-  at full width.
-- **Five gates** (Q3), with six rows under `maybe`: `placeNicknames`,
-  `hasPasskey`, `passkeys`, `pastPassengers`, `charges` and
-  `loyaltyProgramDiscount`.
-
-In Kogo, beside it:
-
-- The prelude's names are built (DEV-1216, PR 189): spec 12's that it
-  lacked (G6) and three of Kotlin's four approved (a `Set`'s `+` and
-  `-`, `getOrNull`), the rest written the longer way inside the spec.
-- `!in` is built (DEV-1283, PR 205).
-- `kogo.math` is built, with `roundToLong` (DEV-1299, PR 210).
-- The keyed call is built (DEV-1482, PR 273).
-- The runner's design is ruled (Greg, 1 Dec 2026, two sittings on
-  DEV-1141's sketch; `doc/work.md`, "What the sketch settled", and
-  `decisions.md`): `over` and `enter` on a queue, `attempts` a whole
-  number or `unlimited`, the alert a `fun` or an `action fun`, no
-  input on the panic line, a handle's timeout shorter than the lease,
-  and its tests on real transactions (`doc/tests.md`). Built from the
-  first sitting: `kogo.log` (DEV-1422, PR 254) and a WARN line for a
-  `Json` read that finds another type (DEV-1423, PR 253). The runner
-  (DEV-1435, PR 262) and the forms with `serve` (DEV-1436, PR 267) are
-  built.
-- Mail's prelude is built (DEV-1357, DEV-1356, DEV-1358), and the
-  SMTP binding (DEV-1439, PR 261), but for `String.replace(oldValue,
-  newValue)`, with DEV-1354.
-- Built ahead of the PDFs: an application's extensions (DEV-1413, PR
-  251), the writer in Go (cusoon2's DEV-1416, PR 1721), and the names
-  the PDFs, the queues and Stripe call (DEV-1418, PR 252).
-- In the port, beside mail: the run sheet's removal (DEV-1419, cusoon2
-  PR 1724) and each answer's role rule written once (DEV-1420, PR
-  1726), and the comparison's pairing of times (DEV-1429, PR 1728),
-  merged.
+In Kogo, beside it, each built before the slice that needed it: the
+prelude's names (DEV-1216, PR 189), `!in` (DEV-1283, PR 205),
+`kogo.math` with `roundToLong` (DEV-1299, PR 210), the keyed call
+(DEV-1482, PR 273); the runner's design, ruled in two sittings on
+DEV-1141's sketch (Greg, 1 Dec 2026; `doc/work.md`, "What the sketch
+settled"), then `kogo.log` (DEV-1422, PR 254), the runner (DEV-1435,
+PR 262) and the forms with `serve` (DEV-1436, PR 267); mail's prelude
+and the SMTP binding (DEV-1439, PR 261), with `String.replace`
+(DEV-1354); and ahead of the PDFs, an application's extensions
+(DEV-1413, PR 251), the writer in Go (cusoon2's DEV-1416, PR 1721)
+and the names (DEV-1418, PR 252).
 
 No slice put Go in front of a user, so none waited on a research
 run. The daemon's deletion (DEV-1480) was the first to delete
-Kotlin; the rest went with DEV-1504. There is one switch-over, the
-release, when staging and then production get the finished system;
-the research runs it rests on are section 4's eight.
+Kotlin. Then the emitted Go left git (DEV-1588, cusoon2 PR 1840). Of
+DEV-1381's 46 planted bugs the Kogo tests came to catch all 46
+(DEV-1601, DEV-1606); the real-data comparison found no case
+differing, over the dumps of 5 and 11 Dec 2026 (DEV-1505). The Kotlin,
+jOOQ and Gradle were deleted (DEV-1504, cusoon2 PR 1851); the tidy
+(DEV-1333) and the sitting on what the port found (DEV-1324)
+followed, and our own login replaced FusionAuth (DEV-1539, DEV-1753).
 
-### 3. Operator money
-
-The plan is cusoon2's `doc/plans/operator-money-build.md`, "The PRs",
-built in Kogo. Its order moved on 7 Dec 2026 (Greg, DEV-1593): two
-tracks side by side, in section 4. Card money (the sandbox sitting,
-the charge, the sweep, the daily run, the operator's part of the
-money page) has first call on Greg's attended time and comes before
-the release. The supplier rows are built unattended beside it, each
-waiting only on his walkthrough, and may be cut in mid-January, as
-may the admins' move to the ops site. So two sentences of the build
-file no longer hold, and change when a row's PR next touches it or
-when the plan is rewritten: that every PR lands before launch (a
-supplier row may land after the release; it then meets a ledger with
-card money and fees and no supplier's money, since `giveJob` refuses
-a supplier with no `abn_checked_at`, and says so in its Handoff), and
-its order of rows 8 to 11 before 12 to 15. No professional is asked
-before launch (Greg, 3 Dec 2026): the supply agreement's text gates
-the first supplier, not the release, and the RCTI is built on a
-placeholder.
-
-### 4. What is left, in order (Greg, 7 Dec 2026)
-
-From Greg's rulings on the Backlog's sort (DEV-1593). No dates: each
-line starts when the one above allows, and the tracks run side by
-side. Held lightly: "it will probably be changed again, that is in
-the nature of plans."
-
-**To be fully on Kogo.** "I'd like to be fully on Kogo, with
-confidence, asap" (Greg, 6 Dec 2026): done at DEV-1504's merge, which
-ended the comparison with the Kotlin. The tests' areas left were
-translated (DEV-1445 to DEV-1448), beside the emitter's batch in Kogo
-(DEV-1568, DEV-1569, DEV-1570, with DEV-1336 and DEV-1316); a
-booking's state became a generated column (DEV-1321, cusoon2 PR 1808);
-the emitted Go left git (DEV-1588, cusoon2 PR 1840), with DEV-1596 and
-DEV-1597 beside it. Of DEV-1381's 46 planted bugs, DEV-1601 counted
-23 the Kogo tests caught, and after DEV-1606, DEV-1447 and DEV-1448,
-all 46 (DEV-1504); the real-data comparison's second run (DEV-1505),
-over the dump of 11 Dec 2026, found none of 289,295 cases differing;
-the first, over the dump of 5 Dec 2026, none of 298,961. Then the Kotlin, jOOQ and
-Gradle were deleted (DEV-1504, cusoon2 PR 1851), and with them
-`opsAdminContext`'s four tests and the access matrix's
-`storefrontAdmin` row, written again when the admin pages move. Next
-on this track: the tidy (DEV-1333), the sitting on what the port found
-in the Kotlin (DEV-1324), and our own login in place of FusionAuth
-(DEV-1539).
-
-**Card money, on Greg's attended time.**
-
-1. The sandbox sitting (DEV-1581), with DEV-785's steps.
-2. The charge, the sweep and the daily run, each built with Greg
-   (the build file's rows 12 to 14).
-3. The operator's part of the money page (of row 11).
-4. The demo to operators, with one page of the product questions
-   for Mike and Kamran, asked last. It runs on a dev stack against
-   Stripe's sandbox once the three steps above work, waits on neither
-   staging, the supplier rows nor the admins' move, and comes before
-   any live Stripe step. Its date sets the release's more than
-   anything else here. No issue yet.
-5. Kamran's Stripe account (DEV-424), whose settings are fixed at
-   creation; his signup; the copy of saved cards (DEV-683); the two
-   A$1 charges. Before the demo, only Greg's message to Mike for the
-   Data Migration Specialist role, which can go soon.
-
-**The runs' track, unattended, cut from the bottom.** In the build
-file's order: row 8 (Paid me, PayID, the receipt's photo), row 9
-(extra pay, deductions, bank payments), row 10 (the RCTI and
-adjustment note, on a placeholder text), the rest of row 11, row 15
-(the payment notice and fee invoice); and the levy at $1.25 (DEV-688,
-about 30 / 15).
-
-**Needs a sitting, cuttable.** The admins' move to the ops site
-(DEV-1364), its Guide sitting after the sandbox sitting; then
-`booker.is_admin` dropped (DEV-1365). A cut leaves admins on the
-storefront, as `renew` has them today.
-
-**After the code is finished.** Staging stood up, the migration
-rehearsed on it, the eight runs below, the iPhone journeys, Kamran's
-acceptance; then the release.
-
-**The eight runs the release rests on** (DEV-1593's Answer, section
-3). Each attacks the finished code and starts on Greg's word. None
-is filed until what it attacks exists; the first and the fourth
-have issues already.
-
-1. The money paths' Go read from outside (DEV-1564; DEV-1594 is its
-   first read): Go that does other than its Kogo on the quote, the
-   charge, the invoice, the sweep and the daily run.
-2. The runner killed at every step of a charge, a transfer, a
-   withdrawal and an ops mail: a daemon's death between Stripe's
-   answer and our record.
-3. The ledger over generated months of jobs, charges, refunds,
-   disputes, bank payments and corrections through the daily job:
-   each of the design's guarantees as a sum that must hold.
-4. The database's walls on the finished schema (DEV-1045 with
-   DEV-1026): each policy and grant beside the statements the code
-   runs.
-5. Both sites' gates from outside, once admins have moved: every
-   operation by every kind of caller, with cookies, Origin and CSRF.
-6. Our own login attacked: the passkey checker against the
-   standard's steps and real devices, code guessing, a fixed session.
-7. Migration day rehearsed end to end on a fresh production dump:
-   every migration over rows from 2018, the cards' mapping, the first
-   sweep's cursor, the account flags.
-8. A week of the live system replayed on staging in a browser: what
-   it does in a week that no test names, each role on a phone.
-
-**Greg's own, not placed.** He picks these up as he goes: the
-sittings DEV-983, DEV-1228, DEV-1521, DEV-1104, DEV-1546, DEV-1389
-with DEV-1361 and DEV-1354, DEV-1424 with DEV-1140; DEV-571,
-DEV-1578 and DEV-1131, which wait for staging; and September's
-product rules, none of which gates the release.

@@ -11994,3 +11994,6 @@ Reopens if the logs show one of the five standing a second round again.
   and No exceptions above, `spec.md` section 3 for values. Not taken:
   an example of a Go `if err != nil` beside a `.bind()`, which "No
   exceptions" already makes with Kotlin.
+
+Reopens if the port's build, measured again, moves either README figure
+by a second or more, or a Rust build is measured beside it.

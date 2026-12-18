@@ -179,10 +179,11 @@ handling? Maybe you'd like Kogo.
 - **The build is Go's.** cusoon2, the first application ported to
   Kogo, is about 30,000 lines of it. `kogo check`, `kogo emit` and
   `go build` make its binary in 13 s from an empty build cache, and in
-  3.5 s after a one-line edit, on 8 cores.
+  3.5 s after a one-line edit, on 8 cores (`decisions.md`, DEV-1874).
 - **What the checker holds you to.** An `Either` is handled, a
   `when` covers every case, `null` goes only where a type says `T?`,
-  and SQL fits the schema (Checkability, above). It has no lifetimes, ownership or borrow checker: Kogo is
+  and SQL fits the schema (Checkability and No exceptions, above). It
+  has no lifetimes, ownership or borrow checker: Kogo is
   garbage-collected, as Go is.
 - **No pointers.** A data class is a value: its properties are all
   `val`, `copy` makes a changed one, and `==` compares what it holds.

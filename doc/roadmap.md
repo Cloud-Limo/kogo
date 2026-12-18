@@ -24,11 +24,9 @@ Gradle, jOOQ and FusionAuth are gone, and the login is our own. The
 rest of this file after "What is left" is the record of it.
 
 C U Soon goes live with no drivers in the system, as production runs
-today: none of Kamran's drivers work for him directly, and asking
-each to sign up with an ABN "is too much friction" (Greg, 18 Dec
-2026). So the supplier features, the fee invoice and "Paid me" come
-after the release. The driver pages stay in the product, for an
-operator who employs drivers.
+today (Greg, 18 Dec 2026). So the supplier features, the fee invoice
+and "Paid me" come after the release. The driver pages stay in the
+product, for an operator who employs drivers.
 
 Until the demo the release has first call on Greg's sittings: Kogo's
 and the pipeline's design sittings wait unless a release build is
@@ -54,7 +52,8 @@ line below as held so.
    made on `renew`. Not taken: releasing with both admin models, as
    `renew` has them today, which leaves an admin two logins and two
    passkeys on two hosts.
-3. **Card money, with Greg at the keyboard**, three builds in order:
+3. **Card money, with Greg at the keyboard**, three builds in order,
+   DEV-1890, DEV-1891 and DEV-1892:
    - the charge on Cloud Limo's account and the sweep, one build
      walked once (the build file's rows 12 and 13, with DEV-1599,
      DEV-1675 and DEV-1583; about 880 / 630). Since DEV-1845 the
@@ -76,19 +75,20 @@ line below as held so.
    DEV-1649 (10 / 20), DEV-1633 (25 / 40), DEV-1790 (20 / 25),
    DEV-1773 (3 / 3), DEV-1589 (15 / 5), DEV-688 (the levy, 30 / 15),
    DEV-503 (the storefront's name and logo, 80 / 30, one walk), the
-   invite form's "Outside" choice hidden until suppliers land, and
+   invite form's "Outside" choice hidden until suppliers land
+   (DEV-1893), and
    DEV-1679 (the reprice of open bookings on migration day: ported,
    100 to 200, or its runbook step skipped, decided before the
    migration's rehearsal).
 6. **DEV-1782's hunt**, the whole system in a browser, once the
    admins' move has landed, and again on staging.
-7. **The demo**, on staging against Stripe's sandbox, once the
-   product is feature complete: its preparation (the box seeded, a
-   command that runs the morning on demand, the script, a page of
-   product questions for Mike and Kamran: DEV-396, DEV-354, DEV-414,
-   DEV-415, DEV-399 with DEV-416, DEV-685), its rehearsal, and the
-   demo, Greg driving on a shared screen, arranged with Mike from
-   mid-January.
+7. **The demo** (DEV-1894), on staging against Stripe's sandbox,
+   once the product is feature complete: its preparation (the box
+   seeded, a command that runs the morning on demand, the script, a
+   page of product questions for Mike and Kamran: DEV-396, DEV-354,
+   DEV-414, DEV-415, DEV-399 with DEV-416, DEV-685), its rehearsal,
+   and the demo, Greg driving on a shared screen, arranged with Mike
+   from mid-January.
 
 Code before the demo is about 3,100 / 2,150.
 
@@ -128,14 +128,30 @@ track asks of Greg: the hand steps each slice's Handoff names, click
 by click (R2's buckets with their locks and keys, the `age` key pair
 and the watcher's account; paris's lines by hand; a record for each
 box; the releases bucket), a merge for each slice, and one rehearsal:
-the runbook run top to bottom on an x86 box rented for it (OVH's
-Sydney VPS first, ARP Networks second, never the runs' box), until the
-site answers there from a restored dump. Staging's standup follows
-DEV-1877 and DEV-1878.
+the runbook run top to bottom on an x86 box rented for it (whichever
+of OVH's Sydney VPS and ARP Networks is less painful, never the runs'
+box), until the site answers there from a restored dump. Staging's
+standup follows DEV-1877 and DEV-1878.
 
 Not failover and not on the release's path: the pipeline's runs on
 the rented OVH box (DEV-1883 to DEV-1887); the day's fallback for
 runs is local sessions.
+
+### After the demo
+
+1. Kamran's Stripe account (DEV-424), whose settings are fixed at
+   creation; the copy of saved cards (DEV-683) and its two A$1
+   charges; one live charge (DEV-426).
+2. The migration on production, from a fresh dump (DEV-428).
+3. Kamran's acceptance (DEV-422).
+4. Release day: DEV-429, DEV-430, DEV-512, DEV-680, DEV-684.
+
+Before the release, as the lead filed them: the admins' grants at
+the ops site written into cusoon2's migration-day runbook (DEV-1895);
+the means by which the release alerts (DEV-1896), which DEV-1827 and
+DEV-581 each wait on (DEV-581's Google alert is replaced by the
+failover's ping); the check that Cloud Limo's live platform Stripe
+account is activated (DEV-1897, DEV-683's prerequisite).
 
 ### On either side of the demo
 
@@ -165,22 +181,6 @@ Dec's eight (DEV-1593's Answer, section 3), each on Greg's word:
 8. A week of the live system replayed on staging in a browser: what
    it does in a week that no test names, each role on a phone.
 
-### After the demo
-
-1. Kamran's Stripe account (DEV-424), whose settings are fixed at
-   creation; the copy of saved cards (DEV-683) and its two A$1
-   charges; one live charge (DEV-426).
-2. The migration on production, from a fresh dump (DEV-428).
-3. Kamran's acceptance (DEV-422).
-4. Release day: DEV-429, DEV-430, DEV-512, DEV-680, DEV-684.
-
-Filed by the lead, before the release, and on no board until then:
-the admins' grants at the ops site written into cusoon2's
-migration-day runbook; the means by which the release alerts, which
-DEV-1827 and DEV-581 each wait on (DEV-581's Google alert is replaced
-by the failover's ping); the check that Cloud Limo's live platform
-Stripe account is activated (DEV-683's prerequisite).
-
 ### After the release
 
 The supplier features: the give-a-job panel; "Paid me" and "Paid by
@@ -189,8 +189,8 @@ deductions and bank payments (row 9); the RCTI and adjustment note
 (row 10); the rest of the money page and Documents (row 11); the
 payment notice and the fee invoice (row 15). With them: telling a
 driver of a cancelled booking (what is left of DEV-358); research on a
-third kind of driver, one the operator pays himself, with a job page,
-no ABN and no statement that he is an employee; DEV-1190; and
+third kind of driver (DEV-1898), one the operator pays himself, with a
+job page, no ABN and no statement that he is an employee; DEV-1190; and
 replacing Google's addresses (DEV-1882).
 
 Cloud Limo's fee is on from the release, as built, at the figure Greg
@@ -206,10 +206,10 @@ admins' move; 12 to 14 and the operator's part of 11 are card money;
 both come before the demo. Rows 8 to 10, the rest of 11 and 15 come
 after the release, so the build file's "every PR here lands before
 launch" and its order of rows 8 to 11 before 12 to 15 no longer hold;
-another issue mends the file. Rules 12 and 13 of
-`operator-money-and-identity.md` stand as designed and are not live
-for C U Soon at the release. No professional is asked before launch
-(Greg, 3 Dec 2026).
+the build file has not yet been mended, and DEV-1890, the first PR to
+touch it, mends it. Rules 12 and 13 of `operator-money-and-identity.md`
+stand as designed and are not live for C U Soon at the release. No
+professional is asked before launch (Greg, 3 Dec 2026).
 
 ### Greg's sittings, counted
 
@@ -270,6 +270,7 @@ and DEV-1704, DEV-1784, DEV-1104 and DEV-1812.
   the session row, cookies and config file stayed alike by what was
   there, with no freeze: CI refused a Kotlin change the port had not
   followed, and the comparison checked each cookie and session row.
+  No per-queue lock was built.
   A list moving in its own release (cusoon2 PR 1646, closed unmerged;
   DEV-1219 cancelled) fell away. The recorded answers before an
   area's Kotlin was deleted (DEV-894) were not built (Greg, 7 Dec

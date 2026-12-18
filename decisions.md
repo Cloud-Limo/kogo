@@ -11978,3 +11978,19 @@ beside the one it replaces:
   how to tell.
 
 Reopens if the logs show one of the five standing a second round again.
+
+## The README's section for Rust and Go programmers (DEV-1874), 18 Dec 2026
+
+- **Its build figures are cusoon2's port, not `examples/`.** The
+  examples, 1,400 lines, build in 0.1 s warm and say nothing; the port,
+  about 30,000 lines of Kogo, is the biggest program there is. Measured
+  on an 8-core AMD EPYC 9B14, Go 1.27.5, modules already downloaded:
+  `kogo check` 0.6 s, `kogo emit` 0.4 s, `go build` 11.7 s with an
+  empty build cache, and the three 3.5 s after a one-line edit. The
+  README gives those and no figure for Rust, which nothing here
+  measured. "Principle 7 is precise errors, not a fast loop" stands:
+  3.5 s is no faster than the Gradle loop it names.
+- **Each answer points to a section, not a copy of it**: Checkability
+  and No exceptions above, `spec.md` section 3 for values. Not taken:
+  an example of a Go `if err != nil` beside a `.bind()`, which "No
+  exceptions" already makes with Kotlin.

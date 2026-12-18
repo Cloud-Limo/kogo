@@ -169,6 +169,27 @@ library. There they are a choice: any call may still throw, and an
 `Either` you drop compiles. Kogo has no `throw` and no `try`, and an
 `Either` you drop is an error.
 
+## From Rust or Go
+
+Do you love Rust but are sick of slow compile times? Is the type
+checking slightly too close to puritanical? Do you like a compiled
+binary but don't want to be juggling pointers and doing manual error
+handling? Maybe you'd like Kogo.
+
+- **The build is Go's.** cusoon2, the first application ported to
+  Kogo, is about 30,000 lines of it. `kogo check`, `kogo emit` and
+  `go build` make its binary in 13 s from an empty build cache, and in
+  3.5 s after a one-line edit, on 8 cores.
+- **What the checker holds you to.** An `Either` is handled, a
+  `when` covers every case, `null` goes only where a type says `T?`,
+  and SQL fits the schema (Checkability, above). It has no lifetimes, ownership or borrow checker: Kogo is
+  garbage-collected, as Go is.
+- **No pointers.** A data class is a value: its properties are all
+  `val`, `copy` makes a changed one, and `==` compares what it holds.
+  Lists, sets and maps are immutable (`spec.md`, section 3).
+- **No `if err != nil`.** A function that can fail answers an
+  `Either`, and `.bind()` hands its error up (No exceptions, above).
+
 ## What else it gives
 
 - **Kotlin's syntax and names.** Each means what it means in Kotlin,

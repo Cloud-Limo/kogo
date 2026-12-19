@@ -7695,6 +7695,15 @@ choice").
   as Uuid and Unit are said, and so does one written with its package,
   `a.Area`. Not taken: an article chosen by each message, or an issue
   of its own, with the README showing "a Either" till then.
+- **"No locks" (DEV-1927), 19 Dec 2026**, added after "No exceptions"
+  on Greg's yes to its words, with a bullet in "From Rust or Go"; its
+  program is `examples/38_checkin.kg`, byte for byte after the package
+  line. Spec 7 says it plainly. Of the draft, "as a worker does its
+  rows" is cut, since a queue has one worker (18.4), and "no lock" is
+  "no lock of its own", since SQL may take one (10.2). "Must take a
+  `SerializableTx`" became "says so by taking" one, on Greg's word: the
+  README claims the check on the caller, `needs-serializable`, not
+  10.7's rule on the author, which no check holds.
 
 ## What a queue cannot know of its call, said once (DEV-1540), 4 Dec 2026
 

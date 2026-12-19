@@ -15,8 +15,8 @@ var update = flag.Bool("update", false, "rewrite testdata/examples.tree from the
 // commands list.
 func TestExamples(t *testing.T) {
 	files, _ := filepath.Glob("../examples/*.kg")
-	if len(files) != 38 {
-		t.Fatalf("%d examples, want 38", len(files))
+	if len(files) != 39 {
+		t.Fatalf("%d examples, want 39", len(files))
 	}
 	var got strings.Builder
 	for _, file := range files {

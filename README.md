@@ -169,6 +169,44 @@ library. There they are a choice: any call may still throw, and an
 `Either` you drop compiles. Kogo has no `throw` and no `try`, and an
 `Either` you drop is an error.
 
+## No locks
+
+Your server gets two requests at the same moment. In most languages
+that's your problem: they share memory, and you keep them apart with a
+lock, if you remembered. Forget one and you have a race, which passes
+all your tests and then bites on a busy Friday.
+
+Kogo has no locks, threads or channels, because there is nothing to
+lock. Nothing in a Kogo program changes and there are no globals, so
+two requests can't tread on each other. They only meet in Postgres, and
+sorting that out is Postgres's day job.
+
+Say two clerks grab the last room at once:
+
+```kotlin
+data class CheckIn(val room: Int, val guest: String)
+
+fun checkIn(tx: SerializableTx, input: CheckIn): Either<String, Unit> = either {
+    val taken = tx.exists(sql"select 1 from stay where room = ${input.room} and left_at is null")
+    ensure(!taken) { "Room ${input.room} is taken." }
+    tx.execute(sql"insert into stay (room, guest) values (${input.room}, ${input.guest})")
+}
+```
+
+Look, then book. Normally that's a race and both clerks get the room.
+Not here: the `SerializableTx` has Postgres spot that the two crossed
+and throw one out. The server runs the loser again from the top, this
+time the room shows as taken, and that clerk is told "Room 7 is taken."
+You wrote no lock and no retry loop.
+
+Two things keep this honest. A function that looks without locking
+says so by taking a `SerializableTx`; hand it a plain `Tx` and it won't
+compile. And since anything might run twice, you can't send mail or
+charge a card inside a transaction: the compiler stops you.
+
+The price is that a busy row gets rerun now and then. That costs time,
+never a wrong answer.
+
 ## From Rust or Go
 
 Do you love Rust but are sick of slow compile times? Is the type
@@ -188,6 +226,9 @@ handling? Maybe you'd like Kogo.
 - **No pointers.** A data class is a value: its properties are all
   `val`, `copy` makes a changed one, and `==` compares what it holds.
   Lists, sets and maps are immutable (`spec.md`, section 3).
+- **No locks, no channels.** Requests run at once and meet only in
+  Postgres (No locks, above). There is no `go`, no `Mutex`, and no
+  `Send` or `Sync` to satisfy.
 - **No `if err != nil`.** A function that can fail answers an
   `Either`, and `.bind()` hands its error up (No exceptions, above).
 

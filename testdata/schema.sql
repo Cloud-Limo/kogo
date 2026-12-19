@@ -224,3 +224,9 @@ create table desk_session (
     token_hash text primary key,
     clerk text not null references clerk
 );
+
+create table stay (
+    room integer not null,
+    guest text not null,
+    left_at timestamptz
+);

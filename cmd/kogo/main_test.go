@@ -121,11 +121,12 @@ func TestReadmeExamples(t *testing.T) {
 		t.Fatalf("%d of the README's examples, want 3", len(files))
 	}
 	for name, text := range files {
-		wants := []string{text}
+		var wants []string
 		if pkg, rest, ok := strings.Cut(text, "\n\n"); ok && strings.HasPrefix(pkg, "package ") && !strings.Contains(pkg, "\n") {
 			wants = append(wants, rest)
 		}
-		// The block that runs longest alike before parting, and where.
+		wants = append(wants, text)
+		// The block most alike at its start and end, and where it parts.
 		matched, best, at, want, got := false, -1, 0, "", ""
 		for _, block := range blocks {
 			for _, w := range wants {
@@ -134,10 +135,15 @@ func TestReadmeExamples(t *testing.T) {
 				for i < len(bl) && i < len(wl) && bl[i] == wl[i] {
 					i++
 				}
+				j := 0
+				for i+j < len(bl) && i+j < len(wl) && bl[len(bl)-1-j] == wl[len(wl)-1-j] {
+					j++
+				}
 				if i == len(bl) && i == len(wl) {
 					matched = true
-				} else if i > best {
-					best, at, want, got = i, i+1+len(strings.Split(text, "\n"))-len(wl), lineOr(wl, i), lineOr(bl, i)
+				} else if i+j > best {
+					best = i + j
+					at, want, got = i+1+len(strings.Split(text, "\n"))-len(wl), lineOr(wl, i), lineOr(bl, i)
 				}
 			}
 		}

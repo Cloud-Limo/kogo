@@ -200,9 +200,9 @@ time the room shows as taken, and that clerk is told "Room 7 is taken."
 You wrote no lock and no retry loop.
 
 Two things keep this honest. A function that looks without locking
-must take a `SerializableTx`; hand it a plain `Tx` and it won't compile.
-And since anything might run twice, you can't send mail or charge a
-card inside a transaction: the compiler stops you.
+says so by taking a `SerializableTx`; hand it a plain `Tx` and it won't
+compile. And since anything might run twice, you can't send mail or
+charge a card inside a transaction: the compiler stops you.
 
 The price is that a busy row gets rerun now and then. That costs time,
 never a wrong answer.

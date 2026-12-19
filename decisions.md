@@ -11997,3 +11997,20 @@ Reopens if the logs show one of the five standing a second round again.
 
 Reopens if the port's build, measured again, moves either README figure
 by a second or more, or a Rust build is measured beside it.
+
+## The README's "No locks" and spec 7's paragraph (DEV-1927), 19 Dec 2026
+
+- **"No locks" (DEV-1927), 19 Dec 2026**, added after "No exceptions"
+  on Greg's yes to its words, with a bullet in "From Rust or Go". No
+  document said that requests run at once and share nothing but
+  Postgres. Its Kogo program is `examples/38_checkin.kg`, byte for byte
+  after the package line, on a `stay` table in `testdata/schema.sql`;
+  it passed `kogo check` as drafted.
+- **Spec 7 says it plainly**, in a paragraph after its first, so that
+  an author knows why reruns and locks exist before 10.7. The draft's
+  "as a worker does its rows" became "and the runner's queues beside
+  them (18.4)", since a queue has one worker and serves its rows in
+  turn. Not taken: the pitch in the spec, which agents are sent to.
+
+Reopens if a program can hold state that changes across requests, or
+the server stops rerunning a `SerializableTx` on a conflict.

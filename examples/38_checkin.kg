@@ -1,0 +1,9 @@
+package example
+
+data class CheckIn(val room: Int, val guest: String)
+
+fun checkIn(tx: SerializableTx, input: CheckIn): Either<String, Unit> = either {
+    val taken = tx.exists(sql"select 1 from stay where room = ${input.room} and left_at is null")
+    ensure(!taken) { "Room ${input.room} is taken." }
+    tx.execute(sql"insert into stay (room, guest) values (${input.room}, ${input.guest})")
+}

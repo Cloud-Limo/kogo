@@ -100,6 +100,8 @@ func TestCheckExamples(t *testing.T) {
 		"34_work.kg:167:16 (pallet.id: Uuid) -> ",
 		"34_work.kg:171:16 (pallet.id: Uuid) -> ",
 		"36_hello.kg:28:24 (sha256(token): String) -> name: String, manager: Boolean",
+		"38_checkin.kg:6:27 (input.room: Int) -> ",
+		"38_checkin.kg:8:16 (input.room: Int, input.guest: String) -> ",
 	}
 	lines, code := kogoSQL(t, "check", "../../examples")
 	if code != 0 || len(lines) != len(want) {

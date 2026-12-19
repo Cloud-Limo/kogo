@@ -694,6 +694,16 @@ test through a stand-in it makes (16.4). State that must change and be
 shared between funs is the database's, reached through a `Tx` (section
 10). What the prelude keeps in memory is Go's, behind its own bindings.
 
+**Requests run at the same time, and meet only in the database.** The
+server runs each request by itself, many at once, and the runner's
+queues beside them (18.4). Nothing a program holds changes, so two
+requests share nothing in memory, and a program has no thread, channel
+or lock of its own (section 14). Where two touch the same rows, the
+transaction's kind settles it (10.7): a `SerializableTx` is rerun on a
+conflict, and a function on a `Tx` locks what it needs. Either may run
+more than once, which is why a transaction's block has no effect
+outside it (7.1).
+
 A lambda that assigns a `var` and is kept in a value carries the `var`
 with it, and so is a value that changes. Nothing refuses it; a program
 that wants such state keeps it in the database.

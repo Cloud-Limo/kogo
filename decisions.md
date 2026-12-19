@@ -7704,6 +7704,12 @@ choice").
   `SerializableTx`" became "says so by taking" one, on Greg's word: the
   README claims the check on the caller, `needs-serializable`, not
   10.7's rule on the author, which no check holds.
+- **The README's examples are held to their files (DEV-1934), 19 Dec
+  2026**: `TestReadmeExamples` in `cmd/kogo` wants a `kotlin` block
+  equal to each of 36, 37 and 38, whole or after its package line, the
+  forms the bullets above give. Not taken: a block that contains the
+  file, as the issue had it, which passes a line added to the block.
+  Reopens if a README block shows part of a file.
 
 ## What a queue cannot know of its call, said once (DEV-1540), 4 Dec 2026
 

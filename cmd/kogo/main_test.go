@@ -104,6 +104,63 @@ func TestExamples(t *testing.T) {
 	}
 }
 
+// Each example the README prints is a kotlin block there, whole or
+// after its package line, so the page shows Kogo TestExamples checks.
+func TestReadmeExamples(t *testing.T) {
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var blocks []string
+	for _, part := range strings.Split(string(readme), "```kotlin\n")[1:] {
+		block, _, _ := strings.Cut(part, "```")
+		blocks = append(blocks, block)
+	}
+	files := examples(t, "36_hello.kg", "37_order.kg", "38_checkin.kg")
+	if len(files) != 3 {
+		t.Fatalf("%d of the README's examples, want 3", len(files))
+	}
+	for name, text := range files {
+		var wants []string
+		if pkg, rest, ok := strings.Cut(text, "\n\n"); ok && strings.HasPrefix(pkg, "package ") && !strings.Contains(pkg, "\n") {
+			wants = append(wants, rest)
+		}
+		wants = append(wants, text)
+		// The block most alike at its start and end, and where it parts.
+		matched, best, at, want, got := false, -1, 0, "", ""
+		for _, block := range blocks {
+			for _, w := range wants {
+				bl, wl := strings.Split(block, "\n"), strings.Split(w, "\n")
+				i := 0
+				for i < len(bl) && i < len(wl) && bl[i] == wl[i] {
+					i++
+				}
+				j := 0
+				for i+j < len(bl) && i+j < len(wl) && bl[len(bl)-1-j] == wl[len(wl)-1-j] {
+					j++
+				}
+				if i == len(bl) && i == len(wl) {
+					matched = true
+				} else if i+j > best {
+					best = i + j
+					at, want, got = i+1+len(strings.Split(text, "\n"))-len(wl), lineOr(wl, i), lineOr(bl, i)
+				}
+			}
+		}
+		if !matched {
+			t.Errorf("%s: no README block matches it; at its line %d it has %q, the nearest block %q", name, at, want, got)
+		}
+	}
+}
+
+// lineOr gives lines[i], or "(end)" past the last.
+func lineOr(lines []string, i int) string {
+	if i < len(lines) {
+		return lines[i]
+	}
+	return "(end)"
+}
+
 // The Go that kogo emit writes for the examples is built with
 // testdata/driver.go and run, 10 to 19, 21 and 22 against the test
 // database, 22, 24, 25, 27 and 28 served over HTTP, 29 calling a local

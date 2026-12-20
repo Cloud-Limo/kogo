@@ -12012,3 +12012,18 @@ Reopens if the logs show one of the five standing a second round again.
 
 Reopens if the port's build, measured again, moves either README figure
 by a second or more, or a Rust build is measured beside it.
+
+## SQL written at run time is not Kogo's to run (DEV-1960), 20 Dec 2026
+
+Greg, 20 Dec 2026: "when staff query the DB they are ... querying the
+DB (somehow), not writing a Kogo program. It is possible that we want
+to **facilitate** their querying with code of our own written in Kogo,
+but that is a later step, iff we need it." So SQL that staff or their
+agents write at run time goes through a door outside the language,
+walled by the Postgres login role it connects as, and spec 10.1 stands
+whole. Not taken: a way for a Kogo program to run SQL text given at run
+time, which would leave `doc/design.md`'s "every statement is a
+constant, checked by asking Postgres to prepare it" true of some
+statements only. A staff question that earns a place in the application
+is written there again as a checked query. Reopens when a product needs
+Kogo code of its own to help staff query.

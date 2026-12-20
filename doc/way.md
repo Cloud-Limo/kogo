@@ -313,6 +313,13 @@ When you reach for Go, it is one of these:
 | A tool that knows no rule of the application: a migration runner, a stand-in | Plain Go that imports no emitted package |
 | Anything else | Stop: it is a question of the language, named in the handoff's Next step |
 
+SQL that staff or their agents write at run time is no such question:
+it is not Kogo's to run, since a literal cannot be built at run time
+(spec 10.1), and it goes through a door outside the language, walled
+by the Postgres login role it connects as, while a staff question that
+earns a place in the application is written there again as a checked
+query (`decisions.md`, DEV-1960).
+
 ## A change
 
 One PR carries the whole of a change: the migration, what is written

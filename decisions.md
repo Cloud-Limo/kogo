@@ -12022,7 +12022,8 @@ but that is a later step, iff we need it." So SQL that staff or their
 agents write at run time goes through a door outside the language,
 walled by the Postgres login role it connects as, and spec 10.1 stands
 whole. Not taken: a way for a Kogo program to run SQL text given at run
-time, which would leave "every statement is checked" true of some
+time, which would leave `doc/design.md`'s "every statement is a
+constant, checked by asking Postgres to prepare it" true of some
 statements only. A staff question that earns a place in the application
 is written there again as a checked query. Reopens when a product needs
 Kogo code of its own to help staff query.

@@ -2131,6 +2131,8 @@ func TestNumberToString(t *testing.T) {
 		{`t.Texts(-2147483648, 9223372036854775807, 1.0, "1.50")`, "[-2147483648, 9223372036854775807, 1.0, 1.50]"},
 	}, `package t
 
+import kogo.sql.Decimal
+
 fun texts(n: Int, x: Long, d: Double, m: Decimal): List<String> =
     listOf(n.toString(), x.toString(), d.toString(), m.toString())
 `)
@@ -2381,7 +2383,7 @@ func TestHandWrittenMain(t *testing.T) {
 func TestIdsHandedOver(t *testing.T) {
 	t.Parallel()
 	got := build(t, func(root string) map[string][]byte {
-		_, files, errs := emit(t, root, "package t\nfun id(): Uuid = newId()\n")
+		_, files, errs := emit(t, root, "package t\nimport kogo.id.newId\nfun id(): Uuid = newId()\n")
 		if errs != nil {
 			t.Fatalf("%v", errs)
 		}

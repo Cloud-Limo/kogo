@@ -1,0 +1,5 @@
+// Package kogo.id: making an id.
+package kogo.id
+
+// An id no other call gives (spec.md section 7).
+external fun newId(): Uuid

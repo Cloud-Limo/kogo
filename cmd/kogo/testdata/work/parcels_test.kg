@@ -9,6 +9,7 @@
 // opens no transaction and stays a test.
 package example.parcels
 
+import kogo.id.newId
 import kogo.test.Answer
 import kogo.test.answer
 import kogo.test.assertContains

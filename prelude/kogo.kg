@@ -34,15 +34,8 @@ external class Map<K, out V>
 // either case elsewhere, and gives null for any other text:
 // Uuid.parseOrNull("$id") == id. Kotlin's also reads 32 hex digits
 // without hyphens; Kogo's gives null for them. id.toString() is "$id":
-// the 36 characters, hex in lower case. newId, at the end of this
-// file, makes one.
+// the 36 characters, hex in lower case. kogo.id's newId makes one.
 external class Uuid
-// A Decimal holds what Postgres sent, exactly: it has toDouble (the
-// closest Double), toString (Postgres's text, as 1.50) and ==, and no
-// order (< <= > >= and a sort by one are refused) and no arithmetic in
-// v0. Its == is Java's equals, which counts the scale: 1.50 == 1.5 is
-// false. It is Kogo's own, and needs no import.
-external class Decimal
 // Kotlin's name, and needs no import (spec.md section 3).
 external class ByteArray
 
@@ -266,11 +259,9 @@ external fun Double.toLong(): Long
 external fun Double.roundToLong(): Long
 
 external fun Double.toInt(): Int
-external fun Decimal.toDouble(): Double
 external fun Int.toString(): String
 external fun Long.toString(): String
 external fun Double.toString(): String
-external fun Decimal.toString(): String
 external fun Uuid.toString(): String
 
 external fun <T, R> T.let(block: (T) -> R): R
@@ -280,39 +271,3 @@ external fun <A, B> A.to(that: B): Pair<A, B>
 external fun require(value: Boolean, lazyMessage: () -> String)
 external fun check(value: Boolean, lazyMessage: () -> String)
 external fun error(message: String): Nothing
-
-// Kogo's own, and needs no import: an id no other call gives (spec.md
-// section 7).
-external fun newId(): Uuid
-// Secrets. Kogo's own, and needs no import. Gives length characters,
-// each drawn evenly from the 62 letters and digits (a to z, A to Z, 0
-// to 9) by the operating system's cryptographic source, so it cannot
-// be guessed: a session's token. Zero gives ""; a negative length is a
-// bug, and it panics with "randomString's length <n> is negative". A
-// token goes in no message a require, check or error gives, in no
-// operation's refusal and in no endpoint's path, since each may be
-// logged. Nor is it stored or a statement's parameter: its row keeps
-// kogo.text's sha256(token) and is looked up by SQL's = on that,
-// never read back to compare with ==, except a session's token found
-// by the session's id the request's cookie names, which may be read
-// back and compared.
-external fun randomString(length: Int): String
-// Secrets in digits. Kogo's own, and needs no import. Gives length
-// characters, each drawn evenly from the 10 decimal digits by the same
-// source as randomString, so no one can foresee it: an emailed login
-// code. A leading zero is a digit like any other: randomDigits(6) may
-// be "004217". Zero gives ""; a negative length is a bug, and it panics
-// with "randomDigits's length <n> is negative". A code goes in no
-// message a require, check or error gives, in no operation's refusal
-// and in no endpoint's path, since each may be logged. It may go in
-// the letter sent to the person it is for, and that letter may be
-// stored, in an outbox, until it is sent; nowhere else is it stored or
-// a statement's parameter. The row a login checks it against keeps
-// kogo.text's sha256(code) and is looked up by SQL's = on that, never
-// read back to compare with ==. A short code's hash is no shield,
-// since a million guesses at sha256 take a moment: what protects it
-// is that it expires within minutes and allows few tries, which is its
-// application's to do. Neither it nor randomString has a stand-in or a
-// maker a test hands over: a test learns a code from the letter that
-// carried it.
-external fun randomDigits(length: Int): String

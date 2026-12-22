@@ -188,7 +188,7 @@ func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string)
 				fmt.Fprintf(&body, "\n// The domain %s is left out: %s.\n", e.r.Name, e.why)
 				continue
 			}
-			if timeTypes[e.typ.Name] {
+			if timeTypes[e.typ.Name] || e.typ.Name == "Decimal" {
 				imports[e.typ.Name] = true
 			}
 			fmt.Fprintf(&body, "\ntypealias %s = %s\n", aliases[e.r.Oid], e.typ.Name)
@@ -221,7 +221,7 @@ func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string)
 			if alias := aliases[e.doms[c.Name]]; alias != "" {
 				t = alias
 			}
-			if timeTypes[c.Type.Name] {
+			if timeTypes[c.Type.Name] || c.Type.Name == "Decimal" {
 				imports[c.Type.Name] = true
 			}
 			if c.Nullable {
@@ -235,6 +235,10 @@ func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string)
 	fmt.Fprintf(&b, "%s\npackage %s\n", Header, pkg)
 	if len(imports) > 0 {
 		b.WriteString("\n")
+	}
+	if imports["Decimal"] {
+		b.WriteString("import kogo.sql.Decimal\n")
+		delete(imports, "Decimal")
 	}
 	for _, t := range slices.Sorted(maps.Keys(imports)) {
 		fmt.Fprintf(&b, "import kogo.time.%s\n", t)

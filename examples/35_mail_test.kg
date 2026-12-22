@@ -5,6 +5,7 @@
 // its list's row, in a committing test.
 package example.letters
 
+import kogo.id.newId
 import kogo.mail.Address
 import kogo.mail.Mail
 import kogo.test.answer

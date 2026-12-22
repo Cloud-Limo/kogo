@@ -1,5 +1,6 @@
 package example
 
+import kogo.id.newId
 import kogo.time.Instant
 
 enum class InviteKind { in_house, outside }

@@ -2,6 +2,7 @@
 // stand-in and serve refuse on a test's behalf (TestServe).
 package example.parcels
 
+import kogo.id.newId
 import kogo.test.answer
 import kogo.test.serve
 import kogo.test.standIn

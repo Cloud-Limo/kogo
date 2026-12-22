@@ -1,0 +1,12 @@
+// Package kogo.sql: what a statement gives that no other type of
+// Kogo's holds.
+package kogo.sql
+
+// A Decimal holds what Postgres sent, exactly: it has toDouble (the
+// closest Double), toString (Postgres's text, as 1.50) and ==, and no
+// order (< <= > >= and a sort by one are refused) and no arithmetic in
+// v0. Its == is Java's equals, which counts the scale: 1.50 == 1.5 is
+// false.
+external class Decimal
+external fun Decimal.toDouble(): Double
+external fun Decimal.toString(): String

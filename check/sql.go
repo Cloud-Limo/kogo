@@ -500,6 +500,8 @@ func (c *checker) maps(t Type, pt sqlpass.Type) bool {
 	home := "kogo"
 	if timeTypes[pt.Name] {
 		home = "kogo.time"
+	} else if pt.Name == "Decimal" {
+		home = "kogo.sql"
 	}
 	return n.Decl.Name == pt.Name && n.Decl.Pkg == home && (n.Decl.Kind == "builtin" || n.Decl.Kind == "external class")
 }

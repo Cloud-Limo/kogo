@@ -8,6 +8,7 @@ import kogo.rpc.Cookie
 import kogo.rpc.Reply
 import kogo.rpc.Request
 import kogo.rpc.SameSite
+import kogo.text.randomString
 
 api session checkedBy notFromAnotherSite {
     signIn   ungated

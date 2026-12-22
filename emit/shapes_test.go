@@ -68,7 +68,7 @@ func TestShapes(t *testing.T) {
 	}
 	defer conn.Close(ctx)
 	refused := "package t\n\nenum class Kind { in_house, outside }\n" // the cells of an enum's lists
-	source := "package t\n\nimport kogo.time.Duration\nimport kogo.time.Instant\nimport kogo.time.LocalDate\nimport kogo.time.LocalTime\n\nenum class Kind { in_house, outside }\n"
+	source := "package t\n\nimport kogo.sql.Decimal\nimport kogo.time.Duration\nimport kogo.time.Instant\nimport kogo.time.LocalDate\nimport kogo.time.LocalTime\n\nenum class Kind { in_house, outside }\n"
 	text := func(value string) string { // Postgres's own text of a value
 		var text *string
 		if err := conn.QueryRow(ctx, "select ("+value+")::text").Scan(&text); err != nil {
@@ -190,6 +190,7 @@ func TestLimits(t *testing.T) {
 	}
 	expectWith(t, withDB, "defer drop()\n", cases, `package t
 
+import kogo.sql.Decimal
 import kogo.time.LocalDate
 
 fun grid(db: Db): List<Int> = db.tx { tx -> tx.querySingle<List<Int>>(sql"""select '{{1,2},{3,4}}'::int[] as "x!" """) }

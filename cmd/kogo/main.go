@@ -86,6 +86,17 @@ import (
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
+// stage prints how long the stage before it took, when KOGO_TIMES is
+// set: DEV-2067's measure, on a branch that is never merged.
+var last = time.Now()
+
+func stage(name string) {
+	if os.Getenv("KOGO_TIMES") != "" {
+		fmt.Fprintf(os.Stderr, "kogo-times: %-10s %7.0f ms\n", name, float64(time.Since(last).Microseconds())/1000)
+	}
+	last = time.Now()
+}
+
 func run(args []string, stdout, stderr io.Writer) int {
 	// JSON as it reads: List<Uuid>, not List<Uuid>.
 	out, fatal := json.NewEncoder(stdout), json.NewEncoder(stderr)
@@ -150,6 +161,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	exts = append(exts, xexts...)
+	stage("parse")
+	var asked time.Duration
+	asks := 0
 	var sigs check.Signatures
 	var lost error // a failure to ask the database, which stops the check
 	// An effect's table is checked against the database too, though its
@@ -164,7 +178,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		defer db.Close(ctx)
 		ask := check.Signer(ctx, db)
 		sigs = func(lit *syntax.SQL) (*sqlpass.Statement, error) {
+			began := time.Now()
 			st, err := ask(lit)
+			asked, asks = asked+time.Since(began), asks+1
 			var fault *sqlpass.Error
 			if err != nil && !errors.As(err, &fault) && lost == nil {
 				lost = err
@@ -173,6 +189,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	info, faults := check.CheckWith(append(slices.Clip(pre), lib...), extFiles, files, sigs)
+	stage("check")
+	if os.Getenv("KOGO_TIMES") != "" {
+		fmt.Fprintf(os.Stderr, "kogo-times:   of it sql  %7.0f ms, %d literals\n", float64(asked.Microseconds())/1000, asks)
+	}
 	if lost != nil {
 		fatal.Encode(syntax.Error{Code: "sql-check", Message: lost.Error()})
 		return 2
@@ -197,6 +217,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 	}
+	stage("emit")
 	if len(faults) == 0 && args[0] == "ts" {
 		written = ts.Files(info)
 		stale, err := staleTS(args[2], written)
@@ -233,6 +254,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 	}
+	stage("write")
 	if args[0] == "test" {
 		// Built apart from the run, so that Go's own words are not the
 		// tests' output, and a main that does not build is not a test
@@ -249,6 +271,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fatal.Encode(syntax.Error{Code: "go-build", Message: fmt.Sprintf("go build in %s, the test main, failed: %v\n%s", args[3], err, said)})
 			return 2
 		}
+		stage("go build")
 		tests := exec.Command(filepath.Join(dir, "tests"))
 		tests.Dir, tests.Stdout, tests.Stderr = args[3], stdout, stderr
 		var lists []string // each test file the runner must find linked: file, package, line, column
@@ -267,7 +290,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		tests.Env = append(os.Environ(), "KOGO_TEST_FILES="+strings.Join(lists, "\n"), "KOGO_TEST_ROWS="+strings.Join(rows, "\n"))
 		var exit *exec.ExitError
-		if err := tests.Run(); errors.As(err, &exit) {
+		err = tests.Run()
+		stage("run")
+		if errors.As(err, &exit) {
 			return exit.ExitCode()
 		} else if err != nil {
 			fatal.Encode(syntax.Error{Code: "run", Message: fmt.Sprintf("the test main in %s did not run: %v", args[3], err)})

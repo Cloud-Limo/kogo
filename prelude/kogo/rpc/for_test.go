@@ -103,5 +103,6 @@ func TestHandlesServeTheirRequest(t *testing.T) {
 	time.AfterFunc(50*time.Millisecond, leave)
 	if body, _, _ := post(left, "performs"); !strings.Contains(body, "Either.Right({})") {
 		t.Errorf("an action whose client left answers %s, want the service's", body)
-	}
+	} // An environment a Go test leaves blank is served too.
+	kogo.For(reach{}, kogo.Call{Log: []any{"request", "x"}})
 }

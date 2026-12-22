@@ -18,7 +18,12 @@ type Log struct{ main, to *slog.Logger }
 func New(to *slog.Logger) Log { return Log{to, to} }
 
 // For is l for one call (kogo.For).
-func (l Log) For(c kogo.Call) any { return Log{l.main, l.main.With(c.Log...)} }
+func (l Log) For(c kogo.Call) any {
+	if l.main != nil { // Go's zero Log, which writes nowhere
+		l.to = l.main.With(c.Log...)
+	}
+	return l
+}
 
 // Each line is written at once, at its level, with the text as its
 // message and by=application, which no line of Kogo's own carries.

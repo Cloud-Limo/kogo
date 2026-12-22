@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/jackc/pgx/v5"
@@ -34,8 +36,21 @@ type copies struct {
 	template string
 	started  bool
 	settings []setting // the template's own settings
-	made     int
-	own      string // the run's own copy of the template, with the record (record.go)
+	made     atomic.Int64
+	ahead    chan ready     // the next copies, made while a test runs
+	stop     chan struct{}  // closed at the run's end: no more are made
+	making   sync.WaitGroup // who makes them
+	dropping sync.WaitGroup // the drops behind the tests
+	mu       sync.Mutex
+	own      string    // the run's own copy of the template, with the record (record.go)
+	stuck    []Failure // the tests whose copy could not be dropped
+}
+
+// ready is a copy made, or why it could not be.
+type ready struct {
+	name string
+	pool *pgxpool.Pool
+	why  any
 }
 
 // setting is one of the template's own settings, its value as
@@ -45,11 +60,10 @@ type setting struct {
 	key, value string
 }
 
-// open makes the next copy, from the run's own copy of the template,
-// and gives a Db on a pool of its own, as the test main's pool is
-// configured, with its first connection made; and drop, which closes
-// the pool and drops the copy, and gives what went wrong.
-func (c *copies) open(ctx context.Context) (*pgxpool.Pool, func() error) {
+// open gives the next copy, made ahead while the tests before it ran,
+// and drop, which closes its pool and drops the copy behind the tests
+// after it: one that cannot be dropped fails its test at the run's end.
+func (c *copies) open(ctx context.Context, late Failure) (*pgxpool.Pool, func()) {
 	if c.template == "" {
 		panic("a committing test runs on a copy of a database template, and the test main names none: set test.Template, before test.Run, to the name of a database that has the schema and that no session is connected to")
 	}
@@ -59,8 +73,51 @@ func (c *copies) open(ctx context.Context) (*pgxpool.Pool, func() error) {
 	if c.own == "" {
 		panic(fmt.Sprintf("the runner could not make its own copy of template %s, which the run's committing tests are copied from: the run's first committing test says why", c.template))
 	}
-	c.made++
-	name := fmt.Sprintf("%s_%d_%d", c.template, os.Getpid(), c.made)
+	if c.ahead == nil {
+		c.ahead, c.stop = make(chan ready), make(chan struct{})
+		for range 2 {
+			c.making.Go(func() {
+				for {
+					r := c.next(ctx)
+					select {
+					case c.ahead <- r:
+					case <-c.stop:
+						if r.pool != nil {
+							r.pool.Close()
+							c.dropCopy(ctx, r.name)
+						}
+						return
+					}
+				}
+			})
+		}
+	}
+	r := <-c.ahead
+	if r.why != nil {
+		panic(r.why)
+	}
+	return r.pool, func() {
+		r.pool.Close()
+		c.dropping.Go(func() {
+			if err := c.dropCopy(ctx, r.name); err != nil {
+				late.Message = "the test's copy of the template could not be dropped: " + err.Error()
+				c.mu.Lock()
+				c.stuck = append(c.stuck, late)
+				c.mu.Unlock()
+			}
+		})
+	}
+}
+
+// next makes a copy, from the run's own copy of the template, on a
+// pool as the test main's is configured, its first connection made.
+func (c *copies) next(ctx context.Context) (r ready) {
+	defer func() {
+		if p := recover(); p != nil {
+			r = ready{why: p}
+		}
+	}()
+	name := fmt.Sprintf("%s_%d_%d", c.template, os.Getpid(), c.made.Add(1))
 	if len(name) > 63 { // Postgres would cut it short, and the sweep would not know it
 		panic(fmt.Sprintf("the copies of template %s are named %s, longer than Postgres's 63 bytes: give the template a shorter name", c.template, name))
 	}
@@ -84,14 +141,22 @@ func (c *copies) open(ctx context.Context) (*pgxpool.Pool, func() error) {
 		c.dropCopy(ctx, name)
 		panic(fmt.Sprintf("the copy %s of template %s could not be connected to: %v", name, c.template, err))
 	}
-	return p, func() error {
-		p.Close()
-		return c.dropCopy(ctx, name)
+	return ready{name: name, pool: p}
+}
+
+// settle stops the making and waits for the drops.
+func (c *copies) settle() {
+	if c.ahead != nil {
+		close(c.stop)
+		c.making.Wait()
+		c.ahead = nil
 	}
+	c.dropping.Wait()
 }
 
 // end drops the run's own copy of the template.
 func (c *copies) end(ctx context.Context) {
+	c.settle()
 	if c.own != "" {
 		c.dropCopy(ctx, c.own)
 	}

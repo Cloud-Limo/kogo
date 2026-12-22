@@ -147,6 +147,11 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 		r, f := l.run(ctx, pool, c, envs[i], enc)
 		ran, failed = ran+r, failed+f
 	}
+	c.settle()
+	for _, f := range c.stuck {
+		failed++
+		enc.Encode(f)
+	}
 	for list := range strings.Lines(os.Getenv("KOGO_TEST_FILES")) {
 		f := strings.Split(strings.TrimSuffix(list, "\n"), "\t") // file, package, line, column
 		if !linked[f[0]] && len(f) == 4 {
@@ -190,8 +195,7 @@ func ranLine(ran int) string {
 // run runs one test. A panic fails it, and only here is one caught:
 // the test is over by then.
 func run[E any](ctx context.Context, db kogo.Db, c *copies, env E, t Placed[E]) (failure *Failure) {
-	var dropped error // a committing test's copy that could not be dropped
-	newCalls()        // uncalled reads the calls of its own test
+	newCalls() // uncalled reads the calls of its own test
 	defer func() {
 		if p := recover(); p != nil {
 			failure = &Failure{t.File, t.Line, t.Column, "test-failed", t.Test.sentence, fmt.Sprint(p), kogoLine()}
@@ -212,13 +216,10 @@ func run[E any](ctx context.Context, db kogo.Db, c *copies, env E, t Placed[E]) 
 				failure.Message += "; " + strings.Join(words, "; ")
 			}
 		}
-		if dropped != nil && failure == nil {
-			failure = &Failure{t.File, t.Line, t.Column, "test-failed", t.Test.sentence, "the test's copy of the template could not be dropped: " + dropped.Error(), ""}
-		}
 	}()
 	if t.Test.commits != nil {
-		pool, drop := c.open(ctx)
-		defer func() { dropped = drop() }()
+		pool, drop := c.open(ctx, Failure{t.File, t.Line, t.Column, "test-failed", t.Test.sentence, "", ""})
+		defer drop()
 		writes.Lock()
 		writes.watching = &watch{ctx, pool, t.Test.sentence, t.File, t.Line, t.Column}
 		writes.opened = nil

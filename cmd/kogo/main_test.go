@@ -277,10 +277,10 @@ accept: Either.Right(kotlin.Unit)
 accept again: Either.Left(NoInvite)
 suppliers after: [SupplierRow(id=00000000-0000-0000-0000-000000000002, legalName=Bolt Couriers, driverSharePercent=25)]
 invoices: 200 {"type":"ok","value":[{"number":"INV-1","status":"paid","totalCents":1000},{"number":"INV-2","status":"sent","totalCents":null}]}
-level=INFO msg="Setting invoice INV-2 to paid." by=application
+level=INFO msg="Setting invoice INV-2 to paid." request=ID operation=setStatus by=application
 paid with no total: 200 {"type":"refused","message":"Invoice INV-2 has no total, so it cannot be paid.","field":null}
 invoices after the refusal: 200 {"type":"ok","value":[{"number":"INV-1","status":"paid","totalCents":1000},{"number":"INV-2","status":"sent","totalCents":null}]}
-level=INFO msg="Setting invoice INV-2 to draft." by=application
+level=INFO msg="Setting invoice INV-2 to draft." request=ID operation=setStatus by=application
 back to a draft: 200 {"type":"ok","value":{"number":"INV-2","status":"draft","totalCents":null}}
 no status: 400 setStatus: input.status is missing
 not a status: 400 setStatus: input.status is not one of draft, sent, paid
@@ -377,6 +377,7 @@ no letter: null
 area of a square: 9.0
 bends: left
 `
+	out = regexp.MustCompile(`request=[0-9a-f-]{36} `).ReplaceAll(out, []byte("request=ID ")) // each request's own
 	if err != nil || string(out) != want {
 		t.Errorf("%v\n got:\n%s\nwant:\n%s", err, out, want)
 	}

@@ -71,6 +71,11 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 			c.declare(d, "")
 		}
 	}
+	if sql := c.pkgs["kogo.sql"]; sql != nil {
+		for name := range sqlHandles {
+			sql.types[name] = c.pkgs["kogo"].types[name]
+		}
+	}
 	for _, f := range files {
 		c.enter(f, c.pkgOf(f.Package.Name))
 		c.importAll(f)
@@ -270,7 +275,7 @@ func (c *checker) missing(at syntax.Node, name string) Type {
 	var homes []string
 	tested := false // a name only a test file's package declares
 	for _, p := range c.pkgs {
-		if p.named(name) != nil {
+		if p.named(name) != nil && !(p.name == "kogo" && sqlHandles[name]) {
 			if testOnly[p.name] && !c.file.IsTest() {
 				tested = true
 				continue
@@ -340,12 +345,19 @@ func (c *checker) see(at syntax.Node, name string, v vis) {
 	}
 }
 
+// sqlHandles are the handles a sql literal runs on, which core.kg
+// declares and a file imports from kogo.sql.
+var sqlHandles = map[string]bool{"Db": true, "Tx": true, "SerializableTx": true}
+
 // homes gives the packages a name may come from, nearest first: the
 // one the file imports it from, the file's own, and kogo.
 func (c *checker) homes(name string) []*pkg {
 	head, _, _ := strings.Cut(name, ".")
 	var out []*pkg
 	for _, p := range []*pkg{c.imports[c.file][head], c.pkg, c.pkgs["kogo"]} {
+		if p != nil && p.name == "kogo" && sqlHandles[head] && c.own[c.file] {
+			continue // imported from kogo.sql
+		}
 		if p != nil && !slices.Contains(out, p) {
 			out = append(out, p)
 		}

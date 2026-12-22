@@ -60,7 +60,7 @@ func Run[Env any](db kogo.Db, env Env, l List[Env], name string, args []string, 
 		fmt.Fprintf(stderr, "%s: %v\n%s\n", name, err, flags(name, c.input))
 		return 1
 	}
-	switch e := c.run(db, env, input).(type) {
+	switch e := c.run(db, kogo.For(env, kogo.Call{Log: []any{"command", name}}), input).(type) {
 	case kogo.Either_Right[string]:
 		fmt.Fprintln(stdout, e.Value)
 		return 0

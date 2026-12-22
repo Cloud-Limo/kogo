@@ -143,6 +143,10 @@ type Queue[Env any] struct {
 // (decisions.md, "A queue's lease is a constant of the runner").
 const Lease = 2 * time.Minute
 
+// toRecord is what of the lease is left when act's calls out end, for
+// record's transaction.
+const toRecord = 10 * time.Second
+
 // backOff gives how long a row waits after its nth attempt gave
 // Act.NotYet or Act.Unknown: 1, 2, 4 and 8 minutes, then every 10.
 func backOff(attempts int) time.Duration {
@@ -208,6 +212,14 @@ func (r *Runner[Env]) one(serve func() Served) Served {
 	return r.each(serve)
 }
 
+// serving is r with its environment bound to a call that log names
+// and that is up at by, zero for no such time.
+func (r *Runner[Env]) serving(by time.Time, log ...any) *Runner[Env] {
+	bound := *r
+	bound.Env = kogo.For(r.Env, kogo.Call{By: by, Log: log})
+	return &bound
+}
+
 // Sleep is the Wait that main hands: the time passes.
 func Sleep(ctx context.Context, d time.Duration) {
 	t := time.NewTimer(d)
@@ -249,7 +261,7 @@ func ClockOf(env any) ktime.Clock {
 func (r *Runner[Env]) Pass(queue string) []Served {
 	for _, q := range r.List.Queues {
 		if q.Name == queue {
-			return q.pass(r)
+			return q.pass(r.serving(time.Time{}, "queue", q.Name))
 		}
 	}
 	panic("work list " + r.List.Name + " has no queue " + queue)
@@ -273,6 +285,7 @@ func (r *Runner[Env]) Run(ctx context.Context) {
 	r = &detached
 	var loops sync.WaitGroup
 	for _, q := range r.List.Queues {
+		r := r.serving(time.Time{}, "queue", q.Name)
 		loops.Go(func() {
 			var lock *kogo.Lock
 			defer func() { lock.Release() }()
@@ -685,7 +698,7 @@ func (e Effect[Env, V, Row, P, R]) apart(r *Runner[Env], v V, p any, c *claimed,
 const stopped = "the worker stopped between the claim and the record: act may have been called"
 
 func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
-	now := r.now()
+	began, now := time.Now(), r.now()
 	// The first transaction: claim, prepare, and mark the row claimed.
 	var c *claimed
 	var h *held[Row, P]
@@ -699,6 +712,7 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 		if c = e.claim(t, now); c == nil {
 			return rt.Unit{}
 		}
+		r := r.serving(time.Time{}, "queue", e.Name, "id", c.text)
 		if abandoned = e.Attempts > 0 && int(c.attempts) >= e.Attempts; abandoned {
 			// Its last attempt's claim, abandoned: an attempt whose
 			// answer is unknown, and the last.
@@ -740,9 +754,12 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 	}
 	// act, with no transaction open. A panic there is taken for
 	// Act.Unknown: the write may have been made.
+	// Its calls out, however many, end before the lease does.
+	r = r.serving(time.Time{}, "queue", e.Name, "id", h.text)
+	acting := r.serving(began.Add(Lease-toRecord), "queue", e.Name, "id", h.text)
 	var result Act[R]
 	start := time.Now()
-	if p := caught(func() { result = e.Act(r.Env, h.prepared) }); p != nil {
+	if p := caught(func() { result = e.Act(acting.Env, h.prepared) }); p != nil {
 		result = Act_Unknown{Why: fmt.Sprintf("act panicked: %v", p)}
 	}
 	r.Log.Info("work: act", "queue", e.Name, "id", h.text, "result", fmt.Sprintf("%T", result), "duration", time.Since(start))
@@ -825,7 +842,7 @@ func Serve[Env any](db kogo.Db, env Env, q Queue[Env], each func(serve func() Se
 			}
 			return a
 		}})), each: each}
-	served := q.pass(r)
+	served := q.pass(r.serving(time.Time{}, "queue", q.Name))
 	for _, s := range served {
 		if s.Outcome == Outcome_Broken {
 			panic(fmt.Sprintf("queue %s could not be served: %s", q.Name, strings.TrimSpace(log.String())))

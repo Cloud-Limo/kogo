@@ -27,12 +27,13 @@ import (
 // courier, and a job queues a new parcel's dispatch.
 
 type env struct {
-	Clock ktime.Clock // the runner's
-	mu    *sync.Mutex
-	calls *[]string                 // the parcel of each call of act, in order
-	sent  *[]Alert                  // each alert the list's alert was handed, in order
-	act   func(l label) Act[string] // what the courier answers
-	alert func() kogo.Either[string, rt.Unit]
+	Clock   ktime.Clock // the runner's
+	Courier courier
+	mu      *sync.Mutex
+	calls   *[]string                 // the parcel of each call of act, in order
+	sent    *[]Alert                  // each alert the list's alert was handed, in order
+	act     func(l label) Act[string] // what the courier answers
+	alert   func() kogo.Either[string, rt.Unit]
 }
 
 type dispatch struct {

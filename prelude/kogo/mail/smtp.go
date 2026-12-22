@@ -43,7 +43,14 @@ const (
 )
 
 // An Smtp is a handle for one server.
-type Smtp struct{ s Server }
+type Smtp struct {
+	s      Server
+	serves kogo.Call // the call it is made for, none as main makes it
+}
+
+// For is h for one call (kogo.For): a send ends at that call's time
+// where its own Timeout is longer.
+func (h Smtp) For(c kogo.Call) any { h.serves = c; return h }
 
 // NewSmtp makes a handle. It checks what it is given and touches no
 // network.
@@ -60,7 +67,7 @@ func NewSmtp(s Server) (Smtp, error) {
 	case s.Timeout <= 0:
 		return Smtp{}, fmt.Errorf("kogo.mail: %s states no SMTP Timeout, the longest one send may take", s.Host)
 	}
-	return Smtp{s}, nil
+	return Smtp{s: s}, nil
 }
 
 // Local says whether the handle's server is on this machine, as
@@ -79,7 +86,7 @@ func (h Smtp) Local() (address string, local bool) {
 func (h Smtp) AtStandIn(port int) Smtp {
 	s := h.s
 	s.Host, s.Port, s.Security = "127.0.0.1", port, SMTP
-	return Smtp{s}
+	return Smtp{s: s}
 }
 
 // SmtpFailure is prelude/mail.kg's, written here as the emitter would
@@ -157,7 +164,7 @@ func asText(words string) string { return strings.ToValidUTF8(words, "\uFFFD") }
 // deadline on the whole send, since net/smtp takes none, and gives the
 // writer of DATA once the server has taken it.
 func (h Smtp) converse(from string, to []string) (data io.WriteCloser, c *smtp.Client, err error) {
-	deadline := time.Now().Add(h.s.Timeout)
+	deadline := h.serves.Within(h.s.Timeout)
 	conn, err := (&net.Dialer{Deadline: deadline}).Dial("tcp", net.JoinHostPort(h.s.Host, strconv.Itoa(h.s.Port)))
 	if err != nil {
 		return nil, nil, err

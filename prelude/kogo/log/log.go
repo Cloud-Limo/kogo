@@ -5,15 +5,20 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
-// A Log writes an application's own lines to the logger main makes.
-type Log struct{ to *slog.Logger }
+// A Log writes an application's own lines to the logger main makes,
+// each with the names of the call it serves.
+type Log struct{ main, to *slog.Logger }
 
 // New makes the Log of main's logger, the one main hands everything
 // else.
-func New(to *slog.Logger) Log { return Log{to} }
+func New(to *slog.Logger) Log { return Log{to, to} }
+
+// For is l for one call (kogo.For).
+func (l Log) For(c kogo.Call) any { return Log{l.main, l.main.With(c.Log...)} }
 
 // Each line is written at once, at its level, with the text as its
 // message and by=application, which no line of Kogo's own carries.

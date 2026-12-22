@@ -467,7 +467,8 @@ type result struct {
 func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env]) (any, result)) (res result) {
 	start := time.Now()
 	id := kogo.NewId().String()
-	log := h.log.With("request", id, "operation", name)
+	called := kogo.Call{By: start.Add(h.Limit), Log: []any{"request", id, "operation", name}}
+	log, env := h.log.With(called.Log...), kogo.For(h.env, called)
 	reruns := 0
 	defer func() {
 		outcome := fmt.Sprint(res.status)
@@ -517,7 +518,7 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 	// list has none, and only Call reaches it.
 	db := h.db.With(ctx)
 	if h.check != nil {
-		checked := kogo.ReadOnlyTx(db, func(tx kogo.Tx) kogo.Either[string, rt.Unit] { return h.check(tx, h.env, Request{r}) })
+		checked := kogo.ReadOnlyTx(db, func(tx kogo.Tx) kogo.Either[string, rt.Unit] { return h.check(tx, env, Request{r}) })
 		if refusal, refused := checked.(kogo.Either_Left[string]); refused {
 			return result{status: http.StatusForbidden, text: refusal.Value}
 		}
@@ -536,7 +537,7 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 		}
 		return !ranOut
 	}
-	switch got := op.run(db, again, h.env, Request{r}, in).(type) {
+	switch got := op.run(db, again, env, Request{r}, in).(type) {
 	case kogo.Either_Left[Refused]:
 		return result{status: http.StatusOK, text: got.Value.Words, field: got.Value.Field, refused: true}
 	case kogo.Either_Right[answered]:

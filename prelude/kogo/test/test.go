@@ -128,8 +128,14 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 	enc.SetEscapeHTML(false)
 	linked := map[string]bool{}
 	ran := 0
+	// The files whose name holds it, while a rule is being written: the
+	// last line says so, and what the whole run counts is not asked.
+	only := os.Getenv("KOGO_TEST_ONLY")
 	for _, l := range lists {
 		linked[l.list.Name] = true
+		if !strings.Contains(l.list.Name, only) {
+			continue
+		}
 		i := slices.IndexFunc(envs, l.matches)
 		if i < 0 {
 			failed++
@@ -162,19 +168,21 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 				Message: fmt.Sprintf("the test main does not link package %s, so the tests of %s did not run: import the package kogo test writes at its <out>, which links every test file", f[1], f[0])})
 		}
 	}
-	if Unreached {
+	if Unreached && only == "" {
 		for _, f := range unreached() {
 			failed++
 			enc.Encode(f)
 		}
 	}
-	if Unread {
+	if Unread && only == "" {
 		for _, f := range unread() {
 			failed++
 			enc.Encode(f)
 		}
 	}
-	if failed == 0 {
+	if failed == 0 && only != "" {
+		fmt.Fprintf(out, "%s, of the files named *%s* alone\n", ranLine(ran), only)
+	} else if failed == 0 {
 		fmt.Fprintln(out, ranLine(ran))
 	}
 	return failed

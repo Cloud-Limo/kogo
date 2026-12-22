@@ -18,7 +18,7 @@ import (
 const stub = `#!/usr/bin/env bash
 case "$*" in
 "run testdb") n=testdb ;;
-"exec -- go test ./...") n=gotest ;;
+"exec -- go test -count=1 ./...") n=gotest ;;
 "run x") n=x ;;
 "run leaks") n=leaks ;;
 "run kotlin") n=kotlin ;;

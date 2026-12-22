@@ -180,6 +180,10 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 			enc.Encode(f)
 		}
 	}
+	if only != "" && ran == 0 && failed == 0 { // a mistyped name would pass
+		failed++
+		enc.Encode(Failure{Code: "no-tests", Message: "no test file with a test is named *" + only + "*: give KOGO_TEST_ONLY a part of one's path"})
+	}
 	if failed == 0 && only != "" {
 		fmt.Fprintf(out, "%s, of the files named *%s* alone\n", ranLine(ran), only)
 	} else if failed == 0 {

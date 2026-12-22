@@ -16,6 +16,10 @@ type Call struct {
 	// Log names the call on each line a handle writes for it, as
 	// slog.Logger.With takes them.
 	Log []any
+	// NoAnswer, where not nil, is told of each call out that got no
+	// answer, refused or timed out before any status came: its
+	// service's host, and why.
+	NoAnswer func(service, why string)
 }
 
 // Within is when a call out that may take d ends: d from now, or c's

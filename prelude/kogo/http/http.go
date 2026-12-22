@@ -17,11 +17,9 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
@@ -404,8 +402,8 @@ func (h Http) call(e Endpoint, fields kogo.List[Field], again bool) (*Json, *fai
 	}
 	if err != nil {
 		f := &failed{left: sends > 0, why: reason(err)}
-		if w, ok := watched.Load(goroutine()); ok {
-			*w.(*NoAnswer) = NoAnswer{h.base.Host, f.why}
+		if h.serves.NoAnswer != nil {
+			h.serves.NoAnswer(h.base.Host, f.why)
 		}
 		return nil, f
 	}
@@ -542,37 +540,4 @@ func object(fields []Field) []byte {
 	}
 	b.WriteByte('}')
 	return b.Bytes()
-}
-
-// A NoAnswer is a call that got no answer: its service's host, and
-// why, refused or timed out before any status came. kogo.rpc answers
-// a panic that names one 503, as a database that is down
-// (spec/15-operations.md 15.5).
-type NoAnswer struct{ Service, Why string }
-
-// watched holds, by goroutine, the newest call that got no answer of
-// the request that goroutine serves, from Watch until its end.
-var watched sync.Map
-
-// Watch has this goroutine's calls watched until the func it gives,
-// which ends the watch and gives the newest call that got no answer,
-// when the panic p's text holds that failure as rt.ToString writes
-// it, "(why=...)": a failure the program met and dealt with does not
-// make a later panic of its own a 503, even one whose text holds the
-// bare why, such as "EOF".
-func Watch() func(p any) (NoAnswer, bool) {
-	g := goroutine()
-	w := &NoAnswer{}
-	watched.Store(g, w)
-	return func(p any) (NoAnswer, bool) {
-		watched.Delete(g)
-		return *w, p != nil && w.Why != "" && strings.Contains(fmt.Sprint(p), "(why="+w.Why+")")
-	}
-}
-
-// goroutine is the id of the goroutine that calls it, as its trace's
-// first line, "goroutine 7 [running]:", gives it.
-func goroutine() string {
-	b := make([]byte, 32)
-	return strings.Fields(string(b[:runtime.Stack(b, false)]))[1]
 }

@@ -15,6 +15,9 @@ step() { "$@" || { echo "box-setup: fail: $*" >&2; exit 1; }; }
 case "$*" in
   --beside) step mise install go ;;
   "") step sudo -n systemctl start postgresql
+      # The box is thrown away: nothing waits for its disk, which each
+      # drop of a committing test's copy otherwise does (DEV-2067).
+      step sudo -n -u postgres psql -qX -c "alter system set fsync = off" -c "select pg_reload_conf()" -o /dev/null
       step mise install
       step mise run testdb ;;
   *) echo "box-setup: fail: takes no argument but --beside, not $*" >&2; exit 2 ;;

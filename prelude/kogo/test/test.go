@@ -115,7 +115,9 @@ type Failure struct {
 // but this machine (outside), and a file that kogo test named in
 // KOGO_TEST_FILES and the test main does not link. It gives how many
 // tests and files failed, which the application's test main makes its exit status: 1
-// for any. It panics on a pool the handler would refuse
+// for any. When kogo test names files in KOGO_TEST_ONLY, those alone
+// run, Unreached and Unread, which read the whole run, are not asked,
+// and the last line, whatever failed, says the run was partial. It panics on a pool the handler would refuse
 // (kogo.CheckPool), so that tests run as the program does.
 func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (failed int) {
 	kogo.CheckPool(pool)
@@ -127,9 +129,14 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 	enc := json.NewEncoder(out)
 	enc.SetEscapeHTML(false)
 	linked := map[string]bool{}
-	ran := 0
+	ran, chosen := 0, 0
+	only := os.Getenv("KOGO_TEST_ONLY")
 	for _, l := range lists {
 		linked[l.list.Name] = true
+		if only != "" && !slices.Contains(strings.Split(only, "\n"), l.list.Name) {
+			continue
+		}
+		chosen++
 		i := slices.IndexFunc(envs, l.matches)
 		if i < 0 {
 			failed++
@@ -157,19 +164,21 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (f
 				Message: fmt.Sprintf("the test main does not link package %s, so the tests of %s did not run: import the package kogo test writes at its <out>, which links every test file", f[1], f[0])})
 		}
 	}
-	if Unreached {
+	if Unreached && only == "" {
 		for _, f := range unreached() {
 			failed++
 			enc.Encode(f)
 		}
 	}
-	if Unread {
+	if Unread && only == "" {
 		for _, f := range unread() {
 			failed++
 			enc.Encode(f)
 		}
 	}
-	if failed == 0 {
+	if only != "" {
+		fmt.Fprintf(out, "partial run, %d of %d test files: tests ran %d, failed %d\n", chosen, len(lists), ran, failed)
+	} else if failed == 0 {
 		fmt.Fprintln(out, ranLine(ran))
 	}
 	return failed

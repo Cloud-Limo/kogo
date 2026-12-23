@@ -169,9 +169,9 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
   when every test passed, 1 when one failed, 2 when the tests could
   not be run.
 - Test files named after `<main>` run alone, for the edit loop: `kogo
-  test src out test rebook_test.kg`. A name is a test file's path
-  under `<dir>`, or the end of that path from a whole name on, and
-  names every file it ends. One that names no file with a test stops
+  test src out test rebook_test.kg`. A name is a test file's path,
+  `<dir>` included, or the end of it from a whole name on, and names
+  every file it ends. One that names no file with a test stops
   the run before any test, code `no-test-file`, exit 2. The whole
   program is still checked, and the tests of the files named run as
   they do in a full run; `test.Unread` (16.7) and `test.Unreached`

@@ -37,8 +37,8 @@ func kogoExt(t *testing.T, ext string, files map[string]string, out ...string) (
 	args := []string{"check", dir}
 	if len(out) == 1 {
 		args = []string{"emit", dir, out[0]}
-	} else if len(out) == 2 { // out and the test main
-		args = []string{"test", dir, out[0], out[1]}
+	} else if len(out) >= 2 { // out, the test main and the test files named
+		args = append([]string{"test", dir}, out...)
 	}
 	if ext != "" {
 		args = append([]string{args[0], "-ext", ext}, args[1:]...)
@@ -749,6 +749,10 @@ func TestServe(t *testing.T) {
 `
 	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 1 || out != unread {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, unread)
+	}
+	// A run of one file is not asked what the others' tests read.
+	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir, "parcels_test.kg"); code != 0 || out != "partial run, 1 of 2 test files: tests ran 12, failed 0\n" {
+		t.Errorf("exit %d, want 0 and a partial run\n%s", code, out)
 	}
 	// One test that reads a pass's list is enough, and for a queue
 	// over values one row's: each row's list is its value's pass's,

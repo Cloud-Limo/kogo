@@ -12028,7 +12028,7 @@ statements only. A staff question that earns a place in the application
 is written there again as a checked query. Reopens when a product needs
 Kogo code of its own to help staff query.
 
-## A test run of named files, and the merge check's cache (DEV-2069), 23 Dec 2026
+## A test run of named files (DEV-2069), 23 Dec 2026
 
 - **The files are arguments after `<main>`, not a variable.** A task
   passes them on with `"$@"`, which is nothing, and so a full run,
@@ -12043,14 +12043,13 @@ Kogo code of its own to help staff query.
   any test, whatever the other names match. Not taken: any part of a
   path, the sketch's, where `book_test.kg` runs `rebook_test.kg` too.
 - **The last line says partial when a test failed too**, where a full
-  run prints none: failures alone would read as all there are. Its
-  words, `partial run, 1 of 61 test files: tests ran 4, failed 0`,
-  hold none of a full run's, so no pattern for one takes the other.
+  run prints none: failures alone would read as all there are. A full
+  run's line has its count before `tests ran` and ends `passed`; this
+  one, `partial run, 1 of 61 test files: tests ran 4, failed 0`, does
+  neither.
 - **A partial run that passes exits 0.** Not taken: a code of its own,
   which a task would have to tell from a failure in the edit loop.
 - **`Unread` and `Unreached` are not asked of a partial run**: they
   would fail it for what the files left out test.
-- **The merge check's `go test` has `-count=1`.** Go's cache sees
-  neither the Go a test builds nor the database.
 
 Reopens if a partial run is ever taken for a full one.

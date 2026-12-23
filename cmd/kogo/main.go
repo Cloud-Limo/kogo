@@ -153,7 +153,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		if !found { // a mistyped name would pass
-			fatal.Encode(syntax.Error{Code: "no-test-file", Message: fmt.Sprintf("no file under %s that holds a test is named %q: give a test file's path under it, or the end of that path from a whole name on, as rebook_test.kg", args[1], name)})
+			fatal.Encode(syntax.Error{Code: "no-test-file", Message: fmt.Sprintf("no file under %s that holds a test is named %q: give a test file's path, that directory included, or the end of it from a whole name on, as rebook_test.kg", args[1], name)})
 			return 2
 		}
 	}

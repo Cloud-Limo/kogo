@@ -251,7 +251,7 @@ bin/kogo check <dir>               # errors, one JSON object a line
 bin/kogo emit  <dir> <out>         # Go, one package for each Kogo package
 bin/kogo ts    <dir> <out>         # TypeScript types for each api list
 bin/kogo table <dir> <file>        # the table a reviewer reads
-bin/kogo test  <dir> <out> <main>  # the tests, each in its own transaction; <file>... after it for those alone
+bin/kogo test  <dir> <out> <main>  # the tests, each in its own transaction
 bin/kogo migrate <dir>             # the migrations in dir, to the database
 bin/kogo schema <app> <file>       # schema.kg: a data class for each table
 ```

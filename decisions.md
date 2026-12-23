@@ -12055,9 +12055,7 @@ entry above, and spec/16-tests.md 16.7 already says it, so nothing
 changed. The evidence is a run of `main` in the review of PR 433: where
 one test leaves an answered call's write unread and another reads
 `wrote()` of a refused call of the same operation, the run fails, in
-either order of the two. `desk.unread` in `TestCallWrote` is its test,
-in one order alone: the refused call's list is read before the answered
-call writes, so it does not fail with the rule taken out.
+either order of the two. `desk.unread` in `TestCallWrote` is its test.
 
 Not taken: failing a run that reads a refused call's list where no call
 of the operation answered and wrote. No program has met that hole, it

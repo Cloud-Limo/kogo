@@ -123,17 +123,18 @@ func (c *checker) cycles(program []*syntax.File) {
 			}
 		}
 		var told []string
-		mend := "move what one package takes from another into a package both may import"
+		mend := ""
 		for _, n := range cycle {
 			verb, in := "imports", ""
 			if n.work != "" {
 				verb, in = "names", " in work "+n.work
-				mend = fmt.Sprintf("a work list takes its queues' packages with no import, so move work %s into a package of its own, or ", n.work) + mend
+				mend = "give a work list named here a package of its own, since it takes its queues' packages with no import, or "
 			}
 			told = append(told, fmt.Sprintf("%s:%d in %s %s %s%s", n.file.Name, n.ids[0].At().Line, n.from.name, verb, strings.Join(n.names, ", "), in))
 		}
 		c.enter(best.file, best.from)
-		c.errorf(best.ids[0], "import-cycle", "packages import each other: %s; %s", strings.Join(told, "; "), mend)
+		c.errorf(best.ids[0], "import-cycle", "packages import each other: %s; %smove what one package takes from another into a package both may import",
+			strings.Join(told, "; "), mend)
 	}
 }
 

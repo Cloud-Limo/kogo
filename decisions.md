@@ -12035,21 +12035,25 @@ Kogo code of its own to help staff query.
   the list's own passed `kogo check`, and `go build` refused it. The
   message names the list and its queues, since no line of the file says
   `import`, and says to give the list a package of its own: nothing
-  imports a list, so that always opens the circle a list closes. Where
-  an import closes the same circle, the import is told. Not taken: an
-  import required for a queue of another package, which would show the
-  circle in the source but change every such list.
+  imports a list, so that always opens the circle a list closes. It says
+  so once however many lists are in the circle, since moving any one of
+  them opens it. Where an import in the same file closes the same
+  circle, the import is told. Not taken: an import required for a queue
+  of another package, which would show the circle in the source but
+  change every such list.
 - **`x?.let { raise(it) }` is emitted, not refused.** It settles `let`'s
   `R` as `Nothing`, which the emitter refused for any fun that takes a
   function, since the function might be handed a value whose Go type
-  holds `Nothing`. A block `(T) -> R` whose `R` is the call's own result
-  is handed a `T` alone, so nothing holds one, and `rt.Nothing` is the
-  block's Go result. It is Kotlin's meaning: the block raises, and a
-  null `x` runs none. The rule is by the block's shape, not the name
-  `let`, so a program's own fun of that shape is emitted too. Not taken:
-  a refusal in the check that says to write an `if`, about as long. Still
-  `not-yet-emitted`, on DEV-847: `xs.map { raise(it) }`, whose result is
-  a `List<Nothing>`, and a fun that hands an `R` to another block.
+  holds `Nothing`. `let`'s block is handed `x` alone, so nothing holds
+  one, and `rt.Nothing` is the block's Go result. It is Kotlin's
+  meaning: the block raises, and a null `x` runs none. The rule names
+  the prelude's `let`, all the issue asks for. Not taken: a rule by the
+  block's shape, `(T) -> R` whose `R` is the call's own result, which is
+  as sound but longer, and gives a program's own fun little, since the
+  check refuses `raise` in a block passed to one (`raise-escape`); and a
+  refusal in the check that says to write an `if`. Every other fun that
+  takes a function is still `not-yet-emitted` where a type argument is
+  settled as `Nothing`, on DEV-847.
 
 Reopens if another form names a package that no import does, or a port
-meets one of the two left.
+needs another fun than `let` with a block that never returns.

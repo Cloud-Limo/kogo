@@ -99,11 +99,14 @@ func (e *emitter) typeParams(tps []*check.TypeParam) (decl, use string) {
 // wider type argument for free only because no value's Go type holds
 // Nothing where its declaration holds a type parameter. bind's are
 // only read, never held, and Arrow's bind takes none to write; and a
-// call that never returns, and takes no function to hand a value to,
-// gives no value out at all, as orThrow(what, left) whose T is Nothing.
+// call that never returns gives no value out at all, unless it takes
+// a function to hand one to: orThrow(what, left) whose T is Nothing
+// gives none. let's block is handed only x, so x.let { raise(it) }
+// gives none either.
 func (e *emitter) instantiate(at syntax.Node, f *check.Func, args []check.Type) {
 	bind := f.Name == "bind" && e.info.Fails[at] != nil
-	never := builtin(check.Subst(f.Result, f.TypeParams, args), "Nothing") && !slices.ContainsFunc(f.Params, func(p *check.Var) bool { return e.mayHoldFunc(p.Type) })
+	let := f.Pkg == "kogo" && f.Name == "let"
+	never := builtin(check.Subst(f.Result, f.TypeParams, args), "Nothing") && (let || !slices.ContainsFunc(f.Params, func(p *check.Var) bool { return e.mayHoldFunc(p.Type) }))
 	for i, a := range args {
 		if builtin(a, "Nothing") && !bind && !never {
 			e.notYet(at, fmt.Sprintf("the type argument Nothing, settled here for %s", f.TypeParams[i].Name), "write the type arguments, "+f.Name+"<...>(...)")

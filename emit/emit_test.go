@@ -2071,6 +2071,40 @@ fun fail(left: Boolean): Int {
 `)
 }
 
+// x.let { raise(it) }, whose R is settled as Nothing: the block's
+// failure is the scope's, and a null x runs no block (spec.md 4, 5.1).
+func TestLetRaises(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{
+		{`t.All(rt.Ptr("no"))`, "[Either.Left(no), Either.Left(no), no, Either.Left(no)]"},
+		{`t.All(nil)`, "[Either.Right(1), Either.Right(true), none, Either.Right(2)]"},
+		{`t.Fail("why")`, "panics: why"},
+	}, `package t
+
+fun statement(why: String?): Either<String, Int> = either {
+    why?.let { raise(it) }
+    1
+}
+
+fun value(why: String?): Either<String, Boolean> = either {
+    val none = why?.let { raise(it) }
+    none == null
+}
+
+fun nested(why: String?): Either<String, Int> = either {
+    why?.let { a -> a.let { b -> if (b == "") error("empty") else raise(b) } }
+    2
+}
+
+fun all(why: String?): List<String> =
+    listOf("${statement(why)}", "${value(why)}", statement(why).fold({ it }, { "none" }), "${nested(why)}")
+
+fun fail(why: String): Int {
+    why.let { error(it) }
+}
+`)
+}
+
 // A sort by an Instant orders as Kotlin's Instant.compareTo, equal
 // keys in the order they came; each result is what Kotlin 2.4 gives.
 func TestSortByInstant(t *testing.T) {

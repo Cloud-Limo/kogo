@@ -12028,6 +12028,36 @@ statements only. A staff question that earns a place in the application
 is written there again as a checked query. Reopens when a product needs
 Kogo code of its own to help staff query.
 
+## What the check passed and a later step refused (DEV-2074), 23 Dec 2026
+
+- **A work list's queues are steps of `import-cycle`.** The Go of a list
+  names each queue's package, so a list whose queue's package imports
+  the list's own passed `kogo check`, and `go build` refused it. The
+  message names the list and its queues, since no line of the file says
+  `import`, and says to give the list a package of its own: nothing
+  imports a list, so that always opens the circle a list closes. It says
+  so once however many lists are in the circle, since moving any one of
+  them opens it. Where an import in the same file closes the same
+  circle, the import is told. Not taken: an import required for a queue
+  of another package, which would show the circle in the source but
+  change every such list.
+- **`x?.let { raise(it) }` is emitted, not refused.** It settles `let`'s
+  `R` as `Nothing`, which the emitter refused for any fun that takes a
+  function, since the function might be handed a value whose Go type
+  holds `Nothing`. `let`'s block is handed `x` alone, so nothing holds
+  one, and `rt.Nothing` is the block's Go result. It is Kotlin's
+  meaning: the block raises, and a null `x` runs none. The rule names
+  the prelude's `let`, all the issue asks for. Not taken: a rule by the
+  block's shape, `(T) -> R` whose `R` is the call's own result, which is
+  as sound but longer, and gives a program's own fun little, since the
+  check refuses `raise` in a block passed to one (`raise-escape`); and a
+  refusal in the check that says to write an `if`. Every other fun that
+  takes a function is still `not-yet-emitted` where a type argument is
+  settled as `Nothing`, on DEV-847.
+
+Reopens if another form names a package that no import does, or a port
+needs another fun than `let` with a block that never returns.
+
 ## A test run of named files (DEV-2069), 23 Dec 2026
 
 - **The files are arguments after `<main>`, not a variable.** A task

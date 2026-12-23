@@ -14,10 +14,10 @@ import (
 // A test's call through a list's row (spec/16-tests.md 16.5).
 
 // Called and its three variants are prelude/test.kg's, written here
-// as the emitter would write them, but that each carries the call's
-// window of the record (wrote.go) in the field of the name's tag, which
-// the emitter leaves blank: neither == nor a value's text reads it, as
-// neither reads the blank field.
+// as the emitter would write them, but that an answer and a refusal
+// carry the call's window of the record (wrote.go) in the field of the
+// name's tag, which the emitter leaves blank: neither == nor a value's
+// text reads it, as neither reads the blank field.
 type Called[A any] interface{}
 
 type Called_Ok[A any] struct {
@@ -33,8 +33,8 @@ type Called_Refused struct {
 }
 
 type Called_Forbidden struct {
-	w       *window `kogo:"Forbidden"`
-	Message string  `kogo:"message"`
+	_       struct{} `kogo:"Forbidden"`
+	Message string   `kogo:"message"`
 }
 
 // calls holds each row the test at hand has called, by its list, and
@@ -68,7 +68,7 @@ func Call[E, I, A any](db kogo.Db, env E, request rpc.Request, row rpc.Row[E, I,
 	w.shut(c.Status != 403 && !c.Refused)
 	switch {
 	case c.Status == 403:
-		return Called_Forbidden{w: w, Message: c.Words}
+		return Called_Forbidden{Message: c.Words}
 	case c.Refused:
 		return Called_Refused{w: w, Message: c.Words, Field: c.Field}
 	}

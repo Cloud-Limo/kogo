@@ -137,8 +137,6 @@ external fun <A> Called<A>.refused(wrote: List<String> = listOf()): String
 // then those that went. What a stand-in's first block wrote while the
 // call was out is in no line. A call the list's check forbade wrote
 // nothing. Outside a committing test it fails, and says where to call.
-// Under test.Unread, the list of a refused or a forbidden call shows
-// no write: the run fails where no other call of the operation does.
 external fun <A> Called<A>.wrote(): List<String>
 
 // The names of the rows of list that the test has not called so far,

@@ -424,7 +424,12 @@ committing "withdraw marks the parcel and queues its return" { db, env ->
   which answered and wrote in some test of the run, and of whose calls
   no test read a list: `wrote()` of a call that answered, giving a
   line. A refusal's write is `refused()`'s to hold, and neither counts
-  nor is counted. A queue is held as an operation is: it fails for
+  nor is counted. Nor does `wrote()` of a call that was refused, by the
+  gate, the work or the list's check, show that the operation writes:
+  where a test reads one, and no call of the operation that answered
+  wrote in any test, the run fails too, at the first test that read
+  one. Such a test calls the operation so that it answers, or reads no
+  list: `refused()` holds what a refusal wrote. A queue is held as an operation is: it fails for
   each queue a pass of `serve` of which, or a row's pass of
   `serveEach`, wrote in some test, and of whose passes and rows no
   test read a list, `served.wrote()` giving a line. The failure is at

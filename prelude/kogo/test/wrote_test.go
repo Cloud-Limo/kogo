@@ -86,7 +86,10 @@ func TestRecord(t *testing.T) {
 // wrote and whose list no answered call's wrote() read fails the run
 // at the first test it wrote in; a refusal's list does not count, nor
 // a list with no line, and a refusal's write is not ledgered: desk.count
-// wrote only in refusals. A queue whose pass wrote is held so too, by
+// wrote only in refusals. An operation that wrote in no call that
+// answered, and of which a test read the list of a refused or a
+// forbidden call, fails at that test, as desk.barred and desk.shut do,
+// and desk.add, which another call shows writing, does not. A queue whose pass wrote is held so too, by
 // served.wrote(): bookCourier's is read and queueParcel's is not.
 func TestCallWrote(t *testing.T) {
 	ctx := context.Background()
@@ -141,6 +144,9 @@ func TestCallWrote(t *testing.T) {
 				failed(func() { Called_Refused_fun[int32](call(db, "desk.none", "select 1", true), nil) }),
 				strings.Join(Called_Wrote[int32](call(db, "desk.unread", "delete from shop where domain = 'a.example'", true)), ", "),
 				strings.Join(Served_Wrote(pass(db, "bookCourier", "insert into shop values ('g.example')")), ", "),
+				strings.Join(Called_Wrote[int32](call(db, "desk.add", "select 1", true)), ", "),
+				strings.Join(Called_Wrote[int32](call(db, "desk.shut", "select 1", true)), ", "),
+				strings.Join(Called_Wrote[int32](Called_Forbidden{w: call(db, "desk.barred", "select 1", true).(Called_Refused).w}), ", "),
 			)
 			return rt.Unit{}
 		}),
@@ -162,13 +168,15 @@ func TestCallWrote(t *testing.T) {
 			"the call was refused and wrote [+ shop, - shop], not [+ shop]",
 			"<nil>",
 			"- shop",
-			"+ shop"}
+			"+ shop", "", "", ""}
 		if strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Errorf("Unread %v: got\n%s\nwant\n%s", unread, strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}
 		wantOut := "2 tests ran, and all passed\n"
 		if unread {
-			wantOut = `{"file":"calls_test.kg","line":9,"column":1,"code":"unread-writes","test":"writes again","message":"desk.unread wrote in 1 test, this one, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
+			wantOut = `{"file":"calls_test.kg","line":3,"column":1,"code":"unread-writes","test":"says what calls wrote","message":"desk.barred was refused where this test reads what .wrote() gives, and no call of it that answered wrote in any test: read .wrote() of a call that answers, or take this one out, since .refused() holds what a refusal wrote and a call the list's check forbade wrote nothing","at":""}
+{"file":"calls_test.kg","line":3,"column":1,"code":"unread-writes","test":"says what calls wrote","message":"desk.shut was refused where this test reads what .wrote() gives, and no call of it that answered wrote in any test: read .wrote() of a call that answers, or take this one out, since .refused() holds what a refusal wrote and a call the list's check forbade wrote nothing","at":""}
+{"file":"calls_test.kg","line":9,"column":1,"code":"unread-writes","test":"writes again","message":"desk.unread wrote in 1 test, this one, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
 {"file":"calls_test.kg","line":9,"column":1,"code":"unread-writes","test":"writes again","message":"queue queueParcel wrote in 1 test, this one, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve or serveEach gives","at":""}
 `
 		}

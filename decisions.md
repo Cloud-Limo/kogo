@@ -12046,3 +12046,28 @@ Kogo code of its own to help staff query.
   `own-import`**, as with a `val`. Before, it hid the queue in silence.
 
 Reopens if a program outside its tests is found handing queues about.
+
+## A refused call's list asks for one that answered (DEV-2075), 23 Dec 2026
+
+- **`wrote()` of a refused call was never counted as a read**
+  (DEV-1628, above), and yet DEV-2057's sketch passed the check with
+  one: the operation's only call was refused, so it wrote in no test,
+  and `unread-writes` holds only an operation that wrote. So the test
+  that reads such a list now puts its operation in the ledger, and the
+  run fails unless a call that answered wrote in some test and a test
+  read a list of one (spec/16-tests.md 16.7).
+- **A test can always clear it**: by a call that answers, or, where the
+  operation only reads or writes only in refusals, by `refused()`,
+  which reads the same list and names what is in it. A forbidden call
+  wrote nothing, so its `wrote()` is left out. So it is not the check
+  no test can clear that the Ruling on PR 312 refused.
+- **The list's own check counts as a refusal**: its `wrote()` is as
+  empty, and shows as little.
+- Not taken: failing each operation whose SQL writes (15.8's table
+  knows them) and that wrote in no test, which asks for a test of
+  operations no test's `wrote()` is about, and is a larger floor than
+  the issue's; and failing `wrote()` of a refused call where it stands,
+  which breaks a test that lists a refusal's writes beside an answer's.
+
+Reopens if an operation passes the check with no test showing that it
+writes, by a way other than a refused call's list.

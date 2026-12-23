@@ -69,7 +69,8 @@ type held struct {
 
 // A line of the ledger: the tests it wrote in, the first of them, and
 // whether a test read a list that wrote, of a call of it that answered
-// or of a pass of it.
+// or of a pass of it. One of no tests is an operation that wrote in
+// none and whose refused call's list a test read, the first of them.
 type opLedger struct {
 	tests       int
 	first, last *watch
@@ -115,7 +116,7 @@ func (c *window) shut(answered bool) {
 		return
 	}
 	l := writes.ledger[c.held]
-	if l == nil {
+	if l == nil || l.tests == 0 {
 		l = &opLedger{first: c.w}
 		writes.ledger[c.held] = l
 	}
@@ -170,7 +171,8 @@ const plain = "wrote reads what a call left in a committing test's copy, and no 
 
 // Called_Wrote is called.wrote(): what the call left in the test's
 // copy, a line each. A list with a line, of a call that answered, is
-// the operation's list read.
+// the operation's list read; a list of a refused call is not, and asks
+// for one that is.
 func Called_Wrote[A any](this Called[A]) kogo.List[string] {
 	var c *window
 	switch v := this.(type) {
@@ -179,16 +181,32 @@ func Called_Wrote[A any](this Called[A]) kogo.List[string] {
 	case Called_Refused:
 		c = v.w
 	case Called_Forbidden: // the list's check reads alone
+		v.w.unshown()
 		return kogo.List[string]{}
 	}
 	if c == nil {
 		panic(plain)
 	}
 	out := c.lines()
-	if _, ok := this.(Called_Ok[A]); ok && len(out) > 0 {
+	if _, ok := this.(Called_Ok[A]); !ok {
+		c.unshown()
+	} else if len(out) > 0 {
 		c.read()
 	}
 	return out
+}
+
+// unshown puts the operation of a refused call whose list a test read
+// in the ledger, where no call of it that answered has yet.
+func (c *window) unshown() {
+	if c == nil {
+		return
+	}
+	writes.Lock()
+	if writes.ledger[c.held] == nil {
+		writes.ledger[c.held] = &opLedger{first: c.w}
+	}
+	writes.Unlock()
 }
 
 // read marks the window's line of the ledger read.
@@ -249,7 +267,9 @@ func quoted(lines []string) string {
 
 // unread is the run's end, where the test main set Unread: each
 // operation, then each queue, that wrote in some test of the run and
-// whose list no test read, at the first test it wrote in.
+// whose list no test read, at the first test it wrote in; and each
+// operation that wrote in none and of which a test read a refused
+// call's list, at that test.
 func unread() []Failure {
 	writes.Lock()
 	defer writes.Unlock()
@@ -268,6 +288,9 @@ func unread() []Failure {
 			tests = "1 test, this one"
 		}
 		message := fmt.Sprintf("%s wrote in %s, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives", op.name, tests)
+		if l.tests == 0 {
+			message = fmt.Sprintf("%s was refused where this test reads what .wrote() gives, and no call of it that answered wrote in any test: read .wrote() of a call that answers, or take this one out, since .refused() holds what a refusal wrote and a call the list's check forbade wrote nothing", op.name)
+		}
 		if op.queue {
 			message = fmt.Sprintf("queue %s wrote in %s, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve or serveEach gives", op.name, tests)
 		}

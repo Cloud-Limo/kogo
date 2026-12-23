@@ -12046,3 +12046,21 @@ Kogo code of its own to help staff query.
   `own-import`**, as with a `val`. Before, it hid the queue in silence.
 
 Reopens if a program outside its tests is found handing queues about.
+
+## A refused call's `wrote()` was never a read (DEV-2075), 23 Dec 2026
+
+The issue asked that `wrote()` count towards `unread-writes` only on a
+call that was not refused. That rule already held, since DEV-1628's
+entry above, and spec/16-tests.md 16.7 already says it, so nothing
+changed. The evidence is a run of `main` in the review of PR 433: where
+one test leaves an answered call's write unread and another reads
+`wrote()` of a refused call of the same operation, the run fails, in
+either order of the two. `desk.unread` in `TestCallWrote` is its test,
+in one order alone: the refused call's list is read before the answered
+call writes, so it does not fail with the rule taken out.
+
+Not taken: failing a run that reads a refused call's list where no call
+of the operation answered and wrote. No program has met that hole, it
+is one of several ways an operation can pass with no test showing that
+it writes, and closing it fails tests of operations that only read.
+Reopens when an operation that writes is found to have passed so.

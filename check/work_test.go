@@ -103,6 +103,11 @@ func TestWorkCycles(t *testing.T) {
 			"packages import each other: f4.kg:6 in u names v.k in work a; f5.kg:6 in v names u.j in work b; " + mend},
 		{strings.Replace(workHead, "data class Env", "import ‸u.one\ndata class Env", 1) + strings.Replace(list, "‸", "", 1) + "package u\n" + uses + "fun one(): Int = 1\n" + jobs, "import-cycle", "in t imports u.one; f4.kg:2 in u imports t.next, t.go, t.gone; move what"},
 	})
+	// The import that closes it may be a test's, of a queue or of a val.
+	for _, name := range []string{"h", "limit"} {
+		refused(t, [][3]string{{workHead + "---\npackage low\n" + uses + j + "---\npackage high\n" + uses + "import t.tell\nval limit: Int = 1\nwork w alertedBy tell { ‸j, h }\n" + strings.Replace(j, "job j", "job h", 1) + "---\npackage low\n/*test*/\nimport high." + name, "import-cycle",
+			"packages import each other: f5.kg:7 in high names low.j in work w; f6_test.kg:3 in low imports high." + name + "; " + mend}})
+	}
 	passes(t, strings.Replace(workHead+"---\npackage u\n"+uses+jobs+"---\npackage w\nimport t.tell\n"+list, "‸", "", 1)+"package z\nfun z(): Int = 1\n")
 }
 

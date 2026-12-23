@@ -12039,5 +12039,17 @@ Kogo code of its own to help staff query.
   an import closes the same circle, the import is told. Not taken: an
   import required for a queue of another package, which would show the
   circle in the source but change every such list.
+- **`x?.let { raise(it) }` is emitted, not refused.** It settles `let`'s
+  `R` as `Nothing`, which the emitter refused for any fun that takes a
+  function, since the function might be handed a value whose Go type
+  holds `Nothing`. A block `(T) -> R` whose `R` is the call's own result
+  is handed a `T` alone, so nothing holds one, and `rt.Nothing` is the
+  block's Go result. It is Kotlin's meaning: the block raises, and a
+  null `x` runs none. The rule is by the block's shape, not the name
+  `let`, so a program's own fun of that shape is emitted too. Not taken:
+  a refusal in the check that says to write an `if`, about as long. Still
+  `not-yet-emitted`, on DEV-847: `xs.map { raise(it) }`, whose result is
+  a `List<Nothing>`, and a fun that hands an `R` to another block.
 
-Reopens if another form names a package that no import does.
+Reopens if another form names a package that no import does, or a port
+meets one of the two left.

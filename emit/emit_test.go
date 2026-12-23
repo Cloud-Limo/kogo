@@ -2071,6 +2071,40 @@ fun fail(left: Boolean): Int {
 `)
 }
 
+// x.let { raise(it) }, whose R is settled as Nothing: the block's
+// failure is the scope's, and a null x runs no block (spec.md 4, 5.1).
+func TestLetRaises(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{
+		{`t.All(rt.Ptr("no"))`, "[Either.Left(no), Either.Left(no), no, Either.Left(no)]"},
+		{`t.All(nil)`, "[Either.Right(1), Either.Right(true), none, Either.Right(2)]"},
+		{`t.Fail("why")`, "panics: why"},
+	}, `package t
+
+fun statement(why: String?): Either<String, Int> = either {
+    why?.let { raise(it) }
+    1
+}
+
+fun value(why: String?): Either<String, Boolean> = either {
+    val none = why?.let { raise(it) }
+    none == null
+}
+
+fun nested(why: String?): Either<String, Int> = either {
+    why?.let { a -> a.let { b -> if (b == "") error("empty") else raise(b) } }
+    2
+}
+
+fun all(why: String?): List<String> =
+    listOf("${statement(why)}", "${value(why)}", statement(why).fold({ it }, { "none" }), "${nested(why)}")
+
+fun fail(why: String): Int {
+    why.let { error(it) }
+}
+`)
+}
+
 // A sort by an Instant orders as Kotlin's Instant.compareTo, equal
 // keys in the order they came; each result is what Kotlin 2.4 gives.
 func TestSortByInstant(t *testing.T) {
@@ -2162,6 +2196,8 @@ func TestRefused(t *testing.T) {
 		{"fun <T> firstOr(items: List<T>, fallback: T): T = items.firstOrNull() ?: fallback\nfun g(): Long? = firstOr(listOf<Long?>(null), 5L)", "2:18: not-yet-emitted", "used as T? in firstOr or a fun it calls, is not emitted yet: pass firstOr a type that is not nullable"},
 		{"fun <U> via(items: List<U>): Boolean = first(items)\nfun <T> first(items: List<T>): Boolean = items.firstOrNull() == null\nfun g(): Boolean = via(listOf<Long?>(null))", "3:20: not-yet-emitted", "used as U? in via or a fun it calls"},
 		{"fun <T> keep(v: T, fallback: T): T = v.takeIf { it != null } ?: fallback\nfun g(x: Long?): Long? = keep(x, 7L)", "2:26: not-yet-emitted", "used as T? in keep"},
+		{"fun g(xs: List<String>): Either<String, Unit> = either { xs.map { raise(it) } }", "1:58: not-yet-emitted", "the type argument Nothing, settled here for R"},
+		{"fun <R> hand(make: (Int) -> R, take: (R) -> Unit): R = make(1)\nfun g(): Int {\n    hand({ error(\"no\") }, { })\n    return 1\n}", "3:5: not-yet-emitted", "the type argument Nothing, settled here for R"},
 		{"fun <T> none(x: T?): T? = x\nfun g(): Int? = none(null)", "2:17: not-yet-emitted", "write the type arguments, none<...>(...)"},
 		{"sealed interface S<out T> {\n    data class A<T>(val v: T) : S<T>\n}\nfun f(s: S<S.A<Int>>): S<S<Int>> = s", "4:36: not-yet-emitted", "build the value with the wider type argument"},
 		{"enum class Kind { a }\ndata class Kind_a(val n: Int)", "2:1: go-name", "are both Kind_a in Go"},

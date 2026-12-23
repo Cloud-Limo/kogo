@@ -609,6 +609,7 @@ func TestKogoTest(t *testing.T) {
 	}
 	text = named
 	files["failing_test.kg"] = failing
+	testNamedFiles(t, dir, text, files)
 	files["committing_test.kg"] = committing
 	// A test file whose environment the main gives none of, and one in
 	// a package of its own, which the facade links as it does any.
@@ -663,6 +664,48 @@ func TestKogoTest(t *testing.T) {
 	if code, out := kogo(t, examples(t, "22_api.kg", "23_test.kg"), filepath.Join(dir, "out"), dir); code != 1 || out != `{"file":"23_test.kg","line":12,"column":1,"code":"not-linked","test":"","message":"the test main does not link package example.ops, so the tests of 23_test.kg did not run: import the package kogo test writes at its <out>, which links every test file","at":""}
 ` {
 		t.Errorf("a main without the facade: exit %d, want 1 and not-linked\n%s", code, out)
+	}
+}
+
+// testNamedFiles holds that kogo test runs the test files it is named
+// and no other, and that no partial run reads as a full one: its last
+// line says partial when it passes and when it fails, the checks of a
+// whole run are not asked, a name that is no test file's runs nothing,
+// and a variable left in the environment makes no full run partial.
+func testNamedFiles(t *testing.T, dir, main string, files map[string]string) {
+	t.Helper()
+	src := t.TempDir()
+	write := func(file, text string) {
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, text := range files {
+		write(filepath.Join(src, name), text)
+	}
+	write(filepath.Join(dir, "main.go"), strings.Replace(main, "\tfailed := test.Run(", "\ttest.Unread, test.Unreached = true, true\n\tfailed := test.Run(", 1))
+	os.Setenv("KOGO_TEST_ONLY", filepath.Join(src, "23_test.kg"))
+	defer os.Unsetenv("KOGO_TEST_ONLY")
+	for _, c := range []struct {
+		names []string
+		code  int
+		last  string // of stdout, or what stderr says
+	}{
+		{[]string{"23_test.kg"}, 0, "partial run, 1 of 2 test files: tests ran 6, failed 0"},
+		{[]string{"failing_test.kg"}, 1, "partial run, 1 of 2 test files: tests ran 4, failed 3"},
+		{[]string{"23_test.kg", "failing_test.kg"}, 1, "partial run, 2 of 2 test files: tests ran 10, failed 3"},
+		{[]string{"23_test.kg", "3_test.kg"}, 2, `named \"3_test.kg\"`},
+		{[]string{"22_api.kg"}, 2, `named \"22_api.kg\"`},
+		{[]string{""}, 2, `named \"\"`},
+		{nil, 1, `"code":"uncalled"`},
+	} {
+		var stdout, stderr bytes.Buffer
+		code := run(append([]string{"test", src, filepath.Join(dir, "out"), dir}, c.names...), &stdout, &stderr)
+		lines := strings.Split(strings.TrimSpace(stdout.String()+stderr.String()), "\n")
+		if last := lines[len(lines)-1]; code != c.code || !strings.Contains(last, c.last) || code == 2 && stdout.Len() > 0 ||
+			strings.Contains(stdout.String(), "partial") != (c.names != nil && code != 2) {
+			t.Errorf("kogo test of %q: exit %d, want %d and a last line with %s\n%s%s", c.names, code, c.code, c.last, &stdout, &stderr)
+		}
 	}
 }
 

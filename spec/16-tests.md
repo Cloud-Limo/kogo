@@ -71,7 +71,7 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
 
 ### 16.2 The run
 
-- `kogo test <dir> <out> <main>` checks the program with its test
+- `kogo test <dir> <out> <main> [<file>...]` checks the program with its test
   files and, when it passes, writes its Go under `<out>` as `kogo
   emit` does, tests included, then builds and runs the Go main
   package in `<main>`. That main is the application's: it makes the
@@ -168,6 +168,17 @@ test "issue applies the 5% card discount and makes a card invoice due at once" {
   test found `0 tests ran: none was found`. The exit status is 0
   when every test passed, 1 when one failed, 2 when the tests could
   not be run.
+- Test files named after `<main>` run alone, for the edit loop: `kogo
+  test src out test rebook_test.kg`. A name is a test file's path
+  under `<dir>`, or the end of that path from a whole name on, and
+  names every file it ends. One that names no file with a test stops
+  the run before any test, code `no-test-file`, exit 2. The whole
+  program is still checked, and the tests of the files named run as
+  they do in a full run; `test.Unread` (16.7) and `test.Unreached`
+  (16.5), which read the whole run, are not asked. The last line,
+  whether or not a test failed, is then `partial run, 1 of 61 test
+  files: tests ran 4, failed 0`, and never a full run's. The run of
+  every file, with none named, is the gate.
 
 ### 16.3 The layout
 

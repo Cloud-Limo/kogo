@@ -12027,3 +12027,29 @@ constant, checked by asking Postgres to prepare it" true of some
 statements only. A staff question that earns a place in the application
 is written there again as a checked query. Reopens when a product needs
 Kogo code of its own to help staff query.
+
+## A test run of named files (DEV-2069), 23 Dec 2026
+
+- **The files are arguments after `<main>`, not a variable.** A task
+  passes them on with `"$@"`, which is nothing, and so a full run,
+  when it was given none. A variable left exported would reach every
+  `kogo test` under it, the merge check's among them, and make each
+  partial. `kogo test` hands the names to the runner in
+  `KOGO_TEST_ONLY`, as it hands the test files, and sets it even when
+  empty, so that one in the caller's environment does nothing. Not
+  taken: the variable of DEV-2067's sketch.
+- **A name is a file's path or the end of it, from a whole name on**,
+  and one that names no file with a test stops the run, exit 2, before
+  any test, whatever the other names match. Not taken: any part of a
+  path, the sketch's, where `book_test.kg` runs `rebook_test.kg` too.
+- **The last line says partial when a test failed too**, where a full
+  run prints none: failures alone would read as all there are. A full
+  run's line has its count before `tests ran` and ends `passed`; this
+  one, `partial run, 1 of 61 test files: tests ran 4, failed 0`, does
+  neither.
+- **A partial run that passes exits 0.** Not taken: a code of its own,
+  which a task would have to tell from a failure in the edit loop.
+- **`Unread` and `Unreached` are not asked of a partial run**: they
+  would fail it for what the files left out test.
+
+Reopens if a partial run is ever taken for a full one.

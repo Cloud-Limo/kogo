@@ -111,6 +111,8 @@ func TestWork(t *testing.T) {
 		// A job's name is one too, and needs no database, where an effect's
 		// table is read by Postgres.
 		with("fun named(): Queue<Env> = j\n")+job+"work w alertedBy tell { j }\n",
+		// Another package's file imports it as any val, under as too.
+		with(plain+job+list+"---\npackage u\n/*test*/\nimport kogo.work.Queue\nimport t.Env\nimport t.e\nimport t.j as job\nfun one(): Queue<Env> = e\nfun two(): Queue<Env> = job\n"),
 		// A list names a queue of another package by its name alone.
 		with(plain+job+"---\npackage u\nimport t.tell\nwork w alertedBy tell { e, j }\n"),
 		// A file that opts in names a marked fun.
@@ -118,6 +120,8 @@ func TestWork(t *testing.T) {
 			"job j {\n    over values\n    enter bind\n    next next\n    run go\n    failed gone\n}\n"+plain+list,
 	)
 	refused(t, [][3]string{
+		{with(plain + job + list + "---\npackage u\nimport ‸t.e\nval e: Int = 1\n"), "own-import", "package u declares e, which this import would hide"},
+		{with(plain + job + list + "---\npackage u\n/*test*/\nfun one(): Int {\n    val q = ‸e\n    return 1\n}\n"), "unknown-name", "e is not in scope: add import t.e"},
 		{head + "‸" + effect(steps...) + job + list, "queue-part", "effect e states no attempts"},
 		{head + effect("attempts 1", "‸find q", "prepare prep", "act send", "record rec") + job + list, "queue-part", "find is no part of an effect"},
 		{head + effect("‸over values", "attempts 1", "prepare prep", "act send", "record rec") + job + list, "queue-part", "effect e states over alone: a queue states over and enter together"},

@@ -12027,3 +12027,22 @@ constant, checked by asking Postgres to prepare it" true of some
 statements only. A staff question that earns a place in the application
 is written there again as a checked query. Reopens when a product needs
 Kogo code of its own to help staff query.
+
+## A queue is imported as a val is (DEV-2075), 23 Dec 2026
+
+- **A queue's name is declared before imports are read**, so an import
+  finds it as it finds any `val`: `import cusoon.daemon.chargeCard`,
+  the line the message for a name out of scope already said to add.
+  Kotlin has the form, an import of a top-level `val`, so nothing is
+  new to read. Not taken: a table of queues beside the one of `api`
+  lists, which would say every rule of an import a second time.
+- **Any file may import one, not a test file alone.** A queue's name
+  has been a value in every file of its own package since `serve`, and
+  an import only carries that to another package. A work list still
+  names a queue with no import. Not taken: `test-only`, as an `api`
+  list's import is outside a test, which would refuse in one package
+  what the queue's own package may write.
+- **An import that takes the name of the file's own package's queue is
+  `own-import`**, as with a `val`. Before, it hid the queue in silence.
+
+Reopens if a program outside its tests is found handing queues about.

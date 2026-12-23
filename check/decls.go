@@ -71,6 +71,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 			c.declare(d, "")
 		}
 	}
+	c.queueVals(program)
 	for _, f := range files {
 		c.enter(f, c.pkgOf(f.Package.Name))
 		c.importAll(f)

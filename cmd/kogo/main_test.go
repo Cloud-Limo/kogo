@@ -734,10 +734,29 @@ committing "loadPallet says what each depot's pass wrote" { db, env ->
     assertEquals(0, served.last().wrote().size)
 }
 `
-	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "15 tests ran, and all passed\n" {
-		t.Errorf("exit %d, want 0 and 15 tests ran\n%s", code, out)
+	// A test of another package imports a queue by its name.
+	files["apart_test.kg"] = `package example.apart
+
+import example.parcels.DepotEnv
+import example.parcels.parcel
+import example.parcels.queueParcel
+import kogo.test.assertEquals
+import kogo.test.serve
+import kogo.work.Outcome
+
+environment DepotEnv
+
+committing "queueParcel is served from another package" { db, env ->
+    db.tx { tx -> parcel(tx, "3 High St") }
+    assertEquals(Outcome.Done, serve(db, env, queueParcel).outcome)
+}
+`
+	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "16 tests ran, and all passed\n" {
+		t.Errorf("exit %d, want 0 and 16 tests ran\n%s", code, out)
 	}
 	delete(files, "listed_test.kg")
+	delete(files, "apart_test.kg")
+	os.RemoveAll(filepath.Join(dir, "out/internal/example/apart"))
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
 		t.Fatal(err)
 	}

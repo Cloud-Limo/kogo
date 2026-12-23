@@ -351,6 +351,9 @@ committing "bookCourier books the courier once" { db, env ->
   work list's alert would be handed, null where nobody is told. The
   alert is not sent. The time is `env`'s one `Clock` (18.1), which a
   test sets with `fixedClock` (16.4).
+- A queue of the file's own package needs no import. Another package's
+  is imported by its name, `import shop.parcels.bookCourier`, as its
+  other declarations are (18.1).
 - `serve` is for a queue whose pass serves one row: one with no
   `over`. `serveEach(db, env, queue)` gives a `Served` for each value
   of the queue's `over`, in its order; `serve` on a pass of any other

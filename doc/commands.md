@@ -8,7 +8,7 @@ bin/kogo check <dir>
 bin/kogo emit <dir> <out>
 bin/kogo ts <dir> <out>
 bin/kogo table <dir> <file>
-bin/kogo test <dir> <out> <main>
+bin/kogo test <dir> <out> <main> [<file>...]
 bin/kogo migrate <dir>
 bin/kogo schema <app> <file>
 ```
@@ -59,7 +59,9 @@ which runs the tests of every test file the main links in
 transaction that is rolled back, or, for a committing test, on a
 database of its own, and each that failed is one JSON line
 (spec/16-tests.md 16.2); exit 1 when one failed. When none failed,
-the one line is how many ran, `12 tests ran, and all passed`. Give it an `<out>` of its own,
+the one line is how many ran, `12 tests ran, and all passed`. Test files named
+after `<main>`, as `rebook_test.kg`, run alone, while you edit, and the
+last line says the run was partial. Give it an `<out>` of its own,
 not the server's: the Go there holds the tests.
 
 `kogo migrate` applies the migrations in `<dir>` to the database

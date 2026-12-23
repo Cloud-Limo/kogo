@@ -5,9 +5,10 @@
 //	kogo emit <dir> <out>   check them and, when they pass, write their Go under out
 //	kogo ts <dir> <out>     check them and, when they pass, write out/<name>.ts for each api list
 //	kogo table <dir> <file> check them and, when they pass, write the table a reviewer reads into file
-//	kogo test <dir> <out> <main>
+//	kogo test <dir> <out> <main> [<file>...]
 //	                        check them and, when they pass, write their Go under out with
-//	                        their tests and run the Go main package in the directory main
+//	                        their tests and run the Go main package in the directory main:
+//	                        every test file, or those named alone
 //	kogo migrate <dir>      apply the migrations in dir to the database (package migrate)
 //	kogo schema <app> <file>
 //	                        write into file the package <app>.schema of the database's
@@ -33,7 +34,9 @@
 // That program's output is test's, one JSON object a line for each
 // test that failed, or when none did one plain line of how many ran,
 // and so is its exit status, which it makes 1 when a
-// test failed; a main that does not build is 2. Give test an <out> of
+// test failed; a main that does not build is 2. Test files named after
+// <main> run alone, and the last line then says the run was partial,
+// whatever failed; a name that is no test file's is 2. Give test an <out> of
 // its own: the Go it writes there holds the tests.
 //
 // It prints one JSON object a line for each error (file, line, column,
@@ -101,8 +104,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 3 && args[0] == "schema" {
 		return writeSchema(args[1], args[2], fatal)
 	}
-	if !(len(args) == 2 && args[0] == "check" || len(args) == 3 && (args[0] == "emit" || args[0] == "ts" || args[0] == "table") || len(args) == 4 && args[0] == "test") {
-		fatal.Encode(syntax.Error{Code: "usage", Message: "usage: kogo check <dir>, kogo emit <dir> <out>, kogo ts <dir> <out>, kogo table <dir> <file>, or kogo test <dir> <out> <main>, each with -ext <ext> after its name for an application's binding files, or kogo migrate <dir>, or kogo schema <app> <file>"})
+	if !(len(args) == 2 && args[0] == "check" || len(args) == 3 && (args[0] == "emit" || args[0] == "ts" || args[0] == "table") || len(args) >= 4 && args[0] == "test") {
+		fatal.Encode(syntax.Error{Code: "usage", Message: "usage: kogo check <dir>, kogo emit <dir> <out>, kogo ts <dir> <out>, kogo table <dir> <file>, or kogo test <dir> <out> <main> [<file>...], each with -ext <ext> after its name for an application's binding files, or kogo migrate <dir>, or kogo schema <app> <file>"})
 		return 2
 	}
 	pre, err := prelude.Files()
@@ -140,6 +143,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(files) == 0 { // a mistyped <dir> would pass
 		fatal.Encode(syntax.Error{Code: "no-source", Message: fmt.Sprintf("no .kg file lies under %s: give the directory that holds the program", args[1])})
 		return 2
+	}
+	var only []string // the test files named, as kogo names them; none for a full run
+	for _, name := range args[min(len(args), 4):] {
+		found := false
+		for _, f := range files {
+			if len(f.Tests) > 0 && strings.HasSuffix("/"+filepath.ToSlash(f.Name), "/"+filepath.ToSlash(name)) {
+				found, only = true, append(only, f.Name)
+			}
+		}
+		if !found { // a mistyped name would pass
+			fatal.Encode(syntax.Error{Code: "no-test-file", Message: fmt.Sprintf("no file under %s that holds a test is named %q: give a test file's path, that directory included, or the end of it from a whole name on, as rebook_test.kg", args[1], name)})
+			return 2
+		}
 	}
 	lib, xexts, failed, err := kogox(append(slices.Clip(extFiles), files...), out)
 	if err != nil {
@@ -265,7 +281,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 				}
 			}
 		}
-		tests.Env = append(os.Environ(), "KOGO_TEST_FILES="+strings.Join(lists, "\n"), "KOGO_TEST_ROWS="+strings.Join(rows, "\n"))
+		// KOGO_TEST_ONLY is set even when empty, so that one in the
+		// caller's environment never makes a full run partial.
+		tests.Env = append(os.Environ(), "KOGO_TEST_FILES="+strings.Join(lists, "\n"), "KOGO_TEST_ROWS="+strings.Join(rows, "\n"), "KOGO_TEST_ONLY="+strings.Join(only, "\n"))
 		var exit *exec.ExitError
 		if err := tests.Run(); errors.As(err, &exit) {
 			return exit.ExitCode()

@@ -71,10 +71,12 @@ acts on is printed into a file that is checked in (15.8).
   (`opt-in`).
 - A work list's queues are a list, whose entries are separated as an
   `api` list's are (15.1). It names each queue by its name alone, so a
-  list may name a queue of another package without an import. A queue's
-  name is unique across the program; a queue stands in one work list,
-  and a table under one effect (`duplicate`). A name that is no queue
-  is `work`.
+  list may name a queue of another package without an import. It takes
+  that package as an import does, so a queue whose package imports the
+  list's closes a cycle, `import-cycle` (section 2): give the list a
+  package of its own. A queue's name is unique across the program; a
+  queue stands in one work list, and a table under one effect
+  (`duplicate`). A name that is no queue is `work`.
 - Every queue stands in some work list, or it is a compile error,
   `unserved`: a declared queue is served.
 - A work list names its alert after `alertedBy`, with no default

@@ -12027,3 +12027,17 @@ constant, checked by asking Postgres to prepare it" true of some
 statements only. A staff question that earns a place in the application
 is written there again as a checked query. Reopens when a product needs
 Kogo code of its own to help staff query.
+
+## What the check passed and a later step refused (DEV-2074), 23 Dec 2026
+
+- **A work list's queues are steps of `import-cycle`.** The Go of a list
+  names each queue's package, so a list whose queue's package imports
+  the list's own passed `kogo check`, and `go build` refused it. The
+  message names the list and its queues, since no line of the file says
+  `import`, and says to give the list a package of its own: nothing
+  imports a list, so that always opens the circle a list closes. Where
+  an import closes the same circle, the import is told. Not taken: an
+  import required for a queue of another package, which would show the
+  circle in the source but change every such list.
+
+Reopens if another form names a package that no import does.

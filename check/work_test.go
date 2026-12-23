@@ -86,6 +86,21 @@ fun into(tx: Tx, env: Env, v: String) { }
 action fun tell(env: Env, alert: Alert): Either<String, Unit> = either { ring() }
 `
 
+// A work list takes each queue's package with no import, and closes a
+// cycle as an import does (18.1). An import that closes it is told
+// first, and a list is told with its queues.
+func TestWorkCycles(t *testing.T) {
+	list := "work w alertedBy tell { ‸j, k }\n---\n"
+	jobs := "job j {\n    next next\n    run go\n    failed gone\n}\njob k {\n    next next\n    run go\n    failed gone\n}\n"
+	uses := "import t.next\nimport t.go\nimport t.gone\n"
+	refused(t, [][3]string{
+		{workHead + list + "package u\n" + uses + jobs, "import-cycle",
+			"packages import each other: f3.kg:24 in t names u.j, u.k in work w; f4.kg:2 in u imports t.next, t.go, t.gone; a work list takes its queues' packages with no import, so move work w into a package of its own, or move what one package takes"},
+		{strings.Replace(workHead, "data class Env", "import ‸u.one\ndata class Env", 1) + strings.Replace(list, "‸", "", 1) + "package u\n" + uses + "fun one(): Int = 1\n" + jobs, "import-cycle", "in t imports u.one; f4.kg:2 in u imports t.next, t.go, t.gone; move what"},
+	})
+	passes(t, strings.Replace(workHead+"---\npackage u\n"+uses+jobs+"---\npackage w\nimport t.tell\n"+list, "‸", "", 1)+"package z\nfun z(): Int = 1\n")
+}
+
 // Workers (spec/18-workers.md): what the checker holds of a job, an
 // effect and a work list. Each code has a case here.
 func TestWork(t *testing.T) {

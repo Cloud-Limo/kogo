@@ -97,7 +97,8 @@ import kogo.time.Instant
   `as`, or rename one. A fun of that name is one more candidate (5.2),
   and an imported `val` that holds a function comes before it.
 - Packages do not import each other, directly or through others, though
-  Kotlin allows it.
+  Kotlin allows it (`import-cycle`). A work list counts as an import of
+  each package whose queues it names (18.1).
 - A file holds any number of top-level declarations: functions, `val`
   constants, types, typealiases, marker annotations, `api` lists
   (section 15), `commands` lists (section 17), the worker's `job`,

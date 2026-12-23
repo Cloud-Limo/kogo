@@ -101,18 +101,12 @@ func (e *emitter) typeParams(tps []*check.TypeParam) (decl, use string) {
 // only read, never held, and Arrow's bind takes none to write; and a
 // call that never returns gives no value out at all, unless it takes
 // a function to hand one to: orThrow(what, left) whose T is Nothing
-// gives none, and nor does x.let { raise(it) }, whose block takes x.
+// gives none. let's block is handed only x, so x.let { raise(it) }
+// gives none either.
 func (e *emitter) instantiate(at syntax.Node, f *check.Func, args []check.Type) {
 	bind := f.Name == "bind" && e.info.Fails[at] != nil
-	never := builtin(check.Subst(f.Result, f.TypeParams, args), "Nothing") && !slices.ContainsFunc(f.Params, func(p *check.Var) bool {
-		// A block as let's, (T) -> R, is handed a T, and gives the call's R.
-		if ft, ok := p.Type.(*check.FuncType); ok && len(ft.Params) == 1 && ft.Result == f.Result {
-			if i := slices.Index(f.TypeParams, asParam(ft.Params[0])); i >= 0 && !builtin(args[i], "Nothing") {
-				return false
-			}
-		}
-		return e.mayHoldFunc(p.Type)
-	})
+	let := f.Pkg == "kogo" && f.Name == "let"
+	never := builtin(check.Subst(f.Result, f.TypeParams, args), "Nothing") && (let || !slices.ContainsFunc(f.Params, func(p *check.Var) bool { return e.mayHoldFunc(p.Type) }))
 	for i, a := range args {
 		if builtin(a, "Nothing") && !bind && !never {
 			e.notYet(at, fmt.Sprintf("the type argument Nothing, settled here for %s", f.TypeParams[i].Name), "write the type arguments, "+f.Name+"<...>(...)")
@@ -140,12 +134,6 @@ func (e *emitter) note(name string, tp *check.TypeParam, a check.Type, at syntax
 	case *check.TypeParam:
 		e.flows = append(e.flows, [2]*check.TypeParam{a, tp})
 	}
-}
-
-// asParam gives t as a type parameter, or nil if it is none.
-func asParam(t check.Type) *check.TypeParam {
-	tp, _ := t.(*check.TypeParam)
-	return tp
 }
 
 // mayHoldFunc reports whether a value of type t may be or hold a

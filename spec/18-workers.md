@@ -87,7 +87,9 @@ acts on is printed into a file that is checked in (15.8).
   exactly one property of type `Clock`, which the runner reads the time
   from; none, or two, is a compile error, `clock`.
 - A queue's name is a value of type `Queue<E>` of its environment, which
-  a test hands to `serve` (16.6). No `val` of its package has its name.
+  a test hands to `serve` (16.6). No `val` of its package has its name,
+  and a file of another package imports it as it does a `val`, `import
+  shop.parcels.bookCourier`, which may take `as` (section 2).
 
 ### 18.2 The roles
 

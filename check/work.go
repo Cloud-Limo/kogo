@@ -58,6 +58,21 @@ var (
 	jobWords    = []string{"over", "enter", "next", "run", "failed", "recovery"}
 )
 
+// queueVals declares each queue's name as a val of its package, before
+// imports are read, since a file may import one as any val: a
+// Queue<Env>, which a test hands to serve (spec/18-workers.md 18.1).
+// works gives it its type, and refuses one whose name a val has.
+func (c *checker) queueVals(program []*syntax.File) {
+	for _, f := range program {
+		p := c.pkgOf(f.Package.Name)
+		for _, d := range f.Queues {
+			if p.vals[d.Name] == nil {
+				p.vals[d.Name] = &Var{Kind: Global, Name: d.Name, Type: unknown, Decl: d, vis: vis{Pkg: p.name, file: f}}
+			}
+		}
+	}
+}
+
 // works checks the job and effect forms and the work lists. A list
 // names a queue by its name alone, which is unique across the
 // program, so a list may name a queue of another package.
@@ -87,13 +102,10 @@ func (c *checker) works(program []*syntax.File) {
 				tables[table] = d.Name
 			}
 			c.info.Queues[d] = c.queue(d)
-			// A queue's name is a value, a Queue<Env>, which a test
-			// hands to serve. No val of the package has its name.
-			if c.pkg.vals[d.Name] != nil {
+			if v := c.pkg.vals[d.Name]; v.Decl != d {
 				c.errorf(d, "duplicate", "%s is a val of package %s too, and a queue's name is a value, which a test hands to serve: rename one", d.Name, c.pkg.name)
 			} else if q, kind := c.info.Queues[d], c.pkgs["kogo.work"].types["Queue"]; q != nil && q.Env != nil && kind != nil {
-				v := &Var{Kind: Global, Name: d.Name, Type: &Named{kind, []Type{q.Env}}, Decl: d, vis: vis{Pkg: c.pkg.name, file: c.file}}
-				c.pkg.vals[d.Name] = v
+				v.Type = &Named{kind, []Type{q.Env}}
 				c.info.Vars[d] = []*Var{v}
 			}
 		}

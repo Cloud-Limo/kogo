@@ -1878,7 +1878,7 @@ func TestKotlinRefuses(t *testing.T) {
 		"package shop\ndata class Row(val id: Long)\nval Row.admin: Boolean\n    get() = true\ninternal fun Row.admin(x: Long): Boolean = id == x",
 		// A member of the other kind, a static and what Kotlin hides are free,
 		// and so is the name on a program's own type.
-		"import kogo.Decimal\nimport kogo.time.LocalDate\nval Decimal.scale: Int\n    get() = 1\nfun LocalDate.year(): Int = 1\nfun LocalDate.of(y: Int): Int = y\nfun LocalDate.getClass(): Int = 1" + outside,
+		"import kogo.Decimal\nimport kogo.time.LocalDate\nval Decimal.scale: Int\n    get() = 1\nfun LocalDate.year(): Int = 1\nfun LocalDate.of(y: Int): Int = y\nfun LocalDate.getClass(): Int = 1"+outside,
 		"data class Decimal(val units: Long)\nfun Decimal.compareTo(o: Decimal): Int = 1\nenum class DayOfWeek { MONDAY }\nfun DayOfWeek.plus(days: Long): Int = 1",
 		// componentN past a data class's properties is no member.
 		"data class Crate(val limit: Long)\nfun Crate.component2(): Long = 1L",

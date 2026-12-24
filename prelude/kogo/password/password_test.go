@@ -39,9 +39,9 @@ func TestHashVerify(t *testing.T) {
 func TestLowerCost(t *testing.T) {
 	full := Hash("pw")
 	Memory, Passes = 64, 1
-	defer func() { Memory, Passes = 19*1024, 2 }()
-	low := Hash("pw")
-	if !strings.Contains(low, "$m=64,t=1,p=1$") || !Verify("pw", full) || !Verify("pw", low) || Verify("pX", low) {
+	low, fullAtLow := Hash("pw"), Verify("pw", full)
+	Memory, Passes = 19*1024, 2
+	if !strings.Contains(low, "$m=64,t=1,p=1$") || !fullAtLow || !Verify("pw", low) || Verify("pX", low) {
 		t.Errorf("%q and %q", full, low)
 	}
 }

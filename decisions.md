@@ -12133,9 +12133,13 @@ deviation from "`kogo check` is the only gate" recorded there.
   there. So package `check` alone still gives no `go-name` but the
   interface's `string()`: the gate is the command. Not taken: moving
   the naming (about 250 lines of `emit/names.go`, the members and the
-  facade) into `check`, for the emitter to read back. Reopen if a
-  caller of `check.CheckWith` other than `cmd/kogo` needs the refusal,
-  or the second pass shows in a check's time.
+  facade) into `check`, for the emitter to read back; nor a pass of
+  the emitter that writes the types alone (about 15 lines), a second
+  way through it that could miss what `kogo emit` then refuses. The
+  cost is the emitter's time in each check: on cusoon2's port, about
+  2.2 s where it was 1.6 s. Reopen if a caller of `check.CheckWith`
+  other than `cmd/kogo` needs the refusal, or that time is felt in the
+  edit loop.
 - **`not-yet-emitted` stays `kogo emit`'s.** It is a debt and no rule
   (15 Nov 2026), and the issue moves `go-name` alone. Not taken:
   reporting every refusal of the emitter from `kogo check`.

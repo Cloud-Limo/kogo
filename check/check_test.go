@@ -1824,6 +1824,8 @@ func TestKotlinRefuses(t *testing.T) {
 		"fun Pair<Int, Int>.first(): Int = 1",
 		"fun <T> List<T>.size(): Int = 1",
 		"val <T> List<T>.isEmpty: Boolean\n    get() = true",
+		// A function type's only member is invoke.
+		"fun (() -> Int).call(): Int = 5",
 	)
 	outside := "\n---\npackage kogo\nexternal class Decimal\n---\npackage kogo.time\nexternal class LocalDate\nenum class DayOfWeek { MONDAY }"
 	rule := "data class Rule(val name: String, val test: (Long) -> Boolean)\n"
@@ -1857,6 +1859,8 @@ func TestKotlinRefuses(t *testing.T) {
 		{"data class P(val a: Int)\n‸fun P.toString(): String = \"p\"", "extension-member", "P has a member function toString in Kotlin"},
 		{"‸fun <T> T.hashCode(): Int = 1", "extension-member", "T has a member function hashCode in Kotlin"},
 		// A bare T is any type, and has every type's members.
+		{"‸fun (() -> Int).invoke(): Int = 5", "extension-member", "() -> Int is a function type, which has a member function invoke in Kotlin, the call itself, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise"},
+		{"‸fun <T> T.invoke(): Int = 6", "extension-member", "T is any type, and a function type has a member function invoke in Kotlin"},
 		{"‸fun <T> T.indexOf(element: Long): Int = -7", "extension-member", "T is any type, and List has a member function indexOf in Kotlin"},
 		{"‸val <T> T.ordinal: Int\n    get() = -1", "extension-member", "T is any type, and Enum has a member property ordinal in Kotlin"},
 		{"‸fun <T> T.containsKey(key: String): Boolean = false", "extension-member", "T is any type, and Map has a member function containsKey"},
@@ -1893,7 +1897,7 @@ func TestKotlinRefuses(t *testing.T) {
 // receiver, a member of its type or its library's extension, and Kogo
 // at the top level, is refused (spec.md 5.2); DEV-1780's finding 2.
 func TestThisMember(t *testing.T) {
-	zdt := "\n---\npackage kogo.time\nexternal class ZoneId\nexternal class ZonedDateTime\nexternal class LocalDate\nexternal val LocalDate.year: Int\nexternal fun ZonedDateTime.toLocalDate(): LocalDate"
+	zdt := "\n---\npackage kogo.time\nexternal class ZoneId\nexternal class ZonedDateTime\nexternal class LocalDate\nexternal val LocalDate.year: Int\nexternal fun ZonedDateTime.toLocalDate(): LocalDate\n---\npackage kogo\nexternal class Decimal"
 	passes(t,
 		// The prelude has it on the receiver: Kogo reads it there too.
 		"package a\nimport kogo.time.LocalDate\nval year: Int = 1999\nfun LocalDate.y(): Int = year"+zdt,
@@ -1910,12 +1914,18 @@ func TestThisMember(t *testing.T) {
 		"interface F {\n    fun f(): Long\n}\nfun component2(): Long = 1L\ndata class P(val n: Long) : F {\n    override fun f(): Long = n + component2()\n}",
 		// The prelude's own top-level names are its stand-ins.
 		"fun List<Long>.f(): List<Long> = listOf(1L)",
+		// Kotlin hides BigDecimal's longValue, and isAfter() takes a
+		// parameter, so it is no property: both read the top-level one.
+		"package a\nimport kogo.Decimal\nfun longValue(): Long = 1L\nfun Decimal.f(): Long = longValue()"+zdt,
+		"package a\nimport kogo.time.LocalDate\nval isAfter: Boolean = false\nfun LocalDate.f(): Boolean = isAfter"+zdt,
 		// MutableList's sort is no extension Kotlin finds on a List.
 		"fun sort(xs: List<Long>): Int = 0\nfun List<Long>.f(): Int = sort(this)",
 	)
 	refused(t, [][3]string{
 		{"package a\nimport kogo.time.ZoneId\nimport kogo.time.ZonedDateTime\nval zone: Int = 1\nfun ZonedDateTime.z(): Int = ‸zone" + zdt, "this-member", "in Kotlin zone here is this ZonedDateTime's property zone, a member or its library's extension, which the prelude lacks, so Kogo reads the top-level zone instead: rename the top-level zone, or pass the value in as a parameter"},
 		{"package a\nimport kogo.time.ZonedDateTime\nval year: Int = 1999\nfun ZonedDateTime.y(): Int = ‸year" + zdt, "this-member", "this ZonedDateTime's property year"},
+		{"package a\nimport kogo.Decimal\nfun toLong(): Long = 1L\nfun Decimal.f(): Long = ‸toLong()" + zdt, "this-member", "this Decimal's function toLong"},
+		{"package a\nimport kogo.time.LocalDate\nval isLeapYear: Boolean = false\nfun LocalDate.f(): Boolean = ‸isLeapYear" + zdt, "this-member", "this LocalDate's property isLeapYear"},
 		{"enum class Tier { Gold }\nval ordinal: Int = -1\nfun Tier.rank(): Int = ‸ordinal", "this-member", "this Tier's property ordinal"},
 		{"val values: List<Long> = listOf(1L)\nfun Map<String, Long>.all(): String = \"$‸values\"", "this-member", "this Map<String, Long>'s property values"},
 		{"fun indexOf(x: Long): Int = -7\nfun List<Long>.where(v: Long): Int = ‸indexOf(v)", "this-member", "this List<Long>'s function indexOf"},

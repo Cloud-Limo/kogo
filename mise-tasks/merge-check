@@ -9,7 +9,8 @@
 # `merge-check: fail: <check>: <why>` as the last line it prints (mise
 # adds its own after), and exit 1:
 #
-# - mise run testdb, then go test ./... (named `go test`)
+# - mise run testdb, then go test -count=1 ./... (named `go test`): Go's
+#   test cache sees neither the Go a test builds nor the database
 # - mise run x, when x/go.mod is here and the diff touches x/ or what
 #   kogox is built from: go.mod, syntax/, check/, emit/, rt/, prelude/,
 #   cmd/kogo/
@@ -70,7 +71,7 @@ if [ -z "$md_only" ] && ! { [ -n "${CUSOON2:-}" ] && mise -C "$CUSOON2" tasks in
 fi
 
 check "mise run testdb" mise run testdb
-check "go test" mise exec -- go test ./...
+check "go test" mise exec -- go test -count=1 ./...
 [ -n "$kogox" ] && check "mise run x" mise run x
 check "mise run leaks" mise run leaks
 [ "$(grep -o 'no leaks found' "$out" | wc -l)" -eq 2 ] || fail "mise run leaks" "did not end \`no leaks found\` twice"

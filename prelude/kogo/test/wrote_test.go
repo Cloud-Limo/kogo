@@ -146,6 +146,7 @@ func TestCallWrote(t *testing.T) {
 		}),
 		Committing("writes again", "calls_test.kg", 9, 1, func(db kogo.Db, _ struct{}) rt.Unit {
 			call(db, "desk.unread", "insert into shop values ('f.example')", false)
+			Called_Wrote[int32](call(db, "desk.unread", "delete from shop where domain = 'f.example'", true))
 			pass(db, "queueParcel", "insert into shop values ('h.example')")
 			pass(db, "bookCourier", "insert into shop values ('i.example')")
 			return rt.Unit{}

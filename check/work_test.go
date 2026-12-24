@@ -86,6 +86,31 @@ fun into(tx: Tx, env: Env, v: String) { }
 action fun tell(env: Env, alert: Alert): Either<String, Unit> = either { ring() }
 `
 
+// A work list takes each queue's package with no import, and closes a
+// cycle as an import does (18.1). An import in the same file that
+// closes it is told first, and a list is told with its queues.
+func TestWorkCycles(t *testing.T) {
+	list := "work w alertedBy tell { ‸j, k }\n---\n"
+	j := "job j {\n    next next\n    run go\n    failed gone\n}\n"
+	k := strings.Replace(j, "job j", "job k", 1)
+	jobs := j + k
+	mend := "give a work list named here a package of its own, since it takes its queues' packages with no import, or move what one package takes"
+	uses := "import t.next\nimport t.go\nimport t.gone\n"
+	refused(t, [][3]string{
+		{workHead + list + "package u\n" + uses + jobs, "import-cycle",
+			"packages import each other: f3.kg:24 in t names u.j, u.k in work w; f4.kg:2 in u imports t.next, t.go, t.gone; " + mend},
+		{workHead + "---\npackage u\n" + uses + "import t.tell\nwork a alertedBy tell { ‸k }\n" + j + "---\npackage v\n" + uses + "import t.tell\nwork b alertedBy tell { j }\n" + k, "import-cycle",
+			"packages import each other: f4.kg:6 in u names v.k in work a; f5.kg:6 in v names u.j in work b; " + mend},
+		{strings.Replace(workHead, "data class Env", "import ‸u.one\ndata class Env", 1) + strings.Replace(list, "‸", "", 1) + "package u\n" + uses + "fun one(): Int = 1\n" + jobs, "import-cycle", "in t imports u.one; f4.kg:2 in u imports t.next, t.go, t.gone; move what"},
+	})
+	// The import that closes it may be a test's, of a queue or of a val.
+	for _, name := range []string{"h", "limit"} {
+		refused(t, [][3]string{{workHead + "---\npackage low\n" + uses + j + "---\npackage high\n" + uses + "import t.tell\nval limit: Int = 1\nwork w alertedBy tell { ‸j, h }\n" + strings.Replace(j, "job j", "job h", 1) + "---\npackage low\n/*test*/\nimport high." + name, "import-cycle",
+			"packages import each other: f5.kg:7 in high names low.j in work w; f6_test.kg:3 in low imports high." + name + "; " + mend}})
+	}
+	passes(t, strings.Replace(workHead+"---\npackage u\n"+uses+jobs+"---\npackage w\nimport t.tell\n"+list, "‸", "", 1)+"package z\nfun z(): Int = 1\n")
+}
+
 // Workers (spec/18-workers.md): what the checker holds of a job, an
 // effect and a work list. Each code has a case here.
 func TestWork(t *testing.T) {
@@ -111,6 +136,8 @@ func TestWork(t *testing.T) {
 		// A job's name is one too, and needs no database, where an effect's
 		// table is read by Postgres.
 		with("fun named(): Queue<Env> = j\n")+job+"work w alertedBy tell { j }\n",
+		// Another package's file imports it as any val, under as too.
+		with(plain+job+list+"---\npackage u\n/*test*/\nimport kogo.work.Queue\nimport t.Env\nimport t.e\nimport t.j as job\nfun one(): Queue<Env> = e\nfun two(): Queue<Env> = job\n"),
 		// A list names a queue of another package by its name alone.
 		with(plain+job+"---\npackage u\nimport t.tell\nwork w alertedBy tell { e, j }\n"),
 		// A file that opts in names a marked fun.
@@ -118,6 +145,8 @@ func TestWork(t *testing.T) {
 			"job j {\n    over values\n    enter bind\n    next next\n    run go\n    failed gone\n}\n"+plain+list,
 	)
 	refused(t, [][3]string{
+		{with(plain + job + list + "---\npackage u\nimport ‸t.e\nval e: Int = 1\n"), "own-import", "package u declares e, which this import would hide"},
+		{with(plain + job + list + "---\npackage u\n/*test*/\nfun one(): Int {\n    val q = ‸e\n    return 1\n}\n"), "unknown-name", "e is not in scope: add import t.e"},
 		{head + "‸" + effect(steps...) + job + list, "queue-part", "effect e states no attempts"},
 		{head + effect("attempts 1", "‸find q", "prepare prep", "act send", "record rec") + job + list, "queue-part", "find is no part of an effect"},
 		{head + effect("‸over values", "attempts 1", "prepare prep", "act send", "record rec") + job + list, "queue-part", "effect e states over alone: a queue states over and enter together"},

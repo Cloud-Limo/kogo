@@ -9,11 +9,14 @@ import (
 	"github.com/Cloud-Limo/kogo/syntax"
 )
 
-// A step is what one file takes from another package: its imports
-// of that package, the first one first.
+// A step is what one file takes from another package: its imports of
+// that package, or the queues of it that one of its work lists names,
+// which needs no import (spec/18-workers.md 18.1). The first is first.
 type step struct {
 	file     *syntax.File
-	imps     []*syntax.Ident
+	ids      []*syntax.Ident
+	names    []string
+	work     string // the work list; "" for imports
 	from, to *pkg
 }
 
@@ -29,6 +32,23 @@ func (c *checker) cycles(program []*syntax.File) {
 	// The steps, in rank order, and those into and out of each package.
 	var steps []*step
 	into, out := map[*pkg][]*step{}, map[*pkg][]*step{}
+	take := func(byPkg map[*pkg]*step, f *syntax.File, to *pkg, id *syntax.Ident, name, work string) {
+		s := byPkg[to]
+		if s == nil {
+			s = &step{file: f, from: c.pkgs[f.Package.Name], to: to, work: work}
+			byPkg[to], steps = s, append(steps, s)
+			into[to], out[s.from] = append(into[to], s), append(out[s.from], s)
+		}
+		s.ids, s.names = append(s.ids, id), append(s.names, name)
+	}
+	queues := map[string]*pkg{} // by name, the first of a name, as works reads them
+	for _, f := range program {
+		for _, d := range f.Queues {
+			if queues[d.Name] == nil {
+				queues[d.Name] = c.pkgs[f.Package.Name]
+			}
+		}
+	}
 	for _, f := range program {
 		own, byPkg := c.pkgs[f.Package.Name], map[*pkg]*step{}
 		for _, imp := range f.Imports {
@@ -40,13 +60,15 @@ func (c *checker) cycles(program []*syntax.File) {
 			if to == nil || to.name != imp.Name[:i] || c.pkgs[to.name] == own {
 				continue
 			}
-			to = c.pkgs[to.name] // not what an import with as brings
-			if byPkg[to] == nil {
-				s := &step{file: f, from: own, to: to}
-				byPkg[to], steps = s, append(steps, s)
-				into[to], out[own] = append(into[to], s), append(out[own], s)
+			take(byPkg, f, c.pkgs[to.name], imp.Ident, imp.Name, "") // not what an import with as brings
+		}
+		for _, d := range f.Works {
+			byPkg := map[*pkg]*step{}
+			for _, id := range d.Queues {
+				if to := queues[id.Name]; to != nil && to != own {
+					take(byPkg, f, to, id, to.name+"."+id.Name, d.Name)
+				}
 			}
-			byPkg[to].imps = append(byPkg[to].imps, imp.Ident)
 		}
 	}
 	// back[p] gives each package that reaches p its least count of
@@ -101,16 +123,18 @@ func (c *checker) cycles(program []*syntax.File) {
 			}
 		}
 		var told []string
+		mend := ""
 		for _, n := range cycle {
-			var names []string
-			for _, imp := range n.imps {
-				names = append(names, imp.Name)
+			verb, in := "imports", ""
+			if n.work != "" {
+				verb, in = "names", " in work "+n.work
+				mend = "give a work list named here a package of its own, since it takes its queues' packages with no import, or "
 			}
-			told = append(told, fmt.Sprintf("%s:%d in %s imports %s", n.file.Name, n.imps[0].At().Line, n.from.name, strings.Join(names, ", ")))
+			told = append(told, fmt.Sprintf("%s:%d in %s %s %s%s", n.file.Name, n.ids[0].At().Line, n.from.name, verb, strings.Join(n.names, ", "), in))
 		}
 		c.enter(best.file, best.from)
-		c.errorf(best.imps[0], "import-cycle", "packages import each other: %s; move what one package takes from another into a package both may import",
-			strings.Join(told, "; "))
+		c.errorf(best.ids[0], "import-cycle", "packages import each other: %s; %smove what one package takes from another into a package both may import",
+			strings.Join(told, "; "), mend)
 	}
 }
 

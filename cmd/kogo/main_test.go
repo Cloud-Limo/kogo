@@ -37,8 +37,8 @@ func kogoExt(t *testing.T, ext string, files map[string]string, out ...string) (
 	args := []string{"check", dir}
 	if len(out) == 1 {
 		args = []string{"emit", dir, out[0]}
-	} else if len(out) == 2 { // out and the test main
-		args = []string{"test", dir, out[0], out[1]}
+	} else if len(out) >= 2 { // out, the test main and the test files named
+		args = append([]string{"test", dir}, out...)
 	}
 	if ext != "" {
 		args = append([]string{args[0], "-ext", ext}, args[1:]...)
@@ -609,6 +609,7 @@ func TestKogoTest(t *testing.T) {
 	}
 	text = named
 	files["failing_test.kg"] = failing
+	testNamedFiles(t, dir, text, files)
 	files["committing_test.kg"] = committing
 	// A test file whose environment the main gives none of, and one in
 	// a package of its own, which the facade links as it does any.
@@ -666,6 +667,48 @@ func TestKogoTest(t *testing.T) {
 	}
 }
 
+// testNamedFiles holds that kogo test runs the test files it is named
+// and no other, and that no partial run reads as a full one: its last
+// line says partial when it passes and when it fails, the checks of a
+// whole run are not asked, a name that is no test file's runs nothing,
+// and a variable left in the environment makes no full run partial.
+func testNamedFiles(t *testing.T, dir, main string, files map[string]string) {
+	t.Helper()
+	src := t.TempDir()
+	write := func(file, text string) {
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, text := range files {
+		write(filepath.Join(src, name), text)
+	}
+	write(filepath.Join(dir, "main.go"), strings.Replace(main, "\tfailed := test.Run(", "\ttest.Unread, test.Unreached = true, true\n\tfailed := test.Run(", 1))
+	os.Setenv("KOGO_TEST_ONLY", filepath.Join(src, "23_test.kg"))
+	defer os.Unsetenv("KOGO_TEST_ONLY")
+	for _, c := range []struct {
+		names []string
+		code  int
+		last  string // of stdout, or what stderr says
+	}{
+		{[]string{"23_test.kg"}, 0, "partial run, 1 of 2 test files: tests ran 6, failed 0"},
+		{[]string{"failing_test.kg"}, 1, "partial run, 1 of 2 test files: tests ran 4, failed 3"},
+		{[]string{"23_test.kg", "failing_test.kg"}, 1, "partial run, 2 of 2 test files: tests ran 10, failed 3"},
+		{[]string{"23_test.kg", "3_test.kg"}, 2, `named \"3_test.kg\"`},
+		{[]string{"22_api.kg"}, 2, `named \"22_api.kg\"`},
+		{[]string{""}, 2, `named \"\"`},
+		{nil, 1, `"code":"uncalled"`},
+	} {
+		var stdout, stderr bytes.Buffer
+		code := run(append([]string{"test", src, filepath.Join(dir, "out"), dir}, c.names...), &stdout, &stderr)
+		lines := strings.Split(strings.TrimSpace(stdout.String()+stderr.String()), "\n")
+		if last := lines[len(lines)-1]; code != c.code || !strings.Contains(last, c.last) || code == 2 && stdout.Len() > 0 ||
+			strings.Contains(stdout.String(), "partial") != (c.names != nil && code != 2) {
+			t.Errorf("kogo test of %q: exit %d, want %d and a last line with %s\n%s%s", c.names, code, c.code, c.last, &stdout, &stderr)
+		}
+	}
+}
+
 // TestServe runs the tests of examples/34_work.kg's queues, each
 // served through the runner's own code in a committing test
 // (spec/16-tests.md 16.6), and the tests that must fail with their
@@ -707,6 +750,10 @@ func TestServe(t *testing.T) {
 	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 1 || out != unread {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, unread)
 	}
+	// A run of one file is not asked what the others' tests read.
+	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir, "parcels_test.kg"); code != 0 || out != "partial run, 1 of 2 test files: tests ran 12, failed 0\n" {
+		t.Errorf("exit %d, want 0 and a partial run\n%s", code, out)
+	}
 	// One test that reads a pass's list is enough, and for a queue
 	// over values one row's: each row's list is its value's pass's,
 	// and the row compares as one with no list.
@@ -734,10 +781,29 @@ committing "loadPallet says what each depot's pass wrote" { db, env ->
     assertEquals(0, served.last().wrote().size)
 }
 `
-	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "15 tests ran, and all passed\n" {
-		t.Errorf("exit %d, want 0 and 15 tests ran\n%s", code, out)
+	// A test of another package imports a queue by its name.
+	files["apart_test.kg"] = `package example.apart
+
+import example.parcels.DepotEnv
+import example.parcels.parcel
+import example.parcels.queueParcel
+import kogo.test.assertEquals
+import kogo.test.serve
+import kogo.work.Outcome
+
+environment DepotEnv
+
+committing "queueParcel is served from another package" { db, env ->
+    db.tx { tx -> parcel(tx, "3 High St") }
+    assertEquals(Outcome.Done, serve(db, env, queueParcel).outcome)
+}
+`
+	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "16 tests ran, and all passed\n" {
+		t.Errorf("exit %d, want 0 and 16 tests ran\n%s", code, out)
 	}
 	delete(files, "listed_test.kg")
+	delete(files, "apart_test.kg")
+	os.RemoveAll(filepath.Join(dir, "out/internal/example/apart"))
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
 		t.Fatal(err)
 	}

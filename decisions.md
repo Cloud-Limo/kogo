@@ -12027,3 +12027,94 @@ constant, checked by asking Postgres to prepare it" true of some
 statements only. A staff question that earns a place in the application
 is written there again as a checked query. Reopens when a product needs
 Kogo code of its own to help staff query.
+
+## A queue is imported as a val is (DEV-2075), 23 Dec 2026
+
+- **A queue's name is declared before imports are read**, so an import
+  finds it as it finds any `val`: `import cusoon.daemon.chargeCard`,
+  the line the message for a name out of scope already said to add.
+  Kotlin has the form, an import of a top-level `val`, so nothing is
+  new to read. Not taken: a table of queues beside the one of `api`
+  lists, which would say every rule of an import a second time.
+- **Any file may import one, not a test file alone.** A queue's name
+  has been a value in every file of its own package since `serve`, and
+  an import only carries that to another package. A work list still
+  names a queue with no import. Not taken: `test-only`, as an `api`
+  list's import is outside a test, which would refuse in one package
+  what the queue's own package may write.
+- **An import that takes the name of the file's own package's queue is
+  `own-import`**, as with a `val`. Before, it hid the queue in silence.
+
+Reopens if a program outside its tests is found handing queues about.
+
+## A refused call's `wrote()` was never a read (DEV-2075), 23 Dec 2026
+
+The issue asked that `wrote()` count towards `unread-writes` only on a
+call that was not refused. That rule already held, since DEV-1628's
+entry above, and spec/16-tests.md 16.7 already says it, so nothing
+changed. The evidence is a run of `main` in the review of PR 433: where
+one test leaves an answered call's write unread and another reads
+`wrote()` of a refused call of the same operation, the run fails, in
+either order of the two. `desk.unread` in `TestCallWrote` is its test.
+
+Not taken: failing a run that reads a refused call's list where no call
+of the operation answered and wrote. No program has met that hole, it
+is one of several ways an operation can pass with no test showing that
+it writes, and closing it fails tests of operations that only read.
+Reopens when an operation that writes is found to have passed so.
+
+## What the check passed and a later step refused (DEV-2074), 23 Dec 2026
+
+- **A work list's queues are steps of `import-cycle`.** The Go of a list
+  names each queue's package, so a list whose queue's package imports
+  the list's own passed `kogo check`, and `go build` refused it. The
+  message names the list and its queues, since no line of the file says
+  `import`, and says to give the list a package of its own: nothing
+  imports a list, so that always opens the circle a list closes. It says
+  so once however many lists are in the circle, since moving any one of
+  them opens it. Where an import in the same file closes the same
+  circle, the import is told. Not taken: an import required for a queue
+  of another package, which would show the circle in the source but
+  change every such list.
+- **`x?.let { raise(it) }` is emitted, not refused.** It settles `let`'s
+  `R` as `Nothing`, which the emitter refused for any fun that takes a
+  function, since the function might be handed a value whose Go type
+  holds `Nothing`. `let`'s block is handed `x` alone, so nothing holds
+  one, and `rt.Nothing` is the block's Go result. It is Kotlin's
+  meaning: the block raises, and a null `x` runs none. The rule names
+  the prelude's `let`, all the issue asks for. Not taken: a rule by the
+  block's shape, `(T) -> R` whose `R` is the call's own result, which is
+  as sound but longer, and gives a program's own fun little, since the
+  check refuses `raise` in a block passed to one (`raise-escape`); and a
+  refusal in the check that says to write an `if`. Every other fun that
+  takes a function is still `not-yet-emitted` where a type argument is
+  settled as `Nothing`, on DEV-847.
+
+Reopens if another form names a package that no import does, or a port
+needs another fun than `let` with a block that never returns.
+
+## A test run of named files (DEV-2069), 23 Dec 2026
+
+- **The files are arguments after `<main>`, not a variable.** A task
+  passes them on with `"$@"`, which is nothing, and so a full run,
+  when it was given none. A variable left exported would reach every
+  `kogo test` under it, the merge check's among them, and make each
+  partial. `kogo test` hands the names to the runner in
+  `KOGO_TEST_ONLY`, as it hands the test files, and sets it even when
+  empty, so that one in the caller's environment does nothing. Not
+  taken: the variable of DEV-2067's sketch.
+- **A name is a file's path or the end of it, from a whole name on**,
+  and one that names no file with a test stops the run, exit 2, before
+  any test, whatever the other names match. Not taken: any part of a
+  path, the sketch's, where `book_test.kg` runs `rebook_test.kg` too.
+- **The last line says partial when a test failed too**, where a full
+  run prints none: failures alone would read as all there are. A full
+  run's line has its count before `tests ran` and ends `passed`; this
+  one, `partial run, 1 of 61 test files: tests ran 4, failed 0`, does
+  neither.
+- **A partial run that passes exits 0.** Not taken: a code of its own,
+  which a task would have to tell from a failure in the edit loop.
+- **`Unread` and `Unreached` are not asked of a partial run**: they
+  would fail it for what the files left out test.
+
+Reopens if a partial run is ever taken for a full one.

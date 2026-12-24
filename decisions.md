@@ -4271,7 +4271,7 @@ From Greg's rulings of 21 Nov 2026 on DEV-1053, and the calls they left open.
   would any name in scope. Reopen if a port needs the alias in a list.
 - **An import of one declaration twice under the same alias is `duplicate`**, as is an
   alias that meets another import's name; an import without `as` repeated stays
-  accepted, as before. Not taken: comparing aliases' targets, a line for nothing.
+  accepted, as before (*superseded 25 Dec 2026 by DEV-1079 below*). Not taken: comparing aliases' targets, a line for nothing.
 
 ## A port keeps its Kotlin's shape (DEV-1080), 22 Nov 2026
 
@@ -12118,6 +12118,56 @@ needs another fun than `let` with a block that never returns.
   would fail it for what the files left out test.
 
 Reopens if a partial run is ever taken for a full one.
+
+## `go-name` in `kogo check`, and a typealias that builds (DEV-1079), 25 Dec 2026
+
+Both were parked on 22 Nov 2026; this ends the named deviation from
+"`kogo check` is the only gate" recorded there.
+
+- **`kogo check` runs the emitter and keeps its `go-name` refusals**, as
+  `kogo ts` and `kogo table` do, writing nothing. The Go names are the
+  emitter's to make, so package `check` alone gives no `go-name` but the
+  interface's `string()`: the gate is the command. It costs about 40%
+  more time in each check (the lead's ruling, 25 Dec 2026: kept). Not
+  taken: a copy of the naming in `check` (about 250 lines); a pass that
+  writes the types alone, which could miss what `kogo emit` refuses.
+  Reopen if another caller of `check.CheckWith` needs the refusal.
+- **`not-yet-emitted` stays `kogo emit`'s**: a debt and no rule.
+- **An alias that names a type alone stands for it** (spec 3.5): it
+  builds its value, names its constants and its data object, and is
+  tested for by `is`. A variant, `A.Ok`, is refused, as in Kotlin
+  ("unresolved reference 'Ok'"). A
+  call passes over an alias its file cannot see, so an `internal` one
+  beside a public fun of its name is `internal`, as a constructor is.
+  Asked of `internal typealias PRow = Row` beside `fun PRow(n: Long): Int`
+  in package `b`, kotlinc 2.4.21 takes both and reads another package's
+  `PRow(1)` as the alias's: "return type mismatch: expected 'Int',
+  actual 'Row'", where Kogo would call the fun.
+- **An alias's constructor meets a fun by the alias's file and the
+  constructor's visibility** (the lead's ruling, 25 Dec 2026, which took
+  back one that went by the alias's visibility). kotlinc 2.4.21 was asked
+  of a public `data class Row(val n: Int)` with `private typealias PRow =
+  Row` in one file and `private fun PRow(n: Int): Int` in another:
+  "conflicting overloads: constructor(n: Int): Row", at the fun. It takes
+  the two where `Row` or its constructor is private, unless the alias is
+  in the fun's own file: "conflicting overloads: fun PRow(n: Int): Int",
+  at the alias. Kogo reports each at the fun.
+- **No constructor is compared as the JVM has it** (the same ruling).
+  kotlinc 2.4.21 takes `fun Row(xs: List<String>)` beside `data class
+  Row(val xs: List<Int>)`, and `fun PRow(xs: List<String>)` beside an
+  alias of it, with no error, and a call of each reaches its own, as in
+  the Go. Not taken: refusing the pair, a limit the emitter does not need.
+- **An alias with a type argument or a `?` builds nothing**, though
+  Kotlin builds through both: the class's own constructor would accept
+  `IntBox("x")`, which Kotlin refuses ("actual type is 'String', but
+  'Int' was expected"). Reopen when a port meets one.
+- **An import written twice is `duplicate`, at the second** (the lead's
+  ruling, 25 Dec 2026, which ends "an import without `as` repeated stays
+  accepted" of DEV-1076). kotlinc 2.4.21 refuses it for a type:
+  "conflicting import: imported name 'Row' is ambiguous". It takes it for
+  a fun or a val, with no error, so there it is a limit of the subset.
+  Not taken: refusing a type alone, where the check would ask what a name
+  declares, for a repeat no file has.
 
 ## An extension named for a member of an outside type (DEV-1683), 25 Dec 2026
 

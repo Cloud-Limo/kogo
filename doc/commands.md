@@ -24,7 +24,9 @@ prints one JSON error a line (file, line, column, code, message). It
 exits 0 when there are none. A `<dir>` with no `.kg` file under it is
 refused with `no-source`, exit 2, as is a `<dir>` that is not a directory;
 a link to one is followed. A program with a `sql"""` literal is checked
-against the database `DATABASE_URL` names, as below.
+against the database `DATABASE_URL` names, as below. Two names that
+are one in Go (`go-name`) are found by the emitter, which `kogo check`,
+`kogo ts` and `kogo table` run for that alone, writing nothing.
 
 `kogo emit` checks them and then writes one Go package for each Kogo
 package, `a.b`'s at `<out>/internal/a/b/kogo.go`, and beside them

@@ -402,7 +402,16 @@ fun <T> firstOr(items: List<T>, fallback: T): T = items.firstOrNull() ?: fallbac
   of its name (`fun <T> List<T>.indexOf(element: T)`), an extension
   `val` for a member property (`val <T> List<T>.size`), on List, Set,
   Map, Pair, Triple, String, Int, Long, Double, Boolean, Char and any
-  enum; `check/members_gen.go` lists the names. An extension on a bare
+  enum, and on each type of the prelude that is a class of Kotlin's or
+  the JVM's there: ByteArray, Uuid, Decimal (`BigDecimal`), Either and
+  its Left and Right, Re2 (`Regex`), MatchResult, and `kogo.time`'s
+  Instant, LocalDate, LocalTime, Duration, ZoneId, ZonedDateTime,
+  Clock, DayOfWeek and TemporalAdjuster. A Java class's members are
+  its public methods, and a property `x` for each `getX()` and `isX`
+  for each `isX()`, as Kotlin reads them (`fun Decimal.compareTo(o:
+  Decimal)`, `val LocalDate.year`); `check/members_gen.go` lists the
+  names. A program's own type of such a name has none of them. An
+  extension on a bare
   type parameter, `fun <T> T.indexOf(element: Long)`, is any type's, so
   it is refused for a member of any type of that list, and as any
   `componentN`, which some data class may have. An extension fun

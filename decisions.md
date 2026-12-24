@@ -12118,3 +12118,51 @@ needs another fun than `let` with a block that never returns.
   would fail it for what the files left out test.
 
 Reopens if a partial run is ever taken for a full one.
+
+## An extension named for a member of an outside type (DEV-1683), 25 Dec 2026
+
+- **Seventeen names join `kotlinMembers`**, each for the class Kotlin
+  gives it: ByteArray, Uuid, Either with `Either.Left` and
+  `Either.Right` (Arrow's), MatchResult, Re2 (`Regex`, which Kogo
+  names so), Decimal (`BigDecimal`), and `java.time`'s Instant,
+  LocalDate, LocalTime, Duration, ZoneId, ZonedDateTime, Clock,
+  DayOfWeek and `TemporalAdjuster`: 428 names. Not taken: only the six
+  the issue named, which left `fun <E, A> Either<E, A>.map` and
+  `val ZonedDateTime.zone` meaning two things. The prelude's other
+  classes (Db, Tx, Request, Queue and the like) are Kogo's own and
+  have no class of Kotlin's to read.
+- **A Java class is read by the JVM's reflection**, as
+  `receivers.kt` reads it, since kotlinc's lists no property for a
+  getter: a member function is a public instance method, and a member
+  property `x` each `getX()` of no parameter and `isX` each boolean
+  `isX()`. kotlinc 2.4.21 on JDK 21 calls the member for
+  `val LocalDate.year`, `val Duration.isZero` and
+  `fun LocalDate.getYear()`, and the extension for
+  `fun LocalDate.year()` and `val Decimal.scale` (`scale()` is no
+  getter). Left out, as Kotlin calls the extension: a static
+  (`fun LocalDate.of`), Object's methods (`getClass`, `wait`,
+  `notify`), and for DayOfWeek the methods `java.lang.Enum` declares
+  (`getDeclaringClass`, and `name()` and `ordinal()`, which are
+  properties in Kotlin and already Enum's). The generator stops at a
+  getter whose name begins with two capitals, which Kotlin lowers by
+  another rule; none has one today.
+- **A Kotlin class's members are the public ones**: `Regex`'s private
+  `nativePattern`, `_options`, `readObject` and `writeReplace`, and
+  `Uuid`'s internal `mostSignificantBits` and `leastSignificantBits`
+  and its two private ones, are out, since Kotlin calls the extension
+  there. The first dozen types' lists did not change by it.
+- **The list is the JDK's as well as Kotlin's**: made on JDK 21, it
+  lacks what a later JDK adds (`Instant.until(Instant)`), as the
+  first dozen's already did for `String` and `List`.
+- **A prelude type is one that is not the application's**, the test
+  `this-member` uses, where `extension-member` asked for a built-in or
+  a type of package `kogo`: `kogo.time`'s were neither. A prelude's
+  enum is told against Enum's list and its own name's (DayOfWeek's
+  `plus`), and a program's own `data class Decimal` against neither.
+- **No member is added to the prelude**: cusoon2's port and the
+  examples trip no new refusal, so nothing calls one that is lacking.
+- **`this-member`'s list is not changed**: `receivers.kt` reads no
+  `isX()` as a property (`isLeapYear` in a `LocalDate`'s extension),
+  which is another check's gap and not this issue's.
+
+Reopens if a port needs one of these names, or the JDK or Arrow moves.

@@ -1825,6 +1825,7 @@ func TestKotlinRefuses(t *testing.T) {
 		"fun <T> List<T>.size(): Int = 1",
 		"val <T> List<T>.isEmpty: Boolean\n    get() = true",
 	)
+	outside := "\n---\npackage kogo\nexternal class Decimal\n---\npackage kogo.time\nexternal class LocalDate\nenum class DayOfWeek { MONDAY }"
 	rule := "data class Rule(val name: String, val test: (Long) -> Boolean)\n"
 	refused(t, [][3]string{
 		{"fun f(): Int = when {\n    ‸is Int -> 33\n    else -> 34\n}", "when-branch", "is tests a when's subject, and this when has none"},
@@ -1843,6 +1844,12 @@ func TestKotlinRefuses(t *testing.T) {
 		{"enum class E { A }\n‸val E.ordinal: Int\n    get() = 1", "extension-member", "E has a member property ordinal in Kotlin"},
 		{"‸val Pair<Int, Int>.first: Int\n    get() = 1", "extension-member", "Pair<Int, Int> has a member property first in Kotlin"},
 		{"‸fun String.isEmpty(): Boolean = true", "extension-member", "String has a member function isEmpty in Kotlin"},
+		// The class Kotlin gives a type of the prelude has members too: a
+		// Java one its methods, and a property for each getX() and isX().
+		{"import kogo.Decimal\n‸fun Decimal.compareTo(o: Decimal): Int = 1" + outside, "extension-member", "Decimal has a member function compareTo in Kotlin"},
+		{"import kogo.time.LocalDate\n‸val LocalDate.isLeapYear: Boolean\n    get() = true" + outside, "extension-member", "LocalDate has a member property isLeapYear in Kotlin"},
+		{"import kogo.time.DayOfWeek\n‸fun DayOfWeek.plus(days: Long): Int = 1" + outside, "extension-member", "DayOfWeek has a member function plus in Kotlin"},
+		{"‸fun <E, A> Either.Left<E>.getOrNull(): A? = null", "extension-member", "Either.Left<E> has a member function getOrNull in Kotlin"},
 		// toString, equals and hashCode are members of every type.
 		{"sealed interface S\n‸fun S.equals(o: S): Boolean = true", "extension-member", "S has a member function equals in Kotlin"},
 		{"data class P(val a: Int)\n‸fun P.toString(): String = \"p\"", "extension-member", "P has a member function toString in Kotlin"},
@@ -1869,6 +1876,10 @@ func TestKotlinRefuses(t *testing.T) {
 		"package shop\ninternal fun rate(x: Long): String = \"a\"\ninternal fun rate(x: Int): String = \"b\"\nprivate fun tag(): Int = 1",
 		// A read of a val is never a call of a fun.
 		"package shop\ndata class Row(val id: Long)\nval Row.admin: Boolean\n    get() = true\ninternal fun Row.admin(x: Long): Boolean = id == x",
+		// A member of the other kind, a static and what Kotlin hides are free,
+		// and so is the name on a program's own type.
+		"import kogo.Decimal\nimport kogo.time.LocalDate\nval Decimal.scale: Int\n    get() = 1\nfun LocalDate.year(): Int = 1\nfun LocalDate.of(y: Int): Int = y\nfun LocalDate.getClass(): Int = 1" + outside,
+		"data class Decimal(val units: Long)\nfun Decimal.compareTo(o: Decimal): Int = 1\nenum class DayOfWeek { MONDAY }\nfun DayOfWeek.plus(days: Long): Int = 1",
 		// componentN past a data class's properties is no member.
 		"data class Crate(val limit: Long)\nfun Crate.component2(): Long = 1L",
 		// In full, the nested one is meant, as in Kotlin.

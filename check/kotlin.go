@@ -220,16 +220,17 @@ func (c *checker) overMember(at syntax.Node, name string, recv Type, val bool) {
 		}
 	}
 	if n, ok := recv.(*Named); ok && !member {
-		key := n.Decl.Name
-		if n.Decl.Kind == "enum class" {
-			key = "Enum"
-		} else if n.Decl != builtins[key] && n.Decl != c.prelude(key) {
+		d := n.Decl
+		if d.Kind == "enum class" {
+			member = slices.Contains(kotlinMembers["Enum"][i], name)
+		}
+		if c.own[d.file] {
 			// The program's own data class has componentN for each property.
 			j := componentN(name)
-			member = !val && j > 0 && j <= len(n.Decl.Props) && n.Decl.Kind == "data class"
-			key = ""
+			member = member || !val && j > 0 && j <= len(d.Props) && d.Kind == "data class"
+		} else {
+			member = member || slices.Contains(kotlinMembers[d.Name][i], name)
 		}
-		member = member || slices.Contains(kotlinMembers[key][i], name)
 	}
 	if member {
 		c.errorf(at, "extension-member", "%s has a member %s %s in Kotlin, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise", recv, kind, name)

@@ -394,7 +394,9 @@ func (c *checker) importAll(f *syntax.File) {
 			} else {
 				c.errorf(imp, "own-import", "package %s declares %s, which this import would hide: give the import another name, import %s as Other, or rename one (spec.md 2)", c.pkg.name, local, imp.Name)
 			}
-		case c.imports[f][local] != nil && (c.imports[f][local] != from || imp.As != nil):
+		case c.imports[f][local] == from && imp.As == nil:
+			c.errorf(imp, "duplicate", "%s is imported twice: remove this import (spec.md 2)", imp.Name)
+		case c.imports[f][local] != nil:
 			c.errorf(imp, "duplicate", "%s is already imported from package %s: give one another name, import %s as Other (spec.md 2)", local, c.imports[f][local].name, imp.Name)
 		default:
 			c.imports[f][local] = from

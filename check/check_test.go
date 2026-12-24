@@ -374,6 +374,7 @@ func TestImportAs(t *testing.T) {
 		{"package a\nimport ‸b.g as Area\nval Area: Int = 1" + rows, "own-import", "package a declares Area"},
 		{"package a\nimport ‸a.Area\n---\npackage a\ndata class Area(val n: Int)", "own-import", "Area is package a's own, which needs no import: remove this import"},
 		{"package a\nimport c.g\nimport ‸b.g\n---\npackage c\nfun g(n: Int): Int = n" + rows, "duplicate", "g is already imported from package c: give one another name, import b.g as Other"},
+		{"package a\nimport b.g\nimport ‸b.g" + rows, "duplicate", "b.g is imported twice: remove this import"},
 		{"package a\nimport b.Area as g\nimport ‸b.g" + rows, "duplicate", "g is already imported from package b"},
 		{"package a\nimport b.g\nimport ‸b.Area as g" + rows, "duplicate", "g is already imported from package b"},
 		{"package a\nimport b.Area as R\nfun f(): R = ‸Area(1, \"x\")" + rows, "unknown-name", "Area is not in scope"},

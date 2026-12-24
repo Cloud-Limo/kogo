@@ -4271,7 +4271,7 @@ From Greg's rulings of 21 Nov 2026 on DEV-1053, and the calls they left open.
   would any name in scope. Reopen if a port needs the alias in a list.
 - **An import of one declaration twice under the same alias is `duplicate`**, as is an
   alias that meets another import's name; an import without `as` repeated stays
-  accepted, as before. Not taken: comparing aliases' targets, a line for nothing.
+  accepted, as before (*superseded 25 Dec 2026 by DEV-1079 below*). Not taken: comparing aliases' targets, a line for nothing.
 
 ## A port keeps its Kotlin's shape (DEV-1080), 22 Nov 2026
 
@@ -12161,6 +12161,10 @@ Both were parked on 22 Nov 2026; this ends the named deviation from
   Kotlin builds through both: the class's own constructor would accept
   `IntBox("x")`, which Kotlin refuses ("actual type is 'String', but
   'Int' was expected"). Reopen when a port meets one.
-- **An import written twice changes nothing.** kotlinc 2.4.21 takes it
-  for a fun or a val and refuses it for a type: "conflicting import:
-  imported name 'Row' is ambiguous". Open: whether to refuse that too.
+- **An import written twice is `duplicate`, at the second** (the lead's
+  ruling, 25 Dec 2026, which ends "an import without `as` repeated stays
+  accepted" of DEV-1076). kotlinc 2.4.21 refuses it for a type:
+  "conflicting import: imported name 'Row' is ambiguous". It takes it for
+  a fun or a val, with no error, so there it is a limit of the subset.
+  Not taken: refusing a type alone, where the check would ask what a name
+  declares, for a repeat no file has.

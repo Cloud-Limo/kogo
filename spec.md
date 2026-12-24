@@ -94,8 +94,7 @@ import kogo.time.Instant
   write the declared one, and an `api` list names a fun by that (15.1). No
   name comes into a file twice: one name imported from two packages is an
   error at the second, two funs included, though Kotlin overloads those.
-  Give one `as`. An import written twice is the one declaration and
-  changes nothing, though kotlinc refuses it for a type.
+  Give one `as`.
 - An import does not name what the file's own package declares as a
   type, a typealias, a top-level `val`, a queue (18.1) or, in a test
   file, an `api` list, though in Kotlin the import wins: give it another

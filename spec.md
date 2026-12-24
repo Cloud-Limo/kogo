@@ -407,20 +407,20 @@ fun <T> firstOr(items: List<T>, fallback: T): T = items.firstOrNull() ?: fallbac
   its Left and Right, Re2 (`Regex`), MatchResult, and `kogo.time`'s
   Instant, LocalDate, LocalTime, Duration, ZoneId, ZonedDateTime,
   Clock, DayOfWeek and TemporalAdjuster. A Java class's members are
-  its public methods, and a property `x` for each `getX()` and `isX`
-  for each `isX()`, as Kotlin reads them (`fun Decimal.compareTo(o:
-  Decimal)`, `val LocalDate.year`); `check/members_gen.go` lists the
+  its public methods by the names Kotlin gives them (`fun
+  Decimal.compareTo(o: Decimal)`, and `toLong` where `BigDecimal` has
+  `longValue`), and a property `x` for each `getX()` and `isX` for each
+  `isX()` (`val LocalDate.year`); `check/members_gen.go` lists the
   names. A program's own type of such a name has none of them. An
-  extension on a bare
-  type parameter, `fun <T> T.indexOf(element: Long)`, is any type's, so
-  it is refused for a member of any type of that list, and as any
-  `componentN`, which some data class may have. An extension fun
-  named `toString`, `equals` or `hashCode` is refused on any receiver,
-  and `component1` to `componentN` on a program's data class of N
-  properties, which has them as members. A
-  name Kotlin has only as an extension, as `List<T>.first()`, or as a
-  member of the other kind, as `fun Pair<A, B>.first()`, is free. The
-  prelude's own extensions stand in for members and are not refused.
+  extension on a bare type parameter, `fun <T> T.indexOf(element:
+  Long)`, is any type's, so it is refused for a member of any type of
+  that list, and as any `componentN`, which some data class may have. An
+  extension fun named `toString`, `equals` or `hashCode` is refused on
+  any receiver, and `component1` to `componentN` on a data class of N
+  properties, the prelude's included, which has them as members. A name
+  Kotlin has only as an extension, as `List<T>.first()`, or as a member
+  of the other kind, as `fun Pair<A, B>.first()`, is free. The prelude's
+  own extensions stand in for members and are not refused.
 - Every top-level function states its parameter types and its return type.
   The return type may be omitted only for `Unit`. Inference works inside a
   function body only, so a top-level `val` states its type too.

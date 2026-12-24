@@ -12126,26 +12126,30 @@ Reopens if a partial run is ever taken for a full one.
   `Either.Right` (Arrow's), MatchResult, Re2 (`Regex`, which Kogo
   names so), Decimal (`BigDecimal`), and `java.time`'s Instant,
   LocalDate, LocalTime, Duration, ZoneId, ZonedDateTime, Clock,
-  DayOfWeek and `TemporalAdjuster`: 428 names. Not taken: only the six
+  DayOfWeek and `TemporalAdjuster`: 433 names. Not taken: only the six
   the issue named, which left `fun <E, A> Either<E, A>.map` and
   `val ZonedDateTime.zone` meaning two things. The prelude's other
   classes (Db, Tx, Request, Queue and the like) are Kogo's own and
   have no class of Kotlin's to read.
-- **A Java class is read by the JVM's reflection**, as
-  `receivers.kt` reads it, since kotlinc's lists no property for a
-  getter: a member function is a public instance method, and a member
-  property `x` each `getX()` of no parameter and `isX` each boolean
-  `isX()`. kotlinc 2.4.21 on JDK 21 calls the member for
-  `val LocalDate.year`, `val Duration.isZero` and
-  `fun LocalDate.getYear()`, and the extension for
-  `fun LocalDate.year()` and `val Decimal.scale` (`scale()` is no
-  getter). Left out, as Kotlin calls the extension: a static
-  (`fun LocalDate.of`), Object's methods (`getClass`, `wait`,
-  `notify`), and for DayOfWeek the methods `java.lang.Enum` declares
-  (`getDeclaringClass`, and `name()` and `ordinal()`, which are
-  properties in Kotlin and already Enum's). The generator stops at a
-  getter whose name begins with two capitals, which Kotlin lowers by
-  another rule; none has one today.
+- **A Java class's functions are read by kotlinc's reflection**, as a
+  Kotlin class's are, since Kotlin renames some: `BigDecimal` is a
+  `Number`, whose `longValue()` is `toLong()` in Kotlin, so kotlinc
+  calls the member for `fun Decimal.toLong()` and the extension for
+  `fun Decimal.longValue()`. The same holds of Int, Double, Float,
+  Short and Byte, and `toChar` is a member too. Not taken: the JVM's
+  reflection for the functions, which had those 13 names wrong.
+- **A Java class's properties are read by the JVM's reflection**,
+  since kotlinc's lists none for a getter: `x` for each `getX()` of no
+  parameter and `isX` for each boolean `isX()`. kotlinc 2.4.21 on
+  JDK 21 calls the member for `val LocalDate.year`,
+  `val Duration.isZero` and `fun LocalDate.getYear()`, and the
+  extension for `fun LocalDate.year()` and `val Decimal.scale`
+  (`scale()` is no getter). Left out, as Kotlin calls the extension: a
+  static (`fun LocalDate.of`), Object's methods (`getClass`, `wait`,
+  `notify`), and for DayOfWeek what every enum has
+  (`getDeclaringClass`, and `name` and `ordinal`, which are already
+  Enum's). The generator stops at a getter whose name begins with two
+  capitals, which Kotlin lowers by another rule; none has one today.
 - **A Kotlin class's members are the public ones**: `Regex`'s private
   `nativePattern`, `_options`, `readObject` and `writeReplace`, and
   `Uuid`'s internal `mostSignificantBits` and `leastSignificantBits`
@@ -12159,6 +12163,9 @@ Reopens if a partial run is ever taken for a full one.
   a type of package `kogo`: `kogo.time`'s were neither. A prelude's
   enum is told against Enum's list and its own name's (DayOfWeek's
   `plus`), and a program's own `data class Decimal` against neither.
+  `componentN` is told by any data class's own properties, a prelude's
+  too (`kogo.mail`'s `Address`), since the lists hold only Kotlin's
+  and the JVM's classes.
 - **No member is added to the prelude**: cusoon2's port and the
   examples trip no new refusal, so nothing calls one that is lacking.
 - **`this-member`'s list is not changed**: `receivers.kt` reads no

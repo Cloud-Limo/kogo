@@ -6,25 +6,28 @@
 //   mise exec -- kotlinc check/members.kt -cp $ARROW -include-runtime -d kotlin/_work/members.jar
 //   mise exec -- kotlin -cp kotlin/_work/members.jar:$ARROW MembersKt | gofmt > check/members_gen.go
 //
-// where $ARROW is the jar mise-tasks/kotlin fetches. A member of a
-// Kotlin class is what kotlinc's reflection lists as public, which for a
-// mapped type includes the JVM class's own (List.stream). A name is left
-// out where Kotlin calls the extension over it: one the JVM's reflection
+// where $ARROW is the jar mise-tasks/kotlin fetches. A member is what
+// kotlinc's reflection lists as public and not static, under Kotlin's
+// name for it (BigDecimal's longValue is toLong), which for a mapped
+// type includes the JVM class's own (List.stream). A name is left out
+// where Kotlin calls the extension over it: one the JVM's reflection
 // marks "not fully supported by Kotlin compiler" (String.strip), and by
 // hand List's reversed, getFirst and getLast, and Enum's clone and
-// getDeclaringClass. A member of a Java class is a public instance
-// method, but Object's (Kotlin hides getClass and wait) and Enum's
-// (DayOfWeek's are every enum's), and a property x for each getX() and
-// isX for each boolean isX(), which Kotlin reads over an extension val.
+// getDeclaringClass, and DayOfWeek's that are every enum's. A Java class
+// has besides a property x for each getX() and isX for each boolean
+// isX(), which Kotlin reads over an extension val and only the JVM's
+// reflection shows.
 import java.lang.reflect.Modifier
-import kotlin.reflect.KCallable
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty
 import kotlin.reflect.KVisibility
+import kotlin.reflect.full.memberFunctions
+import kotlin.reflect.full.memberProperties
 
 val hidden = mapOf(
     "List" to setOf("reversed", "getFirst", "getLast"),
     "Enum" to setOf("clone", "getDeclaringClass"),
+    "DayOfWeek" to Enum::class.members.map { it.name }.toSet() + java.lang.Enum::class.java.methods.map { it.name },
 )
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
@@ -51,27 +54,21 @@ fun main() {
     for ((name, k) in types) {
         val funs = sortedSetOf<String>()
         val vals = sortedSetOf<String>()
-        if (k.java.name.startsWith("java.time.") || k.java.name.startsWith("java.math.")) {
-            for (m in k.java.methods) {
-                val of = m.declaringClass
-                if (Modifier.isStatic(m.modifiers) || of == Any::class.java || of == java.lang.Enum::class.java) continue
-                funs += m.name
-                val n = m.name
-                if (m.parameterCount != 0) continue
-                if (n.length > 3 && n.startsWith("get") && n[3].isUpperCase() && m.returnType != Void.TYPE) {
-                    check(n.length == 4 || !n[4].isUpperCase()) { "$name.$n: Kotlin lowers a run of capitals" }
-                    vals += n[3].lowercase() + n.substring(4)
-                }
-                if (n.length > 2 && n.startsWith("is") && n[2].isUpperCase() && m.returnType == Boolean::class.javaPrimitiveType) vals += n
+        val unsupported = k.members.filter { m ->
+            m.annotations.any { "not fully supported by Kotlin compiler" in it.toString() }
+        }.map { it.name }.toSet()
+        for (m in k.memberFunctions + k.memberProperties) {
+            if (m.name in unsupported || m.name in hidden[name].orEmpty() || m.visibility != KVisibility.PUBLIC) continue
+            if (m is KProperty<*>) vals += m.name else funs += m.name
+        }
+        if (k.java.name.startsWith("java.time.") || k.java.name.startsWith("java.math.")) for (m in k.java.methods) {
+            val n = m.name
+            if (Modifier.isStatic(m.modifiers) || n !in funs || m.parameterCount != 0) continue
+            if (n.length > 3 && n.startsWith("get") && n[3].isUpperCase() && m.returnType != Void.TYPE) {
+                check(n.length == 4 || !n[4].isUpperCase()) { "$name.$n: Kotlin lowers a run of capitals" }
+                vals += n[3].lowercase() + n.substring(4)
             }
-        } else {
-            val unsupported = k.members.filter { m ->
-                m.annotations.any { "not fully supported by Kotlin compiler" in it.toString() }
-            }.map { it.name }.toSet()
-            for (m in k.members) {
-                if (m.name in unsupported || m.name in hidden[name].orEmpty() || m.visibility != KVisibility.PUBLIC) continue
-                if (m is KProperty<*>) vals += m.name else funs += m.name
-            }
+            if (n.length > 2 && n.startsWith("is") && n[2].isUpperCase() && m.returnType == Boolean::class.javaPrimitiveType) vals += n
         }
         fun list(s: Set<String>) = s.joinToString(", ") { "\"$it\"" }
         println("\t\"$name\": {{" + list(funs) + "}, {" + list(vals) + "}},")

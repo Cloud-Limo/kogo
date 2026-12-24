@@ -460,7 +460,8 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	if t := c.apiValue(e, e, ""); t != nil {
 		return t
 	}
-	d, a := c.findType(e.Name)
+	_, a := c.findType(e.Name)
+	d := c.built(e, e.Name)
 	switch {
 	case d != nil && (d.Kind == "data object" || d == tUnit.Decl):
 		c.see(e, e.Name, d.vis)
@@ -667,7 +668,7 @@ func (c *checker) sel(e *syntax.Select) Type {
 			c.info.Uses[e] = d
 			return self(d)
 		}
-		if d, _ := c.findType(q); d != nil && d.Kind == "enum class" {
+		if d := c.built(e.X, q); d != nil && d.Kind == "enum class" {
 			var names []string
 			for _, v := range d.Entries {
 				if names = append(names, v.Name); v.Name == e.Name {

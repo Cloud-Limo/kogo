@@ -1257,6 +1257,20 @@ func (c *checker) findType(name string) (*TypeDecl, *alias) {
 	return builtins[name], nil
 }
 
+// built gives the type that name builds a value of or names a
+// constant of: the type of that name, or the one a typealias names
+// alone, with no type argument and no ?, as in Kotlin (spec.md 3.5).
+func (c *checker) built(at syntax.Node, name string) *TypeDecl {
+	d, a := c.findType(name)
+	if a != nil && len(a.params) == 0 {
+		if n, ok := c.aliased(a).(*Named); ok && len(n.Args) == 0 {
+			c.see(at, name, a.vis)
+			return n.Decl
+		}
+	}
+	return d
+}
+
 // aliased gives what a typealias names, over the alias's parameters.
 func (c *checker) aliased(a *alias) Type {
 	if a.state == 0 {

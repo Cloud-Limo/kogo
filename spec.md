@@ -74,8 +74,9 @@ import kogo.time.Instant
   `private val`s in two files do not meet, as two `private fun`s do not
   (5.2). Funs share names (5.2), and a fun may be named for a type or a
   val. Two names of a package that differ only in the case of the first
-  letter may be one name in Go; `kogo emit` refuses them. `kogo check`
-  refuses an interface's `fun string()` or `fun String()` with no
+  letter may be one name in Go, as may two members of a type, or two
+  declarations an application's Go may name (13); `kogo check` refuses
+  them (`go-name`), though Kotlin takes them. It refuses an interface's `fun string()` or `fun String()` with no
   parameter, which would be Go's `String` method, so a template would
   write what it returns instead of its data class's text.
 - A name is written as it is declared or imported, never with its
@@ -90,7 +91,8 @@ import kogo.time.Instant
   write the declared one, and an `api` list names a fun by that (15.1). No
   name comes into a file twice: one name imported from two packages is an
   error at the second, two funs included, though Kotlin overloads those.
-  Give one `as`.
+  Give one `as`. An import written twice is the one declaration and
+  changes nothing, as in Kotlin.
 - An import does not name what the file's own package declares as a
   type, a typealias, a top-level `val`, a queue (18.1) or, in a test
   file, an `api` list, though in Kotlin the import wins: give it another
@@ -338,9 +340,13 @@ object.
 
 ### 3.5 Typealias
 
-`typealias Cents = Long`: an alias stands where a type is written; a
-value is built, and a constant or a variant named, by the type's own
-name.
+`typealias Cents = Long`: an alias stands where a type is written. One
+that names a type alone, `typealias PRow = Row` with no type argument
+and no `?`, also builds its value, `PRow(1)`, and names an enum's
+constants, its `entries` and `valueOf`, and a data object, as in
+Kotlin. Any other alias builds nothing, though Kotlin builds through
+`typealias IntBox = Box<Int>`, and none names a variant, in Kotlin
+either: write the type's own name.
 
 ## 4. Absence
 
@@ -1624,5 +1630,5 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | a call to a fun after a local of its name, as `val job = job(id)` then `job(2)` | name the local otherwise (section 6) |
 | `a.b.Name` written in code | import it and write `Name` |
 | `import a.b.Outer.Inner` | `import a.b.Outer`, and write `Outer.Inner` |
-| a constructor or a constant through a typealias, `PRow(1)` | the type's own name |
+| a constructor through a typealias with a type argument or a `?`, `IntBox(1)` | the type's own name |
 | a type nested in an interface as a namespace, `GoogleMaps.Place` | a top-level type, `GoogleMapsPlace` |

@@ -1982,6 +1982,25 @@ fun pick(name: String): String = "${Light.valueOf(name)} ${Light.valueOf(name) =
 `)
 }
 
+// A typealias builds its type's value and names its constants and
+// its data object, and the Go names the type itself (spec.md 3.5).
+func TestThroughAlias(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{
+		{`t.Made("green")`, "Row(n=1) green true [red, green] Solo"},
+	}, `package t
+
+enum class Light { red, green }
+data class Row(val n: Int)
+data object Solo
+typealias L = Light
+typealias R = Row
+typealias S = Solo
+
+fun made(name: String): String = "${R(1)} ${L.valueOf(name)} ${L.valueOf(name) == L.green} ${L.entries} ${S}"
+`)
+}
+
 // groupBy gives a Map, which keeps its keys in the order first given,
 // is read by map[k], writes itself as Kotlin's does, compares its
 // entries in any order and widens as a List does.

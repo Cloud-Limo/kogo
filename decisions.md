@@ -12118,3 +12118,35 @@ needs another fun than `let` with a block that never returns.
   would fail it for what the files left out test.
 
 Reopens if a partial run is ever taken for a full one.
+
+## Kogo's four own names are imported (DEV-1361), 25 Dec 2026
+
+- **`newId` is `kogo.id`'s, `randomString` and `randomDigits`
+  `kogo.text`'s, `Decimal` `kogo.sql`'s**, and each used without its
+  import is `unknown-name` with the import to add (Greg, 25 Dec 2026:
+  "Yes to the new imports"). They were in scope in every file only
+  because they came before the rule that Kogo's own names are
+  imported (15 and 19 Nov 2026, "they stay"), which this ends.
+  `randomString` sits beside `sha256`, which its rules say to store in
+  its place. Not taken for `Decimal`: `kogo.math`, which would promise
+  an arithmetic it does not have.
+- **`Db`, `Tx` and `SerializableTx` stay in scope with no import**,
+  principle 3's one exception, with its reason: a `sql` statement runs
+  on one, and the literal needs no import either. Not taken: importing
+  them too, a line in two files of every three that touch the
+  database, which tells a reader little. `Uuid` stays as well: it is
+  Kotlin's name.
+- **No message of its own.** The refusal is the one any prelude name
+  gets when its import is missing.
+- **`kogo.id` and `kogo.sql` have no Go package.** `newId`'s Go and
+  `Decimal`'s stay in `prelude/kogo`, which the runtime's ids and the
+  SQL codec are written in, so an application's `kogo.MakeIdsWith`
+  and the Go emitted for both do not move (`emit`'s `goHome`). Not
+  taken: a Go package for each, for one name apiece. The two random
+  functions' Go moved to `prelude/kogo/text`, beside `Sha256`.
+- **`kogo schema` writes `import kogo.sql.Decimal`** in a `schema.kg`
+  with a `numeric` column, as it writes `kogo.time`'s.
+
+Reopens if a third name wants `kogo.id` or `kogo.sql` and its Go
+belongs elsewhere, or if the handles' exception is argued from for
+another name.

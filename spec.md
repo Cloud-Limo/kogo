@@ -95,7 +95,7 @@ import kogo.time.Instant
   name comes into a file twice: one name imported from two packages is an
   error at the second, two funs included, though Kotlin overloads those.
   Give one `as`. An import written twice is the one declaration and
-  changes nothing, as in Kotlin.
+  changes nothing, though kotlinc refuses it for a type.
 - An import does not name what the file's own package declares as a
   type, a typealias, a top-level `val`, a queue (18.1) or, in a test
   file, an `api` list, though in Kotlin the import wins: give it another
@@ -519,15 +519,19 @@ in an interface, and a `fun` named for a data class, or for a typealias
 that builds one (3.5), with its constructor's parameter types, reported
 at the `fun`. Parameter names, results, and the names and order of type
 parameters do not tell them apart; two `private` ones in different files
-do not meet, a typealias's constructor being as private as the alias.
-Nor does a
+do not meet. A constructor reached by a typealias counts as in the
+alias's file, and as `private` only where the type or its constructor
+is, whatever the alias is, as in Kotlin. Nor does a
 `?` on a type parameter, so `<A> f(a: A?)` beside `<B> f(b: B)` is an
 error. Within one file, nor do type arguments, a `?` but on a number,
 a `Boolean` or a `Char`, or the types inside a function type, unless
 the results differ the same way: the JVM holds two that differ only so
 as one signature, and kotlinc refuses them, so `f(xs: List<Int>): Int`
 beside `f(xs: List<Long>): Int` in one file is an error in a program,
-and in two files is not. Bindings with
+and in two files is not. A constructor is not compared so, by its
+type's name or a typealias's, since the JVM keeps it in its class:
+`fun Row(xs: List<String>)` may stand beside
+`data class Row(val xs: List<Int>)`, as in Kotlin. Bindings with
 a receiver are one group across packages, whatever their visibility, as
 they are in scope everywhere.
 

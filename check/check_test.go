@@ -221,9 +221,9 @@ func TestNames(t *testing.T) {
 		"package a\nimport b.PRow\nimport b.K as Kind\nimport b.So\nfun f(): PRow = PRow(1)\nfun g(): List<Kind> = Kind.entries\nfun g(k: Kind): Boolean = k == Kind.x || k == Kind.valueOf(\"x\")\nfun h(): So = So\n---\npackage b\ndata class Row(val n: Int)\ntypealias PRow = Row\nenum class Kind { x }\ntypealias K = Kind\ndata object Solo\ntypealias So = Solo",
 		// A call passes over an alias its file cannot see.
 		"package a\nfun f(): Int = PRow(\"x\")\n---\npackage a\ndata class Row(val n: Int)\nprivate typealias PRow = Row\n---\npackage a\nfun PRow(n: String): Int = 1",
-		// An alias's constructor is compared by the alias's own file, and
-		// not as the JVM has it.
-		"package a\ndata class Row(val n: Int)\nprivate typealias PRow = Row\n---\npackage a\nprivate fun PRow(n: Int): Int = n\nfun g(): Int = PRow(1)",
+		// A private type's constructor does not meet another file's private
+		// fun through an alias, and none is compared as the JVM has it.
+		"package a\nprivate data class Row(val n: Int)\nprivate typealias PRow = Row\n---\npackage a\nprivate fun PRow(n: Int): Int = n\nfun g(): Int = PRow(1)",
 		"data class Row(val xs: List<Int>)\ntypealias PRow = Row\nfun PRow(xs: List<String>): Row = Row(listOf(1))",
 		"data object Solo\ntypealias A = Solo\nfun Solo.hi(): Int = 1\nfun f(): Int = A.hi()",
 		"sealed interface S {\n    data class Ok(val n: Int) : S\n    data object No : S\n}\ntypealias O = S.Ok\nfun f(s: S): Int = if (s is O) s.n else 0",
@@ -323,6 +323,8 @@ func TestNames(t *testing.T) {
 		{"data class Box<T>(val v: T)\ntypealias IntBox = Box<Int>\nfun f(): IntBox = ‸IntBox(1)", "unknown-name", "IntBox is a typealias, which builds a value only where it names a data class and nothing more, no type argument and no ?: write Box, the type's own name"},
 		{"data class Row(val n: Int)\ntypealias NRow = Row?\nfun f(): NRow = ‸NRow(1)", "unknown-name", "write Row, the type's own name"},
 		{"data class Row(val n: Int)\ntypealias PRow = Row\n‸fun PRow(n: Int): Int = n", "duplicate", "the constructor of PRow takes these parameter types: rename this fun"},
+		{"data class Row(val n: Int)\nprivate typealias PRow = Row\n---\nprivate ‸fun PRow(n: Int): Int = n", "duplicate", "the constructor of PRow takes these parameter types: rename this fun"},
+		{"data class Row private constructor(val n: Int)\n---\nprivate typealias PRow = Row\nprivate ‸fun PRow(n: Int): Int = n", "duplicate", "the constructor of PRow takes these parameter types"},
 		{"data class Row(val n: Int)\n‸internal typealias PRow = Row\nfun PRow(n: Long): Int = 1", "internal", "PRow is internal and a public PRow"},
 		{"fun f(): String = ‸K.x.name\n---\nprivate enum class K { x }", "not-visible", "K is private to f2.kg"},
 		{"fun f(): String = ‸PK.valueOf(\"x\").name\n---\nprivate enum class K { x }\ntypealias PK = K", "not-visible", "K is private to f2.kg"},

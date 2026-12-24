@@ -2001,6 +2001,27 @@ fun made(name: String): String = "${R(1)} ${L.valueOf(name)} ${L.valueOf(name) =
 `)
 }
 
+// A fun beside a constructor that differs from it only in a type
+// argument, by the class's own name and by an alias's, is another name
+// in Go, and a call of each reaches its own (spec.md 5.2).
+func TestBesideConstructor(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{
+		{"t.Own()", "Row(xs=[7]) Row(xs=[2, 0])"},
+		{"t.Through()", "Row(xs=[7]) Row(xs=[2, 1])"},
+	}, `package t
+
+data class Row(val xs: List<Int>)
+typealias PRow = Row
+
+fun Row(xs: List<String>): Row = Row(listOf(xs.size, 0))
+fun PRow(xs: List<String>): Row = PRow(listOf(xs.size, 1))
+
+fun own(): String = "${Row(listOf(7))} ${Row(listOf("a", "b"))}"
+fun through(): String = "${PRow(listOf(7))} ${PRow(listOf("a", "b"))}"
+`)
+}
+
 // groupBy gives a Map, which keeps its keys in the order first given,
 // is read by map[k], writes itself as Kotlin's does, compares its
 // entries in any order and widens as a List does.

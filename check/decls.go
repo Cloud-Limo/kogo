@@ -669,8 +669,8 @@ func (c *checker) overloads() {
 				fs = append([]*Func{d.Ctor}, fs...)
 			} else if a := p.aliases[name]; a != nil {
 				if d := c.alone(a); d != nil && d.Ctor != nil {
-					f := *d.Ctor // seen where the alias is, not where its type is
-					f.Name, f.vis = name, a.vis
+					f := *d.Ctor // in the alias's file, and private if the constructor is, as kotlinc has it
+					f.Name, f.file = name, a.file
 					fs = append([]*Func{&f}, fs...)
 				}
 			}

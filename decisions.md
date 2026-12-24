@@ -12121,45 +12121,31 @@ Reopens if a partial run is ever taken for a full one.
 
 ## `go-name` in `kogo check`, and a typealias that builds (DEV-1079), 25 Dec 2026
 
-Both were stated and parked on 22 Nov 2026 (design section 7 of
-`doc/plans/packages-and-names-design.md`); this ends the named
-deviation from "`kogo check` is the only gate" recorded there.
+Both were parked on 22 Nov 2026; this ends the named deviation from
+"`kogo check` is the only gate" recorded there.
 
-- **`kogo check` runs the emitter and keeps its `go-name` refusals**,
-  as `kogo ts` and `kogo table` do, writing nothing (`cmd/kogo`, 12 / 7).
-  The Go names are the emitter's to make, `_fun`, `_val`, a private
-  declaration's file number and an overload's types among them, and a
-  second copy of them in `check` would have to move with every change
-  there. So package `check` alone still gives no `go-name` but the
-  interface's `string()`: the gate is the command. Not taken: moving
-  the naming (about 250 lines of `emit/names.go`, the members and the
-  facade) into `check`, for the emitter to read back; nor a pass of
-  the emitter that writes the types alone (about 15 lines), a second
-  way through it that could miss what `kogo emit` then refuses. The
-  cost is the emitter's time in each check: on cusoon2's port, about
-  2.2 s where it was 1.6 s. Reopen if a caller of `check.CheckWith`
-  other than `cmd/kogo` needs the refusal, or that time is felt in the
-  edit loop.
-- **`not-yet-emitted` stays `kogo emit`'s.** It is a debt and no rule
-  (15 Nov 2026), and the issue moves `go-name` alone. Not taken:
-  reporting every refusal of the emitter from `kogo check`.
-- **An alias that names a type alone builds its value and names its
-  constants and its data object** (spec 3.5; `check`, 20 / 27, with 10
-  lines out; the emitter unchanged, since it writes what a name means).
-  kotlinc 2.4.21 was asked: it takes a constructor, an enum's constant,
-  `entries` and `valueOf` and a data object through an alias, and
-  refuses a variant, `A.Ok`, through one, so Kogo refuses that too.
-  `kogo schema` writes `typealias Fit = Size` for a domain over an
-  enum, which is where a constant through an alias would first be met.
-- **An alias with a type argument or a `?` still builds nothing**,
-  `typealias IntBox = Box<Int>`, though Kotlin builds through both: the
-  constructor would have to be checked against the alias's arguments,
-  where taking the class's own would accept `IntBox("x")`, which Kotlin
-  refuses. A refusal, never another meaning. Reopen when a port meets
-  one.
-- **An alias not imported is told as any name is**, `add import
-  b.PRow`, where it was told to write the type's own name, which was
-  not in scope either.
-- **An import written twice changes nothing, and the spec says so**
-  (section 2), as in Kotlin, which warns. Not taken: refusing it, a
-  rule for a slip that does no harm (DEV-1076's Review, item 8).
+- **`kogo check` runs the emitter and keeps its `go-name` refusals**, as
+  `kogo ts` and `kogo table` do, writing nothing. The Go names are the
+  emitter's to make, so package `check` alone gives no `go-name` but the
+  interface's `string()`: the gate is the command. It costs about 40%
+  more time in each check (the lead's ruling, 25 Dec 2026: kept). Not
+  taken: a copy of the naming in `check` (about 250 lines); a pass that
+  writes the types alone, which could miss what `kogo emit` refuses.
+  Reopen if another caller of `check.CheckWith` needs the refusal.
+- **`not-yet-emitted` stays `kogo emit`'s**: a debt and no rule.
+- **An alias that names a type alone stands for it** (spec 3.5): it
+  builds its value, names its constants and its data object, and is
+  tested for by `is`. A variant, `A.Ok`, is refused, as in Kotlin. A
+  call passes over an alias its file cannot see, so an `internal` one
+  beside a public fun of its name is `internal`, as a constructor is.
+- **An alias's constructor meets a fun by the alias's file and
+  visibility, not the type's** (the lead's ruling, 25 Dec 2026): a
+  `private` alias and a `private` fun in two files do not meet. kotlinc
+  2.4.21 goes by the type's constructor and refuses that fun unless the
+  constructor is private too. No constructor is compared as the JVM has
+  it, its class's own included: kotlinc takes `fun Row(xs: List<String>)`
+  beside `Row(val xs: List<Int>)`.
+- **An alias with a type argument or a `?` builds nothing**, though
+  Kotlin builds through both: the class's own constructor would accept
+  `IntBox("x")`, which Kotlin refuses. Reopen when a port meets one.
+- **An import written twice changes nothing**, as in Kotlin.

@@ -75,9 +75,12 @@ import kogo.time.Instant
   (5.2). Funs share names (5.2), and a fun may be named for a type or a
   val. Two names of a package that differ only in the case of the first
   letter may be one name in Go, as may two members of a type, or two
-  declarations an application's Go may name (13); `kogo check` refuses
-  them (`go-name`), though Kotlin takes them. It refuses an interface's `fun string()` or `fun String()` with no
-  parameter, which would be Go's `String` method, so a template would
+  declarations an application's Go may name (13). So may a name with a
+  `_` and a constant or a variant, which Go joins to its type's name by
+  one: `Kind_a` beside the `a` of `enum class Kind`, `O_Ok` beside
+  `O.Ok`. `kogo check` refuses them (`go-name`), though Kotlin takes
+  them. It refuses an interface's `fun string()` or `fun String()` with
+  no parameter, which would be Go's `String` method, so a template would
   write what it returns instead of its data class's text.
 - A name is written as it is declared or imported, never with its
   package: `cusoon.model.Booking` in code is an error. An import names a
@@ -112,9 +115,9 @@ import kogo.time.Instant
   module's, so an `internal` fun or constructor named as a public
   fun, constructor or `val` that holds a function of its package, or
   an `internal` `val` named as a public `val` or data object, is
-  refused: `internal`. In Kotlin another package's
-  call or read of the name could mean the internal one. Rename it, or
-  make it public.
+  refused: `internal`. A typealias counts as the constructor or the data
+  object it names (3.5). In Kotlin another package's call or read of the
+  name could mean the internal one. Rename it, or make it public.
 - Comments: `//`, `/* */` and `/** */`. KDoc is kept as a comment.
 - The declarations of package `kogo` (section 12, and the functions of
   sections 8 and 9) are in scope in every file. The prelude's other
@@ -512,10 +515,12 @@ the first.
 Two `fun`s, or two extension `val`s, of one name in one package whose
 receiver and parameter types are the same are an error at the second,
 since no call could choose between them. So are two `fun`s of one name
-in an interface, and a `fun` named for a data class with its
-constructor's parameter types, reported at the `fun`. Parameter names,
-results, and the names and order of type parameters do not tell them
-apart; two `private` ones in different files do not meet. Nor does a
+in an interface, and a `fun` named for a data class, or for a typealias
+that builds one (3.5), with its constructor's parameter types, reported
+at the `fun`. Parameter names, results, and the names and order of type
+parameters do not tell them apart; two `private` ones in different files
+do not meet, a typealias's constructor being as private as the alias.
+Nor does a
 `?` on a type parameter, so `<A> f(a: A?)` beside `<B> f(b: B)` is an
 error. Within one file, nor do type arguments, a `?` but on a number,
 a `Boolean` or a `Char`, or the types inside a function type, unless

@@ -634,6 +634,11 @@ func (c *checker) internals() {
 				decls = append(decls, decl{d.vis, d.Decl, name, d.Ctor != nil})
 			}
 		}
+		for name, a := range p.aliases {
+			if d := c.alone(a); d != nil && (d.Ctor != nil || d.Kind == "data object") {
+				decls = append(decls, decl{a.vis, a.decl, name, d.Ctor != nil})
+			}
+		}
 		public := map[[2]any]bool{}
 		for _, d := range decls {
 			public[[2]any{d.name, d.call}] = public[[2]any{d.name, d.call}] || d.visibility == ""
@@ -653,14 +658,21 @@ func (c *checker) internals() {
 // parameter types of one declared before it (spec.md 5.2): no call
 // could choose between them. Two private ones in different files do
 // not meet; bindings meet whatever their visibility, as every call
-// sees them. A fun beside a constructor is reported at the fun, and
-// an interface's funs are compared among themselves.
+// sees them. A fun beside a constructor, its type's or one a typealias
+// of the fun's name builds by, is reported at the fun, and an
+// interface's funs are compared among themselves.
 func (c *checker) overloads() {
 	groups := slices.Collect(maps.Values(c.members))
 	for _, p := range c.pkgs {
 		for name, fs := range p.funcs {
 			if d := p.types[name]; d != nil && d.Ctor != nil {
 				fs = append([]*Func{d.Ctor}, fs...)
+			} else if a := p.aliases[name]; a != nil {
+				if d := c.alone(a); d != nil && d.Ctor != nil {
+					f := *d.Ctor // seen where the alias is, not where its type is
+					f.Name, f.vis = name, a.vis
+					fs = append([]*Func{&f}, fs...)
+				}
 			}
 			groups = append(groups, fs)
 		}
@@ -677,8 +689,9 @@ func (c *checker) overloads() {
 			if !ok {
 				continue
 			}
-			if e, _ := shape(f, true); !kept(f.Pkg) {
+			if e, _ := shape(f, true); !kept(f.Pkg) && f.Kind != Constructor {
 				// As the JVM has them (spec.md 5.2), which kotlinc refuses.
+				// A constructor is its class's there, and meets no fun.
 				// Each file is its own JVM class, so two files never clash.
 				i := slices.IndexFunc(erased[e], func(g *Func) bool {
 					s2, _ := shape(g, false)
@@ -1258,17 +1271,34 @@ func (c *checker) findType(name string) (*TypeDecl, *alias) {
 }
 
 // built gives the type that name builds a value of or names a
-// constant of: the type of that name, or the one a typealias names
-// alone, with no type argument and no ?, as in Kotlin (spec.md 3.5).
-func (c *checker) built(at syntax.Node, name string) *TypeDecl {
+// constant of, and the typealias it was found through, if any: the
+// type of that name, or the one a typealias names alone (spec.md 3.5).
+// Whether the file may name either is the caller's to ask.
+func (c *checker) built(name string) (*TypeDecl, *alias) {
 	d, a := c.findType(name)
-	if a != nil && len(a.params) == 0 {
-		if n, ok := c.aliased(a).(*Named); ok && len(n.Args) == 0 {
-			c.see(at, name, a.vis)
-			return n.Decl
-		}
+	if a != nil {
+		d = c.alone(a)
 	}
-	return d
+	return d, a
+}
+
+// alone gives the type a typealias names with no type argument and no
+// ?, or nil.
+func (c *checker) alone(a *alias) *TypeDecl {
+	if n, ok := c.aliased(a).(*Named); ok && len(a.params) == 0 && len(n.Args) == 0 {
+		return n.Decl
+	}
+	return nil
+}
+
+// seeBuilt reports a use of what built gave that the file may not
+// name: the alias, or else the type.
+func (c *checker) seeBuilt(at syntax.Node, name string, d *TypeDecl, a *alias) {
+	if a != nil && !c.visible(a.vis) {
+		c.see(at, name, a.vis)
+		return
+	}
+	c.see(at, d.Name, d.vis)
 }
 
 // aliased gives what a typealias names, over the alias's parameters.

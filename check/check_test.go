@@ -219,6 +219,14 @@ func passes(t *testing.T, cases ...string) {
 func TestNames(t *testing.T) {
 	passes(t,
 		"package a\nimport b.PRow\nimport b.K as Kind\nimport b.So\nfun f(): PRow = PRow(1)\nfun g(): List<Kind> = Kind.entries\nfun g(k: Kind): Boolean = k == Kind.x || k == Kind.valueOf(\"x\")\nfun h(): So = So\n---\npackage b\ndata class Row(val n: Int)\ntypealias PRow = Row\nenum class Kind { x }\ntypealias K = Kind\ndata object Solo\ntypealias So = Solo",
+		// A call passes over an alias its file cannot see.
+		"package a\nfun f(): Int = PRow(\"x\")\n---\npackage a\ndata class Row(val n: Int)\nprivate typealias PRow = Row\n---\npackage a\nfun PRow(n: String): Int = 1",
+		// An alias's constructor is compared by the alias's own file, and
+		// not as the JVM has it.
+		"package a\ndata class Row(val n: Int)\nprivate typealias PRow = Row\n---\npackage a\nprivate fun PRow(n: Int): Int = n\nfun g(): Int = PRow(1)",
+		"data class Row(val xs: List<Int>)\ntypealias PRow = Row\nfun PRow(xs: List<String>): Row = Row(listOf(1))",
+		"data object Solo\ntypealias A = Solo\nfun Solo.hi(): Int = 1\nfun f(): Int = A.hi()",
+		"sealed interface S {\n    data class Ok(val n: Int) : S\n    data object No : S\n}\ntypealias O = S.Ok\nfun f(s: S): Int = if (s is O) s.n else 0",
 		"package a\nimport b.Money\nimport b.double\nimport b.rate\nfun f(m: Money): Money = double(m) * rate\n---\npackage b\ntypealias Money = Long\nfun double(m: Money): Money = m * 2\nval rate: Long = 3",
 		"package a\nfun f(): Int = g()\ninternal fun g(): Int = 1\n---\npackage a\nprivate fun h(): Int = 2\nfun k(): Int = g() + h()\n---\npackage a\nprivate fun h(): Int = 3\nfun m(): Int = h()",
 		"package a\nimport kogo.time.ZoneId\nfun f(s: String): List<ZoneId> = listOf(ZoneId.of(\"Zulu\"), ZoneId.of(\"UTC\"), ZoneId.of(s), ZoneId.of(\"$s+1\"))\n---\npackage kogo.time\nexternal class ZoneId\nexternal object ZoneId {\n    fun of(name: String): ZoneId\n}",
@@ -313,7 +321,14 @@ func TestNames(t *testing.T) {
 		// A typealias builds a value and names a constant where it names
 		// a type alone, as in Kotlin (spec.md 3.5).
 		{"data class Box<T>(val v: T)\ntypealias IntBox = Box<Int>\nfun f(): IntBox = ‸IntBox(1)", "unknown-name", "IntBox is a typealias, which builds a value only where it names a data class and nothing more, no type argument and no ?: write Box, the type's own name"},
-		{"data class Row(val n: Int)\ntypealias NRow = Row?\nfun f(): NRow = ‸NRow(1)", "unknown-name", "write Row?, the type's own name"},
+		{"data class Row(val n: Int)\ntypealias NRow = Row?\nfun f(): NRow = ‸NRow(1)", "unknown-name", "write Row, the type's own name"},
+		{"data class Row(val n: Int)\ntypealias PRow = Row\n‸fun PRow(n: Int): Int = n", "duplicate", "the constructor of PRow takes these parameter types: rename this fun"},
+		{"data class Row(val n: Int)\n‸internal typealias PRow = Row\nfun PRow(n: Long): Int = 1", "internal", "PRow is internal and a public PRow"},
+		{"fun f(): String = ‸K.x.name\n---\nprivate enum class K { x }", "not-visible", "K is private to f2.kg"},
+		{"fun f(): String = ‸PK.valueOf(\"x\").name\n---\nprivate enum class K { x }\ntypealias PK = K", "not-visible", "K is private to f2.kg"},
+		{"fun f(): String = ‸PK.x.name\n---\nenum class K { x }\nprivate typealias PK = K", "not-visible", "PK is private to f2.kg"},
+		{"fun f(): Int = ‸PRow(1).n\n---\ndata class Row private constructor(val n: Int)\ntypealias PRow = Row", "not-visible", "Row's constructor is private to f2.kg"},
+		{"sealed interface S {\n    data class Ok(val n: Int) : S\n}\nfun f(s: S): Boolean = s is ‸O\n---\nprivate typealias O = S.Ok", "not-visible", "O is private to f2.kg"},
 		{"sealed interface S {\n    data class Ok(val n: Int) : S\n}\ntypealias A = S\nfun f(): S = A.‸Ok(1)", "unknown-name", "A has no function Ok"},
 		{"package a\nfun f(): Int = ‸PRow(1).n\n---\npackage b\ndata class Row(val n: Int)\ntypealias PRow = Row", "unknown-name", "PRow is not in scope: add import b.PRow"},
 		{"package a\nfun f(): Int = ‸PRow(1).n\n---\npackage a\ndata class Row(val n: Int)\nprivate typealias PRow = Row", "not-visible", "PRow is private to f2.kg"},

@@ -52,9 +52,9 @@ type Query struct {
 	Paths [][]int
 }
 
-// The types of section 10.4 that live in kogo.time; the others are
-// kogo's, the builtins among them.
-var timeTypes = map[string]bool{"Instant": true, "LocalDate": true, "LocalTime": true, "Duration": true}
+// homes gives the package of each type of section 10.4 that is
+// imported; the others are kogo's, the builtins among them.
+var homes = map[string]string{"Decimal": "kogo.sql", "Instant": "kogo.time", "LocalDate": "kogo.time", "LocalTime": "kogo.time", "Duration": "kogo.time"}
 
 // sql checks one of the five calls of spec.md 10.2, or a test's
 // tx.refusal or tx.attempt (10.8), and its literal:
@@ -497,12 +497,7 @@ func (c *checker) maps(t Type, pt sqlpass.Type) bool {
 		slices.Sort(names)
 		return n.Decl.Kind == "enum class" && slices.Equal(names, slices.Sorted(slices.Values(pt.Labels)))
 	}
-	home := "kogo"
-	if timeTypes[pt.Name] {
-		home = "kogo.time"
-	} else if pt.Name == "Decimal" {
-		home = "kogo.sql"
-	}
+	home := cmp.Or(homes[pt.Name], "kogo")
 	return n.Decl.Name == pt.Name && n.Decl.Pkg == home && (n.Decl.Kind == "builtin" || n.Decl.Kind == "external class")
 }
 

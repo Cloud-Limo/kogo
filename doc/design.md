@@ -65,12 +65,12 @@ a Go program, which Kogo does not aim to replace.
    6. A member of a type with Kotlin's name is always Kotlin's. What is
       Kogo's own is a plain function (`layout(t, ...)`, `sin(x)`) or
       sits on a type of Kogo's own (`request.cookie("SID")` on
-      `kogo.rpc`'s `Request`), and a file imports it. The one exception is
-      the `sql` form's handles: `Db`, `Tx` and `SerializableTx` need
-      no import, because a `sql` statement runs on one and they are
-      part of the language as the literal is, which needs none either
-      (spec 10.7). Any other name of Kogo's own used without its
-      import is refused, with the import to add (spec 12).
+      `kogo.rpc`'s `Request`), and a file imports it. The one exception
+      is the `sql` form's handles: `Db`, `Tx` and `SerializableTx` need
+      no import, because a `sql` statement runs on one and they are part
+      of the language as the literal is, which needs none either (spec
+      10.7). Any other name of Kogo's own used without its import is
+      refused, with the import to add (spec 12).
    7. Text is the worked case of a limit. A `String` counts as
       Kotlin's does and cannot hold half of a surrogate pair, so
       application code never makes a `String` from a `Char`; the

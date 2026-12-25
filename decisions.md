@@ -193,7 +193,8 @@ Each entry: what was decided, why, and what would reopen it.
   from 0.001 up to 10,000,000; a slice of `BigDecimal`, three functions that must match
   Java's everywhere. `Uuid`, `newId` and `Decimal` are Kogo's own with no import; none is
   a member of a Kotlin type, and they stay. Reopen if imports of `kogo.` functions come to
-  crowd a file, or a function keeps reading worse than the member would.
+  crowd a file, or a function keeps reading worse than the member would. *Superseded in
+  part 25 Dec 2026 by "Kogo's four own names are imported" (DEV-1361) below.*
 - **Every prelude name is imported from a `kogo.` package** (19 Nov 2026; DEV-939, DEV-954;
   spec 1, 12 and 14). The test form (PR 76) shipped `kotlin.test`, which a Kogo-only
   codebase would import from a library that is not there. Greg, 19 Nov 2026: option 2,
@@ -5902,7 +5903,8 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   `Decimal` are Kogo's own, the exception, which an issue parked
   until the port makes imports. `Uuid` is Kotlin's, beside
   `ByteArray`. Not taken: four or three names, which left the handles
-  out.
+  out. *Superseded in part 25 Dec 2026 by "Kogo's four own names are
+  imported" (DEV-1361) below.*
 
 ## Kotlin's refused test files, kept refused (DEV-1184), 30 Nov 2026
 
@@ -12147,6 +12149,6 @@ Reopens if a partial run is ever taken for a full one.
 - **`kogo schema` writes `import kogo.sql.Decimal`** in a `schema.kg`
   with a `numeric` column, as it writes `kogo.time`'s.
 
-Reopens if a third name wants `kogo.id` or `kogo.sql` and its Go
+Reopens if another name wants `kogo.id` or `kogo.sql` and its Go
 belongs elsewhere, or if the handles' exception is argued from for
 another name.

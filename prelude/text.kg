@@ -54,34 +54,32 @@ external fun Re2.replace(input: String, transform: (MatchResult) -> String): Str
 // a match touches it, from the same matches; it takes no limit.
 external fun Re2.split(input: String): List<String>
 
-// Secrets. Gives length characters,
-// each drawn evenly from the 62 letters and digits (a to z, A to Z, 0
-// to 9) by the operating system's cryptographic source, so it cannot
-// be guessed: a session's token. Zero gives ""; a negative length is a
-// bug, and it panics with "randomString's length <n> is negative". A
-// token goes in no message a require, check or error gives, in no
-// operation's refusal and in no endpoint's path, since each may be
-// logged. Nor is it stored or a statement's parameter: its row keeps
-// sha256(token) and is looked up by SQL's = on that,
-// never read back to compare with ==, except a session's token found
-// by the session's id the request's cookie names, which may be read
-// back and compared.
+// Secrets. Gives length characters, each drawn evenly from the 62
+// letters and digits (a to z, A to Z, 0 to 9) by the operating system's
+// cryptographic source, so it cannot be guessed: a session's token.
+// Zero gives ""; a negative length is a bug, and it panics with
+// "randomString's length <n> is negative". A token goes in no message a
+// require, check or error gives, in no operation's refusal and in no
+// endpoint's path, since each may be logged. Nor is it stored or a
+// statement's parameter: its row keeps sha256(token) and is looked up
+// by SQL's = on that, never read back to compare with ==, except a
+// session's token found by the session's id the request's cookie names,
+// which may be read back and compared.
 external fun randomString(length: Int): String
-// Secrets in digits. Gives length
-// characters, each drawn evenly from the 10 decimal digits by the same
-// source as randomString, so no one can foresee it: an emailed login
-// code. A leading zero is a digit like any other: randomDigits(6) may
-// be "004217". Zero gives ""; a negative length is a bug, and it panics
-// with "randomDigits's length <n> is negative". A code goes in no
-// message a require, check or error gives, in no operation's refusal
-// and in no endpoint's path, since each may be logged. It may go in
-// the letter sent to the person it is for, and that letter may be
-// stored, in an outbox, until it is sent; nowhere else is it stored or
-// a statement's parameter. The row a login checks it against keeps
-// sha256(code) and is looked up by SQL's = on that, never
-// read back to compare with ==. A short code's hash is no shield,
-// since a million guesses at sha256 take a moment: what protects it
-// is that it expires within minutes and allows few tries, which is its
+// Secrets in digits. Gives length characters, each drawn evenly from
+// the 10 decimal digits by the same source as randomString, so no one
+// can foresee it: an emailed login code. A leading zero is a digit like
+// any other: randomDigits(6) may be "004217". Zero gives ""; a negative
+// length is a bug, and it panics with "randomDigits's length <n> is
+// negative". A code goes in no message a require, check or error gives,
+// in no operation's refusal and in no endpoint's path, since each may
+// be logged. It may go in the letter sent to the person it is for, and
+// that letter may be stored, in an outbox, until it is sent; nowhere
+// else is it stored or a statement's parameter. The row a login checks
+// it against keeps sha256(code) and is looked up by SQL's = on that,
+// never read back to compare with ==. A short code's hash is no shield,
+// since a million guesses at sha256 take a moment: what protects it is
+// that it expires within minutes and allows few tries, which is its
 // application's to do. Neither it nor randomString has a stand-in or a
 // maker a test hands over: a test learns a code from the letter that
 // carried it.

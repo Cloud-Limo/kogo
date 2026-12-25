@@ -188,8 +188,8 @@ func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string)
 				fmt.Fprintf(&body, "\n// The domain %s is left out: %s.\n", e.r.Name, e.why)
 				continue
 			}
-			if timeTypes[e.typ.Name] || e.typ.Name == "Decimal" {
-				imports[e.typ.Name] = true
+			if home := homes[e.typ.Name]; home != "" {
+				imports[home+"."+e.typ.Name] = true
 			}
 			fmt.Fprintf(&body, "\ntypealias %s = %s\n", aliases[e.r.Oid], e.typ.Name)
 			continue
@@ -221,8 +221,8 @@ func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string)
 			if alias := aliases[e.doms[c.Name]]; alias != "" {
 				t = alias
 			}
-			if timeTypes[c.Type.Name] || c.Type.Name == "Decimal" {
-				imports[c.Type.Name] = true
+			if home := homes[c.Type.Name]; home != "" {
+				imports[home+"."+c.Type.Name] = true
 			}
 			if c.Nullable {
 				t += "?"
@@ -236,12 +236,8 @@ func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string)
 	if len(imports) > 0 {
 		b.WriteString("\n")
 	}
-	if imports["Decimal"] {
-		b.WriteString("import kogo.sql.Decimal\n")
-		delete(imports, "Decimal")
-	}
 	for _, t := range slices.Sorted(maps.Keys(imports)) {
-		fmt.Fprintf(&b, "import kogo.time.%s\n", t)
+		fmt.Fprintf(&b, "import %s\n", t)
 	}
 	b.WriteString(body.String())
 	return []byte(b.String()), nil
@@ -302,8 +298,8 @@ func named(l string) bool {
 	return label.MatchString(l) && !syntax.Keyword(l) && strings.Trim(l, "_") != ""
 }
 
-// timeTypes are the types of 10.4 that kogo.time declares.
-var timeTypes = map[string]bool{"Instant": true, "LocalDate": true, "LocalTime": true, "Duration": true}
+// homes gives the package of each type of 10.4 that is imported.
+var homes = map[string]string{"Decimal": "kogo.sql", "Instant": "kogo.time", "LocalDate": "kogo.time", "LocalTime": "kogo.time", "Duration": "kogo.time"}
 
 // kogo writes t as a property's type. An array is a List<T>, which
 // asserts its elements are not null, as an author writes for an array

@@ -460,10 +460,10 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	if t := c.apiValue(e, e, ""); t != nil {
 		return t
 	}
-	d, a := c.findType(e.Name)
+	d, a := c.built(e.Name)
 	switch {
 	case d != nil && (d.Kind == "data object" || d == tUnit.Decl):
-		c.see(e, e.Name, d.vis)
+		c.seeBuilt(e, e.Name, d, a)
 		c.info.Uses[e] = d
 		return self(d)
 	case d != nil || a != nil:
@@ -612,7 +612,7 @@ func (c *checker) qualifier(x syntax.Expr) string {
 	default:
 		return ""
 	}
-	d, a := c.findType(name)
+	d, a := c.built(name)
 	if o := c.findObject(name); o != nil {
 		c.info.Uses[x] = o
 	} else if d != nil && d.Kind != "data object" && d.Kind != "builtin" {
@@ -667,7 +667,8 @@ func (c *checker) sel(e *syntax.Select) Type {
 			c.info.Uses[e] = d
 			return self(d)
 		}
-		if d, _ := c.findType(q); d != nil && d.Kind == "enum class" {
+		if d, a := c.built(q); d != nil && d.Kind == "enum class" {
+			c.seeBuilt(e.X, q, d, a)
 			var names []string
 			for _, v := range d.Entries {
 				if names = append(names, v.Name); v.Name == e.Name {
@@ -903,7 +904,7 @@ func (c *checker) variant1(t syntax.Type, subject Type) Type {
 	case !named || sn == nil || sn.Decl.Kind != "sealed interface":
 		return c.errorf(t, "is-variant", "is tests for a variant of a sealed interface, and this value is a %s", subject)
 	}
-	d, _ := c.findType(n.Name)
+	d, a := c.built(n.Name)
 	if !slices.Contains(sn.Decl.Variants, d) {
 		return c.errorf(t, "is-variant", "%s is not a variant of %s: its variants are %s", n.Name, sn.Decl.Name, strings.Join(cases(sn), ", "))
 	}
@@ -914,6 +915,7 @@ func (c *checker) variant1(t syntax.Type, subject Type) Type {
 		}
 		return r
 	}
+	c.seeBuilt(t, n.Name, d, a)
 	b := binding{}
 	for _, p := range d.Params {
 		b[p] = nil

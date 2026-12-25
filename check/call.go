@@ -67,7 +67,7 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 					cands = append(cands, f)
 				}
 			}
-			if d, _ := c.findType(name); d != nil && d.Ctor != nil && c.visible(d.Ctor.vis) {
+			if d, a := c.built(name); d != nil && d.Ctor != nil && c.visible(d.Ctor.vis) && (a == nil || c.visible(a.vis)) {
 				cands = append(cands, d.Ctor)
 			}
 		}
@@ -90,7 +90,8 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 				return unknown
 			} else if o := c.findObject(q); o != nil {
 				cands = slices.DeleteFunc(slices.Clone(o.Methods), func(f *Func) bool { return f.Name != name })
-			} else if d, _ := c.findType(q); d != nil && d.Kind == "enum class" && name == "valueOf" {
+			} else if d, a := c.built(q); d != nil && d.Kind == "enum class" && name == "valueOf" {
+				c.seeBuilt(fun.X, q, d, a)
 				if d.valueOf == nil {
 					d.valueOf = &Func{Kind: ValueOf, Name: name, Params: []*Var{{Kind: Param, Name: "value", Type: tString}}, Result: self(d), Owner: d, vis: d.vis}
 				}
@@ -516,12 +517,7 @@ func (c *checker) noFunc(at syntax.Node, name string, rt Type, member bool) Type
 			}
 		}
 	}
-	d, a := c.findType(name)
-	for _, k := range slices.Sorted(maps.Keys(c.pkgs)) { // an alias not imported
-		if pa := c.pkgs[k].aliases[name]; d == nil && a == nil && pa != nil && c.visible(pa.vis) {
-			a = pa
-		}
-	}
+	d, a := c.built(name)
 	switch {
 	case member && notKogo[name][0] == "":
 		var homes []string
@@ -537,16 +533,19 @@ func (c *checker) noFunc(at syntax.Node, name string, rt Type, member bool) Type
 			return c.errorf(at, "unknown-name", "a %s has no function %s: the ones Kogo has are declared in %s", rt, name, d.file.Name)
 		}
 		return c.errorf(at, "unknown-name", "a %s has no function %s", rt, name)
-	case a != nil && !member:
+	case a != nil && !member && !c.visible(a.vis):
+		c.see(at, name, a.vis)
+		return unknown
+	case a != nil && !member && d == nil:
 		t := c.aliased(a).String()
-		if n := named(c.aliased(a)); n != nil {
+		if n := named(nonNull(c.aliased(a))); n != nil {
 			t = n.Name
 		}
-		return c.errorf(at, "unknown-name", "%s is a typealias, which builds nothing: write %s, the type's own name", name, t)
+		return c.errorf(at, "unknown-name", "%s is a typealias, which builds a value only where it names a data class and nothing more, no type argument and no ?: write %s, the type's own name", name, t)
 	case member || d == nil:
 		return c.missing(at, name)
 	case d.Ctor != nil:
-		c.see(at, name+"'s constructor", d.Ctor.vis)
+		c.see(at, d.Name+"'s constructor", d.Ctor.vis)
 		return unknown
 	}
 	return c.errorf(at, "not-callable", "%s is a type with no constructor: only a data class is made by calling its name", name)

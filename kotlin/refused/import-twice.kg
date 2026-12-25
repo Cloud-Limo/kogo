@@ -1,0 +1,8 @@
+// kotlinc refuses line 6
+// A type imported twice.
+package refused
+
+import kogo.time.Instant
+import kogo.time.Instant
+
+fun f(at: Instant): Instant = at

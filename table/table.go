@@ -64,7 +64,8 @@ func Print(info *check.Info) []byte {
 			}
 			g, r := op.GateReached, op.Reached
 			lines(w, 13, line{"runs", runs}, line{"gate reads", g.Reads}, line{"gate asks", asks(g.Asks)},
-				line{"reads", r.Reads}, line{"writes", r.Writes}, line{"locks", r.Locks}, line{"asks", asks(r.Asks)}, line{"acts", r.Acts})
+				line{"reads", r.Reads}, line{"writes", r.Writes}, line{"locks", r.Locks}, line{"per row", r.PerRow},
+				line{"asks", asks(r.Asks)}, line{"acts", r.Acts})
 		}
 		w.Flush()
 	}

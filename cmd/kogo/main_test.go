@@ -987,6 +987,88 @@ viaBlock   ungated
 	}
 }
 
+// A table an operation reads or writes from inside a loop is on its
+// per row line: in a for or a while, in a lambda or a ::fun given to
+// map, and through a call from one. One read outside a loop is not,
+// nor in what a loop goes over, nor in a lambda run once, as let's or
+// ifEmpty's; one read both ways is.
+func TestTablePerRow(t *testing.T) {
+	testDB(t)
+	src, file := t.TempDir(), filepath.Join(t.TempDir(), "table")
+	os.WriteFile(filepath.Join(src, "rows.kg"), []byte(`package example.rows
+
+import kogo.rpc.Request
+
+api p unchecked {
+    inFor    ungated
+    inWhile  ungated
+    inMap    ungated
+    byName   ungated
+    byCall   ungated
+    both     ungated
+    outside  ungated
+}
+
+data class Env(val name: String)
+
+fun invoices(tx: Tx): Int = tx.querySingle<Int>(sql"select count(*)::int from invoice")
+fun looks(tx: Tx): List<Int> = tx.query<Int>(sql"select count from look")
+fun deeper(tx: Tx): Int = invoices(tx)
+fun looping(tx: Tx) { for (n in looks(tx)) invoices(tx) }
+
+fun inFor(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either {
+    for (n in looks(tx)) tx.execute(sql"delete from invoice where false and $n = 0")
+}
+
+fun inWhile(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either {
+    var n = 0
+    while (n < invoices(tx)) { n = n + looks(tx).size }
+}
+
+fun inMap(tx: Tx, env: Env, request: Request, input: Unit): Either<String, List<Int>> = either {
+    looks(tx).map { n -> tx.querySingle<Int>(sql"select count(*)::int from invoice where $n = 0") }
+}
+
+fun byName(tx: Tx, env: Env, request: Request, input: Unit): Either<String, List<Int>> = either {
+    fun plus(n: Int): Int = n + invoices(tx)
+    looks(tx).map(::plus)
+}
+
+fun byCall(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either {
+    for (n in looks(tx)) deeper(tx)
+}
+
+fun both(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either {
+    deeper(tx)
+    looping(tx)
+}
+
+fun outside(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Int> = either {
+    val most = looks(tx).map { it + 1 }.maxOrNull()
+    env.name.ifEmpty { "${invoices(tx)}" }
+    most?.let { it + invoices(tx) } ?: 0
+}
+`), 0o644)
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"table", src, file}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, &stdout, &stderr)
+	}
+	text, _ := os.ReadFile(file)
+	got := map[string]string{}
+	var op string
+	for _, l := range strings.Split(string(text), "\n") {
+		if name, _, ok := strings.Cut(l, " "); ok && name != "" {
+			op = name
+		} else if _, tables, ok := strings.Cut(l, " per row "); ok {
+			got[op] = strings.TrimSpace(tables)
+		}
+	}
+	want := map[string]string{"inFor": "invoice", "inWhile": "invoice, look", "inMap": "invoice", "byName": "invoice", "byCall": "invoice", "both": "invoice"}
+	if !maps.Equal(got, want) {
+		t.Errorf("per row %v, want %v, in\n%s", got, want, text)
+	}
+}
+
 // kogo table prints the commands of examples/32_commands.kg after the
 // queues of examples/34_work.kg, whose lines do not move: the list's
 // head, then each command with what it reads and writes, and no line

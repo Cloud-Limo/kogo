@@ -11169,3 +11169,25 @@ What Kotlin does here is from kotlinc 2.4.21 and Arrow 2.2.3, run.
 
 Reopens if the prelude gains another block with a receiver, or the JDK,
 Kotlin or Arrow moves.
+
+## The printed table's `per row` line (DEV-2147), 26 Dec 2026
+
+- **One line, `per row`, names the tables an operation's work touches
+  from inside a loop**, read, written or locked alike: the lines above
+  it say which. In cusoon2's port 40 of 156 entries have it. Not taken:
+  a mark beside each name in `reads` and `writes`, which would move
+  lines that did not change.
+- **It is an operation's work alone.** Not taken: a gate's, none of
+  which loops over a read in the port, and a queue's or a command's,
+  which no page waits for.
+- **What runs a lambda for each element is told by its signature**: a
+  binding on a List, a Set, a Map or a String whose function takes a
+  parameter. So `ifEmpty`, `let` and an `Either`'s `map` are not loops,
+  and a new `List` binding is one with no list to keep. A lambda held in
+  a local `val`, picked by an `if`, or given to a fun of the program
+  that loops itself, is not followed, nor is a loop inside a top-level
+  `val`'s lambda; the port has none of these in an operation.
+
+Reopens if a page's loop is written through a fun of the program's own
+that takes a lambda, or a queue's or a command's loop is what a reviewer
+misses.

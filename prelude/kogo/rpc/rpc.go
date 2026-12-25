@@ -24,7 +24,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
-	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
@@ -362,7 +361,7 @@ type server[Env any] struct {
 // NewHandler serves t over pool with env, and logs to log. Its Limit
 // is 90 seconds and its MaxBody 64 KiB. It panics if t has no check,
 // or lacks an enum's entries that an input reaches, or on a pool
-// kogo.CheckPool refuses.
+// kogo.CheckPool refuses or an env kogo.CheckHandles does.
 func NewHandler[Env any](t Table[Env], pool *pgxpool.Pool, env Env, log *slog.Logger) *Handler[Env] {
 	if t.check == nil {
 		panic("the table has no check: a list that a browser calls names one, api name checkedBy check")
@@ -379,6 +378,7 @@ func pooled(pool *pgxpool.Pool) kogo.Db {
 }
 
 func newServer[Env any](check func(kogo.Tx, Env, Request) kogo.Either[string, rt.Unit], ops []Operation[Env], enums []any, db kogo.Db, env Env, log *slog.Logger) *server[Env] {
+	kogo.CheckHandles(env)
 	h := &server[Env]{90 * time.Second, check, map[string]Operation[Env]{}, newReader(enums), db, env, log, false}
 	for _, op := range ops {
 		h.read.check(op.input, map[reflect.Type]bool{})
@@ -390,9 +390,9 @@ func newServer[Env any](check func(kogo.Tx, Env, Request) kogo.Either[string, rt
 // ServeHTTP gives each request an id, before any rerun, and logs one
 // line for it with its outcome, its reruns and its time, one more
 // for a database that is down or cut off, with the driver's error,
-// or for a service that did not answer (khttp.Watch), and one for a
-// panic, with its message and trace. It logs no input, answer or
-// refusal.
+// or for a service that did not answer (kogo.Call.NoAnswer), and one
+// for a panic, with its message and trace. It logs no input, answer
+// or refusal.
 func (h *Handler[Env]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/")
 	// The body is read whole first, whatever the operation, since Go
@@ -463,11 +463,26 @@ type result struct {
 // lines, the list's check, the limit and the reruns. input gives the
 // operation's input, or how the call ends without one. One deadline,
 // Limit from the start, is on the context of everything inside: the
-// wait for a connection, each statement, the pause before a rerun.
+// wait for a connection, each statement, the pause before a rerun. The
+// environment's handles are bound to the call (kogo.For), and a call
+// out ends at that deadline too, though not when the client leaves.
 func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env]) (any, result)) (res result) {
 	start := time.Now()
 	id := kogo.NewId().String()
-	log := h.log.With("request", id, "operation", name)
+	called := kogo.Call{By: start.Add(h.Limit), Log: []any{"request", id, "operation", name}}
+	// The newest call out that got no answer, for the 503 of a panic
+	// whose text holds that failure as rt.ToString writes it: one the
+	// program met and dealt with does not make a later panic of its
+	// own a 503, even one whose text holds the bare why, such as "EOF".
+	// limited says that the request's limit, and not the service, ended it.
+	service, why, limited := "", "", ""
+	called.NoAnswer = func(host, w string) {
+		service, why, limited = host, w, ""
+		if !time.Now().Before(called.By) {
+			limited = "the request's limit ended the call: "
+		}
+	}
+	log, env := h.log.With(called.Log...), kogo.For(h.env, called)
 	reruns := 0
 	defer func() {
 		outcome := fmt.Sprint(res.status)
@@ -476,14 +491,13 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 		}
 		log.Info("served", "outcome", outcome, "reruns", reruns, "duration", time.Since(start))
 	}()
-	ctx, cancel := context.WithTimeout(r.Context(), h.Limit)
+	ctx, cancel := context.WithDeadline(r.Context(), called.By)
 	defer cancel()
 	r = r.WithContext(ctx)
 	ranOut := false
-	unanswered := khttp.Watch()
 	defer func() {
 		p := recover()
-		service, noAnswer := unanswered(p)
+		noAnswer := p != nil && why != "" && strings.Contains(fmt.Sprint(p), "(why="+why+")")
 		err, _ := p.(error)
 		var pg *pgconn.PgError
 		code := ""
@@ -503,7 +517,7 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 			log.Error("database", "error", err.Error())
 			res = result{status: http.StatusServiceUnavailable, text: "request " + id}
 		case noAnswer:
-			log.Error("service", "service", service.Service, "error", service.Why)
+			log.Error("service", "service", service, "error", limited+why)
 			res = result{status: http.StatusServiceUnavailable, text: "request " + id}
 		case h.rethrow:
 			panic(p)
@@ -517,7 +531,7 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 	// list has none, and only Call reaches it.
 	db := h.db.With(ctx)
 	if h.check != nil {
-		checked := kogo.ReadOnlyTx(db, func(tx kogo.Tx) kogo.Either[string, rt.Unit] { return h.check(tx, h.env, Request{r}) })
+		checked := kogo.ReadOnlyTx(db, func(tx kogo.Tx) kogo.Either[string, rt.Unit] { return h.check(tx, env, Request{r}) })
 		if refusal, refused := checked.(kogo.Either_Left[string]); refused {
 			return result{status: http.StatusForbidden, text: refusal.Value}
 		}
@@ -536,7 +550,7 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 		}
 		return !ranOut
 	}
-	switch got := op.run(db, again, h.env, Request{r}, in).(type) {
+	switch got := op.run(db, again, env, Request{r}, in).(type) {
 	case kogo.Either_Left[Refused]:
 		return result{status: http.StatusOK, text: got.Value.Words, field: got.Value.Field, refused: true}
 	case kogo.Either_Right[answered]:

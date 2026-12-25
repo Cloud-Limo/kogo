@@ -277,10 +277,10 @@ accept: Either.Right(kotlin.Unit)
 accept again: Either.Left(NoInvite)
 suppliers after: [SupplierRow(id=00000000-0000-0000-0000-000000000002, legalName=Bolt Couriers, driverSharePercent=25)]
 invoices: 200 {"type":"ok","value":[{"number":"INV-1","status":"paid","totalCents":1000},{"number":"INV-2","status":"sent","totalCents":null}]}
-level=INFO msg="Setting invoice INV-2 to paid." by=application
+level=INFO msg="Setting invoice INV-2 to paid." request=ID operation=setStatus by=application
 paid with no total: 200 {"type":"refused","message":"Invoice INV-2 has no total, so it cannot be paid.","field":null}
 invoices after the refusal: 200 {"type":"ok","value":[{"number":"INV-1","status":"paid","totalCents":1000},{"number":"INV-2","status":"sent","totalCents":null}]}
-level=INFO msg="Setting invoice INV-2 to draft." by=application
+level=INFO msg="Setting invoice INV-2 to draft." request=ID operation=setStatus by=application
 back to a draft: 200 {"type":"ok","value":{"number":"INV-2","status":"draft","totalCents":null}}
 no status: 400 setStatus: input.status is missing
 not a status: 400 setStatus: input.status is not one of draft, sent, paid
@@ -377,6 +377,7 @@ no letter: null
 area of a square: 9.0
 bends: left
 `
+	out = regexp.MustCompile(`request=[0-9a-f-]{36} `).ReplaceAll(out, []byte("request=ID ")) // each request's own
 	if err != nil || string(out) != want {
 		t.Errorf("%v\n got:\n%s\nwant:\n%s", err, out, want)
 	}
@@ -983,6 +984,88 @@ viaBlock   ungated
 `
 	if string(text) != want {
 		t.Errorf("wrote\n%s\nwant\n%s", text, want)
+	}
+}
+
+// A table an operation reads or writes from inside a loop is on its
+// per row line: in a for or a while, in a lambda or a ::fun given to
+// map, and through a call from one. One read outside a loop is not,
+// nor in what a loop goes over, nor in a lambda run once, as let's or
+// ifEmpty's; one read both ways is.
+func TestTablePerRow(t *testing.T) {
+	testDB(t)
+	src, file := t.TempDir(), filepath.Join(t.TempDir(), "table")
+	os.WriteFile(filepath.Join(src, "rows.kg"), []byte(`package example.rows
+
+import kogo.rpc.Request
+
+api p unchecked {
+    inFor    ungated
+    inWhile  ungated
+    inMap    ungated
+    byName   ungated
+    byCall   ungated
+    both     ungated
+    outside  ungated
+}
+
+data class Env(val name: String)
+
+fun invoices(tx: Tx): Int = tx.querySingle<Int>(sql"select count(*)::int from invoice")
+fun looks(tx: Tx): List<Int> = tx.query<Int>(sql"select count from look")
+fun deeper(tx: Tx): Int = invoices(tx)
+fun looping(tx: Tx) { for (n in looks(tx)) invoices(tx) }
+
+fun inFor(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either {
+    for (n in looks(tx)) tx.execute(sql"delete from invoice where false and $n = 0")
+}
+
+fun inWhile(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either {
+    var n = 0
+    while (n < invoices(tx)) { n = n + looks(tx).size }
+}
+
+fun inMap(tx: Tx, env: Env, request: Request, input: Unit): Either<String, List<Int>> = either {
+    looks(tx).map { n -> tx.querySingle<Int>(sql"select count(*)::int from invoice where $n = 0") }
+}
+
+fun byName(tx: Tx, env: Env, request: Request, input: Unit): Either<String, List<Int>> = either {
+    fun plus(n: Int): Int = n + invoices(tx)
+    looks(tx).map(::plus)
+}
+
+fun byCall(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either {
+    for (n in looks(tx)) deeper(tx)
+}
+
+fun both(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either {
+    deeper(tx)
+    looping(tx)
+}
+
+fun outside(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Int> = either {
+    val most = looks(tx).map { it + 1 }.maxOrNull()
+    env.name.ifEmpty { "${invoices(tx)}" }
+    most?.let { it + invoices(tx) } ?: 0
+}
+`), 0o644)
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"table", src, file}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, &stdout, &stderr)
+	}
+	text, _ := os.ReadFile(file)
+	got := map[string]string{}
+	var op string
+	for _, l := range strings.Split(string(text), "\n") {
+		if name, _, ok := strings.Cut(l, " "); ok && name != "" {
+			op = name
+		} else if _, tables, ok := strings.Cut(l, " per row "); ok {
+			got[op] = strings.TrimSpace(tables)
+		}
+	}
+	want := map[string]string{"inFor": "invoice", "inWhile": "invoice, look", "inMap": "invoice", "byName": "invoice", "byCall": "invoice", "both": "invoice"}
+	if !maps.Equal(got, want) {
+		t.Errorf("per row %v, want %v, in\n%s", got, want, text)
 	}
 }
 

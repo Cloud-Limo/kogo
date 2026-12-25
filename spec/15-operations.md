@@ -382,17 +382,20 @@ application chooses.
 - A request has one limit, from its start to its answer: 90 seconds
   unless `main` sets another. Whatever the request waits on when it
   passes ends there: a connection of the pool, a statement, a lock,
-  the pause before a rerun. Its connection goes back to the pool, or
-  is closed where the limit cut a statement.
+  the pause before a rerun, a call out (section 13). Its connection
+  goes back to the pool, or is closed where the limit cut a statement.
 - A rerun (15.3, 10.7) comes after a short random pause, so that two
   requests that conflicted do not meet again in step.
-- A client that leaves ends its request as the limit would, and is
-  no bug: neither it, nor a database that is down, nor a service that
-  does not answer is answered or logged as a panic. A service has not
+- A client that leaves ends its request as the limit would, but that a
+  call out is still waited for: cut off once it has left, an action is
+  one whose outcome nobody knows. A client that leaves is no bug:
+  neither it, nor a database that is down, nor a service that does not
+  answer is answered or logged as a panic. A service has not
   answered where a call of the request got no status, refused or past
-  its time limit, and the panic's message holds that failure as text,
-  as `error("idp: $failure")` does: a later panic of the program's own
-  stays a panic, even one whose message holds the bare `why`.
+  its time limit or the request's, and the panic's message holds that
+  failure as text, as `error("idp: $failure")` does: a later panic of
+  the program's own stays a panic, even one whose message holds the
+  bare `why`.
 
 **Nothing a caller can cause by what it sends is a panic.** A panic
 is a bug of Kogo's or of the program's: it is answered 500 and logged
@@ -434,7 +437,7 @@ states it, and the test named holds it, by its package:
 
 | What | Go would | Kogo states | Test |
 | --- | --- | --- | --- |
-| A request's time | set no limit | The request's limit, on all it waits on; past it 503 | `rpc.TestDeadline` |
+| A request's time | set no limit | The request's limit, on all it waits on; past it 503 | `rpc.TestDeadline`, `rpc.TestHandlesServeTheirRequest` |
 | A body's length | read any | The list's limit; past it 413 (15.4) | `rpc.TestLimits` |
 | A client that leaves | end the context once the body is read, which a Unit operation never reads; the driver gives an error | The body is read whole first: 499 at once, also during the check or a Unit operation, the served line alone | `rpc.TestDeadline` |
 | A database that is down, or ended the connection | give the driver's error | 503 with the request's id, one `database` line, no trace | `rpc.TestDeadline` |
@@ -620,6 +623,16 @@ forgetLooks   ungated
   has no `writes` (15.2). A gate's locks are not printed, nor a
   check's writes, locks or asks: a list's head names only what its
   check reads.
+- **`per row`** names those of the work's tables that it reads, writes
+  or locks from inside a loop, so perhaps once for each row of a list:
+  in the body of a `for` or a `while`, a `while`'s condition, or a
+  lambda or a `::fun` given to a binding that runs it for each element
+  of a List, a Set, a Map or a String, as `map` and `forEach`, and
+  through any depth of calls from there. It says neither how many times
+  nor in how many statements. A lambda held in a local `val`, picked by
+  an `if`, or given to a fun of the program that loops itself, is not
+  followed, nor is a loop inside a top-level `val`'s lambda. A gate, a
+  queue and a command have no such line.
 
 Then the queues, each with its kind, its table and its attempts:
 

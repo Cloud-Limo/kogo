@@ -107,7 +107,8 @@ external fun eml(mail: Mail): ByteArray
 //                 refused; a refused HELO is NotSent, with its reply.
 //   A time limit  The handle's own, which main must state, from the
 //                 dial to the reply to the message's end, since
-//                 net/smtp takes none; past it a send is NotSent or
+//                 net/smtp takes none, or what its request or its act
+//                 has left where that is less; past it a send is NotSent or
 //                 Unknown by the rule at SmtpFailure.
 //   A second send None: a send is one conversation, and a failure is
 //                 the caller's to act on.

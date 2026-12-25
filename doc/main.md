@@ -468,9 +468,9 @@ login (`doc/gates.md`, "Routes that are not operations"), so
   paper of 17 Nov trimmed it in `load` for `Env` too. The trim's owner
   is the settings issue.
 - `upstreamTimeouts` is read and dropped: `doc/work.md` sets nothing
-  for Stripe, Google or mail, one deadline at the outer edge. Until
-  that deadline is built `khttp.New` requires a `Timeout` of each
-  handle, and the three figures above are placeholders.
+  for Stripe, Google or mail, one deadline at the outer edge. Each
+  handle still states a `Timeout`, and the sooner of the two ends a
+  call; the three figures above are placeholders.
 - `--config f` before the mode replaces `-Dcusoon.configurationFile`,
   and the mode or command replaces `--op X`.
 

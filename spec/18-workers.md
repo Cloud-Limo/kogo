@@ -229,9 +229,12 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   `act` is called again. With none it fails as `Failure.Exhausted`,
   with an alert and the `why` `the worker stopped between the claim and
   the record: act may have been called`, and neither `prepare` nor
-  `act` is called. A handle's own timeout is shorter than the lease,
-  which `main` sets, so a row is not taken for abandoned while its call
-  is still out.
+  `act` is called. The runner ends `act`'s calls out, however many,
+  10 seconds before the lease does, so a row is not taken for abandoned
+  while its call is still out; a call begun after that is `NotSent`. A
+  job's step, `prepare` and `record` have no such time: each call out
+  of theirs has its handle's own `Timeout`, which `main` keeps inside
+  the time that Postgres lets a transaction idle.
 - **One worker a queue.** Each queue is served in a loop of its own,
   which holds a session lock keyed by the queue's name alone, `kogo.work
   <queue>`, that a second runner waits on, with no time limit. So two

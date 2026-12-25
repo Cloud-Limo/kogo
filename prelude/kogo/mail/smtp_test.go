@@ -231,3 +231,19 @@ func TestNewSmtp(t *testing.T) {
 		t.Errorf("Local gave %s %v", address, local)
 	}
 }
+
+// A handle bound to a call sends no longer than the call has.
+func TestSendEndsWithItsCall(t *testing.T) {
+	s, _ := smtpServer(t, script{"greeting", "silent"})
+	s.Timeout = 5 * gotime.Second
+	smtp, err := NewSmtp(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := gotime.Now()
+	bound := kogo.For(smtp, kogo.Call{By: start.Add(200 * gotime.Millisecond)})
+	got := rt.ToString(Smtp_Send(bound, Eml(full())))
+	if took := gotime.Since(start); !strings.Contains(got, "i/o timeout") || took > gotime.Second {
+		t.Errorf("a send of a call with 200 ms left gives %s after %v", got, took)
+	}
+}

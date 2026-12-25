@@ -615,7 +615,7 @@ func (c *checker) qualifier(x syntax.Expr) string {
 	name := ""
 	switch x := x.(type) {
 	case *syntax.Ident:
-		if c.scope.lookup(x.Name) != nil {
+		if c.scope.lookup(x.Name) != nil || slices.ContainsFunc(c.unready, func(p *syntax.Param) bool { return p.Name == x.Name }) {
 			return ""
 		}
 		name = x.Name
@@ -637,6 +637,21 @@ func (c *checker) qualifier(x syntax.Expr) string {
 		return ""
 	}
 	return name
+}
+
+// notThis refuses x, a name qualifier took, where Kotlin finds a
+// property or an extension val spelled as its first part on an implicit
+// this, and reads that one or refuses the text (spec.md 5.2).
+func (c *checker) notThis(x syntax.Expr) {
+	for s, ok := x.(*syntax.Select); ok; s, ok = x.(*syntax.Select) {
+		x = s.X
+	}
+	name, this := x.(*syntax.Ident).Name, c.this()
+	if c.holds(this, true, name) {
+		c.errorf(x, "this-member", "in Kotlin %s here is this %s's own %s, and Kogo reads the top-level %s: rename one", name, this, name, name)
+	} else if !c.thisMember(x, name, true, -1, vis{file: c.file}) {
+		c.extended(x, name, func(f *Func) bool { return f.Kind == Getter })
+	}
 }
 
 func (c *checker) findObject(name string) *TypeDecl {
@@ -676,6 +691,7 @@ func (c *checker) sel(e *syntax.Select) Type {
 		}
 	}
 	if q := c.qualifier(e.X); q != "" {
+		c.notThis(e.X)
 		if d, _ := c.findType(q + "." + e.Name); d != nil {
 			if c.see(e, d.Name, d.vis); d.Kind != "data object" {
 				return c.errorf(e, "not-a-value", "%s is a type, not a value", d.Name)

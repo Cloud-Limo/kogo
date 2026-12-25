@@ -28,10 +28,20 @@ external fun List<Long>.sum(): Long
   anywhere, and section 7 has effects arrive as parameters.
 - A binding with an effect, an outbound call, takes a handle: an
   external class such as `Http`, passed to the function that calls out
-  as `Tx` and `Db` are, so the signature shows it. The request's
-  deadline (15.5) is on its `Db`; `Http` does not carry it yet, and has
-  its own `Timeout` alone. Nothing checks that a binding keeps to this;
-  it is the rule for whoever writes one.
+  as `Tx` and `Db` are, so the signature shows it. Nothing checks that
+  a binding keeps to this; it is the rule for whoever writes one.
+- `main` makes each handle once, and each request, queue's row and
+  command is served with a copy of the environment whose `Http`, `Log`
+  and `Smtp` know which call they serve. A line that `Http` or `Log`
+  writes names it: `request` and `operation`, `queue` and an effect's
+  row's `id`, or `command`. A call out ends at the handle's own
+  `Timeout`, or when the time of the call it serves is up (15.5, 18.4)
+  if that is sooner. Kogo code writes nothing for this.
+- So a handle is a property of the environment, nullable or not, or of
+  a data class that is itself such a property and not nullable. One
+  held anywhere else, as in a list, stops the start with a panic that
+  names the property. The start cannot see one that a function of the
+  environment captured: it keeps its own `Timeout` and names no call.
 - A binding runs a lambda it is handed before it returns, or hands it
   a `Tx`, as `db.tx` does (7.1). `committing` (16.1) is the
   exception: it hands its lambda to the test runner, which runs it

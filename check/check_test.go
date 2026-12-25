@@ -2118,3 +2118,38 @@ func TestImplicitThis(t *testing.T) {
 		{"fun toUByteArray(): Int = -1\nfun ByteArray.f(): String = \"${‸toUByteArray()}\"", "this-member", "this ByteArray's function toUByteArray"},
 	})
 }
+
+// A type's or an object's name before a dot, which Kotlin reads as a
+// property or an extension val of an implicit this (spec.md 5.2 and 9).
+func TestQualifierOnThis(t *testing.T) {
+	const decls = "\ndata class D(val Gold: Long)\nenum class Tier { Gold }\nsealed interface Out {\n    data class Ok(val n: Int) : Out\n    data object No : Out\n}\ndata class H(val Tier: D, val Out: D, val Zone: D)" +
+		"\n---\npackage kogo\nexternal object Zone {\n    fun of(s: String): String\n}"
+	const own = "is this H's own "
+	const ext = "\nval Long.Tier: D\n    get() = D(this)\nval Long.Out: D\n    get() = D(this)" + decls
+	const onThis = "the extension of that name on this, and Kogo reads the top-level "
+	refused(t, [][3]string{
+		{"fun H.f(): String = \"${‸Tier.Gold}\"" + decls, "this-member", "in Kotlin Tier here is this H's own Tier, and Kogo reads the top-level Tier: rename one"},
+		{"fun H.f(): Tier = ‸Tier.valueOf(\"Gold\")" + decls, "this-member", own + "Tier"},
+		{"fun H.f(): Out = ‸Out.Ok(1)" + decls, "this-member", own + "Out"},
+		{"fun H.f(): String = ‸Zone.of(\"x\")" + decls, "this-member", own + "Zone"},
+		{"fun Long.f(): String = \"${‸Tier.Gold}\"" + ext, "ambiguous-call", onThis + "Tier"},
+		{"fun Long.f(): Out = ‸Out.Ok(1)" + ext, "ambiguous-call", onThis + "Out"},
+		// A data class's own fun, a deeper name, once each, and a when.
+		{"interface I {\n    fun f(): String\n}\ndata class M(val Tier: D) : I {\n    override fun f(): String = \"${‸Tier.Gold}\"\n}" + decls, "this-member", "this M's own Tier"},
+		{"fun Out.hi(): Int = 1\nfun H.f(): Int = ‸Out.No.hi()" + decls, "this-member", own + "Out"},
+		{"fun H.f(t: Tier): Int = when (t) { ‸Tier.Gold -> 1 }" + decls, "this-member", own + "Tier"},
+		// A default, which Kotlin lets read a later parameter so.
+		{"fun f(s: String = \"${‸Tier.Gold}\", Tier: D): String = s" + decls, "uninitialized", "move Tier before s"},
+		{"data class K(val o: Out = ‸Out.Ok(1), val Out: D)" + decls, "uninitialized", "move Out before o"},
+		// The library's property, and the raise scope's extension.
+		{"enum class lastIndex { Gold }\nfun String.f(): lastIndex = ‸lastIndex.Gold", "this-member", "this String's property lastIndex"},
+		{"val <T> T.Tier: D\n    get() = D(1L)\nfun f(): Either<String, String> = either { \"${‸Tier.Gold}\" }" + decls, "ambiguous-call", "on the raise scope"},
+	})
+	passes(t,
+		// No receiver around it, a local, and a type's place.
+		"fun f(h: H): String = \"${Tier.Gold} ${h.Tier.Gold}\""+decls,
+		"fun H.f(Tier: D): Long = Tier.Gold"+decls,
+		"fun H.f(o: Out): Boolean = o is Out.Ok"+decls,
+		"fun String.f(): Out = Out.Ok(1)"+ext,
+	)
+}

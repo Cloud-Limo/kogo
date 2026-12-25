@@ -233,8 +233,8 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   10 seconds before the lease does, so a row is not taken for abandoned
   while its call is still out; a call begun after that is `NotSent`. A
   job's step, `prepare` and `record` have no such time: each call out
-  of theirs has its handle's own `Timeout`, inside the time that
-  Postgres lets a transaction idle.
+  of theirs has its handle's own `Timeout`, which `main` keeps inside
+  the time that Postgres lets a transaction idle.
 - **One worker a queue.** Each queue is served in a loop of its own,
   which holds a session lock keyed by the queue's name alone, `kogo.work
   <queue>`, that a second runner waits on, with no time limit. So two

@@ -1279,7 +1279,7 @@ when it passes.
 | Outer edge | Its limit | Set by |
 | --- | --- | --- |
 | a request | how long its caller waits | one option of the handler, in `main` |
-| a transaction | Postgres's limit on a session idle in one | read from the database at start |
+| a transaction | Postgres's limit on a session idle in one | `main`, by each handle's `Timeout` |
 | an effect's `act` | the runner's lease on the row | the runner, for each queue |
 
 - A lookup in a transaction has the less of the request's time left

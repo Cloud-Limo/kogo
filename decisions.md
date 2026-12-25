@@ -6150,10 +6150,6 @@ What the issue left to the run:
   boundary can see. `logRefusal` stays for a no inside a 2xx, and the
   DEV-1063 entry's "general logging stays open" is closed by this.
   "Not logged at all" for inputs and answers (15 Nov 2026) stands.
-- **Known and not mended:** an application's line carries no request
-  id and no operation, since a `Log` made once in `main` knows
-  neither. Spec 12 says so; its review waits for the port to be code
-  complete.
 - **A line is the text as the message, at the call's level, with one
   fixed field, `by=application`.** No line of Kogo's own carries
   `by`, so a search tells the application's lines from the
@@ -11095,8 +11091,9 @@ the JDK, Kotlin or Arrow moves.
 ## Each call's handles know the call they serve (DEV-2143), 26 Dec 2026
 
 Greg, 26 Dec 2026: "yes to choice 3", DEV-1424's review, which has the
-counts. It replaces two entries, now deleted: a handle's timeout kept
-under the lease by `main`, and a call with no answer found by goroutine.
+counts. It replaces three entries, now deleted: a handle's timeout kept
+under the lease by `main`, a call with no answer found by goroutine, and
+an application's line that carries no request id and no operation.
 
 - **The server, the runner and the command each copy the environment
   for one call**, its handles bound to that call's names and time
@@ -11126,6 +11123,7 @@ under the lease by `main`, and a call with no answer found by goroutine.
 
 Reopens if a program needs a handle in a list, or an operation's work
 leaves its goroutine, since `NoAnswer` then needs a lock.
+
 ## Bare names an implicit this has first (DEV-2135), 26 Dec 2026
 
 What Kotlin does here is from kotlinc 2.4.21 and Arrow 2.2.3, run.

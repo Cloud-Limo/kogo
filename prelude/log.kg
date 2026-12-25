@@ -7,7 +7,8 @@
 // is written each time. A line is the text, at its level, with
 // by=application, which no line of Kogo's own carries, and the names of
 // the call it was written in: request and operation, queue and an
-// effect's row's id, or command (spec/13-bindings.md). println stays an action, for a Console (kogo.io).
+// effect's row's id, or command (spec/13-bindings.md). println stays an
+// action, for a Console (kogo.io).
 package kogo.log
 
 external class Log

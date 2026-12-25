@@ -12,9 +12,9 @@
 // another type", with the call's method and path, the key, the type
 // wanted and the type found: never the value. The read still gives
 // null, or Unreadable. Each line names the request, the queue's row or
-// the command the call was made in, as kogo.log's do. An absent key, JSON's null and every read of a
-// Json.parse value log nothing. A handle's own headers and query fields
-// are never logged.
+// the command the call was made in, as kogo.log's do. An absent key,
+// JSON's null and every read of a Json.parse value log nothing. A
+// handle's own headers and query fields are never logged.
 package kogo.http
 
 // A handle for one service, made in main with its address, the headers

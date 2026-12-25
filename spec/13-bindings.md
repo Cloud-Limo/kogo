@@ -40,7 +40,8 @@ external fun List<Long>.sum(): Long
 - So a handle is a property of the environment, nullable or not, or of
   a data class that is itself such a property and not nullable. One
   held anywhere else, as in a list, stops the start with a panic that
-  names the property.
+  names the property. The start cannot see one that a function of the
+  environment captured: it keeps its own `Timeout` and names no call.
 - A binding runs a lambda it is handed before it returns, or hands it
   a `Tx`, as `db.tx` does (7.1). `committing` (16.1) is the
   exception: it hands its lambda to the test runner, which runs it

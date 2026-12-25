@@ -602,7 +602,22 @@ toLong: () -> Long`, `toLong()` in a `Decimal`'s extension. A Java
 class's members are read as section 5's list reads them: `toLong()` in
 a `Decimal`'s extension, where `BigDecimal` has `longValue`, and
 `isLeapYear` in a `LocalDate`'s, a property for its `isLeapYear()`.
-Rename the top-level declaration, or pass the value in as a parameter.
+Kotlin's extensions on any type are on every receiver: `run`, `apply`,
+`takeUnless`, `runCatching` and the property `javaClass`. Rename the
+top-level declaration, or pass the value in as a parameter.
+
+An extension Kogo has is found on `this` first in Kotlin too. So where
+a bare name would reach the top level past one, it is `ambiguous-call`:
+a top-level `val` that holds a function, called where an extension
+`fun` of its name takes as many arguments, `to(3L)` in a `Long`'s
+extension beside `val to: (Long) -> String`; and a top-level `fun`
+beside an extension `val` that holds a function. `::name` is held to
+both rules, and to `this`'s own members, whatever their parameters:
+`::toLong` in a `Decimal`'s extension. Inside `either { }`, and a
+`db.tx { }` that is a raise scope, the scope is a `this` as well, in a
+local `fun` there too: `hashCode()` that reaches a top-level `fun`, or
+`raise("no")` a top-level `val`, is refused where no receiver is around
+it. No other block has a receiver.
 
 ## 6. Statements and expressions
 
@@ -916,7 +931,10 @@ Outside a raise scope these forms are errors: wrap the code in
   stands as a value, `"I am $this"`, and a call the raise scope takes
   as well, on `this` or on no receiver: `toString()` and an extension
   on a type parameter, `this.let { "$it" }`, `also`, `takeIf`,
-  `right`, `left`. Name the receiver in a `val` before the block,
+  `right`, `left`. So is a bare name that Kogo reads on the receiver
+  here and Kotlin finds on the raise scope first: a member named `run`
+  or `javaClass`, or an extension `val` on a type parameter. Name the
+  receiver in a `val` before the block,
   `val acct = this`, and use the `val`. A member read through it,
   `this.name`, stays: kotlinc refuses it, so nothing differs.
 

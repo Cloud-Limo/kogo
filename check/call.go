@@ -50,13 +50,16 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 					c.loose(e.Args, nil)
 					return c.errorf(fun, "ambiguous-call", "package %s declares both fun %s and val %s, and Kotlin calls the val where the fun's parameters do not fit: rename one", clash.name, name, name)
 				case v != nil:
-					c.thisMember(fun, name, false, v.vis)
+					if !c.thisMember(fun, name, false, v.vis) {
+						c.extended(fun, name, func(f *Func) bool { return called(f, e.Args) })
+					}
 					c.see(fun, name, v.vis)
 					c.demand(fun, name, v.vis)
 					c.info.Uses[fun], c.info.Types[fun] = v, v.Type
 					c.read(v)
 					return c.callValue(e, v.Type)
 				case ok:
+					c.scopeFirst(fun, false, func(f *Func) bool { return f.Kind == Fun && called(f, e.Args) })
 					return c.callValue(e, c.expr(fun, nil))
 				}
 			}
@@ -155,8 +158,16 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 	t := c.resolve(e, e.Fun, name, cands, recv, rt, e.TypeArgs, e.Args, want)
 	if call := c.info.Calls[e]; call != nil {
 		c.info.Uses[e.Fun] = call.Func
-		if f := call.Func; recv == nil && !local && f.Kind == Fun && f.Receiver == nil && f.Owner == nil {
-			c.thisMember(e.Fun, name, false, f.vis)
+		if f := call.Func; recv == nil && !local && (f.Kind == Fun && f.Receiver == nil && f.Owner == nil || f.Kind == Constructor) {
+			// An extension fun on this was a candidate; an extension
+			// val was not, nor a fun the raise scope alone takes.
+			if !c.thisMember(e.Fun, name, false, f.vis) {
+				c.extended(e.Fun, name, func(f *Func) bool {
+					return called(f, e.Args) && (f.Kind == Getter || rt == nil && onBare(f))
+				})
+			}
+		} else if id, ok := e.Fun.(*syntax.Ident); ok && f.Kind == Method {
+			c.scopeFirst(id, false, func(g *Func) bool { return onBare(g) && called(g, e.Args) })
 		}
 		c.fails(e, call)
 		c.zoneOffset(e, call.Func)

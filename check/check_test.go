@@ -1186,7 +1186,7 @@ func TestFailures(t *testing.T) {
 		"fun g(n: Int): Either<String, Int> = either { n }\nfun f(xs: List<Int>): Either<String, List<Int>> = either { xs.map { g(it).bind() } }",
 		// A fun of the program's takes a lambda that fails into no
 		// scope around it, or only into one inside it.
-		"fun <T> run(block: () -> T): T = block()\nfun f(n: Int): Either<String, Int> = either { run { either<String, Int> { raise(\"no\") }.getOrNull() } ?: raise(\"none\") }",
+		"fun <T> here(block: () -> T): T = block()\nfun f(n: Int): Either<String, Int> = either { here { either<String, Int> { raise(\"no\") }.getOrNull() } ?: raise(\"none\") }",
 		// In a raise scope a member of this does not hide the core's
 		// forms: where only one fits, it is the call. Outside one, the
 		// member is.
@@ -1223,7 +1223,7 @@ func TestFailures(t *testing.T) {
 		// Nor is it passed to a fun of the program's, which could keep
 		// it: the prelude's funs run it first.
 		{"fun <T> later(block: () -> T): () -> T = block\nfun f(): Either<String, () -> Int> = either { later ‸{ raise(\"no\") } }", "raise-escape", "this lambda fails into the raise scope around it, and is passed to later, which could keep it and run it outside the scope: only the prelude's funs are known to run it first; make it return an Either<String, A>, and bind what later gives"},
-		{"fun <T> run(block: () -> T): T = block()\nfun f(xs: List<Int>): Either<String, List<Int>> = either { run ‸{ xs.map { if (it < 0) raise(\"no\") else it } } }", "raise-escape", "is passed to run"},
+		{"fun <T> here(block: () -> T): T = block()\nfun f(xs: List<Int>): Either<String, List<Int>> = either { here ‸{ xs.map { if (it < 0) raise(\"no\") else it } } }", "raise-escape", "is passed to here"},
 		// A local fun is not in the raise scope around it.
 		{"fun f(): Either<String, Int> = either {\n    fun g(): Int = ‸raise(\"no\")\n    g()\n}", "raise-scope", "this is not a raise scope"},
 		// A dropped Either.
@@ -2028,5 +2028,61 @@ func TestThisMember(t *testing.T) {
 		{"fun hashCode(): Int = -2\nfun Unit.f(): Int = ‸hashCode()", "this-member", "this Unit's function hashCode"},
 		// A receiver that failed says no more.
 		{"fun hashCode(): Int = -2\nfun ‸Nope.f(): Int = hashCode()", "unknown-name", "Nope"},
+	})
+}
+
+// More names Kotlin finds on an implicit this before the top level: an
+// extension beside a val that holds a function, ::name, the library's
+// inline extensions and extension vals, and what the raise scope has
+// (spec.md 5.2 and 9).
+func TestImplicitThis(t *testing.T) {
+	passes(t,
+		// An extension the count leaves out, and one on another type.
+		"fun Long.mine(x: Long, y: Long): String = \"ext\"\nval mine: (Long) -> String = { \"top\" }\nfun Long.g(): String = mine(3L)",
+		"fun String.mine(x: Long): String = \"ext\"\nval mine: (Long) -> String = { \"top\" }\nfun Long.g(): String = mine(3L)",
+		"val to: (Long) -> String = { \"top\" }\nfun f(): String = to(3L)",
+		// ::name of what this has not, and of a local fun.
+		"fun other(): Long = -1L\nfun String.ref(): () -> Long = ::other",
+		"fun String.ref(): () -> Long {\n    fun toLong(): Long = -1L\n    return ::toLong\n}",
+		// Boolean has no toBoolean, and the prelude has Char's code.
+		"fun toBoolean(): Boolean = false\nfun Boolean.f(): Boolean = toBoolean()",
+		"val code: Int = -1\nfun Char.f(): Int = code\n---\npackage kogo\nexternal val Char.code: Int",
+		"val declaringJavaClass: Int = -1\nfun Long.f(): Int = declaringJavaClass",
+		// In a raise scope: bindAll takes a receiver of its own, a local
+		// comes first, and db.tx outside a raise scope has no this.
+		"fun bindAll(): Int = 1\nfun f(): Either<String, Int> = either { bindAll() }",
+		"fun f(hashCode: () -> Int): Either<String, Int> = either { hashCode() }",
+		"fun hashCode(): Int = -2\nfun f(db: Db): Int = db.tx { hashCode() }",
+		"fun <T> T.tag(n: Int): String = \"ext\"\nfun tag(): String = \"top\"\nfun f(): Either<String, String> = either { tag() }",
+	)
+	refused(t, [][3]string{
+		// A top-level val that holds a function, beside an extension.
+		{"fun Long.mine(x: Long): String = \"ext\"\nval mine: (Long) -> String = { \"top\" }\nfun Long.g(): String = ‸mine(3L)", "ambiguous-call", "in Kotlin mine here is the extension of that name on this, and Kogo reads the top-level mine: rename one"},
+		{"val to: (Long) -> String = { \"top\" }\nfun Long.f(): String = ‸to(3L)", "ambiguous-call", "the extension of that name on this"},
+		{"val Long.mine: (Long) -> String\n    get() = { \"ext\" }\nfun mine(x: Long): String = \"top\"\nfun Long.g(): String = ‸mine(3L)", "ambiguous-call", "the extension of that name on this"},
+		// ::name, of the library's, an extension and this's own.
+		{"fun toLong(): Long = -1L\nfun String.ref(): () -> Long = ::‸toLong", "this-member", "this String's function toLong"},
+		{"fun Long.two(): Long = 7L\nfun two(): Long = -1L\nfun Long.ref(): () -> Long = ::‸two", "ambiguous-call", "the extension of that name on this"},
+		{"data class D(val n: Long)\nfun n(): Long = -1L\nfun D.ref(): () -> Long = ::‸n", "this-member", "in Kotlin ::n here is this D's own n"},
+		// Kotlin's inline extensions, its extension vals and those on any type.
+		{"fun toBoolean(): Boolean = false\nfun String.f(): Boolean = ‸toBoolean()", "this-member", "this String's function toBoolean"},
+		{"val code: Int = -1\nfun Char.f(): Int = ‸code", "this-member", "this Char's property code"},
+		{"enum class Tier { Gold }\nval declaringJavaClass: Int = -1\nfun Tier.f(): Int = ‸declaringJavaClass", "this-member", "this Tier's property declaringJavaClass"},
+		{"data class D(val n: Long)\nval javaClass: Int = -1\nfun D.f(): Int = ‸javaClass", "this-member", "this D's property javaClass"},
+		{"data class run(val f: () -> Int)\nfun Long.f(): run = ‸run { 1 }", "this-member", "this Long's function run"},
+		{"data object javaClass\nfun Long.f(): javaClass = ‸javaClass", "this-member", "this Long's property javaClass"},
+		// The raise scope, an implicit this of its own.
+		{"fun hashCode(): Int = -2\nfun f(): Either<String, Int> = either { ‸hashCode() }", "this-member", "in Kotlin hashCode here is the raise scope's function hashCode, since this inside either { } or db.tx { } is the scope, and Kogo reads the top-level hashCode instead: rename the top-level hashCode"},
+		{"fun hashCode(): Int = -2\nfun f(db: Db): Either<String, Int> = db.tx { ‸hashCode() }", "this-member", "the raise scope's function hashCode"},
+		{"fun hashCode(): Int = -2\nfun f(): Either<String, Int> = either {\n    fun h(): Int = ‸hashCode()\n    h()\n}", "this-member", "the raise scope's function hashCode"},
+		{"fun hashCode(): Int = -2\nfun f(): Either<String, () -> Int> = either { ::‸hashCode }", "this-member", "the raise scope's function hashCode"},
+		{"val raise: (String) -> Int = { 1 }\nfun f(): Either<String, Int> = either { ‸raise(\"x\") }", "ambiguous-call", "the extension of that name on the raise scope"},
+		{"fun <T> T.tag(): String = \"ext\"\nfun tag(): String = \"top\"\nfun f(): Either<String, String> = either { ‸tag() }", "ambiguous-call", "the extension of that name on the raise scope"},
+		{"val <T> T.tag: String\n    get() = \"ext\"\nval tag: String = \"top\"\nfun f(): Either<String, String> = either { ‸tag }", "ambiguous-call", "the extension of that name on the raise scope"},
+		// Where Kogo reads this's own and Kotlin the scope's.
+		{"val <T> T.tag: String\n    get() = \"ext\"\nfun Long.f(): Either<String, String> = either { ‸tag }", "raise-this", "not this Long"},
+		{"interface V {\n    fun run(f: () -> Int): Int\n}\nfun V.f(): Either<String, Int> = either { ‸run { 1 } }", "raise-this", "not this V"},
+		{"data class D(val raise: (String) -> Int)\nfun D.f(): Either<String, Int> = either { ‸raise(\"x\") }", "raise-this", "not this D"},
+		{"data class D(val javaClass: Int)\nfun D.f(): Either<String, Int> = either { ‸javaClass }", "raise-this", "not this D"},
 	})
 }

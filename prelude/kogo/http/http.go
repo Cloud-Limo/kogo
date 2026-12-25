@@ -17,11 +17,9 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
@@ -56,6 +54,17 @@ type Http struct {
 	base    *url.URL
 	client  *http.Client
 	headers http.Header
+	serves  kogo.Call    // the call it is made for, none as main makes it
+	log     *slog.Logger // main's, with that call's names
+}
+
+// For is h for one call (kogo.For): a call out ends at that call's
+// time where its own Timeout is longer, and each line names it.
+func (h Http) For(c kogo.Call) any {
+	if h.s != nil { // Go's zero Http, which reaches nothing
+		h.serves, h.log = c, h.s.Log.With(c.Log...)
+	}
+	return h
 }
 
 // New makes a handle. It checks what it is given and touches no
@@ -93,7 +102,7 @@ func New(s Service) (Http, error) {
 		// No redirect is followed: a 3xx is the answer.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	return Http{&s, base, client, headers}, nil
+	return Http{s: &s, base: base, client: client, headers: headers, log: s.Log}, nil
 }
 
 // Local says whether the handle's service is on this machine: its
@@ -279,7 +288,7 @@ type failed struct {
 // finds another type to be logged.
 func (h Http) send(e Endpoint, fields kogo.List[Field], again bool) (*Json, *failed) {
 	answer, f := h.call(e, fields, again)
-	from := &origin{h.s.Log, e.Method, e.Path}
+	from := &origin{h.log, e.Method, e.Path}
 	if answer != nil {
 		answer.from = from
 	}
@@ -295,7 +304,7 @@ func (h Http) send(e Endpoint, fields kogo.List[Field], again bool) (*Json, *fai
 		if f.status != 0 {
 			args = append(args, "bytes", f.length)
 		}
-		h.s.Log.Warn("kogo.http: failed", args...)
+		h.log.Warn("kogo.http: failed", args...)
 	}
 	return answer, f
 }
@@ -313,7 +322,7 @@ func Http_LogRefusal_Action_String(this Http, endpoint Action, why string) rt.Un
 }
 
 func (h Http) refused(e Endpoint, why string) rt.Unit {
-	h.s.Log.Warn("kogo.http: refused in a 2xx", "method", e.Method, "path", e.Path, "why", cut(why))
+	h.log.Warn("kogo.http: refused in a 2xx", "method", e.Method, "path", e.Path, "why", cut(why))
 	return rt.Unit{}
 }
 
@@ -351,7 +360,7 @@ func (h Http) call(e Endpoint, fields kogo.List[Field], again bool) (*Json, *fai
 	u.RawQuery = string(query)
 
 	sends := 0
-	ctx, cancel := context.WithTimeout(context.Background(), h.s.Timeout)
+	ctx, cancel := context.WithDeadline(context.Background(), h.serves.Within(h.s.Timeout))
 	defer cancel()
 	// A send has left once it has a connection to write on.
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { sends++ }})
@@ -389,12 +398,12 @@ func (h Http) call(e Endpoint, fields kogo.List[Field], again bool) (*Json, *fai
 	}
 	resp, err := h.client.Do(req)
 	if sends > 1 {
-		h.s.Log.Warn("kogo.http: sent a second time", "method", e.Method, "path", e.Path)
+		h.log.Warn("kogo.http: sent a second time", "method", e.Method, "path", e.Path)
 	}
 	if err != nil {
 		f := &failed{left: sends > 0, why: reason(err)}
-		if w, ok := watched.Load(goroutine()); ok {
-			*w.(*NoAnswer) = NoAnswer{h.base.Host, f.why}
+		if h.serves.NoAnswer != nil {
+			h.serves.NoAnswer(h.base.Host, f.why)
 		}
 		return nil, f
 	}
@@ -531,37 +540,4 @@ func object(fields []Field) []byte {
 	}
 	b.WriteByte('}')
 	return b.Bytes()
-}
-
-// A NoAnswer is a call that got no answer: its service's host, and
-// why, refused or timed out before any status came. kogo.rpc answers
-// a panic that names one 503, as a database that is down
-// (spec/15-operations.md 15.5).
-type NoAnswer struct{ Service, Why string }
-
-// watched holds, by goroutine, the newest call that got no answer of
-// the request that goroutine serves, from Watch until its end.
-var watched sync.Map
-
-// Watch has this goroutine's calls watched until the func it gives,
-// which ends the watch and gives the newest call that got no answer,
-// when the panic p's text holds that failure as rt.ToString writes
-// it, "(why=...)": a failure the program met and dealt with does not
-// make a later panic of its own a 503, even one whose text holds the
-// bare why, such as "EOF".
-func Watch() func(p any) (NoAnswer, bool) {
-	g := goroutine()
-	w := &NoAnswer{}
-	watched.Store(g, w)
-	return func(p any) (NoAnswer, bool) {
-		watched.Delete(g)
-		return *w, p != nil && w.Why != "" && strings.Contains(fmt.Sprint(p), "(why="+w.Why+")")
-	}
-}
-
-// goroutine is the id of the goroutine that calls it, as its trace's
-// first line, "goroutine 7 [running]:", gives it.
-func goroutine() string {
-	b := make([]byte, 32)
-	return strings.Fields(string(b[:runtime.Stack(b, false)]))[1]
 }

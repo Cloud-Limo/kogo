@@ -24,7 +24,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
-	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"
 	"github.com/Cloud-Limo/kogo/rt"
 )
 
@@ -390,7 +389,7 @@ func newServer[Env any](check func(kogo.Tx, Env, Request) kogo.Either[string, rt
 // ServeHTTP gives each request an id, before any rerun, and logs one
 // line for it with its outcome, its reruns and its time, one more
 // for a database that is down or cut off, with the driver's error,
-// or for a service that did not answer (khttp.Watch), and one for a
+// or for a service that did not answer (kogo.Call.NoAnswer), and one for a
 // panic, with its message and trace. It logs no input, answer or
 // refusal.
 func (h *Handler[Env]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -467,7 +466,14 @@ type result struct {
 func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env]) (any, result)) (res result) {
 	start := time.Now()
 	id := kogo.NewId().String()
-	log := h.log.With("request", id, "operation", name)
+	called := kogo.Call{By: start.Add(h.Limit), Log: []any{"request", id, "operation", name}}
+	// The newest call out that got no answer, for the 503 of a panic
+	// whose text holds that failure as rt.ToString writes it: one the
+	// program met and dealt with does not make a later panic of its
+	// own a 503, even one whose text holds the bare why, such as "EOF".
+	service, why := "", ""
+	called.NoAnswer = func(host, w string) { service, why = host, w }
+	log, env := h.log.With(called.Log...), kogo.For(h.env, called)
 	reruns := 0
 	defer func() {
 		outcome := fmt.Sprint(res.status)
@@ -480,10 +486,9 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 	defer cancel()
 	r = r.WithContext(ctx)
 	ranOut := false
-	unanswered := khttp.Watch()
 	defer func() {
 		p := recover()
-		service, noAnswer := unanswered(p)
+		noAnswer := p != nil && why != "" && strings.Contains(fmt.Sprint(p), "(why="+why+")")
 		err, _ := p.(error)
 		var pg *pgconn.PgError
 		code := ""
@@ -503,7 +508,7 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 			log.Error("database", "error", err.Error())
 			res = result{status: http.StatusServiceUnavailable, text: "request " + id}
 		case noAnswer:
-			log.Error("service", "service", service.Service, "error", service.Why)
+			log.Error("service", "service", service, "error", why)
 			res = result{status: http.StatusServiceUnavailable, text: "request " + id}
 		case h.rethrow:
 			panic(p)
@@ -517,7 +522,7 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 	// list has none, and only Call reaches it.
 	db := h.db.With(ctx)
 	if h.check != nil {
-		checked := kogo.ReadOnlyTx(db, func(tx kogo.Tx) kogo.Either[string, rt.Unit] { return h.check(tx, h.env, Request{r}) })
+		checked := kogo.ReadOnlyTx(db, func(tx kogo.Tx) kogo.Either[string, rt.Unit] { return h.check(tx, env, Request{r}) })
 		if refusal, refused := checked.(kogo.Either_Left[string]); refused {
 			return result{status: http.StatusForbidden, text: refusal.Value}
 		}
@@ -536,7 +541,7 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 		}
 		return !ranOut
 	}
-	switch got := op.run(db, again, h.env, Request{r}, in).(type) {
+	switch got := op.run(db, again, env, Request{r}, in).(type) {
 	case kogo.Either_Left[Refused]:
 		return result{status: http.StatusOK, text: got.Value.Words, field: got.Value.Field, refused: true}
 	case kogo.Either_Right[answered]:

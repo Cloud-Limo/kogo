@@ -10022,8 +10022,7 @@ prelude, which mends only the names added.
   `average`). Not taken: reading Kotlin's metadata through
   `kotlinx-metadata-jvm`, a further jar, where kotlin-reflect is on the
   classpath already.
-- **The types are the prelude's**, `ByteArray` among them: 24, with
-  1363 names.
+- **The types are the prelude's**, `ByteArray` among them.
 - **An application's own type has Any's `equals`, `hashCode` and
   `toString`**, and a data class its own `componentN` for N up to its
   property count, from the class's declaration; its properties, `copy` and its
@@ -11074,14 +11073,8 @@ What Kotlin does here is from kotlinc 2.4.21.
 - **A nullable receiver behind a typealias is the checker's
   `nullable-receiver`**, the parser's code for a written `?`, since only
   the checker knows what a typealias names.
-- **A prelude's enum is told against Enum's list and its own**, in
-  `this-member` as in `extension-member`, and DayOfWeek's list leaves
-  out what every enum has.
 - **`receivers.kt` lists public members only**, as `members.kt` does:
-  Uuid loses `mostSignificantBits`, `leastSignificantBits`,
-  `readObject` and `writeReplace`, and Re2, until now under the name
-  Regex and so never read, `_options`, `nativePattern` and the same two
-  functions. No other type's list changed.
+  Uuid and Re2 lose names. No other type's list changed.
 
 Reopens if Kogo comes to record what `this != null` tells of a `T`, or
 the JDK, Kotlin or Arrow moves.

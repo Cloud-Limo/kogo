@@ -597,12 +597,12 @@ or a library extension of that name the prelude lacks, is
 `component1()` in a data class's `fun`. A function type's members are
 `invoke` and `Any`'s, and a bare type parameter's are `Any`'s:
 `invoke()` in a `(() -> Int)`'s extension. A call of a top-level `val`
-that holds a function is refused as a `fun`'s is: with `val toLong: ()
--> Long`, `toLong()` in a `Decimal`'s extension. A Java class's members
-are read as section 5's list reads them: `toLong()` in a `Decimal`'s
-extension, where `BigDecimal` has `longValue`, and `isLeapYear` in a
-`LocalDate`'s, a property for its `isLeapYear()`. Rename the top-level
-declaration, or pass the value in as a parameter.
+that holds a function is `this-member` where a `fun`'s is: with `val
+toLong: () -> Long`, `toLong()` in a `Decimal`'s extension. A Java
+class's members are read as section 5's list reads them: `toLong()` in
+a `Decimal`'s extension, where `BigDecimal` has `longValue`, and
+`isLeapYear` in a `LocalDate`'s, a property for its `isLeapYear()`.
+Rename the top-level declaration, or pass the value in as a parameter.
 
 ## 6. Statements and expressions
 

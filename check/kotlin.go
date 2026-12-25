@@ -270,31 +270,28 @@ func componentN(name string) int {
 // imports, where Kotlin finds a member of this's type of that name or
 // an extension of its library on it, which the prelude does not declare:
 // Kotlin reads the receiver's and Kogo the top-level one (spec.md 5.2).
-// An application's own type has Any's equals, hashCode and toString,
-// and a data class its componentN, as members; a function type has Any's
-// and invoke, and a bare T has Any's. val tells a property read from a
+// Every type has Any's equals, hashCode and toString, a data class its
+// componentN too, and a function type invoke; on a bare T equals is a
+// member once this != null narrows it. val tells a property read from a
 // function called, one a top-level val holds included.
 func (c *checker) thisMember(at syntax.Node, name string, val bool, found vis) {
-	if !c.own[found.file] {
+	this := c.this()
+	if this == nil || this == unknown || !c.own[found.file] {
 		return
 	}
 	i := 0
 	if val {
 		i = 1
 	}
-	this, ok := c.this(), false
-	anys := !val && slices.Contains([]string{"equals", "hashCode", "toString"}, name)
+	ok := !val && slices.Contains([]string{"equals", "hashCode", "toString"}, name)
 	switch this := this.(type) {
 	case *FuncType:
-		ok = anys || !val && name == "invoke"
-	case *TypeParam:
-		ok = anys // equals too, a member once this != null narrows
+		ok = ok || !val && name == "invoke"
 	case *Named:
-		d := this.Decl
-		own, n := c.own[d.vis.file], componentN(name)
-		ok = d.Kind == "enum class" && slices.Contains(kotlinReceivers["Enum"][i], name) ||
-			!own && slices.Contains(kotlinReceivers[d.Name][i], name) ||
-			own && (anys || !val && d.Kind == "data class" && n > 0 && n <= len(d.Props))
+		d, n := this.Decl, componentN(name)
+		ok = ok || d.Kind == "enum class" && slices.Contains(kotlinReceivers["Enum"][i], name) ||
+			!c.own[d.vis.file] && slices.Contains(kotlinReceivers[d.Name][i], name) ||
+			!val && d.Kind == "data class" && n > 0 && n <= len(d.Props)
 	}
 	kind := "function"
 	if val {

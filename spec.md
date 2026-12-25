@@ -604,8 +604,10 @@ class's members are read as section 5's list reads them: `toLong()` in
 a `Decimal`'s extension, where `BigDecimal` has `longValue`, and
 `isLeapYear` in a `LocalDate`'s, a property for its `isLeapYear()`.
 Kotlin's extensions on any type are on every receiver: `run`, `apply`,
-`takeUnless`, `runCatching` and the property `javaClass`. Rename the
-top-level declaration, or pass the value in as a parameter.
+`takeUnless`, `runCatching` and the property `javaClass`; a call of
+another count of arguments than these take, one, reaches the top level
+in both. Rename the top-level declaration, or pass the value in as a
+parameter.
 
 An extension Kogo has is found on `this` first in Kotlin too. So where
 a bare name would reach the top level past one, it is `ambiguous-call`:

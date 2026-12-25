@@ -274,9 +274,9 @@ func componentN(name string) int {
 // function type invoke; on a bare T equals is a member once this !=
 // null narrows it. The raise scope of either { } or db.tx { } is an
 // implicit this as well. val tells a property read from a function
-// called, one a top-level val holds included. It reports whether it
-// refused.
-func (c *checker) thisMember(at syntax.Node, name string, val bool, found vis) bool {
+// called, one a top-level val holds included, and args is the call's
+// count, or -1 where nothing is called. It reports whether it refused.
+func (c *checker) thisMember(at syntax.Node, name string, val bool, args int, found vis) bool {
 	this := c.this()
 	if this == unknown || !c.own[found.file] {
 		return false
@@ -285,7 +285,7 @@ func (c *checker) thisMember(at syntax.Node, name string, val bool, found vis) b
 	if val {
 		i, kind = 1, "property"
 	}
-	ok := c.onAny(name, val)
+	ok := c.onAny(name, val, args)
 	switch this := this.(type) {
 	case nil:
 		ok = false
@@ -300,21 +300,24 @@ func (c *checker) thisMember(at syntax.Node, name string, val bool, found vis) b
 	switch {
 	case ok:
 		c.errorf(at, "this-member", "in Kotlin %s here is this %s's %s %s, a member or its library's extension, which the prelude lacks, so Kogo reads the top-level %s instead: rename the top-level %s, or pass the value in as a parameter", name, this, kind, name, name, name)
-	case c.raiseThis && c.onAny(name, val):
+	case c.raiseThis && c.onAny(name, val, args):
 		ok = true
 		c.errorf(at, "this-member", "in Kotlin %s here is the raise scope's %s %s, since this inside either { } or db.tx { } is the scope, and Kogo reads the top-level %s instead: rename the top-level %s", name, kind, name, name, name)
 	}
 	return ok
 }
 
-// onAny reports whether Kotlin finds name on a value of any type and
-// the prelude does not declare it so, as it does let.
-func (c *checker) onAny(name string, val bool) bool {
-	i := 0
+// onAny reports whether Kotlin finds name on a value of any type, for a
+// call of args arguments, and the prelude does not declare it so, as it
+// does let. hashCode and toString take none, and each other fun one.
+func (c *checker) onAny(name string, val bool, args int) bool {
+	i, takes := 0, 1
 	if val {
 		i = 1
+	} else if name == "hashCode" || name == "toString" {
+		takes = 0
 	}
-	return slices.Contains(kotlinReceivers["Any"][i], name) && !slices.ContainsFunc(c.funcs(name), func(f *Func) bool { return onBare(f) && !c.own[f.file] })
+	return (val || args < 0 || args == takes) && slices.Contains(kotlinReceivers["Any"][i], name) && !slices.ContainsFunc(c.funcs(name), func(f *Func) bool { return onBare(f) && !c.own[f.file] })
 }
 
 // onBare reports whether f is an extension on a bare type parameter.
@@ -371,8 +374,8 @@ func (c *checker) extended(at syntax.Node, name string, fits func(*Func) bool) b
 // scopeFirst refuses a bare name that Kogo reads as a member of this,
 // or as an extension on it, where Kotlin first finds the raise scope's,
 // one that fits says yes to or that every type has (spec.md 9).
-func (c *checker) scopeFirst(at *syntax.Ident, val bool, fits func(*Func) bool) {
-	if c.raiseThis && (c.onAny(at.Name, val) || slices.ContainsFunc(c.funcs(at.Name), func(f *Func) bool { return fits(f) && c.scopes(f) })) {
+func (c *checker) scopeFirst(at *syntax.Ident, val bool, args int, fits func(*Func) bool) {
+	if c.raiseThis && (c.onAny(at.Name, val, args) || slices.ContainsFunc(c.funcs(at.Name), func(f *Func) bool { return fits(f) && c.scopes(f) })) {
 		if v, ok := c.scope.lookup("this").(*Var); ok {
 			c.raiseThisAt(at, v.Type)
 		}

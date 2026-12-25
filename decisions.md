@@ -11120,7 +11120,9 @@ What Kotlin does here is from kotlinc 2.4.21 and Arrow 2.2.3, run.
 - **An `Any` entry holds what every type has**, in place of `Any`'s
   three names by hand: Kotlin's extensions on an unbounded type
   parameter too. One the prelude declares, as `let`, is left to the
-  call's own choice among candidates.
+  call's own choice among candidates. A call is refused where its count
+  of arguments is theirs, so `apply(n, f)` passes, but not by their
+  types: `apply(3L)` is refused, though Kotlin calls the top-level one.
 - **An extension beside a top-level `val` is told by the count and names
   of the arguments, not their types.** So `mine("x")` is refused beside
   `Long.mine(x: Long)`, though Kotlin calls the `val` there. Not taken:

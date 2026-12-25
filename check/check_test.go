@@ -2053,6 +2053,9 @@ func TestImplicitThis(t *testing.T) {
 		"fun bindAll(): Int = 1\nfun f(): Either<String, Int> = either { bindAll() }",
 		"fun f(hashCode: () -> Int): Either<String, Int> = either { hashCode() }",
 		"fun hashCode(): Int = -2\nfun f(db: Db): Int = db.tx { hashCode() }",
+		// What every type has takes a count of its own: apply one.
+		"fun apply(n: Int, f: (Int) -> Int): Int = f(n)\nfun f(): Either<String, Int> = either { apply(1) { it } }",
+		"fun hashCode(n: Int): Int = n\nfun <T> T.f(): Int = hashCode(1)",
 		"fun <T> T.tag(n: Int): String = \"ext\"\nfun tag(): String = \"top\"\nfun f(): Either<String, String> = either { tag() }",
 	)
 	refused(t, [][3]string{
@@ -2073,6 +2076,7 @@ func TestImplicitThis(t *testing.T) {
 		{"data object javaClass\nfun Long.f(): javaClass = ‸javaClass", "this-member", "this Long's property javaClass"},
 		// The raise scope, an implicit this of its own.
 		{"fun hashCode(): Int = -2\nfun f(): Either<String, Int> = either { ‸hashCode() }", "this-member", "in Kotlin hashCode here is the raise scope's function hashCode, since this inside either { } or db.tx { } is the scope, and Kogo reads the top-level hashCode instead: rename the top-level hashCode"},
+		{"fun apply(x: Long): Long = x\nfun Long.f(): Long = ‸apply(1L)", "this-member", "this Long's function apply"},
 		{"fun hashCode(): Int = -2\nfun f(db: Db): Either<String, Int> = db.tx { ‸hashCode() }", "this-member", "the raise scope's function hashCode"},
 		{"fun hashCode(): Int = -2\nfun f(): Either<String, Int> = either {\n    fun h(): Int = ‸hashCode()\n    h()\n}", "this-member", "the raise scope's function hashCode"},
 		{"fun hashCode(): Int = -2\nfun f(): Either<String, () -> Int> = either { ::‸hashCode }", "this-member", "the raise scope's function hashCode"},

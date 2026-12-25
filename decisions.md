@@ -107,15 +107,12 @@ Each entry: what was decided, why, and what would reopen it.
   keeping `kogo` with a `replace` in every program, which no `go build` away from a
   local checkout can follow. Reopen when the repository moves.
 - **An application may have binding files of its own** (15 Nov 2026), in a directory it
-  names to the compiler; the Go behind them lives with the application. Only the prelude
-  may declare a binding today, and a Stripe client cannot go there (principle 8). Not
+  names to the compiler; the Go behind them lives with the application. Not
   taken: every binding in the prelude; or none for applications, with outbound calls
   written in Kogo over a general HTTP handle, which means signing, JSON and retries in a
   language built for none of them. Accepted cost: a binding is Go the checker cannot see
-  into, so a careless one can bring in the hidden state section 7 rules out. Not built:
-  no example makes an outbound call. Build it with the handle design for outbound calls
-  (see the gaps below) when a port first needs one. Narrowed on 17 Nov 2026 to pure
-  functions: see "An application has no bindings with an effect" below.
+  into, so a careless one can bring in the hidden state section 7 rules out. Narrowed
+  on 17 Nov 2026 to pure functions: see "An application has no bindings with an effect" below.
 - **`db.tx` keeps its two outcomes: commit when the block finishes, roll back on a failure
   or a panic** (15 Nov 2026). cusoon2's `commit = false` appears five times and every block
   under it only reads, where rolling back and committing are the same. A true dry run,
@@ -335,8 +332,8 @@ Each entry: what was decided, why, and what would reopen it.
 - **At the boundary a refusal is a 200, a bug is a 500, and reruns that run out are a
   503** (15 Nov 2026; spec 15.5), with a 400 for input that does not read and a 404 for no
   such operation. One id for each HTTP request, given before any rerun; cusoon2 learned
-  that an id for each attempt misleads. Logged: the operation, the outcome, the time, each
-  rerun with its cause, a panic's message and trace. Two changes from cusoon2: it answers
+  that an id for each attempt misleads. Logged: the operation, the outcome, the time, a
+  panic's message and trace. Two changes from cusoon2: it answers
   500 when reruns run out, and here a 500 always means a bug; it logs inputs and answers
   at debug level, and here they are not logged at all until someone needs a switch.
   The server's reruns stop after 90 seconds unless `main` says otherwise, cusoon2's figure,
@@ -500,10 +497,6 @@ Each entry: what was decided, why, and what would reopen it.
   a nullable column into. Not taken: a struct with a "present" flag, which allocates
   nothing but needs adapting wherever values come from outside. Reopen if a profile shows
   the allocations.
-- **`==` is Go's where the type is a number, string, `Boolean` or enum, and a runtime walk
-  elsewhere** (15 Nov 2026). Go compares a pointer by address and not slices at all. Not
-  taken: generated comparison code for every data class, which is fast, large, and awkward
-  for a type parameter. Reopen if the walk shows in a profile.
 - **A `String` is a Go string counted in UTF-16 units, as Kotlin counts** (15 Nov 2026;
   spec 3), because `"😀".length` is valid in both languages (principle 3) and the emitter
   is proved side by side with Kotlin. Half a surrogate pair becomes U+FFFD: a Go string
@@ -530,8 +523,7 @@ Each entry: what was decided, why, and what would reopen it.
   18), which refuse code that is not wrong; and Go's counting under Kogo's own names
   (`count(text)`, a whole character in place of a `Char`), which renames about a dozen
   names in every program, cannot be shown equal to the Kotlin mid-port and disagrees
-  with the browser's count. Reopens the last: the batch of renames after the port
-  (DEV-1354).
+  with the browser's count.
 - **A `Double` product is rounded before anything adds to it** (15 Nov 2026; spec 3). The
   Go spec lets an implementation fuse `x*y + z` into one instruction that rounds once, across
   statements too, and on arm64 Go does; Kotlin rounds each step, and the side-by-side run
@@ -572,7 +564,7 @@ Each entry: what was decided, why, and what would reopen it.
   (principle 8): a hidden parameter would put it on every function of every program, a
   Kogo compiler written in Kogo included, and would give the prelude's Go an ambient
   channel that section 7 says does not exist. Go's convention against storing a context
-  was weighed and set aside, since nobody reads the Go. Not gained: stopping pure code
+  was weighed and set aside. Not gained: stopping pure code
   when its request is cancelled, and request-wide data without a handle. Reopen if either
   is needed; Kogo source does not change either way.
 - **`copy` and a sql row need whatever the constructor needs** (15 Nov 2026; spec 3.1, 10.3
@@ -626,13 +618,6 @@ Each entry: what was decided, why, and what would reopen it.
   DEV-861). On a `Review:` or `Ruling:` that leaves nothing to change and that it agrees
   with, the lead runs the tests and merges at the reviewed sha, without a `Fixed:`. Not
   taken: a Fix session that changes nothing, which adds a step and no reader.
-- **A merge needs both checks against Kotlin** (16 Nov 2026, DEV-880): `mise run kotlin`
-  for the built-ins and cusoon2's `kogo/run.sh` for the ports, skipped only for a PR of
-  `.md` files. A failure of either is tried once on `main` before the PR is blamed. The
-  comparison's last line, `0 differ`, carries no count, so the lead also needs its
-  `N cases` above zero and quotes both in `Merged:`. The comparison runs from any
-  directory since cusoon2 PR 1494 made `run.sh` export its own `CUSOON_CONFIG_FILE`
-  (DEV-889). Reopen if a check that ends `0 differ` lets a difference through.
 - **The lead approves a prelude name Kotlin has, with Kotlin's meaning** (16 Nov 2026,
   Greg; DEV-889). A name a port needs that the spec does not list, from Kotlin's standard
   library or `java.time`, wanted with exactly Kotlin's meaning, is the lead's to approve and
@@ -798,14 +783,6 @@ Each entry: what was decided, why, and what would reopen it.
     is a port and the other could put it behind `renew`. Not taken: the lead holding small
     cusoon2 launches while a port is in its Fix, which idles work for as long as a Zed
     step waits on Greg.
-  - A port's PR behind `renew` is caught up by a run, with no `kogo/run.sh`, when every
-    path the merge brings, renames split, begins `doc/`, `infra/`, `frontend/` or
-    `site/`. The run reads nothing there (read in `kogo/run.sh` and the Gradle build,
-    20 Nov), so the comparison is the one the head passed. Not taken: the issue's list of
-    the run's inputs (`backend/`, `jooq/`, `kogo/`), which had missed the Gradle build and
-    fails open when an input is added; the four fail closed. Reopen when `run.sh` reads
-    under one of them. `mise-tasks/` joined them with DEV-1292; `APART` in cusoon2's
-    `mise-tasks/linear-merge-check` is the list.
   - A run's step comment is under its marker line: the rule on a comment's first line was
     false for every run's as written, and one clerk reported a Handoff missing. It
     changes "a step's comment counts only when its first line is the one on the issue"
@@ -829,9 +806,8 @@ Each entry: what was decided, why, and what would reopen it.
   - Not taken: a notice to Greg when an issue is labelled `lead`. "Bump" stays.
 - **The emitted Go names its source inline, by a relative path** (15 Nov 2026). Each line of
   Go begins with its own position, `/*line ../../src/a.kg:26*/`, padded so that a file's
-  code starts at one column, then indented a tab for each block or closure it is in. Nobody
-  reads the Go (principle 5) until an agent chases a panic or an emitter fault, and then every
-  line it loads costs: in example 22 the `//line` lines above each line were half the file's
+  code starts at one column, then indented a tab for each block or closure it is in. Every
+  line an agent loads costs: in example 22 the `//line` lines above each line were half the file's
   lines and 56% of its bytes. Inline and relative, the same mapping holds on half the lines
   with about a third of the path, and the same program emits the same bytes on any machine.
   The indentation shows which closure a line is in, where `either`, `db.tx` and the scan
@@ -924,12 +900,6 @@ Each entry: what was decided, why, and what would reopen it.
   statement or every handle, which says nothing; running each read once, which misses the
   found-nothing branch where ports differ most. Reopen if a tool counts statements run, or a
   port's comparison misses a departure a mark would have shown.
-- **The side-by-side run is Kogo's regression test** (16 Nov 2026). The lead runs cusoon2's
-  `kogo/run.sh` against a PR's worktree before merging it, unless it changes only `.md`
-  files, and a changed result does not merge (`doc/lead.md`, "Merging"). Not taken: running it in every
-  session's own tests, which needs cusoon2's Kotlin build where a run has none; running it
-  after the merge, which finds the break once it is on `main`. Reopen when Kogo has a
-  comparison of its own that needs no cusoon2 checkout.
 - **The lead lists Greg's next moves in two lists** (16 Nov 2026, Greg; `doc/lead.md`,
   "Talking to Greg"). You can do now, each with its exact phrase or label, and Not yet, each
   with what it waits on and who will say when it is ready; a move changes list only when the
@@ -1055,7 +1025,7 @@ Each entry: what was decided, why, and what would reopen it.
   as a name that Postgres checks.
   - **The runner's.** Whether a row is done (`done_at`), what is owed, the lease and the
     back-off: no queue of cusoon2's varies them.
-  - **The queue's.** `attempts`, `soonest`, `fair` and `find`.
+  - **The queue's.** `attempts` and `soonest`.
   - **First applied to the order.** `doc/work.md` had one order for every queue, rows with
     a `not_after` first. It was drawn from the charge alone, and under it every reminder
     in the outbox went before a tenant's other mail. `soonest` replaced it: a queue may
@@ -1140,20 +1110,6 @@ Each entry: what was decided, why, and what would reopen it.
   For `kogo.http` it settles five things: a second send, redirects, a proxy from the
   environment, an answer's length and JSON's numbers.
   - The rule does not say which way a default goes, only that it is written and tested.
-- **A keyed call may be sent a second time, at once and under its key, when a kept
-  connection fails before any answer** (17 Nov 2026, Greg; the same section). It is Go's
-  own behaviour, kept on purpose and stated: `performOnce` may be sent again, `perform`
-  never, `ask` may be, and each second send is logged.
-  - **Why kept.** It is none of the three retries cusoon2 refused in its DEV-714: it
-    never follows a timeout, has no delay and keeps the key. Of a charge's three cases it
-    turns two that are `Unknown` today into a recorded answer and leaves the third as it
-    is. A key already means a repeat is the same call, and the runner relies on that after
-    a crash. cusoon2's JVM very probably does the same today, unchosen.
-  - Not taken: the second send turned off, the letter of DEV-714.
-  - Reopen if a service is found that charges twice under one key, or if a second send is
-    ever seen to end worse than `Unknown`.
-  - A 429 to the second send is `Unknown` since 4 Dec 2026 (DEV-1542, below); the second
-    send is kept.
 - **A restriction is carried by a form that looks special, or by a type, and not by a rule
   on how an ordinary call's argument is written** (17 Nov 2026, Greg; `doc/gates.md`, "The
   table is printed"). The `sql` literal and the lists look like Kogo's own, so their
@@ -1248,15 +1204,6 @@ Each entry: what was decided, why, and what would reopen it.
     types, through a handler `main` does not mount (18 Nov, below).
   - Not taken: the `routes` list.
   - Reopen at five routes.
-- **The printed table names an operation's outside step on its first line, beside the
-  gate** (17 Nov 2026, Greg; `doc/lists-assessment.md`, choice C; `doc/gates.md`, "The
-  table is printed"). It is the one part of a role's order the table hid; the rest follows
-  from the row's form and an effect's three steps. About 5 / 5. That the gate runs a second
-  time after an outside step is left to the spec alone. If DEV-894 takes a call form, the
-  prelude's signatures come with it and this still stands.
-  - Not taken: only the spec's table; a line of order on every entry, which prints
-    `gate, work` on most.
-  - Reopen if a reader is found misreading a row's order from the table.
 - **A `job` or `effect` that no `work` list names is an error** (17 Nov 2026, Greg;
   `doc/lists-assessment.md`, choice D; `doc/work.md`, "The list of work"). The checker
   refuses it, with a message that says to add it to a list's queues. About 10 / 10.
@@ -1341,7 +1288,7 @@ Each entry: what was decided, why, and what would reopen it.
   which it is not made: "An effect someone is watching" (`doc/work.md`, agreed 17 Nov) is
   withdrawn for the charge. The charge behaves as the Kotlin's does today: owed until
   recorded, open while not failed and with no charge id (`hasOpenStripeChargeJob`
-  unchanged), a crashed row replayed under its key after the lease, the poll's three
+  unchanged), the poll's three
   fields as they are, the reset statement as the Kotlin prints it. `not_after` stays a
   runner's column with its one meaning, used by mail as in the Kotlin. It replaces
   `doc/charge.md`'s Q1, Q2, Q4 and Q5, which it closes.
@@ -1400,22 +1347,6 @@ Each entry: what was decided, why, and what would reopen it.
   - Not taken: `enter` once and each later step binding for itself: unbound, the runner
     finds no row to hand the step.
   - No reopen condition was given.
-- **The runner's key has one text for every effect: `<table>-<id>`** (18 Nov 2026, Greg;
-  the text the lead's, 18 Nov; `doc/charge.md`, Q8; `doc/work.md`, "A key comes only from
-  the runner"). The effect's table name without its schema, a hyphen, and the row's id as
-  Postgres writes it as text, as `stripe_charge_job-0193a1f2-...`. No effect states a
-  prefix. The Kotlin adopts that text for the charge and the card job
-  (`cusoon2-charge-<id>` and `cusoon2-card-<id>` today) before its effect runner is live,
-  so a side-by-side run sends the same header and a row in flight when Kogo takes over is
-  replayed under the same key.
-  - **Condition, to confirm before the Kotlin changes.** The change is safe only before
-    the Kotlin's effect runner is live, or with the charge and card queues empty: a row
-    that crashed under the old key and is replayed under the new within Stripe's 24 hours
-    is a second charge. `doc/work.md` says that runner is not live. Not checked: what key
-    production's present charge path sends.
-  - Not taken: `key "cusoon2-charge-"` in the effect, a word of the language to keep a
-    string nothing depends on.
-  - No reopen condition was given.
 - **`kogo.http` logs every refused send** (18 Nov 2026, Greg; `doc/charge.md`, Q9;
   `doc/work.md`, "What Go would decide, Kogo states"). A 3xx or 4xx is logged in Go with
   its method, path, status and body. So a decline's code and request id reach support with
@@ -1457,25 +1388,6 @@ Each entry: what was decided, why, and what would reopen it.
   - Not taken: `recovery` taking the statement as a fifth parameter; a role `label` whose
     words `Alert` carries.
   - Reopen if an alert proves hard to read.
-- **The charge queue is not fair between tenants** (18 Nov 2026, Greg; `doc/charge.md`,
-  Q12; `doc/work.md`, "Fair by a column"). It names no `fair`: it says `soonest` of the
-  column a waiting payer's row is stamped with, so waiting payers go first across all
-  tenants, the longest waiting first, then every other row by `next_attempt_at`. Mail
-  keeps `fair tenant_id`. This reverses item 9 of the Ruling on PR 66. *Superseded 23 Nov
-  2026 by "A worker keeps the loop over tenants" (DEV-1129) below: within a tenant, and no
-  `fair`.*
-  - **Why.** Fairness is so that one tenant's flood is not felt by another. In mail it is
-    felt. In charges the only one who feels a wait is a payer, and with `fair` a payer
-    waits behind one unwatched charge for each other busy tenant, where without it never.
-    With no `not_after` on a charge (above), the order is the only protection a waiting
-    payer has.
-  - **Accepted cost.** One tenant's invoice run delays another's until it is done; nobody
-    watches either. It differs from the Kotlin's pass, which serves this queue a tenant at
-    a time: a difference of timing, of the kind accepted for "Each queue is served on its
-    own".
-  - Not taken: `fair tenant_id` with `soonest` within a tenant (the Ruling on PR 66, item
-    9); fair only among unwatched rows, a new rule of the runner's.
-  - Reopen if a tenant's invoice run is ever held long enough by another's to matter.
 - **The row a step takes is a data class the application declares, read by the runner**
   (18 Nov 2026, Greg; `doc/charge.md`, Q13; `doc/work.md`, "Discover, then enter"). The
   runner fills it from the effect's table by id, locked, in each of the row's
@@ -1883,20 +1795,8 @@ Each entry: what was decided, why, and what would reopen it.
   "with the CSRF checks"; open in `doc/origin.md`.
 
 - **Serving a gated row** (19 Nov 2026, DEV-961's run, not Greg; `doc/gates.md`, spec 15.3
-  and 15.5). `rpc.Gated(name, gate, step, work)` is a gated row, and the handler runs the
+  and 15.5). `rpc.Gated(name, gate, work)` is a gated row, and the handler runs the
   list's check, then the gate and the work in one SERIALIZABLE transaction.
-  - **A step runs between the gate and the work, with no transaction open**, as
-    `doc/gates.md`, "The outside step": the gate in a transaction that is rolled back, the
-    step once, then the gate again and the work in one transaction. DEV-961's description
-    also says the step "runs once the work's transaction has committed", which a step that
-    may refuse before the work writes cannot do; the design was followed. Not taken: the
-    step after the work's commit. Reopen: Greg meant the sentence as written.
-  - **The gate's first transaction is rolled back, not committed.** A gate only reads, and
-    until a proof's rules hold it to that (roadmap row 6), a write of a gate whose step then
-    refuses is undone. Not taken: commit, one line fewer.
-  - **A step is handed a proof whose `Tx` has ended**, and a statement on it is a panic, a
-    500, until a proof's rules (roadmap row 6) make it `outside-passes-proof` at compile
-    time. Gated work that is an `action fun` is handed one too.
   - **Gated work that is an `action fun` is `rpc.Outside(name, gate, work)`** (Ruling on
     PR 91, item 11; `doc/gates.md`, "An operation that runs wholly outside"): the gate
     once, in a SERIALIZABLE transaction that commits, then the work with none open. The
@@ -1909,9 +1809,6 @@ Each entry: what was decided, why, and what would reopen it.
     looked up (`doc/origin.md`) and Postgres holds it to reading. Not taken: one
     transaction for both, which gives the check a transaction that can write. Reopen: the
     lead meant one transaction.
-  - **A row with both `after` and an `action fun` as its work is refused under `step`**
-    (Ruling on PR 91, item 10): no one has designed it. Not taken: serving gate, step and
-    work all outside.
   - **`examples/25_reply.kg` names a check**, as 22 does, since the driver serves it;
     `examples/26_action.kg` stays `unchecked`, which nothing serves. The gated `action
     fun` that the tests serve is a row of `examples/24_gates.kg`, `testPrinter`. Not
@@ -2009,7 +1906,7 @@ Each entry: what was decided, why, and what would reopen it.
 - **What Kotlin has and the spec does not is refused with a message that names the
   replacement.** Section 14's rows that syntax can see have codes `kotlin-<row>`
   (`kotlin-not-null-assertion`, `kotlin-try`, ...); so do `public` and `protected`, which
-  section 2 rules out (`kotlin-visibility`). Others outside the spec (`!in`, `!is`, `as`,
+  section 2 rules out (`kotlin-visibility`). Others outside the spec (`as`,
   `===`, `++`, `do`-`while`, an infix call) get code `syntax` and the Kogo spelling. The rows
   that need to know what a name refers to (`println`, `apply`, `runCatching`, `java.time`,
   `Sequence`) are left to the checker, and so is whether an annotation names a marker. The
@@ -2082,8 +1979,6 @@ Each entry: what was decided, why, and what would reopen it.
   extension val and an operator that is a binding, so the emitter has one notion of a
   call. A failed expression has an unknown type that fits anything, and an error is
   reported once, at the start of the expression it is about.
-- **The checker knows four prelude types by name**: `List`, `Set` and `Map` for `for`,
-  `Pair` for destructuring and for a map's entries, `List` for an enum's `entries`.
 - **The tree marks a trailing lambda** (`Arg.Trailing`): it fills the last parameter, where
   a lambda inside the parentheses fills the next one, and the two differ when a default is
   skipped.
@@ -2092,12 +1987,6 @@ Each entry: what was decided, why, and what would reopen it.
   others show false errors, each naming something that is declared. Not taken: checking
   them anyway (one typo, many wrong errors) or a parser that recovers past an error (its
   size, to save one rerun). Reopen if ports show syntax errors fixed one rerun at a time.
-- **`check.Check` takes the prelude's files apart from the program's, and only the
-  prelude's may declare a binding** (spec 13). `kogo check` loads the prelude itself, so
-  it knows which is which. Not taken: allowing `external` in package `kogo` and under it,
-  which any file could claim with its package line. An `external` in a program's file is
-  refused where it is declared; with it go `out` and `vararg`, which only a binding may
-  write. Reopen if a program needs Go bindings of its own.
 
 ## Taken checking expected failures (DEV-826), not yet discussed
 
@@ -2309,7 +2198,7 @@ Each entry: what was decided, why, and what would reopen it.
   differs.
 - **A parameter with a default is a pointer in Go**, nil when the call leaves it out, and
   the fun gives it its default, which may read the parameters before it. A constructor's
-  default is written at the call, since it can read no parameter.
+  default is written at the call.
 - **`return`, `break` and `continue` in a value's place: `n += x ?: break` is refused**
   (spec 6), since `n += v` is `n = n + v` and the value is an operand. A `break` inside a
   loop that is itself inside the larger expression is allowed. `break` and `continue`
@@ -2318,12 +2207,6 @@ Each entry: what was decided, why, and what would reopen it.
   `this` is in `Narrowed`, with the type `this` is narrowed to; `Info.Core` is the
   checker's own file; and `check.Subst` gives a declaration's type as one use reads it.
 - **Refused as not yet emitted**, each with its position (`not-yet-emitted`):
-  - what can fail (spec 9): a fun, a lambda or a call in `Info.Fails`, and a call of any
-    fun of `check/core.kg`. The functions on an `Either` value have Go already, since
-    `prelude/` declares them.
-  - SQL and transactions (spec 10): a `Tx` or a `Db` wherever one is written, and each of
-    the five calls. Spec 7 puts one of the two in every fun that touches the database.
-    (Emitted since DEV-832.)
   - a type argument that is nullable where the type parameter is used as `T?`
     (`x.takeIf { }` on an `Int?`): two pointers in Go, and the outer one would not be null
     when the value is.
@@ -2334,8 +2217,8 @@ Each entry: what was decided, why, and what would reopen it.
     as `Outcome<Outcome<Int>>`): the value keeps the Go type it was made with, and an `is`
     test would miss it. A list is copied instead; a sealed value would have to be rebuilt.
   - an interface that implements another or has members and an `out` parameter, a
-    reference to a fun with a default, a `?.` call of a property that holds a function,
-    and a `for` over a `Map` or a `Set`. A local fun or an interface's fun with type
+    reference to a fun with a default, and a `?.` call of a property that holds a
+    function. A local fun or an interface's fun with type
     parameters, and an interface's fun with a default, were here; since DEV-846 the
     checker refuses them (see "Agreed with Greg").
 - **A marker is written nowhere** (spec 11): the checker has enforced it, and it does
@@ -2533,23 +2416,6 @@ Each entry: what was decided, why, and what would reopen it.
   *Agreed with Greg 24 Nov 2026 (DEV-1198), kept as written.*
 - **The raising `db.tx` is `either` around the plain one**: the scope is made once, so a
   rerun raises on the same handle.
-- **The driver is told of a composite type on the connection that first reads one**
-  (*superseded 24 Nov 2026 by "A whole row is read by its fields' names" below*)
-  (`Tx_Known`, called where a statement has a column of one). The types its fields are
-  made of come with it. A `Db` is made from a pool that already exists, so there is no
-  hook when a connection opens; the cost is a map lookup for each such statement. `citext`
-  is an extension's type that the driver cannot derive, and a table's row may hold one, so
-  it is registered as text on the same occasion. The emitter passes the name as
-  `format_type` writes it, quoted where it must be (`"Price"`), and unqualified where the
-  type is on the search path; the prelude finds it with `to_regtype` on the connection's
-  own search path, tells the driver of it by schema and catalog name, and registers it
-  under the written name too. Not taken: carrying the catalog name in `sqlpass.Type`,
-  which would bind the type to the schema it was checked against.
-- **A connection knows a composite type by name until it closes** (*superseded 24 Nov
-  2026 by "A whole row is read by its fields' names" below*). A migration that drops
-  and makes again a type a running server reads leaves the old OID on each connection
-  that read it, and those connections panic on it. Restart the server after such a
-  migration. Reopen if migrations run under a live server.
 - **Postgres sends the absent side of an outer join as NULL, not as a row of nulls**: the
   run-time reading confirms what DEV-837 assumed, and a whole row that an outer join nulls
   is `null`.
@@ -2578,8 +2444,6 @@ Each entry: what was decided, why, and what would reopen it.
   and refuses any other function value there (`type-mismatch`), so no program converts
   one. The nearest case, a block that gives an `Int` where `db.tx` gives an
   `Either<String, Int?>`, is tested and converts the value inside the block.
-- **Not handled**: a deadline for a statement or a rerun, a statement cache across
-  builds, and `kogo schema` (the issue leaves them out).
 
 ## Taken adding what the invoice ledger calls (DEV-841), not yet discussed
 
@@ -2610,11 +2474,10 @@ Each entry: what was decided, why, and what would reopen it.
   (DEV-1205).
 - **One declaration where Kotlin has two or more.** `listOfNotNull(vararg elements: T?)`
   covers Kotlin's single-element overload; `List<T>.plus(elements: List<T>)` stands for
-  Kotlin's `Collection<T>.plus(Iterable<T>)`, since Kogo has no `Iterable`, and the
-  one-element `plus` waits for a call; `coerceAtLeast` and `coerceAtMost` are on `Long`
+  Kotlin's `Collection<T>.plus(Iterable<T>)`, since Kogo has no `Iterable`;
+  `coerceAtLeast` and `coerceAtMost` are on `Long`
   only. `Set<out T>.contains(element: T)` takes a `T`, as Kotlin's does by
   `@UnsafeVariance`.
-- **A `for` over a `Set` is still refused by the emitter**, as before; no call needs it.
 
 ## Taken growing the prelude for the stage-1 ports (DEV-828), not yet discussed
 
@@ -2657,18 +2520,16 @@ Each entry: what was decided, why, and what would reopen it.
   and 405's are empty, with `Allow: POST` on a 405.
 - **The answer is written inside the transaction**, so an answer with no JSON, a `NaN`
   or a `Long` past the limit, rolls back as any other panic does.
-- **The reruns' limit is checked before each rerun, from when the request arrived**: an
-  attempt under way is never cut, and there is no pause between reruns, as `db.tx` has
-  none. The rerun code is `db.tx(serializable = true)`'s, now `kogo.SerializableTx`,
+- **The reruns' limit is checked before each rerun, from when the request arrived**.
+  The rerun code is `db.tx(serializable = true)`'s, now `kogo.SerializableTx`,
   which asks the caller before each rerun.
 - **The handler is `rpc.NewHandler(table, pool, env, logger)`, with a `Limit` field**,
   and serves `POST /<name>`; `main` mounts it under its path with `http.StripPrefix`.
   It makes each request's `Db` from the pool and the request's context, so a client that
-  goes away cancels its statements, which panic: a 500 in the log.
+  goes away cancels its statements.
 - **The log is `log/slog`**: per request a line `served` with `request` (a new `Uuid`),
   `operation`, `outcome` (`ok`, `refused` or the status) and `duration`, since slog's
-  `time` is the line's own; a line `rerun` with
-  its `cause`, `serialization failure` or `deadlock`; a line `panic` with `message` and
+  `time` is the line's own; a line `panic` with `message` and
   `trace`. A 400's problem is not logged; its body tells the caller. A panic anywhere
   in the request, its reading too, is a 500 with that line.
 - **`NewHandler` panics if the table lacks an enum's entries that some input reaches**,
@@ -2679,8 +2540,6 @@ Each entry: what was decided, why, and what would reopen it.
   since only `main` knows which proxy to trust. A header's first value is its value;
   `header("Host")` is the request's host, which Go keeps out of its headers,
   and null when it had none (DEV-1740), not Go's `""`.
-- **Not handled**: the request's `Content-Type`, which belongs with the CSRF checks.
-  The body's size is the Handler's `MaxBody` (DEV-1056).
 
 ## Taken refusing import cycles (DEV-844), not yet discussed
 
@@ -2967,9 +2826,7 @@ Each entry: what was decided, why, and what would reopen it.
 ## Kotlin compatibility (DEV-894), agreed with Greg 18 Nov 2026
 
 - **Kogo source does not have to compile under kotlinc, and nothing runs it on the JVM:
-  choice (c)** (18 Nov 2026, Greg, in a Zed session over DEV-894's report). When a Kotlin
-  original is deleted, its comparison is kept by recorded answers (below; reversed 7 Dec
-  2026, "The Kotlin goes with no recorded answers" at the end). Strict Kotlin
+  choice (c)** (18 Nov 2026, Greg, in a Zed session over DEV-894's report). Strict Kotlin
   syntax was there so that an agent who just wrote Kotlin would not find Kogo doing
   something else; but the lists and a way to mark bindings and actions are needed, and some
   were already unlike Kotlin. A Kogo file is 99% Kotlin and is copied as it is read, so
@@ -3001,7 +2858,7 @@ Each entry: what was decided, why, and what would reopen it.
   DEV-933, DEV-912); these lines are the record.
   - **`@Acts` becomes `action fun`.** Greg: "action fun is good." It closes the entry's
     "Reopen with DEV-894" above, and kotlinc refuses it (run on 2.4.21). Respelt in the
-    designs (DEV-931); it is not built, so the spec and the checker take it when it is.
+    designs (DEV-931).
   - **`Uuid.parse` becomes `Uuid.parseOrNull`**: Kotlin's `Uuid.parse` throws on bad
     text, and Kogo's gives null. Spec 12 lists one corner: Kotlin's also reads 32 hex
     digits, and Kogo's does not. `kogo check` already refuses most misuse, the result
@@ -3013,11 +2870,6 @@ Each entry: what was decided, why, and what would reopen it.
     `startOfDay`.
   - **`mise run kotlin` extends to `kogo.time` and `Either`**, which it does not cover
     today. About 40 / 40.
-  - **Recorded answers in cusoon2.** Before an original is deleted, `run.sh` saves its
-    cases, the Kotlin's answers and rows, and compares the port against them from then on;
-    a deliberate change regenerates them under Greg's ruling. About 80 / 20, built before
-    the first original is deleted (DEV-893 holds the order). Not taken: dropping
-    a piece's cases when its original goes.
   - **The cheat-sheet for agents is the examples.** Greg: "we do not want duplication in 3
     places." Each list form gets one example in `examples/`, compiled by the tests; a
     short page points at them and names Kogo's own words. A misfit's error prints the
@@ -3027,13 +2879,6 @@ Each entry: what was decided, why, and what would reopen it.
 - **The lists keep bare words, with no `::` or colons** (18 Nov 2026, Greg: "pretty happy
   with the bare syntax"; `doc/gates.md`, `doc/work.md`, `doc/lists.md`). A gate of its
   own, a shared gate and `ungated` are kept. These change:
-  - **The outside step is spelt `after`**: `updateBooker gatedBy updateBookerGate after
-    renameLogins`. Greg: "after helps make clear the order." The step must be an `action
-    fun`, so the function says it runs with no transaction (about 5 / 5). It is used once
-    in cusoon2 and kept, over a queued effect (loses the at-once refusal), two operations
-    (the order sits in the browser) and an `action fun` that writes. Not taken: the chain
-    as the list (`gate -> step -> work`): the words carry the checker's rules, and a chain
-    of one would be an unmarked ungated row.
   - **The bare `outside` goes.** A gated operation that is an `action fun` runs with no
     transaction, and its gate runs once: `deletePasskey gatedBy person`. It follows spec
     15.3, where a `Db` means no transaction. Greg: "the list is just ... a list labelling
@@ -3049,12 +2894,8 @@ Each entry: what was decided, why, and what would reopen it.
     kept over CLI convention, so a search for a property finds its flag; cusoon2's scripts
     rename about ten commands, roughly 6 lines. The list's name stays: `main` calls it by
     it.
-  - **No commas in any list; one entry per line.** The work list repeats `queue` on each
-    line, and spec 15.1's `api ops { me, updateJob }` goes to one per line. *Superseded
-    19 Nov 2026 by "A list's entries are separated by a comma, a new line or both"
-    (DEV-947, DEV-948) below.*
   - **An effect's and a job's lines are in a fixed order, the order they run**, and the
-    checker refuses any other (about 10 / 10): settings `find`, `fair`, `soonest`,
+    checker refuses any other (about 10 / 10): settings `soonest`,
     `attempts`; steps `enter`, `prepare`, `act`, `record`; on failure `failed`,
     `recovery`; a job `next`, `run`, `failed`, `recovery`.
   - **Job, effect and the work list are kept.** A job's example includes a test that
@@ -3091,13 +2932,6 @@ Each entry: what was decided, why, and what would reopen it.
 
 ## The test form (DEV-929, DEV-938, DEV-940), agreed with Greg 19 Nov 2026
 
-- **A test is a value, `test("sentence") { tx, env -> ... }`, named in a `tests` list**
-  (reversed by DEV-1456, below: a test is a declaration) (Greg, 19 Nov 2026: S3 of DEV-938, after the trial translation of
-  `InvoiceLedgerServiceTest.kt`). The checker takes the environment's type from the list,
-  so a test writes no `: Test<Env>`. Every test breaks after `=`, the sentence on the next
-  line; ktfmt 0.58 breaks the same Kotlin the same way, and Kogo has no formatter (Greg:
-  agents are trusted), so `examples/23_test.kg` is the layout. Not taken: (b), the sentence
-  in a comment; S1, S2, S4. Reopen if the layout drifts across the translated tests.
 - **`tx.refusal(sql"...")` in place of `assertFails`** (Greg, 19 Nov 2026). A test sees a
   statement Postgres refuses as a value, `Refusal?` with SQLSTATE, constraint and message,
   run in a savepoint, in test files only. Panics stay bugs and are never caught, tests
@@ -3112,33 +2946,15 @@ Each entry: what was decided, why, and what would reopen it.
 - **The runner, not each application's helper, gives an in-process call's refusal its
   rollback** (the lead): an operation called from a test that returns `Left` leaves
   nothing behind, as the server's rollback does. Not taken: every application wrapping each
-  call in `tx.atomically`. Not built in DEV-940: a test cannot call an operation until
-  `kogo.test.request` exists, and that issue builds this with it.
-- **The list names its environment: `tests name<Env> { a, b }`** (Greg, 19 Nov 2026, the
-  ruling on PR 76's review). A list of bare names holds no type to infer a test's from, so
-  the list states it once, read as Kotlin's type argument. Not taken: `tests name: Env { }`;
-  the type on the first test only; one environment per program, which rules out a second
-  environment for the stand-in servers. The list's separator stays as built: commas in
-  lists are revisited across Kogo in an issue of their own (DEV-948, "A list's entries"
-  below).
+  call in `tx.atomically`.
 - **A `Db` in a test's environment commits** (Greg, 19 Nov 2026): the rollback covers `tx`,
-  and spec 16.2 says so. **Owed with `kogo.test.request`:** whether the checker refuses a
-  `tests` list whose environment holds a `Db`, directly or in a field, decided when tests
-  can call operations in-process. Not taken now: the refusal, before any test needs a `Db`.
+  and spec 16.2 says so.
 - **The refusals buried in application code and the panics tests expect** (three and two,
   found in cusoon2's tests by DEV-940's handoff) are decided file by file when cusoon2's
   tests are translated (Greg, 19 Nov 2026).
 
 ## Taken building the test form (DEV-940), not yet discussed
 
-- **A list names vals of its own file, each in one list.** A cusoon2 test file is one
-  class of tests, and a failure is reported with the file the list is in. Not taken: any
-  val in scope, as `api` names funs, which needs each val's file carried to the emitter and
-  lets one test run twice.
-- **A test that no list names is a compile error**, whether it states `Test<Env>` or no
-  type: left out of its list it would silently never run, the one failure a list of names
-  invites. Not taken: running every `Test` val of a test file whatever the list says, which
-  makes the list decoration.
 - **`kogo test <dir> <out> <main>` builds and runs the application's Go test main.** The
   environment holds handles only Go can make (a clock, the stand-in servers), so a Go main
   must exist, as the server's does; it calls `test.Run(ctx, pool, out, envs...)` and
@@ -3146,14 +2962,6 @@ Each entry: what was decided, why, and what would reopen it.
   runs it. Not taken: `kogo test` writing a main itself, which could build no environment
   but `Unit`; `kogo test` only emitting, leaving the run to the user, which the issue's
   "runs each test" rules out.
-- **The runner finds the lists; the main gives only environments** (the review of PR 76).
-  Each emitted list registers itself as its var is initialized, and `test.Run` runs every
-  list registered with the first environment of its type. `kogo test` hands the test main
-  every list's name and place (`KOGO_TEST_LISTS`), so a list in a package the main does not
-  import fails as `not-linked`, and a list with no environment of its type as `no-env`.
-  Not taken: the main naming each list, which runs a list it leaves out nowhere and says
-  nothing; `kogo test` writing a Go file that imports every package with tests, which the
-  main would still have to import.
 - **`tx.refusal` panics on a statement Postgres stopped rather than refused** (the review
   of PR 76): SQLSTATE classes 08, 40, 53, 57, 58 and XX. Otherwise a test checking only
   `refusal != null` passes on a timeout. Not taken: a list of the refusals (classes 22, 23,
@@ -3170,7 +2978,7 @@ Each entry: what was decided, why, and what would reopen it.
   file/line/column, not in place of them. Not taken: the position of the panic alone, which
   for a bug deep in application code names no test.
 - **`Refusal` is an external class with three vals** (`sqlState`, `constraint`,
-  `message`), not a data class: a prelude file holds bindings only. So two refusals are not
+  `message`), not a data class. So two refusals are not
   compared with `==`; a test compares the fields it means. Reopen if tests want
   `assertEquals(Refusal(...), ...)`.
 - **A binding's parameter with a default is a pointer in Go, null when left out**, as an
@@ -3205,9 +3013,9 @@ Each entry: what was decided, why, and what would reopen it.
 
 - **A list's entries are separated by a comma, a new line or both, with a comma allowed
   after the last**, as Kotlin separates a collection's (Greg, 19 Nov 2026, choice A of
-  DEV-947). One helper in `syntax/parse.go` reads the `api` and the `tests` list; spec
-  15.1 states it and 16.1 points there. An entry of more than one word (a row with
-  `gatedBy`, `after`, `ungated`) stays on one line, since a line end ends it. Supersedes
+  DEV-947). One helper in `syntax/parse.go` reads the `api` list; spec
+  15.1 states it. An entry of more than one word (a row with
+  `gatedBy` or `ungated`) stays on one line, since a line end ends it. Supersedes
   DEV-894's "no commas in any list". A job's or an effect's parts are not a list: they
   stand one a line, with no commas. Not taken: B, commas only between bare names, which
   needs an exception for rows with words; C, commas only within a line, with no trailing
@@ -3274,9 +3082,9 @@ Each entry: what was decided, why, and what would reopen it.
   the shared source's package, names it and its extension functions as the prelude does, since Kogo
   imports neither and Kotlin has no default import to add. Not taken: a Kotlin `Either`
   written here, which would test Kogo against itself; a Gradle build.
-- **`Clock.now` has no case**: its value is the time of the run, and the prelude gives no
-  way to build a fixed `Clock`. `Uuid.parseOrNull`, `atStartOfDay` and `toInstant` are
-  DEV-952's (corrected: this line left them to DEV-932, which added none).
+- **`Clock.now` has no case**: its value is the time of the run. `Uuid.parseOrNull`,
+  `atStartOfDay` and `toInstant` are DEV-952's (corrected: this line left
+  them to DEV-932, which added none).
 
 ## Taken making `kogo.time` fail and name zones as Java does (DEV-952), not yet discussed
 
@@ -3338,10 +3146,6 @@ Each entry: what was decided, why, and what would reopen it.
 - **The zone cases index `zone()` by `n * 10 + m`**, as `offsetOf` does: by `m` alone
   they never reached indices 8 to 12, the offsets, which DEV-952's cases therefore never
   compared. Not taken: reordering the list, which `m`'s edges reach only 10 of 15 of.
-- **`LocalTime`'s text is tested in Go, not in `mise run kotlin`**: no prelude function
-  gives a `LocalTime`, so the shared source cannot make one. Not taken: adding
-  `ZonedDateTime.toLocalTime()` for the check alone. Reopen when a port needs a name that
-  gives one.
 
 ## Taken parsing and checking the `api` list's forms (DEV-950), not yet discussed
 
@@ -3355,12 +3159,12 @@ Each entry: what was decided, why, and what would reopen it.
   neither word. Not taken: both in the parser, which stops at the first list and gives
   the checker's other errors no chance.
 - **A list's words are not reserved, an operation's name included.** A line that begins
-  with `gatedBy`, `after` or `ungated` goes on the row above and is refused ("a row stays
+  with `gatedBy` or `ungated` goes on the row above and is refused ("a row stays
   on one line: move gatedBy onto a's line"), unless its next word, on that line, is
-  `gatedBy` or `ungated`: then it is the row of an operation of that name. A gate's or a
-  step's name on a later line is refused with the same message. Not taken: refusing the
-  three words as an operation's name, which makes Kogo's lists keep words from Kotlin
-  names. Reopen if a list gains a word that may follow `after` on its line.
+  `gatedBy` or `ungated`: then it is the row of an operation of that name. A gate's
+  name on a later line is refused with the same message. Not taken: refusing the
+  two words as an operation's name, which makes Kogo's lists keep words from Kotlin
+  names.
 - **The check's shape is checked here**, `(Tx, Env, Request): Either<String, Unit>` under
   the code `check-shape`, as `doc/origin.md` names it, since a list that names a check
   must name something. Not taken: leaving the shape to the Origin check's issue (roadmap
@@ -3433,10 +3237,6 @@ Each entry: what was decided, why, and what would reopen it.
   checker makes it fit a `Tx` (an external class has no supertypes in the syntax), and
   the emitter writes it as Go's `kogo.Tx`. Not taken: a Go type of its own, which would
   need a conversion wherever one is passed as a `Tx`.
-- **A plain `db.tx` is run once at READ COMMITTED, and a deadlock in it is a panic, as
-  before; a `Tx` the server opens is rerun on a deadlock** (`doc/gates.md`). Spec 10.7
-  now says so of `db.tx`, and a test holds each. Not taken: rerunning a plain `db.tx`.
-  *Superseded 24 Nov 2026 by "A plain `db.tx` reruns on a deadlock" (DEV-1209) below.*
 - **A list's check takes a `Tx`, and a `SerializableTx` there is refused**: the server
   runs it read-only at the database's default and does not rerun it (DEV-964 owns
   `Handler.check`). Not taken: accepting one, which would let it read with no lock where
@@ -3491,11 +3291,6 @@ Each entry: what was decided, why, and what would reopen it.
   end of 15.3, which says 15.1's rows twice; trimming 15.3's bullets to remove the overlap
   with the table's Transactions column, which rewords what the spec promises in a docs
   change. Reopen on a measured wait that is felt on an operation asked rarely.
-- **The table's first bullet stays**: it names what serves a row (a worker, in
-  `doc/work.md`) without the word, since the spec has no workers yet. Not taken: leaving it
-  to the change that brings workers into the spec, which would drop the shape that most
-  changes outside should take from the one place that says which shape to pick. Reopen:
-  workers come into the spec.
 - **The ungated line with one transaction says "taking a `SerializableTx` or a `Tx`"**, where
   the issue said "taking a `Tx`": 15.2 and 15.3 on `main` (DEV-965) allow either. Not
   taken: "taking a `Tx`", which reads as refusing a `SerializableTx` that 15.2 allows.
@@ -3729,11 +3524,7 @@ The three entries of 18 Nov 2026 are built as they say. What they left open:
   `TestEmittedGoRuns`): a property renamed on one side alone does not build. Not taken:
   emitting the prelude's data classes into a generated file beside the hand-written Go (a
   build step and a file to keep fresh, about 40 code lines); a binding that takes the
-  properties as arguments, which changes what a Kogo program writes. An application's own
-  extension needs more, which is open (`doc/work.md`, "Open"): its Go is not in this module,
-  so either its author writes the struct by the same rule, which then has to be stated in
-  the spec with the tag and the name of each property, or the emitter writes the binding
-  file's data classes into the Go package it names. Reopen when extensions are built.
+  properties as arguments, which changes what a Kogo program writes.
 - **`Mail` has `date: Instant`, after `messageId`** (Greg, 20 Nov 2026: a resend carries the
   same date, as the application's Kotlin does by building the whole message when it queues
   it). A message needs a `Date`
@@ -3796,8 +3587,6 @@ The three entries of 18 Nov 2026 are built as they say. What they left open:
 - Outbound calls are handles (above), but their timeouts and retries, and workers, have no
   design. (An application's own binding files stood here until 17 Nov 2026: `doc/work.md` has them,
   as extensions.)
-- Operations (spec 15) leave out, on purpose: Origin and CSRF checks; a limit on the
-  reruns of a `db.tx` written in a `Db` operation.
 - **A gate is held to reading (DEV-977, 19 Nov 2026).**
   - **The read-only savepoint goes round a gate on a `SerializableTx` alone.** `doc/gates.md`,
     "What a gate on a `Tx` loses": Postgres's read-only mode refuses a lock with a write,
@@ -3827,17 +3616,9 @@ The three entries of 18 Nov 2026 are built as they say. What they left open:
     `SerializableTx`; roles or triggers, which are the application's schema. Reopen, and
     take the read, when a port has a gate on a `Tx` that calls a database function.
     *Agreed with Greg 24 Nov 2026 (DEV-1198), kept as written.*
-  - **A utility statement a gate reaches is refused**, by Postgres's own tag for it
-    (`commandType` 6, its `utilityStmt`): its tree lists no table, so `truncate` and `lock
-    table` passed, and read-only mode allows `lock table`. Nothing is lost: a gate binds a
-    setting with `set_config`. Not taken: leaving it as a named gap.
-  - **Gaps named, not closed**: a call through a value of an interface's type is not
-    followed to the overrides (the reach walk follows a data class's or object's alone);
-    an advisory lock and a write to a temporary table pass both halves. Not taken:
-    following every override of an interface's fun from a gate (about 6 code / 3 test
-    lines), which refuses a gate when any one implementation writes; refusing the
-    advisory-lock functions by name, which re-reads what Postgres allows. Reopen when a
-    port's gate calls through an interface or takes an advisory lock.
+  - **Gaps named, not closed**: an advisory lock and a write to a temporary table pass
+    both halves. Not taken: refusing the advisory-lock functions by name, which re-reads
+    what Postgres allows. Reopen when a port's gate takes an advisory lock.
   - Reopen if a port's gate must write, which the design gives to an ungated operation.
 
 - **The logins' names (DEV-990, 20 Nov 2026).** `error`, `List.none`,
@@ -4162,8 +3943,7 @@ From Greg's rulings of 21 Nov 2026 on DEV-1053, and the calls they left open.
   and would have to hide a logger and its call inside a value; a function with no
   endpoint, which cannot say which call was refused; `ask` taking the function that
   reads the answer, so every `Left` is logged, which costs a lambda at each call and a
-  generic `ask`; general logging, which stays open under "Printing is an action" (19 Nov
-  2026) and is not reopened here.
+  generic `ask`.
 - **Its line is `kogo.http: refused in a 2xx`, with `method`, `path` and `why`**, at WARN
   to the handle's logger, the one a failed call is written to; `why` is cut at 4 KiB, as
   a refused body was until DEV-1225. Not taken: `kogo.http: failed`, the failed call's message, which
@@ -4271,8 +4051,7 @@ From Greg's rulings of 21 Nov 2026 on DEV-1053, and the calls they left open.
   never on the wire, may be named by an alias. Not taken: accepting the alias, as Kotlin
   would any name in scope. Reopen if a port needs the alias in a list.
 - **An import of one declaration twice under the same alias is `duplicate`**, as is an
-  alias that meets another import's name; an import without `as` repeated stays
-  accepted, as before. Not taken: comparing aliases' targets, a line for nothing.
+  alias that meets another import's name. Not taken: comparing aliases' targets, a line for nothing.
 
 ## A port keeps its Kotlin's shape (DEV-1080), 22 Nov 2026
 
@@ -4433,8 +4212,7 @@ table stand.
   difference (`hSortCalls`). Not taken: matching the JVM's sort call for call. Reopen
   when a port's selector has an effect that adds up.
 - **A `Map` compares its entries in any order, and writes itself `{k=v}`**, as Kotlin's,
-  on the same `ordered` keys as a `Set`. `for` over a `Map` stays unemitted: no port
-  needs it yet.
+  on the same `ordered` keys as a `Set`.
 - **`abs` needs no import**, as section 12 lists it with the numbers, where Kotlin's
   needs `import kotlin.math.abs`, which `kogo check` refuses: a port drops the import.
   So `kotlin/builtins` has no case for it, kotlinc needing the import; prelude/kogo's
@@ -4460,12 +4238,6 @@ table stand.
 
 ## A cusoon2 step that runs `kogo/run.sh` is an ordinary run (DEV-1106), 23 Nov 2026
 
-- **The clerk starts a port's Fix as it starts any other** (Greg, 23 Nov 2026:
-  DEV-1091's way A), since the wrapper clones Kogo's `main` beside every cusoon2
-  run's clone (cusoon2's DEV-1105). `doc/clerk.md` keeps the clerk's own
-  `kogo/run.sh` before `Checked:`, which tests the head it vouches for, and a step
-  that lands in the other repository stays a local run. Not taken: keeping the
-  local Fix. Reopen if a run's `kogo/run.sh` fails where the dev VM's passes.
 - **The `fix:` bullet points to How the next step starts** (the lead's Ruling,
   23 Nov 2026), so it stays true whether the command prints a `lin local` line or,
   after cusoon2's DEV-1116, the phrase alone. Not taken: the Review's wording,
@@ -4846,20 +4618,6 @@ agent's where marked.
   taken: only where `kogo check` finds it nullable, which reads a null asserted with
   `"name!"` as a row of nulls; null when every field is, the prefix form's rule, which
   loses a row of nulls.
-- **A select with a composite column is wrapped once more, in `select * from (...) _
-  offset 0`**, so that Postgres does not fold it into the select of the fields and work
-  out a function or a subquery that gives a composite once for each field. Not taken:
-  only where the column is not a plain reference. *Superseded 24 Nov 2026 by "A program
-  is promised only the schema it was checked against" below.*
-- **The outer select tests `'<type>'::regclass is not null` for each composite type
-  read**, a table's row included: Postgres plans a prepared statement again when a
-  relation it names changes, and a type made with `create type` is otherwise none of
-  the statement's, so a held connection read a moved field's old place as null. The
-  test leans on Postgres's source (`setrefs.c`, "Check for regclass reference"), not its
-  documentation, and `TestMovedFields` guards it. Not taken: leaving types made with
-  `create type` to the restart. `regclass` finds a relation, so an index named as the
-  type in an earlier schema of the search path would be named instead. *Superseded 24
-  Nov 2026 by "A program is promised only the schema it was checked against" below.*
 - **Up to 15 to 40 µs more planning on a call Postgres plans afresh is accepted**, for
   a read of a whole row of 24 fields, on top of the wrap's 20 µs (DEV-1167); reads of
   many rows come out faster through the driver (DEV-1168, point 6).
@@ -5184,9 +4942,6 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   cannot type.
 - **A map's `keys` shares the map's keys** (`Map_Keys`): a `Set`'s `+` and `-` build
   their own, as everything that adds to `ordered` already must.
-- **`!in` stays out**, as the brief allowed: DEV-1184, the check a widening of the
-  subset brings, is about 350 code lines, far above the brief's 20. `!(x in c)` says it.
-  Reopens with DEV-1184.
 
 ## Five faults DEV-1198's trials found, mended (DEV-1225), 25 Nov 2026
 
@@ -5836,15 +5591,6 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   author would reach for it, which owes Java's behaviour with no JVM
   to check against once the Kotlin is gone. `Regex` breaks it until
   DEV-1354.
-- **`layout` is imported by name, marked `@imported` in its binding**
-  (spec 13): a binding with a receiver is otherwise a member, never
-  imported, and `layout` would then not show in a file's imports. Not
-  taken: a top-level `layout(at, example)`, which reads unlike the
-  Kotlin a port writes, or a list of such names in the checker, which
-  the binding would not show. Reopens if bindings come to declare
-  members inside their class, which would make every top-level binding
-  with a receiver an extension, as in Kotlin. *Superseded 30 Nov 2026 by
-  "`layout` is a plain function" (DEV-1358) below.*
 - **The checker reads the example with Go's own rules**
   (`time.nextStdChunk`): longest first, and `Jan` or `Mon` before a
   lower-case letter is no piece, so `"Janpm"` is refused where a
@@ -6215,12 +5961,7 @@ From the Roc stream (DEV-1384), ruled by Greg on 1 Dec 2026.
   taken: a `db.tx` block alone, which needs the call told apart from
   the lambda and lets a fun of the program's own that takes a
   `(Tx) -> A` through.
-- **Not held: a local `fun`, or a lambda made outside the block, that
-  assigns the `var` and is called in the block.** Spec 10.7 says so.
-  Not taken: following a call to what it assigns, a walk of each
-  call's body for an effect, which the rule's 15 lines do not need.
-  Reopen with a port that meets one.
-- **Not held either: a `var` of the block assigned in
+- **Not held: a `var` of the block assigned in
   `tx.atomically { }`**, which runs once and is not handed a `Tx`, so
   the value outlives a savepoint rolled back. Spec 10.7 says so. Not
   taken: telling `atomically`'s lambda apart by its callee, outside
@@ -6237,23 +5978,6 @@ From the Roc stream (DEV-1384), ruled by Greg on 1 Dec 2026.
 From DEV-1399's and DEV-1402's answers; Greg's yes, 1 Dec 2026, having
 asked where the backstop is.
 
-- **A Kogo PR that changes more than `.md` files runs cusoon2's
-  `kogo/run.sh` with `KOGO_CASES=none`**: the port's Kogo tests, the
-  emit against the committed `kogo/go/out`, the wall's `kogo check`,
-  the Go builds and `go test ./cusoon2`, about 7 s warm, and no case.
-  The whole run took about 11.5 min a check, four times a day, in the
-  lane where clerks go one at a time, and in five days caught nothing
-  there the short run does not (one stale emit, two flakes). The
-  backstop is cusoon2's merge check: a port's PR, a pin move included,
-  runs the comparison whole, and `renew` requires it. Not taken: the
-  whole comparison as it was; a comparison filtered to the operations
-  that call a changed prelude name, whose filter misses what a kept
-  case stands on from earlier cases (cusoon2's `kogo/run.sh`, on
-  `KOGO_OPS`).
-- **Given up**: a prelude or runtime function that answers differently
-  from the Kotlin's is found at the next pin move, not at Kogo's merge.
-  Reopen when such a fault is found at a pin move, counted at the next
-  measurement.
 - **`mise run kotlin` gives kotlinc the refused and deviation files in
   one call, each copy in a package of its own, and an error on a file's
   line there counts** (DEV-1403). A file with `package P` is read as
@@ -6484,11 +6208,9 @@ What the issue left to the run:
   changed what it sends. Not taken: a type found of Kotlin's, which
   JSON's number does not split into.
 - **Not now: the `.kg` file and line of the read.** Each read's emitted
-  Go would gain them, and a change to Go cusoon2 has emitted waits for
-  the one batch after the port is code complete (`doc/roadmap.md`).
-  The key is a literal in the source, which is how a line is traced
-  meanwhile. Reopens with that batch, or when two reads of one key on
-  one call cannot be told apart.
+  Go would gain them. The key is a literal in the source, which is how
+  a line is traced. Reopens when two reads of one key on one call
+  cannot be told apart.
 
 ## DEV-1432: the stand-in, the fixed clock and `outside`
 
@@ -6692,12 +6414,6 @@ overrode are left on it.
 - **The runner is `prelude/kogo/work`, `kogo.work`**, not a file
   beside `db.go`: it takes the clock of `kogo.time`, which imports
   `kogo`. Not taken: package `kogo`, with the clock moved.
-- **An attempt is counted at each claim, a replay's too**, and the
-  limit read only after `Act.Unknown` (since 2 Dec 2026, after
-  `Act.NotYet` or `Act.Unknown`: DEV-1436), as the Kotlin counts; so
-  `attempts 1` does not bound the calls of `act`. Not taken: a replay
-  as the attempt cut short. Reopen if Greg wants `attempts` to bound
-  the calls. Reopened, 4 Dec 2026: see DEV-1542, below.
 - **A `Left` or a panic from `prepare` or `record` rolls back what the
   step wrote**: each runs in a savepoint.
 - **A panic in `act` is `Act.Unknown`.** Not taken: leaving the row
@@ -6896,13 +6612,10 @@ unbuilt (gaps 6 and 7).
   leaned to, a send having left once it has a connection, which calls
   every refusal-free failure `Unknown` and tells a caller nothing it
   can use to send again at once.
-- **One `Refused(code, reply)` for a 4xx and a 5xx, at any command**,
-  the greeting and the message's end included; `reply` is the text
-  without the code. Not taken: a case of its own for a 4xx, which the
-  application sorts by the code as a client sorts a service's 4xx (the
-  lead's lean).
-  *Superseded 2 Dec 2026 by "A refused session is `NotSent`"
-  (DEV-1462) below.*
+- **One `Refused(code, reply)` for a 4xx and a 5xx**; `reply` is the
+  text without the code. Not taken: a case of its own for a 4xx, which
+  the application sorts by the code as a client sorts a service's 4xx
+  (the lead's lean).
 - **Security is `SMTP`, `SMTP_TLS` or `SMTPS`**, a string `main` passes
   through from its file: STARTTLS where offered, STARTTLS or nothing,
   and TLS from the first byte, the names Java's Simple Java Mail gives
@@ -7239,9 +6952,6 @@ printed", are the design; these are the choices they left open.
   marked `(in transaction)`, for any queue, not a job's alone. Not
   taken: an application's own non-action binding counted as an ask,
   which nothing marks.
-- **No `(keyed)` mark on `acts`** (DEV-1437): the keyed call and the
-  check that an `act` makes one call are not built (DEV-1436's Scope).
-  It comes with them.
 - **Queues in the order of their names; the names' column aligned
   by `text/tabwriter` with three spaces, and each word below padded
   to nine**, which gives `doc/work.md`'s sample to the space
@@ -7366,37 +7076,6 @@ choices it left open.
   the Kotlin is where each queue's rules are read, each rule kept
   under a test or dropped by name. Reopens if a queue of the Kotlin's
   shape is found running in production.
-- **`performOnce` sends its key as the `Idempotency-Key` header, in
-  the place of one the handle has.** Stripe's name, and the one Go's
-  transport reads for a request it may send again. Not taken: a panic
-  when the handle has the header, as `withHeader` panics, which no
-  service needs and costs a check.
-- **`performOnce` may be sent a second time, at once and under the
-  same key, as `ask` may** (`doc/work.md`, "The second send is kept,
-  and stated"): the call passes Go's transport its body to make again,
-  and the second send is logged. Not taken: never, as `perform`.
-- **`logRefusal` takes no `KeyedAction` yet.** The brief builds three
-  names, and no keyed endpoint of Stripe's says no inside a 2xx.
-  Reopens when a client needs it: one line and its Go.
-- **`EffectKey.text` goes with this PR** (the lead's ruling, 2 Dec
-  2026), as `doc/work.md` said it would when the keyed call landed:
-  with it, an `act` could send the key by hand on a `perform`, which
-  tying the key to the call is for. cusoon2's draft does read it:
-  DEV-1463's `chargeInvoice` logs a decline by it, a stopgap until
-  `Act.Declined` holds the detail (DEV-1483), which DEV-1478 and
-  DEV-1479 now wait on. The checker refuses a read of it; Go keeps
-  `EffectKey_Text` for `performOnce` alone. Not taken: the text kept
-  for the stopgap's sake.
-- **`examples/34_work.kg`'s `book` is the example that charges
-  through `performOnce`**, a courier's booking and not a card's
-  charge: its tests in `cmd/kogo/testdata/work` already read the key
-  off the stand-in's request, once and at each of three attempts. Not
-  taken: a Stripe example, which would repeat `doc/charge.md` in a
-  second file.
-- **The printed table shows a keyed call as any action**, by the fun
-  that makes it: `doc/work.md`'s and `doc/charge.md`'s `(keyed)` mark
-  is dropped from their sample tables. Not taken: a mark, which the
-  checker would need to tell the two actions apart for.
 - **The roadmap's queues row lists the slices in the order the lead
   filed them** (DEV-1474, 1476, 1475, 1457, 1477, 1478, 1479, 1480),
   not DEV-1463's numbering, whose 2 to 5 the lead reordered.
@@ -7627,31 +7306,6 @@ said yes to refusing it (spec/15-operations.md 15.5).
   415 in a test's call too, which tests the handler's order again in
   every program's tests.
 
-## A refused replay is a write that may have been made (DEV-1499), 2 Dec 2026
-
-Greg, 3 Dec 2026, DEV-1494's question 2 (a): a replay whose `prepare`
-refuses or panics fails as a write that may have been made
-(spec/18-workers.md 18.3; `doc/work.md`, "Retry is each queue's stated
-choice").
-
-- **The failure is `Failure.Exhausted`, outcome `Exhausted`.** It is
-  the one arm whose meaning includes "a write may have been made" and
-  that alerts with the queue's recovery, and it is what a queue's
-  `failed` and `recovery` already turn into "may have been charged".
-  Its comment widens from "the attempts ran out" to "the runner will
-  not try again". Not taken: `Failure.Unrecorded`, which says the
-  write was made, and the runner does not know that; and a new arm,
-  as `Failure.Abandoned`, which tells ops the cause the alert's text
-  already tells and makes every queue's `failed` and `recovery` grow a
-  branch, a change to the language the issue ruled out.
-- **A replay is read at the claim**, `claimed_at is not null`, in the
-  claim's own select. Not taken: `attempts > 0`, which takes a row
-  backed off after `NotYet` for a replay, though its `claimed_at` was
-  cleared.
-- **The rule reaches spec 18.3 and 18.4**, beside the table of what
-  the runner does, though the issue named only `doc/work.md` and the
-  prelude's comments: the spec states the runner's moves.
-
 ## The lead's watcher (DEV-1529), 3 Dec 2026
 
 - **The lead runs one background wait, `lin watch`** (Greg, 3 Dec 2026,
@@ -7728,115 +7382,13 @@ the table), and the limits are written once.
   lines of how the design was reached; the prelude's comments, which
   are a declaration's rules; this file alone, which nobody reads
   first.
-- **At `attempts 1`**, which each of cusoon2's queues that send a key
-  has, a row never backs off, so 18.7's third limit and the fourth's
-  back-off are closed. Repeated deaths are not: two can write twice
-  and record once. Above 1 all of these open, as they do for the
-  spec's own `bookCourier` at `attempts 3`, and the back-off's are the
-  two silent double charges for which cusoon2 refused a delayed retry
-  (its DEV-714).
 - **Greg's rulings, 4 Dec 2026**, on the list read through with him:
   - The list stands, with the sentence at its head.
-  - A charge or a card save calls the service once, and whatever comes
-    back is final. Asking again by machine is not built. If it is ever
-    wanted, the row first holds the time of its first request that may
-    be out: DEV-1500's column, parked.
-  - A bounded queue's row is replayed once and never twice. DEV-1542
-    builds it, and when it lands it reverses "`attempts 1` does not
-    bound the calls of `act`" of "Taken building the runner's sketch".
-  - A 429 to `performOnce`'s own second send is `HttpFailure.Unknown`,
-    in the binding: DEV-1542 too. Not taken: the clients, which would
-    report every ordinary rate limit as "may have been made".
 - **Not taken**: reading the service's mark of a stored answer, to
   tell a replay truly refused from one that says nothing; reading the
   object back, which can show a write made and never one not made.
-- **Reopens** when a queue that sends a key is to have `attempts`
-  above 1: the column comes first, and DEV-1537's form (e) does not
-  stand in for it. A limit of 18.7 reopens when its reason no longer
-  holds, and not when it is found again.
-
-## A replay's NotMade is tried again (DEV-1537), 3 Dec 2026
-
-Greg, 3 Dec 2026: on a replay (spec/18-workers.md 18.3, 18.4) `act`'s
-`Act.NotMade` is handled as `Act.Unknown`, for that one attempt. The
-abandoned claim's request may have been taken. Where the replay is the
-row's last attempt, the row fails as `Failure.Exhausted` with its
-alert at once; with attempts left, the same key, sent again, gets the
-service's answer to the first request. A later offer is no replay, and
-its `NotMade` fails the row as not made. Its price: a replay the
-service truly refused takes one more offer, or ends `Exhausted`. A
-first claim's `NotMade` is unchanged. The issue's "fails as
-`Failure.Exhausted` only at its `attempts`" is wrong for a bound of 3
-or more, and was corrected by the Ruling on PR 288.
-
-- **The `why` is `an abandoned claim's replay: act not made: <why>`**,
-  as a replay's `prepare` reads `... prepare refused: <Left>`
-  (DEV-1499). Not taken: `act`'s words alone, which would not say why
-  a not-made was tried again.
-- **Not taken**, each with why:
-  - (e) `h.replay || e.Attempts > 0 && h.tries > 1`: a `NotMade` on any
-    later attempt of a bounded queue also tried again. It mends what
-    `NotMade` becomes and nothing else (corrected 4 Dec 2026, DEV-1540).
-  - (a) `h.tries > 1`: the same with no bound, which leaves a refused
-    row of an unlimited queue, a rejected mail, offered every 10
-    minutes without end and without its alert.
-  - (b) keeping `claimed_at` through a replay's back-off, which makes
-    it mean "a request may be out" between attempts, not "held".
-  - (c) a new column marking a replay, which adds a column to every
-    effect table.
-  - Leaving a replay's `NotMade` as not made, with the charge's
-    recovery words saying so.
-- **Reopens** when a queue that sends a key is to have `attempts` above
-  1: DEV-1500's column comes first, not (e) (DEV-1540, above).
-
-## A row is claimed at most `attempts` plus one times; a 429 at a second send (DEV-1542), 4 Dec 2026
-
-Greg's two rulings of 4 Dec 2026 (DEV-1540, above) are built, as spec
-18.4 and `prelude/http.kg` say.
-
-- **A bounded queue's row is claimed at most `attempts` plus one
-  times.** It reverses "`attempts 1` does not bound the calls of `act`"
-  of "Taken building the runner's sketch", and is stricter than the
-  Kotlin.
-- **A 429 to `performOnce`'s own second send is `HttpFailure.Unknown`.**
-  It adds the one case that "What Go would decide" (17 Nov 2026) did
-  not weigh; the keyed second send is kept.
-  - Taken building it: keyed alone, as the ruling names `performOnce`;
-    `ask` sends again too, but a lookup makes nothing, and its 429
-    stays `Refused`. Not taken: every call that sent twice.
-- **Reopens** when a queue that sends a key is to have `attempts` above
-  1 (DEV-1500), or a service is found whose 429 is its answer under the
-  key.
-
-## A key's change fails no row the service guards (DEV-1545), 4 Dec 2026
-
-Superseded by DEV-1558, 5 Dec 2026: no effect sends a key, and the
-limit this sat in went with it.
-
-18.7's seventh limit had a migration that changes a key's text fail
-each row claimed and not recorded, always. cusoon2's card queue
-changed its key and failed none, on purpose: its write spends a
-single-use token, so the service refuses a second write whole,
-whatever its key. The limit now says a migration need not fail those
-rows where the service refuses a second write whatever key it
-carries, and `act` answers that refusal `NotMade`; the migration's
-comment then says so and cites the service. A row whose request never
-left is then made under the new key. One whose write was made is
-refused at its replay, whose `NotMade` is taken for `Unknown` (18.3):
-at `attempts 1` it ends `Exhausted`, and above 1 the next offer ends
-it `NotMade`, each with an alert. Were `act` to answer the refusal
-`Declined`, a made write would end declined with no alert; were it to
-answer `Unknown` in an `unlimited` queue, the row would back off for
-good. That a token is single-use is the application's fact, stated
-and cited there; the spec names no service's token.
-
-- **Not taken**: keeping the rule whole, so that every such migration
-  fails its rows. A row whose write was made reaches a person either
-  way; what the rule adds is failing the rows whose request never
-  left, which the service would have taken.
-- **Reopens** when a service is found that takes a second write
-  spending the same token, or that refuses it only while it keeps the
-  key.
+- **A limit of 18.7 reopens** when its reason no longer holds, and not
+  when it is found again.
 
 ## `?: raise` is one call in the Go (DEV-1485), 4 Dec 2026
 
@@ -7898,8 +7450,8 @@ possible". The checker and the emitter do not change.
 - **Taken building it**: a third test beside the research's two, a
   death at the second write, at `attempts 1`; the row's place in the
   order is kept, since `next_attempt_at` is not written.
-- **Reopens** when a row owes two writes that both must send its key,
-  or an effect is found offering `More` without end in use.
+- **Reopens** when an effect is found offering `More` without end in
+  use.
 
 ## kogo ts knows its own file by its first line (DEV-1560), 4 Dec 2026
 
@@ -8094,7 +7646,7 @@ refuses a second write that spends the same token whatever its key
 keyed call is kept for a later service. So `performOnce`,
 `KeyedAction` and `EffectKey` go, and with them the replay, its 20
 hours and its parked row. It reverses DEV-1482, DEV-1499, DEV-1537,
-DEV-1542 and DEV-1545, whose entries stay as history.
+DEV-1542 and DEV-1545, whose entries were deleted (DEV-2128).
 
 - **An abandoned claim is an attempt whose answer is unknown**, the
   one rule: with an attempt left the row is offered again, and at its
@@ -8360,9 +7912,6 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   Not taken: holding every program, which fails cusoon2's 30
   operations and Kogo's own desk tests the day it lands. It holds
   operations; a queue's passes are not ledgered.
-- **A row of `serveEach` carries no window**, and its `wrote()` fails:
-  each row is a part of one pass, and the pass's list on each would
-  read as the row's. Not taken: the pass's list on every row.
 - **`refused(wrote = ...)` with a line, outside a committing test,
   fails** as `wrote()` does there; a bare `refused()` holds nothing,
   as no record is kept.
@@ -8400,10 +7949,6 @@ DEV-1542 and DEV-1545, whose entries stay as history.
   line, fails the run at the first test it wrote in
   (spec/16-tests.md 16.7). One pass's list read is enough, as one
   call's is. Not taken: every pass's list.
-- **Only a pass of `serve` is ledgered**: a row of `serveEach`'s has
-  no list, so what it wrote neither counts nor is counted, as a
-  refusal's write for an operation; a queue no test can clear must
-  not fail. Not taken: ledgering `serveEach`'s passes.
 - **The ledger is keyed by name and kind**, an operation's
   `list.row` or a queue's name, so that the end can give a queue its
   own message, which says `served.wrote()` of a pass of `serve`. Not
@@ -8488,13 +8033,6 @@ changes to it. `doc/way.md` is the result; this is what was weighed.
   way revised" (DEV-1644) below: a failure goes to one place the
   application wires once, not to an error boundary, and no library is
   named.*
-- **One smoke test an application and one Playwright test for each
-  page that writes.** Not taken: none beyond types, which cannot see
-  that a button is wired; and a test for each behaviour, which comes
-  with the bugs that ask for one. Reopens if a page's bug reaches
-  users past its one test. *Superseded 10 Dec 2026 by "The Kogo way
-  revised" (DEV-1644) below: one browser test a page that writes is a
-  lean, not a rule.*
 - **The schema's three rules**, a uuid key, null where none is true,
   and no trigger or function with a branch without Greg's word, and
   **plumbing apart from rules**: as cusoon2 has them. A uuid key makes
@@ -8646,12 +8184,6 @@ these were kept against the research run's lean, and each says so.
   naming React and Vite as givens, which made a choice of libraries part
   of what Kogo is (see the libraries, below). Reopens if `kogo ts` comes
   to need a library's own types to type a call.
-- **A view and a default decide nothing**: neither holds a length of
-  time, a price or a rate, and neither reads Postgres's clock; every
-  time in a row is written by the program, from the clock it is handed.
-  Not taken: a default stamp that no rule reads, which asks a judgement
-  nobody can make on the day the column is added. Reopens if an
-  application needs a time in a row that the program cannot be handed.
 - **A table's key is what makes a row the only one of its kind**: a uuid
   `id` for a thing the application makes, the two ids for a table that
   joins two things, none for a log; another table points by an `id`,
@@ -9710,10 +9242,6 @@ proposal for `doc/way.md`, which changes only on Greg's word:
 
 ## Nine rules move from the lead's memory (DEV-1699), 12 Dec 2026
 
-- **Sizes in lines go in `AGENTS.md`, rule 2**, which every Kogo
-  session reads, an async run included. Not taken: `doc/lead.md`
-  alone, since a run's Handoff or a research answer gives sizes too.
-  *Superseded 17 Dec 2026 by DEV-1857: the rule is in the pipeline's `steps.md`.*
 - **The tests for a rule of the Kogo way go in `doc/way.md`'s
   opening**, where any session that changes it reads them. Not taken:
   `doc/guide.md`, which only a sitting with Greg reads.
@@ -10191,85 +9719,6 @@ alphabet, random numbers or bytes, or a test that needs fixed digits.
 
 Reopens when the JVM or Go is moved to another Unicode.
 
-## kogo.table: Table, Pile and Cell, and the word change (DEV-1746), 12 Dec 2026
-
-Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
-
-Greg's calls of 13 Dec 2026, on DEV-1669, copied as the lead wrote them:
-
-- **The word for a write to a table is `change`, and it does not
-  spread.** It is written in the prelude's binding file alone, on a
-  binding that writes a table (`put`, `add`); a fun that calls one
-  carries no word, since the table's type in its signature, or a type
-  that holds one, is the mark. Nearly every fun of a checker records a
-  fact, and a spreading word would sit on all of them. In a block
-  handed a `Tx`, a table from outside the block may be read and not
-  handed to anything else, as a value or inside one: the block may run
-  again, as for `var-in-tx`. Not taken: `action`, which spreads and
-  takes no `Tx`; `mutating`; a viral `change fun`.
-- **No marker for files that use tables; a table is refused in a
-  top-level `val` and in an environment.** The author is an agent,
-  whom a line does not slow; the reader has the import and the type in
-  each signature. Greg's reason for the rule: "specifically because of
-  'Go ends the process on that'": a table that outlives one request is
-  one Go map written by two requests at once. Not taken: the marker
-  `Tables` on every binding of `kogo.table`.
-- **A one-slot `Cell<T>` joins them**, `cell(value)`, `get()` and
-  `set(value)`, under the same rules. "It's the perfect design for
-  this: you cannot hide that you are using it!" Not taken: no `Cell`,
-  the parser's place threaded through each answer or kept in a one-key
-  table.
-
-The Pickup's own:
-
-- **The error codes are `change-word`, `table-in-tx`, `table-kept`
-  and `table-key`**; `==`, text and extensions reuse
-  `handle-equality`, `handle-text` and `extension-handle`, by adding
-  the three to the checker's list of handles. Not taken: codes of
-  their own for those three, which say what the existing ones say.
-- **A number as a key is an `Int` or a `Long`.** A `Double`'s NaN is
-  never found in a Go map, where Kotlin's boxed equals finds it, and
-  `-0.0` and `0.0` are one key in Go and two in Kotlin. A `Decimal`
-  would agree with Kotlin (its Go is its text, and `BigDecimal.equals`
-  also tells `1.0` from `1.00`), but no caller needs one: DEV-1669
-  keys by the parser's `Int`s. The Ruling on the Review confirmed
-  this. Not taken: every number, which the sketch's "a number" could
-  mean.
-- **`table-in-tx` asks for a binding of `kogo.table` not marked
-  `change`**, with the handle, or a property read on the way to it, as
-  its receiver, and whose answer holds no handle or is read so in turn;
-  a property of what holds one that holds none is read freely. A fun
-  of the program's own on a `Table`, or any other binding (`first`,
-  `forEach`, a `Map`'s `[]`) on a value that holds one, is refused
-  there, since it may write or hand the handle on; so is a call on an
-  unwritten `this` that holds one, but for such a read. Not taken:
-  following calls, which the call ruled out.
-- **A local `fun` or a lambda made outside the block that writes a
-  handle, called in it, is not refused**, as `var-in-tx` does not
-  refuse one that assigns a `var` (10.7). The Ruling on the Review
-  left the gap to both rules at once, which is Greg's choice. Not
-  taken: refusing such a call for handles alone.
-- **`table-key` checks the type of every call**, and a Table in its
-  type arguments, so a generic fun that makes a `Table<K, V>` is
-  checked where it is called with a key. Not taken: checking
-  `table()` alone, which let a data class key through to a Go panic.
-- **`table-kept` is checked on every environment**: an api list's,
-  a commands list's, a work list's and a test file's; a queue's is
-  its work list's alert's, so it is not checked again.
-  Not taken: the server's alone, since a worker's runner and a test
-  main run requests at once too.
-- **A `Cell` of a handle is allowed**, and is a value that holds one:
-  every rule above follows it in. Not taken: refusing it, which no
-  call asked for.
-- **The Go keeps keys as `any`**, since a Kogo type parameter is `any`
-  in Go and a Go map's key must be comparable; the checker lets in
-  only keys Go hashes. Each handle holds a pointer, so a copy is the
-  one handle. A `Table` keeps its keys in the order first put, as
-  Kotlin's `mutableMapOf`, so `toMap()` is ordered as `Map` is.
-
-Reopens if the lexer and parser of DEV-1669 need a key of another
-type, or find a read in a `Tx` block refused that is safe.
-
 ## A local fun a Tx block calls is held to its rules (DEV-1754), 12 Dec 2026
 
 Reversed for the tables by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below; its `var-in-tx` half stands.
@@ -10387,119 +9836,6 @@ The Pickup's own:
 Reopens if the lexer of DEV-1669, written on it, wants a name these
 do not give, or its measure finds `src[off]` far from Go's index.
 
-## The lexer and parser in Kogo, beside the Go's (DEV-1669), 13 Dec 2026
-
-Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
-
-`selfhost/syntax` is `syntax/lex.go`, `parse.go` and `tree.go`
-translated into Kogo, fun for fun in their order, with a printer of
-its own for the tree. It is right when it prints what the Go prints,
-tree or error, for every input, and its tree holds the same places,
-which neither printer writes: every `Pos` in it, the file's head and
-line count, and each sql literal's call and text's offset, in order.
-`mise run selfhost` emits it into
-`selfhost/out` and runs `selfhost/out/compare`, which feeds both every
-`.kg` of this repository and of `$KOGO_SELFHOST_SRC`, every string
-literal of the Go parser's tests (as a file, after a package line and
-as a fun's body), and every file cut short at each 100th character,
-and times both on the Kogo of `$KOGO_SELFHOST_SRC`. The Go compiler
-stays the compiler.
-
-- **A fault is an `Either<Error, T>`, bound where the Go called the
-  fun.** The Go panics and recovers in `Parse` and in `try`; Kogo has
-  no recover, so each fun that can fail answers an `Either` and its
-  `raise(fail(...))` stands where the Go's `fail(...)` did. `try` is
-  `tried`, which answers what its block gives or null and sets the
-  place back on a failure, by `fold`. Not taken: a binding that
-  recovers a Go panic, which would hide each place that can fail.
-- **`nested`, `list` and `entries` are written out at each caller.**
-  Each takes a block that can fail, and such a block is handed to no
-  fun of a program (spec.md 9). `nest` sets the meaning of a line end
-  and answers the one before, which the caller sets back, as the Go's
-  does when its block returns; `entryEnd` is the check `entries` makes
-  between two entries. Not taken: blocks answering an `Either` of
-  their own, `nested(true) { either<Error, T> { ... } }.bind()`, which
-  a probe passed but which writes the types at every call and is
-  longer than the loop.
-- **What the Go sets through a pointer, the Kogo answers.** `number`,
-  `char`, `str` and `sql` answer the `Token` they were handed, with
-  its fields set by `copy`; `classDecl` answers the `ClassDecl`;
-  `file` builds the `File` from piles at its end, and `environment`
-  is handed the file's environment so far and its count of
-  declarations. `escape` answers its text, where the Go writes it to
-  a builder. The parser's place is three `Cell`s and the file's sql
-  literals a fourth, which `tried` sets back as the Go's `try` cuts
-  the slice; `sql` inserts its literal where the list stood before its
-  `${}` were read, as the Go appends it first.
-- **Names.** Go's unexported types take Kotlin's capital (`Token`,
-  `Source`, `Lexer`, `Parser`, `Kind`), and `part` is `LitPart`, since
-  Go's `Part` is the tree's already. A field whose name is a word of
-  Kotlin's is renamed: `Package` `pkg`, `As` `alias`, `Else`
-  `otherwise`, `Fun` `fn`, `Val` `isVal`, `Var` `isVar`, and
-  `Override`, `Const` and `External` take `is` too, beside them. `when`
-  is `whenExpr` and `try` `tried`. Go's `Stmt`, `Decl`, `Expr` and
-  `Type` are sealed interfaces, which Kogo does not let extend one
-  another, so an `Expr` read as a statement is `asStmt(x)`.
-- **Other declarations that differ from the Go's**, each for a cause
-  of Kogo's:
-  - `Lexer.pos` stands for the Go's `pos` promoted through the
-    lexer's embedded `*source`: Kogo embeds no type, so the `Lexer`
-    holds its `Source` and hands the call on.
-  - `utf8Size` is Go's `len` of a string, its count of bytes: a
-    Kotlin `String`'s `length` counts UTF-16 units.
-  - `Source.pos` writes `sort.Search` and `utf8.RuneCountInString`
-    out as loops: the prelude has no binary search, and no count of
-    the code points between two offsets of a `Utf8` (the Handoff's
-    speed fix 2, a name for Greg to allow). *The count's loop
-    superseded 14 Dec 2026 by "Utf8.codePointCount, and Source.pos by
-    it" (DEV-1787) below.*
-  - `unit` is `Lexer.unit(at)`, read at an offset of the lexer's
-    `Utf8`, where the Go's takes the rest of the text as a string: a
-    `Utf8`'s `slice` answers a `String`, which is not read by byte.
-  - `Error.Error` is `Error.text`: the Go's name is what satisfies
-    Go's `error` interface, which a Kogo type cannot, so it is named
-    for what it answers.
-  - tree.go's `Import.Local`, `Test.Text`, `File.IsTest` and
-    `SQL.Typed` are left out: the parser calls none of them, and the
-    checker that does is not ported.
-- **What the translation adds:** `hasPrefix`, the Go's `HasPrefix` of
-  `text[off:end]`, since the `Utf8`'s `startsWith` looks past a
-  `${}`'s end; `isDigit`, Go's `unicode.IsDigit` from `Char.isDigit`,
-  which is false past U+FFFF where Go's is true for a few digits;
-  `quote`, Go's `strconv.Quote`, whose test of a printable character
-  is written for the characters a source holds; `unit` reads its four
-  hex digits by hand, and `escapes` is a map. Kogo writes no hex, so
-  code points are decimal with their U+ beside them. No name joined
-  the prelude: what DEV-1747 and DEV-1758 added was enough.
-- **The printer is written out.** The Go's, by reflection, moved from
-  the parser's tests to `syntax/show.go` as `Show` and `Tree`, which
-  `TestExamples` and the harness both use; the Kogo's prints each type
-  by hand, its fields in the Go struct's order.
-- **The harness reaches the program's funs from inside `<out>`.** An
-  application's Go names only the facade (spec/13-bindings.md 13.2);
-  this is a test of the program, not an application, and Kogo reads
-  no files, so it calls `ParseTree` and `Parse` under `<out>/internal`
-  from `<out>/compare`. Not taken: a commands list, which would need
-  files as a package of Kogo's own.
-- **The comparison is not in `go test ./...`.** It emits and builds a
-  program and runs for over a minute, and it would make every change
-  to the Go parser a change to two: the build tag `selfhost` keeps it
-  out until Greg says otherwise.
-
-The measure, the least of 20 runs over the 151 files of cusoon2's
-`kogo/` at a7884579 (29,675 lines, 1.47 MB), on this VM: the Go parser
-about 98 ms, the Kogo one about 480 ms, 4.9 times. Where the Kogo
-spends it, by pprof: `List.contains`, which compares by `rt`'s
-reflection, behind `t.text in keywords` (about a fifth); `pos`, which
-the lexer asks at every character of a string's text as the Go does,
-and each `Utf8` read's checks; and an `either` closure and its
-allocation at every call. With `List<String>.contains` given Go's
-`slices.Contains`, tried by hand and not kept, it was 3.6 times.
-
-Reopens if the checker follows it (the gate is this measure), if the
-comparison is to run with every change, or when Kogo gains a way to
-hand a failing block to a fun of a program.
-
 ## Utf8.codePointCount, and Source.pos by it (DEV-1787), 14 Dec 2026
 
 Greg's ruling on DEV-1772, 14 Dec 2026, in the sitting's "Mend 1":
@@ -10530,7 +9866,7 @@ UTF-16 units beside a `Utf8`.
 Greg ruled it on 14 Dec 2026 in the sitting on DEV-1772 ("Mend 2"):
 `List_Contains` asks `plain`, as a `Set` and a `Map` do, and for a
 String, an Int, a Long, a Boolean, a Uuid or an enum compares by Go's
-`==` in one loop; every other kind falls to `rt.Equal` as before.
+`==` in one loop.
 Kotlin's meaning is unchanged and `==` itself is left alone. Not
 taken: the research branch's three loops, one a kind, which left an
 enum to reflection.
@@ -10548,8 +9884,7 @@ Go's 109, 3.8 times; `main` at 51756a9, run after it, 570 ms against
 seven-word list went from 120 to 310 ns to 26, and a list of data
 classes is unchanged, about 1,100 ns.
 
-Reopens if `plain` gains or loses a kind, or `==` is given Go's own
-compare: both move this with them.
+Reopens if `plain` gains or loses a kind.
 
 *Superseded in part 14 Dec 2026 by "A fun whose body is one either has
 a twin" (ruling 5): the gate is the compiler itself.*
@@ -10917,39 +10252,6 @@ The lead's and the agent's, on DEV-1799's cuts A and B.
 Reopens if a parallel test is seen to fail for another's database
 copies, or if flips' default cache breaks where no test now runs it.
 
-## A generic fun's own Table checked at its call (DEV-1816), 16 Dec 2026
-
-Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
-
-- **The facts are gathered as the bodies are read and settled once
-  after them**: `tableKey` notes each type parameter it meets as a
-  Table's key, each call of a generic fun is noted, and `keyCalls`
-  then carries "keys a Table" from a callee's parameter to the
-  caller's parameter it is bound to, until nothing moves, and refuses
-  each call that binds a keyed parameter to a type `tableKeys` does
-  not allow. Bodies are read in no order a call follows, so a call
-  can be read before its callee's body. Not taken: walking the
-  callee's body at each call, which the brief named as dearer, and
-  re-reads a body once for each of its callers.
-- **A parameter is keyed wherever its `Table<K, …>` is the type of a
-  call in the body**, the fun's result included, and a call that
-  `tableKey` already refused for its own type is not refused again.
-  Not taken: noting only a Table the fun keeps to itself, which needs
-  to tell kept from returned and refuses nothing more.
-- **`tableKeys` is the one place that says what a key may be**, read
-  by both checks.
-
-- **A refusal names the fun whose body keys the Table**, when that is
-  not the fun called: "twice keys a Table by its T in distinct".
-
-A generic data class's own Table is covered too: it is made by a call
-whose own type `tableKey` checks (`Box<P>(table())`), or in a generic
-fun whose call `keyCalls` checks, and an override that keys the
-class's T keys its constructor's, the same type parameter.
-
-Reopens if a Table keyed by a class's type parameter turns up that no
-call of a fun or a constructor binds.
-
 ## A trial leaves no txCalled behind (DEV-1817), 16 Dec 2026
 
 - **`txCalls` marks a call in `txCalled` only outside a trial**, rather
@@ -10998,46 +10300,6 @@ reading kept, or a new guard of a trial's is added.
 
 Reopens if a program wants `withIndex()` as a value, as
 `xs.withIndex().filter { ... }`.
-
-## A Table's Go map keyed by its key's layout (DEV-1815), 16 Dec 2026
-
-Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
-
-A `Table` boxed each key in a `map[any]int`. It now keeps one plain
-map, chosen in `table()` by the key's Go kind: `int64` for an Int or
-a Long, `string` for a String or an enum, `Uuid` for a Uuid. A key
-is read through a pointer as that type, so none is boxed. This
-replaces DEV-1746's "The Go keeps keys as `any`".
-
-- **`K` stays `any` and the map is picked at run time**, not
-  `Table[K comparable, V any]`: nothing emitted today names a `Table`
-  with a key that is a type parameter (Kogo's tests, examples,
-  selfhost and cusoon2's port), but `table-key` lets one in, and the
-  emitter writes each type parameter
-  as `any`, which Go refuses as a `comparable` argument. So the
-  prelude's Go alone carries the change and the emitted Go does not
-  move. Not taken: writing `comparable` for a type parameter that
-  keys a Table, an emitter change for a case no program has.
-- **Any other key panics in `table()`**, naming `table-key`, where the
-  old Go took any key Go could hash. `table-key` refuses one in a
-  Table whose type names it, and in a generic fun's call whose own
-  type does; it does not see a Table a generic fun makes for itself
-  keyed by its type parameter (`check/table.go`), so a data class or
-  a Boolean bound there reaches `table()` unchecked and now panics.
-  spec.md 7.2 already keeps such a key out of the language, so the
-  panic, which names the rule, is the guard (DEV-1815's Ruling), and
-  the hole in the checker is an issue of its own. Keeping a
-  `map[any]int` fallback put `Get` over Go's inlining budget, and a
-  `Get` not inlined allocates the `*V` it answers.
-  Not taken: the fallback.
-- **Each map holds a place plus one**, so a key not there reads as 0
-  and the lookup needs no second result: that is what keeps `Get`
-  inlined (cost 74 of 80).
-
-Reopens if a key of another kind is let in by `table-key`, or if Go
-lets a type parameter of `any` be a map's key. The first is, a data
-class, by Greg's ruling 1 on DEV-1813 of 16 Dec 2026, built by
-DEV-1821 (`doc/plans/checker-port.md`, C1).
 
 ## A field-by-field `==` for data classes (DEV-1819), 16 Dec 2026
 
@@ -11156,41 +10418,6 @@ Kotlin's: under a name of Kogo's own the pattern is simply Go's, and
 
 Reopens if Kogo comes to promise Kotlin's reading of a pattern.
 
-## A data class keys a Table (DEV-1821), 16 Dec 2026
-
-Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
-
-Built from DEV-1813's `Guide:` note, ruling 1: the emitter writes the
-key's type into the Go (`Keyed_fun`, `Keyed_Get`, `Keyed_Put`) where
-the Table's type names a data class as its key.
-
-- **A data class with a type parameter keys a Table where its type
-  arguments make every property a key**: `Box<String>` does,
-  `Box<Double>` does not, and `Box<T>` in a generic fun does not,
-  since `T` is no key and Go would not compare `Box[T]`. Not taken:
-  refusing every generic data class, which the rule as Greg put it
-  does not.
-- **A generic fun that reads or writes a Table handed in keys it by
-  its type parameter**, as one that makes its own does (`keyCalls`):
-  its `t[k]` is emitted as `Table_Get`, which on a data class's
-  Table reads a key as the wrong layout. Not taken: a third set of
-  Go funs that tells the two apart at run time, which the note's
-  measure of a boxed map's cost rules out.
-- **The refusal names the first property that is no key, and through
-  a nested data class each step to it**; a nullable property, a
-  `Double` and a `List` each say why, and any other names its type.
-- **`toMap` stays `Table_ToMap`** for both, reading `keys` and
-  `values` alone.
-- **A key's data classes are looked into 8 deep and no further**
-  (`keyDepth`), so one that holds itself in a growing type, as
-  `data class B<T>(val x: B<B<T>>)`, ends refused. Not taken: refusing
-  a property whose declared type names a data class it is in, which
-  ends sooner with a shorter message but costs a walk of each type.
-
-Reopens DEV-1815's "Reopens if a key of another kind is let in by
-`table-key`": done here. Reopens if a generic fun needs a data class
-key: a slower general `get` for generic funs only, as the note says.
-
 ## `!is` in an expression (DEV-1822), 16 Dec 2026
 
 - **`!is` is the `!` with `is` right after it, no space**, as `!in`
@@ -11234,386 +10461,6 @@ twice in 939 lines.
 
 Reopens if ported code needs it often enough that `listOf<T>()` reads
 as noise.
-
-## The checker comparison stays out of the merge check (DEV-1813), 16 Dec 2026
-
-Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
-
-Greg's ruling 7 on the checker's port: `mise run selfhost-check`
-joins no check the clerk runs until Greg is weighing a switch to the
-Kogo checker. Each slice's PR runs it first, mends whatever has
-drifted from the Go checker of the day, and gives the result in its
-handoff; so does the first PR of any later work on the Kogo compiler.
-When a switch is to be proposed, it joins the merge check for PRs that
-touch either checker or either parser, for a stretch Greg names. The
-reason is DEV-1772's ruling 6 for the parsers, extended: of 130 PRs
-merged in the 14 days to 16 Dec 2026, 36 changed `check/` outside
-its tests and 18 `syntax/`, and each would be made twice. Not taken:
-the plan's lean, the merge check from slice 6.
-
-Reopens when a switch is weighed, as above.
-
-## The checker's port, slice 1: keys and the comparison (DEV-1825), 16 Dec 2026
-
-Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
-
-Choices `doc/plans/checker-port.md` left open, made in slice 1:
-
-- `Node.kind` is a `String`, the tree type's Go name (`FunDecl`), as
-  the dump prints it. Not taken: an enum, which the dump would map
-  back to the same text.
-- A type parameter is `Param(owner, name, out)`, `owner` a `String`
-  naming its declaration (`fun 3:120`, `type kogo.List`, `alias
-  3:40`). Not taken: a sealed key, a type with three variants for one
-  comparison.
-- A fun is keyed by the node that declares it, a constructor by its
-  class's; `Funcs` holds that key. `copy`, `toString` and `valueOf`
-  come with slice 2, under the class's node with a kind of their own.
-- An import is `Imp(file, local)` to `Qual(pkg, name)`; one with `as`
-  is told by `name != local`, where the Go compares a renamed copy of
-  the package.
-- `Decls.places` keeps each declaration's `Pos`, for an error read
-  from a symbol in another file (`internals`, `overloads`, `conform`),
-  where the Go sets `c.file` and reads the node.
-- `funcs`, `vals`, `types` and `members` keep their keys in a `Pile`
-  each. Kogo's `Map` keyed by a data class is a list, so `toMap()` on
-  a `Node`- or `Qual`-keyed table is quadratic: the dump by `toMap()`
-  took the comparison 82 s, by walking the file's nodes 2 s. Not
-  taken: `toMap()`, until a `Map` keyed by a data class hashes.
-- `checkWith` takes `check/core.kg` parsed by its caller: the Go
-  embeds it, which Kogo cannot.
-- The comparison covers an error when its code is one slice 1 raises,
-  it stands at a node slice 1 reads, and its message is not one of
-  `notYet`'s, those a later slice's fun raises with the same code at a
-  declaration (`twice`, `topLevel`, `marks`). Each slice widens the
-  walk and shortens the list. `extension-marker` waits for `marks`.
-- `KOGO_CHECK_EXT` hands the port's binding files to both checkers,
-  and `KOGO_CHECK_DATABASE` lets the Go checker sign the port's
-  literals, so that an error-free port's facts are compared before
-  slice 6. Not taken: the port's facts compared only from slice 6.
-- Where a Go name cannot stand in Kogo, the port renames it: `val` is
-  `globalVal` and `class` is `classOf`, both Kogo's words; `is` is
-  `isType`, a word too; `Subst` is `substOf`, since it and `subst`
-  would emit one Go name; `builtins` is `builtinNames`, a list of
-  names whose `TypeSym`s are made on lookup; `ForHost` is `forHost`,
-  a fun's name beginning lower case; and a type's `String()` is
-  `text()`, as the plan says. Not taken: the Go's names, which Kogo
-  refuses or emits twice.
-
-Reopens if a later slice finds a key here that it cannot extend.
-
-## Table.getOrPut reads a null value as no value (DEV-1824), 16 Dec 2026
-
-Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
-
-`getOrPut` on a `Table<K, V?>` whose key holds null runs its block
-and puts what it gives, as Kotlin's `MutableMap.getOrPut` does, since
-its meaning is Kotlin's. The Go asks whether a found value is a nil
-pointer only where `V`'s Go type is a pointer, which a nullable is,
-so a table of a type that is never null pays a type's kind and no
-more. Not taken: a null put counted as a value, which is Go's map and
-not Kotlin's. Its block is listed as run in place, once at most, in
-`TestBindingsRunTheirLambdas`, so a lambda there may act.
-
-Reopens if a nullable's Go is ever not a pointer.
-
-## The checker's port, slice 2: scopes, bindings and stand-ins (DEV-1831), 16 Dec 2026
-
-Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
-
-Choices `doc/plans/checker-port.md` and slice 1 left open, made in
-slice 2:
-
-- A scope is a value of `Ctx`, `Scope(parent, depth, names, known)`,
-  pushed by `copy` on the way down. What a block's statements declare
-  and assume is written into its handles, `names` a `Table` and
-  `known` a `Cell` of pairs, as the Go writes its scope's maps, so
-  `stmt` keeps the Go's shape and gives a type alone. Not taken: the
-  plan's `cx = cx.with(name, v)`, which would make every statement
-  give back a `Ctx` beside its type. `depth` tells the `Tx` lambda's
-  scope from the others, where the Go compares pointers.
-- `VarRef` holds the `VarSym` itself, not its declaring node and
-  index: an enum's entries, its `name` and `entries`, `this` and a
-  path of properties have no node to look up. A `Var` is found by
-  `==`, which compares it field by field. Not taken: a key per kind
-  of `Var` without a node.
-- A candidate's binding is a `Cell<Binding>`, read and written as the
-  Go's map is: what `accepts` settles, `byLambda` and `apply` read.
-  Inside `unify`, which reads its binding as given, `settleIn` lets
-  the first type found stand, as the Go's map does once it holds one.
-  Not taken: `accepts` giving back a settled candidate, which moves
-  the Go's filter into a map.
-- `resolve`, `apply`, `operator` and `operate` take the node the call
-  is recorded under and the place its errors stand, where the Go
-  takes a `syntax.Node`: Kogo's `Expr` is no `Stmt`, and a `+=`
-  records its call under the `Assign`.
-- `copy`, `toString` and `valueOf` are made when first called, keyed
-  by their class's node with the kinds `copy`, `toString` and
-  `valueOf`, as slice 1 said.
-- A local is put whole under its node, and a destructuring its list
-  once, so a reading on trial undoes nothing it declared: `trial()`
-  gives an operand its own errors and action flag, and `tried` and
-  `trials` go (the plan, section 2).
-- Two funs of slice 2's files stay out, and a part of a third:
-  `regexPattern`, and `momentText`'s `moment-text`, whose messages
-  are Go's `regexp` and `time.Parse` errors, which no binding gives
-  Kogo; and `panicsOnInput`, which reads slice 5's operation inputs.
-  The comparison leaves their codes out. `layoutExample` and
-  `layoutPiece` are ported (the Review's item 3): they read the
-  example's bytes through `kogo.text`'s `Utf8`, a character at a time
-  as the Go does, and a letter by `unicodeLetter`, Go's table. A
-  digit is `selfhost.syntax`'s `isDigit`, which is false past U+FFFF
-  where Go's `unicode.IsDigit` is true for a few: such a digit in an
-  example is a `layout-word` in the Go and passes in Kogo. Not taken:
-  a binding for Go's `unicode.IsDigit`, for a character no layout
-  holds.
-- What slice 2 needs of other slices' files is ported where it goes,
-  marked so: the head of `sql` (receiver, row type, parameters,
-  result), `builds` without `demand`, and the api lists a test file
-  imports. The queue names `works` makes values are not: the
-  comparison leaves out a file that names a queue as a value, and an
-  error naming one, so a stand-in compared nothing. Without the first, nothing after a query is typed.
-- The comparison covers every node of a file's declarations, bodies
-  included, but the markers on a declaration that is not a class
-  (`marks`, slice 3's). It leaves out the facts of a file that names
-  an api list, a row or a queue as a value, whose types slice 5
-  gives, and an error naming a queue. `notYet` gains the messages of
-  `txCalls`, `acting`, `inferredCycles` and `works` that share a
-  covered code.
-- Renamed, where Kogo cannot stand the Go's name: `this` is
-  `thisType`, `when` is `whenExpr` and `null` is `isNull`, Kogo's
-  words; `handles` is `handlesOf`, beside the list `handles`; `named`
-  is `declOf`, beside slice 1's `named`. A Go `(T, bool)` is a `T?`
-  in `member`, `receives` and `ranked`.
-
-Reopens if slice 3 or a later one finds a scope, a binding or a key
-here that it cannot extend, or a binding for Go's `regexp` and
-`time.Parse` errors lands.
-
-## The checker's port, slice 3: markers, refusals and vals (DEV-1833), 16 Dec 2026
-
-Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
-
-Choices `doc/plans/checker-port.md` and slices 1 and 2 left open,
-made in slice 3:
-
-- A symbol's markers are set in its `Vis` before it is put, by
-  `copy`, where the Go sets `markers` on the pointer after making it:
-  a fun's before `signature`, a val's with its type, a property's and
-  a constructor's as they are made. Not taken: a table of markers by
-  node, which `demand` would read beside the `Vis` it is given.
-- A file's opt-ins are `Decls.optIns`, a `Table<OptIn, Boolean>` keyed
-  by `OptIn(file, marker)`, the Go's `optIns[f][d]`.
-- `inferredCycles` reads `Decls.inferred`, a `Pile` of the funs whose
-  body is `=` with no stated result, which `body` adds to each time
-  it reads one, so its walk takes the pile's funs `distinct()`, as
-  the Go's map holds each once: a trial `ranked` reads again reads a
-  local fun's body twice. The Go
-  reads each `Func`'s `Decl`, and a `FunSym` holds only its node. A
-  local fun is in it, as the Go's `Funcs` has one. Not taken: walking
-  the files' declarations, which misses local funs (the comparison's
-  `n8b-self-inference.kg`).
-- `vals` keys an object by the node that declares it; its search
-  keeps a queue in a `Table<Int, Node>` with a count, `way` in a
-  `Table<Way, Node>` keyed by `Way(g, o)`, and reads the funs with an
-  owner from each type's `methods`. `Table.toMap()` and a `List`
-  grown by `+` take time in the square of their size: by them, the
-  Kogo checker took 7.6 s of the comparison, against 1.8 s by these.
-- `members.kt` and `receivers.kt` write the Kogo tables given `kg`,
-  into `selfhost/check/members_gen.kg` and `receivers_gen.kg`;
-  `check`'s `TestGeneratedKogo` holds them to the Go tables name for
-  name, so a table made again for one and not the other fails
-  `go test`. Not taken: the comparison reading the tables, which only
-  `mise run selfhost-check` runs.
-- The comparison now walks every marker and the file's `@file:OptIn`
-  lines, and the Kogo dump the opt-ins' `ClassRef`s: `notYet` keeps
-  slices 4's and 5's messages alone.
-- `hostsNoFun`'s local fun is `holdsFun`, where the Go's is `fun`,
-  which is Kogo's keyword.
-- The comparison reads `testdata/bindings`, a program with a binding
-  file, so that a rule the Go runs on the program alone is compared
-  on a binding file without cusoon2's port. It sits at the root, not
-  beside the harness: `kogo emit selfhost` reads every `.kg` under
-  `selfhost/`. Not taken: a case in `check`'s tests, which hand the
-  comparison no binding files.
-
-Reopens if a later slice needs a symbol's markers before its
-signature is read, or Kogo's `Map` keyed by a data class hashes.
-
-## The checker's port, slice 4: the effects (DEV-1834), 16 Dec 2026
-
-Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
-
-Choices `doc/plans/checker-port.md` and slices 1 to 3 left open,
-made in slice 4:
-
-- What the Go's `tests` queues with the bodies (`keptEnv`, `env-db`
-  and each test's block) is `testBodies`, a loop run before the
-  bodies', in the order the Go queues it; so `keptEnv` reads at once,
-  and slice 5's callers, `api` and `work`, read it with the bodies
-  too. Not taken: a queue of closures, which section 1 drops.
-- `reachesDb`, which `env-db` reads, is ported now into `work.kg`,
-  its Go's file, the rest of which is slice 5's.
-- `acting` is a `Table<Node, String>` with a `Pile` of its keys, made
-  for each body; `ran` writes `""` where the Go deletes, as a `Table`
-  has no delete. Not taken: a `Pile` of the lambdas `ran` passed,
-  read against at the end.
-- `txCalls` finds a local fun's tree by `Decls.localFuns`, a
-  `Table<Node, FunDecl>`, and a lambda kept in a val by
-  `Decls.keptLambdas`, filled where `stmt` reads the val: a `VarSym`
-  holds its declaration's node, not its tree.
-- `walk` and `children` stand in for `syntax.Walk`, which reads the
-  tree by reflection: they visit each statement and expression, a
-  parent first, in its fields' order. They are in
-  `selfhost/syntax/walk.kg`, the Go's file name, for `table.kg` and
-  slice 5's `call.go` both to call. `nodes` adds the nodes a local
-  is declared at that are no statement, a lambda's and a fun's
-  parameters. `txBreach`'s `own` is the list of the node sets of its
-  chain, not one set copied and grown.
-- `keyed` is keyed by `paramKey`, the type parameter's owner and
-  name: a `Param` holds a `Boolean`, which keys no `Table`.
-- `gateWrites` and `strays` wait on slice 6: they read an api list's
-  operations and `walk` (slice 5's) and the statement the SQL pass
-  signs (slice 6's). `rowOnWire`'s callers are slice 5's; it reads
-  `snake`, the Go's `Snake`, put now into `sql.kg`.
-- The comparison now walks each test file's environment and tests,
-  and both dumps write `Envs`, a line for the file's environment, so
-  that `tests.go`'s errors and facts are compared. Read twice by
-  `ranked`'s trial, with a second `List.plus` so that the trial
-  runs, a table read in a `db.tx` block and an acting lambda each
-  have a case in `check`'s tests, beside the generic call keying a
-  `Table`.
-- The Go checker's `ranked` now undoes `txNames` with the errors, by
-  two lines, though the brief left the Go alone (the Ruling on the
-  Review): a form not taken left its `t` noted, and the second
-  reading noted it again, so an author saw `table-in-tx` twice. The
-  Kogo's `trial` keeps its own `txNames`, which `keep` takes.
-- The comparison fails an input given a database where the Go checker
-  gives `sql-rejected`: a database lacking the program's `search_path`
-  or the role's grants rejects every literal, and the comparison
-  passed comparing no facts. Not taken: a count of facts compared.
-
-Reopens if slice 5 or 6 needs a queue of bodies after all.
-
-## The checker's port, slice 5: the application's lists (DEV-1835), 16 Dec 2026
-
-Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
-
-Choices `doc/plans/checker-port.md` and slices 1 to 4 left open,
-made in slice 5:
-
-- `checkWith` takes `db`, whether the SQL pass has a database, until
-  slice 6 gives it the signer. The Go's `table` refuses every effect
-  with `sql-check` where it has no signer, which leaves the queue nil
-  and changes what `works` says of it; the Kogo's `table` says the
-  same where `db` is false, and nothing where it is true, so the port,
-  checked with a database, keeps its effects. Not taken: a `table`
-  that never refuses, which differs from the Go on every input
-  without a database that holds an effect.
-- What `keptEnv` queues with the bodies goes on a `Pile<Kept>` that
-  `apis`, `commandLists` and `works` fill, read after the
-  declarations' bodies, where the Go's queue runs it. Not taken:
-  calling `keptTable` at once, which puts `table-kept` before the
-  body's errors at one place.
-- The Go's `*API`, `*Queue` and `*WorkList`, filled in as a list is
-  read, are locals made an `ApiFact`, a `QueueFact` or a `WorkFact`
-  at the end; `reaches` puts each again with what its funs reach.
-  A local fun assigns the locals it captures, as the Go's closures do.
-- `Reached` holds the asks and the acts; its tables, `Reads`,
-  `Writes` and `Locks`, read the statements the SQL pass signs and
-  are slice 6's, with `table`'s statements, `gateWrites`'s walk's
-  body and `strays`. `walk` and `overrides` are ported, and
-  `gateWrites` walks each gate.
-- `Interface` is `iface`, and it and `add`'s `wire-name` test tell a
-  letter's case as the Go does, by Go's Unicode table, through two
-  names of Kogo's own in `kogo.text`: `unicodeLower(code: Int):
-  Boolean`, Go's `unicode.IsLower`, and `unicodeUpper(code: Int):
-  Int`, Go's `unicode.ToUpper`. Greg's, 16 Dec 2026, on the review's
-  question: they are Kogo's own and not Kotlin's `isLowerCase` or
-  `uppercaseChar` for `unicodeLetter`'s reason (DEV-1747), a case
-  table moves with the JDK's Unicode. A wire type `élan`, and a type
-  `Élan` reached by `api élan`, are cases in `check`'s tests. Not
-  taken: the rule narrowed to a to z in the Go checker and
-  `spec/15-operations.md`, which changes what the language refuses
-  for a port's sake; ASCII kept in the port as a written difference.
-- `shaped` finds a fun's tree, for `fd.Result` and `fd.Expr`, by
-  `funTree`, among its file's declarations by offset: a `FunSym`
-  holds its node, not its tree. Not taken: a table of every fun's
-  tree in `Decls`.
-- The comparison walks each file's lists, jobs and effects too, and
-  both dumps write a line for each list, operation, queue, work list
-  and command, so `api.go`'s, `work.go`'s and `commands.go`'s tables
-  are compared; `apiValues`, the queue filter and `notYet`'s line go.
-
-Reopens if slice 6's signer does not fit where `db` stands.
-
-## The checker's port, slice 6: the SQL (DEV-1836), 16 Dec 2026
-
-Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
-
-Choices `doc/plans/checker-port.md` and slices 1 to 5 left open,
-made in slice 6:
-
-- The signer is `((SqlAt) -> Signed)?`, null where the Go's is nil.
-  `SqlAt` is the literal's text, its parameters' spans and whether its
-  columns are typed, all the Go's `Signer` reads; `Signed` holds the
-  statement, the fault (a `*sqlpass.Error`) or the failure to ask.
-  sqlpass's `Statement`, `Param`, `Type`, `Column` and `Table` are
-  mirrored as data classes in `sql.kg`, `PgParam`, `PgType` and
-  `PgTable` where the name is the checker's already. checkcmp's
-  `signed` hands a `sqlpass` answer over. Not taken: a signer that
-  gives the Go's types through a binding file, which needs bindings
-  for five Go structs where 60 lines of Go convert them.
-- check's tests' signer stays in `check_test.go`: `run` records each
-  answer it gives, by the literal's text, in the corpus, and checkcmp
-  replays it to both checkers; a literal it never answered is a
-  failure to ask, which the comparison shows. Not taken: exporting the
-  signer from `check` as `TestSignature` in a file that is no test,
-  which grows the Go checker's API for the harness alone.
-- `stmts` is a `Pile<Lit>` on `Ctx`, each literal with its owner, put
-  as a body is read; a trial reads into a pile of its own, which
-  `keep` takes when its form is taken, as the Go keeps or restores
-  `c.stmts[c.owner]`. `stmtsOf` groups it by owner once, each literal
-  once, for `gateWrites` and `reaches`. Not taken: a `Table<Node,
-  Pile<Lit>>` on `Ctx`, which a trial cannot set aside.
-- `regex-pattern` and `moment-text` read Go's engines through
-  `selfhost/ext/engine`, a binding file and its Go, which `mise run
-  selfhost-check` hands to `kogo emit` as `-ext`; the comparison's walk
-  of an input skips a directory named `ext` below it. Not taken: a
-  binding in the prelude, which the brief left alone.
-- `runnerColumns`, the Go's `work.Columns`, is written out in
-  `work.kg`: the prelude's Go holds it, which the Kogo checker cannot
-  import; the comparison holds the two alike.
-- An error inside a literal's text, at a parameter or where the SQL
-  pass found its fault, is compared on any line of the text: such a
-  place is at no node the slices read.
-- covered names the codes slices 2 and 3 raise under a code their Go
-  builds (`type-mismatch`, `list-operand`, `set-operand`, `this`,
-  `bytes-equality`, `handle-equality`, `regex-equality`), which it
-  missed till now; with them nothing of the comparison is not yet
-  covered.
-
-Reopens if the SQL pass's types change, or a second program wants
-Go's engines through an extension of its own.
-
-## The Kogo lexer steps a sql literal a character at a time (DEV-1830), 16 Dec 2026
-
-Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
-
-Where the Go's `sql` steps past a byte that is no template with
-`l.off++`, the Kogo steps the whole character, as its `str` does:
-`template` asks `pos` for the column of the offset it is at, and
-`Utf8.codePointCount` refuses an offset inside a character where Go's
-`utf8.RuneCountInString` counts the stray bytes. A step lands on the
-same offsets at every `$`, `"` and newline, since none is a byte of a
-wider character. Not taken: a `Source.pos` that counts a part of a
-character as Go does, which keeps the Go's line but gives Kogo's text
-a rule its `Utf8` refuses everywhere else. `selfhost/out/checkcmp`
-now counts a source the Kogo parser panics on as a difference, not a
-skip, since the parsers' comparison is not handed `check`'s sources
-and so never saw this panic.
-
-Reopens if `Utf8.codePointCount` comes to count a part of a character.
 
 ## A `T?` and a collection's elements compare by the type's own `==` (DEV-1832), 16 Dec 2026
 
@@ -11665,42 +10512,6 @@ Reopens if an element's type that the prelude walks shows in a profile
 while it keeps `rt.Equal`, or `rt.Own`'s lookup itself does: then the
 emitter passes the `==` in.
 
-## A small table under a data class key holds no map (DEV-1840), 16 Dec 2026
-
-Reversed by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below.
-
-The checker makes about 171,000 tables under a data class key in one
-check of cusoon2's port, most of a few keys, and each made a Go map it
-barely used (DEV-1837). Such a table now holds a nil map while it has
-eight keys or fewer and finds a key by `==` over them; the put of the
-ninth makes the map from the eight. No Kogo source and no emitted Go
-moves.
-
-- **Eight.** Measured against four and sixteen on the Kogo checker over
-  the port: medians of 435.6, 436.8 and 436.6 ms, against `main`'s
-  477.7, within the noise of each other. Eight kept, as the trial had it.
-- **`Keyed_Get` scans in its own body, over the nil map's -1.** Any
-  call in it stops Go inlining it, and its `rt.Ptr` then goes to the
-  heap (DEV-1837's Gotcha); a nil map's lookup answers -1, so the scan
-  only overwrites a miss. The scan compares `*&key`, not `key`: with
-  `key` used twice Go split it into its fields and stored it again
-  before hashing, and a lookup in a large table under a key read from
-  a slice took 39 ns against `main`'s 21; with `*&key` it hashes in
-  place and takes 21. Not taken: the trial's `keyedFind` call, which
-  stopped the inlining; an untyped pointer in place of the `any`,
-  which cost more to inline, not less.
-- **`Keyed_Put` is no longer inlined** (cost 141 or more against 65),
-  and two funs of the checker that called a `get`, `Ctx.prelude` and a
-  closure in `Ctx.declare`, went over Go's budget with the larger
-  `Keyed_Get`. Neither moves anything to the heap, and the check is
-  still about 45 ms faster.
-- **A table under a plain key is left as it is.** The figures measured
-  are of data class keys; a plain key's table finds through `index`,
-  and the same change there was not tried.
-
-Reopens if a profile shows the scan, or a data class key whose `==`
-is dear enough that eight compares cost more than a map.
-
 ## The self-host and the tables are cut (DEV-1841), 16 Dec 2026
 
 Greg, 16 Dec 2026: "Kogo IS built on Go ... So Kogo the language can
@@ -11715,7 +10526,7 @@ and "the simplicity of the Kogo calling model seems central to me".
   changes taken for them: the Kogo parser (DEV-1669) and checker
   (DEV-1825 to DEV-1836), `Table`, `Pile`, `Cell`, the word `change`,
   and the rules `table-kept`, `table-key`, `table-in-tx` and
-  `change-word`. Each such section above points here. `var-in-tx`
+  `change-word`. Their sections were deleted (DEV-2128). `var-in-tx`
   stands whole.
 - **The archive** is the branch `selfhost-archive`, `main` at f40917f,
   the last commit with the self-host and the tables.
@@ -12152,3 +10963,130 @@ Reopens if a partial run is ever taken for a full one.
 Reopens if another name wants `kogo.id` or `kogo.sql` and its Go
 belongs elsewhere, or if the handles' exception is argued from for
 another name.
+
+## `go-name` in `kogo check`, and a typealias that builds (DEV-1079), 25 Dec 2026
+
+Both were parked on 22 Nov 2026; this ends the named deviation from
+"`kogo check` is the only gate" recorded there.
+
+- **`kogo check` runs the emitter and keeps its `go-name` refusals**, as
+  `kogo ts` and `kogo table` do, writing nothing. The Go names are the
+  emitter's to make, so package `check` alone gives no `go-name` but the
+  interface's `string()`: the gate is the command. It costs about 40%
+  more time in each check (the lead's ruling, 25 Dec 2026: kept). Not
+  taken: a copy of the naming in `check` (about 250 lines); a pass that
+  writes the types alone, which could miss what `kogo emit` refuses.
+  Reopen if another caller of `check.CheckWith` needs the refusal.
+- **`not-yet-emitted` stays `kogo emit`'s**: a debt and no rule.
+- **An alias that names a type alone stands for it** (spec 3.5): it
+  builds its value, names its constants and its data object, and is
+  tested for by `is`. A variant, `A.Ok`, is refused, as in Kotlin
+  ("unresolved reference 'Ok'"). A
+  call passes over an alias its file cannot see, so an `internal` one
+  beside a public fun of its name is `internal`, as a constructor is.
+  Asked of `internal typealias PRow = Row` beside `fun PRow(n: Long): Int`
+  in package `b`, kotlinc 2.4.21 takes both and reads another package's
+  `PRow(1)` as the alias's: "return type mismatch: expected 'Int',
+  actual 'Row'", where Kogo would call the fun.
+- **An alias's constructor meets a fun by the alias's file and the
+  constructor's visibility** (the lead's ruling, 25 Dec 2026, which took
+  back one that went by the alias's visibility). kotlinc 2.4.21 was asked
+  of a public `data class Row(val n: Int)` with `private typealias PRow =
+  Row` in one file and `private fun PRow(n: Int): Int` in another:
+  "conflicting overloads: constructor(n: Int): Row", at the fun. It takes
+  the two where `Row` or its constructor is private, unless the alias is
+  in the fun's own file: "conflicting overloads: fun PRow(n: Int): Int",
+  at the alias. Kogo reports each at the fun.
+- **No constructor is compared as the JVM has it** (the same ruling).
+  kotlinc 2.4.21 takes `fun Row(xs: List<String>)` beside `data class
+  Row(val xs: List<Int>)`, and `fun PRow(xs: List<String>)` beside an
+  alias of it, with no error, and a call of each reaches its own, as in
+  the Go. Not taken: refusing the pair, a limit the emitter does not need.
+- **An alias with a type argument or a `?` builds nothing**, though
+  Kotlin builds through both: the class's own constructor would accept
+  `IntBox("x")`, which Kotlin refuses ("actual type is 'String', but
+  'Int' was expected"). Reopen when a port meets one.
+- **An import written twice is `duplicate`, at the second** (the lead's
+  ruling, 25 Dec 2026, which ends "an import without `as` repeated stays
+  accepted" of DEV-1076). kotlinc 2.4.21 refuses it for a type:
+  "conflicting import: imported name 'Row' is ambiguous". It takes it for
+  a fun or a val, with no error, so there it is a limit of the subset.
+  Not taken: refusing a type alone, where the check would ask what a name
+  declares, for a repeat no file has.
+
+## An extension named for a member of an outside type (DEV-1683), 25 Dec 2026
+
+- **Seventeen names join `kotlinMembers`**, each for the class Kotlin
+  gives it: ByteArray, Uuid, Either with `Either.Left` and
+  `Either.Right` (Arrow's), MatchResult, Re2 (`Regex`, which Kogo
+  names so), Decimal (`BigDecimal`), and `java.time`'s Instant,
+  LocalDate, LocalTime, Duration, ZoneId, ZonedDateTime, Clock,
+  DayOfWeek and `TemporalAdjuster`: 433 names. Not taken: only the six
+  the issue named, which left `fun <E, A> Either<E, A>.map` and
+  `val ZonedDateTime.zone` meaning two things. The prelude's other
+  classes (Db, Tx, Request, Queue and the like) are Kogo's own and
+  have no class of Kotlin's to read.
+- **A Java class's functions are read by kotlinc's reflection**, as a
+  Kotlin class's are, since Kotlin renames some: `BigDecimal` is a
+  `Number`, whose `longValue()` is `toLong()` in Kotlin, so kotlinc
+  calls the member for `fun Decimal.toLong()` and the extension for
+  `fun Decimal.longValue()`. The same holds of Int, Double, Float,
+  Short and Byte, and `toChar` is a member too. Not taken: the JVM's
+  reflection for the functions, which had those 13 names wrong.
+- **A Java class's properties are read by the JVM's reflection**,
+  since kotlinc's lists none for a getter: `x` for each `getX()` of no
+  parameter and `isX` for each boolean `isX()`. kotlinc 2.4.21 on
+  JDK 21 calls the member for `val LocalDate.year`,
+  `val Duration.isZero` and `fun LocalDate.getYear()`, and the
+  extension for `fun LocalDate.year()` and `val Decimal.scale`
+  (`scale()` is no getter). Left out, as Kotlin calls the extension: a
+  static (`fun LocalDate.of`), Object's methods (`getClass`, `wait`,
+  `notify`), and for DayOfWeek what every enum has
+  (`getDeclaringClass`, and `name` and `ordinal`, which are already
+  Enum's). The generator stops at a getter whose name begins with two
+  capitals, which Kotlin lowers by another rule; none has one today.
+- **A Kotlin class's members are the public ones**: `Regex`'s private
+  `nativePattern`, `_options`, `readObject` and `writeReplace`, and
+  `Uuid`'s internal `mostSignificantBits` and `leastSignificantBits`
+  and its two private ones, are out, since Kotlin calls the extension
+  there. The first dozen types' lists did not change by it.
+- **The list is the JDK's as well as Kotlin's**: made on JDK 21, it
+  lacks what a later JDK adds (`Instant.until(Instant)`), as the
+  first dozen's already did for `String` and `List`.
+- **A prelude type is one that is not the application's**, the test
+  `this-member` uses, where `extension-member` asked for a built-in or
+  a type of package `kogo`: `kogo.time`'s were neither. A prelude's
+  enum is told against Enum's list and its own name's (DayOfWeek's
+  `plus`), and a program's own `data class Decimal` against neither.
+  `componentN` is told by any data class's own properties, a prelude's
+  too (`kogo.mail`'s `Address`), since the lists hold only Kotlin's
+  and the JVM's classes.
+- **No member is added to the prelude**: cusoon2's port and the
+  examples trip no new refusal, so nothing calls one that is lacking.
+- **`this-member`'s list is not changed**: `receivers.kt` reads no
+  `isX()` as a property (`isLeapYear` in a `LocalDate`'s extension),
+  which is another check's gap and not this issue's.
+
+Reopens if a port needs one of these names, or the JDK or Arrow moves.
+
+## Three more forms Kotlin reads as a member (DEV-2119), 25 Dec 2026
+
+- **`receivers.kt` reads a Java class's functions by kotlinc's
+  reflection**, as `members.kt` does since DEV-1683, and its
+  properties by the JVM's: `x` for each `getX()` and `isX` for each
+  boolean `isX()` of no parameter. Decimal gains `toByte`, `toChar`,
+  `toDouble`, `toFloat`, `toInt`, `toLong` and `toShort` and loses
+  the six `xValue` names Kotlin hides; LocalDate gains the property
+  `isLeapYear`, and Duration `isNegative`, `isPositive` and `isZero`.
+  No other list moved. Not taken: a list by hand for Decimal beside
+  the JVM's reading, which would be right for one class only.
+- **`invoke` is refused on a bare type parameter too**, `fun <T>
+  T.invoke()`, as every other member's name is there: with it
+  declared, kotlinc 2.4.21 still calls the function for `f.invoke()`.
+  Not taken: the function type alone, which the issue named.
+- **`invoke` is refused whatever its parameters**, so `fun ((Int) ->
+  Int).invoke()` is too, though Kotlin calls that extension for
+  `f.invoke()`: refusal by name on any signature is DEV-1220's.
+
+Reopens if Kogo comes to call `invoke` on a function by name, or the
+JDK moves.

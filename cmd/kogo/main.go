@@ -194,6 +194,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	var written map[string][]byte
+	// Two names that are one in Go are found where the Go names are
+	// made, so every other command has the emitter look, and keeps none
+	// of what it writes: a refusal of what is not emitted yet stays
+	// kogo emit's, a debt and no rule.
+	if len(faults) == 0 && args[0] != "emit" && args[0] != "test" {
+		_, refused := emit.Emit(info, pre, files, "check", args[1], exts...)
+		for _, f := range refused {
+			if f.Code == "go-name" {
+				faults = append(faults, f)
+			}
+		}
+	}
 	if len(faults) == 0 && (args[0] == "emit" || args[0] == "test") {
 		root, err := importPath(args[2])
 		if err != nil {

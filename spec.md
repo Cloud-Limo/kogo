@@ -74,9 +74,13 @@ import kogo.time.Instant
   `private val`s in two files do not meet, as two `private fun`s do not
   (5.2). Funs share names (5.2), and a fun may be named for a type or a
   val. Two names of a package that differ only in the case of the first
-  letter may be one name in Go; `kogo emit` refuses them. `kogo check`
-  refuses an interface's `fun string()` or `fun String()` with no
-  parameter, which would be Go's `String` method, so a template would
+  letter may be one name in Go, as may two members of a type, or two
+  declarations an application's Go may name (13). So may a name with a
+  `_` and a constant or a variant, which Go joins to its type's name by
+  one: `Kind_a` beside the `a` of `enum class Kind`, `O_Ok` beside
+  `O.Ok`. `kogo check` refuses them (`go-name`), though Kotlin takes
+  them. It refuses an interface's `fun string()` or `fun String()` with
+  no parameter, which would be Go's `String` method, so a template would
   write what it returns instead of its data class's text.
 - A name is written as it is declared or imported, never with its
   package: `cusoon.model.Booking` in code is an error. An import names a
@@ -110,9 +114,9 @@ import kogo.time.Instant
   module's, so an `internal` fun or constructor named as a public
   fun, constructor or `val` that holds a function of its package, or
   an `internal` `val` named as a public `val` or data object, is
-  refused: `internal`. In Kotlin another package's
-  call or read of the name could mean the internal one. Rename it, or
-  make it public.
+  refused: `internal`. A typealias counts as the constructor or the data
+  object it names (3.5). In Kotlin another package's call or read of the
+  name could mean the internal one. Rename it, or make it public.
 - Comments: `//`, `/* */` and `/** */`. KDoc is kept as a comment.
 - The declarations of package `kogo` (section 12, and the functions of
   sections 8 and 9) are in scope in every file. The prelude's other
@@ -338,9 +342,13 @@ object.
 
 ### 3.5 Typealias
 
-`typealias Cents = Long`: an alias stands where a type is written; a
-value is built, and a constant or a variant named, by the type's own
-name.
+`typealias Cents = Long`: an alias stands where a type is written. One
+that names a type alone, `typealias PRow = Row` with no type argument
+and no `?`, also builds its value, `PRow(1)`, and names an enum's
+constants, its `entries` and `valueOf`, and a data object, as in
+Kotlin. Any other alias builds nothing, though Kotlin builds through
+`typealias IntBox = Box<Int>`, and none names a variant, in Kotlin
+either: write the type's own name.
 
 ## 4. Absence
 
@@ -402,16 +410,28 @@ fun <T> firstOr(items: List<T>, fallback: T): T = items.firstOrNull() ?: fallbac
   of its name (`fun <T> List<T>.indexOf(element: T)`), an extension
   `val` for a member property (`val <T> List<T>.size`), on List, Set,
   Map, Pair, Triple, String, Int, Long, Double, Boolean, Char and any
-  enum; `check/members_gen.go` lists the names. An extension on a bare
-  type parameter, `fun <T> T.indexOf(element: Long)`, is any type's, so
-  it is refused for a member of any type of that list, and as any
-  `componentN`, which some data class may have. An extension fun
-  named `toString`, `equals` or `hashCode` is refused on any receiver,
-  and `component1` to `componentN` on a program's data class of N
-  properties, which has them as members. A
-  name Kotlin has only as an extension, as `List<T>.first()`, or as a
-  member of the other kind, as `fun Pair<A, B>.first()`, is free. The
-  prelude's own extensions stand in for members and are not refused.
+  enum, and on each type of the prelude that is a class of Kotlin's or
+  the JVM's there: ByteArray, Uuid, Decimal (`BigDecimal`), Either and
+  its Left and Right, Re2 (`Regex`), MatchResult, and `kogo.time`'s
+  Instant, LocalDate, LocalTime, Duration, ZoneId, ZonedDateTime,
+  Clock, DayOfWeek and TemporalAdjuster. A Java class's members are
+  its public methods by the names Kotlin gives them (`fun
+  Decimal.compareTo(o: Decimal)`, and `toLong` where `BigDecimal` has
+  `longValue`), and a property `x` for each `getX()` and `isX` for each
+  `isX()` (`val LocalDate.year`); `check/members_gen.go` lists the
+  names. A program's own type of such a name has none of them. An
+  extension on a bare type parameter, `fun <T> T.indexOf(element:
+  Long)`, is any type's, so it is refused for a member of any type of
+  that list, and as any `componentN`, which some data class may have. An
+  extension fun named `toString`, `equals` or `hashCode` is refused on
+  any receiver, and `component1` to `componentN` on a data class of N
+  properties, the prelude's included, which has them as members. One
+  named `invoke` is refused on a function type, `fun (() ->
+  Int).invoke()`, whose member `invoke` is the call itself, and on a
+  bare type parameter. A name
+  Kotlin has only as an extension, as `List<T>.first()`, or as a member
+  of the other kind, as `fun Pair<A, B>.first()`, is free. The prelude's
+  own extensions stand in for members and are not refused.
 - Every top-level function states its parameter types and its return type.
   The return type may be omitted only for `Unit`. Inference works inside a
   function body only, so a top-level `val` states its type too.
@@ -506,17 +526,23 @@ the first.
 Two `fun`s, or two extension `val`s, of one name in one package whose
 receiver and parameter types are the same are an error at the second,
 since no call could choose between them. So are two `fun`s of one name
-in an interface, and a `fun` named for a data class with its
-constructor's parameter types, reported at the `fun`. Parameter names,
-results, and the names and order of type parameters do not tell them
-apart; two `private` ones in different files do not meet. Nor does a
+in an interface, and a `fun` named for a data class, or for a typealias
+that builds one (3.5), with its constructor's parameter types, reported
+at the `fun`. Parameter names, results, and the names and order of type
+parameters do not tell them apart; two `private` ones in different files
+do not meet. A constructor reached by a typealias counts as in the
+alias's file, and as `private` only where the type or its constructor
+is, whatever the alias is, as in Kotlin. Nor does a
 `?` on a type parameter, so `<A> f(a: A?)` beside `<B> f(b: B)` is an
 error. Within one file, nor do type arguments, a `?` but on a number,
 a `Boolean` or a `Char`, or the types inside a function type, unless
 the results differ the same way: the JVM holds two that differ only so
 as one signature, and kotlinc refuses them, so `f(xs: List<Int>): Int`
 beside `f(xs: List<Long>): Int` in one file is an error in a program,
-and in two files is not. Bindings with
+and in two files is not. A constructor is not compared so, by its
+type's name or a typealias's, since the JVM keeps it in its class:
+`fun Row(xs: List<String>)` may stand beside
+`data class Row(val xs: List<Int>)`, as in Kotlin. Bindings with
 a receiver are one group across packages, whatever their visibility, as
 they are in scope everywhere.
 
@@ -566,7 +592,10 @@ where Kotlin's receiver has a member (`Any`'s `hashCode` among them)
 or a library extension of that name the prelude lacks, is
 `this-member`: `val zone: ZoneId` read as `zone` in a
 `ZonedDateTime`'s extension, `lastIndex` in a `List`'s, or
-`component1()` in a data class's `fun`. Rename the top-level
+`component1()` in a data class's `fun`. A Java class's members are
+read as section 5's list reads them: `toLong()` in a `Decimal`'s
+extension, where `BigDecimal` has `longValue`, and `isLeapYear` in a
+`LocalDate`'s, a property for its `isLeapYear()`. Rename the top-level
 declaration, or pass the value in as a parameter.
 
 ## 6. Statements and expressions
@@ -1628,5 +1657,5 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | a call to a fun after a local of its name, as `val job = job(id)` then `job(2)` | name the local otherwise (section 6) |
 | `a.b.Name` written in code | import it and write `Name` |
 | `import a.b.Outer.Inner` | `import a.b.Outer`, and write `Outer.Inner` |
-| a constructor or a constant through a typealias, `PRow(1)` | the type's own name |
+| a constructor through a typealias with a type argument or a `?`, `IntBox(1)` | the type's own name |
 | a type nested in an interface as a namespace, `GoogleMaps.Place` | a top-level type, `GoogleMapsPlace` |

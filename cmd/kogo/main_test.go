@@ -1291,6 +1291,13 @@ func TestErrors(t *testing.T) {
 	if code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
 	}
+	// Two names that are one in Go are kogo check's to refuse.
+	code, out = kogo(t, map[string]string{"a.kg": "package a\n\ndata class D(val a: Int, val A: Int)\n"})
+	want = `{"file":"a.kg","line":3,"column":26,"code":"go-name","message":"two members of D are both A in Go: rename one"}
+`
+	if code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"check"}, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), `"code":"usage"`) {
 		t.Errorf("no directory: exit %d, stderr %s", code, &stderr)

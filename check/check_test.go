@@ -218,6 +218,15 @@ func passes(t *testing.T, cases ...string) {
 // Section 2: packages, imports and visibility.
 func TestNames(t *testing.T) {
 	passes(t,
+		"package a\nimport b.PRow\nimport b.K as Kind\nimport b.So\nfun f(): PRow = PRow(1)\nfun g(): List<Kind> = Kind.entries\nfun g(k: Kind): Boolean = k == Kind.x || k == Kind.valueOf(\"x\")\nfun h(): So = So\n---\npackage b\ndata class Row(val n: Int)\ntypealias PRow = Row\nenum class Kind { x }\ntypealias K = Kind\ndata object Solo\ntypealias So = Solo",
+		// A call passes over an alias its file cannot see.
+		"package a\nfun f(): Int = PRow(\"x\")\n---\npackage a\ndata class Row(val n: Int)\nprivate typealias PRow = Row\n---\npackage a\nfun PRow(n: String): Int = 1",
+		// A private type's constructor does not meet another file's private
+		// fun through an alias, and none is compared as the JVM has it.
+		"package a\nprivate data class Row(val n: Int)\nprivate typealias PRow = Row\n---\npackage a\nprivate fun PRow(n: Int): Int = n\nfun g(): Int = PRow(1)",
+		"data class Row(val xs: List<Int>)\ntypealias PRow = Row\nfun PRow(xs: List<String>): Row = Row(listOf(1))",
+		"data object Solo\ntypealias A = Solo\nfun Solo.hi(): Int = 1\nfun f(): Int = A.hi()",
+		"sealed interface S {\n    data class Ok(val n: Int) : S\n    data object No : S\n}\ntypealias O = S.Ok\nfun f(s: S): Int = if (s is O) s.n else 0",
 		"package a\nimport b.Money\nimport b.double\nimport b.rate\nfun f(m: Money): Money = double(m) * rate\n---\npackage b\ntypealias Money = Long\nfun double(m: Money): Money = m * 2\nval rate: Long = 3",
 		"package a\nfun f(): Int = g()\ninternal fun g(): Int = 1\n---\npackage a\nprivate fun h(): Int = 2\nfun k(): Int = g() + h()\n---\npackage a\nprivate fun h(): Int = 3\nfun m(): Int = h()",
 		"package a\nimport kogo.time.ZoneId\nfun f(s: String): List<ZoneId> = listOf(ZoneId.of(\"Zulu\"), ZoneId.of(\"UTC\"), ZoneId.of(s), ZoneId.of(\"$s+1\"))\n---\npackage kogo.time\nexternal class ZoneId\nexternal object ZoneId {\n    fun of(name: String): ZoneId\n}",
@@ -309,8 +318,22 @@ func TestNames(t *testing.T) {
 		{"package a\nimport ‸b.Shape.Dot\n---\npackage b\nsealed interface Shape {\n    data object Dot : Shape\n}", "unknown-import", "no package b.Shape: import b.Shape and write Shape.Dot"},
 		{"package a\nfun f(): Int = 2.‸twice()\n---\npackage b\nfun Int.twice(): Int = this * 2", "unknown-name", "an Int has no function twice: add import b.twice"},
 		{"package a\nfun f(): Int = 2.‸twice()\n---\npackage b\nfun String.twice(): String = this\n---\npackage c\nfun Int.twice(): Int = this * 2", "unknown-name", "an Int has no function twice: add import c.twice"},
-		{"package a\nimport b.PRow\nfun f(): PRow = ‸PRow(1)\n---\npackage b\ndata class Row(val n: Int)\ntypealias PRow = Row", "unknown-name", "PRow is a typealias, which builds nothing: write Row, the type's own name"},
-		{"package a\nfun f(): Int = ‸PRow(1).n\n---\npackage b\ndata class Row(val n: Int)\ntypealias PRow = Row", "unknown-name", "PRow is a typealias, which builds nothing: write Row"},
+		// A typealias builds a value and names a constant where it names
+		// a type alone, as in Kotlin (spec.md 3.5).
+		{"data class Box<T>(val v: T)\ntypealias IntBox = Box<Int>\nfun f(): IntBox = ‸IntBox(1)", "unknown-name", "IntBox is a typealias, which builds a value only where it names a data class and nothing more, no type argument and no ?: write Box, the type's own name"},
+		{"data class Row(val n: Int)\ntypealias NRow = Row?\nfun f(): NRow = ‸NRow(1)", "unknown-name", "write Row, the type's own name"},
+		{"data class Row(val n: Int)\ntypealias PRow = Row\n‸fun PRow(n: Int): Int = n", "duplicate", "the constructor of PRow takes these parameter types: rename this fun"},
+		{"data class Row(val n: Int)\nprivate typealias PRow = Row\n---\nprivate ‸fun PRow(n: Int): Int = n", "duplicate", "the constructor of PRow takes these parameter types: rename this fun"},
+		{"data class Row private constructor(val n: Int)\n---\nprivate typealias PRow = Row\nprivate ‸fun PRow(n: Int): Int = n", "duplicate", "the constructor of PRow takes these parameter types"},
+		{"data class Row(val n: Int)\n‸internal typealias PRow = Row\nfun PRow(n: Long): Int = 1", "internal", "PRow is internal and a public PRow"},
+		{"fun f(): String = ‸K.x.name\n---\nprivate enum class K { x }", "not-visible", "K is private to f2.kg"},
+		{"fun f(): String = ‸PK.valueOf(\"x\").name\n---\nprivate enum class K { x }\ntypealias PK = K", "not-visible", "K is private to f2.kg"},
+		{"fun f(): String = ‸PK.x.name\n---\nenum class K { x }\nprivate typealias PK = K", "not-visible", "PK is private to f2.kg"},
+		{"fun f(): Int = ‸PRow(1).n\n---\ndata class Row private constructor(val n: Int)\ntypealias PRow = Row", "not-visible", "Row's constructor is private to f2.kg"},
+		{"sealed interface S {\n    data class Ok(val n: Int) : S\n}\nfun f(s: S): Boolean = s is ‸O\n---\nprivate typealias O = S.Ok", "not-visible", "O is private to f2.kg"},
+		{"sealed interface S {\n    data class Ok(val n: Int) : S\n}\ntypealias A = S\nfun f(): S = A.‸Ok(1)", "unknown-name", "A has no function Ok"},
+		{"package a\nfun f(): Int = ‸PRow(1).n\n---\npackage b\ndata class Row(val n: Int)\ntypealias PRow = Row", "unknown-name", "PRow is not in scope: add import b.PRow"},
+		{"package a\nfun f(): Int = ‸PRow(1).n\n---\npackage a\ndata class Row(val n: Int)\nprivate typealias PRow = Row", "not-visible", "PRow is private to f2.kg"},
 		{"package a\nfun f(x: ‸b.P): Int = 1\n---\npackage b\ndata class P(val n: Int)", "unknown-name", "a package is not written in code: import b.P and write P"},
 		{"package a\nimport b.g\nimport ‸c.g\n---\npackage b\nfun g(): Int = 1\n---\npackage c\nfun g(): Int = 2", "duplicate", "g is already imported from package b"},
 		// Section 6: the scope functions that do not exist.
@@ -351,6 +374,7 @@ func TestImportAs(t *testing.T) {
 		{"package a\nimport ‸b.g as Area\nval Area: Int = 1" + rows, "own-import", "package a declares Area"},
 		{"package a\nimport ‸a.Area\n---\npackage a\ndata class Area(val n: Int)", "own-import", "Area is package a's own, which needs no import: remove this import"},
 		{"package a\nimport c.g\nimport ‸b.g\n---\npackage c\nfun g(n: Int): Int = n" + rows, "duplicate", "g is already imported from package c: give one another name, import b.g as Other"},
+		{"package a\nimport b.g\nimport ‸b.g" + rows, "duplicate", "b.g is imported twice: remove this import"},
 		{"package a\nimport b.Area as g\nimport ‸b.g" + rows, "duplicate", "g is already imported from package b"},
 		{"package a\nimport b.g\nimport ‸b.Area as g" + rows, "duplicate", "g is already imported from package b"},
 		{"package a\nimport b.Area as R\nfun f(): R = ‸Area(1, \"x\")" + rows, "unknown-name", "Area is not in scope"},
@@ -1835,7 +1859,10 @@ func TestKotlinRefuses(t *testing.T) {
 		"fun Pair<Int, Int>.first(): Int = 1",
 		"fun <T> List<T>.size(): Int = 1",
 		"val <T> List<T>.isEmpty: Boolean\n    get() = true",
+		// A function type's only member is invoke.
+		"fun (() -> Int).call(): Int = 5",
 	)
+	outside := "\n---\npackage kogo\nexternal class Decimal\n---\npackage kogo.time\nexternal class LocalDate\nenum class DayOfWeek { MONDAY }"
 	rule := "data class Rule(val name: String, val test: (Long) -> Boolean)\n"
 	refused(t, [][3]string{
 		{"fun f(): Int = when {\n    ‸is Int -> 33\n    else -> 34\n}", "when-branch", "is tests a when's subject, and this when has none"},
@@ -1854,11 +1881,21 @@ func TestKotlinRefuses(t *testing.T) {
 		{"enum class E { A }\n‸val E.ordinal: Int\n    get() = 1", "extension-member", "E has a member property ordinal in Kotlin"},
 		{"‸val Pair<Int, Int>.first: Int\n    get() = 1", "extension-member", "Pair<Int, Int> has a member property first in Kotlin"},
 		{"‸fun String.isEmpty(): Boolean = true", "extension-member", "String has a member function isEmpty in Kotlin"},
+		// The class Kotlin gives a type of the prelude has members too: a
+		// Java one its methods, and a property for each getX() and isX().
+		{"import kogo.Decimal\n‸fun Decimal.compareTo(o: Decimal): Int = 1" + outside, "extension-member", "Decimal has a member function compareTo in Kotlin"},
+		{"import kogo.Decimal\n‸fun Decimal.toLong(): Long = 1L" + outside, "extension-member", "Decimal has a member function toLong in Kotlin"},
+		{"import kogo.mail.Tag\n‸fun Tag.component1(): Int = 1\n---\npackage kogo.mail\ndata class Tag(val a: Int)", "extension-member", "Tag has a member function component1 in Kotlin"},
+		{"import kogo.time.LocalDate\n‸val LocalDate.isLeapYear: Boolean\n    get() = true" + outside, "extension-member", "LocalDate has a member property isLeapYear in Kotlin"},
+		{"import kogo.time.DayOfWeek\n‸fun DayOfWeek.plus(days: Long): Int = 1" + outside, "extension-member", "DayOfWeek has a member function plus in Kotlin"},
+		{"‸fun <E, A> Either.Left<E>.getOrNull(): A? = null", "extension-member", "Either.Left<E> has a member function getOrNull in Kotlin"},
 		// toString, equals and hashCode are members of every type.
 		{"sealed interface S\n‸fun S.equals(o: S): Boolean = true", "extension-member", "S has a member function equals in Kotlin"},
 		{"data class P(val a: Int)\n‸fun P.toString(): String = \"p\"", "extension-member", "P has a member function toString in Kotlin"},
 		{"‸fun <T> T.hashCode(): Int = 1", "extension-member", "T has a member function hashCode in Kotlin"},
+		{"‸fun (() -> Int).invoke(): Int = 5", "extension-member", "() -> Int has a member function invoke in Kotlin"},
 		// A bare T is any type, and has every type's members.
+		{"‸fun <T> T.invoke(): Int = 6", "extension-member", "T is any type, and a function type has a member function invoke in Kotlin"},
 		{"‸fun <T> T.indexOf(element: Long): Int = -7", "extension-member", "T is any type, and List has a member function indexOf in Kotlin"},
 		{"‸val <T> T.ordinal: Int\n    get() = -1", "extension-member", "T is any type, and Enum has a member property ordinal in Kotlin"},
 		{"‸fun <T> T.containsKey(key: String): Boolean = false", "extension-member", "T is any type, and Map has a member function containsKey"},
@@ -1880,6 +1917,10 @@ func TestKotlinRefuses(t *testing.T) {
 		"package shop\ninternal fun rate(x: Long): String = \"a\"\ninternal fun rate(x: Int): String = \"b\"\nprivate fun tag(): Int = 1",
 		// A read of a val is never a call of a fun.
 		"package shop\ndata class Row(val id: Long)\nval Row.admin: Boolean\n    get() = true\ninternal fun Row.admin(x: Long): Boolean = id == x",
+		// A member of the other kind, a static and what Kotlin hides are free,
+		// and so is the name on a program's own type.
+		"import kogo.Decimal\nimport kogo.time.LocalDate\nval Decimal.scale: Int\n    get() = 1\nfun LocalDate.year(): Int = 1\nfun LocalDate.of(y: Int): Int = y\nfun LocalDate.getClass(): Int = 1\nfun Decimal.longValue(): Int = 1"+outside,
+		"data class Decimal(val units: Long)\nfun Decimal.compareTo(o: Decimal): Int = 1\nenum class DayOfWeek { MONDAY }\nfun DayOfWeek.plus(days: Long): Int = 1",
 		// componentN past a data class's properties is no member.
 		"data class Crate(val limit: Long)\nfun Crate.component2(): Long = 1L",
 		// In full, the nested one is meant, as in Kotlin.
@@ -1891,7 +1932,7 @@ func TestKotlinRefuses(t *testing.T) {
 // receiver, a member of its type or its library's extension, and Kogo
 // at the top level, is refused (spec.md 5.2); DEV-1780's finding 2.
 func TestThisMember(t *testing.T) {
-	zdt := "\n---\npackage kogo.time\nexternal class ZoneId\nexternal class ZonedDateTime\nexternal class LocalDate\nexternal val LocalDate.year: Int\nexternal fun ZonedDateTime.toLocalDate(): LocalDate"
+	zdt := "\n---\npackage kogo.time\nexternal class ZoneId\nexternal class ZonedDateTime\nexternal class LocalDate\nexternal val LocalDate.year: Int\nexternal fun ZonedDateTime.toLocalDate(): LocalDate\n---\npackage kogo\nexternal class Decimal"
 	passes(t,
 		// The prelude has it on the receiver: Kogo reads it there too.
 		"package a\nimport kogo.time.LocalDate\nval year: Int = 1999\nfun LocalDate.y(): Int = year"+zdt,
@@ -1908,12 +1949,18 @@ func TestThisMember(t *testing.T) {
 		"interface F {\n    fun f(): Long\n}\nfun component2(): Long = 1L\ndata class P(val n: Long) : F {\n    override fun f(): Long = n + component2()\n}",
 		// The prelude's own top-level names are its stand-ins.
 		"fun List<Long>.f(): List<Long> = listOf(1L)",
+		// Kotlin hides BigDecimal's longValue, and isAfter() takes a
+		// parameter, so it is no property: both read the top-level one.
+		"package a\nimport kogo.Decimal\nfun longValue(): Long = 1L\nfun Decimal.f(): Long = longValue()"+zdt,
+		"package a\nimport kogo.time.LocalDate\nval isAfter: Boolean = false\nfun LocalDate.f(): Boolean = isAfter"+zdt,
 		// MutableList's sort is no extension Kotlin finds on a List.
 		"fun sort(xs: List<Long>): Int = 0\nfun List<Long>.f(): Int = sort(this)",
 	)
 	refused(t, [][3]string{
 		{"package a\nimport kogo.time.ZoneId\nimport kogo.time.ZonedDateTime\nval zone: Int = 1\nfun ZonedDateTime.z(): Int = ‸zone" + zdt, "this-member", "in Kotlin zone here is this ZonedDateTime's property zone, a member or its library's extension, which the prelude lacks, so Kogo reads the top-level zone instead: rename the top-level zone, or pass the value in as a parameter"},
 		{"package a\nimport kogo.time.ZonedDateTime\nval year: Int = 1999\nfun ZonedDateTime.y(): Int = ‸year" + zdt, "this-member", "this ZonedDateTime's property year"},
+		{"package a\nimport kogo.Decimal\nfun toLong(): Long = 1L\nfun Decimal.f(): Long = ‸toLong()" + zdt, "this-member", "this Decimal's function toLong"},
+		{"package a\nimport kogo.time.LocalDate\nval isLeapYear: Boolean = false\nfun LocalDate.f(): Boolean = ‸isLeapYear" + zdt, "this-member", "this LocalDate's property isLeapYear"},
 		{"enum class Tier { Gold }\nval ordinal: Int = -1\nfun Tier.rank(): Int = ‸ordinal", "this-member", "this Tier's property ordinal"},
 		{"val values: List<Long> = listOf(1L)\nfun Map<String, Long>.all(): String = \"$‸values\"", "this-member", "this Map<String, Long>'s property values"},
 		{"fun indexOf(x: Long): Int = -7\nfun List<Long>.where(v: Long): Int = ‸indexOf(v)", "this-member", "this List<Long>'s function indexOf"},

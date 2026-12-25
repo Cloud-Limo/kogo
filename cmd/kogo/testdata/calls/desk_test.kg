@@ -5,6 +5,7 @@
 // The test's own rows are each written in a transaction of their own.
 package example.parcels
 
+import kogo.id.newId
 import kogo.rpc.Request
 import kogo.rpc.Row
 import kogo.test.Answer
@@ -17,6 +18,7 @@ import kogo.test.fixedClock
 import kogo.test.request
 import kogo.test.standIn
 import kogo.test.uncalled
+import kogo.text.randomString
 import kogo.text.sha256
 import kogo.time.Duration
 import kogo.time.Instant

@@ -503,21 +503,32 @@ func TestImportCyclesAgainstPrelude(t *testing.T) {
 	}
 }
 
-// randomString is Kogo's own as newId is: no import, and its String
-// goes wherever a String does (spec.md 12).
+// randomString is Kogo's own, imported from kogo.text, and its String
+// goes wherever a String does (prelude/text.kg).
 func TestRandomString(t *testing.T) {
 	preludeCases(t, [][2]string{
-		{"data class S(val token: String)\nfun f(n: Int): Boolean {\n    val s = S(randomString(n))\n    return \"${randomString(2)}\".length + s.token.length > 0 && randomString(1) != \"a\"\n}\nfun g(): String = randomString(20).let { it + it }", ""},
-		{"fun f(): Int = randomString(1)", "t.kg:2:16: type-mismatch: this is a String where an Int"},
-		{"fun f(): String = randomString(\"1\")", "t.kg:2:32: type-mismatch: this is a String where an Int"},
+		{"import kogo.text.randomString\ndata class S(val token: String)\nfun f(n: Int): Boolean {\n    val s = S(randomString(n))\n    return \"${randomString(2)}\".length + s.token.length > 0 && randomString(1) != \"a\"\n}\nfun g(): String = randomString(20).let { it + it }", ""},
+		{"import kogo.text.randomString\nfun f(): Int = randomString(1)", "t.kg:3:16: type-mismatch: this is a String where an Int"},
+		{"import kogo.text.randomString\nfun f(): String = randomString(\"1\")", "t.kg:3:32: type-mismatch: this is a String where an Int"},
 	})
 }
 
-// randomDigits is Kogo's own as randomString is (spec.md 12).
+// randomDigits is Kogo's own as randomString is (prelude/text.kg).
 func TestRandomDigits(t *testing.T) {
 	preludeCases(t, [][2]string{
-		{"fun f(n: Int): Boolean = randomDigits(n).length == n && randomDigits(6) != \"004217\"", ""},
-		{"fun f(): Int = randomDigits(6)", "t.kg:2:16: type-mismatch: this is a String where an Int"},
+		{"import kogo.text.randomDigits\nfun f(n: Int): Boolean = randomDigits(n).length == n && randomDigits(6) != \"004217\"", ""},
+		{"import kogo.text.randomDigits\nfun f(): Int = randomDigits(6)", "t.kg:3:16: type-mismatch: this is a String where an Int"},
+	})
+}
+
+// Every name of Kogo's own is imported: each used without its import is
+// refused with the import to write (doc/design.md, principle 3, point 6).
+func TestOwnNamesImported(t *testing.T) {
+	preludeCases(t, [][2]string{
+		{"fun f(): Uuid = newId()", "t.kg:2:17: unknown-name: newId is not in scope: add import kogo.id.newId"},
+		{"fun f(): String = randomString(40)", "t.kg:2:19: unknown-name: randomString is not in scope: add import kogo.text.randomString"},
+		{"fun f(): String = randomDigits(6)", "t.kg:2:19: unknown-name: randomDigits is not in scope: add import kogo.text.randomDigits"},
+		{"data class P(val hours: Decimal)", "t.kg:2:25: unknown-name: Decimal is not in scope: add import kogo.sql.Decimal"},
 	})
 }
 
@@ -590,10 +601,10 @@ func TestMoment(t *testing.T) {
 }
 
 // toString is Int's, Long's, Double's and Decimal's, as prelude/kogo.kg
-// declares it, and no other built-in type's.
+// and prelude/sql.kg declare it, and no other built-in type's.
 func TestNumberToString(t *testing.T) {
 	preludeCases(t, [][2]string{
-		{"fun f(n: Long): String = n.toString()\nfun g(n: Int, d: Double, m: Decimal): String = n.toString() + d.toString() + m.toString()", ""},
+		{"import kogo.sql.Decimal\nfun f(n: Long): String = n.toString()\nfun g(n: Int, d: Double, m: Decimal): String = n.toString() + d.toString() + m.toString()", ""},
 		{"data class P(val a: Int)\nfun f(p: P): String = p.toString() + p.a.toString()", ""},
 		{"fun f(b: Boolean): String = b.toString()", "t.kg:2:31: no-overload: no toString on a Boolean fits this call with (): the candidates are fun Int.toString()"},
 		{"fun f(b: Boolean): Long = b.toLong()", "t.kg:2:29: no-overload: no toLong on a Boolean fits this call with (): the candidates are fun Int.toLong(): Long; fun Double.toLong(): Long"},

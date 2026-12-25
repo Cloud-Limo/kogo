@@ -57,7 +57,7 @@ func TestWrite(t *testing.T) {
 		create table `+a+`.part (n int not null) partition by range (n);
 		create table `+a+`.part_1 partition of `+a+`.part for values from (0) to (10);
 		create table `+b+`.thing (other int);
-		create table `+b+`.only_b (n bigint);
+		create table `+b+`.only_b (n bigint, weight numeric);
 		create type `+c+`.state as enum ('on', 'off');
 		create table `+a+`.hidden_state (s `+c+`.state);
 		create type `+b+`.size as enum ('tiny');
@@ -94,6 +94,7 @@ func TestWrite(t *testing.T) {
 	want := Header + `
 package app.schema
 
+import kogo.sql.Decimal
 import kogo.time.Instant
 import kogo.time.LocalDate
 
@@ -151,6 +152,7 @@ data class Invoice(
 
 data class OnlyB(
     val n: Long?,
+    val weight: Decimal?,
 )
 
 data class Part(

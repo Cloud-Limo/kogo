@@ -4,6 +4,7 @@
 // head on one line, the body one level in, as a fun's.
 package example.ops
 
+import kogo.id.newId
 import kogo.test.assertContains
 import kogo.test.assertEquals
 import kogo.test.assertNull

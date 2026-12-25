@@ -190,7 +190,8 @@ Each entry: what was decided, why, and what would reopen it.
   from 0.001 up to 10,000,000; a slice of `BigDecimal`, three functions that must match
   Java's everywhere. `Uuid`, `newId` and `Decimal` are Kogo's own with no import; none is
   a member of a Kotlin type, and they stay. Reopen if imports of `kogo.` functions come to
-  crowd a file, or a function keeps reading worse than the member would.
+  crowd a file, or a function keeps reading worse than the member would. *Superseded in
+  part 25 Dec 2026 by "Kogo's four own names are imported" (DEV-1361) below.*
 - **Every prelude name is imported from a `kogo.` package** (19 Nov 2026; DEV-939, DEV-954;
   spec 1, 12 and 14). The test form (PR 76) shipped `kotlin.test`, which a Kogo-only
   codebase would import from a library that is not there. Greg, 19 Nov 2026: option 2,
@@ -5648,7 +5649,8 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   `Decimal` are Kogo's own, the exception, which an issue parked
   until the port makes imports. `Uuid` is Kotlin's, beside
   `ByteArray`. Not taken: four or three names, which left the handles
-  out.
+  out. *Superseded in part 25 Dec 2026 by "Kogo's four own names are
+  imported" (DEV-1361) below.*
 
 ## Kotlin's refused test files, kept refused (DEV-1184), 30 Nov 2026
 
@@ -10929,6 +10931,38 @@ needs another fun than `let` with a block that never returns.
   would fail it for what the files left out test.
 
 Reopens if a partial run is ever taken for a full one.
+
+## Kogo's four own names are imported (DEV-1361), 25 Dec 2026
+
+- **`newId` is `kogo.id`'s, `randomString` and `randomDigits`
+  `kogo.text`'s, `Decimal` `kogo.sql`'s**, and each used without its
+  import is `unknown-name` with the import to add (Greg, 25 Dec 2026:
+  "Yes to the new imports"). They were in scope in every file only
+  because they came before the rule that Kogo's own names are
+  imported (15 and 19 Nov 2026, "they stay"), which this ends.
+  `randomString` sits beside `sha256`, which its rules say to store in
+  its place. Not taken for `Decimal`: `kogo.math`, which would promise
+  an arithmetic it does not have.
+- **`Db`, `Tx` and `SerializableTx` stay in scope with no import**,
+  principle 3's one exception, with its reason: a `sql` statement runs
+  on one, and the literal needs no import either. Not taken: importing
+  them too, a line in two files of every three that touch the
+  database, which tells a reader little. `Uuid` stays as well: it is
+  Kotlin's name.
+- **No message of its own.** The refusal is the one any prelude name
+  gets when its import is missing.
+- **`kogo.id` and `kogo.sql` have no Go package.** `newId`'s Go and
+  `Decimal`'s stay in `prelude/kogo`, which the runtime's ids and the
+  SQL codec are written in, so an application's `kogo.MakeIdsWith`
+  and the Go emitted for both do not move (`emit`'s `goHome`). Not
+  taken: a Go package for each, for one name apiece. The two random
+  functions' Go moved to `prelude/kogo/text`, beside `Sha256`.
+- **`kogo schema` writes `import kogo.sql.Decimal`** in a `schema.kg`
+  with a `numeric` column, as it writes `kogo.time`'s.
+
+Reopens if another name wants `kogo.id` or `kogo.sql` and its Go
+belongs elsewhere, or if the handles' exception is argued from for
+another name.
 
 ## `go-name` in `kogo check`, and a typealias that builds (DEV-1079), 25 Dec 2026
 

@@ -295,49 +295,15 @@ type Reaching interface {
 
 // outside names the first handle of env, or of a value it holds,
 // whose service is not on this machine; "" where there is none.
-func outside(env reflect.Value, list string) string {
-	return reaches(env, list, map[uintptr]bool{})
-}
-
-// reaches is outside, past the pointers in seen, which a cycle of
-// pointers would otherwise follow for ever.
-func reaches(env reflect.Value, list string, seen map[uintptr]bool) string {
-	if !env.IsValid() || (env.Kind() == reflect.Pointer || env.Kind() == reflect.Interface) && env.IsNil() {
-		return "" // a nullable handle that is null reaches nothing
-	}
-	if env.CanInterface() {
-		switch h := env.Interface().(type) {
-		case Reaching:
+func outside(env reflect.Value, list string) (where string) {
+	kogo.Each(env, func(v any) bool {
+		h, ok := v.(Reaching)
+		if ok && where == "" {
 			if address, local := h.Local(); !local {
-				return fmt.Sprintf("the environment of the tests of %s holds a handle to %s: a test's handles reach this machine alone, so give the test main's environment an address on localhost, and a test a stand-in", list, address)
-			}
-			return ""
-		case interface{ Keys() reflect.Value }: // a Set's elements, a Map's entries
-			return reaches(h.Keys(), list, seen)
-		}
-	}
-	switch env.Kind() {
-	case reflect.Slice, reflect.Array:
-		for i := range env.Len() {
-			if where := reaches(env.Index(i), list, seen); where != "" {
-				return where
+				where = fmt.Sprintf("the environment of the tests of %s holds a handle to %s: a test's handles reach this machine alone, so give the test main's environment an address on localhost, and a test a stand-in", list, address)
 			}
 		}
-	case reflect.Pointer:
-		if !seen[env.Pointer()] {
-			seen[env.Pointer()] = true
-			return reaches(env.Elem(), list, seen)
-		}
-	case reflect.Interface:
-		return reaches(env.Elem(), list, seen)
-	case reflect.Struct:
-		for i := range env.NumField() {
-			if f := env.Field(i); f.CanInterface() {
-				if where := reaches(f, list, seen); where != "" {
-					return where
-				}
-			}
-		}
-	}
-	return ""
+		return ok
+	})
+	return where
 }

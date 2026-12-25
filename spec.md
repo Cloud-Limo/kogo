@@ -425,7 +425,10 @@ fun <T> firstOr(items: List<T>, fallback: T): T = items.firstOrNull() ?: fallbac
   that list, and as any `componentN`, which some data class may have. An
   extension fun named `toString`, `equals` or `hashCode` is refused on
   any receiver, and `component1` to `componentN` on a data class of N
-  properties, the prelude's included, which has them as members. A name
+  properties, the prelude's included, which has them as members. One
+  named `invoke` is refused on a function type, `fun (() ->
+  Int).invoke()`, whose member `invoke` is the call itself, and on a
+  bare type parameter. A name
   Kotlin has only as an extension, as `List<T>.first()`, or as a member
   of the other kind, as `fun Pair<A, B>.first()`, is free. The prelude's
   own extensions stand in for members and are not refused.
@@ -589,7 +592,10 @@ where Kotlin's receiver has a member (`Any`'s `hashCode` among them)
 or a library extension of that name the prelude lacks, is
 `this-member`: `val zone: ZoneId` read as `zone` in a
 `ZonedDateTime`'s extension, `lastIndex` in a `List`'s, or
-`component1()` in a data class's `fun`. Rename the top-level
+`component1()` in a data class's `fun`. A Java class's members are
+read as section 5's list reads them: `toLong()` in a `Decimal`'s
+extension, where `BigDecimal` has `longValue`, and `isLeapYear` in a
+`LocalDate`'s, a property for its `isLeapYear()`. Rename the top-level
 declaration, or pass the value in as a parameter.
 
 ## 6. Statements and expressions

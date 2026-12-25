@@ -6,10 +6,12 @@
 //   mise exec -- kotlinc check/receivers.kt -cp $ARROW -d kotlin/_work/receivers.jar
 //   mise exec -- kotlin -cp kotlin/_work/receivers.jar:$ARROW ReceiversKt | gofmt > check/receivers_gen.go
 //
-// where $ARROW is the jar mise-tasks/kotlin fetches. A member is what the
-// class's reflection lists: kotlinc's for a Kotlin class, the JVM's
-// public instance methods for a Java one, but Object's, with a property
-// for each getX() of no parameter, as Kotlin reads it. An extension is a
+// where $ARROW is the jar mise-tasks/kotlin fetches. A member is what
+// kotlinc's reflection lists, for a Java class its public functions
+// under Kotlin's names for them (BigDecimal's longValue is toLong), as
+// members.kt has them, with a property x for each getX() of no
+// parameter and isX for each boolean isX(), as Kotlin reads them and
+// only the JVM's reflection shows. An extension is a
 // public static method of a file class in a package Kotlin imports by
 // default (and arrow.core, for Either), whose first parameter takes the
 // type and is not Object, read through kotlinFunction: kept if Kotlin
@@ -26,6 +28,7 @@ import kotlin.reflect.KClass
 import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty
 import kotlin.reflect.KVisibility
+import kotlin.reflect.full.memberFunctions
 import kotlin.reflect.jvm.kotlinFunction
 
 val types: List<Pair<String, Class<*>>> = listOf(
@@ -95,10 +98,14 @@ fun main() {
                 if (m.name in unsupported || m.name in hidden[name].orEmpty()) continue
                 if (m is KProperty<*>) vals += m.name else funs += m.name
             }
-        } else for (m in t.methods) {
-            if (Modifier.isStatic(m.modifiers) || m.isSynthetic || m.declaringClass == Any::class.java) continue
-            funs += m.name
-            getter(m.name, m.parameterCount)?.let { vals += it }
+        } else {
+            funs += k.memberFunctions.filter { it.visibility == KVisibility.PUBLIC }.map { it.name }
+            for (m in t.methods) {
+                if (Modifier.isStatic(m.modifiers) || m.name !in funs) continue
+                getter(m.name, m.parameterCount)?.let { vals += it }
+                if (m.parameterCount == 0 && m.name.length > 2 && m.name.startsWith("is") && m.name[2].isUpperCase() &&
+                    m.returnType == Boolean::class.javaPrimitiveType) vals += m.name
+            }
         }
         for (m in statics) {
             if (!takes(m, t)) continue

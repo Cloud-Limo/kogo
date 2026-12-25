@@ -2,16 +2,19 @@ package rpc
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Cloud-Limo/kogo/internal/testdb"
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"
 	klog "github.com/Cloud-Limo/kogo/prelude/kogo/log"
@@ -41,10 +44,21 @@ func performs(_ kogo.Db, e reach, _ Request, _ rt.Unit) kogo.Either[string, stri
 	return kogo.Either_Right[string]{Value: rt.ToString(khttp.Http_Perform(e.Outside.Idp, khttp.Action_String_String("POST", "/me"), nil))}
 }
 
+// demands panics with the failure of its call out.
+func demands(d kogo.Db, e reach, r Request, u rt.Unit) kogo.Either[string, string] {
+	panic(asks(d, e, r, u).(kogo.Either_Right[string]).Value)
+}
+
+// checks is a list's check that logs a line.
+func checks(_ kogo.Tx, e reach, _ Request) kogo.Either[string, rt.Unit] {
+	klog.Log_Info(e.Log, "checking")
+	return kogo.Either_Right[rt.Unit]{}
+}
+
 // A handle that main made once knows the request it is used in: a call
 // out ends at the request's Limit where its own Timeout is longer, the
-// line it logs and the application's own name the request, and an
-// action whose client has left is waited for.
+// line it logs and the application's own, the check's among them, name
+// the request, and an action whose client has left is waited for.
 func TestHandlesServeTheirRequest(t *testing.T) {
 	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		wait := 2 * time.Second
@@ -65,7 +79,10 @@ func TestHandlesServeTheirRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := reach{Outside: services{Idp: handle}, Log: klog.New(log)}
-	h := &Handler[reach]{newServer(nil, []Operation[reach]{Db("asks", asks), Db("performs", performs)}, nil, kogo.Db{}, env, log), 1 << 10}
+	t.Setenv("DATABASE_URL", cmp.Or(os.Getenv("KOGO_TEST_DATABASE_URL"), "postgres://kogo:kogo@127.0.0.1/kogo_test"))
+	pool, drop := testdb.Open(context.Background(), "../../../testdata/schema.sql")
+	defer drop()
+	h := NewHandler(NewTable(checks, []Operation[reach]{Db("asks", asks), Db("performs", performs), Db("demands", demands)}, nil), pool, env, log)
 	h.Limit = 500 * time.Millisecond
 	post := func(ctx context.Context, name string) (body string, took time.Duration, lines []map[string]any) {
 		out.Reset()
@@ -87,18 +104,21 @@ func TestHandlesServeTheirRequest(t *testing.T) {
 		if !strings.Contains(body, "Unknown(why=context deadline exceeded)") || took > time.Second {
 			t.Errorf("a call out answers %s after %v, want its end at the limit, %v", body, took, h.Limit)
 		}
-		if len(lines) != 3 || lines[0]["msg"] != "asking" || lines[1]["msg"] != "kogo.http: failed" || lines[2]["msg"] != "served" {
+		if len(lines) != 4 || lines[0]["msg"] != "checking" || lines[1]["msg"] != "asking" || lines[2]["msg"] != "kogo.http: failed" || lines[3]["msg"] != "served" {
 			t.Fatalf("the log is %v", lines)
 		}
 		for _, l := range lines {
-			if l["request"] == nil || l["request"] != lines[2]["request"] || l["operation"] != "asks" {
+			if l["request"] == nil || l["request"] != lines[3]["request"] || l["operation"] != "asks" {
 				t.Errorf("a line does not name its request: %v", l)
 			}
 		}
-		ids[lines[2]["request"]] = true
+		ids[lines[3]["request"]] = true
 	}
 	if len(ids) != 2 {
 		t.Errorf("two requests are named %v", ids)
+	}
+	if _, _, lines := post(context.Background(), "demands"); len(lines) != 5 || lines[3]["msg"] != "service" || lines[3]["error"] != "the request's limit ended the call: context deadline exceeded" {
+		t.Errorf("a call out that the request's limit ended is logged as %v", lines)
 	}
 	left, leave := context.WithCancel(context.Background())
 	time.AfterFunc(50*time.Millisecond, leave)

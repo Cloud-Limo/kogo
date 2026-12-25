@@ -34,6 +34,7 @@ type env struct {
 	attempts *atomic.Int32
 	gates    *atomic.Int32 // the runs of gate
 	xids     *sync.Map     // the transaction of each gate run, by name, as pg_current_xact_id gives it
+	Idp      khttp.Http    // a service that is not there
 }
 
 type Person struct {
@@ -226,14 +227,22 @@ var table = Table[env]{check: ours, operations: []Operation[env]{
 	Tx("named", true, named), Gated("heldNamed", true, gate, namedWork),
 }}
 
+// nobody is a handle for a service that is not there.
+func nobody() khttp.Http {
+	idp, err := khttp.New(khttp.Service{Address: "http://127.0.0.1:1", Encoding: khttp.JSON, MaxAnswer: 1 << 10,
+		Timeout: time.Second, Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		panic(err)
+	}
+	return idp
+}
+
 // unanswered calls a service that is not there and panics with the
 // failure, as a program that asked for no Either does; or, not named,
 // with a bug of its own whose text holds the failure's bare why.
 func unanswered(named bool) func(kogo.Db, env, Request, rt.Unit) kogo.Either[string, bool] {
-	return func(kogo.Db, env, Request, rt.Unit) kogo.Either[string, bool] {
-		idp, _ := khttp.New(khttp.Service{Address: "http://127.0.0.1:1", Encoding: khttp.JSON, MaxAnswer: 1 << 10,
-			Timeout: time.Second, Log: slog.New(slog.DiscardHandler)})
-		l := khttp.Http_Ask(idp, khttp.Lookup_String_String("GET", "/me"), nil).(kogo.Either_Left[khttp.HttpFailure])
+	return func(_ kogo.Db, e env, _ Request, _ rt.Unit) kogo.Either[string, bool] {
+		l := khttp.Http_Ask(e.Idp, khttp.Lookup_String_String("GET", "/me"), nil).(kogo.Either_Left[khttp.HttpFailure])
 		if named {
 			kogo.Error("idp: " + rt.ToString(l.Value))
 		}
@@ -268,7 +277,7 @@ func TestHandler(t *testing.T) {
 	pool, drop := testdb.Open(ctx, "../../../testdata/schema.sql")
 	defer drop()
 	var log bytes.Buffer
-	h := NewHandler(table, pool, env{&sync.WaitGroup{}, &atomic.Int32{}, &atomic.Int32{}, &sync.Map{}}, slog.New(slog.NewJSONHandler(&log, nil)))
+	h := NewHandler(table, pool, env{&sync.WaitGroup{}, &atomic.Int32{}, &atomic.Int32{}, &sync.Map{}, nobody()}, slog.New(slog.NewJSONHandler(&log, nil)))
 	var cookies []string
 	var header http.Header
 	var mu sync.Mutex
@@ -528,7 +537,7 @@ func TestCall(t *testing.T) {
 	pool, drop := testdb.Open(ctx, "../../../testdata/schema.sql")
 	defer drop()
 	var log bytes.Buffer
-	e := env{&sync.WaitGroup{}, &atomic.Int32{}, &atomic.Int32{}, &sync.Map{}}
+	e := env{&sync.WaitGroup{}, &atomic.Int32{}, &atomic.Int32{}, &sync.Map{}, nobody()}
 	unserved := NewUnserved([]Operation[env]{Tx("add", true, add), Tx("named", true, named), Tx("signIn", true, signIn), Db("who", who), Db("feel", feel), Tx("deadlocked", true, deadlocked)}, []any{Mood_entries})
 	calls := NewCalls(unserved, pool, e, slog.New(slog.NewJSONHandler(&log, nil)))
 	if _, mounts := any(calls).(http.Handler); mounts {
@@ -609,7 +618,7 @@ func TestLimits(t *testing.T) {
 	pool, drop := testdb.Open(context.Background(), "../../../testdata/schema.sql")
 	defer drop()
 	var log bytes.Buffer
-	h := NewHandler(table, pool, env{&sync.WaitGroup{}, &atomic.Int32{}, &atomic.Int32{}, &sync.Map{}}, slog.New(slog.NewJSONHandler(&log, nil)))
+	h := NewHandler(table, pool, env{&sync.WaitGroup{}, &atomic.Int32{}, &atomic.Int32{}, &sync.Map{}, nobody()}, slog.New(slog.NewJSONHandler(&log, nil)))
 	post := func(name, body string, header ...string) string {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/"+name, strings.NewReader(body))
@@ -676,7 +685,7 @@ func TestDeadline(t *testing.T) {
 	pool, drop := testdb.Open(ctx, "../../../testdata/schema.sql")
 	defer drop()
 	var log bytes.Buffer
-	h := NewHandler(table, pool, env{&sync.WaitGroup{}, &atomic.Int32{}, &atomic.Int32{}, &sync.Map{}}, slog.New(slog.NewJSONHandler(&log, nil)))
+	h := NewHandler(table, pool, env{&sync.WaitGroup{}, &atomic.Int32{}, &atomic.Int32{}, &sync.Map{}, nobody()}, slog.New(slog.NewJSONHandler(&log, nil)))
 	h.Limit = 500 * time.Millisecond
 	post := func(rctx context.Context, name string) (int, time.Duration) {
 		start, w := time.Now(), httptest.NewRecorder()
@@ -793,6 +802,9 @@ func TestDeadline(t *testing.T) {
 	}
 	if got, want := strings.Join(got, ","), "served waits 499,served waits 499,ERROR service unanswered false,ERROR panic unansweredThenBug true,served unansweredThenBug 500,ERROR database cut false,ERROR database crashed false,ERROR database who false"; got != want {
 		t.Errorf("the log is %s, want %s:\n%s", got, want, log.String())
+	}
+	if strings.Contains(log.String(), "limit ended the call") {
+		t.Errorf("a service that refused in time is not blamed:\n%s", log.String())
 	}
 }
 

@@ -447,13 +447,14 @@ func TestFailures(t *testing.T) {
 }
 
 // A no inside a 2xx, which the client read, is logged as a failed call
-// is, with the client's why cut at 4 KiB.
+// is, with the client's why cut at 4 KiB and the names of the call.
 func TestLogRefusal(t *testing.T) {
 	h, log := serve(t, Service{Query: map[string]string{"key": "secret"}, Headers: map[string]string{"Authorization": "secret"}}, answer(200, "{}"))
+	h = kogo.For(h, kogo.Call{Log: []any{"request", "r1"}})
 	Http_LogRefusal(h, look, "REQUEST_DENIED")
 	Http_LogRefusal_Action_String(h, post, strings.Repeat("x", 5000))
 	lines := strings.Split(strings.TrimSuffix(log.String(), "\n"), "\n")
-	if len(lines) != 2 || !strings.HasSuffix(lines[0], ` level=WARN msg="kogo.http: refused in a 2xx" method=GET path=/thing why=REQUEST_DENIED`) ||
+	if len(lines) != 2 || !strings.HasSuffix(lines[0], ` level=WARN msg="kogo.http: refused in a 2xx" request=r1 method=GET path=/thing why=REQUEST_DENIED`) ||
 		!strings.HasSuffix(lines[1], ` method=POST path=/thing why="`+strings.Repeat("x", 4096)+` [cut: the first 4096 of 5000 bytes]"`) {
 		t.Errorf("a refusal is not logged as one line with its why, cut at 4096 bytes:\n%s", log)
 	}
@@ -468,6 +469,7 @@ func TestLogRefusal(t *testing.T) {
 func TestReadOfAnotherType(t *testing.T) {
 	text := `{"n": 4242, "null": null, "o": {"n": 4242}, "l": [{"n": 4242}], "s": ["a", 4242], "f": 1.5}`
 	h, log := serve(t, Service{}, answer(200, text))
+	h = kogo.For(h, kogo.Call{Log: []any{"request", "r1"}})
 	j := Http_Ask(h, look, nil).(kogo.Either_Right[Json]).Value
 	if !rt.Equal(j, *Json_Parse(text)) || Json_Raw(j) != text {
 		t.Error("an answer is not equal to its text parsed, or its raw() is not its text")
@@ -475,7 +477,7 @@ func TestReadOfAnotherType(t *testing.T) {
 	if Json_LongOrNull(j, "f") != nil {
 		t.Error("long of 1.5 is not null")
 	}
-	line := ` level=WARN msg="kogo.http: read another type" method=GET path=/thing key=n wanted=String found=number`
+	line := ` level=WARN msg="kogo.http: read another type" request=r1 method=GET path=/thing key=n wanted=String found=number`
 	got := []*string{Json_StringOrNull(j, "n"), Json_StringOrNull(*Json_AtOrNull(j, "o"), "n"), Json_StringOrNull((*Json_ListOrNull(j, "l"))[0], "n"),
 		Json_StringOrNull(j, "absent"), Json_StringOrNull(j, "null"), Json_StringOrNull(*Json_Parse(text), "n")}
 	if Json_StringsOrNull(j, "s") != nil || Json_StringsOrNull(*Json_Parse(text), "s") != nil {
@@ -487,6 +489,7 @@ func TestReadOfAnotherType(t *testing.T) {
 		}
 	}
 	refused, refusedLog := serve(t, Service{}, answer(422, text))
+	refused = kogo.For(refused, kogo.Call{Log: []any{"request", "r1"}})
 	body := Http_Ask(refused, look, nil).(kogo.Either_Left[HttpFailure]).Value.(HttpFailure_Refused).Body
 	if Json_StringOrNull(*body, "n") != nil || !strings.HasSuffix(refusedLog.String(), line+"\n") {
 		t.Errorf("a read of another type in a 4xx's body is not null and logged:\n%s", refusedLog)

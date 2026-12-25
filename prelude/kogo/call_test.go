@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/Cloud-Limo/kogo/rt"
 )
 
 // A line is a handle that keeps the names of its call.
@@ -38,7 +36,7 @@ func TestFor(t *testing.T) {
 		func() {
 			defer func() {
 				if p := fmt.Sprint(recover()); !strings.Contains(p, "kogo.line, inside its property in.other,") {
-					t.Errorf("%s: %s", rt.ToString(other), p)
+					t.Errorf("%T: %s", other, p)
 				}
 			}()
 			CheckHandles(struct {

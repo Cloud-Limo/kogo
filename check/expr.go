@@ -360,6 +360,16 @@ func (c *checker) expr1(e syntax.Expr, want Type) Type {
 		}
 		c.info.Uses[e] = found[0]
 		c.demand(e, e.Name, found[0].vis)
+		if v := found[0].vis; !local && !c.thisMember(e, e.Name, false, -1, v) && !c.thisMember(e, e.Name, true, -1, v) {
+			if this := c.this(); this != nil && (c.methods(this, e.Name) != nil || c.holds(this, true, e.Name)) {
+				c.errorf(e, "this-member", "in Kotlin ::%s here is this %s's own %s, and Kogo reads the top-level fun: rename one", e.Name, this, e.Name)
+			} else {
+				c.extended(e, e.Name, func(*Func) bool { return true })
+			}
+		}
+		if !local {
+			c.bindsAll(e, e.Name, c.this(), 0)
+		}
 		if f := found[0]; f.Pkg == "kogo.time" && f.Name == "moment" {
 			c.errorf(e, "moment-literal", "::%s would take its text when the program runs, and moment takes a string literal: call moment(\"2025-07-31T14:01:00Z\") where the instant is wanted (prelude/time.kg)", e.Name)
 		}
@@ -445,12 +455,15 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	if this := c.this(); this != nil {
 		if t, ok := c.member(e, nil, this, e.Name); ok {
 			c.narrowedThis(e)
+			c.scopeFirst(e, e.Name, true, -1, func(f *Func) bool { return f.Kind == Getter })
 			return t
 		}
 	}
 	for _, p := range c.homes(e.Name) {
 		if v := c.val(p, e.Name); v != nil {
-			c.thisMember(e, e.Name, true, v.vis)
+			if !c.thisMember(e, e.Name, true, -1, v.vis) {
+				c.extended(e, e.Name, func(f *Func) bool { return f.Kind == Getter })
+			}
 			c.see(e, e.Name, v.vis)
 			c.demand(e, e.Name, v.vis)
 			c.info.Uses[e] = v
@@ -464,6 +477,9 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	switch {
 	case d != nil && (d.Kind == "data object" || d == tUnit.Decl):
 		c.seeBuilt(e, e.Name, d, a)
+		if !c.thisMember(e, e.Name, true, -1, d.vis) {
+			c.extended(e, e.Name, func(f *Func) bool { return f.Kind == Getter })
+		}
 		c.info.Uses[e] = d
 		return self(d)
 	case d != nil || a != nil:
@@ -697,6 +713,7 @@ func (c *checker) sel(e *syntax.Select) Type {
 		base = nonNull(rt)
 	}
 	if t, ok := c.member(e, e.X, base, e.Name); ok {
+		c.scopeFirst(implicit(e), e.Name, true, -1, func(f *Func) bool { return f.Kind == Getter })
 		if e.Safe {
 			return nullable(t)
 		}

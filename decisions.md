@@ -10008,22 +10008,15 @@ prelude, which mends only the names added.
   as Kotlin reads them.** A Kotlin class gives kotlinc's reflection,
   filtered as `members.kt` does; a Java class (`java.time`'s,
   `BigDecimal`) its public instance methods, Object's apart, with a
-  property `x` for each `getX()`. The extensions are the public static
-  methods of the file classes in the packages Kotlin imports by
-  default, and `arrow.core` for `Either`, whose first parameter takes
-  the type, each read through kotlin-reflect's `kotlinFunction`: kept
-  only if Kotlin sees an extension receiver, it is public, and the
-  receiver is no `Mutable*` collection (`MutableList.sort` erases to
-  `java.util.List`), and listed under its Kotlin name (`max`, not
-  `maxOrThrow`). A method `kotlinFunction` cannot read (an extension
-  property's getter, 13 of Arrow's) is kept as the JVM shows it, a
-  `getX` of that parameter alone being a property `x`. The JVM's view
-  alone refused text with one meaning (`sort`, `compareValues`,
-  `checkRadix` in Kotlin are no extension there, so Kotlin reads the
-  top-level one too) and missed what `@JvmName` renames (`sum`, `max`,
-  `average`). Not taken: reading Kotlin's metadata through
-  `kotlinx-metadata-jvm`, a further jar, where kotlin-reflect is on the
-  classpath already.
+  property `x` for each `getX()`. The extensions are the public ones
+  of the file classes in the packages Kotlin imports by default, and
+  `arrow.core` for `Either`, whose receiver takes the type and is no
+  `Mutable*` collection (`MutableList.sort` erases to
+  `java.util.List`), listed under their Kotlin names (`max`, not
+  `maxOrThrow`). DEV-2135 says how they are read. The JVM's view alone
+  refused text with one meaning (`sort`, `compareValues`, `checkRadix`
+  in Kotlin are no extension there, so Kotlin reads the top-level one
+  too) and missed what `@JvmName` renames (`sum`, `max`, `average`).
 - **The types are the prelude's**, `ByteArray` among them.
 - **An application's own type has Any's `equals`, `hashCode` and
   `toString`**, and a data class its own `componentN` for N up to its
@@ -11100,7 +11093,7 @@ What Kotlin does here is from kotlinc 2.4.21.
   `mapNullable` and `toOption` are left out, since no program imports
   them. Not taken: function types in the generated list, one entry for
   each count of parameters.
-- **On a bare `T` it knows `Any`'s three**, not `invoke`, which Kotlin
+- **On a bare `T` it knows what `Any` has**, not `invoke`, which Kotlin
   reads at the top level there. `equals` is refused everywhere, though
   Kotlin reads the top-level one until `this != null` narrows `T`: Kogo
   does not record that narrowing. Not taken: recording it for one name.
@@ -11112,3 +11105,44 @@ What Kotlin does here is from kotlinc 2.4.21.
 
 Reopens if Kogo comes to record what `this != null` tells of a `T`, or
 the JDK, Kotlin or Arrow moves.
+
+## Bare names an implicit this has first (DEV-2135), 26 Dec 2026
+
+What Kotlin does here is from kotlinc 2.4.21 and Arrow 2.2.3, run.
+
+- **`receivers.kt` reads extensions from the metadata of each file
+  class**, not from its JVM methods, which replaces DEV-1794's reading:
+  `@InlineOnly` funs are private in the bytecode and an extension `val`
+  has only a getter there. kotlin-reflect, on the classpath already,
+  gives both. The lists gain about 260 names and lose one,
+  `mapCapacity`, internal in Kotlin. Not taken: private methods read by
+  `kotlinFunction`, which leaves the `val`s out.
+- **An `Any` entry holds what every type has**, in place of `Any`'s
+  three names by hand: Kotlin's extensions on an unbounded type
+  parameter too. One the prelude declares, as `let`, is left to the
+  call's own choice among candidates. A call is refused where its count
+  of arguments is theirs, so `apply(n, f)` passes, but not by their
+  types: `apply(3L)` is refused, though Kotlin calls the top-level one.
+- **An extension beside a top-level `val` is told by the count and names
+  of the arguments, not their types.** So `mine("x")` is refused beside
+  `Long.mine(x: Long)`, though Kotlin calls the `val` there. Not taken:
+  the types, since a literal is read by the parameter it goes to, a
+  `Long` for the `val` and an `Int` for the extension.
+- **`::name` is refused by name alone**, as `this-member` is.
+- **The raise scope is asked after `this`** in `this-member`, and before
+  it where Kogo reads `this`'s own name, which is `raise-this`: naming
+  the receiver in a `val` mends it. That holds of a member and of an
+  extension on `this`, bare or as `this.name`.
+- **Arrow's `Raise` has `bind`, `bindAll` and `invoke` too**, each on a
+  receiver of its own, which a bare call reaches where `this` is that
+  receiver. The program's `bindAll` is refused on a `List`, a `Set` or a
+  `Map` of `Either`s, by hand in `bindsAll`; the core's `bind` and a
+  function type's `invoke` refuse theirs. The `Either`s' error type is
+  not compared, so `bindAll()` is refused where it is not the scope's,
+  though Kotlin calls the program's. Not taken: comparing it with the
+  innermost scope's, since Kotlin finds an outer `either { }`'s too.
+- **These messages say "can be"**, since a refusal by name or by count
+  also takes some texts that Kotlin reads as Kogo does.
+
+Reopens if the prelude gains another block with a receiver, or the JDK,
+Kotlin or Arrow moves.

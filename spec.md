@@ -580,7 +580,8 @@ name, `this`'s property included where `this` is not written. Where
 `this` has no such property, `name(x)` looks at the import, then the
 file's own package, then the prelude, and at the first that declares
 the name stops: a `fun` there with no receiver is called, and else a
-`val` there that holds a function. An import that names both a `fun`
+`val` there that holds a function, if Kotlin finds no extension of the
+name on `this` first (below). An import that names both a `fun`
 with no receiver and such a `val` is an error, since Kotlin calls its
 `fun` only where the arguments fit it, and its `val` where not: rename
 one.
@@ -602,7 +603,28 @@ toLong: () -> Long`, `toLong()` in a `Decimal`'s extension. A Java
 class's members are read as section 5's list reads them: `toLong()` in
 a `Decimal`'s extension, where `BigDecimal` has `longValue`, and
 `isLeapYear` in a `LocalDate`'s, a property for its `isLeapYear()`.
-Rename the top-level declaration, or pass the value in as a parameter.
+Kotlin's extensions on any type are on every receiver: `run`, `apply`,
+`takeUnless`, `runCatching` and the property `javaClass`; a call of
+another count of arguments than these take, one, reaches the top level
+in both. Rename the top-level declaration, or pass the value in as a
+parameter.
+
+An extension Kogo has is found on `this` first in Kotlin too. So where
+a bare name would reach the top level past one, it is `ambiguous-call`:
+a top-level `val` that holds a function, called where an extension
+`fun` of its name takes as many arguments, `to(3L)` in a `Long`'s
+extension beside `val to: (Long) -> String`; and a top-level `fun`, a
+top-level `val` that holds a function or a type's constructor, called
+where an extension `val` of its name holds a function. `::name` is held
+to both rules, and to `this`'s own members, whatever their parameters:
+`::toLong` in a `Decimal`'s extension. Inside `either { }`, and a
+`db.tx { }` that is a raise scope, the scope is a `this` as well, in a
+local `fun` there too: `hashCode()` that reaches a top-level `fun`, or
+`raise("no")` a top-level `val`, is refused even where no receiver is
+around it. The scope also has Arrow's `bindAll()`, on a `List`, a `Set`
+or a `Map` of `Either`s: there a program's own `bindAll` is
+`this-member`, called bare, as `xs.bindAll()` or named by `::bindAll`.
+No other block has a receiver.
 
 ## 6. Statements and expressions
 
@@ -916,9 +938,13 @@ Outside a raise scope these forms are errors: wrap the code in
   stands as a value, `"I am $this"`, and a call the raise scope takes
   as well, on `this` or on no receiver: `toString()` and an extension
   on a type parameter, `this.let { "$it" }`, `also`, `takeIf`,
-  `right`, `left`. Name the receiver in a `val` before the block,
-  `val acct = this`, and use the `val`. A member read through it,
-  `this.name`, stays: kotlinc refuses it, so nothing differs.
+  `right`, `left`. So is a name, bare or as `this.name`, that Kogo
+  reads on the receiver here, a member or an extension, and Kotlin
+  finds on the raise scope first: one named `run` or `javaClass`, or
+  one that an extension on a type parameter shares. Name the receiver
+  in a `val` before the block, `val acct = this`, and use the `val`.
+  Any other `this.name` stays: kotlinc finds no such name on the raise
+  scope and refuses the text, so it has one meaning.
 
   ```
   acct.kg:5:60 raise-this: in Kotlin this inside either { } or db.tx { } is the raise scope, not this Acct: name it in a val before the block, as val acct = this, and use that (spec.md 9)

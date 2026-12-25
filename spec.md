@@ -626,6 +626,13 @@ or a `Map` of `Either`s: there a program's own `bindAll` is
 `this-member`, called bare, as `xs.bindAll()` or named by `::bindAll`.
 No other block has a receiver.
 
+A type's or an object's name before a dot is held to the same: where
+an implicit `this` has a property or an extension `val` spelled so,
+Kotlin reads that, whatever follows the dot, and Kogo the type.
+`Tier.Gold`, `Tier.valueOf(s)`, `Outcome.Ok(1)` and `ZoneId.of(s)` are
+each refused there, `this-member` for a property and `ambiguous-call`
+for an extension `val`: rename one.
+
 ## 6. Statements and expressions
 
 - `val` everywhere. `var` only for locals inside a function body.
@@ -944,7 +951,9 @@ Outside a raise scope these forms are errors: wrap the code in
   one that an extension on a type parameter shares. Name the receiver
   in a `val` before the block, `val acct = this`, and use the `val`.
   Any other `this.name` stays: kotlinc finds no such name on the raise
-  scope and refuses the text, so it has one meaning.
+  scope and refuses the text, so it has one meaning. A type's name
+  before a dot is refused here too, where an extension `val` on a type
+  parameter is spelled the same (section 5.2).
 
   ```
   acct.kg:5:60 raise-this: in Kotlin this inside either { } or db.tx { } is the raise scope, not this Acct: name it in a val before the block, as val acct = this, and use that (spec.md 9)

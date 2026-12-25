@@ -195,8 +195,8 @@ func mentions(t Type, p *TypeParam) bool {
 // member property, which Kotlin calls over the extension wherever it
 // fits: the text would mean one thing to Kotlin and another to Kogo.
 // toString, equals and hashCode are member functions of every type, and
-// invoke of a function type. The
-// prelude's own extensions are its members' stand-ins, and pass.
+// invoke of a function type. The prelude's own extensions are its
+// members' stand-ins, and pass.
 func (c *checker) overMember(at syntax.Node, name string, recv Type, val bool) {
 	if !c.own[c.file] || recv == unknown {
 		return
@@ -205,17 +205,13 @@ func (c *checker) overMember(at syntax.Node, name string, recv Type, val bool) {
 	if val {
 		kind, i = "property", 1
 	}
-	member := !val && (name == "toString" || name == "equals" || name == "hashCode")
 	_, fn := recv.(*FuncType)
-	if _, any := recv.(*TypeParam); (fn || any) && !val && name == "invoke" {
-		who := "is a function type, which has"
-		if any {
-			who = "is any type, and a function type has"
-		}
-		c.errorf(at, "extension-member", "%s %s a member function invoke in Kotlin, the call itself, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise", recv, who)
-		return
-	}
+	member := !val && (name == "toString" || name == "equals" || name == "hashCode" || fn && name == "invoke")
 	if _, ok := recv.(*TypeParam); ok && !member {
+		if name == "invoke" && !val {
+			c.errorf(at, "extension-member", "%s is any type, and a function type has a member function invoke in Kotlin, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise", recv)
+			return
+		}
 		// A bare T is any type, so it has every type's members, and
 		// componentN for some program's data class of N properties.
 		if j := componentN(name); j > 0 && !val {

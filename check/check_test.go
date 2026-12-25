@@ -1858,8 +1858,8 @@ func TestKotlinRefuses(t *testing.T) {
 		{"sealed interface S\n‸fun S.equals(o: S): Boolean = true", "extension-member", "S has a member function equals in Kotlin"},
 		{"data class P(val a: Int)\n‸fun P.toString(): String = \"p\"", "extension-member", "P has a member function toString in Kotlin"},
 		{"‸fun <T> T.hashCode(): Int = 1", "extension-member", "T has a member function hashCode in Kotlin"},
+		{"‸fun (() -> Int).invoke(): Int = 5", "extension-member", "() -> Int has a member function invoke in Kotlin"},
 		// A bare T is any type, and has every type's members.
-		{"‸fun (() -> Int).invoke(): Int = 5", "extension-member", "() -> Int is a function type, which has a member function invoke in Kotlin, the call itself, which Kotlin calls over an extension of that name wherever it fits, so the text can mean two things: name the extension otherwise"},
 		{"‸fun <T> T.invoke(): Int = 6", "extension-member", "T is any type, and a function type has a member function invoke in Kotlin"},
 		{"‸fun <T> T.indexOf(element: Long): Int = -7", "extension-member", "T is any type, and List has a member function indexOf in Kotlin"},
 		{"‸val <T> T.ordinal: Int\n    get() = -1", "extension-member", "T is any type, and Enum has a member property ordinal in Kotlin"},

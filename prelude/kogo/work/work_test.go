@@ -703,6 +703,12 @@ func TestEffect(t *testing.T) {
 				kogo.Tx_Execute(t, "update parcel_dispatch set tracking = 'no depot' where id = $1 and id = $2", row.Id, id(1))
 				return prepare(t, v, row)
 			}
+			var names []any // the row's, on a line that failed logs
+			failed := e.Failed
+			e.Failed = func(t kogo.Tx, v env, row dispatch, why Failure) rt.Unit {
+				names = v.Courier.Log
+				return failed(t, v, row, why)
+			}
 			s := open(t, 3, e.Queue())
 			s.exec("insert into depot values ('T-1'); alter table parcel_dispatch add foreign key (tracking) references depot deferrable initially deferred")
 			s.parcel(1, "1 High St", true)
@@ -710,6 +716,7 @@ func TestEffect(t *testing.T) {
 			s.want("the first", s.at(0, "bookCourier"), Outcome_NotMade)
 			row, _, _ := strings.Cut(s.row(1), ": ERROR")
 			s.want("row", row, "attempts 1 failed next +0 Failure_NotMade (prepare's transaction failed")
+			s.want("failed's names", names, []any{"queue", "bookCourier", "id", id(1)})
 			s.want("the row behind it", s.at(0, "bookCourier"), Outcome_Done)
 			s.want("calls", s.calls, []string{id(2)})
 			s.want("alerts", len(s.alerts), 1)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -103,6 +104,17 @@ func TestHandlesServeTheirRequest(t *testing.T) {
 	time.AfterFunc(50*time.Millisecond, leave)
 	if body, _, _ := post(left, "performs"); !strings.Contains(body, "Either.Right({})") {
 		t.Errorf("an action whose client left answers %s, want the service's", body)
-	} // An environment a Go test leaves blank is served too.
+	}
+	late := kogo.For(handle, kogo.Call{By: time.Now()})
+	if got := rt.ToString(khttp.Http_Perform(late, khttp.Action_String_String("POST", "/me"), nil)); !strings.Contains(got, "NotSent") {
+		t.Errorf("an action begun once its call's time is up gives %s", got)
+	}
+	// An environment a Go test leaves blank is served too.
 	kogo.For(reach{}, kogo.Call{Log: []any{"request", "x"}})
+	defer func() {
+		if p := fmt.Sprint(recover()); !strings.Contains(p, "holds a handle, http.Http,") {
+			t.Errorf("a list of handles is served: %s", p)
+		}
+	}()
+	NewCalls(Unserved[kogo.List[khttp.Http]]{}, nil, kogo.List[khttp.Http]{handle}, log)
 }

@@ -280,6 +280,7 @@ func (r *Runner[Env]) Run(ctx context.Context) {
 	if r.Wait == nil {
 		panic("the runner has no Wait: hand it work.Sleep")
 	}
+	kogo.CheckHandles(r.Env)
 	detached := *r
 	detached.Db = r.Db.With(context.WithoutCancel(ctx))
 	r = &detached
@@ -670,6 +671,7 @@ func (e Effect[Env, V, Row, P, R]) apart(r *Runner[Env], v V, p any, c *claimed,
 	if c == nil || kogo.Ended(p) {
 		panic(p)
 	}
+	r = r.serving(time.Time{}, "queue", e.Name, "id", c.text)
 	cause = fmt.Sprintf("%s: %v", cause, p)
 	var why Failure = Failure_Unrecorded{Why: cause}
 	if out == Outcome_NotMade {
@@ -753,8 +755,8 @@ func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 		return Served{Outcome: out, Alert: alert}
 	}
 	// act, with no transaction open. A panic there is taken for
-	// Act.Unknown: the write may have been made.
-	// Its calls out, however many, end before the lease does.
+	// Act.Unknown: the write may have been made. Its calls out, however
+	// many, end before the lease does, counted from before the claim.
 	r = r.serving(time.Time{}, "queue", e.Name, "id", h.text)
 	acting := r.serving(began.Add(Lease-toRecord), "queue", e.Name, "id", h.text)
 	var result Act[R]

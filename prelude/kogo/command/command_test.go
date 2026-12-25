@@ -2,6 +2,8 @@ package command
 
 import (
 	"bytes"
+	"fmt"
+	"io"
 	"strings"
 	"testing"
 
@@ -141,6 +143,32 @@ func TestRefused(t *testing.T) {
 	if code, _, errs := run("none", "--x", "1"); code != 1 || errs != "none: --x is not a flag of the command\nnone takes no flag\n" {
 		t.Errorf("a flag of a command that takes none: exit %d, %s", code, errs)
 	}
+}
+
+// told is a handle that keeps the call it was made for.
+type told struct{ kogo.Call }
+
+func (told) For(c kogo.Call) any { return told{c} }
+
+// A command's handles name it and have no end but their own, and one
+// they cannot be told through is refused before the command runs.
+func TestHandlesServeTheirCommand(t *testing.T) {
+	type env struct{ Log told }
+	var got told
+	Run(kogo.Db{}, env{}, List[env]{Commands: []Command[env]{Of("none", func(_ kogo.Db, e env, _ rt.Unit) kogo.Either[string, string] {
+		got = e.Log
+		return kogo.Either_Right[string]{}
+	})}}, "none", nil, io.Discard, io.Discard)
+	if fmt.Sprint(got.Log) != "[command none]" || !got.By.IsZero() {
+		t.Errorf("a command's handle is told %+v", got)
+	}
+	defer func() {
+		if p := fmt.Sprint(recover()); !strings.Contains(p, "holds a handle") {
+			t.Errorf("a list of handles: %s", p)
+		}
+	}()
+	Run(kogo.Db{}, kogo.List[told]{{}}, List[kogo.List[told]]{Commands: []Command[kogo.List[told]]{
+		Of("none", func(kogo.Db, kogo.List[told], rt.Unit) kogo.Either[string, string] { panic("it ran") })}}, "none", nil, io.Discard, io.Discard)
 }
 
 // The outcome is the exit code: a Right printed with 0, a Left on

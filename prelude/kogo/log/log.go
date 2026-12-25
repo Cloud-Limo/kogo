@@ -19,7 +19,7 @@ func New(to *slog.Logger) Log { return Log{to, to} }
 
 // For is l for one call (kogo.For).
 func (l Log) For(c kogo.Call) any {
-	if l.main != nil { // Go's zero Log, which writes nowhere
+	if l.main != nil { // nil in Go's zero Log, which has no logger
 		l.to = l.main.With(c.Log...)
 	}
 	return l

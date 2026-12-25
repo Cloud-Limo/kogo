@@ -11,7 +11,8 @@
 // or a number that long or double cannot hold, as "kogo.http: read
 // another type", with the call's method and path, the key, the type
 // wanted and the type found: never the value. The read still gives
-// null, or Unreadable. An absent key, JSON's null and every read of a
+// null, or Unreadable. Each line names the request, the queue's row or
+// the command the call was made in, as kogo.log's do. An absent key, JSON's null and every read of a
 // Json.parse value log nothing. A handle's own headers and query fields
 // are never logged.
 package kogo.http
@@ -41,8 +42,10 @@ package kogo.http
 //                     a fraction or an exponent, or past a Long. double
 //                     is the nearest Double.
 //   A time limit      The handle's own, which main must state, from the
-//                     call's start to the end of its answer; past it a
-//                     call that left is Unknown.
+//                     call's start to the end of its answer, or what
+//                     its request or its act has left where that is
+//                     less (spec/13-bindings.md); past it a call that
+//                     left is Unknown.
 external class Http
 external class Lookup
 external class Action

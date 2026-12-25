@@ -41,7 +41,8 @@ type List[Env any] struct {
 // Run runs the command of l called name, its input read from args, and
 // gives the exit code: 0 for a Right, printed on stdout; 1 for a Left,
 // printed on stderr, and for a name l has not or a flag that does not
-// read, refused on stderr before the command runs. A panic is not
+// read, refused on stderr before the command runs. Each line that
+// env's handles log names the command (kogo.For). A panic is not
 // recovered: Go's runtime prints it with its trace and exits 2.
 func Run[Env any](db kogo.Db, env Env, l List[Env], name string, args []string, stdout, stderr io.Writer) int {
 	var c *Command[Env]
@@ -60,6 +61,7 @@ func Run[Env any](db kogo.Db, env Env, l List[Env], name string, args []string, 
 		fmt.Fprintf(stderr, "%s: %v\n%s\n", name, err, flags(name, c.input))
 		return 1
 	}
+	kogo.CheckHandles(env)
 	switch e := c.run(db, kogo.For(env, kogo.Call{Log: []any{"command", name}}), input).(type) {
 	case kogo.Either_Right[string]:
 		fmt.Fprintln(stdout, e.Value)

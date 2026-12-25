@@ -1841,13 +1841,19 @@ Each entry: what was decided, why, and what would reopen it.
   Reopen: a test that must see what another connection commits meanwhile, which shows
   where the test's `env` holds a `Db`.
 
+- **Every id is one type** (26 Dec 2026, Greg; DEV-2146). Not taken: a type for each
+  table's id, written by `kogo schema`, about 380 / 310 in Kogo and every id in the port's
+  155 files, with `where booker_id = $placeId` inside SQL passing either way. His words:
+  "this is a nice idea and if we were starting from scratch I would do it. But it has never
+  bitten in 10 years of cusoon, and it's not a mistake I expect agents will make very often,
+  so we leave it." It replaces the v0 spec's "Value classes are out", which waited for a
+  design and is now ruled. Reopen if a swapped id reaches `renew`.
+
 ## Taken in the v0 spec, not yet discussed
 
 - Markers (`@RequiresOptIn`, `@file:OptIn`) are the one annotation form, so the access walls
   port. A wall is a data class with a marked constructor, as example 19's `HeldBusiness` is.
   `copy` and a sql row no longer get round that constructor (see "Agreed with Greg").
-- Value classes are out: cusoon2 has none, and binding distinct id types to SQL columns needs
-  a design (foreign keys could supply it).
 - No `apply`/`run`/`with`, no labelled returns, no `object`.
 - `Regex` is RE2: no lookaround or backreferences. (Widened by DEV-1083: the pattern is Go's.)
 
@@ -3705,8 +3711,8 @@ The three entries of 18 Nov 2026 are built as they say. What they left open:
 
 ## Where a port leaves the Kotlin (DEV-1041), 21 Nov 2026
 
-- **What `kogo/run.sh` can see goes Kotlin first; what it cannot is
-  written from the design** (Greg, 21 Nov 2026), in `doc/roadmap.md`'s
+- **What the side-by-side run can see goes Kotlin first; what it cannot
+  is written from the design** (Greg, 21 Nov 2026), in `doc/roadmap.md`'s
   "How it moves" and `doc/porting.md`. An answer, a row, or what
   Postgres is asked or holds changes in the Kotlin first, under its
   tests, and the port matches it. The form (the list's rows, a gate,
@@ -4235,7 +4241,7 @@ table stand.
   A Handoff that names two PRs gives the one to check after `DEV-NNN`, as the command
   takes it. Reopen if a clerk merges on a `pass` the base had passed by.
 
-## A cusoon2 step that runs `kogo/run.sh` is an ordinary run (DEV-1106), 23 Nov 2026
+## The merge check's `fix:` bullet (DEV-1106), 23 Nov 2026
 
 - **The `fix:` bullet points to How the next step starts** (the lead's Ruling,
   23 Nov 2026), so it stays true whether the command prints a `lin local` line or,
@@ -5379,11 +5385,10 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
 
 - **Every cusoon2 Fix brief carries the line, not only a port's.**
   The merge and the `Fixed:` naming the `renew` it merged go in every
-  one; the re-emit, `kogo/run.sh` and leaving `kogo/go/go.mod` alone
-  only in a port's. Not taken: the line for ports alone, since the
-  merge check merges `renew` itself into a PR that is no port only
-  when the merge is clean, and a Fix that merges first meets any
-  conflict while it can still settle it.
+  one. Not taken: the line for ports alone, since the merge check
+  merges `renew` itself into a PR that is no port only when the merge
+  is clean, and a Fix that merges first meets any conflict while it
+  can still settle it.
 - **A local Fix does not get the rule.** Its phrase is "Fix DEV-NNN" and
   nothing after it, so there is no brief to carry it; the session reads
   the Fix step of the shared Workflow, which this issue does not change.
@@ -7047,7 +7052,7 @@ choices it left open.
 ## The keyed call, and the queues written clean (DEV-1482), 2 Dec 2026
 
 - **The daemon's queues depart by name from "Kotlin RPC to Kogo,
-  where nothing may change and `kogo/run.sh` compares every answer
+  where nothing might change and the comparison checked every answer
   and row"** (Greg, 2 Dec 2026, on cusoon2's DEV-1127; DEV-1463's
   answer). The eleven queues are written clean from DEV-1463's draft
   in eight slices, with no side-by-side run, no concurrency test
@@ -8753,8 +8758,8 @@ so it looked the same as one that found no test.
   with the count, so a script can read it with one pattern. Not
   taken: a JSON line, which a reader of failures would take for one.
   Reopens if something reads `kogo test`'s output by line; nothing in
-  this repository does, and cusoon2's `kogo/run.sh` and the clerk's
-  merge check read the exit status alone.
+  this repository does, and cusoon2's `mise run test-kogo`, which
+  `mise run merge-check` runs, reads the exit status alone.
 
 ## A nullable `ifEmpty` and an overload's Go name (DEV-1336), 11 Dec 2026
 

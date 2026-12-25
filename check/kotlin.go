@@ -240,6 +240,16 @@ func (c *checker) overMember(at syntax.Node, name string, recv Type, val bool) {
 	}
 }
 
+// receiver reads an extension's receiver, which is not nullable: the
+// parser refuses a written ?, and this one a typealias holds.
+func (c *checker) receiver(t syntax.Type) Type {
+	r := c.typ(t)
+	if _, null := r.(*Nullable); null {
+		c.errorf(t, "nullable-receiver", "an extension's receiver is not nullable, and this one is a typealias of %s: take the value as a parameter", r)
+	}
+	return r
+}
+
 // componentN gives N for a name a data class's componentN could have,
 // componentN with N a whole number from 1 written without a leading 0,
 // and 0 for any other name.
@@ -261,27 +271,30 @@ func componentN(name string) int {
 // an extension of its library on it, which the prelude does not declare:
 // Kotlin reads the receiver's and Kogo the top-level one (spec.md 5.2).
 // An application's own type has Any's equals, hashCode and toString,
-// and a data class its componentN, as members. val tells a property
-// read from a function called.
+// and a data class its componentN, as members; a function type has Any's
+// and invoke, and a bare T has Any's. val tells a property read from a
+// function called, one a top-level val holds included.
 func (c *checker) thisMember(at syntax.Node, name string, val bool, found vis) {
-	this, ok := c.this().(*Named)
-	if !ok || !c.own[found.file] {
+	if !c.own[found.file] {
 		return
 	}
 	i := 0
 	if val {
 		i = 1
 	}
-	d := this.Decl
-	switch {
-	case d.Kind == "enum class":
-		ok = slices.Contains(kotlinReceivers["Enum"][i], name)
-	case c.own[d.vis.file]:
-		n := componentN(name)
-		ok = !val && (slices.Contains([]string{"equals", "hashCode", "toString"}, name) ||
-			d.Kind == "data class" && n > 0 && n <= len(d.Props))
-	default:
-		ok = slices.Contains(kotlinReceivers[d.Name][i], name)
+	this, ok := c.this(), false
+	anys := !val && slices.Contains([]string{"equals", "hashCode", "toString"}, name)
+	switch this := this.(type) {
+	case *FuncType:
+		ok = anys || !val && name == "invoke"
+	case *TypeParam:
+		ok = anys // equals too, a member once this != null narrows
+	case *Named:
+		d := this.Decl
+		own, n := c.own[d.vis.file], componentN(name)
+		ok = d.Kind == "enum class" && slices.Contains(kotlinReceivers["Enum"][i], name) ||
+			!own && slices.Contains(kotlinReceivers[d.Name][i], name) ||
+			own && (anys || !val && d.Kind == "data class" && n > 0 && n <= len(d.Props))
 	}
 	kind := "function"
 	if val {

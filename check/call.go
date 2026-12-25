@@ -50,6 +50,7 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 					c.loose(e.Args, nil)
 					return c.errorf(fun, "ambiguous-call", "package %s declares both fun %s and val %s, and Kotlin calls the val where the fun's parameters do not fit: rename one", clash.name, name, name)
 				case v != nil:
+					c.thisMember(fun, name, false, v.vis)
 					c.see(fun, name, v.vis)
 					c.demand(fun, name, v.vis)
 					c.info.Uses[fun], c.info.Types[fun] = v, v.Type

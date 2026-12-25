@@ -404,6 +404,8 @@ fun <T> firstOr(items: List<T>, fallback: T): T = items.firstOrNull() ?: fallbac
   the top level. An
   extension's receiver is not nullable, a binding's included (section
   13): `fun String?.f()` does not exist; take the value as a parameter.
+  Nor is it a typealias of a nullable type, as `fun Thunk.f()` with
+  `typealias Thunk = (() -> Int)?`: both are `nullable-receiver`.
   An extension, a program's or a binding file's, is not named for a
   member Kotlin has on its receiver, which Kotlin calls over it:
   `extension-member`. An extension fun is refused for a member function
@@ -592,8 +594,12 @@ where Kotlin's receiver has a member (`Any`'s `hashCode` among them)
 or a library extension of that name the prelude lacks, is
 `this-member`: `val zone: ZoneId` read as `zone` in a
 `ZonedDateTime`'s extension, `lastIndex` in a `List`'s, or
-`component1()` in a data class's `fun`. A Java class's members are
-read as section 5's list reads them: `toLong()` in a `Decimal`'s
+`component1()` in a data class's `fun`. A function type's members are
+`invoke` and `Any`'s, and a bare type parameter's are `Any`'s:
+`invoke()` in a `(() -> Int)`'s extension. A call of a top-level `val`
+that holds a function is refused as a `fun`'s is: with `val toLong: ()
+-> Long`, `toLong()` in a `Decimal`'s extension. A Java class's members
+are read as section 5's list reads them: `toLong()` in a `Decimal`'s
 extension, where `BigDecimal` has `longValue`, and `isLeapYear` in a
 `LocalDate`'s, a property for its `isLeapYear()`. Rename the top-level
 declaration, or pass the value in as a parameter.

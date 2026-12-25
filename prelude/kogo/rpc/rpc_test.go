@@ -803,6 +803,9 @@ func TestDeadline(t *testing.T) {
 	if got, want := strings.Join(got, ","), "served waits 499,served waits 499,ERROR service unanswered false,ERROR panic unansweredThenBug true,served unansweredThenBug 500,ERROR database cut false,ERROR database crashed false,ERROR database who false"; got != want {
 		t.Errorf("the log is %s, want %s:\n%s", got, want, log.String())
 	}
+	if strings.Contains(log.String(), "limit ended the call") {
+		t.Errorf("a service that refused in time is not blamed:\n%s", log.String())
+	}
 }
 
 // The handler refuses at start a pool that is not as Kogo requires,

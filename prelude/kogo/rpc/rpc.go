@@ -474,8 +474,14 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 	// whose text holds that failure as rt.ToString writes it: one the
 	// program met and dealt with does not make a later panic of its
 	// own a 503, even one whose text holds the bare why, such as "EOF".
-	service, why := "", ""
-	called.NoAnswer = func(host, w string) { service, why = host, w }
+	// limited says that the request's limit, and not the service, ended it.
+	service, why, limited := "", "", ""
+	called.NoAnswer = func(host, w string) {
+		service, why, limited = host, w, ""
+		if !time.Now().Before(called.By) {
+			limited = "the request's limit ended the call: "
+		}
+	}
 	log, env := h.log.With(called.Log...), kogo.For(h.env, called)
 	reruns := 0
 	defer func() {
@@ -511,7 +517,7 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 			log.Error("database", "error", err.Error())
 			res = result{status: http.StatusServiceUnavailable, text: "request " + id}
 		case noAnswer:
-			log.Error("service", "service", service, "error", why)
+			log.Error("service", "service", service, "error", limited+why)
 			res = result{status: http.StatusServiceUnavailable, text: "request " + id}
 		case h.rethrow:
 			panic(p)

@@ -162,8 +162,11 @@ func (c *checker) works(program []*syntax.File) {
 // 15.8): the tables, by Postgres's answer, of each statement reached;
 // and each fun of the program that calls Http.ask, true where a Tx is
 // open, or an action binding, named <package's last name>.<name>.
+// PerRow holds those of the tables that are read, written or locked
+// from inside a loop (again).
 type Reached struct {
 	Reads, Writes, Locks []string
+	PerRow               []string
 	Asks                 map[string]bool
 	Acts                 []string
 }
@@ -221,7 +224,28 @@ func (c *checker) collect(r *Reached, f *Func, inTx, tables bool, mine map[*synt
 			*list = append(*list, name)
 		}
 	}
+	perRow := func(lit *syntax.SQL) {
+		if st := c.info.SQL[lit]; tables && st != nil && st.Stmt != nil {
+			for _, t := range st.Stmt.Tables {
+				if t.Reads || len(t.Needs) > 0 {
+					add(&r.PerRow, t.Name)
+				}
+			}
+		}
+	}
+	looped := map[Object]bool{}
 	c.walk(f, map[Object]bool{}, func(o Object) {
+		lits, objs := c.again(o)
+		for _, lit := range lits {
+			perRow(lit)
+		}
+		for _, g := range objs {
+			c.walk(g, looped, func(o Object) {
+				for _, s := range c.stmts[o] {
+					perRow(s.lit)
+				}
+			})
+		}
 		for _, s := range c.stmts[o] {
 			if st := c.info.SQL[s.lit]; tables && st != nil && st.Stmt != nil {
 				for _, t := range st.Stmt.Tables {
@@ -253,9 +277,68 @@ func (c *checker) collect(r *Reached, f *Func, inTx, tables bool, mine map[*synt
 			}
 		}
 	})
-	for _, list := range [][]string{r.Reads, r.Writes, r.Locks, r.Acts} {
+	for _, list := range [][]string{r.Reads, r.Writes, r.Locks, r.PerRow, r.Acts} {
 		slices.Sort(list)
 	}
+}
+
+// again gives what the fun o runs once a row: the sql literals, and
+// the funs and vals referred to, inside a for's or a while's body, a
+// while's condition, or a lambda or a ::fun given to a binding that
+// runs it for each element (eachElement).
+func (c *checker) again(o Object) (lits []*syntax.SQL, objs []Object) {
+	f, _ := o.(*Func)
+	if f == nil || f.Decl == nil {
+		return nil, nil
+	}
+	inside := func(n syntax.Node) {
+		if lit, ok := n.(*syntax.SQL); ok {
+			lits = append(lits, lit)
+		}
+		if used := c.info.Uses[n]; used != nil {
+			objs = append(objs, used)
+		}
+		if call := c.info.Calls[n]; call != nil && call.Func != nil {
+			objs = append(objs, call.Func)
+		}
+	}
+	syntax.Walk(f.Decl, func(n syntax.Node) {
+		switch n := n.(type) {
+		case *syntax.For:
+			syntax.Walk(n.Body, inside)
+		case *syntax.While:
+			syntax.Walk(n.Cond, inside)
+			syntax.Walk(n.Body, inside)
+		case *syntax.Call:
+			if call := c.info.Calls[n]; call != nil && c.eachElement(call.Func) {
+				for _, a := range n.Args {
+					switch a.Value.(type) {
+					case *syntax.Lambda, *syntax.FuncRef:
+						syntax.Walk(a.Value, inside)
+					}
+				}
+			}
+		}
+	})
+	return lits, objs
+}
+
+// eachElement reports whether f runs the function it is given once for
+// each element of its receiver: a binding on a List, a Set, a Map or a
+// String, as map and forEach. A function it hands nothing, as
+// ifEmpty's, runs once at most.
+func (c *checker) eachElement(f *Func) bool {
+	if f == nil || !f.External {
+		return false
+	}
+	n, _ := f.Receiver.(*Named)
+	if n == nil || n.Decl.Pkg != "kogo" || !slices.Contains([]string{"List", "Set", "Map", "String"}, n.Decl.Name) {
+		return false
+	}
+	return slices.ContainsFunc(f.Params, func(p *Var) bool {
+		fn, _ := p.Type.(*FuncType)
+		return fn != nil && len(fn.Params) > 0
+	})
 }
 
 // walk calls visit once with each object reached from o, o first:

@@ -620,6 +620,15 @@ forgetLooks   ungated
   has no `writes` (15.2). A gate's locks are not printed, nor a
   check's writes, locks or asks: a list's head names only what its
   check reads.
+- **`per row`** names those of the work's tables that it reads, writes
+  or locks from inside a loop, so perhaps once for each row of a list:
+  in the body of a `for` or a `while`, a `while`'s condition, or a
+  lambda or a `::fun` given to a binding that runs it for each element
+  of a List, a Set, a Map or a String, as `map` and `forEach`, and
+  through any depth of calls from there. It says neither how many times
+  nor in how many statements. A lambda held in a `val`, or given to a
+  fun of the program that loops itself, is not followed. A gate, a
+  queue and a command have no such line.
 
 Then the queues, each with its kind, its table and its attempts:
 

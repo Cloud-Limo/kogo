@@ -18,8 +18,9 @@ is building it because he wants to; do not argue whether it is practical.
 - `decisions.md` records each choice with its reason and what reopens it.
   Add to it whenever you choose something the spec or the issue did not.
   A PR that reverses an entry, or makes its reopen condition true,
-  deletes that entry, and the new entry says in a line what it replaced
-  and why; git keeps the old text.
+  deletes that entry, or the part of it that no longer stands, and the
+  new entry says in a line what it replaced and why; git keeps the old
+  text.
 - `doc/design.md` is the design: principles, pipeline, the SQL pass.
 - `doc/roadmap.md` is the order of the work left to cusoon2's
   release, operator money among it, with the reasons, and the record

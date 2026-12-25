@@ -11170,6 +11170,24 @@ What Kotlin does here is from kotlinc 2.4.21 and Arrow 2.2.3, run.
 Reopens if the prelude gains another block with a receiver, or the JDK,
 Kotlin or Arrow moves.
 
+## A type's name before a dot that this has too (DEV-2142), 26 Dec 2026
+
+What Kotlin does here is from kotlinc 2.4.21, run.
+
+- **It is refused in every form**: a constant, `valueOf`, a nested
+  type's constructor and an object's function. Kotlin reads the
+  property or the extension `val` in all four, in an extension and in a
+  data class's own `fun`, and does not go back to the type where the
+  property's type lacks what follows the dot: kotlinc refuses that. So
+  the name alone decides, and the property's type is not asked.
+- **Kotlin's library properties and the raise scope count**, by the
+  checks DEV-2135 made for a bare name, whose codes and wording these
+  errors have. Not taken: a code of its own.
+- **The name is still read as the type after the error**, so that a
+  `when` over an enum does not also say a constant is not covered.
+
+Reopens if Kotlin comes to fall back to the type.
+
 ## The printed table's `per row` line (DEV-2147), 26 Dec 2026
 
 - **One line, `per row`, names the tables an operation's work touches

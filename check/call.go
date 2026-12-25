@@ -84,6 +84,7 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		}
 		name = fun.Name
 		if q := c.qualifier(fun.X); q != "" {
+			c.notThis(fun.X)
 			if d, _ := c.findType(q + "." + name); d != nil && d.Ctor != nil && c.visible(d.Ctor.vis) {
 				cands = []*Func{d.Ctor}
 			} else if d != nil && d.Ctor != nil {

@@ -11034,3 +11034,25 @@ Both were parked on 22 Nov 2026; this ends the named deviation from
   which is another check's gap and not this issue's.
 
 Reopens if a port needs one of these names, or the JDK or Arrow moves.
+
+## Three more forms Kotlin reads as a member (DEV-2119), 25 Dec 2026
+
+- **`receivers.kt` reads a Java class's functions by kotlinc's
+  reflection**, as `members.kt` does since DEV-1683, and its
+  properties by the JVM's: `x` for each `getX()` and `isX` for each
+  boolean `isX()` of no parameter. Decimal gains `toByte`, `toChar`,
+  `toDouble`, `toFloat`, `toInt`, `toLong` and `toShort` and loses
+  the six `xValue` names Kotlin hides; LocalDate gains the property
+  `isLeapYear`, and Duration `isNegative`, `isPositive` and `isZero`.
+  No other list moved. Not taken: a list by hand for Decimal beside
+  the JVM's reading, which would be right for one class only.
+- **`invoke` is refused on a bare type parameter too**, `fun <T>
+  T.invoke()`, as every other member's name is there: with it
+  declared, kotlinc 2.4.21 still calls the function for `f.invoke()`.
+  Not taken: the function type alone, which the issue named.
+- **`invoke` is refused whatever its parameters**, so `fun ((Int) ->
+  Int).invoke()` is too, though Kotlin calls that extension for
+  `f.invoke()`: refusal by name on any signature is DEV-1220's.
+
+Reopens if Kogo comes to call `invoke` on a function by name, or the
+JDK moves.

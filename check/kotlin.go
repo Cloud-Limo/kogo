@@ -299,10 +299,10 @@ func (c *checker) thisMember(at syntax.Node, name string, val bool, args int, fo
 	}
 	switch {
 	case ok:
-		c.errorf(at, "this-member", "in Kotlin %s here is this %s's %s %s, a member or its library's extension, which the prelude lacks, so Kogo reads the top-level %s instead: rename the top-level %s, or pass the value in as a parameter", name, this, kind, name, name, name)
+		c.errorf(at, "this-member", "in Kotlin %s here can be this %s's %s %s, a member or its library's extension, which the prelude lacks, so Kogo reads the top-level %s instead: rename the top-level %s, or pass the value in as a parameter", name, this, kind, name, name, name)
 	case c.raiseThis && c.onAny(name, val, args):
 		ok = true
-		c.errorf(at, "this-member", "in Kotlin %s here is the raise scope's %s %s, since this inside either { } or db.tx { } is the scope, and Kogo reads the top-level %s instead: rename the top-level %s", name, kind, name, name, name)
+		c.errorf(at, "this-member", "in Kotlin %s here can be the raise scope's %s %s, since this inside either { } or db.tx { } is the scope, and Kogo reads the top-level %s instead: rename the top-level %s", name, kind, name, name, name)
 	}
 	return ok
 }
@@ -364,21 +364,46 @@ func (c *checker) extended(at syntax.Node, name string, fits func(*Func) bool) b
 			if c.scopes(f) {
 				on = "the raise scope, which this is inside either { } or db.tx { }"
 			}
-			c.errorf(at, "ambiguous-call", "in Kotlin %s here is the extension of that name on %s, and Kogo reads the top-level %s: rename one", name, on, name)
+			c.errorf(at, "ambiguous-call", "in Kotlin %s here can be the extension of that name on %s, and Kogo reads the top-level %s: rename one", name, on, name)
 			return true
 		}
 	}
 	return false
 }
 
-// scopeFirst refuses a bare name that Kogo reads as a member of this,
-// or as an extension on it, where Kotlin first finds the raise scope's,
-// one that fits says yes to or that every type has (spec.md 9).
-func (c *checker) scopeFirst(at *syntax.Ident, val bool, args int, fits func(*Func) bool) {
-	if c.raiseThis && (c.onAny(at.Name, val, args) || slices.ContainsFunc(c.funcs(at.Name), func(f *Func) bool { return fits(f) && c.scopes(f) })) {
+// scopeFirst refuses a name, bare or after a written this, that Kogo
+// reads as a member of this or as an extension on it, where Kotlin
+// first finds the raise scope's, one that fits says yes to or that
+// every type has (spec.md 9). at is implicit's: nil on another receiver.
+func (c *checker) scopeFirst(at *syntax.Ident, name string, val bool, args int, fits func(*Func) bool) {
+	if at != nil && c.raiseThis && (c.onAny(name, val, args) || slices.ContainsFunc(c.funcs(name), func(f *Func) bool { return fits(f) && c.scopes(f) })) {
 		if v, ok := c.scope.lookup("this").(*Var); ok {
 			c.raiseThisAt(at, v.Type)
 		}
+	}
+}
+
+// implicit gives the name of a call or a property read on this, or
+// this itself where it is written, and nil on any other receiver.
+func implicit(e syntax.Expr) *syntax.Ident {
+	if s, ok := e.(*syntax.Select); ok {
+		if x, ok := s.X.(*syntax.Ident); !ok || x.Name != "this" {
+			return nil
+		}
+		e = s.X
+	}
+	id, _ := e.(*syntax.Ident)
+	return id
+}
+
+// bindsAll refuses a call of the application's own bindAll, or a
+// ::bindAll, where Kotlin first finds Arrow's, a member of the raise
+// scope on a List, a Set or a Map of Eithers. It does not compare their
+// error type: Arrow's can be the scope's of an outer either { } too.
+func (c *checker) bindsAll(at syntax.Node, name string, rt Type, args int) {
+	n, ok := rt.(*Named)
+	if ok && c.raiseThis && name == "bindAll" && args == 0 && slices.Contains([]*TypeDecl{c.prelude("List"), c.prelude("Set"), c.prelude("Map")}, n.Decl) && c.either(n.Args[len(n.Args)-1]) != nil {
+		c.errorf(at, "this-member", "in Kotlin bindAll here can be Arrow's, which the raise scope has on a %s, and Kogo reads the application's: rename the application's", n)
 	}
 }
 

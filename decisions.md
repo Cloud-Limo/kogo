@@ -11131,9 +11131,18 @@ What Kotlin does here is from kotlinc 2.4.21 and Arrow 2.2.3, run.
 - **`::name` is refused by name alone**, as `this-member` is.
 - **The raise scope is asked after `this`** in `this-member`, and before
   it where Kogo reads `this`'s own name, which is `raise-this`: naming
-  the receiver in a `val` mends it. Arrow's `Raise` has `bind`,
-  `bindAll` and `invoke` too, each on a receiver of its own, so a bare
-  call reaches none of them. Not taken: refusing those three.
+  the receiver in a `val` mends it. That holds of a member and of an
+  extension on `this`, bare or as `this.name`.
+- **Arrow's `Raise` has `bind`, `bindAll` and `invoke` too**, each on a
+  receiver of its own, which a bare call reaches where `this` is that
+  receiver. The program's `bindAll` is refused on a `List`, a `Set` or a
+  `Map` of `Either`s, by hand in `bindsAll`; the core's `bind` and a
+  function type's `invoke` refuse theirs. The `Either`s' error type is
+  not compared, so `bindAll()` is refused where it is not the scope's,
+  though Kotlin calls the program's. Not taken: comparing it with the
+  innermost scope's, since Kotlin finds an outer `either { }`'s too.
+- **These messages say "can be"**, since a refusal by name or by count
+  also takes some texts that Kotlin reads as Kogo does.
 
 Reopens if the prelude gains another block with a receiver, or the JDK,
 Kotlin or Arrow moves.

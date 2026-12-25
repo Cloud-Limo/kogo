@@ -367,6 +367,9 @@ func (c *checker) expr1(e syntax.Expr, want Type) Type {
 				c.extended(e, e.Name, func(*Func) bool { return true })
 			}
 		}
+		if !local {
+			c.bindsAll(e, e.Name, c.this(), 0)
+		}
 		if f := found[0]; f.Pkg == "kogo.time" && f.Name == "moment" {
 			c.errorf(e, "moment-literal", "::%s would take its text when the program runs, and moment takes a string literal: call moment(\"2025-07-31T14:01:00Z\") where the instant is wanted (prelude/time.kg)", e.Name)
 		}
@@ -452,7 +455,7 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	if this := c.this(); this != nil {
 		if t, ok := c.member(e, nil, this, e.Name); ok {
 			c.narrowedThis(e)
-			c.scopeFirst(e, true, -1, func(f *Func) bool { return f.Kind == Getter })
+			c.scopeFirst(e, e.Name, true, -1, func(f *Func) bool { return f.Kind == Getter })
 			return t
 		}
 	}
@@ -474,7 +477,9 @@ func (c *checker) ident(e *syntax.Ident) Type {
 	switch {
 	case d != nil && (d.Kind == "data object" || d == tUnit.Decl):
 		c.seeBuilt(e, e.Name, d, a)
-		c.thisMember(e, e.Name, true, -1, d.vis)
+		if !c.thisMember(e, e.Name, true, -1, d.vis) {
+			c.extended(e, e.Name, func(f *Func) bool { return f.Kind == Getter })
+		}
 		c.info.Uses[e] = d
 		return self(d)
 	case d != nil || a != nil:
@@ -708,6 +713,7 @@ func (c *checker) sel(e *syntax.Select) Type {
 		base = nonNull(rt)
 	}
 	if t, ok := c.member(e, e.X, base, e.Name); ok {
+		c.scopeFirst(implicit(e), e.Name, true, -1, func(f *Func) bool { return f.Kind == Getter })
 		if e.Safe {
 			return nullable(t)
 		}

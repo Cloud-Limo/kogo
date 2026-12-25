@@ -613,14 +613,18 @@ An extension Kogo has is found on `this` first in Kotlin too. So where
 a bare name would reach the top level past one, it is `ambiguous-call`:
 a top-level `val` that holds a function, called where an extension
 `fun` of its name takes as many arguments, `to(3L)` in a `Long`'s
-extension beside `val to: (Long) -> String`; and a top-level `fun`
-beside an extension `val` that holds a function. `::name` is held to
-both rules, and to `this`'s own members, whatever their parameters:
+extension beside `val to: (Long) -> String`; and a top-level `fun`, a
+top-level `val` that holds a function or a type's constructor, called
+where an extension `val` of its name holds a function. `::name` is held
+to both rules, and to `this`'s own members, whatever their parameters:
 `::toLong` in a `Decimal`'s extension. Inside `either { }`, and a
 `db.tx { }` that is a raise scope, the scope is a `this` as well, in a
 local `fun` there too: `hashCode()` that reaches a top-level `fun`, or
 `raise("no")` a top-level `val`, is refused even where no receiver is
-around it. No other block has a receiver.
+around it. The scope also has Arrow's `bindAll()`, on a `List`, a `Set`
+or a `Map` of `Either`s: there a program's own `bindAll` is
+`this-member`, called bare, as `xs.bindAll()` or named by `::bindAll`.
+No other block has a receiver.
 
 ## 6. Statements and expressions
 
@@ -934,12 +938,13 @@ Outside a raise scope these forms are errors: wrap the code in
   stands as a value, `"I am $this"`, and a call the raise scope takes
   as well, on `this` or on no receiver: `toString()` and an extension
   on a type parameter, `this.let { "$it" }`, `also`, `takeIf`,
-  `right`, `left`. So is a bare name that Kogo reads on the receiver
-  here and Kotlin finds on the raise scope first: a member named `run`
-  or `javaClass`, or an extension `val` on a type parameter. Name the
-  receiver in a `val` before the block,
-  `val acct = this`, and use the `val`. A member read through it,
-  `this.name`, stays: kotlinc refuses it, so nothing differs.
+  `right`, `left`. So is a name, bare or as `this.name`, that Kogo
+  reads on the receiver here, a member or an extension, and Kotlin
+  finds on the raise scope first: one named `run` or `javaClass`, or
+  one that an extension on a type parameter shares. Name the receiver
+  in a `val` before the block, `val acct = this`, and use the `val`.
+  Any other `this.name` stays: kotlinc finds no such name on the raise
+  scope and refuses the text, so it has one meaning.
 
   ```
   acct.kg:5:60 raise-this: in Kotlin this inside either { } or db.tx { } is the raise scope, not this Acct: name it in a val before the block, as val acct = this, and use that (spec.md 9)

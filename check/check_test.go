@@ -1982,7 +1982,7 @@ func TestThisMember(t *testing.T) {
 		"package a\nimport kogo.mail.Address\nfun component3(): Int = 1\nfun Address.f(): Int = component3()"+mail,
 	)
 	refused(t, [][3]string{
-		{"package a\nimport kogo.time.ZoneId\nimport kogo.time.ZonedDateTime\nval zone: Int = 1\nfun ZonedDateTime.z(): Int = ‸zone" + zdt, "this-member", "in Kotlin zone here is this ZonedDateTime's property zone, a member or its library's extension, which the prelude lacks, so Kogo reads the top-level zone instead: rename the top-level zone, or pass the value in as a parameter"},
+		{"package a\nimport kogo.time.ZoneId\nimport kogo.time.ZonedDateTime\nval zone: Int = 1\nfun ZonedDateTime.z(): Int = ‸zone" + zdt, "this-member", "in Kotlin zone here can be this ZonedDateTime's property zone, a member or its library's extension, which the prelude lacks, so Kogo reads the top-level zone instead: rename the top-level zone, or pass the value in as a parameter"},
 		{"package a\nimport kogo.time.ZonedDateTime\nval year: Int = 1999\nfun ZonedDateTime.y(): Int = ‸year" + zdt, "this-member", "this ZonedDateTime's property year"},
 		{"package a\nimport kogo.Decimal\nfun toLong(): Long = 1L\nfun Decimal.f(): Long = ‸toLong()" + zdt, "this-member", "this Decimal's function toLong"},
 		{"package a\nimport kogo.time.LocalDate\nval isLeapYear: Boolean = false\nfun LocalDate.f(): Boolean = ‸isLeapYear" + zdt, "this-member", "this LocalDate's property isLeapYear"},
@@ -2057,10 +2057,19 @@ func TestImplicitThis(t *testing.T) {
 		"fun apply(n: Int, f: (Int) -> Int): Int = f(n)\nfun f(): Either<String, Int> = either { apply(1) { it } }",
 		"fun hashCode(n: Int): Int = n\nfun <T> T.f(): Int = hashCode(1)",
 		"fun <T> T.tag(n: Int): String = \"ext\"\nfun tag(): String = \"top\"\nfun f(): Either<String, String> = either { tag() }",
+		// In a raise scope: a count that is not the scope's, a receiver named
+		// before the block, a property of its own name, a bindAll on no Eithers
+		// or outside the scope, and a data object beside another type's val.
+		"fun Long.run(n: Int, f: () -> Int): Int = f() + n\nfun Long.f(): Either<String, Int> = either { this.run(1) { 1 } }",
+		"data class D(val javaClass: Int, val n: Int)\nfun D.f(): Either<String, Int> {\n    val d = this\n    return either { d.javaClass + this.n }\n}",
+		"fun bindAll(): Int = 1\nfun List<Int>.f(): Either<String, String> = either { \"${bindAll()}\" }",
+		"fun bindAll(): Int = 1\nfun List<Either<String, Int>>.f(): Int = bindAll()",
+		"data object Gold\nval Long.Gold: String\n    get() = \"ext\"\nfun f(): Either<String, String> = either { \"$Gold\" }",
+		"fun toUByteArray(): Int = -1\nfun String.f(): Int = toUByteArray()",
 	)
 	refused(t, [][3]string{
 		// A top-level val that holds a function, beside an extension.
-		{"fun Long.mine(x: Long): String = \"ext\"\nval mine: (Long) -> String = { \"top\" }\nfun Long.g(): String = ‸mine(3L)", "ambiguous-call", "in Kotlin mine here is the extension of that name on this, and Kogo reads the top-level mine: rename one"},
+		{"fun Long.mine(x: Long): String = \"ext\"\nval mine: (Long) -> String = { \"top\" }\nfun Long.g(): String = ‸mine(3L)", "ambiguous-call", "in Kotlin mine here can be the extension of that name on this, and Kogo reads the top-level mine: rename one"},
 		{"val to: (Long) -> String = { \"top\" }\nfun Long.f(): String = ‸to(3L)", "ambiguous-call", "the extension of that name on this"},
 		{"val Long.mine: (Long) -> String\n    get() = { \"ext\" }\nfun mine(x: Long): String = \"top\"\nfun Long.g(): String = ‸mine(3L)", "ambiguous-call", "the extension of that name on this"},
 		// ::name, of the library's, an extension and this's own.
@@ -2075,7 +2084,7 @@ func TestImplicitThis(t *testing.T) {
 		{"data class run(val f: () -> Int)\nfun Long.f(): run = ‸run { 1 }", "this-member", "this Long's function run"},
 		{"data object javaClass\nfun Long.f(): javaClass = ‸javaClass", "this-member", "this Long's property javaClass"},
 		// The raise scope, an implicit this of its own.
-		{"fun hashCode(): Int = -2\nfun f(): Either<String, Int> = either { ‸hashCode() }", "this-member", "in Kotlin hashCode here is the raise scope's function hashCode, since this inside either { } or db.tx { } is the scope, and Kogo reads the top-level hashCode instead: rename the top-level hashCode"},
+		{"fun hashCode(): Int = -2\nfun f(): Either<String, Int> = either { ‸hashCode() }", "this-member", "in Kotlin hashCode here can be the raise scope's function hashCode, since this inside either { } or db.tx { } is the scope, and Kogo reads the top-level hashCode instead: rename the top-level hashCode"},
 		{"fun apply(x: Long): Long = x\nfun Long.f(): Long = ‸apply(1L)", "this-member", "this Long's function apply"},
 		{"fun hashCode(): Int = -2\nfun f(db: Db): Either<String, Int> = db.tx { ‸hashCode() }", "this-member", "the raise scope's function hashCode"},
 		{"fun hashCode(): Int = -2\nfun f(): Either<String, Int> = either {\n    fun h(): Int = ‸hashCode()\n    h()\n}", "this-member", "the raise scope's function hashCode"},
@@ -2088,5 +2097,24 @@ func TestImplicitThis(t *testing.T) {
 		{"interface V {\n    fun run(f: () -> Int): Int\n}\nfun V.f(): Either<String, Int> = either { ‸run { 1 } }", "raise-this", "not this V"},
 		{"data class D(val raise: (String) -> Int)\nfun D.f(): Either<String, Int> = either { ‸raise(\"x\") }", "raise-this", "not this D"},
 		{"data class D(val javaClass: Int)\nfun D.f(): Either<String, Int> = either { ‸javaClass }", "raise-this", "not this D"},
+		// An extension on this, and what is written this.name, the same.
+		{"fun Long.run(f: () -> Int): Int = 5\nfun Long.f(): Either<String, Int> = either { ‸run { 1 } }", "raise-this", "not this Long"},
+		{"fun Long.run(f: () -> Int): Int = 5\nfun Long.f(): Either<String, Int> = either { ‸this.run { 1 } }", "raise-this", "not this Long"},
+		{"interface V {\n    fun run(f: () -> Int): Int\n}\nfun V.f(): Either<String, Int> = either { ‸this.run { 1 } }", "raise-this", "not this V"},
+		{"data class D(val run: (() -> Int) -> Int)\nfun D.f(): Either<String, Int> = either { ‸this.run { 1 } }", "raise-this", "not this D"},
+		{"data class D(val javaClass: Int)\nfun D.f(): Either<String, String> = either { \"${‸this.javaClass}\" }", "raise-this", "not this D"},
+		{"val Long.javaClass: Int\n    get() = 5\nfun Long.f(): Either<String, String> = either { \"${‸this.javaClass}\" }", "raise-this", "not this Long"},
+		{"interface V {\n    fun to(x: Long): String\n}\nfun V.f(): Either<String, String> = either { \"${‸this.to(3L)}\" }", "raise-this", "not this V"},
+		{"val <T> T.tag: String\n    get() = \"ext\"\ndata class D(val tag: String)\nfun D.f(): Either<String, String> = either { ‸this.tag }", "raise-this", "not this D"},
+		// Arrow's bindAll, the raise scope's on a List, a Set or a Map.
+		{"fun bindAll(): Int = 1\nfun List<Either<String, Int>>.f(): Either<String, String> = either { \"${‸bindAll()}\" }", "this-member", "in Kotlin bindAll here can be Arrow's, which the raise scope has on a List<Either<String, Int>>, and Kogo reads the application's: rename the application's"},
+		{"fun bindAll(): Int = 1\nfun Set<Either<String, Int>>.f(): Either<String, String> = either { \"${‸bindAll()}\" }\n---\npackage kogo\nexternal class Set<out T>", "this-member", "on a Set<"},
+		{"fun bindAll(): Int = 1\nfun Map<String, Either<String, Int>>.f(): Either<String, String> = either { \"${‸bindAll()}\" }", "this-member", "on a Map<"},
+		{"val bindAll: () -> Int = { 1 }\nfun List<Either<String, Int>>.f(): Either<String, String> = either { \"${‸bindAll()}\" }", "this-member", "can be Arrow's"},
+		{"fun List<Either<String, Int>>.bindAll(): Int = 1\nfun f(xs: List<Either<String, Int>>): Either<String, String> = either { \"${xs.‸bindAll()}\" }", "this-member", "can be Arrow's"},
+		{"fun bindAll(): Int = 1\nfun List<Either<String, Int>>.f(): Either<String, () -> Int> = either { ::‸bindAll }", "this-member", "can be Arrow's"},
+		// A data object beside an extension val, and an unsigned extension.
+		{"val <T> T.Gold: String\n    get() = \"ext\"\ndata object Gold\nfun f(): Either<String, String> = either { \"$‸Gold\" }", "ambiguous-call", "the extension of that name on the raise scope"},
+		{"fun toUByteArray(): Int = -1\nfun ByteArray.f(): String = \"${‸toUByteArray()}\"", "this-member", "this ByteArray's function toUByteArray"},
 	})
 }

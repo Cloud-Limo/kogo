@@ -60,8 +60,11 @@ val hidden = mapOf(
     "DayOfWeek" to Enum::class.members.map { it.name }.toSet() + java.lang.Enum::class.java.methods.map { it.name },
 )
 
+// Kotlin's packages by the directory of their class files: the unsigned,
+// jdk7 and jdk8 ones hold funs of the package above them.
 val packages = setOf("kotlin", "kotlin/collections", "kotlin/comparisons", "kotlin/io", "kotlin/ranges",
-    "kotlin/sequences", "kotlin/text", "kotlin/jvm", "kotlin/uuid", "arrow/core")
+    "kotlin/sequences", "kotlin/text", "kotlin/jvm", "kotlin/uuid", "arrow/core",
+    "kotlin/collections/unsigned", "kotlin/collections/jdk8", "kotlin/text/jdk8", "kotlin/jdk7")
 
 fun getter(name: String, params: Int): String? =
     if (params == 0 && name.length > 3 && name.startsWith("get") && name[3].isUpperCase())

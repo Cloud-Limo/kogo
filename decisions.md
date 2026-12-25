@@ -11146,3 +11146,13 @@ What Kotlin does here is from kotlinc 2.4.21 and Arrow 2.2.3, run.
 
 Reopens if the prelude gains another block with a receiver, or the JDK,
 Kotlin or Arrow moves.
+
+## Money's arithmetic is tested over its whole range (DEV-2148), 26 Dec 2026
+
+- **The loop in `doc/way.md`, Tests, rule 9, sums the parts one call
+  gives**, `split(cents, percent).sum()`. Not taken: DEV-2066's
+  `shareOf(cents, percent) + shareOf(cents, 100 - percent)`, which no
+  `shareOf` in whole cents passes: at 1 cent and 50 percent it is twice
+  one whole number, and never 1.
+
+Reopens if Kogo gains a form for generated inputs.

@@ -230,6 +230,19 @@ last of 7 of 12 Dec (DEV-1639):
    sign-up, its people are made by the command an operator makes them
    with, which a builder calls.
 8. **The clock is fixed unless a test says otherwise.**
+9. **Arithmetic on money is tested over its whole range.** Beside the
+   known answers, one test loops over the small range and asserts what
+   must always hold, as that the parts sum to the whole. This one is
+   the lead's of 25 Dec 2026 (DEV-2148). Going upward, the loop's
+   first failure is the smallest:
+
+   ```kotlin
+   for (cents in 0L..100000L) {
+       for (percent in 0..100) {
+           assertEquals(cents, split(cents, percent).sum(), "$cents at $percent")
+       }
+   }
+   ```
 
 ## Front end
 

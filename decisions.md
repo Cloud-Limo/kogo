@@ -5393,11 +5393,11 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
 ## A cusoon2 Fix merges `renew` before it pushes (DEV-1320), 27 Nov 2026
 
 - **Every cusoon2 Fix brief carries the line, not only a port's.**
-  The merge, the `Fixed:` naming the `renew` it merged and leaving
-  `kogo/go/go.mod` alone go in every one. Not taken: the line for
-  ports alone, since the merge check merges `renew` itself into a PR
-  that is no port only when the merge is clean, and a Fix that merges
-  first meets any conflict while it can still settle it.
+  The merge and the `Fixed:` naming the `renew` it merged go in every
+  one. Not taken: the line for ports alone, since the merge check
+  merges `renew` itself into a PR that is no port only when the merge
+  is clean, and a Fix that merges first meets any conflict while it
+  can still settle it.
 - **A local Fix does not get the rule.** Its phrase is "Fix DEV-NNN" and
   nothing after it, so there is no brief to carry it; the session reads
   the Fix step of the shared Workflow, which this issue does not change.

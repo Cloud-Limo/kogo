@@ -3411,11 +3411,10 @@ Each entry: what was decided, why, and what would reopen it.
 - **A form's and a query's fields keep the order written**, and `main`'s query fields go
   first, by name. A `Json` field in a form is its text.
 - **`Service.Timeout` is required, as `MaxAnswer` is** (Ruling on PR 97, the lead, 19 Nov
-  2026), until the one deadline of `doc/work.md`, "Time limits", is built: `New` gives
-  an error without it, as it does without `MaxAnswer`, and `doc/main.md`'s three handles
-  each state a placeholder. Not taken: optional, where a silent service holds a
-  goroutine and, in a transaction, a connection, for ever. Reopen when the deadline is
-  carried.
+  2026): `New` gives an error without it, as it does without `MaxAnswer`, and
+  `doc/main.md`'s three handles each state a placeholder. Not taken: optional, where a
+  silent service holds a goroutine and, in a transaction, a connection, for ever.
+  DEV-2143 carried the call's deadline and kept this: a job's step has no deadline.
 - **A refused body is logged up to 4 KiB**, cut with a mark that says it was cut and how
   long it was (Ruling on PR 97, the lead, 19 Nov 2026; it narrows the "status and body"
   of Q9 above), at `Warn`, with the method, the path and the status. Not taken: whole,
@@ -4303,8 +4302,7 @@ The agent's, on DEV-1133's stress run; the issue gave the three mends and left t
 - **The deadline is on the request's own context, which `run` hands on**: `Limit` from the
   start, on the `Db` and on the `Request` an operation is given, so a check, a gate and
   anything later that reads the request's context share it. Not taken: a deadline on the
-  `Db` alone. An outbound call (`khttp`) still has its own `Timeout` and not this one
-  (spec 13: "the handle carries the deadline" is not built). Reopen when that is.
+  `Db` alone. An outbound call has it too since DEV-2143.
 - **A client that left is served as 499 and logged by the served line alone**, outcome
   `499`: nginx's status for it, so its log and ours agree. Not taken: a word of its own as
   the outcome (`left`), or a line of its own beside the served line. Call gives it as a
@@ -4783,13 +4781,6 @@ for the two tables in spec 15.5; the new rows were the agent's to choose.
   so a 413 and a 400 come where they came. Not taken: reading it inside `run` before the
   check, which `Call` shares and which reads no body. The served line's time no longer
   counts the body's read.
-- **A call that got no answer reaches `run` by goroutine**: `khttp.Watch` marks the
-  goroutine `run` serves the request on, and a call on it that got no status (refused,
-  timed out, cut before any answer) records its host and why. Operations run on that
-  goroutine, so no program and no handle carries anything. Not taken: a name a program
-  writes, which the lead ruled out; the request's context on the handle, which `Http`
-  does not carry (spec 12); a record by `why` alone, shared by every request. Reopens
-  if an operation's work leaves its goroutine.
 - **The panic must hold the failure as text** for the 503, `(why=...)` as
   `error("idp: $failure")` writes it, not its bare `why` (a short one, such as `EOF`,
   turns up in a bug's own message): a program that met the failure, dealt with it and
@@ -6306,11 +6297,6 @@ DEV-1423). `doc/work.md` carries each.
   the request's input on the line, about 5 / 10, which writes what a
   person typed, a password among it, into the log. Reopens when a panic
   cannot be reproduced from its message, its row and its trace.
-- **A handle's own timeout is shorter than the runner's lease**, which
-  `main` sets, and the spec says so. Not taken now: a deadline for each
-  call, the same gap as an application's line with no request id (a
-  handle made once in `main` knows nothing of the call it serves); both
-  join the review after the port is code complete (DEV-1424).
 - **How a test serves a queue was postponed** to the runs' answers and
   ruled in the second sitting, below.
 
@@ -11112,3 +11098,38 @@ What Kotlin does here is from kotlinc 2.4.21.
 
 Reopens if Kogo comes to record what `this != null` tells of a `T`, or
 the JDK, Kotlin or Arrow moves.
+
+## Each call's handles know the call they serve (DEV-2143), 26 Dec 2026
+
+Greg, 26 Dec 2026: "yes to choice 3", DEV-1424's review, which has the
+counts. It replaces two entries, now deleted: a handle's timeout kept
+under the lease by `main`, and a call with no answer found by goroutine.
+
+- **The server, the runner and the command each copy the environment
+  for one call**, its handles bound to that call's names and time
+  (`kogo.For`), and a Kogo author writes nothing. Not taken: the call
+  passed to every line that logs or calls out, 199 lines of cusoon2's
+  port and 77 of its tests; a handle given the call where it is used,
+  128 and 125. Both also make 7 gate answers carry the request. Nor the
+  call found by goroutine, a hidden global that goes quiet the day work
+  moves to another.
+- **A call out hears its request's deadline and not its client
+  leaving.** Not taken: ending it at once, as a statement is; an action
+  cut off after it left is one whose outcome nobody knows.
+- **`act`'s calls end 10 seconds before the lease**, counted on the
+  machine's clock from before the claim. Not taken: the whole lease,
+  which leaves `record` no time.
+- **A job's step, `prepare` and `record` get names and no deadline**:
+  Postgres's idle limit bounds their transactions.
+- **Each handle keeps its own timeout**, and the sooner ends a call.
+- **The bound `Http` tells the server which service did not answer**,
+  for the 503, in place of `khttp.Watch`'s table by goroutine.
+- **A handle the copy does not reach is refused at the start**
+  (`kogo.CheckHandles`), by the server, the runner's `Run` and the
+  command. A nullable handle is reached; one in a nullable data class, a
+  list, a map or a sealed interface's variant is refused. It reads the
+  values `main` made and cannot see inside a function. Not taken:
+  binding inside those, which no program needs.
+
+Reopens if a program needs a handle in a list, or an operation's work
+leaves its goroutine, since `NoAnswer` then needs a lock.

@@ -10024,8 +10024,7 @@ prelude, which mends only the names added.
   `average`). Not taken: reading Kotlin's metadata through
   `kotlinx-metadata-jvm`, a further jar, where kotlin-reflect is on the
   classpath already.
-- **The types are the prelude's**, `ByteArray` among them: 24, with
-  1363 names.
+- **The types are the prelude's**, `ByteArray` among them.
 - **An application's own type has Any's `equals`, `hashCode` and
   `toString`**, and a data class its own `componentN` for N up to its
   property count, from the class's declaration; its properties, `copy` and its
@@ -11090,3 +11089,26 @@ Reopens if a port needs one of these names, or the JDK or Arrow moves.
 
 Reopens if Kogo comes to call `invoke` on a function by name, or the
 JDK moves.
+
+## Five more gaps where a bare name means two things (DEV-2133), 26 Dec 2026
+
+What Kotlin does here is from kotlinc 2.4.21.
+
+- **On a function type `this-member` knows `invoke`, `equals`,
+  `hashCode` and `toString`**, by hand and not in `receivers.kt`: no
+  library Kotlin imports by default has an extension on one. Arrow's
+  `mapNullable` and `toOption` are left out, since no program imports
+  them. Not taken: function types in the generated list, one entry for
+  each count of parameters.
+- **On a bare `T` it knows `Any`'s three**, not `invoke`, which Kotlin
+  reads at the top level there. `equals` is refused everywhere, though
+  Kotlin reads the top-level one until `this != null` narrows `T`: Kogo
+  does not record that narrowing. Not taken: recording it for one name.
+- **A nullable receiver behind a typealias is the checker's
+  `nullable-receiver`**, the parser's code for a written `?`, since only
+  the checker knows what a typealias names.
+- **`receivers.kt` lists public members only**, as `members.kt` does:
+  Uuid and Re2 lose names. No other type's list changed.
+
+Reopens if Kogo comes to record what `this != null` tells of a `T`, or
+the JDK, Kotlin or Arrow moves.

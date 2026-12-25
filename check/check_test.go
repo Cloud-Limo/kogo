@@ -1928,11 +1928,26 @@ func TestKotlinRefuses(t *testing.T) {
 	)
 }
 
+// An extension's receiver is not nullable behind a typealias either
+// (spec.md 5); the parser refuses a written ?.
+func TestNullableReceiver(t *testing.T) {
+	passes(t,
+		"typealias Thunk = () -> Int\nfun Thunk.twice(): Int = this() * 2",
+		"typealias Thunk = (() -> Int)?\nfun twice(t: Thunk): Int = if (t != null) t() * 2 else 0",
+		"typealias Names = List<String?>\nfun Names.count(): Int = size",
+	)
+	refused(t, [][3]string{
+		{"typealias Thunk = (() -> Int)?\nfun ‸Thunk.invoke(): Int = 5", "nullable-receiver", "an extension's receiver is not nullable, and this one is a typealias of (() -> Int)?: take the value as a parameter"},
+		{"typealias Name = String?\nval ‸Name.n: Int\n    get() = 1", "nullable-receiver", "take the value as a parameter"},
+	})
+}
+
 // A bare name read through an implicit this that Kotlin finds on the
 // receiver, a member of its type or its library's extension, and Kogo
 // at the top level, is refused (spec.md 5.2); DEV-1780's finding 2.
 func TestThisMember(t *testing.T) {
-	zdt := "\n---\npackage kogo.time\nexternal class ZoneId\nexternal class ZonedDateTime\nexternal class LocalDate\nexternal val LocalDate.year: Int\nexternal fun ZonedDateTime.toLocalDate(): LocalDate\n---\npackage kogo\nexternal class Decimal"
+	zdt := "\n---\npackage kogo.time\nexternal class ZoneId\nexternal class ZonedDateTime\nexternal class LocalDate\nexternal class Clock\nexternal class TemporalAdjuster\nenum class DayOfWeek { MONDAY }\nexternal val LocalDate.year: Int\nexternal fun ZonedDateTime.toLocalDate(): LocalDate\n---\npackage kogo\nexternal class Decimal"
+	mail := "\n---\npackage kogo.mail\ndata class Address(val name: String, val address: String)"
 	passes(t,
 		// The prelude has it on the receiver: Kogo reads it there too.
 		"package a\nimport kogo.time.LocalDate\nval year: Int = 1999\nfun LocalDate.y(): Int = year"+zdt,
@@ -1955,6 +1970,16 @@ func TestThisMember(t *testing.T) {
 		"package a\nimport kogo.time.LocalDate\nval isAfter: Boolean = false\nfun LocalDate.f(): Boolean = isAfter"+zdt,
 		// MutableList's sort is no extension Kotlin finds on a List.
 		"fun sort(xs: List<Long>): Int = 0\nfun List<Long>.f(): Int = sort(this)",
+		// A bare T has no invoke, and a function type no property.
+		"fun invoke(): Int = -100\nfun <T> T.f(): Int = invoke()",
+		"val invoke: Int = -100\nfun (() -> Int).f(): Int = invoke",
+		// year is LocalDate's property, no function: year() is the val's.
+		"package a\nimport kogo.time.ZonedDateTime\nval year: () -> Long = { -1L }\nfun ZonedDateTime.f(): Long = year()"+zdt,
+		// What Kotlin hides or keeps internal, and a type of the program's own.
+		"package a\nimport kogo.time.DayOfWeek\nfun getDeclaringClass(): Int = 1\nfun DayOfWeek.f(): Int = getDeclaringClass()"+zdt,
+		"val mostSignificantBits: Long = -5L\nfun Uuid.f(): Long = mostSignificantBits",
+		"data class Clock(val at: Long)\nfun millis(): Long = 1L\nfun Clock.f(): Long = millis()",
+		"package a\nimport kogo.mail.Address\nfun component3(): Int = 1\nfun Address.f(): Int = component3()"+mail,
 	)
 	refused(t, [][3]string{
 		{"package a\nimport kogo.time.ZoneId\nimport kogo.time.ZonedDateTime\nval zone: Int = 1\nfun ZonedDateTime.z(): Int = ‸zone" + zdt, "this-member", "in Kotlin zone here is this ZonedDateTime's property zone, a member or its library's extension, which the prelude lacks, so Kogo reads the top-level zone instead: rename the top-level zone, or pass the value in as a parameter"},
@@ -1978,5 +2003,30 @@ func TestThisMember(t *testing.T) {
 		{"data class D(val n: Long)\nfun hashCode(): Int = -2\nfun D.g(): Int = ‸hashCode()", "this-member", "this D's function hashCode"},
 		{"sealed interface S\nfun toString(): String = \"\"\nfun S.g(): String = ‸toString()", "this-member", "this S's function toString"},
 		{"package a\nimport b.zone\nimport kogo.time.ZonedDateTime\nfun ZonedDateTime.z(): Int = ‸zone\n---\npackage b\nval zone: Int = 1" + zdt, "this-member", "the top-level zone"},
+		// A function type's members, and what a bare T has: Any?'s
+		// extensions, and equals where this is not null.
+		{"fun invoke(): Int = -100\nfun (() -> Int).f(): Int = ‸invoke()", "this-member", "this () -> Int's function invoke"},
+		{"fun equals(x: Long): Boolean = true\nfun (() -> Int).f(): Boolean = ‸equals(1L)", "this-member", "this () -> Int's function equals"},
+		{"fun hashCode(): Int = -2\nfun <T> T.f(): Int = ‸hashCode()", "this-member", "this T's function hashCode"},
+		{"fun equals(x: Long): Boolean = true\nfun <T> T.f(): Boolean = if (this != null) ‸equals(1L) else false", "this-member", "this T's function equals"},
+		// A top-level val that holds a function.
+		{"package a\nimport kogo.Decimal\nval toLong: () -> Long = { -1L }\nfun Decimal.f(): Long = ‸toLong()" + zdt, "this-member", "this Decimal's function toLong"},
+		{"val invoke: () -> Int = { -100 }\nfun (() -> Int).f(): Int = ‸invoke()", "this-member", "this () -> Int's function invoke"},
+		{"package a\nimport kogo.time.Clock\nfun millis(): Long = 1L\nfun Clock.f(): Long = ‸millis()" + zdt, "this-member", "this Clock's function millis"},
+		{"package a\nimport kogo.time.TemporalAdjuster\nfun adjustInto(x: Long): Long = x\nfun TemporalAdjuster.f(): Long = ‸adjustInto(1L)" + zdt, "this-member", "this TemporalAdjuster's function adjustInto"},
+		// A prelude's enum has its own names and every enum's.
+		{"package a\nimport kogo.time.DayOfWeek\nfun getValue(): Int = 9\nfun DayOfWeek.f(): Int = ‸getValue()" + zdt, "this-member", "this DayOfWeek's function getValue"},
+		{"package a\nimport kogo.time.DayOfWeek\nval ordinal: Int = 9\nfun DayOfWeek.f(): Int = ‸ordinal" + zdt, "this-member", "this DayOfWeek's property ordinal"},
+		{"fun isLeft(): Boolean = false\nfun Either.Left<Int>.f(): Boolean = ‸isLeft()", "this-member", "this Either.Left<Int>'s function isLeft"},
+		{"fun isLeft(): Boolean = false\nfun Either.Right<Int>.f(): Boolean = ‸isLeft()", "this-member", "this Either.Right<Int>'s function isLeft"},
+		{"package a\nimport kogo.text.Re2\nval options: Int = 1\nfun Re2.f(): Int = ‸options\n---\npackage kogo.text\nexternal class Re2", "this-member", "this Re2's property options"},
+		// The prelude's own types, which are no class of Kotlin's, and Unit.
+		{"package a\nimport kogo.mail.Address\nfun hashCode(): Int = -2\nfun Address.f(): Int = ‸hashCode()" + mail, "this-member", "this Address's function hashCode"},
+		{"package a\nimport kogo.mail.Address\nfun component1(): String = \"\"\nfun Address.f(): String = ‸component1()" + mail, "this-member", "this Address's function component1"},
+		{"package a\nimport kogo.http.HttpFailure\nfun toString(): String = \"\"\nfun HttpFailure.f(): String = ‸toString()\n---\npackage kogo.http\nsealed interface HttpFailure", "this-member", "this HttpFailure's function toString"},
+		{"package a\nimport kogo.http.Json\nfun hashCode(): Int = -2\nfun Json.f(): Int = ‸hashCode()\n---\npackage kogo.http\nexternal class Json", "this-member", "this Json's function hashCode"},
+		{"fun hashCode(): Int = -2\nfun Unit.f(): Int = ‸hashCode()", "this-member", "this Unit's function hashCode"},
+		// A receiver that failed says no more.
+		{"fun hashCode(): Int = -2\nfun ‸Nope.f(): Int = hashCode()", "unknown-name", "Nope"},
 	})
 }

@@ -838,7 +838,7 @@ func (c *checker) declared(d *syntax.ValDecl) Type {
 func (c *checker) getter(f *Func, d *syntax.ValDecl) {
 	c.open(f.TypeParams)
 	defer c.pop()
-	f.Receiver, f.Result = c.typ(d.Receiver), c.declared(d)
+	f.Receiver, f.Result = c.receiver(d.Receiver), c.declared(d)
 	c.overMember(d, d.Name, f.Receiver, true)
 	f.markers = c.marks(d.Mods)
 	for _, p := range f.TypeParams {
@@ -881,7 +881,7 @@ func (c *checker) signature(f *Func, d *syntax.FunDecl, owner *TypeDecl) {
 	c.open(f.TypeParams)
 	defer c.pop()
 	if d.Receiver != nil {
-		f.Receiver = c.typ(d.Receiver)
+		f.Receiver = c.receiver(d.Receiver)
 		c.overMember(d, d.Name, f.Receiver, false)
 	}
 	for _, p := range d.Params {

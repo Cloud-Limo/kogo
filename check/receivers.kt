@@ -7,7 +7,7 @@
 //   mise exec -- kotlin -cp kotlin/_work/receivers.jar:$ARROW ReceiversKt | gofmt > check/receivers_gen.go
 //
 // where $ARROW is the jar mise-tasks/kotlin fetches. A member is what
-// kotlinc's reflection lists, for a Java class its public functions
+// kotlinc's reflection lists as public, for a Java class its public functions
 // under Kotlin's names for them (BigDecimal's longValue is toLong), as
 // members.kt has them, with a property x for each getX() of no
 // parameter and isX for each boolean isX(), as Kotlin reads them and
@@ -33,15 +33,18 @@ import kotlin.reflect.jvm.kotlinFunction
 
 val types: List<Pair<String, Class<*>>> = listOf(
     "Boolean" to Boolean::class.javaObjectType, "ByteArray" to ByteArray::class.java, "Char" to Char::class.javaObjectType,
+    "Clock" to java.time.Clock::class.java, "DayOfWeek" to java.time.DayOfWeek::class.java,
     "Decimal" to java.math.BigDecimal::class.java, "Double" to Double::class.javaObjectType,
     "Duration" to java.time.Duration::class.java, "Either" to Either::class.java,
+    "Either.Left" to Either.Left::class.java, "Either.Right" to Either.Right::class.java,
     "Enum" to java.lang.Enum::class.java, "Instant" to java.time.Instant::class.java,
     "Int" to Int::class.javaObjectType, "List" to List::class.java,
     "LocalDate" to java.time.LocalDate::class.java, "LocalTime" to java.time.LocalTime::class.java,
     "Long" to Long::class.javaObjectType, "Map" to Map::class.java,
     "MatchResult" to MatchResult::class.java, "Pair" to Pair::class.java,
-    "Regex" to Regex::class.java, "Set" to Set::class.java, "String" to String::class.java,
-    "Triple" to Triple::class.java, "Uuid" to kotlin.uuid.Uuid::class.java,
+    "Re2" to Regex::class.java, "Set" to Set::class.java, "String" to String::class.java,
+    "TemporalAdjuster" to java.time.temporal.TemporalAdjuster::class.java, "Triple" to Triple::class.java,
+    "Uuid" to kotlin.uuid.Uuid::class.java,
     "ZoneId" to java.time.ZoneId::class.java, "ZonedDateTime" to java.time.ZonedDateTime::class.java,
 )
 
@@ -53,6 +56,7 @@ val mapped = setOf<Class<*>>(Boolean::class.javaObjectType, ByteArray::class.jav
 val hidden = mapOf(
     "List" to setOf("reversed", "getFirst", "getLast"),
     "Enum" to setOf("clone", "getDeclaringClass"),
+    "DayOfWeek" to Enum::class.members.map { it.name }.toSet() + java.lang.Enum::class.java.methods.map { it.name },
 )
 
 val packages = setOf("kotlin", "kotlin/collections", "kotlin/comparisons", "kotlin/io", "kotlin/ranges",
@@ -95,11 +99,11 @@ fun main() {
                 m.annotations.any { "not fully supported by Kotlin compiler" in it.toString() }
             }.map { it.name }.toSet()
             for (m in k.members) {
-                if (m.name in unsupported || m.name in hidden[name].orEmpty()) continue
+                if (m.name in unsupported || m.name in hidden[name].orEmpty() || m.visibility != KVisibility.PUBLIC) continue
                 if (m is KProperty<*>) vals += m.name else funs += m.name
             }
         } else {
-            funs += k.memberFunctions.filter { it.visibility == KVisibility.PUBLIC }.map { it.name }
+            funs += k.memberFunctions.filter { it.visibility == KVisibility.PUBLIC && it.name !in hidden[name].orEmpty() }.map { it.name }
             for (m in t.methods) {
                 if (Modifier.isStatic(m.modifiers) || m.name !in funs) continue
                 getter(m.name, m.parameterCount)?.let { vals += it }

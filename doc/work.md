@@ -948,10 +948,9 @@ list whose order means nothing. There are no lanes, no sweep and no pass.
   whether it lives, and takes the lock again when it does not
   (DEV-1572). It is met when the first
   queue is served from Go beside the Kotlin's daemon.
-- **A handle's own timeout is shorter than the queue's lease**, which
-  `main` sets, and the spec says so (Greg, 1 Dec 2026), so a row is not
-  taken for abandoned while its call is still out ("One deadline at
-  the outer edge").
+- **`act`'s calls out end 10 seconds before the queue's lease**, which
+  the runner sees to, so a row is not taken for abandoned while its call
+  is still out ("One deadline at the outer edge").
 - **`soonest` stays**, and orders the rows of one queue for each value
   of `over`; a queue is served one row a value in turn.
 - **A deadlock between two queues can now happen**, and the runner
@@ -1280,27 +1279,23 @@ when it passes.
 | Outer edge | Its limit | Set by |
 | --- | --- | --- |
 | a request | how long its caller waits | one option of the handler, in `main` |
-| a transaction | Postgres's limit on a session idle in one | read from the database at start |
+| a transaction | Postgres's limit on a session idle in one | `main`, by each handle's `Timeout` |
 | an effect's `act` | the runner's lease on the row | the runner, for each queue |
 
 - A lookup in a transaction has the less of the request's time left
-  and the database's limit, with a margin, so it cannot outlast its
-  session.
+  and its handle's own timeout, which `main` keeps under the database's
+  limit, so it cannot outlast its session.
 - An action in an outside step has the request's time left.
-- An action in `act` has its handle's own timeout, which `main` sets
-  and which is shorter than the queue's lease, so a row is never taken
-  for abandoned while its call is still out: the Kotlin only warns of
-  this. The spec states that rule (Greg, 1 Dec 2026). A handle is made
-  once in `main` and knows nothing of the call it serves, so no path
-  leads from the lease, or from a request's limit, to one call; a
-  deadline for each call is the same gap as an application's log line
-  with no request id, and both wait for the review after the port is
-  code complete (DEV-1424). Not taken now: the lease handed down to
-  `act`'s handle, which has no design.
+- An action in `act` has what is left of the queue's lease, less 10
+  seconds for `record`, so a row is never taken for abandoned while its
+  call is still out: the Kotlin only warns of this.
 
-Nothing is set for Stripe, Google or mail. What is left as a number
-is how long a request may take, each queue's lease and each handle's
-timeout.
+A handle is made once in `main`, so the server, the runner and the
+command each serve a call with a copy of the environment, its handles
+told the call's names and its time (DEV-2143; `prelude/kogo/call.go`).
+Each handle keeps its own timeout too, and the sooner ends a call. What
+is left as a number is how long a request may take, the lease and each
+handle's timeout.
 
 ### The rare case takes the common path
 
@@ -1454,7 +1449,7 @@ handle's limit.
     the rerun on a conflict; the transaction each step is given; that
     `act` reaches no database; that a row past its `not_after` is the
     application's to find; that nothing holds `over` to a table with
-    no row-level security; that a handle's timeout is shorter than the
+    no row-level security; that `act`'s calls out end before the
     lease;
   - one `Clock` in a work list's environment, which the runner reads,
     with a code for none or two;

@@ -580,7 +580,8 @@ name, `this`'s property included where `this` is not written. Where
 `this` has no such property, `name(x)` looks at the import, then the
 file's own package, then the prelude, and at the first that declares
 the name stops: a `fun` there with no receiver is called, and else a
-`val` there that holds a function. An import that names both a `fun`
+`val` there that holds a function, if Kotlin finds no extension of the
+name on `this` first (below). An import that names both a `fun`
 with no receiver and such a `val` is an error, since Kotlin calls its
 `fun` only where the arguments fit it, and its `val` where not: rename
 one.
@@ -616,8 +617,8 @@ both rules, and to `this`'s own members, whatever their parameters:
 `::toLong` in a `Decimal`'s extension. Inside `either { }`, and a
 `db.tx { }` that is a raise scope, the scope is a `this` as well, in a
 local `fun` there too: `hashCode()` that reaches a top-level `fun`, or
-`raise("no")` a top-level `val`, is refused where no receiver is around
-it. No other block has a receiver.
+`raise("no")` a top-level `val`, is refused even where no receiver is
+around it. No other block has a receiver.
 
 ## 6. Statements and expressions
 

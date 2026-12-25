@@ -989,7 +989,8 @@ viaBlock   ungated
 // A table an operation reads or writes from inside a loop is on its
 // per row line: in a for or a while, in a lambda or a ::fun given to
 // map, and through a call from one. One read outside a loop is not,
-// nor in what a loop goes over, nor in a lambda run once, as let's.
+// nor in what a loop goes over, nor in a lambda run once, as let's or
+// ifEmpty's; one read both ways is.
 func TestTablePerRow(t *testing.T) {
 	testDB(t)
 	src, file := t.TempDir(), filepath.Join(t.TempDir(), "table")
@@ -1003,6 +1004,7 @@ api p unchecked {
     inMap    ungated
     byName   ungated
     byCall   ungated
+    both     ungated
     outside  ungated
 }
 
@@ -1011,6 +1013,7 @@ data class Env(val name: String)
 fun invoices(tx: Tx): Int = tx.querySingle<Int>(sql"select count(*)::int from invoice")
 fun looks(tx: Tx): List<Int> = tx.query<Int>(sql"select count from look")
 fun deeper(tx: Tx): Int = invoices(tx)
+fun looping(tx: Tx) { for (n in looks(tx)) invoices(tx) }
 
 fun inFor(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either {
     for (n in looks(tx)) tx.execute(sql"delete from invoice where false and $n = 0")
@@ -1034,8 +1037,14 @@ fun byCall(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit
     for (n in looks(tx)) deeper(tx)
 }
 
+fun both(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Unit> = either {
+    deeper(tx)
+    looping(tx)
+}
+
 fun outside(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Int> = either {
     val most = looks(tx).map { it + 1 }.maxOrNull()
+    env.name.ifEmpty { "${invoices(tx)}" }
     most?.let { it + invoices(tx) } ?: 0
 }
 `), 0o644)
@@ -1053,7 +1062,7 @@ fun outside(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Int
 			got[op] = strings.TrimSpace(tables)
 		}
 	}
-	want := map[string]string{"inFor": "invoice", "inWhile": "invoice, look", "inMap": "invoice", "byName": "invoice", "byCall": "invoice"}
+	want := map[string]string{"inFor": "invoice", "inWhile": "invoice, look", "inMap": "invoice", "byName": "invoice", "byCall": "invoice", "both": "invoice"}
 	if !maps.Equal(got, want) {
 		t.Errorf("per row %v, want %v, in\n%s", got, want, text)
 	}

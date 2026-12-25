@@ -11161,8 +11161,9 @@ Kotlin or Arrow moves.
   binding on a List, a Set, a Map or a String whose function takes a
   parameter. So `ifEmpty`, `let` and an `Either`'s `map` are not loops,
   and a new `List` binding is one with no list to keep. A lambda held in
-  a `val`, or given to the program's own fun that loops, is missed; the
-  port has neither in an operation.
+  a local `val`, picked by an `if`, or given to a fun of the program
+  that loops itself, is not followed, nor is a loop inside a top-level
+  `val`'s lambda; the port has none of these in an operation.
 
 Reopens if a page's loop is written through a fun of the program's own
 that takes a lambda, or a queue's or a command's loop is what a reviewer

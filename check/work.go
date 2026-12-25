@@ -298,9 +298,6 @@ func (c *checker) again(o Object) (lits []*syntax.SQL, objs []Object) {
 		if used := c.info.Uses[n]; used != nil {
 			objs = append(objs, used)
 		}
-		if call := c.info.Calls[n]; call != nil && call.Func != nil {
-			objs = append(objs, call.Func)
-		}
 	}
 	syntax.Walk(f.Decl, func(n syntax.Node) {
 		switch n := n.(type) {

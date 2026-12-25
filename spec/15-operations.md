@@ -626,8 +626,9 @@ forgetLooks   ungated
   lambda or a `::fun` given to a binding that runs it for each element
   of a List, a Set, a Map or a String, as `map` and `forEach`, and
   through any depth of calls from there. It says neither how many times
-  nor in how many statements. A lambda held in a `val`, or given to a
-  fun of the program that loops itself, is not followed. A gate, a
+  nor in how many statements. A lambda held in a local `val`, picked by
+  an `if`, or given to a fun of the program that loops itself, is not
+  followed, nor is a loop inside a top-level `val`'s lambda. A gate, a
   queue and a command have no such line.
 
 Then the queues, each with its kind, its table and its attempts:

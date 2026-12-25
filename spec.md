@@ -747,9 +747,10 @@ that wants such state keeps it in the database.
 A function can only do what its parameters let it do.
 
 - There are no globals, singletons or ambient state. The clock, the
-  database and outbound calls arrive as parameters. `newId()`,
-  `randomString(n)` and `randomDigits(n)` are the three exceptions,
-  because none's value changes what a program does.
+  database and outbound calls arrive as parameters. `newId()`, from
+  `kogo.id`, and `randomString(n)` and `randomDigits(n)`, from
+  `kogo.text`, are the three exceptions, because none's value changes
+  what a program does.
 - `Tx` is an open database transaction and `Db` is a connection pool
   (section 10). A function that touches the database has one of them,
   or a value that holds a `Tx` (15.7), as a parameter.
@@ -1122,7 +1123,7 @@ column.
 | `integer` | `Int` |
 | `bigint` | `Long` |
 | `double precision`, `real` | `Double` |
-| `numeric` | `Decimal` |
+| `numeric` | `Decimal`, from `kogo.sql` |
 | `text`, `citext`, `varchar`, `character(n)` | `String` |
 | `uuid` | `Uuid` |
 | `timestamptz` | `Instant` |
@@ -1459,11 +1460,14 @@ type of its own in a package `kogo.<name>`, imported by name as
 `kogo.time` is, and so for input and output, where Kotlin's are
 global functions and Kogo's an effect (section 7), and for `kogo.math`,
 whose functions are Go's. So a file's imports show what in it is not
-Kotlin's or Arrow's, but for seven names that need no import. `Db`,
-`Tx` and `SerializableTx` are the handles a `sql` statement runs on,
-part of the language as the literal is (section 10.7). `newId`,
-`randomString`, `randomDigits` and `Decimal` are the exception: they
-are Kogo's own.
+Kotlin's or Arrow's, with one exception: `Db`, `Tx` and
+`SerializableTx` need no import. They are the handles a `sql`
+statement runs on, part of the language as the literal is, which
+needs none either (section 10.7). Every other name of Kogo's own is
+imported: `newId` from `kogo.id`, `randomString` and `randomDigits`
+from `kogo.text`, `Decimal` from `kogo.sql`. One used without its
+import is `unknown-name`, and the message gives the line to add:
+"newId is not in scope: add import kogo.id.newId".
 The test for what is Kogo's own: a rule keeps the known name; data or
 an engine is Go's or Postgres's under a name of Kogo's own
 (`doc/design.md`, principle 3).
@@ -1627,7 +1631,7 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `a == b` on an `Re2` or a `MatchResult`, or on a value that holds one (`regex-equality`), which Kotlin compares by identity, as its `Regex` | compare the patterns, as strings, or the `groupValues`; where check cannot see one, `==` panics (section 3) |
 | `a == b` on a handle (`Db`, `Clock`, ...), or on a value that holds one (`handle-equality`), which Kotlin compares by identity | compare the other properties; where check cannot see one, `==` panics (section 3) |
 | `"$x"` or `x.toString()` where `x` is or holds a handle (`handle-text`), which has no text | write what the handle answers, or the other properties; where check cannot see one, it panics (section 3) |
-| `java.time.*`, `java.util.UUID`, `BigDecimal` | `kogo.time.*`, `Uuid`, `Decimal` |
+| `java.time.*`, `java.util.UUID`, `BigDecimal` | `kogo.time.*`, `Uuid`, `Decimal`, from `kogo.sql` |
 | `kotlin.test.*` | `kogo.test.*` |
 | `kotlin.math.*`, `Math.toRadians(d)` | `kogo.math.*`, `d * (PI / 180.0)` |
 | `BigDecimal.valueOf(x).stripTrailingZeros().toPlainString()` | `plain(x)`, from `kogo.text`, not `Decimal` |

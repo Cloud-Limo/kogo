@@ -62,6 +62,9 @@ func TestTransactions(t *testing.T) {
 		{`t.Token(db)`, "20 true"},
 	}, `package t
 
+import kogo.id.newId
+import kogo.text.randomString
+
 // In a fun on Tx, a call is written on this.
 fun Tx.add(name: String): Int {
     val id = newId()
@@ -277,6 +280,7 @@ func TestValues(t *testing.T) {
 		{`t.Absent(db)`, "[Listed(n=1, every=null)]"},
 	}, `package t
 
+import kogo.sql.Decimal
 import kogo.time.Duration
 import kogo.time.Instant
 import kogo.time.LocalDate

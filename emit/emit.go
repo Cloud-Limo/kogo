@@ -65,7 +65,7 @@ func emitAll(info *check.Info, prelude, program []*syntax.File, root, outDir str
 	}
 	bindings := append([]*syntax.File{info.Core}, prelude...)
 	for _, f := range bindings {
-		e.bound[f.Package.Name] = preludePath + strings.ReplaceAll(f.Package.Name, ".", "/")
+		e.bound[f.Package.Name] = preludePath + strings.ReplaceAll(goHome(f.Package.Name), ".", "/")
 	}
 	for _, x := range ext {
 		bindings = append(bindings, x.File)
@@ -402,6 +402,16 @@ func aliases(paths []string) map[string]string {
 }
 
 func (e *emitter) rt() string { return e.use(rtPath) }
+
+// goHome gives the package whose Go holds what the prelude's package
+// pkg declares: kogo's own Go makes an id and reads a numeric, so a
+// name that moved to a package of its own moves no emitted Go.
+func goHome(pkg string) string {
+	if pkg == "kogo.id" || pkg == "kogo.sql" {
+		return "kogo"
+	}
+	return pkg
+}
 
 // qualify gives a top-level Go name as the package being written
 // names it.

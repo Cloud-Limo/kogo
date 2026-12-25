@@ -619,7 +619,7 @@ func TestKogoTest(t *testing.T) {
 	want := `{"file":"lone_test.kg","line":3,"column":1,"code":"no-env","test":"","message":"the test main gives test.Run no environment of the type that the tests of lone_test.kg take: pass one","at":""}
 {"file":"committing_test.kg","line":17,"column":1,"code":"test-failed","test":"sees none of the drafts the test before it committed","message":"the drafts. Expected <4>, actual <2>.","at":"committing_test.kg:18"}
 {"file":"failing_test.kg","line":8,"column":1,"code":"test-failed","test":"adds one and one","message":"the sum. Expected <3>, actual <2>.","at":"failing_test.kg:10"}
-{"file":"failing_test.kg","line":13,"column":1,"code":"test-failed","test":"writes one number twice","message":"ERROR: duplicate key value violates unique constraint \"invoice_number_key\" (SQLSTATE 23505)","at":"23_test.kg:15"}
+{"file":"failing_test.kg","line":13,"column":1,"code":"test-failed","test":"writes one number twice","message":"ERROR: duplicate key value violates unique constraint \"invoice_number_key\" (SQLSTATE 23505)","at":"23_test.kg:16"}
 {"file":"failing_test.kg","line":18,"column":1,"code":"test-failed","test":"is stopped, not refused","message":"ERROR: canceling statement due to statement timeout (SQLSTATE 57014)","at":"failing_test.kg:20"}
 {"file":"unit_test.kg","line":3,"column":1,"code":"no-env","test":"","message":"the test main gives test.Run no environment of the type that the tests of unit_test.kg take: pass one","at":""}
 `
@@ -661,7 +661,7 @@ func TestKogoTest(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(unlinked), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := kogo(t, examples(t, "22_api.kg", "23_test.kg"), filepath.Join(dir, "out"), dir); code != 1 || out != `{"file":"23_test.kg","line":12,"column":1,"code":"not-linked","test":"","message":"the test main does not link package example.ops, so the tests of 23_test.kg did not run: import the package kogo test writes at its <out>, which links every test file","at":""}
+	if code, out := kogo(t, examples(t, "22_api.kg", "23_test.kg"), filepath.Join(dir, "out"), dir); code != 1 || out != `{"file":"23_test.kg","line":13,"column":1,"code":"not-linked","test":"","message":"the test main does not link package example.ops, so the tests of 23_test.kg did not run: import the package kogo test writes at its <out>, which links every test file","at":""}
 ` {
 		t.Errorf("a main without the facade: exit %d, want 1 and not-linked\n%s", code, out)
 	}
@@ -744,8 +744,8 @@ func TestServe(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(strings.Replace(main, "test.Unread = false", "test.Unread = true", 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	unread := `{"file":"parcels_test.kg","line":199,"column":1,"code":"unread-writes","test":"loadPallet serves one pallet of each depot in a pass, each seen only from its own depot","message":"queue loadPallet wrote in 2 tests, this the first, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve or serveEach gives","at":""}
-{"file":"parcels_test.kg","line":153,"column":1,"code":"unread-writes","test":"queueParcel queues a new parcel's dispatch, due at the clock's time","message":"queue queueParcel wrote in 3 tests, this the first, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve or serveEach gives","at":""}
+	unread := `{"file":"parcels_test.kg","line":200,"column":1,"code":"unread-writes","test":"loadPallet serves one pallet of each depot in a pass, each seen only from its own depot","message":"queue loadPallet wrote in 2 tests, this the first, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve or serveEach gives","at":""}
+{"file":"parcels_test.kg","line":154,"column":1,"code":"unread-writes","test":"queueParcel queues a new parcel's dispatch, due at the clock's time","message":"queue queueParcel wrote in 3 tests, this the first, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve or serveEach gives","at":""}
 `
 	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 1 || out != unread {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, unread)
@@ -809,10 +809,10 @@ committing "queueParcel is served from another package" { db, env ->
 	}
 	files["wrong_test.kg"] = read("wrong_test.kg")
 	code, out := kogo(t, files, filepath.Join(dir, "out"), dir)
-	want := `{"file":"wrong_test.kg","line":13,"column":1,"code":"test-failed","test":"panics in the block it runs before the stand-in answers","message":"the block run before a stand-in answered POST /v1/bookings failed: querySingle read no row, and reads exactly one: select \"status\" from (select status from parcel where id = $1\n) _","at":"parcels_test.kg:56"}
-{"file":"wrong_test.kg","line":19,"column":1,"code":"test-failed","test":"calls serve, not serveEach, for a queue served over two depots","message":"queue loadPallet is served over 2 values in a pass, and serve gives one row's outcome: call serveEach","at":"wrong_test.kg:22"}
-{"file":"wrong_test.kg","line":25,"column":1,"code":"test-failed","test":"serves a row that was deleted while the call was out","message":"queue bookCourier could not be served: level=ERROR msg=\"work: the row is no longer this claim's, so what act came to is not recorded: another worker claimed it, or it was done, failed or deleted while act was out\" queue=bookCourier id=00000000-0000-0000-0000-0000000000d1 result=work.Act_Success[string]","at":"wrong_test.kg:33"}
-{"file":"wrong_test.kg","line":37,"column":1,"code":"test-failed","test":"reads what a Served it made wrote","message":"wrote reads what a pass of serve or serveEach left in a committing test's copy, and neither gave this Served in a committing test: serve the queue in one","at":"wrong_test.kg:38"}
+	want := `{"file":"wrong_test.kg","line":14,"column":1,"code":"test-failed","test":"panics in the block it runs before the stand-in answers","message":"the block run before a stand-in answered POST /v1/bookings failed: querySingle read no row, and reads exactly one: select \"status\" from (select status from parcel where id = $1\n) _","at":"parcels_test.kg:57"}
+{"file":"wrong_test.kg","line":20,"column":1,"code":"test-failed","test":"calls serve, not serveEach, for a queue served over two depots","message":"queue loadPallet is served over 2 values in a pass, and serve gives one row's outcome: call serveEach","at":"wrong_test.kg:23"}
+{"file":"wrong_test.kg","line":26,"column":1,"code":"test-failed","test":"serves a row that was deleted while the call was out","message":"queue bookCourier could not be served: level=ERROR msg=\"work: the row is no longer this claim's, so what act came to is not recorded: another worker claimed it, or it was done, failed or deleted while act was out\" queue=bookCourier id=00000000-0000-0000-0000-0000000000d1 result=work.Act_Success[string]","at":"wrong_test.kg:34"}
+{"file":"wrong_test.kg","line":38,"column":1,"code":"test-failed","test":"reads what a Served it made wrote","message":"wrote reads what a pass of serve or serveEach left in a committing test's copy, and neither gave this Served in a committing test: serve the queue in one","at":"wrong_test.kg:39"}
 `
 	if code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
@@ -1105,9 +1105,9 @@ func TestCall(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(strings.Replace(main, "test.Unread = false", "test.Unread = true", 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	unread := `{"file":"desk_test.kg","line":154,"column":1,"code":"unread-writes","test":"asks the courier for a parcel's price and keeps it, or keeps nothing","message":"example.parcels.desk.price wrote in 3 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
-{"file":"desk_test.kg","line":180,"column":1,"code":"unread-writes","test":"books a failed parcel again: counts the try, calls the courier, records the booking","message":"example.parcels.desk.rebook wrote in 2 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
-{"file":"desk_test.kg","line":130,"column":1,"code":"unread-writes","test":"signs a clerk in, whose cookie then passes the gate in the place of another's","message":"example.parcels.desk.signIn wrote in 3 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
+	unread := `{"file":"desk_test.kg","line":156,"column":1,"code":"unread-writes","test":"asks the courier for a parcel's price and keeps it, or keeps nothing","message":"example.parcels.desk.price wrote in 3 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
+{"file":"desk_test.kg","line":182,"column":1,"code":"unread-writes","test":"books a failed parcel again: counts the try, calls the courier, records the booking","message":"example.parcels.desk.rebook wrote in 2 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
+{"file":"desk_test.kg","line":132,"column":1,"code":"unread-writes","test":"signs a clerk in, whose cookie then passes the gate in the place of another's","message":"example.parcels.desk.signIn wrote in 3 tests, this the first, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
 `
 	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 1 || out != unread {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, unread)
@@ -1122,10 +1122,10 @@ func TestCall(t *testing.T) {
 	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "19 tests ran, and all passed\n" {
 		t.Errorf("exit %d, want 0 and 19 tests ran\n%s", code, out)
 	}
-	two := map[string]string{"desk.kg": files["desk.kg"], "front_test.kg": "package example.front\n\nimport example.parcels.DepotEnv\nimport example.parcels.ParcelRef\nimport example.parcels.desk\nimport kogo.test.call\nimport kogo.test.request\n\nenvironment DepotEnv\n\ncommitting \"calls one row\" { db, env ->\n    call(db, env, request(), desk.pallets, Unit)\n}\n\ncommitting \"calls another\" { db, env ->\n    call(db, env, request(), desk.withdraw, ParcelRef(newId()))\n}\n"}
+	two := map[string]string{"desk.kg": files["desk.kg"], "front_test.kg": "package example.front\n\nimport example.parcels.DepotEnv\nimport example.parcels.ParcelRef\nimport example.parcels.desk\nimport kogo.id.newId\nimport kogo.test.call\nimport kogo.test.request\n\nenvironment DepotEnv\n\ncommitting \"calls one row\" { db, env ->\n    call(db, env, request(), desk.pallets, Unit)\n}\n\ncommitting \"calls another\" { db, env ->\n    call(db, env, request(), desk.withdraw, ParcelRef(newId()))\n}\n"}
 	var uncalled string
 	for i, op := range []string{"price", "recall", "signIn", "rebook"} {
-		uncalled += `{"file":"desk.kg","line":` + strconv.Itoa(37+i) + `,"column":5,"code":"uncalled","test":"","message":"no test calls example.parcels.desk.` + op + ` through its row: call it in a test","at":""}` + "\n"
+		uncalled += `{"file":"desk.kg","line":` + strconv.Itoa(38+i) + `,"column":5,"code":"uncalled","test":"","message":"no test calls example.parcels.desk.` + op + ` through its row: call it in a test","at":""}` + "\n"
 	}
 	if code, out := kogo(t, two, filepath.Join(dir, "out"), dir); code != 1 || out != uncalled {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, uncalled)
@@ -1136,8 +1136,8 @@ func TestCall(t *testing.T) {
 	files["desk.kg"] += "\nfun stray(): Int {\n    val row = desk.pallets\n    val list = desk\n    return 1\n}\n"
 	files["rows_test.kg"] = "package example.parcels\n\nimport kogo.test.call\n\nenvironment DepotEnv\n\ncommitting \"calls a row the list has not\" { db, env ->\n    call(db, env, page(), desk.unload, Unit)\n}\n"
 	code, out := kogo(t, files, filepath.Join(dir, "out"), dir)
-	if want := `{"file":"desk.kg","line":181,"column":20,"code":"test-only","message":"desk.pallets names a row of api desk and is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
-{"file":"desk.kg","line":182,"column":16,"code":"test-only","message":"api desk is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
+	if want := `{"file":"desk.kg","line":182,"column":20,"code":"test-only","message":"desk.pallets names a row of api desk and is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
+{"file":"desk.kg","line":183,"column":16,"code":"test-only","message":"api desk is a value in a test file alone, one named _test.kg, which hands it to call or uncalled (spec/16-tests.md 16.5)"}
 {"file":"rows_test.kg","line":8,"column":32,"code":"unknown-name","message":"api desk has no operation unload: its operations are pallets, withdraw, price, recall, signIn, rebook"}
 `; code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
@@ -1154,14 +1154,14 @@ func TestCall(t *testing.T) {
 	}
 	files["wrong_test.kg"] = read("calls/wrong_test.kg")
 	code, out = kogo(t, files, filepath.Join(dir, "out"), dir)
-	want := `{"file":"wrong_test.kg","line":13,"column":1,"code":"test-failed","test":"reads the answer of a call that was refused","message":"the call was refused: Sign in at the desk.","at":"wrong_test.kg:14"}
-{"file":"wrong_test.kg","line":17,"column":1,"code":"test-failed","test":"prices a parcel that weighs nothing","message":"a parcel weighs nothing","at":"desk.kg:101"}
-{"file":"wrong_test.kg","line":25,"column":1,"code":"test-failed","test":"expects a write of a call the check forbade","message":"Expected <withdrawn>, actual <new>.","at":"wrong_test.kg:28"}
-{"file":"wrong_test.kg","line":32,"column":1,"code":"test-failed","test":"leaves a row of the desk out of its table","message":"Expected <[]>, actual <[signIn]>.","at":"wrong_test.kg:39"}
-{"file":"wrong_test.kg","line":43,"column":1,"code":"test-failed","test":"signs in with a name that holds U+0000","message":"signIn would be answered 400 signIn: input.name holds U+0000, which no input or setting may: leave it out","at":"wrong_test.kg:44"}
-{"file":"wrong_test.kg","line":48,"column":1,"code":"test-failed","test":"refuses a book-again and says nothing of the try it counted","message":"the call was refused and wrote clerk.rebooks = 1: a refusal writes nothing, and where this one must, say what it writes: .refused(wrote = listOf(\"clerk.rebooks = 1\"))","at":"wrong_test.kg:50"}
-{"file":"wrong_test.kg","line":53,"column":1,"code":"test-failed","test":"refuses a book-again and names another write","message":"the call was refused and wrote [clerk.rebooks = 1], not [clerk.rebooks = 2]","at":"wrong_test.kg:55"}
-{"file":"wrong_test.kg","line":59,"column":1,"code":"test-failed","test":"reads what a call wrote outside a committing test","message":"wrote reads what a call left in a committing test's copy, and no call in a committing test gave this answer: make the call in one","at":"wrong_test.kg:61"}
+	want := `{"file":"wrong_test.kg","line":14,"column":1,"code":"test-failed","test":"reads the answer of a call that was refused","message":"the call was refused: Sign in at the desk.","at":"wrong_test.kg:15"}
+{"file":"wrong_test.kg","line":18,"column":1,"code":"test-failed","test":"prices a parcel that weighs nothing","message":"a parcel weighs nothing","at":"desk.kg:102"}
+{"file":"wrong_test.kg","line":26,"column":1,"code":"test-failed","test":"expects a write of a call the check forbade","message":"Expected <withdrawn>, actual <new>.","at":"wrong_test.kg:29"}
+{"file":"wrong_test.kg","line":33,"column":1,"code":"test-failed","test":"leaves a row of the desk out of its table","message":"Expected <[]>, actual <[signIn]>.","at":"wrong_test.kg:40"}
+{"file":"wrong_test.kg","line":44,"column":1,"code":"test-failed","test":"signs in with a name that holds U+0000","message":"signIn would be answered 400 signIn: input.name holds U+0000, which no input or setting may: leave it out","at":"wrong_test.kg:45"}
+{"file":"wrong_test.kg","line":49,"column":1,"code":"test-failed","test":"refuses a book-again and says nothing of the try it counted","message":"the call was refused and wrote clerk.rebooks = 1: a refusal writes nothing, and where this one must, say what it writes: .refused(wrote = listOf(\"clerk.rebooks = 1\"))","at":"wrong_test.kg:51"}
+{"file":"wrong_test.kg","line":54,"column":1,"code":"test-failed","test":"refuses a book-again and names another write","message":"the call was refused and wrote [clerk.rebooks = 1], not [clerk.rebooks = 2]","at":"wrong_test.kg:56"}
+{"file":"wrong_test.kg","line":60,"column":1,"code":"test-failed","test":"reads what a call wrote outside a committing test","message":"wrote reads what a call left in a committing test's copy, and no call in a committing test gave this answer: make the call in one","at":"wrong_test.kg:62"}
 `
 	if code != 1 || out != want {
 		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)

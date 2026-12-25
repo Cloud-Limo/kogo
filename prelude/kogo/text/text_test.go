@@ -56,3 +56,77 @@ func TestSha256(t *testing.T) {
 		}
 	}
 }
+
+// randomString gives its length in letters and digits, each of the 62
+// within 6 deviations of n/62 over 200,000 draws, a new string each
+// call, and panics on a negative length (prelude/text.kg). A byte taken
+// modulo 62 makes a to h 5/256 likely, about 4,000 draws against
+// 3,226, and a rejection bound of 247 or 249 for 248 moves 9 or a
+// about as far; a fair draw fails about once in 10 million runs.
+func TestRandomString(t *testing.T) {
+	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	if s := RandomString(0); s != "" {
+		t.Errorf("randomString(0) = %q", s)
+	}
+	if RandomString(20) == RandomString(20) {
+		t.Error("two calls gave the same string")
+	}
+	seen, n := map[rune]int{}, 200000.0
+	for range 10000 {
+		s := RandomString(20)
+		if len(s) != 20 || strings.Trim(s, alphabet) != "" {
+			t.Fatalf("randomString(20) = %q", s)
+		}
+		for _, c := range s {
+			seen[c]++
+		}
+	}
+	for _, c := range alphabet {
+		if math.Abs(float64(seen[c])-n/62) > 6*math.Sqrt(n/62*61/62) {
+			t.Errorf("%c drawn %d of %.0f", c, seen[c], n)
+		}
+	}
+	defer func() {
+		if r := recover(); r != "randomString's length -1 is negative" {
+			t.Errorf("randomString(-1) panics with %v", r)
+		}
+	}()
+	RandomString(-1)
+}
+
+// randomDigits gives its length in decimal digits, each of the 10
+// within 6 deviations of n/10 over 4,000,000 draws, a leading zero
+// among them, and panics on a negative length (prelude/text.kg). A
+// byte taken modulo 10 makes 6 to 9 about 9,400 draws short of
+// 400,000, and a rejection bound of 249 or 251 for 250 moves 9 or 0
+// about 14,000, against 6 deviations of 3,600.
+func TestRandomDigits(t *testing.T) {
+	if s := RandomDigits(0); s != "" {
+		t.Errorf("randomDigits(0) = %q", s)
+	}
+	seen, n, lead := map[rune]int{}, 4000000.0, false
+	for range 200000 {
+		s := RandomDigits(20)
+		if len(s) != 20 || strings.Trim(s, "0123456789") != "" {
+			t.Fatalf("randomDigits(20) = %q", s)
+		}
+		lead = lead || s[0] == '0'
+		for _, c := range s {
+			seen[c]++
+		}
+	}
+	for _, c := range "0123456789" {
+		if math.Abs(float64(seen[c])-n/10) > 6*math.Sqrt(n/10*9/10) {
+			t.Errorf("%c drawn %d of %.0f", c, seen[c], n)
+		}
+	}
+	if !lead {
+		t.Error("no draw began with 0")
+	}
+	defer func() {
+		if r := recover(); r != "randomDigits's length -1 is negative" {
+			t.Errorf("randomDigits(-1) panics with %v", r)
+		}
+	}()
+	RandomDigits(-1)
+}

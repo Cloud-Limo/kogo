@@ -2,6 +2,7 @@
 // (TestCall).
 package example.parcels
 
+import kogo.id.newId
 import kogo.test.Called
 import kogo.test.assertEquals
 import kogo.test.call

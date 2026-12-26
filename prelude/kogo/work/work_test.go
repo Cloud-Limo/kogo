@@ -1327,6 +1327,149 @@ func TestAlertInTx(t *testing.T) {
 				})
 			}
 		}},
+		{"an effect's failed that outlasts its session's time limit, and a step before it or the alert after it that does too: the row is failed after one call of act, what outlasted the limit is called once, and the row behind it is served", func(t *testing.T) {
+			idle := func(t kogo.Tx) {
+				kogo.Tx_Execute(t, "select set_config('idle_in_transaction_session_timeout', '100', true)")
+				time.Sleep(300 * time.Millisecond)
+			}
+			fine := func(kogo.Tx) {}
+			// The limit is met in tx.atomically, whose raise is caught.
+			inner := func(t kogo.Tx) {
+				kogo.Either_fun(func(r kogo.Raise[string]) rt.Unit {
+					return kogo.Tx_Atomically(t, func() rt.Unit { idle(t); kogo.Raise_Raise(r, "no desk"); return rt.Unit{} })
+				})
+			}
+			calls := 0
+			second := func(t kogo.Tx) {
+				if calls++; calls == 2 {
+					idle(t)
+				}
+			}
+			for _, c := range []struct {
+				name                  string
+				record, failed, alert func(kogo.Tx)
+				marks                 int    // calls of failed
+				noted                 string // the desk
+				row                   string // the row's text holds it
+			}{
+				{"failed, 25P03", fine, func(t kogo.Tx) { limit(t, "25P03") }, fine, 1, "1 failed, 1 noted", "which ended the queue's failed or recovery of: The parcel was withdrawn"},
+				{"failed, 25P04", fine, func(t kogo.Tx) { limit(t, "25P04") }, fine, 1, "1 failed, 1 noted", "which ended the queue's failed or recovery of: The parcel was withdrawn"},
+				{"failed, with no statement after", fine, func(t kogo.Tx) { idle(t); panic("no desk") }, fine, 1, "1 failed, 1 noted", "which ended the queue's failed or recovery of: The parcel was withdrawn"},
+				{"record, with no statement after", idle, fine, fine, 1, "1 failed, 1 noted", "Failure_Unrecorded (act answered Success, and the transaction that records it failed: FATAL"},
+				{"record, then failed", idle, idle, fine, 1, "1 failed, 1 noted", "which ended the queue's failed or recovery of: act answered Success"},
+				{"record, then the alert", idle, fine, idle, 2, "1 failed, 0 noted", "which ended the alert of: act answered Success"},
+				{"failed, then the alert", fine, idle, idle, 1, "1 failed, 0 noted", "which ended the queue's failed or recovery of: The parcel was withdrawn"},
+				{"record, failed, then the alert", idle, idle, idle, 1, "1 failed, 0 noted", "which ended the queue's failed or recovery of: act answered Success"},
+				{"the alert, then failed at its second call", fine, second, idle, 2, "1 failed, 0 noted", "which ended the queue's failed or recovery of: act answered Success"},
+				{"record, in tx.atomically", inner, fine, fine, 1, "1 failed, 1 noted", "Failure_Unrecorded (act answered Success, and the transaction that records it failed: FATAL"},
+				{"failed, in tx.atomically", fine, inner, fine, 1, "1 failed, 1 noted", "which ended the queue's failed or recovery of: The parcel was withdrawn"},
+				{"the alert, in tx.atomically", fine, fine, inner, 2, "1 failed, 0 noted", "which ended the alert of: The parcel was withdrawn"},
+			} {
+				t.Run(c.name, func(t *testing.T) {
+					e, marks, told := bookCourier(0), 0, 0
+					record, failed := e.Record, e.Failed
+					e.Record = func(t kogo.Tx, v env, row dispatch, tracking string) kogo.Either[string, rt.Unit] {
+						if tracking == "withdrawn" {
+							c.record(t)
+							return kogo.Either_Left[string]{Value: "The parcel was withdrawn"}
+						}
+						return record(t, v, row, tracking)
+					}
+					e.Failed = func(t kogo.Tx, v env, row dispatch, why Failure) rt.Unit {
+						marks++
+						failed(t, v, row, why)
+						c.failed(t)
+						return rt.Unit{}
+					}
+					s := open(t, 0, e.Queue())
+					s.inTx(func(t kogo.Tx) kogo.Either[string, rt.Unit] { told++; c.alert(t); return noted(t) })
+					s.answer = Act_Success[string]{Result: "withdrawn"}
+					s.parcel(1, "1 High St", true)
+					s.parcel(2, "2 High St", true)
+					s.want("outcome", s.at(0, "bookCourier"), Outcome_Unrecorded)
+					s.want("desk", s.desk(), c.noted)
+					s.want("row "+s.row(1), strings.Contains(s.row(1), c.row), true)
+					s.want("calls of failed", marks, c.marks)
+					s.want("calls of the alert", told, 1)
+					s.answer = Act_Success[string]{Result: "T-2"}
+					s.want("the row behind it", s.at(0, "bookCourier"), Outcome_Done)
+					s.want("past the lease", s.at(60, "bookCourier"), Outcome_Idle)
+					s.want("calls of act", s.calls, []string{id(1), id(2)})
+				})
+			}
+		}},
+		{"prepare gives a Left and failed outlasts its session's time limit: the row is failed as not made with an alert that names the Left, act is not called for it, and the row behind it is served", func(t *testing.T) {
+			e := bookCourier(0)
+			e.Failed = func(t kogo.Tx, v env, row dispatch, why Failure) rt.Unit { limit(t, "25P03"); return rt.Unit{} }
+			s := open(t, 0, e.Queue())
+			s.inTx(noted)
+			s.parcel(1, "", true)
+			s.parcel(2, "2 High St", true)
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_NotMade)
+			s.want("desk", s.desk(), "1 failed, 1 noted")
+			s.want("cause", strings.Contains(s.alerts[0].Cause, "which ended the queue's failed or recovery of: The parcel has no address."), true)
+			s.want("the row behind it", s.at(0, "bookCourier"), Outcome_Done)
+			s.want("past the lease", s.at(60, "bookCourier"), Outcome_Idle)
+			s.want("calls of act", s.calls, []string{id(2)})
+		}},
+		{"an effect's failed whose write a deferred constraint refuses at the commit: the row is failed without it after one call of act, with its alert, one with a Tx and one with none, and the row behind it is served", func(t *testing.T) {
+			for name, inTx := range map[string]bool{"with a Tx": true, "with none": false} {
+				t.Run(name, func(t *testing.T) {
+					e, marks := bookCourier(0), 0
+					e.Failed = func(t kogo.Tx, v env, row dispatch, why Failure) rt.Unit {
+						marks++
+						kogo.Tx_Execute(t, "update parcel_dispatch set tracking = 'no depot' where id = $1", row.Id)
+						return rt.Unit{}
+					}
+					s := open(t, 0, e.Queue())
+					s.exec("insert into depot values ('T-2'); alter table parcel_dispatch add foreign key (tracking) references depot deferrable initially deferred")
+					desk := "1 failed, 1 noted"
+					if inTx {
+						s.inTx(noted)
+					} else {
+						s.exec("create table desk_note ()")
+						desk = "1 failed, 0 noted"
+					}
+					s.answer = Act_Success[string]{Result: "withdrawn"}
+					s.parcel(1, "1 High St", true)
+					s.parcel(2, "2 High St", true)
+					s.want("outcome", s.at(0, "bookCourier"), Outcome_Unrecorded)
+					s.want("desk", s.desk(), desk)
+					s.want("alerts", len(s.alerts), 1)
+					s.want("row "+s.row(1), strings.Contains(s.row(1), "so the queue's failed and recovery wrote nothing: ERROR"), true)
+					s.want("calls of failed", marks, 2)
+					s.answer = Act_Success[string]{Result: "T-2"}
+					s.want("the row behind it", s.at(0, "bookCourier"), Outcome_Done)
+					s.want("past the lease", s.at(60, "bookCourier"), Outcome_Idle)
+					s.want("calls of act", s.calls, []string{id(1), id(2)})
+				})
+			}
+		}},
+		{"a job's run that catches a raise out of tx.atomically after its session's time limit passed there, and goes on: the row fails with its alert, and the row behind it is served", func(t *testing.T) {
+			j := queueParcel(base)
+			queue := j.Run
+			j.Run = func(t kogo.Tx, e env, row kogo.Uuid) rt.Unit {
+				if kogo.Tx_Exists(t, "select from parcel where id = $1 and address = 'late'", row) {
+					kogo.Either_fun(func(r kogo.Raise[string]) rt.Unit {
+						return kogo.Tx_Atomically(t, func() rt.Unit {
+							kogo.Tx_Execute(t, "select set_config('idle_in_transaction_session_timeout', '100', true)")
+							time.Sleep(300 * time.Millisecond)
+							kogo.Raise_Raise(r, "no desk")
+							return rt.Unit{}
+						})
+					})
+				}
+				return queue(t, e, row)
+			}
+			s := open(t, 3, j.Queue())
+			s.inTx(noted)
+			s.parcel(1, "late", false)
+			s.parcel(2, "2 High St", false)
+			s.want("outcome", s.at(0, "queueParcel"), Outcome_Failed)
+			s.want("desk", s.desk(), "1 failed, 1 noted")
+			s.want("the row behind it", s.at(0, "queueParcel"), Outcome_Done)
+			s.want("no more", s.at(0, "queueParcel"), Outcome_Idle)
+		}},
 		{"a Left that has no text, as one that holds a handle, is logged as a panic, and the row stays failed: an alert with a Tx and one with none", func(t *testing.T) {
 			each(t, noted, func(t *testing.T, s *stage, queue string, out Outcome) {
 				s.r.List = NewListInTx("depot", func(kogo.Tx, env, Alert) kogo.Either[kogo.Db, rt.Unit] { return kogo.Either_Left[kogo.Db]{} }, s.r.List.Queues...)

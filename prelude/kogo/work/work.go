@@ -220,6 +220,10 @@ type Runner[Env any] struct {
 	// silent is set for the transaction that fails a row again after its
 	// alert outlasted the session's time limit: it calls no alert.
 	silent bool
+	// unmarked is the same for an effect's failed and recovery, where one
+	// of them outlasted the limit or the transaction that holds them
+	// failed: it calls neither.
+	unmarked bool
 	// each runs each value's pass of a queue: nil but in a test's
 	// serveEach, which marks each row with what its pass wrote.
 	each func(serve func() Served) Served
@@ -484,17 +488,8 @@ func (r *Runner[Env]) tell(t *kogo.Tx, a *Alert) {
 		p = caught(call)
 	} else {
 		_, p = guarded(*t, func() rt.Unit {
-			fault := caught(call)
-			if failed {
-				fault = left{}
-			}
-			if fault != nil {
-				// Where the session ended while the alert asked it nothing,
-				// the next statement is told why, and the rollback is not.
-				if end := caught(func() { kogo.Tx_Execute(*t, "select") }); outlasted(end) {
-					panic(end)
-				}
-				panic(fault)
+			if call(); failed {
+				panic(left{})
 			}
 			// A deferred constraint that the alert's row breaks would else
 			// fail the commit, and the row's failing with it. Nothing of
@@ -503,9 +498,9 @@ func (r *Runner[Env]) tell(t *kogo.Tx, a *Alert) {
 			return rt.Unit{}
 		})
 	}
-	if t != nil && outlasted(p) {
+	if t != nil && kogo.Outlasted(p) {
 		r.Log.Error("work: the alert outlasted its session's time limit, and its row is failed again with no alert", "queue", a.Queue, "row", a.Row, "panic", fmt.Sprint(p))
-		panic(untold{a.Cause, p})
+		panic(untold{"alert", a.Cause, p})
 	} else if failed {
 		r.Log.Error("work: the alert failed", "queue", a.Queue, "row", a.Row, "failure", failure)
 	} else if p != nil {
@@ -513,31 +508,32 @@ func (r *Runner[Env]) tell(t *kogo.Tx, a *Alert) {
 	}
 }
 
-// outlasted says whether p is a session's time limit, which ended the
-// connection.
-func outlasted(p any) bool {
-	var pg *pgconn.PgError
-	err, ok := p.(error)
-	return ok && errors.As(err, &pg) && (pg.Code == "25P03" || pg.Code == "25P04")
-}
-
-// An untold is the time limit that the alert outlasted, on its way out
-// of the transaction that fails the row, which it ended. Its text keeps
-// the cause that nobody was told of, for an effect's last_error.
+// An untold is the time limit that a function of the application's,
+// what, outlasted, on its way out of the transaction that fails the
+// row, which it ended. Its text keeps the cause that the function was
+// handed, for an effect's last_error.
 type untold struct {
+	what  string // "alert", or an effect's marking
 	cause string
 	limit any
 }
 
+// marking is an effect's failed and recovery, which share a savepoint.
+const marking = "queue's failed or recovery"
+
 func (u untold) String() string {
-	return fmt.Sprintf("%v, which ended the alert of: %s", u.limit, u.cause)
+	return fmt.Sprintf("%v, which ended the %s of: %s", u.limit, u.what, u.cause)
 }
 
 // after is r for the transaction that follows one that ended with p:
-// it calls no alert where p is an untold.
+// where p is an untold it does not call again what outlasted the limit,
+// so a row is failed in at most two transactions more.
 func (r *Runner[Env]) after(p any) *Runner[Env] {
 	next := *r
-	_, next.silent = p.(untold)
+	if u, is := p.(untold); is {
+		next.silent = r.silent || u.what == "alert"
+		next.unmarked = r.unmarked || u.what == marking
+	}
 	return &next
 }
 
@@ -713,20 +709,29 @@ func Reset(table, id string) string {
 // fail marks the row failed, calls the queue's failed and recovery in
 // a savepoint, and gives the alert, told in t where the list's takes a
 // Tx and else to be sent once the transaction has committed: none for a
-// decline whose failed and recovery kept.
+// decline whose failed and recovery kept. Where failed or recovery
+// outlasts the session's time limit it panics with an untold, and apart
+// fails the row without them.
 func (e Effect[Env, V, Row, P, R]) fail(r *Runner[Env], t kogo.Tx, c *claimed, row Row, why Failure, cause string, out Outcome) (Outcome, *Alert) {
 	cause = stored(cause)
 	kogo.Tx_Execute(t, "update "+e.Table+" set failed = true, claimed_at = null, last_error = $2 where id = $1", c.id, cause)
-	words, panicked := guarded(t, func() (words *string) {
-		if e.Failed != nil {
-			e.Failed(t, r.Env, row, why)
-		}
-		if e.Recovery != nil {
-			words = e.Recovery(t, r.Env, row, why)
-		}
-		return words
-	})
-	if panicked != nil {
+	var words *string
+	var panicked any
+	if !r.unmarked {
+		words, panicked = guarded(t, func() (words *string) {
+			if e.Failed != nil {
+				e.Failed(t, r.Env, row, why)
+			}
+			if e.Recovery != nil {
+				words = e.Recovery(t, r.Env, row, why)
+			}
+			return words
+		})
+	}
+	if kogo.Outlasted(panicked) {
+		r.Log.Error("work: an effect's failed or recovery outlasted its session's time limit, and its row is failed again without them", "queue", e.Name, "id", c.text, "panic", fmt.Sprint(panicked))
+		panic(untold{marking, cause, panicked})
+	} else if panicked != nil {
 		cause += fmt.Sprintf("; and the queue's failed or recovery panicked, and wrote nothing: %v", panicked)
 	} else if out == Outcome_Declined {
 		return out, nil
@@ -761,7 +766,11 @@ func (e Effect[Env, V, Row, P, R]) enter(t kogo.Tx, env Env, v V) {
 // failed transaction found it, which still says of claimed_at and its
 // $2, arg, and of attempts and its $3, the count the claim found plus
 // one. Where the connection ended, or there is no row to fail, it
-// panics with p again: the row is left as it was (spec 18.4).
+// panics with p again: the row is left as it was (spec 18.4). Where
+// failed or the alert outlasts the session's time limit there, it fails
+// the row again without the one that did, and where that transaction
+// fails otherwise, as at its commit, without failed and recovery. Each
+// turn drops one more of them, so there are at most two.
 func (e Effect[Env, V, Row, P, R]) apart(r *Runner[Env], v V, p any, c *claimed, still string, arg any, cause string, out Outcome) Served {
 	if c == nil || kogo.Ended(p) {
 		panic(p)
@@ -774,14 +783,30 @@ func (e Effect[Env, V, Row, P, R]) apart(r *Runner[Env], v V, p any, c *claimed,
 	} else if out == Outcome_Exhausted {
 		why = Failure_Exhausted{Why: cause}
 	}
-	served := tx(r, false, func(t kogo.Tx) Served {
+	var served Served
+	fail := func(t kogo.Tx) Served {
 		e.enter(t, r.Env, v)
 		if kogo.Tx_Execute(t, "update "+e.Table+" set attempts = $3 where id = $1 and done_at is null and not failed and "+still, c.id, arg, c.attempts+1) == 0 {
 			return Served{Outcome: Outcome_Broken}
 		}
 		failed, alert := e.fail(r, t, c, e.row(t, c.id), why, cause, out)
 		return Served{Outcome: failed, Alert: alert}
-	})
+	}
+	for {
+		over := caught(func() { served = tx(r, false, fail) })
+		if over == nil {
+			break
+		}
+		if u, is := over.(untold); is {
+			cause, r = u.String(), r.after(u)
+		} else if r.unmarked || kogo.Ended(over) {
+			panic(over)
+		} else {
+			r.Log.Error("work: the transaction that fails an effect's row failed too, and its row is failed again without the queue's failed and recovery", "queue", e.Name, "id", c.text, "panic", fmt.Sprint(over))
+			cause += fmt.Sprintf("; and the transaction that fails the row failed, so the queue's failed and recovery wrote nothing: %v", over)
+			r = r.after(untold{what: marking})
+		}
+	}
 	if served.Outcome == Outcome_Broken {
 		r.Log.Error("work: an effect's transaction failed outside its step, and its row is left as it is: another worker has served it since", "queue", e.Name, "id", c.text, "panic", fmt.Sprint(p))
 	} else {

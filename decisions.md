@@ -7488,11 +7488,9 @@ and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
   quiet, a `NotMade` not made, a doubt `Exhausted`), a second switch
   over the answers, about 10 lines, for a failure of the runner's own
   statements or of the commit.
-- **Where the fresh transaction fails too, the row is left as it was
-  and the pass is `Broken`**, as a job's `failed` that panics leaves
-  its row. Not taken: marking the row failed with no `failed` and no
-  `enter`, which under row-level security marks nothing, and
-  elsewhere fails a row behind the application's back.
+- **Where the connection ends in the fresh transaction, the row is left
+  as it was and the pass is `Broken`**, as a job's `failed` that panics
+  leaves its row. Any other failure of it is DEV-2162's, below.
 - **The fresh transaction writes only a row that is as the failed one
   left it**: not done, not failed, and before `act` unclaimed or past
   its lease with its `attempts` as the claim found it (the Ruling, 4),
@@ -11333,3 +11331,52 @@ door: a lost alert is one that a row would hold.
 Reopens if an application's alert loops over its own carrier in earnest,
 or a test that calls the alert by hand hides a fault that `serve` would
 have shown.
+
+## An effect's `failed` that outlasts the time limit (DEV-2162), 26 Dec 2026
+
+An effect's `failed` or `recovery` that met a session's time limit
+(25P03, 25P04) undid the failing of its row, and `act` was called again.
+So did a `failed` whose write a deferred constraint refuses at the
+commit. This replaces, of "The runner and its database's failures"
+(DEV-1572), that a fresh transaction which fails too leaves the row as it
+was, since `act` was then called again at each lease.
+
+- **The row is failed in a fresh transaction that calls neither, and its
+  alert is given**, with `enter` run as before. The application's own
+  record of the failure is not written, which `last_error` and the
+  alert's cause say. Not taken: calling `failed` once more, which a
+  `failed` that always outlasts the limit defeats; leaving the row
+  claimed for a person, which the lease offers again; failing it in
+  silence, which 18.4 does not do for a `failed` that panics.
+- **What outlasted the limit is dropped, one at a time**, so a row whose
+  step, `failed` and alert each outlast it takes four transactions: the
+  first, the fresh one that a step's limit already took, and at most two
+  more. Each is taken only after a limit was met, and holds the queue for
+  that limit's length once. Not taken: a fresh transaction that calls
+  neither `failed` nor the alert once a step has met the limit, which
+  needs no third, and loses the alert of every such row, against Greg's
+  rule of 5 Dec 2026 that it fails with its alert.
+- **A fresh transaction that fails otherwise is run once more without
+  `failed` and `recovery`**, whatever failed it but the connection's end.
+  DEV-1572 gave two reasons against that, and both are met: `enter` still
+  runs, so under row-level security the row is found and marked; and the
+  row is not failed behind the application's back, since its alert is
+  given and names the fault. Where that one fails too, as where `enter`
+  is at fault, the row is left as it was. Not taken: `set constraints all
+  immediate` after `failed`, which takes from a `failed` refused once its
+  second call, in the fresh transaction, where its write may be kept.
+- **`tx.atomically` panics with the limit where its rollback is told of
+  it**, in every program and not the runner alone. The first statement
+  after the limit is the one told, and there it is the rollback, whose
+  error was dropped: a step that idled past the limit and then failed was
+  taken for a lost connection, its row left claimed and `act` called
+  again. A request that raises out of it after the limit now panics where
+  it answered its `Left`: its transaction was over either way. Any other
+  error of the rollback is still dropped, for the block's own panic. Not
+  taken: an empty `select` at each step's `Left`, a round trip that a
+  `tx.atomically` inside the step defeats.
+- **A job's `failed` that outlasts the limit leaves its row owed**, as
+  before: the row is the application's alone to mark.
+
+Reopens if an application must have its own record of a failure whatever
+its `failed` meets.

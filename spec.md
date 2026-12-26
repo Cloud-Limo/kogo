@@ -1405,7 +1405,10 @@ fun checkout(db: Db, cart: Cart): Either<OrderError, Order> =
   ```
 - `tx.atomically { ... }` runs a nested block in a savepoint and rolls
   back to it on a failure. The block is in the raise scope around it,
-  as any lambda is.
+  as any lambda is. Where a session's time limit
+  (`idle_in_transaction_session_timeout`, `transaction_timeout`) has
+  ended the transaction by then, the rollback is a panic with that
+  limit, and the failure is not answered.
 - A `Tx` runs select, insert, update, delete and merge alone, by any of
   the five calls, `tx.refusal` and `tx.attempt`, in a test file too. Any
   other statement is what Postgres calls a utility statement, as

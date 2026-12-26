@@ -104,6 +104,15 @@ func Ended(panicked any) bool {
 		errors.As(err, new(*pgconn.ConnectError)) || errors.As(err, new(net.Error)) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF)
 }
 
+// Outlasted says whether panicked is a session's time limit
+// (idle_in_transaction_session_timeout, transaction_timeout), which
+// ended the connection. Only the first statement after it is told.
+func Outlasted(panicked any) bool {
+	err, _ := panicked.(error)
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && (pg.Code == "25P03" || pg.Code == "25P04")
+}
+
 // CheckPool panics, naming the setting, where pool is not as Kogo
 // requires of the pool an application makes and hands over
 // (spec/15-operations.md 15.5, the database handle): every connection in UTC, and each
@@ -233,13 +242,16 @@ func Db_Tx_Boolean_RaiseETxToA[E, A any](this Db, serializable *bool, block func
 
 // Tx_Atomically is tx.atomically { }: block runs in a savepoint, and
 // a panic in it, a failure or a bug, rolls back to the savepoint on
-// its way out.
+// its way out. Where a session's time limit passed while block asked
+// nothing, the rollback is the first to be told, and that is the panic.
 func Tx_Atomically[A any](this Tx, block func() A) A {
 	savepoint := must(this.tx.Begin(this.ctx))
 	done := false
 	defer func() {
 		if !done {
-			savepoint.Rollback(this.ctx)
+			if err := savepoint.Rollback(this.ctx); Outlasted(err) {
+				panic(err)
+			}
 		}
 	}()
 	a := block()

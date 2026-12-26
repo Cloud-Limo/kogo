@@ -252,7 +252,8 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   `record`, and an effect's `failed` and `recovery`, each run in a
   savepoint, which a `Left` or a panic rolls back before the runner
   marks the row. Where an effect's `failed` or `recovery` panics, the
-  row is failed all the same, and the alert says so, a decline's too.
+  row is failed all the same, and the alert says so, a decline's too;
+  a session's time limit that one outlasts is 18.7's.
 - **A job's row that fails.** Where `run` panics, its transaction is
   rolled back, and `failed` and `recovery` run in a fresh one, which
   commits. A queue's loop waits after a job's row fails, as it does
@@ -278,9 +279,13 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   `Failure.NotMade`, after it as `Failure.Unrecorded`, and a claim
   abandoned at its last attempt as `Failure.Exhausted`, each with its
   alert (DEV-1563, DEV-1572). A living runner never leaves a row
-  claimed, and never leaves first in line a row it cannot serve, but
-  where that fresh transaction fails too, or finds the row served since
-  by another worker: the row is then left as it is, and that is logged.
+  claimed, and never leaves first in line a row it cannot serve. Where
+  that fresh transaction fails too, as where a deferred constraint
+  refuses at the commit what `failed` wrote, the row is failed in one
+  more that calls neither `failed` nor `recovery`, with its alert, and
+  the cause says that they wrote nothing (DEV-2162). The row is left as
+  it is, and that is logged, only where that one fails as well, where
+  the connection ends, or where another worker has served the row since.
 - **A stop.** A runner whose context ends starts no further pass, and
   the pass in flight runs its rows to their record on a context the
   stop does not end, whatever `main` handed over (DEV-1563, DEV-1572).
@@ -408,9 +413,20 @@ resolutions".
   That alert is lost, and only logged. Not taken: calling it again in
   the fresh transaction, as the runner first did for an effect, where an
   alert that always outlasts the limit left the row claimed and its
-  queue blocked (DEV-1583). An effect's alert that outlasts it in the
-  fresh transaction of a step that did so first leaves the row as it is
-  (18.4). Not taken: leaving a cancelled row owed, which lets one whose
+  queue blocked (DEV-1583). An effect's `failed` or `recovery` that
+  outlasts it ends that transaction too, so the row is failed again with
+  neither called, by the same rule and with its alert (DEV-2162). A
+  decline then ends `Unrecorded` after `act` and `NotMade` before it,
+  and alerts, its cause naming the answer. What they write is then not
+  written: a program learns of it from `last_error` and the alert's
+  cause, which say that the limit `ended the queue's failed or recovery
+  of:` the cause, and its report reads the runner's `failed`, not a
+  column that its own `failed` sets.
+  Each is called no more once it has outlasted the limit, so a step,
+  `failed` and the alert may all do so and the row is failed, `act`
+  called once. A job's `failed` that outlasts it leaves the row owed, as
+  its panic does (18.4): the runner has no column there to mark. Not
+  taken: leaving a cancelled row owed, which lets one whose
   statement always runs past the limit block its queue in silence; the
   session's limits as the connection ending, which serves the row every
   10 seconds for ever with no alert (Greg, 5 Dec 2026); running

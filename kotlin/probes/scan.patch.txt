@@ -1,0 +1,88 @@
+diff --git a/check/call.go b/check/call.go
+index 37a7966..c2a3165 100644
+--- a/check/call.go
++++ b/check/call.go
+@@ -699,7 +699,25 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
+ 				typed[a.Value] = c.expr(a.Value, nil)
+ 			}
+ 		}
++		before := slices.Clone(left)
+ 		left = slices.DeleteFunc(left, func(k candidate) bool { return !c.accepts(k, typed) })
++		if len(left) == 1 {
++			n2, n1 := 0, 0
++			for _, k := range before {
++				if c.scanAccepts(k, typed, false) {
++					n2++
++				}
++				if c.scanAccepts(k, typed, true) {
++					n1++
++				}
++			}
++			if n2 > 1 {
++				c.errorf(where, "scan-f2", "DEV-2223 finding 2: %d of %d funs named %s would fit were a literal inside an argument read as the parameter wants", n2, len(before), name)
++			}
++			if n1 > 1 {
++				c.errorf(where, "scan-f1", "DEV-2223 finding 1: %d of %d funs named %s would fit were a name or a path narrowed", n1, len(before), name)
++			}
++		}
+ 		if len(left) > 1 && !slices.ContainsFunc(left, func(k candidate) bool { return !fromPrelude(k) }) {
+ 			left = c.byLambda(left, typed) // only the prelude's, as only Kotlin's library (spec.md 5.2)
+ 		}
+@@ -1148,3 +1166,43 @@ func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, ty
+ 	}
+ 	return subst(f.Result, b)
+ }
++
++// scanAccepts is DEV-2223's throwaway detector: accepts, but an
++// argument that holds a whole-number literal fits any parameter
++// (narrow false), or a name or a path fits a parameter narrower than
++// its type (narrow true).
++func (c *checker) scanAccepts(k candidate, typed map[syntax.Expr]Type, narrow bool) bool {
++	for i, p := range k.f.Params {
++		want := subst(p.Type, k.b)
++		for _, a := range k.placed[i] {
++			t, read := typed[a]
++			_, lambda := a.(*syntax.Lambda)
++			_, generic := p.Type.(*TypeParam)
++			if lambda && lambdaParam(p, a) == nil && !generic {
++				return false
++			}
++			if !read || fits(t, want) || wholeLiteral(a) && fits(tLong, want) {
++				continue
++			}
++			if !narrow {
++				found := false
++				syntax.Walk(a, func(n syntax.Node) {
++					if l, ok := n.(*syntax.Literal); ok && l.Kind == "Int" {
++						found = true
++					}
++				})
++				if found {
++					continue
++				}
++				return false
++			}
++			_, id := a.(*syntax.Ident)
++			_, sel := a.(*syntax.Select)
++			if (id || sel) && (fits(want, t) || fits(nonNull(t), want)) {
++				continue
++			}
++			return false
++		}
++	}
++	return true
++}
+diff --git a/check/expr.go b/check/expr.go
+index c4d1744..aa25185 100644
+--- a/check/expr.go
++++ b/check/expr.go
+@@ -1011,6 +1011,9 @@ func (c *checker) pathType(e *syntax.Select, t Type) Type {
+ 		c.paths[k] = v
+ 	}
+ 	if n := c.typeOf(v); n != v.Type {
++		if o := k.prop.Owner; o != nil && (o.Name == "Left" || o.Name == "Right" || o.Name == "Either.Left" || o.Name == "Either.Right") && k.prop.Name == "value" {
++			c.errorf(e, "scan-f3", "DEV-2223 finding 3: an Either's value is narrowed here")
++		}
+ 		c.info.Narrowed[e] = n
+ 		return n
+ 	}

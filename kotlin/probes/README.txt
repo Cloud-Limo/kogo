@@ -16,3 +16,10 @@ prune.py         cut what kogo check refuses from the two old hunts' files.
 
 Each was run from the repo's root with the binary at /tmp/kogo and the
 script and its files in /tmp/work: the paths inside say so.
+
+scan.patch       a throwaway detector, never merged: applied to check/, it
+                 makes kogo check report (scan-f1, scan-f2, scan-f3) each
+                 call where one fun fits and a second would fit were a
+                 name narrowed or a literal inside an argument read as the
+                 parameter wants, and each narrowed value of an Either.
+                 It over-reports; what it does not report is clear.

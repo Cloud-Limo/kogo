@@ -828,3 +828,31 @@ func TestAttackDeep(t *testing.T) {
 	// The last level of another type: the reader's error is built at the bottom.
 	send("9,990 levels, the last a number", strings.Replace(nest("c", 9990), "null", "7", 1), 1)
 }
+
+// Item 3: a body that does not come. The Handler reads the body
+// whole before the request's limit begins, so the limit does not end
+// the wait for it: only the server's own ReadTimeout does, which this
+// server, as doc/main.md's, has not set.
+func TestAttackSlowBody(t *testing.T) {
+	var out bytes.Buffer
+	var mu sync.Mutex
+	log := slog.New(slog.NewJSONHandler(&lockedWriter{&mu, &out}, nil))
+	_, handler, _ := atkPool(t)
+	h := handler([]Operation[atkEnv]{Tx("store", true, atkStore)}, atkEnv{}, log)
+	h.Limit = 200 * time.Millisecond
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	io.WriteString(conn, "POST /store HTTP/1.1\r\nHost: shop.example\r\nContent-Type: application/json\r\nContent-Length: 500\r\n\r\n{\"id\":")
+	conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	start := time.Now()
+	n, err := conn.Read(make([]byte, 1))
+	mu.Lock()
+	lines := atkLines(&out)
+	mu.Unlock()
+	t.Logf("a body 6 bytes of 500 and then nothing, the request's limit 200 ms -> %d bytes answered in %v (%v); the log so far: [%s]", n, time.Since(start).Round(100*time.Millisecond), err != nil, atkMsgs(lines))
+}

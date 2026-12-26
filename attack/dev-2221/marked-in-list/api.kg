@@ -1,0 +1,11 @@
+package app.api
+
+import app.ops.wipe
+import app.ops.anyone
+import app.ops.letIn
+import app.ops.work
+
+api desk checkedBy anyone {
+    wipe ungated
+    work gatedBy letIn
+}

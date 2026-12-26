@@ -1,0 +1,28 @@
+package app.wall
+
+import kogo.rpc.Request
+
+sealed interface Sh {
+    data class F(val run: (Db) -> Either<String, Int>) : Sh
+    data object None : Sh
+}
+interface Runner { fun go(db: Db): Either<String, Int> }
+data class Impl(val x: Int) : Runner {
+    override fun go(db: Db): Either<String, Int> = wipe(db)
+}
+data class Box<T>(val v: T)
+typealias Alias = (Db) -> Either<String, Int>
+
+data class Env(val name: String, val pick: (Db) -> Either<String, Int> = ::wipe)
+
+fun wipe(db: Db): Either<String, Int> = db.tx { tx -> tx.execute(sql"delete from look") }
+
+@ForHost val viaSealed: Sh = Sh.F(::wipe)
+@ForHost val viaIface: Runner = Impl(1)
+
+fun chk(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { ensure(false) { "never" } }
+fun op(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Int> = either { tx.execute(sql"delete from look") }
+
+api desk checkedBy chk {
+    op ungated
+}

@@ -1,0 +1,17 @@
+package app.strict
+
+import kogo.rpc.Request
+
+data class Env(val name: String)
+data class Who(val name: String)
+data class In(val number: String)
+
+fun fromOurPage(tx: Tx, env: Env, request: Request): Either<String, Unit> = either {
+    ensure(request.cookie("desk") != null) { "Open the page first." }
+}
+fun mayAct(tx: Tx, env: Env, request: Request): Either<String, Who> = either {
+    ensure(tx.exists(sql"select 1 from look where address = ${request.clientAddress}")) { "No." }
+    Who("clerk")
+}
+fun act(env: Env, who: Who, input: Unit): Either<String, String> = either { who.name }
+fun open(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Int> = either { 1 }

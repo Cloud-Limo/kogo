@@ -1,0 +1,9 @@
+package app.attack
+import kogo.rpc.Request
+import app.model.Held
+import app.model.Priv
+data class Settings(val held: Held, val priv: Priv)
+data class Env(val settings: Settings)
+fun chk(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { }
+fun op(tx: Tx, env: Env, request: Request, input: Unit): Either<String, String> = either { env.settings.held.number }
+api desk checkedBy chk { op ungated }

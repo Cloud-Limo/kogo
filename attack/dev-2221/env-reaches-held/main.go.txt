@@ -1,0 +1,20 @@
+// The configuration file makes a Held and a Priv, whose constructors
+// are marked and private: the environment's settings class holds them,
+// so the facade names them and rpc.ReadSettings fills them.
+package main
+
+import (
+	"fmt"
+	"os"
+
+	app "attack/c7b"
+
+	"github.com/Cloud-Limo/kogo/prelude/kogo/rpc"
+)
+
+func main() {
+	s, err := rpc.ReadSettings[app.Settings]([]byte(`{"held": {"number": "INV-forged", "total": 1}, "priv": {"number": "p"}}`), os.Stderr)
+	fmt.Printf("%+v %v\n", s, err)
+	byChain := app.Held_().Number("INV-chain").Total(2)
+	fmt.Printf("%+v\n", byChain)
+}

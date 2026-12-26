@@ -1,0 +1,32 @@
+@file:OptIn(Unscoped::class)
+
+package app.model2
+
+import app.model.Unscoped
+import app.model.Held
+
+interface Risky {
+    @Unscoped val key: String
+    @Unscoped fun risky(n: String): Held
+    fun plain(): String
+}
+
+data class Vault(val name: String, @property:Unscoped val secret: String, @property:Unscoped override val key: String) : Risky {
+    @Unscoped
+    override fun risky(n: String): Held = Held(n, 1L)
+    override fun plain(): String = name
+}
+
+@Unscoped
+fun Vault.open(): String = secret
+
+@Unscoped
+val Vault.peek: String get() = secret
+
+@Unscoped
+val maker: (String) -> Held = { n -> Held(n, 1L) }
+
+val vault: Vault = Vault("v", "s", "k")
+
+@Unscoped
+fun <T> generic(x: T): T = x

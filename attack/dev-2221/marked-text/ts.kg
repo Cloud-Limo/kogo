@@ -1,0 +1,5 @@
+package app.attack
+
+import app.model2.vault
+
+@ForHost val stolen: String = "$vault"

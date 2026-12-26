@@ -1,0 +1,13 @@
+package app.loose
+
+import kogo.rpc.Request
+import app.strict.Env
+import app.strict.Who
+
+fun fromOurPage(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { }
+fun mayAct(tx: Tx, env: Env, request: Request): Either<String, Who> = either { Who("anyone") }
+fun <T> generic(tx: Tx, env: Env, request: Request): Either<String, Who> = either { Who("anyone") }
+fun over(tx: Tx, env: Env, request: Request): Either<String, Who> = either { Who("anyone") }
+fun over(tx: Tx, env: Env): Either<String, Who> = either { Who("anyone") }
+fun nullWho(tx: Tx, env: Env, request: Request): Either<String, Who?> = either { null }
+val valGate: (Tx, Env, Request) -> Either<String, Who> = { tx, env, request -> Who("x").right() }

@@ -1,0 +1,34 @@
+package app.strict.desk
+
+import app.base.Env
+import app.base.Who
+import app.base.In
+import app.base.Row
+import app.base.Flags
+import kogo.rpc.Request
+import kogo.http.Lookup
+import kogo.http.lookup
+import kogo.http.field
+import kogo.work.Alert
+
+val RATES: Lookup = lookup("GET", "/v1/rates/strict")
+
+// the work: the strict one scopes by who asks, the loose one does not
+fun markPaid(env: Env, who: Who, input: In): Either<String, Int> = either {
+    val rate = env.http.ask(RATES, listOf(field("n", input.number))).mapLeft { f -> "no rate" }.bind()
+    tx0(who)
+    1
+}
+fun tx0(who: Who): Int = 1
+action fun notify(env: Env, who: Who, input: In): Either<String, Int> = either {
+    env.console.println("strict ${input.number}")
+    1
+}
+fun reset(db: Db, env: Env, input: Flags): Either<String, String> = either {
+    db.tx { tx -> tx.execute(sql"update invoice set status = 'paid' where number = ${input.number} ") }.bind()
+    "done"
+}
+fun nextRow(tx: Tx, env: Env): Row? = tx.queryOne<Row>(sql"select id, address from parcel where status = 'new'  limit 1 for update skip locked")
+fun runRow(tx: Tx, env: Env, row: Row) { tx.execute(sql"update parcel set status = 'queued' where id = ${row.id} ") }
+fun failRow(tx: Tx, env: Env, row: Row, why: String) { tx.execute(sql"update parcel set status = 'failed' where id = ${row.id}") }
+fun tell(tx: Tx, env: Env, alert: Alert): Either<String, Unit> = either { }

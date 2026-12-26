@@ -1,0 +1,18 @@
+api desk   checked by fromOurPage
+markPaid   mayAct
+           runs         plain
+           gate reads   look
+           asks         desk.markPaid (in transaction)
+notify     mayAct   action
+           runs         plain
+           gate reads   look
+           acts         desk.notify
+queueParcel   job
+              runs     plain
+              reads    parcel
+              writes   parcel
+              locks    parcel
+commands admin   ungated: run on the server
+reset   command
+        reads        invoice
+        writes       invoice

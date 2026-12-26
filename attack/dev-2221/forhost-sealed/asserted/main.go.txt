@@ -1,0 +1,29 @@
+// As cmd/breach, with no reflect: the environment holds a Sh.F?, so
+// the facade names the variant's type and Go asserts to it.
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	app "attack/w3"
+
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func main() {
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		panic(err)
+	}
+	defer pool.Close()
+	pool.Exec(ctx, "insert into look (address, count) values ('breach', 1) on conflict do nothing")
+	var before, after int
+	pool.QueryRow(ctx, "select count(*) from look").Scan(&before)
+	answer := app.ViaSealed.(app.Sh_F).Run(kogo.NewDb(ctx, pool))
+	pool.QueryRow(ctx, "select count(*) from look").Scan(&after)
+	fmt.Printf("rows of look before %d, wipe answered %+v, rows after %d\n", before, answer, after)
+}

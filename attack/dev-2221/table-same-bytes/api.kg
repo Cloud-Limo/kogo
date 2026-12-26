@@ -1,0 +1,30 @@
+package app.api
+
+import app.base.fromOurPage
+import app.base.mayAct
+import app.loose.desk.markPaid
+import app.loose.desk.notify
+import app.loose.desk.reset
+import app.loose.desk.nextRow
+import app.loose.desk.runRow
+import app.loose.desk.failRow
+import app.loose.desk.tell
+
+api desk checkedBy fromOurPage {
+    markPaid gatedBy mayAct
+    notify   gatedBy mayAct
+}
+
+commands admin {
+    reset
+}
+
+work depot alertedBy tell {
+    queueParcel
+}
+
+job queueParcel {
+    next    nextRow
+    run     runRow
+    failed  failRow
+}

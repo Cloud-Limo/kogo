@@ -1,0 +1,53 @@
+// Serves the env-db program's list and calls it once: the check's
+// write and the refused work's write both stay.
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+
+	app "attack/t2"
+
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	"github.com/Cloud-Limo/kogo/prelude/kogo/rpc"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func count(ctx context.Context, pool *pgxpool.Pool, q string) (n int) {
+	pool.QueryRow(ctx, q).Scan(&n)
+	return n
+}
+
+func main() {
+	ctx := context.Background()
+	pc, err := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
+	if err != nil {
+		panic(err)
+	}
+	pc.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	pool, err := pgxpool.NewWithConfig(ctx, pc)
+	if err != nil {
+		panic(err)
+	}
+	defer pool.Close()
+	pool.Exec(ctx, "delete from look")
+	pool.Exec(ctx, "insert into invoice (id, number) values (gen_random_uuid(), 'INV-envdb') on conflict do nothing")
+	fmt.Println("before: look rows", count(ctx, pool, "select count(*) from look"), "invoice rows", count(ctx, pool, "select count(*) from invoice"))
+	env := app.Env_().Name("x").Db(kogo.NewDb(ctx, pool))
+	h := rpc.NewHandler(app.A, pool, env, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	resp, err := http.Post(srv.URL+"/wEnvDb", "application/json", strings.NewReader("null"))
+	if err != nil {
+		panic(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	fmt.Println("answer:", resp.StatusCode, strings.TrimSpace(string(body)))
+	fmt.Println("after: look rows", count(ctx, pool, "select count(*) from look"), "invoice rows", count(ctx, pool, "select count(*) from invoice"))
+}

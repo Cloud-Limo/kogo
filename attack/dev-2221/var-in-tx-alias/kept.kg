@@ -1,0 +1,29 @@
+package app.esc
+
+data class Call(val tx: Tx, val who: String)
+
+fun apply1(f: (Call) -> Unit, c: Call) { f(c) }
+
+// a lambda that takes a Call, kept in a val, reached under a second name
+fun e15(db: Db): Either<String, Int> {
+    var kept: List<Call> = emptyList()
+    val keep = { c: Call -> kept = kept + c }
+    val keep2 = keep
+    val r: Either<String, Int> = db.tx { tx -> keep2(Call(tx, "a")); 1 }
+    return r.map { n -> kept.first().tx.execute(sql"delete from look") }
+}
+fun e16(db: Db): Either<String, Int> {
+    var kept: List<Call> = emptyList()
+    val keep = { c: Call -> kept = kept + c }
+    return db.tx { tx -> Call(tx, "a").let(keep); 1 }
+}
+fun e17(db: Db): Either<String, Int> {
+    var kept: List<Call> = emptyList()
+    val keep = { c: Call -> kept = kept + c }
+    return db.tx { tx -> apply1(keep, Call(tx, "a")); 1 }
+}
+fun e18(db: Db): Either<String, Int> {
+    var kept: List<Call> = emptyList()
+    val keep = { c: Call -> kept = kept + c }
+    return db.tx { tx -> keep(Call(tx, "a")); 1 }
+}

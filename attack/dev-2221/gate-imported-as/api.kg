@@ -1,0 +1,7 @@
+package app.api
+import app.loose.fromOurPage as strictCheck
+import app.strict.act
+import app.loose.mayAct as atDesk
+api desk checkedBy strictCheck {
+    act gatedBy atDesk
+}

@@ -1,0 +1,32 @@
+// A Go main outside the emitted directory. It imports the facade alone
+// and reaches wipe, a fun of the program, through the @ForHost val
+// viaSealed: no list, no check, a Db of Go's own.
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"reflect"
+
+	app "attack/w1"
+
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func main() {
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		panic(err)
+	}
+	defer pool.Close()
+	pool.Exec(ctx, "insert into look (address, count) values ('breach', 1) on conflict do nothing")
+	var before, after int
+	pool.QueryRow(ctx, "select count(*) from look").Scan(&before)
+	run := reflect.ValueOf(app.ViaSealed).FieldByName("Run").Interface().(func(kogo.Db) kogo.Either[string, int32])
+	answer := run(kogo.NewDb(ctx, pool))
+	pool.QueryRow(ctx, "select count(*) from look").Scan(&after)
+	fmt.Printf("rows of look before %d, wipe answered %+v, rows after %d\n", before, answer, after)
+}

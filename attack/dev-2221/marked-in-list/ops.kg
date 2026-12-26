@@ -1,0 +1,24 @@
+@file:OptIn(Danger::class)
+
+package app.ops
+
+import kogo.rpc.Request
+
+@RequiresOptIn
+annotation class Danger
+
+data class Env(val name: String)
+
+@Danger
+fun wipe(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Int> = either {
+    tx.execute(sql"delete from look")
+}
+
+@Danger
+fun anyone(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { }
+
+@Danger
+fun letIn(tx: Tx, env: Env, request: Request): Either<String, String> = either { "in" }
+
+@Danger
+fun work(env: Env, who: String, input: Unit): Either<String, Int> = either { 1 }

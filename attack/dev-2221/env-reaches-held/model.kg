@@ -1,0 +1,34 @@
+@file:OptIn(Unscoped::class)
+
+package app.model
+
+@RequiresOptIn
+annotation class Unscoped
+
+data class Held @Unscoped constructor(val number: String, val total: Long)
+
+data class Priv private constructor(val number: String)
+
+data class Inner internal constructor(val number: String)
+
+data class Pair2<A, B>(val a: A, val b: B)
+
+data class Wrap(val held: Held, val note: String)
+
+sealed interface Proof {
+    data class Yes @Unscoped constructor(val number: String) : Proof
+    data object No : Proof
+}
+
+fun makeHeld(number: String): Held = Held(number, 1L)
+fun makePriv(number: String): Priv = Priv(number)
+
+@Unscoped
+fun secret(number: String): String = number
+
+@Unscoped
+val hidden: String = "x"
+
+private fun mine(): Int = 1
+
+fun useHeld(h: Held): String = h.number

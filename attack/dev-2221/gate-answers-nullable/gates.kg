@@ -1,0 +1,56 @@
+package app.t
+
+import kogo.rpc.Request
+import kogo.io.Console
+
+data class Env(val console: Console, val db: Db)
+data class Who(val name: String)
+data class Call(val tx: Tx, val who: Who)
+data class ReqCall(val request: Request, val who: Who)
+data class DbCall(val db: Db, val who: Who)
+interface Facts { fun count(): Int }
+data class Live(val tx: Tx) : Facts { override fun count(): Int = tx.execute(sql"update look set count = count + 1") }
+data class Fn(val run: () -> Int)
+
+fun chk(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { }
+
+fun gNullTx(tx: Tx, env: Env, request: Request): Either<String, Tx?> = either { tx }
+fun wNullTx(env: Env, tx: Tx?, input: Unit): Either<String, Int> = either { if (tx == null) 0 else tx.execute(sql"delete from look") }
+
+fun gNullReq(tx: Tx, env: Env, request: Request): Either<String, Request?> = either { request }
+fun wNullReq(env: Env, request: Request?, input: Unit): Either<String, String> = either { request?.clientAddress ?: "" }
+
+fun gPair(tx: Tx, env: Env, request: Request): Either<String, Pair<Tx, Request>> = either { tx to request }
+fun wPair(env: Env, both: Pair<Tx, Request>, input: Unit): Either<String, String> = either { both.second.clientAddress }
+
+fun gList(tx: Tx, env: Env, request: Request): Either<String, List<Request>> = either { listOf(request) }
+fun wList(env: Env, rs: List<Request>, input: Unit): Either<String, String> = either { "x" }
+
+fun gReq(tx: Tx, env: Env, request: Request): Either<String, ReqCall> = either { ReqCall(request, Who("a")) }
+fun wReq(env: Env, call: ReqCall, input: Unit): Either<String, String> = either { call.request.clientAddress }
+
+fun gDb(tx: Tx, env: Env, request: Request): Either<String, DbCall> = either { DbCall(env.db, Who("a")) }
+fun wDb(env: Env, call: DbCall, input: Unit): Either<String, Int> = either { call.db.tx { t -> t.execute(sql"delete from look") }.bind() }
+
+fun gWho(tx: Tx, env: Env, request: Request): Either<String, Who> = either { Who("a") }
+fun wEnvDb(env: Env, who: Who, input: Unit): Either<String, Int> = either { env.db.tx { t -> t.execute(sql"delete from look") }.bind() }
+
+// action work whose gate answers an interface that a tx-holding class implements
+fun gFacts(tx: Tx, env: Env, request: Request): Either<String, Facts> = either { Live(tx) }
+action fun wFacts(env: Env, facts: Facts, input: Unit): Either<String, Int> = either { env.console.println("x"); facts.count() }
+
+// action work whose gate answers a closure over the tx
+fun gFn(tx: Tx, env: Env, request: Request): Either<String, Fn> = either { Fn { tx.queryOne<Int>(sql"select count from look limit 1") ?: 0 } }
+action fun wFn(env: Env, fn: Fn, input: Unit): Either<String, Int> = either { env.console.println("x"); fn.run() }
+
+api a checkedBy chk {
+    wNullTx gatedBy gNullTx
+    wNullReq gatedBy gNullReq
+    wPair gatedBy gPair
+    wList gatedBy gList
+    wReq gatedBy gReq
+    wDb gatedBy gDb
+    wEnvDb gatedBy gWho
+    wFacts gatedBy gFacts
+    wFn gatedBy gFn
+}

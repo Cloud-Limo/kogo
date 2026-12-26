@@ -11231,11 +11231,11 @@ is impossible in the DB saves agents time, so it's generally a good."
 
 - **Two codes, `sql-null-written` and `sql-column-left-out`** (spec
   10.5), read from the catalogue and Postgres's parse tree. A value is
-  followed as a result column is, through casts, a subquery in `from`
-  and a values list, to a parameter or a `null`, and no further. Not
-  taken: following a strict function or operator, as `lower($name)`,
-  which the catalogue would also tell; cusoon2's port has no hit to
-  weigh it by.
+  followed as a result column is, through casts, an array's and a
+  domain's too, a subquery in `from` and a values list, to a parameter
+  or a `null`, and no further. Not taken: following a strict function or
+  operator, as `lower($name)`, which the catalogue would also tell;
+  cusoon2's port has no hit to weigh it by.
 - **`tx.refusal` and `tx.attempt` are how a test says it wants
   Postgres's own error**: each already says so at the statement, and a
   column left out by mistake shows in the `sqlState` the test compares.
@@ -11251,9 +11251,15 @@ is impossible in the DB saves agents time, so it's generally a good."
 - **`merge` is held to it too**, since its parts are the same lists in
   the tree. Not taken: `insert` and `update` alone.
 - **A table is passed over where something else may decide**: a `before`
-  trigger for each row on that write, on it or on a partition or child;
-  a foreign table; a rule done instead; and, for an update, a NOT NULL a
-  child need not keep.
+  trigger for each row on that write, on it or on a partition or child,
+  where an update of a partitioned table counts `before insert` ones
+  too, since it may move a row; a foreign table; a rule done instead;
+  and, for an update, a NOT NULL a child need not keep. An identity
+  column is passed over under `overriding user value`, where Postgres
+  ignores the value written.
+- **An update's `default` where the column has none is
+  `sql-null-written`**, at the `default`: Postgres writes a null there,
+  and the update leaves no column out. Not taken: a third code.
 
 Reopens if a null is often found at run time under an expression this
 does not follow, or if the refusals under a `where` prove a nuisance.

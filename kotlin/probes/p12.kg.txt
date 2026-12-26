@@ -1,0 +1,186 @@
+package probe
+
+fun g(x: Long): Long = x
+//// nlMinusVal
+fun f(x: Long, y: Long): Long {
+    val a = x
+        - y
+    return a
+}
+//// nlPlusVal
+fun f(x: Long, y: Long): Long {
+    val a = x
+        + y
+    return a
+}
+//// nlMinusReturn
+fun f(x: Long, y: Long): Long {
+    return x
+        - y
+}
+//// nlMinusLambda
+fun f(xs: List<Long>): List<Long> = xs.map {
+    it
+    - 1L
+}
+//// nlMinusExprBody
+fun f(x: Long, y: Long): Long = x
+    - y
+//// nlMinusArg
+fun f(x: Long, y: Long): Long = g(x
+    - y)
+//// nlMinusParen
+fun f(x: Long, y: Long): Long = (x
+    - y)
+//// nlMinusIfBranch
+fun f(x: Long, y: Long): Long = if (x > 0L) { x
+    - y } else y
+//// nlMinusWhenBranch
+fun f(x: Long, y: Long): Long = when { x > 0L -> x
+    - y
+    else -> y }
+//// nlStar
+fun f(x: Long, y: Long): Long {
+    val a = x
+        * y
+    return a
+}
+//// nlEq
+fun f(x: Long, y: Long): Boolean {
+    val a = x
+        == y
+    return a
+}
+//// nlLt
+fun f(x: Long, y: Long): Boolean {
+    val a = x
+        < y
+    return a
+}
+//// nlTo
+fun f(x: Long, y: Long): String {
+    val a = x
+        to y
+    return "$a"
+}
+//// nlIn
+fun f(x: Long, xs: List<Long>): String {
+    val a = x
+        in xs
+    return "$a"
+}
+//// nlNotIn
+fun f(x: Long, xs: List<Long>): String {
+    val a = x
+        !in xs
+    return "$a"
+}
+//// nlIs
+sealed interface V { data class C(val n: Long) : V; data object A : V }
+fun f(v: V): String {
+    val a = v
+        is V.C
+    return "$a"
+}
+//// nlRange
+fun f(x: Long, y: Long): String {
+    val a = x
+        ..y
+    return "$a"
+}
+//// nlCallParen
+fun f(x: Long): Long {
+    val a = g
+    (x)
+    return a
+}
+//// nlTrailingLambda
+fun f(xs: List<Long>): List<Long> {
+    val a = xs.map
+    { it + 1L }
+    return a
+}
+//// nlIndex
+fun f(xs: List<Long>): Long {
+    val a = xs
+    [0]
+    return a
+}
+//// nlNot
+fun f(c: Boolean, d: Boolean): Boolean {
+    val a = c
+    !d
+    return a
+}
+//// nlElvisLambdaLast
+fun f(xs: List<Long?>, y: Long): List<Long> = xs.map {
+    it
+    ?: y
+}
+//// nlAndLambda
+fun f(xs: List<Long>): List<Boolean> = xs.map {
+    it > 0L
+    && it < 5L
+}
+//// nlDot
+fun f(x: Long): Long = x
+    .coerceAtLeast(0L)
+//// nlSafeDot
+fun f(x: Long?): Long? = x
+    ?.coerceAtLeast(0L)
+//// nlElse
+fun f(c: Boolean): Long = if (c) 1L
+
+else 2L
+//// nlMinusAfterBlockIf
+fun f(x: Long, y: Long): Long {
+    var a = 0L
+    if (x > 0L) a = x
+    -y
+    return a
+}
+//// nlAssignMinus
+fun f(x: Long, y: Long): Long {
+    var a = 0L
+    a = x
+    - y
+    return a
+}
+//// nlPlusEqMinus
+fun f(x: Long, y: Long): Long {
+    var a = 0L
+    a += x
+    - y
+    return a
+}
+//// nlStringPlus
+fun f(s: String, t: String): String {
+    val a = s
+        + t
+    return a
+}
+//// nlTemplateMinus
+fun f(x: Long, y: Long): String = "${x
+    - y}"
+//// nlListMinus
+fun f(xs: List<Long>, y: Long): List<Long> {
+    val a = xs
+        - y
+    return a
+}
+//// nlRaiseElvisMinus
+fun f(x: Long?, y: Long): Either<String, Long> = either {
+    val a = x ?: raise("none")
+    - y
+    a
+}
+//// nlLambdaUnary
+fun f(xs: List<Long>): List<Long> = xs.map { x ->
+    val k = x
+    -k
+}
+//// semiMinus
+fun f(x: Long, y: Long): Long { val a = x; -y; return a }
+//// nlAs
+fun f(x: Long): Long = x
+    as Long

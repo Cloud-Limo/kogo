@@ -72,6 +72,7 @@ import vm3namedarg.run as vm3namedarg
 import vm4fardefault.run as vm4fardefault
 import vm6arith.run as vm6arith
 import vm8elvisraisearg.run as vm8elvisraisearg
+import vp1newlines.run as vp1newlines
 
 fun variants(f: String, s: String, n: Int, m: Int, x: Long, y: Long): String? = when (f) {
     "vA1twoReceivers" -> va1tworeceivers(s, n, m, x, y)
@@ -144,5 +145,6 @@ fun variants(f: String, s: String, n: Int, m: Int, x: Long, y: Long): String? = 
     "vM4farDefault" -> vm4fardefault(s, n, m, x, y)
     "vM6arith" -> vm6arith(s, n, m, x, y)
     "vM8elvisRaiseArg" -> vm8elvisraisearg(s, n, m, x, y)
+    "vP1newlines" -> vp1newlines(s, n, m, x, y)
     else -> null
 }

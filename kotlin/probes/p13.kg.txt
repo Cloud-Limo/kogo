@@ -1,0 +1,82 @@
+package probe
+
+fun g(x: Long): Long = x
+//// lambdaInParen
+fun f(xs: List<Long>): Long = g(xs.map {
+    it
+    - 1L
+}.first())
+//// lambdaInParenUnused
+fun f(xs: List<Long>): Long = g(xs.map { x ->
+    val k = x
+    - 1L
+    k
+}.first())
+//// ifBlockInParen
+fun f(x: Long, y: Long): Long = g(if (x > 0L) {
+    x
+    - y
+} else y)
+//// whenInParen
+fun f(x: Long, y: Long): Long = g(when {
+    x > 0L -> x
+    else -> y
+})
+//// lambdaInIndex
+fun f(xs: List<Long>): Long = xs[xs.map {
+    0
+    - 0
+}.first()]
+//// indexNl
+fun f(xs: List<Long>, a: Int, b: Int): Long = xs[a
+    - b]
+//// parenInLambdaInParen
+fun f(xs: List<Long>): Long = g(xs.map {
+    (it
+    - 1L)
+}.first())
+//// templateInParen
+fun f(x: Long, y: Long): String = "${g(x
+    - y)}"
+//// lambdaInParenTwoStmts
+fun f(xs: List<Long>): Long = g(xs.map {
+    val a = it
+    -a
+}.first())
+//// lambdaInParenNot
+fun f(xs: List<Boolean>): Boolean = listOf(xs.map {
+    val a = it
+    !a
+}.first()).first()
+//// lambdaArgInParens
+fun f(xs: List<Long>): Long = g(xs.fold(0L, { acc, v ->
+    val a = acc
+    + v
+    a
+}))
+//// eitherInParen
+fun f(x: Long, y: Long): Either<String, Long> = (either {
+    val a = x
+    - y
+    a
+})
+//// namedArgNl
+fun f(x: Long, y: Long): Long = g(x =
+    x
+    - y)
+//// listOfNl
+fun f(x: Long, y: Long): List<Long> = listOf(x
+    - y, x
+    + y)
+//// ifCondNl
+fun f(x: Long, y: Long): Long = if (x
+    > y) x else y
+//// whenSubjectNl
+fun f(x: Long, y: Long): String = when (x
+    - y) { 0L -> "z"; else -> "n" }
+//// forNl
+fun f(x: Int, y: Int): String { var out = ""; for (i in x
+    ..y) out += "$i"; return out }
+//// whileNl
+fun f(x: Int, y: Int): Int { var i = x; while (i
+    < y) i += 1; return i }

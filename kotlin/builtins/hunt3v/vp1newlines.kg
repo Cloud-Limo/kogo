@@ -1,0 +1,53 @@
+// DEV-2223, variant P1newlines (hunt3/variants.kg).
+package vp1newlines
+
+fun g(x: Long): Long = x
+fun a1(x: Long, y: Long): Long = g(x
+    - y)
+fun a2(x: Long, y: Long): Long = (x
+    - y)
+fun a3(xs: List<Long?>, y: Long): List<Long> = xs.map {
+    it
+    ?: y
+}
+fun a4(xs: List<Long>): List<Boolean> = xs.map {
+    it > 0L
+    && it < 5L
+}
+fun a5(xs: List<Long>): List<Long> = xs.map { x ->
+    val k = x
+    -k
+}
+fun a6(xs: List<Long>, a: Int, b: Int): Long = xs[a
+    - b]
+fun a7(xs: List<Long>): Long = g(xs.map {
+    (it
+    - 1L)
+}.first())
+fun a8(x: Long, y: Long): String = "${g(x
+    - y)}"
+fun a9(xs: List<Long>): Long = g(xs.map {
+    val a = it
+    -a
+}.first())
+fun a10(xs: List<Boolean>): Boolean = listOf(xs.map {
+    val a = it
+    !a
+}.first()).first()
+fun a11(x: Long, y: Long): List<Long> = listOf(x
+    - y, x
+    + y)
+fun a12(x: Long, y: Long): Long = if (x
+    > y) x else y
+fun a13(x: Long, y: Long): String = when (x
+    - y) { 0L -> "z"; else -> "n" }
+fun a14(x: Int, y: Int): String { var out = ""; for (i in x
+    ..y) out += "$i"; return out }
+fun a15(x: Int, y: Int): Int { var i = x; while (i
+    < y) i += 1; return i }
+fun a16(x: Long, y: Long): Long = g(when {
+    x > 0L -> x
+    else -> y
+})
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String =
+    "${a1(x, y)} ${a2(x, y)} ${a3(listOf(x, null), y)} ${a4(listOf(x, y))} ${a5(listOf(x, y))} ${a6(listOf(x, y), 1, 1)} ${a7(listOf(x))} ${a8(x, y)} ${a9(listOf(x))} ${a10(listOf(n > 0))} ${a11(x, y)} ${a12(x, y)} ${a13(x, y)} ${a14(0, 3)} ${a15(0, 3)} ${a16(x, y)}"

@@ -1,0 +1,148 @@
+//// valBoth
+package probe
+import probe.far.limit
+val limit: Long = 1L
+fun f(): Long = limit
+//-- far/far.kg
+package probe.far
+val limit: Long = 2L
+//// typeBoth
+package probe
+import probe.far.Deal
+data class Deal(val name: String)
+fun f(): String = "${Deal("a")}"
+//-- far/far.kg
+package probe.far
+data class Deal(val name: String, val n: Int = 0)
+//// funBothSame
+package probe
+import probe.far.rate
+fun rate(x: Long): String = "own"
+fun f(): String = rate(1L)
+//-- far/far.kg
+package probe.far
+fun rate(x: Long): String = "far"
+//// funBothOtherArity
+package probe
+import probe.far.rate
+fun rate(x: Long, k: Long): String = "own"
+fun f(): String = rate(1L)
+//-- far/far.kg
+package probe.far
+fun rate(x: Long): String = "far"
+//// funBothDefault
+package probe
+import probe.far.rate
+fun rate(x: Long, k: Long = 0L): String = "own"
+fun f(): String = rate(1L)
+//-- far/far.kg
+package probe.far
+fun rate(x: Long): String = "far"
+//// funBothNullable
+package probe
+import probe.far.rate
+fun rate(x: Long?): String = "own"
+fun f(): String = rate(1L)
+//-- far/far.kg
+package probe.far
+fun rate(x: Long): String = "far"
+//// funBothNullableArgNull
+package probe
+import probe.far.rate
+fun rate(x: Long?): String = "own"
+fun f(x: Long?): String = rate(x)
+//-- far/far.kg
+package probe.far
+fun rate(x: Long): String = "far"
+//// funBothGeneric
+package probe
+import probe.far.rate
+fun <T> rate(x: T): String = "own"
+fun f(): String = rate(1L)
+//-- far/far.kg
+package probe.far
+fun rate(x: Long): String = "far"
+//// funFarGeneric
+package probe
+import probe.far.rate
+fun rate(x: Long): String = "own"
+fun f(): String = rate(1L)
+//-- far/far.kg
+package probe.far
+fun <T> rate(x: T): String = "far"
+//// funFarGenericOtherType
+package probe
+import probe.far.rate
+fun rate(x: Long): String = "own"
+fun f(): String = rate("s")
+//-- far/far.kg
+package probe.far
+fun <T> rate(x: T): String = "far"
+//// funFarSuper
+package probe
+import probe.far.kind
+import probe.far.V
+fun kind(v: V.C): String = "own"
+fun f(c: V.C): String = kind(c)
+//-- far/far.kg
+package probe.far
+sealed interface V { data class C(val n: Long) : V; data object A : V }
+fun kind(v: V): String = "far"
+//// funFarSuperArgWide
+package probe
+import probe.far.kind
+import probe.far.V
+fun kind(v: V.C): String = "own"
+fun f(v: V): String = kind(v)
+//-- far/far.kg
+package probe.far
+sealed interface V { data class C(val n: Long) : V; data object A : V }
+fun kind(v: V): String = "far"
+//// extBoth
+package probe
+import probe.far.tag
+fun String.tag(): String = "own"
+fun f(): String = "a".tag()
+//-- far/far.kg
+package probe.far
+fun String.tag(): String = "far"
+//// extFarGeneric
+package probe
+import probe.far.tag
+fun String.tag(): String = "own"
+fun f(): String = "a".tag()
+//-- far/far.kg
+package probe.far
+fun <T> T.tag(): String = "far"
+//// extOwnListFarListT
+package probe
+import probe.far.tag
+fun List<String>.tag(): String = "own"
+fun f(): String = listOf("a").tag()
+//-- far/far.kg
+package probe.far
+fun <T> List<T>.tag(): String = "far"
+//// extOwnListLongFarListInt
+package probe
+import probe.far.tag
+fun List<Int>.tag(): String = "own"
+fun f(): String = listOf(1).tag()
+//-- far/far.kg
+package probe.far
+fun List<Long>.tag(): String = "far"
+//// enumEntryVsImportedVal
+package probe
+import probe.far.Gold
+enum class Tier { Gold, Plain }
+fun f(): String = "${Tier.Gold} $Gold"
+//-- far/far.kg
+package probe.far
+val Gold: String = "far gold"
+//// aliasHidesOwn
+package probe
+import probe.far.rate as price
+fun price(x: Int): String = "own"
+fun f(): String = price(1 + 1)
+//-- far/far.kg
+package probe.far
+fun rate(x: Long): String = "far"

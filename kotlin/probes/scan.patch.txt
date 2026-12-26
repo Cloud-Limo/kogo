@@ -72,6 +72,75 @@ index 37a7966..c2a3165 100644
 +	}
 +	return true
 +}
+diff --git a/check/decls.go b/check/decls.go
+index 4c7e316..1948c71 100644
+--- a/check/decls.go
++++ b/check/decls.go
+@@ -97,6 +97,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
+ 	if len(c.errs) == 0 {
+ 		c.reaches(program)
+ 	}
++	c.scanF4(program)
+ 	slices.SortStableFunc(c.errs, func(a, b *syntax.Error) int {
+ 		return cmp.Or(cmp.Compare(order[a.File], order[b.File]), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column))
+ 	})
+@@ -1321,3 +1322,56 @@ func (c *checker) aliased(a *alias) Type {
+ 	}
+ 	return a.typ
+ }
++
++// scanF4 is DEV-2223's throwaway detector for finding 4: the places
++// an Either is used without being bound, folded or returned.
++func (c *checker) scanF4(program []*syntax.File) {
++	flag := func(at syntax.Node, what string) { c.errorf(at, "scan-f4", "DEV-2223 finding 4: %s", what) }
++	held := func(e syntax.Node) bool {
++		t := c.info.Types[e]
++		return t != nil && t != unknown && c.holdsEither(t)
++	}
++	for _, f := range program {
++		c.enter(f, c.pkgOf(f.Package.Name))
++		syntax.Walk(f, func(n syntax.Node) {
++			switch n := n.(type) {
++			case *syntax.For:
++				if held(n.Iter) {
++					flag(n, "a for over Eithers")
++				}
++			case *syntax.When:
++				if _, id := n.Subject.(*syntax.Ident); n.Subject != nil && held(n.Subject) && !id {
++					flag(n, "a when over an Either that is not a name")
++				}
++			case *syntax.StringLit:
++				for _, p := range n.Parts {
++					if held(p) {
++						flag(n, "an Either in a template")
++					}
++				}
++			case *syntax.Binary:
++				if (n.Op == "==" || n.Op == "!=") && (held(n.X) || held(n.Y)) {
++					flag(n, "an Either compared")
++				}
++			case *syntax.Is:
++				if _, id := n.X.(*syntax.Ident); held(n.X) && !id {
++					flag(n, "an is on an Either that is not a name")
++				}
++			case *syntax.Assign:
++				if held(n.Target) {
++					flag(n, "a var that holds an Either given another value")
++				}
++			case *syntax.Call:
++				for _, a := range n.Args {
++					if _, lam := a.Value.(*syntax.Lambda); !lam && held(a.Value) {
++						flag(a, "an Either given as an argument")
++					}
++				}
++			case *syntax.Select:
++				if t := c.info.Types[n.X]; t != nil && t != unknown && c.holdsEither(t) && c.either(nonNull(t)) == nil && !held(n) {
++					flag(n, "a read of ."+n.Name+" on a value that holds Eithers")
++				}
++			}
++		})
++	}
++}
 diff --git a/check/expr.go b/check/expr.go
 index c4d1744..aa25185 100644
 --- a/check/expr.go
@@ -86,3 +155,31 @@ index c4d1744..aa25185 100644
  		c.info.Narrowed[e] = n
  		return n
  	}
+diff --git a/check/stmt.go b/check/stmt.go
+index 459fca5..2e75905 100644
+--- a/check/stmt.go
++++ b/check/stmt.go
+@@ -155,6 +155,23 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
+ 		case c.holdsEither(t):
+ 			c.errorf(first(s), "either-dropped", "this %s holds an Either that is dropped, and a failure with it: bind each where it is made, with .bind(), or return it or assign it", t)
+ 		}
++		if t != unknown && !c.holdsEither(t) {
++			for x := syntax.Expr(s); ; {
++				call, ok := x.(*syntax.Call)
++				if !ok {
++					break
++				}
++				sel, ok := call.Fun.(*syntax.Select)
++				if !ok {
++					break
++				}
++				if tt := c.info.Types[sel.X]; tt != nil && tt != unknown && c.holdsEither(tt) && sel.Name != "bind" {
++					c.errorf(first(s), "scan-f4", "DEV-2223 finding 4: a statement that calls .%s on an Either and keeps nothing", sel.Name)
++					break
++				}
++				x = sel.X
++			}
++		}
+ 		return t
+ 	}
+ 	return tUnit

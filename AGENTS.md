@@ -64,13 +64,14 @@ follow it. What differs here:
   worktree add -b <branch> ~/Dev/kogo-dev-NNN origin/main`; a later
   step that finds it missing fetches and makes it from
   `origin/<branch>`. `~/Dev/kogo` stays on `main` for Greg, the lead
-  and the clerk: never edit, commit or switch branch there, and never
+  and the poller: never edit, commit or switch branch there, and never
   work in another issue's worktree.
-- **Who merges.** Kogo: the clerk, and no other session. After Code
-  review and Fix it reads the fixes and runs the checks the pipeline's
-  `doc/clerk.md` names. It merges when every one passes and nothing is
-  Open, and otherwise hands the PR to the lead. Greg does not review
-  Kogo's PRs on GitHub: review is the Code review step.
+- **Who merges.** Kogo: the poller, and no session: only a PR whose
+  Code review, check (`mise run merge-check`, in a run) and final read
+  it launched itself, the last two passed at the PR's head (the
+  pipeline's `doc/pipeline.md`, The poller). Kogo and its examples
+  share one lane. What does not pass it hands to the lead. Greg does
+  not review Kogo's PRs on GitHub: review is the Code review step.
 
 `.claude/settings.json` turns off the harness's own attribution.
 Nothing but you holds a commit to the steps' rules: Kogo has no git

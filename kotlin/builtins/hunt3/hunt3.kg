@@ -1,0 +1,7 @@
+// DEV-2223's hunt: the third hunt's cases, in the harness's form (see
+// lists.kg). A case marked DIFFERS is a finding of that issue's Answer
+// and leaves `mise run kotlin` red on its branch.
+package hunt3
+
+fun hunt3(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? =
+    narrows(f, s, n, m, x, y)

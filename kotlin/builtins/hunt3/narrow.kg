@@ -1,0 +1,138 @@
+// DEV-2223's hunt, item 4: where Kotlin narrows a value and Kogo does
+// not (spec.md 4), the wider type can still fit the text, and then the
+// text names another declaration. A case marked DIFFERS is a finding
+// of that issue's Answer.
+package hunt3
+
+sealed interface Viewer {
+    data class Customer(val label: String) : Viewer
+    data object Anon : Viewer
+}
+
+val Viewer.label: String
+    get() = "any viewer"
+
+fun show(x: Long?): String = "maybe $x"
+fun show(x: Long): String = "sure $x"
+fun kind(v: Viewer): String = "viewer"
+fun kind(v: Viewer.Customer): String = "customer"
+
+data class Box(val price: Long?, val who: Viewer)
+
+fun viewerOf(s: String, n: Int): Viewer = if (n > 0) Viewer.Customer(s) else Viewer.Anon
+fun maybe(x: Long, n: Int): Long? = if (n % 2 == 0) x else null
+
+fun narrows(f: String, s: String, n: Int, m: Int, x: Long, y: Long): String? = when (f) {
+    // DIFFERS (finding 1): require, check, ensure and ensureNotNull
+    // narrow in Kotlin and not in Kogo.
+    "nRequireNull" -> nRequireNull(maybe(x, n))
+    "nRequireIs" -> nRequireIs(viewerOf(s, n))
+    "nRequireIsMember" -> nRequireIsMember(viewerOf(s, n))
+    "nCheckNull" -> nCheckNull(maybe(x, n))
+    "nEnsureNull" -> "${nEnsureNull(maybe(x, n))}"
+    "nEnsureIs" -> "${nEnsureIs(viewerOf(s, n))}"
+    "nEnsureNotNull" -> "${nEnsureNotNull(maybe(x, n))}"
+    // DIFFERS (finding 1): a val made by ?: return, a member of this
+    // written bare, a local var, x inside x?.let, and == with a value
+    // that is not null.
+    "nElvisVal" -> nElvisVal(maybe(x, n))
+    "nBareMember" -> Box(maybe(x, n), viewerOf(s, m)).bareMember()
+    "nBareMemberIs" -> Box(maybe(x, n), viewerOf(s, m)).bareMemberIs()
+    "nLocalVar" -> nLocalVar(maybe(x, n))
+    "nLocalVarIs" -> nLocalVarIs(viewerOf(s, n))
+    "nSafeLet" -> nSafeLet(maybe(x, n))
+    "nEqConst" -> nEqConst(maybe(x % 7L, n))
+    "nEqVal" -> nEqVal(maybe(x, n), if (m > 0) x else y)
+    // Where both narrow, or neither: these agree.
+    "nWhenElseIs" -> nWhenElseIs(viewerOf(s, n))
+    "nWhenElseObject" -> nWhenElseObject(viewerOf(s, n))
+    "nIfElseIs" -> nIfElseIs(viewerOf(s, n))
+    "nIfEqObject" -> nIfEqObject(viewerOf(s, n))
+    "nPathIs" -> nPathIs(Box(x, viewerOf(s, n)))
+    "nWhile" -> nWhile(maybe(x, n))
+    "nNotIs" -> nNotIs(viewerOf(s, n))
+    "nIsAndIs" -> nIsAndIs(viewerOf(s, n), viewerOf(s, m))
+    "nIfNothingElse" -> nIfNothingElse(viewerOf(s, n))
+    "nWhenStmt" -> nWhenStmt(viewerOf(s, n))
+    else -> null
+}
+
+fun nRequireNull(x: Long?): String {
+    require(x != null) { "no" }
+    return show(x)
+}
+fun nRequireIs(v: Viewer): String {
+    require(v is Viewer.Customer) { "no" }
+    return kind(v)
+}
+fun nRequireIsMember(v: Viewer): String {
+    require(v is Viewer.Customer) { "no" }
+    return v.label
+}
+fun nCheckNull(x: Long?): String {
+    check(x != null) { "no" }
+    return show(x)
+}
+fun nEnsureNull(x: Long?): Either<String, String> = either {
+    ensure(x != null) { "no" }
+    show(x)
+}
+fun nEnsureIs(v: Viewer): Either<String, String> = either {
+    ensure(v is Viewer.Customer) { "no" }
+    v.label
+}
+fun nEnsureNotNull(x: Long?): Either<String, String> = either {
+    val p = ensureNotNull(x) { "no" }
+    "${show(x)} $p"
+}
+fun nElvisVal(x: Long?): String {
+    val p = x ?: return "none"
+    return "${show(x)} $p"
+}
+fun Box.bareMember(): String = if (price != null) show(price) else "none"
+fun Box.bareMemberIs(): String = if (who is Viewer.Customer) who.label else "none"
+fun nLocalVar(a: Long?): String {
+    var x = a
+    if (x == null) x = 1L
+    return show(x)
+}
+fun nLocalVarIs(a: Viewer): String {
+    var v = a
+    return if (v is Viewer.Customer) v.label else "anon"
+}
+fun nSafeLet(x: Long?): String = x?.let { show(x) } ?: "none"
+fun nEqConst(x: Long?): String = if (x == 5L) show(x) else "other"
+fun nEqVal(x: Long?, y: Long): String = if (x == y) show(x) else "other"
+
+fun nWhenElseIs(v: Viewer): String = when (v) {
+    is Viewer.Anon -> "anon"
+    else -> v.label
+}
+fun nWhenElseObject(v: Viewer): String = when (v) {
+    Viewer.Anon -> "anon"
+    else -> v.label
+}
+fun nIfElseIs(v: Viewer): String = if (v is Viewer.Anon) "anon" else v.label
+fun nIfEqObject(v: Viewer): String = if (v == Viewer.Anon) "anon" else v.label
+fun nPathIs(b: Box): String = if (b.who is Viewer.Customer) b.who.label else "none"
+fun nWhile(a: Long?): String {
+    val x = a
+    while (x == null) { return "none" }
+    return show(x)
+}
+fun nNotIs(v: Viewer): String {
+    if (v !is Viewer.Customer) return "anon"
+    return v.label
+}
+fun nIsAndIs(v: Viewer, w: Viewer): String = if (v is Viewer.Customer && w is Viewer.Customer) v.label + w.label else "no"
+fun nIfNothingElse(v: Viewer): String {
+    if (v is Viewer.Customer) { } else return "anon"
+    return v.label
+}
+fun nWhenStmt(v: Viewer): String {
+    when (v) {
+        is Viewer.Anon -> return "anon"
+        is Viewer.Customer -> {}
+    }
+    return v.label
+}

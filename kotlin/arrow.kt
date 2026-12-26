@@ -18,5 +18,17 @@ fun <E, A> Either<E, A>.getOrElse(default: (E) -> A): A = arrowGetOrElse(default
 // members and extensions of Raise that a Kotlin file imports
 // (DEV-1143's sketch, brought over by DEV-2223).
 inline fun <E, A> either(block: arrow.core.raise.Raise<E>.() -> A): Either<E, A> = arrow.core.raise.either(block)
-fun <E> arrow.core.raise.Raise<E>.ensure(condition: Boolean, raise: () -> E) { if (!condition) raise(raise()) }
-fun <E, A> arrow.core.raise.Raise<E>.ensureNotNull(value: A?, raise: () -> E): A = value ?: raise(raise())
+
+// ensure and ensureNotNull carry Arrow's own contracts, so a value
+// they test is narrowed after them here as it is under Arrow's names.
+@OptIn(kotlin.contracts.ExperimentalContracts::class)
+fun <E> arrow.core.raise.Raise<E>.ensure(condition: Boolean, raise: () -> E) {
+    kotlin.contracts.contract { returns() implies condition }
+    if (!condition) raise(raise())
+}
+
+@OptIn(kotlin.contracts.ExperimentalContracts::class)
+fun <E, A : Any> arrow.core.raise.Raise<E>.ensureNotNull(value: A?, raise: () -> E): A {
+    kotlin.contracts.contract { returns() implies (value != null) }
+    return value ?: raise(raise())
+}

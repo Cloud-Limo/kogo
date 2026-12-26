@@ -7,8 +7,8 @@ probe.py FILE    gives each program of FILE (begun by a line "//// name")
 variants.py      gives g3 g4 g5 g6's programs to kogo check and to kotlinc,
                  and writes those that pass both as cases under
                  kotlin/builtins/hunt3v.
-api6.py t6.py w6.py   edit examples/24_gates.kg, a test of it and
-                 examples/34_work.kg, and give each edit to kogo check.
+api6.py t6.py w6.py   edit examples/24_gates.kg, examples/35_mail_test.kg
+                 and examples/34_work.kg, and give each edit to kogo check.
 smart.py         counts Kotlin's smart-cast tests that reach kogo check.
 gen-run.sh, gen-tocases.py   run kotlin/builtins/hunt3n/gen.py.txt.
 prune.py         cut what kogo check refuses from the two old hunts' files.

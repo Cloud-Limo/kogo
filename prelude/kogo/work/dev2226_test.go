@@ -519,3 +519,49 @@ func TestDev2226ALockWhoseSessionStopsAnswering(t *testing.T) {
 	wait()
 	waitSecond()
 }
+
+// A dispatch names its parcel by a foreign key. Where one transaction
+// updates a row twice, Postgres checks the row's foreign keys again at
+// the second update, though no key changed, and that check waits on
+// whoever holds the parent row for update. The runner updates the row
+// twice in the claim's transaction (attempts, then claimed_at), in
+// record's wherever record wrote the row first, and in each of the
+// transactions that fail a row (attempts, then failed). So under a
+// session's time limit a parcel locked for longer than three limits
+// ends record's transaction and both that would fail the row, the one
+// that calls neither failed nor recovery too, on the runner's own
+// statement: the write is made and not recorded, the row is left
+// claimed with nobody told, and act is called again at the lease's
+// end, where 18.7 has the row failed and act called once.
+func TestDev2226AParentRowLockedPastTheTimeLimit(t *testing.T) {
+	s := open(t, 3, bookCourier(3).Queue())
+	s.r.Db = kogo.NewDb(ctx, s.second(4, "transaction_timeout", "300"))
+	s.parcel(1, "1 High St", true)
+	holder, err := s.pool.Acquire(ctx) // a session of the application's, with no limit
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Release()
+	e := s.r.Env
+	e.act = func(label) Act[string] {
+		if len(s.calls) == 1 { // while the first call is out, something locks the parcel
+			if _, err := holder.Exec(ctx, "begin; select from parcel where id = '"+id(1)+"' for update"); err != nil {
+				t.Error(err)
+			}
+		}
+		return Act_Success[string]{Result: "T-1"}
+	}
+	s.r.Env = e
+	s.want("the pass whose act made the write", s.at(0, "bookCourier"), Outcome_Broken)
+	s.want("the row", s.row(1), "attempts 1 claimed next +0")
+	s.want("alerts", len(s.alerts), 0)
+	t.Logf("logged:\n%s%s", s.logged.String(), s.panics.String())
+	s.want("a pass at the lease's end, the parcel still locked", s.at(3, "bookCourier"), Outcome_Broken)
+	s.want("calls of act", len(s.calls), 1)
+	if _, err := holder.Exec(ctx, "rollback"); err != nil {
+		t.Fatal(err)
+	}
+	s.want("the next pass", s.at(6, "bookCourier"), Outcome_Done)
+	s.want("writes made for one row whose first was answered Success", len(s.calls), 2)
+	s.want("alerts", len(s.alerts), 0)
+}

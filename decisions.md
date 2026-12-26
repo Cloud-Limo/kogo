@@ -612,8 +612,8 @@ Each entry: what was decided, why, and what would reopen it.
   a choice it should not make has somewhere to stop, and an async fix run ends In Review
   like every other run. Not taken: the fixing session merges, as first written (DEV-858),
   which merges commits nobody else has read. Reopen if waiting for a lead session holds
-  merges up. Reopened 20 Nov 2026: the clerk merges, below, and "the lead" of the next two
-  entries is now the clerk.
+  merges up. Reopened 20 Nov 2026: the poller merges, below, and "the lead" of the next two
+  entries is now the poller.
 - **The lead merges a PR with nothing left to change** (16 Nov 2026, lead's ruling on
   DEV-861). On a `Review:` or `Ruling:` that leaves nothing to change and that it agrees
   with, the lead runs the tests and merges at the reviewed sha, without a `Fixed:`. Not
@@ -681,7 +681,8 @@ Each entry: what was decided, why, and what would reopen it.
   code (the pipeline's `doc/pipeline.md`, The poller); the lead lasts one sitting, is
   woken only by Greg and never waits. Until 26 Dec 2026 the poller started a clerk for
   each event, one `claude -p` on Opus at medium effort: the points below, and the other
-  entries that name the clerk, were chosen for that session and are kept as its record.
+  entries that name the clerk, were chosen for that session and are kept as its record;
+  what the poller still does of them is in the pipeline's `doc/pipeline.md`.
   Greg's: the poller merges a Kogo PR when its check and final read pass and nothing is
   Open, and otherwise hands it on; a cusoon2 PR stays his to merge, after the poller says
   it is ready; what the poller hands on carries the label `lead` and waits for his next
@@ -761,9 +762,9 @@ Each entry: what was decided, why, and what would reopen it.
   other sessions' steps" Greg starts only the steps kept in Zed, and the clerk launches
   the review and the fix; in "Greg answers the lead with numbers and letters" `884 back`
   is gone, the clerk seeing a Zed session's comment.
-  Reopen if what is handed on waits too long for a "Lead", or the clerk merges what a
+  Reopen if what is handed on waits too long for a "Lead", or the poller merges what a
   lead would have stopped.
-- **The clerk merges `main` into a Kogo PR behind it** (20 Nov 2026, Greg; DEV-1013).
+- **The poller merges `main` into a Kogo PR behind it** (20 Nov 2026, Greg; DEV-1013).
   When the head does not hold `origin/main`, the clerk merges it in the worktree, pushes,
   runs the checks on the merged tree and merges on the new head, fetching just before the
   merge and doing the same once more if `main` moved; only a conflict launches a Fix. A

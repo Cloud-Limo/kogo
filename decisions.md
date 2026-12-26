@@ -7490,7 +7490,8 @@ and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
   statements or of the commit.
 - **Where the fresh transaction fails too, the row is left as it was
   and the pass is `Broken`**, as a job's `failed` that panics leaves
-  its row. Not taken: marking the row failed with no `failed` and no
+  its row, but for a time limit that `failed` or the alert outlasts
+  (DEV-2162, below). Not taken: marking the row failed with no `failed` and no
   `enter`, which under row-level security marks nothing, and
   elsewhere fails a row behind the application's back.
 - **The fresh transaction writes only a row that is as the failed one
@@ -11305,3 +11306,35 @@ door: a lost alert is one that a row would hold.
 Reopens if an application's alert loops over its own carrier in earnest,
 or a test that calls the alert by hand hides a fault that `serve` would
 have shown.
+
+## An effect's `failed` that outlasts the time limit (DEV-2162), 26 Dec 2026
+
+An effect's `failed` or `recovery` that met a session's time limit
+(25P03, 25P04) undid the failing of its row, and `act` was called again.
+This replaces, of "The runner and its database's failures" (DEV-1572),
+that a fresh transaction which fails always leaves the row as it was.
+
+- **The row is failed in a fresh transaction that calls neither, and its
+  alert is given**, with `enter` run as before. The application's own
+  record of the failure is not written, which `last_error` and the
+  alert's cause say. Not taken: calling `failed` once more, which a
+  `failed` that always outlasts the limit defeats; leaving the row
+  claimed for a person, which the lease offers again; failing it in
+  silence, which 18.4 does not do for a `failed` that panics.
+- **What outlasted the limit is dropped, one at a time**, so a row whose
+  step, `failed` and alert each outlast it takes four transactions: the
+  first, the fresh one that a step's limit already took, and at most two
+  more. Each is taken only after a limit was met, and holds the queue for
+  that limit's length once. Not taken: a fresh transaction that calls
+  neither `failed` nor the alert once a step has met the limit, which
+  needs no third, and loses the alert of every such row, against Greg's
+  rule of 5 Dec 2026 that it fails with its alert.
+- **A step's `Left` asks the session with an empty `select` first**, as
+  the alert's does: a `record` that idled past the limit and then gave a
+  `Left` was not seen to have met it, and its row was left claimed and
+  `act` called again. It costs a round trip for each `Left`.
+- **A job's `failed` that outlasts the limit leaves its row owed**, as
+  before: the row is the application's alone to mark.
+
+Reopens if an application must have its own record of a failure whatever
+its `failed` meets.

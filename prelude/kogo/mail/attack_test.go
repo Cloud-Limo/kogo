@@ -592,3 +592,41 @@ func TestAttackUncheckedMailCertificate(t *testing.T) {
 		t.Logf("held: %s: %s; the server heard: %s", security, got, said)
 	}
 }
+
+// Item 3, more: a mail server that goes silent inside the TLS
+// handshake STARTTLS began, and after AUTH. The handle's time ends
+// each.
+func TestAttackSilentMailServer(t *testing.T) {
+	for what, script := range map[string]map[string]string{
+		"silent after STARTTLS's 220": {"greeting": "220 hi", "EHLO": "250-hi\r\n250 STARTTLS", "STARTTLS": "220 go on"},
+		"silent at AUTH":              {"greeting": "220 hi", "EHLO": "250 AUTH PLAIN", "AUTH": "SILENT"},
+		"silent at DATA":              {"greeting": "220 hi", "EHLO": "250 AUTH PLAIN", "AUTH": "235 in", "DATA": "SILENT"},
+	} {
+		h, _ := smtpRaw(t, SMTP, true, func(c net.Conn, r *bufio.Reader, heard *lines) {
+			io.WriteString(c, script["greeting"]+"\r\n")
+			for {
+				line, err := r.ReadString('\n')
+				if err != nil {
+					return
+				}
+				reply, has := script[strings.ToUpper(strings.Fields(line + " x")[0])]
+				if !has {
+					reply = "250 ok"
+				}
+				if reply == "SILENT" || strings.HasPrefix(line, "\x16") { // a TLS hello
+					gotime.Sleep(5 * gotime.Second)
+					return
+				}
+				io.WriteString(c, reply+"\r\n")
+			}
+		})
+		h.s.Timeout = gotime.Second
+		start := gotime.Now()
+		got := rt.ToString(Smtp_Send(h, Eml(full())))
+		took := gotime.Since(start)
+		if took > 4*gotime.Second || !strings.HasPrefix(got, "Either.Left(NotSent(why=") {
+			t.Errorf("FAULT: %s: %s after %v", what, got, took)
+		}
+		t.Logf("held: %s: %.110s after %v", what, got, took.Round(10*gotime.Millisecond))
+	}
+}

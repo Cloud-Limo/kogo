@@ -644,3 +644,34 @@ func TestAttackSwitchingProtocols(t *testing.T) {
 		}
 	}
 }
+
+// Item 3, more: a service that takes the connection and reads
+// nothing, sent a body of 16 MiB. The handle's time ends the write.
+func TestAttackServiceThatDoesNotRead(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close() // held, and never read
+		}
+	}()
+	log := &bytes.Buffer{}
+	h, err := New(Service{Address: "http://" + l.Addr().String(), Encoding: Form, MaxAnswer: 1 << 10, Timeout: time.Second, Log: slog.New(slog.NewTextHandler(log, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	got := rt.ToString(Http_Perform(h, post, kogo.List[Field]{Field_String_String("notes", strings.Repeat("a", 16<<20))}))
+	took := time.Since(start)
+	if got != "Either.Left(Unknown(why=context deadline exceeded))" || took > 4*time.Second || log.Len() > 1<<10 {
+		t.Errorf("FAULT: %s after %v, a log of %d bytes", got, took, log.Len())
+	}
+	t.Logf("held: %s after %v, a log line of %d bytes", got, took.Round(10*time.Millisecond), log.Len())
+}

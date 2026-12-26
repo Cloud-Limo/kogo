@@ -1,0 +1,100 @@
+package probe
+
+data class Inv(val number: String, val total: Long?)
+data class Flag(val number: Boolean)
+fun label(x: Long?): Boolean = true
+fun label(x: Long): String = "sure"
+val Inv.key: String get() = number
+val number: Boolean = true
+//// plain
+fun f(tx: Tx, number: String): String? = tx.queryOne<String>(sql"select status::text as status from invoice where number = $number")
+//// topValWrongType
+fun f(tx: Tx): String? = tx.queryOne<String>(sql"select status::text as status from invoice where number = $number")
+//// localShadowsParam
+fun f(tx: Tx, number: Boolean): String? {
+    val number = "x"
+    return tx.queryOne<String>(sql"select status::text as status from invoice where number = $number")
+}
+//// paramShadowsTop
+fun f(tx: Tx, number: String): String? = tx.queryOne<String>(sql"select status::text as status from invoice where number = ${number}")
+//// lambdaIt
+fun f(tx: Tx, n: String?): String? = n?.let { tx.queryOne<String>(sql"select status::text as status from invoice where number = $it") }
+//// lambdaNamedShadows
+fun f(tx: Tx, number: Boolean, ns: List<String>): List<String?> = ns.map { number -> tx.queryOne<String>(sql"select status::text as status from invoice where number = $number") }
+//// innerBlockShadow
+fun f(tx: Tx, number: String, c: Boolean): String? {
+    if (c) {
+        val number = true
+        return tx.queryOne<String>(sql"select status::text as status from invoice where number = $number")
+    }
+    return null
+}
+//// dollarDotPath
+fun f(tx: Tx, inv: Inv): String? = tx.queryOne<String>(sql"select status::text as status from invoice where number = $inv.number")
+//// bracePath
+fun f(tx: Tx, inv: Inv): String? = tx.queryOne<String>(sql"select status::text as status from invoice where number = ${inv.number}")
+//// extValInSql
+fun f(tx: Tx, inv: Inv): String? = tx.queryOne<String>(sql"select status::text as status from invoice where number = ${inv.key}")
+//// bareMemberInExt
+fun Inv.f(tx: Tx): String? = tx.queryOne<String>(sql"select status::text as status from invoice where number = $number")
+//// bareMemberInExtFlag
+fun Flag.f(tx: Tx): String? = tx.queryOne<String>(sql"select status::text as status from invoice where number = $number")
+//// nullableToNotNull
+fun f(tx: Tx, number: String?): Int = tx.execute(sql"update invoice set number = $number where total_cents = 1")
+//// narrowedToNotNull
+fun f(tx: Tx, number: String?): Int = if (number != null) tx.execute(sql"update invoice set number = $number where total_cents = 1") else 0
+//// narrowedPathToNotNull
+data class In(val number: String?)
+fun f(tx: Tx, input: In): Int = if (input.number != null) tx.execute(sql"update invoice set number = ${input.number} where total_cents = 1") else 0
+//// varNotNarrowed
+fun f(tx: Tx, a: String?): Int {
+    var number = a
+    return if (number != null) tx.execute(sql"update invoice set number = $number where total_cents = 1") else 0
+}
+//// narrowedThenLambda
+fun f(tx: Tx, number: String?, xs: List<Int>): List<Int> {
+    if (number == null) return emptyList()
+    return xs.map { tx.execute(sql"update invoice set number = $number where total_cents = $it") }
+}
+//// requireNotNarrowed
+fun f(tx: Tx, number: String?): Int {
+    require(number != null) { "no" }
+    return tx.execute(sql"update invoice set number = $number where total_cents = 1")
+}
+//// overloadInSql
+fun f(tx: Tx, x: Long?): Int {
+    require(x != null) { "no" }
+    return tx.execute(sql"update invoice set number = ${label(x)} where total_cents = 1")
+}
+//// overloadInSqlNarrowed
+fun f(tx: Tx, x: Long?): Int {
+    if (x == null) return 0
+    return tx.execute(sql"update invoice set number = ${label(x)} where total_cents = 1")
+}
+//// elvisRaiseInSql
+fun f(tx: Tx, number: String?): Either<String, Int> = either {
+    tx.execute(sql"update invoice set number = ${number ?: raise("no number")} where total_cents = 1")
+}
+//// ifInSql
+fun f(tx: Tx, number: String?, c: Boolean): Int = tx.execute(sql"update invoice set number = ${if (c) "a" else "b"} where total_cents = ${if (c) 1 else 2}")
+//// intForBigint
+fun f(tx: Tx, n: Int): Int = tx.execute(sql"update invoice set total_cents = $n where number = 'x'")
+//// longForInt
+fun f(tx: Tx, n: Long): Int = tx.execute(sql"update look set count = $n where address = 'x'")
+//// boolForText
+fun f(tx: Tx, n: Boolean): Int = tx.execute(sql"update invoice set number = $n where total_cents = 1")
+//// nestedTemplateInSql
+fun f(tx: Tx, a: String, b: String): Int = tx.execute(sql"update invoice set number = ${"$a-$b"} where total_cents = 1")
+//// unknownName
+fun f(tx: Tx): Int = tx.execute(sql"update invoice set number = $nope where total_cents = 1")
+//// thisInSql
+fun String.f(tx: Tx): Int = tx.execute(sql"update invoice set number = $this where total_cents = 1")
+//// dollarInText
+fun f(tx: Tx): Int = tx.execute(sql"update invoice set number = '$ 5' where total_cents = 1")
+//// escapedDollar
+fun f(tx: Tx, number: String): Int = tx.execute(sql"update invoice set number = '\$number' where total_cents = 1")
+//// dollarInSqlString
+fun f(tx: Tx, number: String): Int = tx.execute(sql"update invoice set number = '$number' where total_cents = 1")
+//// dollarInSqlComment
+fun f(tx: Tx, number: Boolean): Int = tx.execute(sql"""update invoice set number = 'a' -- $number
+ where total_cents = 1""")

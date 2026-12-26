@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""tocases.py SEEDDIR: write kotlin/builtins/hunt3n/gen.kg, the generated
+functions both checkers pass, each a case run on the harness's inputs."""
+import sys, re, json
+w = sys.argv[1]
+src = open(w + '/kg/gen.kg').read().split('\n')
+fn = {}; cur = None; start = {}
+for i, l in enumerate(src, 1):
+    m = re.match(r'fun (f\d+)\(', l)
+    if m: cur = m.group(1); start[cur] = i - 1
+    fn[i] = cur
+bad = set()
+for l in open(w + '/kogo.out'):
+    if l.startswith('{'): bad.add(fn.get(json.loads(l)['line']))
+for l in open(w + '/kotlin.out'):
+    m = re.match(r'.*gen\.kt:(\d+):\d+: error: ', l)
+    if m: bad.add(fn.get(int(m.group(1))))
+keep = [f for f in start if f not in bad]
+head = src[:src.index(next(l for l in src if l.startswith('fun f')))]
+out = ['// DEV-2223: functions a generator wrote (the run\'s gen.py, seed 1) that',
+       '// test names and paths for null and for a variant and then use one as',
+       '// narrowed; these are the ones both kogo check and kotlinc pass. Each',
+       '// is a case, so the Go of a narrowing is held to Kotlin\'s at run time.'] + [l.replace('package gen', 'package hunt3n') for l in head]
+out += ['fun narrowGen(f: String, s: String, n: Int, m: Int, x: Long, y: Long): String? {',
+        '    val a = if (n % 2 == 0) x else null',
+        '    val b = if (m % 2 == 0) y else null',
+        '    val v = if (n % 3 == 0) Viewer.Customer(s) else Viewer.Anon',
+        '    val w = if (m % 3 == 0) Viewer.Customer(s + s) else Viewer.Anon',
+        '    val inner = if (x % 3L == 0L) Inner(if (y % 2L == 0L) y else null, w) else null',
+        '    val box = Box(if ((n + m) % 2 == 0) x else null, if ((n + m) % 3 == 0) v else w, inner, Inner(if (x % 2L == 0L) x else null, if (y % 3L == 0L) v else w))',
+        '    val c = n > m',
+        '    val xs = listOf(n, m)',
+        '    return when (f) {']
+out += [f'        "z{f[1:]}" -> {f}(a, b, v, w, box, c, xs)' for f in keep]
+out += ['        else -> null', '    }', '}', '']
+for f in keep:
+    i = start[f]; j = i
+    while src[j] != '}': j += 1
+    out += src[i:j+1]
+import os
+os.makedirs('/home/agent/kogo/kotlin/builtins/hunt3n', exist_ok=True)
+open('/home/agent/kogo/kotlin/builtins/hunt3n/gen.kg', 'w').write('\n'.join(out) + '\n')
+print(len(keep), 'functions')

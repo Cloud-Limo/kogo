@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# run.sh N SEED: generate, check with both, print functions Kogo passes and kotlinc refuses.
+set -uo pipefail
+w=/tmp/work/gen/s$2; rm -rf $w; mkdir -p $w/kg $w/kt
+python3 /tmp/work/gen/gen.py $1 $2 > $w/kg/gen.kg
+cp $w/kg/gen.kg $w/kt/gen.kt
+/tmp/kogo check $w/kg > $w/kogo.out 2>&1
+cd /home/agent/kogo && JAVA_OPTS=-Xmx3g kotlinc -nowarn $w/kt/gen.kt -d $w/out > $w/kotlin.out 2>&1
+python3 - $w <<'PY'
+import sys, re, json
+w = sys.argv[1]
+src = open(w + '/kg/gen.kg').read().split('\n')
+fn = {}; cur = None
+for i, l in enumerate(src, 1):
+    m = re.match(r'fun (f\d+)\(', l)
+    if m: cur = m.group(1)
+    fn[i] = cur
+kogo = {}; other = 0
+for l in open(w + '/kogo.out'):
+    if l.startswith('{'):
+        e = json.loads(l); kogo.setdefault(fn.get(e['line']), []).append(e['code'])
+kot = {}
+for l in open(w + '/kotlin.out'):
+    m = re.match(r'.*gen\.kt:(\d+):\d+: error: (.*)', l)
+    if m: kot.setdefault(fn.get(int(m.group(1))), []).append(m.group(2)[:90])
+allf = sorted(set(v for v in fn.values() if v), key=lambda s: int(s[1:]))
+both = [f for f in allf if f not in kogo and f not in kot]
+kogoOnly = [f for f in allf if f not in kogo and f in kot]
+kotOnly = [f for f in allf if f in kogo and f not in kot]
+codes = {}
+for f in kotOnly:
+    for c in set(kogo[f]): codes[c] = codes.get(c, 0) + 1
+print(f'{len(allf)} functions: both pass {len(both)}, both refuse {len(allf)-len(both)-len(kogoOnly)-len(kotOnly)}, kotlinc alone passes {len(kotOnly)} {codes}, KOGO ALONE PASSES {len(kogoOnly)}')
+if None in kogo: print('kogo errors outside functions', kogo[None][:5])
+if None in kot: print('kotlinc errors outside functions', kot[None][:5])
+for f in kogoOnly[:6]:
+    i = next(i for i, l in enumerate(src) if l.startswith(f'fun {f}('))
+    j = i
+    while src[j] != '}': j += 1
+    print('\n'.join(src[i:j+1])); print('   kotlinc:', kot[f][:2])
+PY

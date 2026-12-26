@@ -1,0 +1,94 @@
+package probe
+
+enum class Tier { Gold, Plain }
+fun save(n: Int): Either<String, Unit> = either {
+    ensure(n > 0) { "Enter a positive number." }
+}
+//// whenBranch
+fun f(t: Tier, n: Int): Either<String, Int> = either { when (t) { Tier.Gold -> save(n); Tier.Plain -> {} }; n }
+//// whenBranchBlock
+fun f(t: Tier, n: Int): Either<String, Int> = either { when (t) { Tier.Gold -> { save(n) }; Tier.Plain -> {} }; n }
+//// whenBothBranches
+fun f(t: Tier, n: Int): Either<String, Int> = either { when (t) { Tier.Gold -> save(n); Tier.Plain -> save(n + 1) }; n }
+//// whenNoSubject
+fun f(n: Int): Either<String, Int> = either { when { n > 3 -> save(n); else -> {} }; n }
+//// ifNoElse
+fun f(n: Int): Either<String, Int> = either { if (n > 3) save(n); n }
+//// ifElseEmpty
+fun f(n: Int): Either<String, Int> = either { if (n > 3) save(n) else {}; n }
+//// ifElseUnit
+fun f(n: Int): Either<String, Int> = either { if (n > 3) save(n) else Unit; n }
+//// forBody
+fun f(ns: List<Int>): Either<String, Int> = either { for (n in ns) save(n); 1 }
+//// forBodyBlock
+fun f(ns: List<Int>): Either<String, Int> = either { for (n in ns) { save(n) }; 1 }
+//// whileBody
+fun f(n: Int): Either<String, Int> = either { var i = 0; while (i < n) { save(i); i += 1 }; 1 }
+//// lambdaIfNoElse
+fun f(ns: List<Int>): Either<String, Int> = either { ns.forEach { n -> if (n > 0) save(n) }; 1 }
+//// lambdaWhen
+fun f(ns: List<Int>): Either<String, Int> = either { ns.forEach { n -> when { n > 0 -> save(n); else -> {} } }; 1 }
+//// mapThenForEach
+fun f(ns: List<Int>): Either<String, Int> = either { ns.map { save(it) }.forEach { }; 1 }
+//// elvisRight
+fun f(x: Int?, n: Int): Either<String, Int> = either { x ?: save(n); 1 }
+//// elvisRightVal
+fun f(x: Int?, n: Int): Either<String, Int> = either { val y = x ?: save(n); 1 }
+//// unitFunExpr
+fun g(n: Int): Unit = save(n)
+//// unitFunBlock
+fun g(n: Int) { save(n) }
+//// unitFunReturn
+fun g(n: Int) { return save(n) }
+//// inferredFunDropped
+fun g(n: Int) = save(n)
+fun f(n: Int): Either<String, Int> = either { g(n); 1 }
+//// lastOfUnitEither
+fun f(t: Tier, n: Int): Either<String, Unit> = either { when (t) { Tier.Gold -> save(n); Tier.Plain -> {} } }
+//// lastOfUnitEitherIf
+fun f(n: Int): Either<String, Unit> = either { if (n > 3) save(n) else {} }
+//// lastOfUnitEitherIfNoElse
+fun f(n: Int): Either<String, Unit> = either { if (n > 3) save(n) }
+//// lastOfAnyLambda
+fun <T> each(ns: List<Int>, g: (Int) -> T) { for (n in ns) g(n) }
+fun f(ns: List<Int>): Either<String, Int> = either { each(ns) { save(it) }; 1 }
+//// lastOfUnitLambdaOwn
+fun each(ns: List<Int>, g: (Int) -> Unit) { for (n in ns) g(n) }
+fun f(ns: List<Int>): Either<String, Int> = either { each(ns) { save(it) }; 1 }
+//// mapLeftDropped
+fun f(n: Int): Either<String, Int> = either { save(n).mapLeft { "x" }; 1 }
+//// flatMapDropped
+fun f(n: Int): Either<String, Int> = either { save(n).flatMap { save(n + 1) }; 1 }
+//// onLeftDropped
+fun f(n: Int): Either<String, Int> = either { save(n).onLeft { }; 1 }
+//// isLeftDropped
+fun f(n: Int): Either<String, Int> = either { save(n).isLeft(); 1 }
+//// foldOneSide
+fun f(n: Int): Either<String, Int> = either { save(n).fold({ }, { }); 1 }
+//// valTypedAny
+fun <T> hold(x: T): Int = 1
+fun f(n: Int): Either<String, Int> = either { hold(save(n)) }
+//// nestedEither
+fun f(n: Int): Either<String, Int> = either { either<String, Unit> { save(n).bind() }; 1 }
+//// nestedEitherVal
+fun f(n: Int): Either<String, Int> = either { val r = either<String, Unit> { save(n).bind() }; 1 }
+//// bindInNested
+fun f(n: Int): Either<String, Int> = either { val r: Either<String, Unit> = either { save(n).bind() }; r.getOrElse { }; 1 }
+//// listOfBind
+fun f(n: Int): Either<String, Int> = either { listOf(save(n), save(n + 1)).forEach { it }; 1 }
+//// lambdaIt
+fun f(n: Int): Either<String, Int> = either { save(n).let { it }; 1 }
+//// alsoDropped
+fun f(n: Int): Either<String, Int> = either { save(n).also { }; 1 }
+//// takeIfDropped
+fun f(n: Int): Either<String, Int> = either { save(n).takeIf { true }; 1 }
+//// toDropped
+fun f(n: Int): Either<String, Int> = either { save(n) to 1; 1 }
+//// tx
+fun f(db: Db, n: Int): Either<String, Int> = db.tx { tx -> save(n); 1 }
+//// txPlain
+fun f(db: Db, n: Int): Int = db.tx { tx -> save(n); 1 }
+//// txLast
+fun f(db: Db, n: Int) { db.tx { tx -> save(n) } }
+//// txLastVal
+fun f(db: Db, n: Int): Int { val r = db.tx { tx -> save(n) }; return 1 }

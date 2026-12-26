@@ -1,0 +1,93 @@
+package probe
+
+//// bigLiteral
+fun f(): String { val a = 3000000000; return "${a + 1}" }
+//// bigLiteralInt
+fun f(): Int = 3000000000
+//// bigLiteralArg
+fun rate(x: Int): String = "int"
+fun rate(x: Long): String = "long"
+fun f(): String = rate(3000000000)
+//// bigLiteralList
+fun total(xs: List<Long>): String = "long"
+fun total(xs: List<Int>): String = "int"
+fun f(): String = total(listOf(3000000000, 1))
+//// lambdaArg
+fun twice(g: () -> Int): String = "int"
+fun twice(g: () -> Long): String = "long"
+fun f(): String = twice { 1 }
+//// nestedRaiseOuter
+fun f(): Either<String, Int> = either {
+    val r: Either<Int, Int> = either<Int, Int> { raise("outer") }
+    r.getOrElse { 0 }
+}
+//// nestedBindOuter
+fun g(): Either<String, Int> = "no".left()
+fun f(): Either<String, Int> = either {
+    val r: Either<Int, Int> = either<Int, Int> { g().bind() }
+    r.getOrElse { 0 }
+}
+//// nestedEnsureOuter
+fun f(n: Int): Either<String, Int> = either {
+    val r: Either<Int, Int> = either<Int, Int> { ensure(n > 0) { "outer" }; 1 }
+    r.getOrElse { 0 }
+}
+//// nestedSameE
+fun f(n: Int): Either<String, Int> = either {
+    val r: Either<String, Int> = either { ensure(n > 0) { "inner" }; 1 }
+    r.getOrElse { 0 }
+}
+//// elvisLiteral
+fun show(x: Long): String = "long"
+fun show(x: Int): String = "int"
+fun f(x: Long?): String = show(x ?: 0)
+//// ifLiteral
+fun show(x: Long): String = "long"
+fun show(x: Int): String = "int"
+fun f(x: Long, c: Boolean): String = show(if (c) 1 else x)
+//// whenSubjectLiteral
+fun f(x: Long): String = when (x) { 1 -> "one"; 2, 3 -> "few"; else -> "many" }
+//// eqLiteral
+fun f(x: Long): Boolean = x == 1
+//// inRangeLiteral
+fun f(x: Long): Boolean = x in 1..10
+//// getOrElseLiteral
+fun show(x: Long): String = "long"
+fun show(x: Int): String = "int"
+fun f(e: Either<String, Long>): String = show(e.getOrElse { 0 })
+//// maxOfLiteral
+fun show(x: Long): String = "long"
+fun show(x: Int): String = "int"
+fun f(x: Long): String = show(maxOf(x, 0))
+//// coerceLiteral
+fun show(x: Long): String = "long"
+fun show(x: Int): String = "int"
+fun f(x: Long): String = show(x.coerceAtLeast(0))
+//// plusLiteral
+fun show(x: Long): String = "long"
+fun show(x: Int): String = "int"
+fun f(x: Long): String = show(x + 1) + show(1 + x)
+//// listPlusLiteral
+fun total(xs: List<Long>): String = "long"
+fun total(xs: List<Int>): String = "int"
+fun f(xs: List<Long>): String = total(xs + 1) + total(xs + listOf(1))
+//// unaryMinus
+fun show(x: Long): String = "long"
+fun show(x: Int): String = "int"
+fun f(): String = show(-1)
+//// parenLiteral
+fun show(x: Long): String = "long"
+fun show(x: Int): String = "int"
+fun f(): String = show((1))
+//// charLiteralOverload
+fun show(x: String): String = "string"
+fun show(x: Int): String = "int"
+fun f(): String = show("a".length)
+//// doubleLiteral
+fun show(x: Double): String = "double"
+fun show(x: Long): String = "long"
+fun f(): String = show(1)
+//// doubleExpr
+fun show(x: Double): String = "double"
+fun show(x: Int): String = "int"
+fun f(): String = show(1 / 2) + show(1.0 / 2)

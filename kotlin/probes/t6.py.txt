@@ -1,0 +1,34 @@
+import subprocess, json, os, shutil
+mail = open('/home/agent/kogo/examples/30_mail.kg').read()
+test = open('/home/agent/kogo/examples/35_mail_test.kg').read()
+row = '    call(db, env.copy(smtp = smtp.smtp), request(), letters.sendLetter, letter).ok()\n'
+assert row in test
+probes = {
+ 'asIs': ({}, []),
+ 'localNamedAsList': ({}, [(row, '    val letters = "x"\n' + row)]),
+ 'localWithProperty': ({'ADD': 'data class Fake(val sendLetter: Int)\n'}, [(row, '    val letters = Fake(1)\n' + row)]),
+ 'paramNamedAsList': ({'ADD': 'fun go(db: Db, env: LettersEnv, letters: Int, letter: LetterRef): String? = call(db, env, request(), letters.sendLetter, letter).refused()\n'}, []),
+ 'rowNotInList': ({}, [(row, row.replace('letters.sendLetter', 'letters.queue'))]),
+ 'bareFun': ({}, [(row, row.replace('letters.sendLetter', 'sendLetter'))]),
+ 'funRef': ({}, [(row, row.replace('letters.sendLetter', '::sendLetter'))]),
+ 'rowHeldInVal': ({}, [(row, '    val r = letters.sendLetter\n' + row.replace('letters.sendLetter', 'r'))]),
+ 'wrongInput': ({}, [(row, row.replace(', letter).ok()', ', 5).ok()'))]),
+ 'nullableInput': ({}, [(row, '    val maybe: LetterRef? = letter\n' + row.replace(', letter).ok()', ', maybe).ok()'))]),
+ 'narrowedInput': ({}, [(row, '    val maybe: LetterRef? = letter\n    if (maybe == null) error("no")\n' + row.replace(', letter).ok()', ', maybe).ok()'))]),
+ 'shadowedLetter': ({}, [(row, '    listOf(1).forEach { letter ->\n    ' + row + '    }\n')]),
+ 'secondListSameRow': ({'MAIL': '\napi other unchecked {\n    sendLetter ungated\n}\n'}, [(row, row.replace('letters.sendLetter', 'other.sendLetter'))]),
+ 'listNameAsValue': ({}, [(row, '    val l = letters\n' + row)]),
+ 'templateOfRow': ({}, [(row, '    val t = "${letters.sendLetter}"\n' + row)]),
+}
+for name, (adds, edits) in probes.items():
+    m, t = mail, test
+    for a, b in edits:
+        assert a in t, name
+        t = t.replace(a, b, 1)
+    if 'ADD' in adds: t += '\n' + adds['ADD']
+    if 'MAIL' in adds: m += adds['MAIL']
+    d = f'/tmp/work/t6/{name}'; shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
+    open(d + '/mail.kg', 'w').write(m); open(d + '/mail_test.kg', 'w').write(t)
+    r = subprocess.run(['/tmp/kogo', 'check', d], capture_output=True, text=True)
+    errs = [json.loads(l) for l in (r.stdout + r.stderr).splitlines() if l.startswith('{')]
+    print(name + ': ' + ('PASS' if r.returncode == 0 else '; '.join(f"{e['code']}: {e['message'][:150]}" for e in errs[:2]) or (r.stdout + r.stderr)[:200]))

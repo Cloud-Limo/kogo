@@ -1,0 +1,30 @@
+import os, re, subprocess, json, shutil, collections
+clone = os.path.expanduser('~/.cache/kogo/kotlin-v2.4.21')
+srcs = ['compiler/testData/diagnostics/tests', 'compiler/testData/diagnostics/testsWithStdLib', 'compiler/testData/diagnostics/testsWithAnyBackend', 'compiler/tests-spec/testData/diagnostics']
+marker = re.compile(r'<![A-Z][A-Z0-9_]*.*?!>')
+tot = kept = whole = 0; codes = collections.Counter(); wholes = []; allk = 0
+work = '/tmp/work/smart'; shutil.rmtree(work, ignore_errors=True)
+for s in srcs:
+    for d, _, fs in os.walk(os.path.join(clone, s)):
+        for f in fs:
+            if not f.endswith('.kt'): continue
+            p = os.path.join(d, f); rel = os.path.relpath(p, clone)
+            if not re.search(r'smart-?cast|nullabilityAndSmartCasts|dataFlow', rel, re.I): continue
+            tot += 1
+            t = open(p, errors='replace').read()
+            names = set(re.findall(r'(?m)^// ?!?([A-Z][A-Z0-9_]+)\b', t))
+            till = re.search(r'(?m)^// ?RUN_PIPELINE_TILL:? *(\S+)', t)
+            neg = (till and till.group(1) == 'FRONTEND') or (not till and 'SPEC TEST (NEGATIVE)' in t)
+            if names & {'MODULE', 'DEPENDS_ON'} or '<!' not in t or not neg or re.search(r'(?m)^// ?FILE:', t): continue
+            kept += 1
+            body = marker.sub('', t).replace('<!>', '')
+            if not re.search(r'(?m)^\s*package\s', body): body = 'package kt\n' + body
+            dd = f'{work}/{kept}'; os.makedirs(dd); open(dd + '/main.kg', 'w').write(body)
+            r = subprocess.run(['/tmp/kogo', 'check', dd], capture_output=True, text=True)
+            if r.returncode == 0: whole += 1; wholes.append(rel)
+            else:
+                first = next((json.loads(l)['code'] for l in r.stdout.splitlines() if l.startswith('{')), 'syntax?')
+                codes[first] += 1
+print(f'{tot} smart-cast test files; {kept} written to fail and of one module and one file; kogo check passes {whole} whole')
+print('first refusal of the rest:', codes.most_common(14))
+print(wholes)

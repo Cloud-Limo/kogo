@@ -1,0 +1,128 @@
+package probe
+
+fun save(n: Int): Either<String, Unit> = either {
+    ensure(n > 0) { "Enter a positive number." }
+}
+//// ownBindExt
+fun Either<String, Unit>.bind() {}
+fun f(n: Int): Either<String, Int> = either {
+    save(n).bind()
+    n
+}
+//// ownBindGeneric
+fun <E, A> Either<E, A>.bind(): A? = getOrNull()
+fun f(n: Int): Either<String, Int> = either {
+    save(n).bind()
+    n
+}
+//// ownBindOutside
+fun Either<String, Unit>.bind() {}
+fun f(n: Int): Int {
+    save(n).bind()
+    return n
+}
+//// ownEnsure
+fun ensure(c: Boolean, f: () -> String) {}
+fun f(n: Int): Either<String, Int> = either {
+    ensure(n > 0) { "no" }
+    n
+}
+//// ownEnsureOutside
+fun ensure(c: Boolean, f: () -> String) {}
+fun f(n: Int): Int {
+    ensure(n > 0) { "no" }
+    return n
+}
+//// ownRaise
+fun raise(e: String): Nothing = error(e)
+fun f(n: Int): Either<String, Int> = either {
+    if (n < 0) raise("no")
+    n
+}
+//// ownRaiseUnit
+fun raise(e: String) {}
+fun f(n: Int): Either<String, Int> = either {
+    if (n < 0) raise("no")
+    n
+}
+//// ownRaiseOutside
+fun raise(e: String) {}
+fun f(n: Int): Int {
+    if (n < 0) raise("no")
+    return n
+}
+//// ownRaiseInt
+fun raise(e: Int) {}
+fun f(n: Int): Either<String, Int> = either {
+    if (n < 0) raise(1)
+    n
+}
+//// ownEnsureNotNull
+fun <A> ensureNotNull(x: A?, f: () -> String): A? = x
+fun f(n: Int?): Either<String, Int> = either {
+    val m = ensureNotNull(n) { "no" }
+    m ?: 0
+}
+//// ownRequire
+fun require(c: Boolean, f: () -> String) {}
+fun f(n: Int): Int {
+    require(n > 0) { "no" }
+    return n
+}
+//// ownRequireOne
+fun require(c: Boolean) {}
+fun f(n: Int): Int {
+    require(n > 0)
+    return n
+}
+//// ownError
+fun error(m: String): Int = 1
+fun f(n: Int?): Int {
+    val m = n ?: error("no")
+    return m
+}
+//// ownCheck
+fun check(c: Boolean, f: () -> String) {}
+fun f(n: Int): Int {
+    check(n > 0) { "no" }
+    return n
+}
+//// ownEither
+fun <A> either(f: () -> A): A = f()
+fun f(n: Int): Int = either { n }
+//// ownGetOrElse
+fun <E, A> Either<E, A>.getOrElse(d: (E) -> A): A? = null
+fun f(n: Int): Unit? = save(n).getOrElse { }
+//// ownRight
+fun <A> A.right(): Either<String, A> = "no".left()
+fun f(n: Int): Either<String, Int> = n.right()
+//// ownLeftVal
+val left: Int = 1
+fun f(n: Int): Either<String, Int> = "x".left()
+//// ownMap
+fun <A, B> List<A>.map(f: (A) -> B): List<B> = emptyList()
+fun f(ns: List<Int>): List<Int> = ns.map { it + 1 }
+//// ownFilter
+fun <A> List<A>.filter(f: (A) -> Boolean): List<A> = this
+fun f(ns: List<Int>): List<Int> = ns.filter { it > 1 }
+//// ownLet
+fun <T, R> T.let(f: (T) -> R): R? = null
+fun f(n: Int): Int? = n.let { it + 1 }
+//// ownTo
+fun <A, B> A.to(b: B): Pair<B, A> = b to this
+fun f(n: Int): Pair<Int, String> = n to "x"
+//// ownListOf
+fun <T> listOf(a: T, b: T): List<T> = emptyList()
+fun f(n: Int): List<Int> = listOf(n, n)
+//// ownIsNotEmpty
+fun String.isNotEmpty(): Boolean = false
+fun f(s: String): Boolean = s.isNotEmpty()
+//// ownContains
+fun <T> List<T>.contains(x: T): Boolean = true
+fun f(ns: List<Int>, n: Int): Boolean = n in ns
+//// ownNone
+fun <T> List<T>.none(p: (T) -> Boolean): Boolean = true
+fun f(ns: List<Int>): Boolean = ns.none { it > 0 }
+//// ownSetContains
+fun <T> Set<T>.contains(x: T): Boolean = true
+fun f(ns: Set<Int>, n: Int): Boolean = n in ns

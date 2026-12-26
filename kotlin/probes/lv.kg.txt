@@ -1,0 +1,83 @@
+package probe
+
+//// importLongOwnInt
+import far.rate
+fun rate(x: Int): String = "own int"
+fun f(): String = rate(1)
+//-- far/far.kg
+package far
+fun rate(x: Long): String = "far long"
+//// importIntOwnLong
+import far.rate
+fun rate(x: Long): String = "own long"
+fun f(): String = rate(1)
+//-- far/far.kg
+package far
+fun rate(x: Int): String = "far int"
+//// ownLongPreludeInt
+fun max(a: Long, b: Long): Long = 0L
+fun f(): Long = max(1, 2).toLong()
+//// ownMinOf
+fun minOf(a: Long, b: Long): Long = 0L
+fun f(): String = "${minOf(1, 2)}"
+//// ownTakeLong
+fun String.take(n: Long): String = "own"
+fun f(s: String): String = s.take(2)
+//// ownListTakeLong
+fun <T> List<T>.take(n: Long): List<T> = emptyList()
+fun f(s: List<Int>): List<Int> = s.take(2)
+//// ownCoerce
+fun Int.coerceAtLeast(m: Long): Int = -1
+fun f(n: Int): Int = n.coerceAtLeast(2)
+//// sameLevel
+fun rate(x: Int): String = "int"
+fun rate(x: Long): String = "long"
+fun f(): String = rate(1)
+//// sameLevelMinus
+fun rate(x: Int): String = "int"
+fun rate(x: Long): String = "long"
+fun f(): String = rate(-1) + rate(1 + 2) + rate(if (true) 1 else 2)
+//// localLongTopInt
+fun rate(x: Int): String = "top int"
+fun f(): String {
+    fun rate(x: Long): String = "local long"
+    return rate(1)
+}
+//// memberLongExtInt
+interface Shop { fun rate(x: Long): String }
+data class S(val k: Int) : Shop { override fun rate(x: Long): String = "member long" }
+fun Shop.rate(x: Int): String = "ext int"
+fun S.rate(x: Int): String = "ext int S"
+fun f(s: Shop): String = s.rate(1) + S(1).rate(1)
+//// propLongFunInt
+data class D(val rate: (Long) -> String)
+fun D.rate(x: Int): String = "ext int"
+fun f(d: D): String = d.rate(1)
+//// importExtLongOwnExtInt
+import far.pay
+fun String.pay(x: Int): String = "own int"
+fun f(): String = "a".pay(1)
+//-- far/far.kg
+package far
+fun String.pay(x: Long): String = "far long"
+//// listArg
+import far.total
+fun total(xs: List<Int>): String = "own int"
+fun f(): String = total(listOf(1, 2))
+//-- far/far.kg
+package far
+fun total(xs: List<Long>): String = "far long"
+//// nullArg
+import far.total
+fun total(xs: Int?): String = "own int"
+fun f(): String = total(null)
+//-- far/far.kg
+package far
+fun total(xs: Long?): String = "far long"
+//// defaultArgs
+import far.rate
+fun rate(x: Int, y: Int = 0): String = "own"
+fun f(): String = rate(1)
+//-- far/far.kg
+package far
+fun rate(x: Int): String = "far"

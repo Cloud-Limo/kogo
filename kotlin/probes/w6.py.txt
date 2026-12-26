@@ -1,0 +1,29 @@
+import subprocess, json, os, shutil
+base = open('/home/agent/kogo/examples/34_work.kg').read()
+probes = {
+ 'asIs': [],
+ 'runTwoOverloads': [('ADD', 'fun queueDispatch(tx: Tx, env: DepotEnv, parcel: NewParcel, extra: Int) {}\n')],
+ 'nextTwoOverloads': [('ADD', 'fun nextNewParcel(tx: Tx): NewParcel? = null\n')],
+ 'runIsVal': [('ADD', 'val viaVal: (Tx, DepotEnv, NewParcel) -> Unit = { tx, env, parcel -> queueDispatch(tx, env, parcel) }\n'), ('    run     queueDispatch\n', '    run     viaVal\n')],
+ 'runIsExtension': [('ADD', 'fun Tx.extRun(env: DepotEnv, parcel: NewParcel) {}\n'), ('    run     queueDispatch\n', '    run     extRun\n')],
+ 'runTakesOtherRow': [('ADD', 'data class OtherRow(val id: Uuid)\nfun otherRun(tx: Tx, env: DepotEnv, parcel: OtherRow) {}\n'), ('    run     queueDispatch\n', '    run     otherRun\n')],
+ 'runTakesNullableRow': [('ADD', 'fun nullRun(tx: Tx, env: DepotEnv, parcel: NewParcel?) {}\n'), ('    run     queueDispatch\n', '    run     nullRun\n')],
+ 'nextNotNullable': [('fun nextNewParcel(tx: Tx, env: DepotEnv): NewParcel? =\n    tx.queryOne<NewParcel>(', 'fun nextNewParcel(tx: Tx, env: DepotEnv): NewParcel =\n    tx.querySingle<NewParcel>(')],
+ 'runReturnsEither': [('ADD', 'fun eitherRun(tx: Tx, env: DepotEnv, parcel: NewParcel): Either<String, Unit> = "no".left()\n'), ('    run     queueDispatch\n', '    run     eitherRun\n')],
+ 'failedReturnsEither': [('ADD', 'fun eitherFailed(tx: Tx, env: DepotEnv, parcel: NewParcel, why: String): Either<String, Unit> = "no".left()\n'), ('    failed  parcelFailed\n', '    failed  eitherFailed\n')],
+ 'partNamedAsWord': [('ADD', 'fun run(tx: Tx, env: DepotEnv, parcel: NewParcel) {}\n'), ('    run     queueDispatch\n', '    run     run\n')],
+ 'partsOneLine': [('    next    nextNewParcel\n    run     queueDispatch\n', '    next    nextNewParcel; run     queueDispatch\n')],
+ 'runForgetsBindInside': [('    check(parcel.address != "nowhere") { "no depot serves nowhere" }\n', '    check(parcel.address != "nowhere") { "no depot serves nowhere" }\n    prepareBooking(tx, env, Dispatch(parcel.id, parcel.id))\n')],
+}
+for name, edits in probes.items():
+    t = base
+    for a, b in edits:
+        if a == 'ADD': t += '\n' + b
+        else:
+            assert a in t, (name, a)
+            t = t.replace(a, b, 1)
+    d = f'/tmp/work/w6/{name}'; shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
+    open(d + '/w.kg', 'w').write(t)
+    r = subprocess.run(['/tmp/kogo', 'check', d], capture_output=True, text=True)
+    errs = [json.loads(l) for l in (r.stdout + r.stderr).splitlines() if l.startswith('{')]
+    print(name + ': ' + ('PASS' if r.returncode == 0 else '; '.join(f"{e['code']}: {e['message'][:150]}" for e in errs[:2]) or (r.stdout + r.stderr)[:200]))

@@ -1,0 +1,49 @@
+import subprocess, json, os, shutil
+base = open('/home/agent/kogo/examples/24_gates.kg').read()
+probes = {
+ 'asIs': [],
+ 'gateTwoOverloads': [('ADD', 'fun atDesk(tx: SerializableTx, env: DeskEnv, request: Request, extra: Int): Either<String, DeskCall> = atDesk(tx, env, request)\n')],
+ 'gateOverloadOtherAnswer': [('ADD', 'data class Other(val n: Int)\nfun atDesk(tx: SerializableTx, env: DeskEnv, request: Request, extra: Int): Either<String, Other> = Other(1).right()\n')],
+ 'opTwoOverloads': [('ADD', 'fun unpaid(tx: Tx, env: DeskEnv, request: Request, input: Unit): Either<String, List<String>> = either { unpaidNumbers(tx) }\n')],
+ 'checkTwoOverloads': [('ADD', 'fun fromOurPage(tx: Tx, env: DeskEnv): Either<String, Unit> = Unit.right()\n')],
+ 'rowTwiceOtherGate': [('    looks       ungated\n', '    looks       ungated\n    unpaid      ungated\n')],
+ 'rowTwiceSame': [('    looks       ungated\n', '    looks       ungated\n    looks       ungated\n')],
+ 'gatedOpUngated': [('    unpaid      gatedBy atDesk\n', '    unpaid      ungated\n')],
+ 'ungatedOpGated': [('    looks       ungated\n', '    looks       gatedBy atDesk\n')],
+ 'gateIsVal': [('ADD', 'val viaVal: (SerializableTx, DeskEnv, Request) -> Either<String, DeskCall> = { tx, env, request -> atDesk(tx, env, request) }\n'), ('    unpaid      gatedBy atDesk\n', '    unpaid      gatedBy viaVal\n')],
+ 'gateNoEither': [('ADD', 'data class Free(val n: Int)\nfun freeGate(tx: SerializableTx, env: DeskEnv, request: Request): Free = Free(1)\nfun freeOp(env: DeskEnv, call: Free, input: Unit): Either<String, Int> = call.n.right()\n'), ('    looks       ungated\n', '    looks       ungated\n    freeOp      gatedBy freeGate\n')],
+ 'gateAnswersNullable': [('ADD', 'data class Free(val n: Int)\nfun freeGate(tx: SerializableTx, env: DeskEnv, request: Request): Either<String, Free?> = null.right()\nfun freeOp(env: DeskEnv, call: Free?, input: Unit): Either<String, Int> = (call?.n ?: 0).right()\n'), ('    looks       ungated\n', '    looks       ungated\n    freeOp      gatedBy freeGate\n')],
+ 'gateAnswersUnit': [('ADD', 'fun unitGate(tx: SerializableTx, env: DeskEnv, request: Request): Either<String, Unit> = Unit.right()\nfun freeOp(env: DeskEnv, call: Unit, input: Unit): Either<String, Int> = 1.right()\n'), ('    looks       ungated\n', '    looks       ungated\n    freeOp      gatedBy unitGate\n')],
+ 'gateAnswersOtherType': [('    unpaid      gatedBy atDesk\n', '    unpaid      gatedBy mayPrint\n')],
+ 'gateAnswersWider': [('ADD', 'sealed interface AnyCall { data class A(val n: Int) : AnyCall\n data class B(val n: Int) : AnyCall }\nfun wideGate(tx: SerializableTx, env: DeskEnv, request: Request): Either<String, AnyCall> = AnyCall.B(1).right()\nfun narrowOp(env: DeskEnv, call: AnyCall.A, input: Unit): Either<String, Int> = call.n.right()\n'), ('    looks       ungated\n', '    looks       ungated\n    narrowOp    gatedBy wideGate\n')],
+ 'gateAnswersNarrower': [('ADD', 'sealed interface AnyCall { data class A(val n: Int) : AnyCall\n data class B(val n: Int) : AnyCall }\nfun narrowGate(tx: SerializableTx, env: DeskEnv, request: Request): Either<String, AnyCall.A> = AnyCall.A(1).right()\nfun wideOp(env: DeskEnv, call: AnyCall, input: Unit): Either<String, Int> = 1.right()\n'), ('    looks       ungated\n', '    looks       ungated\n    wideOp      gatedBy narrowGate\n')],
+ 'gateGeneric': [('ADD', 'fun <T> genGate(tx: SerializableTx, env: DeskEnv, request: Request): Either<String, T> = "no".left()\n'), ('    unpaid      gatedBy atDesk\n', '    unpaid      gatedBy genGate\n')],
+ 'gateExtension': [('ADD', 'fun SerializableTx.extGate(env: DeskEnv, request: Request): Either<String, DeskCall> = atDesk(this, env, request)\n'), ('    unpaid      gatedBy atDesk\n', '    unpaid      gatedBy extGate\n')],
+ 'gateNamedUngated': [('ADD', 'fun ungated(tx: SerializableTx, env: DeskEnv, request: Request): Either<String, DeskCall> = atDesk(tx, env, request)\n'), ('    unpaid      gatedBy atDesk\n', '    unpaid      gatedBy ungated\n')],
+ 'opNamedUngated': [('ADD', 'fun ungated(tx: Tx, env: DeskEnv, request: Request, input: Unit): Either<String, Int> = 1.right()\n'), ('    looks       ungated\n', '    looks       ungated\n    ungated     ungated\n')],
+ 'opNamedGatedBy': [('ADD', 'fun gatedBy(env: DeskEnv, call: DeskCall, input: Unit): Either<String, Int> = 1.right()\n'), ('    looks       ungated\n', '    looks       ungated\n    gatedBy gatedBy atDesk\n')],
+ 'rowAcrossLines': [('    unpaid      gatedBy atDesk\n', '    unpaid      gatedBy\n        atDesk\n')],
+ 'rowAcrossLines2': [('    unpaid      gatedBy atDesk\n', '    unpaid\n        gatedBy atDesk\n')],
+ 'twoRowsOneLine': [('    unpaid      gatedBy atDesk\n', '    unpaid      gatedBy atDesk; statusOf ungated\n'), ('    statusOf    gatedBy atDesk\n', '')],
+ 'rowUngatedThenName': [('    unpaid      gatedBy atDesk\n', '    unpaid      ungated\n    atDesk\n')],
+ 'uncheckedBrowserList': [('api desk checkedBy fromOurPage {', 'api desk unchecked {')],
+ 'checkTakesSerializable': [('fun fromOurPage(tx: Tx, env: DeskEnv, request: Request): Either<String, Unit> = either {', 'fun fromOurPage(tx: SerializableTx, env: DeskEnv, request: Request): Either<String, Unit> = either {')],
+ 'checkAnswersValue': [('fun fromOurPage(tx: Tx, env: DeskEnv, request: Request): Either<String, Unit> = either {\n    ensure(request.cookie("desk") != null) { "Open the desk\'s page first." }\n}', 'fun fromOurPage(tx: Tx, env: DeskEnv, request: Request): Either<String, Boolean> = either {\n    request.cookie("desk") != null\n}')],
+ 'checkNotEither': [('fun fromOurPage(tx: Tx, env: DeskEnv, request: Request): Either<String, Unit> = either {\n    ensure(request.cookie("desk") != null) { "Open the desk\'s page first." }\n}', 'fun fromOurPage(tx: Tx, env: DeskEnv, request: Request): Boolean = request.cookie("desk") != null')],
+ 'checkNullableEither': [('fun fromOurPage(tx: Tx, env: DeskEnv, request: Request): Either<String, Unit> = either {\n    ensure(request.cookie("desk") != null) { "Open the desk\'s page first." }\n}', 'fun fromOurPage(tx: Tx, env: DeskEnv, request: Request): Either<String, Unit>? = null')],
+ 'gateForgetsBind': [('    val call = atDesk(tx, env, request).bind()\n    Printing(call.clerk.address)', '    atDesk(tx, env, request)\n    Printing(request.clientAddress)')],
+ 'gateEitherOfEither': [('ADD', 'fun twice(tx: SerializableTx, env: DeskEnv, request: Request): Either<String, Either<String, DeskCall>> = either { atDesk(tx, env, request) }\nfun twiceOp(env: DeskEnv, call: Either<String, DeskCall>, input: Unit): Either<String, Int> = 1.right()\n'), ('    looks       ungated\n', '    looks       ungated\n    twiceOp     gatedBy twice\n')],
+ 'gateErrorNotString': [('ADD', 'fun intGate(tx: SerializableTx, env: DeskEnv, request: Request): Either<Int, DeskCall> = 1.left()\n'), ('    unpaid      gatedBy atDesk\n', '    unpaid      gatedBy intGate\n')],
+}
+for name, edits in probes.items():
+    t = base
+    for a, b in edits:
+        if a == 'ADD': t += '\n' + b
+        else:
+            assert a in t, (name, a)
+            t = t.replace(a, b, 1)
+    d = f'/tmp/work/api6/{name}'; shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
+    open(d + '/g.kg', 'w').write(t)
+    r = subprocess.run(['/tmp/kogo', 'check', d], capture_output=True, text=True)
+    errs = [json.loads(l) for l in (r.stdout + r.stderr).splitlines() if l.startswith('{')]
+    print(name + ': ' + ('PASS' if r.returncode == 0 else '; '.join(f"{e['code']}: {e['message'][:170]}" for e in errs[:2]) or (r.stdout + r.stderr)[:200]))

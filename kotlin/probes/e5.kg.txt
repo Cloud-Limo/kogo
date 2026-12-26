@@ -1,0 +1,285 @@
+package probe
+
+fun save(n: Int): Either<String, Unit> = either {
+    ensure(n > 0) { "Enter a positive number." }
+}
+fun count(n: Int): Either<String, Int> = either {
+    ensure(n > 0) { "Enter a positive number." }
+    n
+}
+fun ignore(e: Either<String, Unit>) {}
+fun <T> drop(x: T) {}
+fun <T> same(x: T): T = x
+typealias Checked = Either<String, Unit>
+fun saveA(n: Int): Checked = save(n)
+data class Verdict(val result: Either<String, Unit>)
+fun judged(n: Int): Verdict = Verdict(save(n))
+//// statement
+fun f(n: Int): Either<String, Int> = either {
+    save(n)
+    n
+}
+//// lastOfUnitScope
+fun f(n: Int): Either<String, Unit> = either {
+    save(n)
+}
+//// lastOfUnitScopeTyped
+fun f(n: Int): Either<String, Unit> = either<String, Unit> {
+    save(n)
+}
+//// handedToIgnore
+fun f(n: Int): Either<String, Int> = either {
+    ignore(save(n))
+    n
+}
+//// handedToGenericDrop
+fun f(n: Int): Either<String, Int> = either {
+    drop(save(n))
+    n
+}
+//// genericSame
+fun f(n: Int): Either<String, Int> = either {
+    same(save(n))
+    n
+}
+//// pairUnread
+fun f(n: Int): Either<String, Int> = either {
+    val p = Pair(save(n), 1)
+    n
+}
+//// pairRead
+fun f(n: Int): Either<String, Int> = either {
+    val p = Pair(save(n), 1)
+    n + p.second
+}
+//// pairTo
+fun f(n: Int): Either<String, Int> = either {
+    val p = save(n) to n
+    p.second
+}
+//// destructured
+fun f(n: Int): Either<String, Int> = either {
+    val (a, b) = save(n) to n
+    b
+}
+//// letLast
+fun f(n: Int): Either<String, Int> = either {
+    n.let { save(it) }
+    n
+}
+//// letUnitLambda
+fun f(n: Int): Either<String, Int> = either {
+    save(n).let { }
+    n
+}
+//// alsoLast
+fun f(n: Int): Either<String, Int> = either {
+    val m = n.also { save(it) }
+    m
+}
+//// alsoOnEither
+fun f(n: Int): Either<String, Int> = either {
+    val m = n.also { save(it).also { } }
+    m
+}
+//// forEachLast
+fun f(ns: List<Int>): Either<String, Int> = either {
+    ns.forEach { save(it) }
+    ns.size
+}
+//// forEachRef
+fun f(ns: List<Int>): Either<String, Int> = either {
+    ns.forEach(::save)
+    ns.size
+}
+//// safeLet
+fun f(n: Int?): Either<String, Int> = either {
+    n?.let { save(it) }
+    1
+}
+//// safeLetVal
+fun f(n: Int?): Either<String, Int> = either {
+    val r = n?.let { save(it) }
+    1
+}
+//// template
+fun f(n: Int, log: Log): Either<String, Int> = either {
+    log.info("saved ${save(n)}")
+    n
+}
+//// templateVal
+fun f(n: Int): Either<String, String> = either {
+    val text = "saved ${save(n)}"
+    text
+}
+//// comparison
+fun f(n: Int): Either<String, Boolean> = either {
+    val same = save(n) == save(n + 1)
+    same
+}
+//// comparedRequire
+fun f(n: Int): Either<String, Int> = either {
+    require(save(n) == save(n)) { "x" }
+    n
+}
+//// listCounted
+fun f(ns: List<Int>): Either<String, Int> = either {
+    val k = ns.map { save(it) }.size
+    k
+}
+//// listOfCounted
+fun f(n: Int): Either<String, Int> = either {
+    listOf(save(n), save(n + 1)).size + n
+}
+//// getOrNullStmt
+fun f(n: Int): Either<String, Int> = either {
+    save(n).getOrNull()
+    n
+}
+//// getOrElseStmt
+fun f(n: Int): Either<String, Int> = either {
+    save(n).getOrElse { }
+    n
+}
+//// foldStmt
+fun f(n: Int): Either<String, Int> = either {
+    save(n).fold({ }, { })
+    n
+}
+//// mapStmt
+fun f(n: Int): Either<String, Int> = either {
+    save(n).map { }
+    n
+}
+//// varOverwritten
+fun f(n: Int): Either<String, Int> = either {
+    var r = save(n)
+    r = save(n + 1)
+    r.bind()
+    n
+}
+//// varOverwrittenNeverRead
+fun f(n: Int): Either<String, Int> = either {
+    var r = save(n)
+    r = save(n + 1)
+    n
+}
+//// alias
+fun f(n: Int): Either<String, Int> = either {
+    saveA(n)
+    n
+}
+//// aliasVal
+fun f(n: Int): Either<String, Int> = either {
+    val r: Checked = saveA(n)
+    n
+}
+//// dataClassStmt
+fun f(n: Int): Either<String, Int> = either {
+    judged(n)
+    n
+}
+//// dataClassVal
+fun f(n: Int): Either<String, Int> = either {
+    val v = judged(n)
+    n
+}
+//// ifStmt
+fun f(n: Int, c: Boolean): Either<String, Int> = either {
+    if (c) save(n) else save(n + 1)
+    n
+}
+//// ifElseNull
+fun f(n: Int, c: Boolean): Either<String, Int> = either {
+    if (c) save(n) else null
+    n
+}
+//// elvis
+fun f(n: Int, u: Either<String, Unit>?): Either<String, Int> = either {
+    u ?: save(n)
+    n
+}
+//// elvisVal
+fun f(n: Int, u: Unit?): Either<String, Int> = either {
+    val x = u ?: save(n).getOrNull()
+    n
+}
+//// lambdaVal
+fun f(n: Int): Either<String, Int> = either {
+    val thunk = { save(n) }
+    n
+}
+//// lambdaUnitVal
+fun f(n: Int): Either<String, Int> = either {
+    val thunk: () -> Unit = { save(n) }
+    thunk()
+    n
+}
+//// lambdaCalled
+fun f(n: Int): Either<String, Int> = either {
+    val thunk = { save(n) }
+    thunk()
+    n
+}
+//// localFunUnit
+fun f(n: Int): Either<String, Int> = either {
+    fun go() { save(n) }
+    go()
+    n
+}
+//// localFunExpr
+fun f(n: Int): Either<String, Int> = either {
+    fun go() = save(n)
+    go()
+    n
+}
+//// forLoopVar
+fun f(n: Int): Either<String, Int> = either {
+    for (r in listOf(save(n))) { }
+    n
+}
+//// whenSubject
+fun f(n: Int): Either<String, Int> = either {
+    when (save(n)) { else -> {} }
+    n
+}
+//// ensureLambda
+fun f(n: Int): Either<String, Int> = either {
+    ensure(n > 0) { save(n); "no" }
+    n
+}
+//// rightWrap
+fun f(n: Int): Either<String, Either<String, Unit>> = either {
+    save(n)
+}
+//// toUnitFun
+fun g(n: Int): Unit = save(n).let { }
+fun f(n: Int): Either<String, Int> = either {
+    g(n)
+    n
+}
+//// nullableStmt
+fun maybeSave(n: Int): Either<String, Unit>? = if (n > 0) save(n) else null
+fun f(n: Int): Either<String, Int> = either {
+    maybeSave(n)
+    n
+}
+//// mapValues
+fun f(ns: List<Int>): Either<String, Int> = either {
+    val m = ns.associateWith { save(it) }
+    m.size
+}
+//// all
+fun f(ns: List<Int>): Either<String, Boolean> = either {
+    ns.all { save(it) == save(it) }
+}
+//// takeIf
+fun f(n: Int): Either<String, Int> = either {
+    save(n).takeIf { false }
+    n
+}
+//// isCheck
+fun f(n: Int): Either<String, Int> = either {
+    val bad = save(n) is Either.Left
+    n
+}

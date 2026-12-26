@@ -1,0 +1,61 @@
+package probe
+
+//// thisTemplate
+data class Deal(val name: String)
+fun Deal.f(): Either<String, String> = either { "$this" }
+//// thisArg
+data class Deal(val name: String)
+fun <T> show(x: T): String = "$x"
+fun Deal.f(): Either<String, String> = either { show(this) }
+//// thisDotName
+data class Deal(val name: String)
+fun Deal.f(): Either<String, String> = either { this.name }
+//// thisToString
+data class Deal(val name: String)
+fun Deal.f(): Either<String, String> = either { this.toString() }
+//// thisEq
+data class Deal(val name: String)
+fun Deal.f(o: Deal): Either<String, Boolean> = either { this == o }
+//// thisList
+data class Deal(val name: String)
+fun Deal.f(): Either<String, Int> = either { listOf(this).size }
+//// thisLet
+data class Deal(val name: String)
+fun Deal.f(): Either<String, String> = either { this.let { "$it" } }
+//// thisVal
+data class Deal(val name: String)
+fun Deal.f(): Either<String, String> = either { val me = this; "$me" }
+//// thisInLambdaInEither
+data class Deal(val name: String)
+fun Deal.f(): Either<String, String> = either { listOf(1).map { "$this" }.first() }
+//// thisIs
+sealed interface W { data class A(val n: Int) : W; data object B : W }
+fun W.f(): Either<String, Boolean> = either { this is W.A }
+//// thisWhen
+sealed interface W { data class A(val n: Int) : W; data object B : W }
+fun W.f(): Either<String, Int> = either { when (this) { is W.A -> 1; else -> 2 } }
+//// thisMember
+data class Deal(val name: String) {
+    fun f(): Either<String, String> = either { "$this" }
+}
+//// thisMemberArg
+data class Deal(val name: String) {
+    fun f(): Either<String, String> = either { show(this) }
+}
+fun <T> show(x: T): String = "$x"
+//// thisCopy
+data class Deal(val name: String)
+fun Deal.f(): Either<String, Deal> = either { this.copy(name = "b") }
+//// thisTyped
+data class Deal(val name: String)
+fun take(d: Deal): String = d.name
+fun Deal.f(): Either<String, String> = either { take(this) }
+//// thisElvis
+data class Deal(val name: String)
+fun Deal?.f(): Either<String, String> = either { "${this ?: "none"}" }
+//// thisNullCheck
+data class Deal(val name: String)
+fun Deal?.f(): Either<String, Boolean> = either { this == null }
+//// thisTo
+data class Deal(val name: String)
+fun Deal.f(): Either<String, String> = either { "${this to 1}" }

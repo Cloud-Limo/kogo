@@ -1,0 +1,88 @@
+
+//// L1importLongOwnIntExprs
+import PKG.far.rate
+fun rate(x: Int): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String =
+    "${rate(1 + 2)} ${rate(if (n > 0) 1 else 2)} ${rate(when { n > 0 -> 1; else -> 2 })} ${rate(2 * 3 - 1)}"
+//-- .far
+fun rate(x: Long): String = "far long"
+//// L1bimportIntOwnLongExprs
+import PKG.far.rate
+fun rate(x: Long): String = "own long"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String =
+    "${rate(1 + 2)} ${rate(if (n > 0) 1 else 2)}"
+//-- .far
+fun rate(x: Int): String = "far int"
+//// L1csamePackageExprs
+fun rate(x: Int): String = "int"
+fun rate(x: Long): String = "long"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String =
+    "${rate(1 + 2)} ${rate(if (n > 0) 1 else 2)}"
+//// L2ownExtLongPreludeInt
+fun <T> List<T>.take(n: Long): List<T> = emptyList()
+fun String.take(n: Long): String = "own"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String =
+    "${listOf(x, y).take(1 + 0)} ${s.take(if (n > 0) 1 else 2)} ${listOf(x, y).take(n)} ${s.take(-(-1))}"
+//// L3pairArg
+import PKG.far.span
+fun span(p: Pair<Int, Int>): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = span(1 to 2)
+//-- .far
+fun span(p: Pair<Long, Long>): String = "far long"
+//// L4mapSetArg
+import PKG.far.count
+fun count(xs: Set<Int>): String = "own set int"
+fun count(xs: Map<String, Int>): String = "own map int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${count(setOf(1, 2))} ${count(mapOf("a" to 1))}"
+//-- .far
+fun count(xs: Set<Long>): String = "far set long"
+fun count(xs: Map<String, Long>): String = "far map long"
+//// L5lambdaArg
+import PKG.far.make
+fun make(f: () -> Int): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = make { 1 }
+//-- .far
+fun make(f: () -> Long): String = "far long"
+//// L6listOfNullable
+import PKG.far.total
+fun total(xs: List<Int?>): String = "own int?"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = total(listOf(1, null))
+//-- .far
+fun total(xs: List<Long?>): String = "far long?"
+//// L7listArgOwnVsPrelude
+fun <T> List<T>.containsAll(other: List<Long>): String = "own long"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${listOf(x, y).containsAll(listOf(1L, 2L))}"
+//// L8ctorArg
+import PKG.far.Bag
+fun Bag(xs: List<Int>): String = "own fun int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${Bag(listOf(1, 2))}"
+//-- .far
+data class Bag(val xs: List<Long>)
+//// L9extReceiverLiteralList
+import PKG.far.sum2
+fun List<Int>.sum2(): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = listOf(1, 2).sum2()
+//-- .far
+fun List<Long>.sum2(): String = "far long"
+//// L10nestedCall
+import PKG.far.rate
+fun rate(x: Int): String = "own int"
+fun <T> same(v: T): T = v
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${rate(same(1))} ${rate(listOf(1, 2)[0])}"
+//-- .far
+fun rate(x: Long): String = "far long"
+//// L11eitherArg
+import PKG.far.settle
+fun settle(e: Either<String, Int>): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = settle(1.right())
+//-- .far
+fun settle(e: Either<String, Long>): String = "far long"
+//// L12elvisArg
+import PKG.far.rate
+fun rate(x: Int): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val k: Int? = if (n > 0) n else null
+    return "${rate(k ?: 0)}"
+}
+//-- .far
+fun rate(x: Long): String = "far long"

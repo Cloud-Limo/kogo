@@ -1,0 +1,266 @@
+
+data class Tenant(val id: Long, val slug: String)
+data class Admin(val tenant: Long, val person: Long)
+sealed interface Who {
+    data class AdminW(val access: Admin) : Who
+    data class Customer(val bookerId: Long) : Who
+}
+data class StoreCall(val tenant: Tenant, val caller: Long?, val admin: Admin?)
+data class WhoCall(val tenant: Tenant, val who: Who)
+data class Access(val isAdmin: Boolean, val isOwner: Boolean)
+fun storeCall(n: Int, x: Long): StoreCall = StoreCall(Tenant(x, "t"), if (n % 2 == 0) x else null, if (n % 3 == 0) Admin(x, x + 1L) else null)
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.AdminW(Admin(x, x)) else Who.Customer(x)
+//// A1twoReceivers
+val StoreCall.isAdmin: Boolean get() = admin != null
+val WhoCall.isAdmin: Boolean get() = who is Who.AdminW
+fun pass(isAdmin: Boolean): Boolean = !isAdmin
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String =
+    "${storeCall(n, x).isAdmin} ${WhoCall(Tenant(x, s), whoOf(n, x)).isAdmin} ${Access(n > 0, m > 0).isAdmin} ${pass(n > 0)}"
+//// A2internalFun
+val StoreCall.isAdmin: Boolean get() = admin != null
+internal fun isAdmin(c: StoreCall): Boolean = false
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${storeCall(n, x).isAdmin} ${isAdmin(storeCall(n, x))}"
+//// A3funSameReceiver
+val StoreCall.isAdmin: Boolean get() = admin != null
+fun StoreCall.isAdmin(): Boolean = false
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${storeCall(n, x).isAdmin} ${storeCall(n, x).isAdmin()}"
+//// A4functionTypedExtVal
+val StoreCall.isAdmin: () -> Boolean get() = { admin != null }
+fun StoreCall.isAdmin(): Boolean = false
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${storeCall(n, x).isAdmin()}"
+//// A5bareExtValBesideTopVal
+val isAdmin: Boolean = false
+val StoreCall.isAdmin: Boolean get() = admin != null
+fun StoreCall.f(): Boolean = isAdmin
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${storeCall(n, x).f()} $isAdmin"
+//// A6bareMemberBesideExtVals
+val StoreCall.isAdmin: Boolean get() = admin != null
+val isOwner: Boolean = false
+fun Access.f(): String = "$isAdmin $isOwner"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = Access(n > 0, m > 0).f()
+//// A7bareInLambda
+val StoreCall.isAdmin: Boolean get() = admin != null
+fun StoreCall.f(xs: List<Int>): String = "${xs.map { isAdmin }} ${xs.filter { isAdmin && it > 0 }}"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = storeCall(n, x).f(listOf(n, m))
+//// A8localShadowsExtVal
+val StoreCall.isAdmin: Boolean get() = admin != null
+fun StoreCall.f(): String {
+    val before = isAdmin
+    val isAdmin = !before
+    return "$before $isAdmin ${this.isAdmin}"
+}
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = storeCall(n, x).f()
+//// A9paramShadowsMember
+fun Access.f(isAdmin: Boolean): String = "$isAdmin ${this.isAdmin} $isOwner"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = Access(n > 0, m > 0).f(n <= 0)
+//// A10extValNamedAsOwnMember
+val Access.isOwner: Boolean get() = false
+fun Access.f(): String = "$isOwner ${this.isOwner}"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${Access(n > 0, m > 0).isOwner} ${Access(n > 0, m > 0).f()}"
+//// A11extValOnInterfaceBesideVariantMember
+val Who.bookerId: Long get() = -1L
+fun f(w: Who): String = when (w) {
+    is Who.Customer -> "c ${w.bookerId}"
+    is Who.AdminW -> "a ${w.bookerId}"
+}
+fun g(w: Who): String = "${w.bookerId} ${if (w is Who.Customer) w.bookerId else -2L} ${Who.Customer(7L).bookerId}"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${f(whoOf(n, x))} ${g(whoOf(m, y))}"
+//// A12extFunBesideProperty
+data class Row(val isConfirmed: Boolean, val notes: String)
+internal fun Row.isConfirmed(admin: Boolean): Boolean? = if (admin) isConfirmed else null
+fun Row.notes(admin: Boolean): String = if (admin) notes else ""
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${Row(n > 0, s).isConfirmed(m > 0)} ${Row(n > 0, s).isConfirmed} ${Row(n > 0, s).notes(m > 0)}"
+//// A13extValOnVariantBesideInterfaceExt
+val Who.label: String get() = "who"
+val Who.Customer.label: String get() = "customer"
+fun f(w: Who): String = if (w is Who.Customer) w.label else w.label
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${f(whoOf(n, x))} ${Who.Customer(x).label} ${whoOf(n, x).label}"
+//// A14extFunOnVariantBesideInterfaceExt
+fun Who.rank(): Int = 0
+fun Who.Customer.rank(): Int = 1
+fun f(w: Who): Int = if (w is Who.Customer) w.rank() else w.rank()
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${f(whoOf(n, x))} ${Who.Customer(x).rank()} ${whoOf(n, x).rank()}"
+//// A15extValNullableReceiverTypes
+val Admin.isAdmin: Boolean get() = true
+val StoreCall.isAdmin: Boolean get() = admin?.isAdmin ?: false
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${storeCall(n, x).isAdmin} ${storeCall(n, x).admin?.isAdmin}"
+//// B1funExtValProperty
+val StoreCall.who: Who? get() = admin?.let { Who.AdminW(it) } ?: caller?.let { Who.Customer(it) }
+fun StoreCall.requireWho(): Either<String, WhoCall> = either { WhoCall(tenant, who ?: raise("not a booker")) }
+fun who(n: Int, x: Long): Either<String, WhoCall> = either { storeCall(n, x).requireWho().bind() }
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${who(n, x)} ${who(m, y).map { it.who }}"
+//// B2localNamedAsExtVal
+val StoreCall.who: Who? get() = admin?.let { Who.AdminW(it) } ?: caller?.let { Who.Customer(it) }
+fun f(call: StoreCall): Either<String, String> = either {
+    val who = call.who ?: raise("nobody")
+    if (who is Who.AdminW) "admin ${who.access.person}" else "other"
+}
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${f(storeCall(n, x))}"
+//// B3localNamedAsFun
+fun tenant(n: Int, x: Long): Tenant? = if (n > 0) Tenant(x, "t") else null
+fun f(n: Int, x: Long): Either<String, String> = either {
+    val tenant = tenant(n, x) ?: raise("unknown storefront")
+    "${tenant.id} ${tenant.slug}"
+}
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${f(n, x)}"
+//// B4paramNamedAsFun
+fun maybe(n: Int): Int = n + 1
+fun f(maybe: Int): String = "$maybe ${maybe(maybe)}"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = f(n)
+//// B5extValCallerId
+val WhoCall.callerId: Long? get() = who.let { if (it is Who.Customer) it.bookerId else null }
+val WhoCall.admin: Admin? get() = who.let { if (it is Who.AdminW) it.access else null }
+val callerId: Long? = -5L
+fun WhoCall.f(): String = "$callerId $admin ${this.callerId}"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = WhoCall(Tenant(x, s), whoOf(n, x)).f()
+//// C1whenRoles
+enum class Role { ADMIN, OWNER, PAYER }
+private fun Access.has(role: Role): Boolean = when (role) {
+    Role.ADMIN -> isAdmin
+    Role.OWNER -> isOwner
+    Role.PAYER -> false
+}
+fun Access.require(roles: Set<Role>, open: Boolean, action: () -> String): Either<String, Long> = when {
+    roles.none { has(it) } -> "You do not have permission to ${action()} this booking".left()
+    !open -> "You cannot ${action()} it".left()
+    else -> 1L.right()
+}
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String =
+    "${Access(n > 0, m > 0).require(setOf(Role.ADMIN, Role.OWNER), x > 0L) { s }} ${Access(n > 0, m > 0).require(setOf(Role.PAYER), true) { "pay" }}"
+//// C2requireBesidePrelude
+fun Access.require(ok: Boolean, why: () -> String): String = if (ok) "ok" else why()
+fun Access.f(n: Int): String {
+    require(n > -1000) { "prelude's" }
+    return this.require(n > 0) { "own" } + require(isAdmin) { "bare" }
+}
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = Access(n > 0, m > 0).f(n)
+//// C3ensureChain
+fun check(site: String?, origin: String?, own: String?, extra: List<String>, token: String?, sent: String?): Either<String, Unit> = either {
+    ensure(site == null || site == "same-origin" || site == "none") { "Invalid origin" }
+    ensure(origin == null || origin == own || origin in extra) { "Invalid origin 2" }
+    ensure(token == null || token == (sent ?: "")) { "Invalid CSRF token" }
+}
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String =
+    "${check(s.takeIf { n > 0 }, s.takeIf { m > 0 }, "a".takeIf { n > 1 }, listOf("a", s), s.takeIf { x > 0L }, s.takeIf { y > 0L })}"
+//// C4mapOnGate
+fun opsAdmin(n: Int, x: Long): Either<String, StoreCall> = either {
+    ensure(n > 0) { "You must be an admin to do this." }
+    storeCall(n, x)
+}
+val StoreCall.whoCall: WhoCall get() = WhoCall(tenant, Who.AdminW(admin ?: Admin(0L, 0L)))
+fun adminAsWho(n: Int, x: Long): Either<String, WhoCall> = opsAdmin(n, x).map { it.whoCall }
+fun atEitherDoor(h: String?, n: Int, x: Long): Either<String, StoreCall> = if (h != null) opsAdmin(n, x) else storeCall(n, x).right()
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${adminAsWho(n, x)} ${atEitherDoor(s.takeIf { m > 0 }, n, x).map { it.tenant.id }}"
+//// C5letElvisRaise
+data class Seen(val row: Long, val isOwner: Boolean)
+fun visible(w: Who, id: Long): Seen? = if (id % 2L == 0L) Seen(id, w is Who.Customer && w.bookerId == id) else null
+fun requireVisible(call: WhoCall, id: Long): Either<String, Access> = either {
+    val who = call.who
+    visible(who, id)?.let { Access(who is Who.AdminW, it.isOwner) } ?: raise("You are not authorised to view this booking")
+}
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${requireVisible(WhoCall(Tenant(x, s), whoOf(n, x)), y)}"
+//// C6raiseInLambda
+fun all(xs: List<Long>): Either<String, List<Long>> = either { xs.map { it.takeIf { v -> v > 0L } ?: raise("neg $it") } }
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${all(listOf(x, y, 1L))}"
+//// D1importedFunOwnFunByType
+import PKG.far.loggedIn
+private fun loggedIn(s: String, n: Int): String = "own $s $n"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${loggedIn(x)} ${loggedIn(s, n)}"
+//-- .far
+fun loggedIn(id: Long): Either<String, Long> = either { ensure(id > 0L) { "not logged in" }; id }
+//// D3importedExtValOwnExtVal
+import PKG.far.Session
+import PKG.far.isAdmin
+val StoreCall.isAdmin: Boolean get() = admin != null
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${storeCall(n, x).isAdmin} ${Session(x).isAdmin}"
+//-- .far
+data class Session(val id: Long)
+val Session.isAdmin: Boolean get() = id > 0L
+//// D4importedNullableOwn
+import PKG.far.gate
+fun gate(x: Long?): String = "own maybe"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = gate(x.takeIf { n > 0 })
+//-- .far
+fun gate(x: Long): String = "far sure"
+//// D7importedExtFunOwnTopFun
+import PKG.far.gate
+fun gate(s: String): String = "own top"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${s.gate()} ${gate(s)}"
+//-- .far
+fun String.gate(): String = "far ext"
+//// D11importedCtorOwnFun
+import PKG.far.Mark
+fun Mark(a: Long): String = "own fun"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${Mark(x)} ${Mark(x, y)}"
+//-- .far
+data class Mark(val a: Long, val b: Long)
+//// D12importedFunOwnType
+import PKG.far.Mark
+data class Mark(val a: Long)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${Mark(x)}"
+//-- .far
+fun Mark(a: Long): String = "far fun"
+//// D14importedTopValOwnExtVal
+import PKG.far.isAdmin
+val StoreCall.isAdmin: Boolean get() = admin != null
+fun StoreCall.f(): Boolean = isAdmin
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${storeCall(n, x).f()}"
+//-- .far
+val isAdmin: Boolean = false
+//// D15ownTopValImportedExtVal
+import PKG.far.Session
+import PKG.far.isAdmin
+val isAdmin: Boolean = false
+fun Session.f(): Boolean = isAdmin
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${Session(x).f()}"
+//-- .far
+data class Session(val id: Long)
+val Session.isAdmin: Boolean get() = id > 0L
+//// D16importedTopFunOwnExtFun
+import PKG.far.rate
+fun StoreCall.rate(k: Long): String = "own ext"
+fun StoreCall.f(): String = rate(1L)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = storeCall(n, x).f()
+//-- .far
+fun rate(k: Long): String = "far top"
+//// D17ownTopFunOwnExtFun
+fun rate(k: Long): String = "top"
+fun StoreCall.rate(k: Long): String = "ext"
+fun StoreCall.f(): String = rate(1L)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${storeCall(n, x).f()} ${rate(2L)}"
+//// D18ownTopFunImportedExtFun
+import PKG.far.Session
+import PKG.far.rate
+fun rate(k: Long): String = "own top"
+fun Session.f(): String = rate(1L)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = Session(x).f()
+//-- .far
+data class Session(val id: Long)
+fun Session.rate(k: Long): String = "far ext"
+//// D19importedTopFunOwnExtFunOtherArgs
+import PKG.far.rate
+fun StoreCall.rate(k: Long, j: Long): String = "own ext"
+fun StoreCall.f(): String = rate(1L) + rate(1L, 2L)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = storeCall(n, x).f()
+//-- .far
+fun rate(k: Long): String = "far top"
+//// D20importedValOwnFunSameName
+import PKG.far.notAdmin
+fun notAdmin(): String = "own fun"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "$notAdmin ${notAdmin()}"
+//-- .far
+val notAdmin: String = "far val"
+//// D21importAsBesideOwn
+import PKG.far.check as verify
+fun verify(x: String): String = "own"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${verify(x)} ${verify(s)}"
+//-- .far
+fun check(x: Long): String = "far"
+//// E1propertyOfAnswer
+fun gate(n: Int, x: Long): Either<String, StoreCall> = either { ensure(n > 0) { "no" }; storeCall(n, x) }
+fun work(n: Int, x: Long): Either<String, String> = either {
+    val call = gate(n, x).bind()
+    val id = gate(n, x).bind().tenant.id
+    "${call.tenant.slug} $id ${call.admin?.person} ${call.caller ?: -1L}"
+}
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${work(n, x)}"

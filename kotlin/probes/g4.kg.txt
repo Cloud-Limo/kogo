@@ -1,0 +1,198 @@
+
+val limit: Long = 10L
+data class Cap(val limit: Long, val twice: Long = limit * 2L)
+data class Tag(val name: String)
+sealed interface Who {
+    data class Customer(val bookerId: Long) : Who
+    data object Anon : Who
+}
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.Anon else Who.Customer(x)
+//// V1defaultAtCallSiteLocal
+fun scaled(x: Long, by: Long = limit): Long = x * by
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val limit = y
+    return "${scaled(x)} ${scaled(x, limit)} $limit"
+}
+//// V1bdefaultAtCallSiteParam
+fun scaled(x: Long, by: Long = limit): Long = x * by
+fun use(limit: Long, x: Long): Long = scaled(x)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${use(y, x)}"
+//// V1cdefaultCtorLocal
+data class Fee(val amount: Long, val cap: Long = limit)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val limit = y
+    val fee = Fee(x)
+    return "$fee ${fee.copy(amount = y)} ${Cap(x)} $limit"
+}
+//// V1ddefaultExtReadsMember
+fun Cap.grown(by: Long = limit): Long = twice + by
+data class Other(val limit: Long)
+fun Other.h(c: Cap): Long = c.grown()
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${Other(y).h(Cap(x))} ${Cap(x).grown()} ${Cap(x).grown(y)}"
+//// V1edefaultInLambda
+fun scaled(x: Long, by: Long = limit): Long = x * by
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${listOf(x, y).map { limit -> scaled(limit) }}"
+//// V1fdefaultReadsEarlierParamShadow
+fun pay(amount: Long, tip: Long = amount / 10L, total: Long = amount + tip): String = "$amount $tip $total"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val amount = y
+    val tip = 7L
+    return "${pay(x)} ${pay(x, total = amount)} ${pay(tip = tip, amount = x)}"
+}
+//// V1gdefaultCallsFunShadowedLocally
+fun base(): Long = 3L
+fun scaled(x: Long, by: Long = base()): Long = x * by
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    fun base(): Long = 100L
+    return "${scaled(x)} ${base()}"
+}
+//// V2memberLongExtInt
+interface Shop { fun rate(x: Long): String }
+data class S(val k: Int) : Shop { override fun rate(x: Long): String = "member long" }
+fun Shop.rate(x: Int): String = "ext int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val shop: Shop = S(n)
+    return "${shop.rate(1)} ${shop.rate(x)} ${S(n).rate(1)}"
+}
+//// V2bpropLongExtInt
+data class D(val rate: (Long) -> String)
+fun D.rate(x: Int): String = "ext int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val d = D({ "prop $it" })
+    return "${d.rate(1)} ${d.rate(x)}"
+}
+//// V3listArg
+import PKG.far.total
+fun total(xs: List<Int>): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = total(listOf(1, 2))
+//-- .far
+fun total(xs: List<Long>): String = "far long"
+//// V3bsetArgOwn
+fun total(xs: Set<Long>): String = "long"
+fun total(xs: Set<Int>, k: Int = 0): String = "int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = total(setOf(1, 2))
+//// V4extCopy
+fun Tag.copy(name: String, again: Boolean): Tag = Tag(name + name)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${Tag(s).copy(name = "a")} ${Tag(s).copy("b", true)}"
+//// V4bextCopySame
+fun Tag.copy(name: String): Tag = Tag(name + name)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${Tag(s).copy(name = "a")} ${Tag(s).copy("b")}"
+//// V5minusLiteralCall
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String =
+    "${-1L.coerceAtLeast(0L)} ${-1L.coerceAtMost(x)} ${-x.coerceAtLeast(0L)} ${-1.toLong()} ${- 2L.coerceAtLeast(y)} ${-(1L).coerceAtLeast(0L)} ${(-1L).coerceAtLeast(0L)} ${-n.toLong().coerceAtLeast(0L)} ${-1.toString().length} ${-s.length.toLong().coerceAtLeast(2L)} ${-2147483647.toLong().coerceAtMost(x)}"
+//// V5bdanglingElse
+fun f(a: Boolean, b: Boolean): String {
+    var out = "none"
+    if (a) if (b) out = "ab" else out = "a-not-b"
+    return out
+}
+fun g(a: Boolean, b: Boolean): String = if (a) if (b) "ab" else "a-not-b" else "not-a"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${f(n > 0, m > 0)} ${g(n > 0, m > 0)}"
+//// V5cprecedence
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val a: Long? = if (n > 0) x else null
+    val xs = listOf(x, y)
+    return "${a ?: y == x} ${a ?: 0L in xs} ${1 + 2 to 3 * 4} ${x to y == y to x} ${n in 0..m - 1} ${n !in 0 until m + 1} ${!xs.isEmpty() && x in xs} ${1 + if (n > 0) 2 else 3 + 4} ${x < y == n < m} ${a == null == (n <= 0)} ${-n % 3} ${-n * -m} ${n - -m} ${a?.let { it + 1L } ?: -1L}"
+}
+//// V5dtemplates
+data class P(val a: Long, val xs: List<Long>)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val p = P(x, listOf(y))
+    val a_b = n
+    val xs = listOf(x, y)
+    return "$p.a ${p.a}b $a_b$n$m $xs[0] ${xs[0]} $s.length ${s.length} \$n $ n $$n ${'$'}n ${"$n${"$m"}"} $n-$m $n.$m ${n}L"
+}
+//// V5enewlines
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val a = x
+        .coerceAtLeast(0L)
+        .coerceAtMost(100L)
+    val b = if (n > 0) x
+    else y
+    val c = x +
+        y
+    val d = n > 0 &&
+        m > 0
+        || x > y
+    val e = listOf(
+        x,
+        y,
+    )
+    val f = x.takeIf { it > 0L }
+        ?: y.takeIf { it > 0L }
+        ?: 0L
+    return "$a $b $c $d $e $f"
+}
+//// V6literalTyping
+fun wide(x: Long): Long = x
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val a: Long = 2147483647
+    val b: Long = -1
+    val c: Long = 100000 * 100000L
+    val d = 100000 * 100000
+    val e = 2147483647 + 1
+    return "$a $b $c $d $e ${wide(5)} ${wide(-5)} ${x + 1} ${x * 1000000 * 1000000} ${n * 1000000 * 1000000} ${1000000 * 1000000 * x} ${n + 2147483647} ${x == 0L} ${listOf<Long>(1, 2)}"
+}
+//// V6bliteralSum
+fun wide(x: Long): Long = x
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val a: Long = 2147483647 + 1
+    return "$a ${wide(2147483647 + 1)} ${wide(100000 * 100000)}"
+}
+//// I2isExpr
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val w = whoOf(n, x)
+    val v: Who? = if (m > 0) whoOf(m, y) else null
+    val a = w is Who.Customer
+    val b = w !is Who.Customer
+    val c = v is Who.Customer
+    val d = v !is Who.Customer
+    val e = w is Who.Anon == a
+    val f = !(w is Who.Anon) && w !is Who.Anon
+    val g = if (v is Who.Customer) v.bookerId else -1L
+    val h = if (v !is Who.Customer) -2L else v.bookerId
+    val i = v is Who.Anon || v == null
+    return "$a $b $c $d $e $f $g $h $i ${listOf(w, w).filter { it is Who.Customer }.size} ${listOf(w).all { it !is Who.Anon }}"
+}
+//// I2withIndex
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val xs = listOf(x, y, x + y)
+    var out = ""
+    for ((i, v) in xs.withIndex()) {
+        if (i == m) continue
+        out += "$i=$v "
+    }
+    for ((i, c) in s.split("").withIndex()) out += "$i$c"
+    return out
+}
+//// I2dropLast
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val xs = listOf(x, y, x + y)
+    return "${xs.dropLast(n)} ${xs.dropLast(0)} ${xs.dropLast(5)} ${xs.lastOrNull()} ${xs.lastOrNull { it > 0L }} ${listOf<Long>().lastOrNull()} ${xs.drop(1).dropLast(1)}"
+}
+//// I2toMap
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val ps = listOf(x to "a", y to "b", x to "c", (x + y) to s)
+    val mp = ps.toMap()
+    return "$mp ${mp.size} ${mp[x]} ${listOf<Pair<Long, Long>>().toMap()} ${ps.map { it.second to it.first }.toMap()}"
+}
+//// I2letRaise
+fun f(x: Long?): Either<String, Long> = either {
+    x?.let { if (it < 0L) raise("neg $it") }
+    x ?: 0L
+}
+fun g(x: Long?): Either<String, Long> = either {
+    x?.let { raise("had $it") }
+    1L
+}
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${f(x.takeIf { n > 0 })} ${g(y.takeIf { m > 0 })}"
+//// I2typeNameBesideParam
+enum class Tier { Gold, Plain }
+data class Deal(val name: String, val tier: Tier = Tier.Gold, val Tier: String = "later")
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${Deal(s)}"
+//// I2typeNameBesideExtVal
+enum class Tier { Gold, Plain }
+data class Deal(val name: String)
+val Deal.tier: Tier get() = if (name == "") Tier.Plain else Tier.Gold
+fun Deal.f(): String = "$tier ${Tier.Gold} ${Tier.valueOf("Plain")} ${Tier.entries}"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = Deal(s).f()

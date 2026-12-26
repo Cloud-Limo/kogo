@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Loop kogo check over a directory; delete each refused case line or
+enclosing top-level declaration in the listed files, and log why."""
+import json, re, subprocess, sys, os
+root, log = sys.argv[1], sys.argv[2]
+only = sys.argv[3:]  # path substrings allowed to be edited
+reasons = {}  # deleted top-level name -> reason
+out = open(log, 'a')
+def decl_name(line):
+    m = re.match(r'(?:(?:private|internal|data|sealed|enum|override|inline)\s+)*(?:fun|val|var|class|interface|object|typealias)\s+(?:<[^>]*>\s*)?(?:[\w<>?, .]*\.)?(\w+)', line)
+    return m.group(1) if m else None
+for rnd in range(60):
+    p = subprocess.run(['/tmp/kogo'] + os.environ.get('KOGOCMD', 'check').split() + [root] + os.environ.get('KOGOARGS', '').split(), capture_output=True, text=True)
+    errs = [json.loads(l) for l in (p.stdout + p.stderr).splitlines() if l.startswith('{')]
+    if not errs:
+        print('clean after', rnd, 'rounds'); break
+    byfile = {}
+    for e in errs: byfile.setdefault(e['file'], []).append(e)
+    changed = False
+    for f, es in byfile.items():
+        if not any(s in f for s in only):
+            print('NOT MINE', f, es[0]); continue
+        lines = open(f).read().split('\n')
+        kill = set()
+        for e in es:
+            i = e['line'] - 1
+            why = e['code']
+            if why == 'unknown-name':
+                m = re.search(r'^(\S+) is not in scope|no property (\w+)|^a \S+ has no (?:property|function) (\w+)', e['message'])
+                why = 'unknown-name: ' + e['message'][:90]
+                for nm, r in reasons.items():
+                    if re.search(r'\b' + re.escape(nm) + r'\b', e['message'].split(':')[0]):
+                        why = 'uses ' + nm + ' (' + r + ')'; break
+            # find case line or enclosing top-level decl
+            j = i
+            while j >= 0 and not (re.match(r'    "\w+" ->', lines[j]) or (lines[j][:1] not in ('', ' ', '\t', '}', ')') and not lines[j].startswith('//'))):
+                j -= 1
+            if j < 0: print('??', e); continue
+            if re.match(r'    "\w+" ->', lines[j]):
+                k = j + 1
+                while k < len(lines) and not (re.match(r'    ("\w+"|else) ->', lines[k]) or re.match(r'    //', lines[k]) or lines[k].startswith('}')):
+                    k += 1
+                nm = re.match(r'    "(\w+)"', lines[j]).group(1)
+                if j not in kill: out.write(f'CASE {nm} {f}:{e["line"]} {why}\n')
+                kill.update(range(j, k))
+            else:
+                k = j + 1
+                while k < len(lines) and (lines[k][:1] in (' ', '\t', '') ):
+                    if lines[k] == '' : break
+                    k += 1
+                if k < len(lines) and lines[k][:1] in ('}', ')'):
+                    # consume closing lines like "}" or ") {...}"
+                    k += 1
+                    while k < len(lines) and lines[k][:1] in (' ', '\t', '}') and lines[k] != '':
+                        k += 1
+                nm = decl_name(lines[j]) or lines[j][:40]
+                if j not in kill:
+                    out.write(f'DECL {nm} {f}:{e["line"]} {why}\n')
+                    reasons.setdefault(nm, why if not why.startswith('uses') else why)
+                kill.update(range(j, k))
+        if kill:
+            changed = True
+            open(f, 'w').write('\n'.join(l for n, l in enumerate(lines) if n not in kill))
+    if not changed:
+        print('stuck'); [print(json.dumps(e)[:300]) for e in errs[:20]]; break
+out.flush()

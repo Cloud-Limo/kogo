@@ -1,0 +1,69 @@
+package probe
+
+//// genExt
+data class Deal(val name: String)
+fun <T> T.tag(): String = "tag"
+fun Deal.f(): Either<String, String> = either { this.tag() }
+//// genExtBare
+data class Deal(val name: String)
+fun <T> T.tag(): String = "tag"
+fun Deal.f(): Either<String, String> = either { tag() }
+//// thisEquals
+data class Deal(val name: String)
+fun Deal.f(o: Deal): Either<String, Boolean> = either { this.equals(o) }
+//// thisHash
+data class Deal(val name: String)
+fun Deal.f(): Either<String, Int> = either { this.hashCode() }
+//// bareHash
+data class Deal(val name: String)
+fun Deal.f(): Either<String, Int> = either { hashCode() }
+//// bareToString
+data class Deal(val name: String)
+fun Deal.f(): Either<String, String> = either { toString() }
+//// bareToStringNoEither
+data class Deal(val name: String)
+fun Deal.f(): String = toString()
+//// bareCopy
+data class Deal(val name: String)
+fun Deal.f(): Either<String, Deal> = either { copy(name = "b") }
+//// bareEquals
+data class Deal(val name: String)
+fun Deal.f(o: Deal): Either<String, Boolean> = either { equals(o) }
+//// thisLetDot
+data class Deal(val name: String)
+fun Deal.f(): Either<String, String> = either { this.let { it.name } }
+//// thisInvoke
+data class Deal(val name: String, val invoke: String)
+fun Deal.f(): Either<String, String> = either { this.invoke }
+//// txThis
+data class Deal(val name: String)
+fun Deal.f(db: Db): String = db.tx { "$this" }
+//// txThisName
+data class Deal(val name: String)
+fun Deal.f(db: Db): String = db.tx { this.name }
+//// txBareName
+data class Deal(val name: String)
+fun Deal.f(db: Db): String = db.tx { name }
+//// txBareQuery
+data class Deal(val name: String, val query: String)
+fun Deal.f(db: Db): String = db.tx { query }
+//// extOnString
+fun String.f(): Either<String, Int> = either { length }
+//// extOnStringThis
+fun String.f(): Either<String, Int> = either { this.length }
+//// extOnListThis
+fun List<Long>.f(): Either<String, Int> = either { this.size }
+//// extOnListMap
+fun List<Long>.f(): Either<String, List<Long>> = either { this.map { it + 1 } }
+//// extOnListBareMap
+fun List<Long>.f(): Either<String, List<Long>> = either { map { it + 1 } }
+//// extEitherThisMap
+fun Either<String, Long>.f(): Either<String, Long> = either { this.map { it + 1 }.bind() }
+//// extEitherThisBind
+fun Either<String, Long>.f(): Either<String, Long> = either { this.bind() + 1 }
+//// extEitherBareBind
+fun Either<String, Long>.f(): Either<String, Long> = either { bind() + 1 }
+//// extEitherThisFold
+fun Either<String, Long>.f(): Either<String, Long> = either { this.fold({ 0L }, { it }) }
+//// extEitherThisGetOrElse
+fun Either<String, Long>.f(): Either<String, Long> = either { this.getOrElse { 0L } }

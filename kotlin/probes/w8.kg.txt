@@ -1,0 +1,70 @@
+package probe
+
+enum class Tier { Gold, Plain }
+sealed interface V {
+    data class C(val n: Long) : V
+    data object A : V
+}
+sealed interface Outer {
+    data class One(val v: V) : Outer
+    data object Two : Outer
+}
+//// enumNullable
+fun f(t: Tier?): String = when (t) { Tier.Gold -> "g"; Tier.Plain -> "p" }
+//// enumNullableWithNull
+fun f(t: Tier?): String = when (t) { Tier.Gold -> "g"; Tier.Plain -> "p"; null -> "n" }
+//// sealedNullable
+fun f(v: V?): String = when (v) { is V.C -> "c"; V.A -> "a" }
+//// sealedNullableIs
+fun f(v: V?): String = when (v) { is V.C -> "c"; is V.A -> "a" }
+//// sealedNullableWithNull
+fun f(v: V?): String = when (v) { is V.C -> "c"; is V.A -> "a"; null -> "n" }
+//// boolNullable
+fun f(b: Boolean?): String = when (b) { true -> "t"; false -> "f" }
+//// boolFull
+fun f(b: Boolean): String = when (b) { true -> "t"; false -> "f" }
+//// enumMissing
+fun f(t: Tier): String = when (t) { Tier.Gold -> "g" }
+//// sealedMissing
+fun f(v: V): String = when (v) { is V.C -> "c" }
+//// stmtMissing
+fun f(v: V): String { when (v) { is V.C -> return "c" }; return "x" }
+//// stmtEnumMissing
+fun f(t: Tier): String { when (t) { Tier.Gold -> return "g" }; return "x" }
+//// pathSubject
+fun f(o: Outer.One): String = when (o.v) { is V.C -> "c"; V.A -> "a" }
+//// safeSubject
+fun f(o: Outer.One?): String = when (o?.v) { is V.C -> "c"; V.A -> "a" }
+//// safeSubjectNull
+fun f(o: Outer.One?): String = when (o?.v) { is V.C -> "c"; V.A -> "a"; null -> "n" }
+//// narrowedThenWhen
+fun f(v: V?): String { if (v == null) return "n"; return when (v) { is V.C -> "c"; V.A -> "a" } }
+//// requireThenWhen
+fun f(v: V?): String { require(v != null) { "no" }; return when (v) { is V.C -> "c"; V.A -> "a" } }
+//// elvisSubject
+fun f(v: V?): String = when (v ?: V.A) { is V.C -> "c"; V.A -> "a" }
+//// eitherWhen
+fun f(e: Either<String, V>): String = when (e) { is Either.Left -> "l"; is Either.Right -> "r" }
+//// eitherNullableWhen
+fun f(e: Either<String, V>?): String = when (e) { is Either.Left -> "l"; is Either.Right -> "r" }
+//// enumDup
+fun f(t: Tier): String = when (t) { Tier.Gold -> "g"; Tier.Gold -> "g2"; Tier.Plain -> "p" }
+//// whenNoSubjectNoElse
+fun f(n: Int): String = when { n > 0 -> "p"; n <= 0 -> "n" }
+//// whenValUnit
+fun f(v: V) { val u = when (v) { is V.C -> {} } }
+//// ifNoElseValue
+fun f(n: Int): String { val s = if (n > 0) "p"; return "$s" }
+//// enumEntriesCompared
+fun f(t: Tier?): String = when (t) { Tier.Gold, null -> "g"; Tier.Plain -> "p" }
+//// lambdaWhen
+fun f(ts: List<Tier?>): List<String> = ts.map { when (it) { Tier.Gold -> "g"; Tier.Plain -> "p" } }
+//// genericWhen
+fun <T> pick(x: T): T = x
+fun f(t: Tier?): String = when (pick(t)) { Tier.Gold -> "g"; Tier.Plain -> "p" }
+//// mapGetWhen
+fun f(m: Map<String, Tier>): String = when (m["a"]) { Tier.Gold -> "g"; Tier.Plain -> "p" }
+//// firstOrNullWhen
+fun f(ts: List<Tier>): String = when (ts.firstOrNull()) { Tier.Gold -> "g"; Tier.Plain -> "p" }
+//// valueOfWhen
+fun f(e: Either<String, Tier>): String = when (e.getOrNull()) { Tier.Gold -> "g"; Tier.Plain -> "p" }

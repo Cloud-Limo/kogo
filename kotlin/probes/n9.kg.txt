@@ -1,0 +1,122 @@
+package probe
+
+data class Box<T>(val v: T)
+data class Deal(val name: String, val price: Long?)
+fun <T> same(a: T, b: T): T = if ("$a" == "") a else b
+fun <T> pick(x: T): T = x
+fun <T> orNull(x: T, c: Boolean): T? = if (c) x else null
+fun <T, R> conv(x: T, g: (T) -> R): R = g(x)
+fun need(x: Long): String = "$x"
+fun needs(xs: List<Long>): String = "$xs"
+//// sameNull
+fun f(x: Long): String = need(same(x, null))
+//// pickNull
+fun f(x: Long?): String = need(pick(x))
+//// boxNull
+fun f(x: Long?): String = need(Box(x).v)
+//// boxNullTyped
+fun f(x: Long?): String { val b: Box<Long> = Box(x); return need(b.v) }
+//// listNull
+fun f(x: Long?): String = needs(listOf(x))
+//// listNullLit
+fun f(x: Long): String = needs(listOf(x, null))
+//// mapIfNull
+fun f(xs: List<Long>): String = needs(xs.map { if (it > 0) it else null })
+//// mapWhenNull
+fun f(xs: List<Long>): String = needs(xs.map { when { it > 0 -> it; else -> null } })
+//// mapElvis
+fun f(xs: List<Long?>): String = needs(xs.map { it })
+//// mapProp
+fun f(ds: List<Deal>): String = needs(ds.map { it.price })
+//// mapPropRef
+fun f(ds: List<Deal>): String = needs(ds.map(Deal::price))
+//// convNull
+fun f(d: Deal): String = need(conv(d) { it.price })
+//// orNullCall
+fun f(x: Long): String = need(orNull(x, true))
+//// ifNull
+fun f(x: Long, c: Boolean): String { val y = if (c) x else null; return need(y) }
+//// whenNull
+fun f(x: Long, c: Boolean): String { val y = when { c -> x; else -> null }; return need(y) }
+//// elvisNull
+fun f(x: Long?, y: Long?): String = need(x ?: y)
+//// lambdaVal
+fun f(x: Long?): String { val g = { x }; return need(g()) }
+//// lambdaTyped
+fun f(x: Long?): String { val g: () -> Long = { x }; return need(g()) }
+//// lambdaReturnNull
+fun f(xs: List<Long>): String { val g: (Long) -> Long = { if (it > 0) it else null }; return need(g(1L)) }
+//// firstOfNullable
+fun f(xs: List<Long?>): String = need(xs.first())
+//// getOrElseNull
+fun f(e: Either<String, Long>): String = need(e.getOrElse { null })
+//// foldNull
+fun f(e: Either<String, Long>): String = need(e.fold({ null }, { it }))
+//// eitherMapNull
+fun f(e: Either<String, Deal>): Either<String, Long> = e.map { it.price }
+//// eitherBlockNull
+fun f(d: Deal): Either<String, Long> = either { d.price }
+//// rightNull
+fun f(d: Deal): Either<String, Long> = d.price.right()
+//// pairNull
+fun f(d: Deal): String = need((d.price to 1).first)
+//// destructNull
+fun f(d: Deal): String { val (n, p) = d; return need(p) }
+//// forNull
+fun f(xs: List<Long?>): String { var out = ""; for (x in xs) out += need(x); return out }
+//// forEachNull
+fun f(xs: List<Long?>): String { var out = ""; xs.forEach { out += need(it) }; return out }
+//// mapGet
+fun f(m: Map<String, Long>): String = need(m["a"])
+//// mapGetValueNullable
+fun f(m: Map<String, Long?>): String = need(m.getValue("a"))
+//// mapValues
+fun f(m: Map<String, Long?>): String = needs(m.values.toList())
+//// mapEntries
+fun f(m: Map<String, Long?>): String = needs(m.map { it.value })
+//// mapEntriesDestr
+fun f(m: Map<String, Long?>): String = needs(m.map { (k, v) -> v })
+//// filterNot
+fun f(xs: List<Long?>): String = needs(xs.filter { it != null })
+//// filterNotNullOk
+fun f(xs: List<Long?>): String = needs(xs.filterNotNull())
+//// mapNotNullOk
+fun f(ds: List<Deal>): String = needs(ds.mapNotNull { it.price })
+//// plusNull
+fun f(xs: List<Long>, x: Long?): String = needs(xs + x)
+//// plusNullList
+fun f(xs: List<Long>, ys: List<Long?>): String = needs(xs + ys)
+//// copyNull
+fun f(b: Box<Long>, x: Long?): String = need(b.copy(v = x).v)
+//// defaultNull
+fun g(x: Long = null): String = need(x)
+//// returnNull
+fun g(x: Long?): Long = x
+//// returnNullBlock
+fun g(x: Long?): Long { return x }
+//// returnNullLambda
+fun g(xs: List<Long?>): List<Long> = xs.map { return@map it }
+//// takeIfNull
+fun f(x: Long): String = need(x.takeIf { it > 0 })
+//// letNull
+fun f(x: Long?): String = need(x?.let { it + 1 })
+//// safeCall
+fun f(d: Deal?): String = need(d?.price)
+//// safeCallNonNullProp
+fun f(d: Deal?): String = "${d?.name.length}"
+//// narrowOther
+fun f(a: Deal, b: Deal): String = if (a.price != null) need(b.price) else ""
+//// narrowCopy
+fun f(a: Deal): String = if (a.price != null) need(a.copy(name = "b").price) else ""
+//// narrowShadow
+fun f(a: Deal, ds: List<Deal>): String = if (a.price != null) ds.map { a -> need(a.price) }.first() else ""
+//// narrowShadowLocal
+fun f(x: Long?, xs: List<Long?>): String = if (x != null) xs.map { x -> need(x) }.first() else ""
+//// narrowShadowFor
+fun f(x: Long?, xs: List<Long?>): String { var out = ""; if (x != null) { for (x in xs) out += need(x) }; return out }
+//// narrowLocalFunParam
+fun f(x: Long?): String { if (x == null) return ""; fun g(x: Long?): String = need(x); return g(null) }
+//// narrowDestructShadow
+fun f(x: Long?, p: Pair<Long?, Long?>): String { if (x == null) return ""; val (x, y) = p; return need(x) }
+//// narrowAfterLambdaShadow
+fun f(x: Long?, xs: List<Long?>): String { if (x == null) return ""; return xs.map { x -> "$x" }.first() + need(x) }

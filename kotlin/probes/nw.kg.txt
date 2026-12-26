@@ -1,0 +1,149 @@
+package probe
+
+sealed interface Viewer {
+    data class Customer(val label: String) : Viewer
+    data object Anon : Viewer
+}
+val Viewer.label: String get() = "any viewer"
+fun show(x: Long?): String = "maybe"
+fun show(x: Long): String = "sure"
+fun kind(v: Viewer): String = "viewer"
+fun kind(v: Viewer.Customer): String = "customer"
+data class Box(val price: Long?, val who: Viewer)
+//// requireNull
+fun f(x: Long?): String {
+    require(x != null) { "no" }
+    return show(x)
+}
+//// requireIs
+fun f(v: Viewer): String {
+    require(v is Viewer.Customer) { "no" }
+    return kind(v)
+}
+//// requireIsMember
+fun f(v: Viewer): String {
+    require(v is Viewer.Customer) { "no" }
+    return v.label
+}
+//// checkNull
+fun f(x: Long?): String {
+    check(x != null) { "no" }
+    return show(x)
+}
+//// ensureNull
+fun f(x: Long?): Either<String, String> = either {
+    ensure(x != null) { "no" }
+    show(x)
+}
+//// ensureNotNullStmt
+fun f(x: Long?): Either<String, String> = either {
+    ensureNotNull(x) { "no" }
+    show(x)
+}
+//// elvisValReturn
+fun f(x: Long?): String {
+    val p = x ?: return "none"
+    return show(x) + p
+}
+//// bareMember
+fun Box.f(): String = if (price != null) show(price) else "none"
+//// bareMemberIs
+fun Box.f(): String = if (who is Viewer.Customer) who.label else "none"
+//// localVar
+fun f(a: Long?): String {
+    var x = a
+    return if (x != null) show(x) else "none"
+}
+//// safeLet
+fun f(x: Long?): String = x?.let { show(x) } ?: "none"
+//// eqConst
+fun f(x: Long?): String = if (x == 5L) show(x) else "other"
+//// eqVal
+fun f(x: Long?, y: Long): String = if (x == y) show(x) else "other"
+//// whenElse
+fun f(x: Long?): String = when (x) {
+    null -> "none"
+    else -> show(x)
+}
+//// whenElseIs
+fun f(v: Viewer): String = when (v) {
+    is Viewer.Anon -> "anon"
+    else -> v.label
+}
+//// whenElseIs2
+fun f(v: Viewer): String = when (v) {
+    Viewer.Anon -> "anon"
+    else -> v.label
+}
+//// ifElseIs
+fun f(v: Viewer): String = if (v is Viewer.Anon) "anon" else v.label
+//// ifEqObject
+fun f(v: Viewer): String = if (v == Viewer.Anon) "anon" else v.label
+//// safePathNarrowsRoot
+fun f(b: Box?): String = if (b?.price != null) one(b) else "none"
+fun one(b: Box?): String = "maybe box"
+fun one(b: Box): String = "box"
+//// pathVar
+fun f(b: Box): String = if (b.price != null) show(b.price) else "none"
+//// pathIs
+fun f(b: Box): String = if (b.who is Viewer.Customer) b.who.label else "none"
+//// whileNarrow
+fun f(a: Long?): String {
+    val x = a
+    while (x == null) { return "none" }
+    return show(x)
+}
+//// orReturn
+fun f(x: Long?, y: Long?): String {
+    if (x == null || y == null) return "none"
+    return show(x) + show(y)
+}
+//// andNarrow
+fun f(x: Long?): String = if (x != null && x > 0L) show(x) else "none"
+//// errorNarrow
+fun f(x: Long?): String {
+    if (x == null) error("no")
+    return show(x)
+}
+//// lambdaCapture
+fun f(x: Long?): String {
+    if (x == null) return "none"
+    val g = { show(x) }
+    return g()
+}
+//// notIs
+fun f(v: Viewer): String {
+    if (v !is Viewer.Customer) return "anon"
+    return v.label
+}
+//// isNullOrEmpty
+fun pick(s: String?): String = "maybe"
+fun pick(s: String): String = "sure"
+fun f(s: String?): String = if (!s.isNullOrEmpty()) pick(s) else "none"
+//// takeIfLet
+fun f(x: Long?): String = x.takeIf { it != null }?.let { show(it) } ?: "none"
+//// elvisStmtProp
+fun f(b: Box): String {
+    b.price ?: return "none"
+    return show(b.price)
+}
+//// isAndIs
+fun f(v: Viewer, w: Viewer): String = if (v is Viewer.Customer && w is Viewer.Customer) v.label + w.label else "no"
+//// ifNothingElse
+fun f(v: Viewer): String {
+    if (v is Viewer.Customer) { } else return "anon"
+    return v.label
+}
+//// whenStmtNarrow
+fun f(v: Viewer): String {
+    when (v) {
+        is Viewer.Anon -> return "anon"
+        is Viewer.Customer -> {}
+    }
+    return v.label
+}
+//// reassignedVal
+fun f(a: Long?): String {
+    val x = a ?: 0L
+    return show(x)
+}

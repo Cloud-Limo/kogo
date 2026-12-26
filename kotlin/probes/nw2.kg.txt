@@ -1,0 +1,127 @@
+package probe
+
+sealed interface Viewer {
+    data class Customer(val label: String) : Viewer
+    data object Anon : Viewer
+}
+val Viewer.label: String get() = "any viewer"
+fun show(x: Long?): String = "maybe"
+fun show(x: Long): String = "sure"
+data class Box(val price: Long?, val who: Viewer)
+fun fail(): Nothing = error("no")
+//// initNarrow
+fun f(a: Long): String {
+    val x: Long? = a
+    return show(x)
+}
+//// initNarrowIs
+fun f(s: String): String {
+    val v: Viewer = Viewer.Customer(s)
+    return v.label
+}
+//// varAssign
+fun f(a: Long): String {
+    var x: Long? = null
+    x = a
+    return show(x)
+}
+//// boolVal
+fun f(x: Long?): String {
+    val ok = x != null
+    return if (ok) show(x) else "none"
+}
+//// whenNoSubject
+fun f(x: Long?): String = when {
+    x == null -> "none"
+    else -> show(x)
+}
+//// whenNoSubject2
+fun f(x: Long?, c: Boolean): String = when {
+    x == null -> "none"
+    c -> show(x)
+    else -> "c"
+}
+//// localFun
+fun f(x: Long?): String {
+    if (x == null) return "none"
+    fun g(): String = show(x)
+    return g()
+}
+//// pairFirst
+fun f(p: Pair<Viewer, Int>): String = if (p.first is Viewer.Customer) p.first.label else "anon"
+//// pairFirstNull
+fun f(p: Pair<Long?, Int>): String = if (p.first != null) show(p.first) else "none"
+//// ownNothing
+fun f(x: Long?): String {
+    if (x == null) fail()
+    return show(x)
+}
+//// thisNarrowBare
+fun Viewer.f(): String = if (this is Viewer.Customer) label else "anon"
+//// thisNarrowThis
+fun Viewer.f(): String = if (this is Viewer.Customer) this.label else "anon"
+//// valueIf
+fun f(x: Long?): String {
+    val p = if (x != null) x else return "none"
+    return show(x)
+}
+//// valueWhen
+fun f(v: Viewer): String {
+    val k = when (v) { is Viewer.Customer -> 1; else -> return "anon" }
+    return v.label
+}
+//// whileTrue
+fun f(x: Long?): String {
+    while (true) { if (x != null) break else return "none" }
+    return show(x)
+}
+//// notOr
+fun f(x: Long?): String = if (x == null || show(x) == "") "none" else show(x)
+//// safeCallNarrowsRoot
+fun f(b: Box?): String = if (b?.price != null) show(b.price) else "none"
+//// eitherRightValue
+fun f(e: Either<String, Long?>): String = if (e is Either.Right && e.value != null) show(e.value) else "none"
+//// elvisRaiseStmt
+fun f(x: Long?): Either<String, String> = either {
+    x ?: raise("no")
+    show(x)
+}
+//// andRequire
+fun f(x: Long?, y: Long?): String {
+    require(x != null && y != null) { "no" }
+    return show(x) + show(y)
+}
+//// lambdaItNarrow
+fun f(xs: List<Long?>): String = xs.map { if (it != null) show(it) else "none" }.joinToString(",")
+//// forNarrow
+fun f(xs: List<Long?>): String {
+    var out = ""
+    for (x in xs) { if (x == null) continue; out += show(x) }
+    return out
+}
+//// forNarrowBreak
+fun f(xs: List<Viewer>): String {
+    var out = ""
+    for (v in xs) { if (v !is Viewer.Customer) break; out += v.label }
+    return out
+}
+//// destructured
+fun f(p: Pair<Long?, Int>): String {
+    val (a, b) = p
+    if (a == null) return "none"
+    return show(a)
+}
+//// ifElseReturnBoth
+fun f(x: Long?): String {
+    if (x != null) { } else { return "none" }
+    return show(x)
+}
+//// nestedIf
+fun f(x: Long?, c: Boolean): String {
+    if (c) { if (x == null) return "none" } else { if (x == null) return "none2" }
+    return show(x)
+}
+//// isNotNullEq
+fun f(x: Long?): String = if ((x != null) == true) show(x) else "none"
+//// isThenEq
+fun f(x: Long?): String = if (x != null == true) show(x) else "none"

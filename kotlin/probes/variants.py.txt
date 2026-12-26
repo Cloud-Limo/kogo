@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""variants.py FILE...: each FILE holds variants begun by '//// name';
+a variant is a program of its own, package PKG (and PKG.far etc after a
+line '//-- suffix'), with fun run(s: String, n: Int, m: Int, x: Long,
+y: Long): String. Those kogo check passes go to
+kotlin/builtins/hunt3v/, with a dispatch in hunt3/variants.kg; those
+kotlinc then refuses are taken out again and listed."""
+import sys, os, re, subprocess, json, shutil
+K = '/home/agent/kogo/kotlin'
+out = K + '/builtins/hunt3v'
+shutil.rmtree(out, ignore_errors=True); os.makedirs(out)
+tmp = '/tmp/work/v'; shutil.rmtree(tmp, ignore_errors=True)
+passed = []; log = open('/tmp/work/variants.log', 'w')
+for path in sys.argv[1:]:
+    parts = re.split(r'(?m)^//// *(\S+).*\n', open(path).read())
+    head = parts[0]
+    for i in range(1, len(parts), 2):
+        name, body = parts[i], parts[i+1]
+        pkg = 'v' + name.lower()
+        files = re.split(r'(?m)^//-- *(\S+).*\n', body)
+        lines = files[0].split('\n'); k = 0
+        while k < len(lines) and lines[k].startswith('import '): k += 1
+        main = '\n'.join(lines[:k]) + '\n' + head + '\n'.join(lines[k:])
+        texts = {pkg: f'// DEV-2223, variant {name} (hunt3/variants.kg).\npackage {pkg}\n' + main.replace('PKG', pkg)}
+        for j in range(1, len(files), 2):
+            texts[pkg + files[j]] = f'// DEV-2223, variant {name}: its other package.\npackage {pkg}{files[j]}\n' + files[j+1].replace('PKG', pkg)
+        d = f'{tmp}/{name}'; os.makedirs(d)
+        for p, t in texts.items(): open(f'{d}/{p}.kg', 'w').write(t)
+        r = subprocess.run(['/tmp/kogo', 'check', d], capture_output=True, text=True)
+        errs = [json.loads(l) for l in (r.stdout + r.stderr).splitlines() if l.startswith('{')]
+        if r.returncode != 0:
+            log.write(f'{name}: kogo refuses: ' + '; '.join(f"{e['code']}@{e['line']}: {e['message'][:140]}" for e in errs[:3]) + '\n')
+            continue
+        passed.append((name, pkg, texts))
+# kotlinc over each passing variant, one call
+kt = '/tmp/work/vk'; shutil.rmtree(kt, ignore_errors=True); os.makedirs(kt)
+owner = {}
+for name, pkg, texts in passed:
+    for p, t in texts.items():
+        if re.search(r'Either\.(Left|Right)\b', t): t = re.sub(r'(?m)^package ([a-z0-9.]*)$', r'package \1; import arrow.core.Either', t)
+        open(f'{kt}/{p}.kt', 'w').write(t); owner[p + '.kt'] = name
+        for k in ('arrow', 'round'):
+            open(f'{kt}/{k}_{p}.kt', 'w').write(re.sub(r'(?m)^package builtins$', f'package {p}', open(f'{K}/{k}.kt').read()))
+cache = os.environ.get('XDG_CACHE_HOME', os.path.expanduser('~/.cache')) + '/kogo'
+bad = {}
+while True:  # a frontend error hides the backend's: again without what was refused
+    r = subprocess.run(f'kotlinc -nowarn -cp {cache}/arrow-core-jvm-2.2.3.jar {kt}/*.kt kogo.kt text.kt time.kt math.kt -d {kt}/out', shell=True, cwd=K, capture_output=True, text=True)
+    new = {}
+    for l in (r.stdout + r.stderr).splitlines():
+        m = re.match(r'.*/([a-z0-9._]+\.kt):(\d+):\d+: error: (.*)', l)
+        if m and m.group(1) in owner: new.setdefault(owner[m.group(1)], []).append(f'{m.group(2)}: {m.group(3)[:150]}')
+        elif 'error:' in l: print('kotlinc:', l[:200])
+    if not new: break
+    bad.update(new)
+    for fkt, nm in owner.items():
+        if nm in new:
+            for k in ('', 'arrow_', 'round_'):
+                if os.path.exists(f'{kt}/{k}{fkt}'): os.remove(f'{kt}/{k}{fkt}')
+keep = []
+for name, pkg, texts in passed:
+    if name in bad: log.write(f'{name}: KOGO PASSES, kotlinc refuses: ' + '; '.join(bad[name][:2]) + '\n'); continue
+    keep.append((name, pkg))
+    for p, t in texts.items(): open(f'{out}/{p}.kg', 'w').write(t)
+    log.write(f'{name}: both pass\n')
+with open(K + '/builtins/hunt3/variants.kg', 'w') as f:
+    f.write('// DEV-2223: the dispatch to hunt3v/, a package for each variant\n// (written by the run\'s variants.py from its variant files).\npackage hunt3\n\n')
+    for name, pkg in keep: f.write(f'import {pkg}.run as {pkg}\n')
+    f.write('\nfun variants(f: String, s: String, n: Int, m: Int, x: Long, y: Long): String? = when (f) {\n')
+    for name, pkg in keep: f.write(f'    "v{name}" -> {pkg}(s, n, m, x, y)\n')
+    f.write('    else -> null\n}\n')
+log.close()
+print(open('/tmp/work/variants.log').read())

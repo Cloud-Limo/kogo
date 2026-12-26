@@ -1,0 +1,23 @@
+// DEV-2223, variant C4mapOnGate (hunt3/variants.kg).
+package vc4mapongate
+
+
+data class Tenant(val id: Long, val slug: String)
+data class Admin(val tenant: Long, val person: Long)
+sealed interface Who {
+    data class AdminW(val access: Admin) : Who
+    data class Customer(val bookerId: Long) : Who
+}
+data class StoreCall(val tenant: Tenant, val caller: Long?, val admin: Admin?)
+data class WhoCall(val tenant: Tenant, val who: Who)
+data class Access(val isAdmin: Boolean, val isOwner: Boolean)
+fun storeCall(n: Int, x: Long): StoreCall = StoreCall(Tenant(x, "t"), if (n % 2 == 0) x else null, if (n % 3 == 0) Admin(x, x + 1L) else null)
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.AdminW(Admin(x, x)) else Who.Customer(x)
+fun opsAdmin(n: Int, x: Long): Either<String, StoreCall> = either {
+    ensure(n > 0) { "You must be an admin to do this." }
+    storeCall(n, x)
+}
+val StoreCall.whoCall: WhoCall get() = WhoCall(tenant, Who.AdminW(admin ?: Admin(0L, 0L)))
+fun adminAsWho(n: Int, x: Long): Either<String, WhoCall> = opsAdmin(n, x).map { it.whoCall }
+fun atEitherDoor(h: String?, n: Int, x: Long): Either<String, StoreCall> = if (h != null) opsAdmin(n, x) else storeCall(n, x).right()
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${adminAsWho(n, x)} ${atEitherDoor(s.takeIf { m > 0 }, n, x).map { it.tenant.id }}"

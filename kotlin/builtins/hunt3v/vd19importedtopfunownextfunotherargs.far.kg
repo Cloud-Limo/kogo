@@ -1,0 +1,3 @@
+// DEV-2223, variant D19importedTopFunOwnExtFunOtherArgs: its other package.
+package vd19importedtopfunownextfunotherargs.far
+fun rate(k: Long): String = "far top"

@@ -4,4 +4,4 @@
 package hunt3
 
 fun hunt3(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? =
-    narrows(f, s, n, m, x, y)
+    narrows(f, s, n, m, x, y) ?: variants(f, s, n, m, x, y)

@@ -1,0 +1,22 @@
+// DEV-2223, variant C5letElvisRaise (hunt3/variants.kg).
+package vc5letelvisraise
+
+
+data class Tenant(val id: Long, val slug: String)
+data class Admin(val tenant: Long, val person: Long)
+sealed interface Who {
+    data class AdminW(val access: Admin) : Who
+    data class Customer(val bookerId: Long) : Who
+}
+data class StoreCall(val tenant: Tenant, val caller: Long?, val admin: Admin?)
+data class WhoCall(val tenant: Tenant, val who: Who)
+data class Access(val isAdmin: Boolean, val isOwner: Boolean)
+fun storeCall(n: Int, x: Long): StoreCall = StoreCall(Tenant(x, "t"), if (n % 2 == 0) x else null, if (n % 3 == 0) Admin(x, x + 1L) else null)
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.AdminW(Admin(x, x)) else Who.Customer(x)
+data class Seen(val row: Long, val isOwner: Boolean)
+fun visible(w: Who, id: Long): Seen? = if (id % 2L == 0L) Seen(id, w is Who.Customer && w.bookerId == id) else null
+fun requireVisible(call: WhoCall, id: Long): Either<String, Access> = either {
+    val who = call.who
+    visible(who, id)?.let { Access(who is Who.AdminW, it.isOwner) } ?: raise("You are not authorised to view this booking")
+}
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${requireVisible(WhoCall(Tenant(x, s), whoOf(n, x)), y)}"

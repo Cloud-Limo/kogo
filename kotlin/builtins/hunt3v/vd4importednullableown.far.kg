@@ -1,0 +1,3 @@
+// DEV-2223, variant D4importedNullableOwn: its other package.
+package vd4importednullableown.far
+fun gate(x: Long): String = "far sure"

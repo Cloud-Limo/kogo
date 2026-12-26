@@ -1,0 +1,3 @@
+// DEV-2223, variant D1importedFunOwnFunByType: its other package.
+package vd1importedfunownfunbytype.far
+fun loggedIn(id: Long): Either<String, Long> = either { ensure(id > 0L) { "not logged in" }; id }

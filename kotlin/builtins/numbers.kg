@@ -6,6 +6,7 @@ import defaults.ctorDefaults
 import hunt1.hunt
 import hunt2.hunt2
 import hunt3.hunt3
+import hunt3n.narrowGen
 
 fun numbers(f: String, x: Long, y: Long, d: Double, n: Int): String? = when (f) {
     "toLong" -> "${n.toLong()} ${n.toLong() + x}"
@@ -36,4 +37,4 @@ fun call(
         ?: eithers(f, s, n, m, x, y) ?: constructs(f, xs, ys, s, t, n, m, x, y, d) ?: maths(f, x, d)
         ?: ctorDefaults(f, xs, x, y) ?: candidates(f, x, y)
         ?: hunt(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2(f, xs, ys, s, t, n, m, x, y, d)
-        ?: hunt3(f, xs, ys, s, t, n, m, x, y, d) ?: "no case $f"
+        ?: hunt3(f, xs, ys, s, t, n, m, x, y, d) ?: narrowGen(f, s, n, m, x, y) ?: "no case $f"

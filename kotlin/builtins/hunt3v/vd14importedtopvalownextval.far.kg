@@ -1,0 +1,3 @@
+// DEV-2223, variant D14importedTopValOwnExtVal: its other package.
+package vd14importedtopvalownextval.far
+val isAdmin: Boolean = false

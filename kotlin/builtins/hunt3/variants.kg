@@ -1,0 +1,68 @@
+// DEV-2223: the dispatch to hunt3v/, a package for each variant
+// (written by the run's variants.py from its variant files).
+package hunt3
+
+import va1tworeceivers.run as va1tworeceivers
+import va4functiontypedextval.run as va4functiontypedextval
+import va5bareextvalbesidetopval.run as va5bareextvalbesidetopval
+import va6barememberbesideextvals.run as va6barememberbesideextvals
+import va7bareinlambda.run as va7bareinlambda
+import va8localshadowsextval.run as va8localshadowsextval
+import va9paramshadowsmember.run as va9paramshadowsmember
+import va10extvalnamedasownmember.run as va10extvalnamedasownmember
+import va11extvaloninterfacebesidevariantmember.run as va11extvaloninterfacebesidevariantmember
+import va12extfunbesideproperty.run as va12extfunbesideproperty
+import va15extvalnullablereceivertypes.run as va15extvalnullablereceivertypes
+import vb1funextvalproperty.run as vb1funextvalproperty
+import vb2localnamedasextval.run as vb2localnamedasextval
+import vb3localnamedasfun.run as vb3localnamedasfun
+import vb5extvalcallerid.run as vb5extvalcallerid
+import vc1whenroles.run as vc1whenroles
+import vc3ensurechain.run as vc3ensurechain
+import vc4mapongate.run as vc4mapongate
+import vc5letelvisraise.run as vc5letelvisraise
+import vc6raiseinlambda.run as vc6raiseinlambda
+import vd1importedfunownfunbytype.run as vd1importedfunownfunbytype
+import vd3importedextvalownextval.run as vd3importedextvalownextval
+import vd4importednullableown.run as vd4importednullableown
+import vd7importedextfunowntopfun.run as vd7importedextfunowntopfun
+import vd11importedctorownfun.run as vd11importedctorownfun
+import vd14importedtopvalownextval.run as vd14importedtopvalownextval
+import vd19importedtopfunownextfunotherargs.run as vd19importedtopfunownextfunotherargs
+import vd20importedvalownfunsamename.run as vd20importedvalownfunsamename
+import vd21importasbesideown.run as vd21importasbesideown
+import ve1propertyofanswer.run as ve1propertyofanswer
+
+fun variants(f: String, s: String, n: Int, m: Int, x: Long, y: Long): String? = when (f) {
+    "vA1twoReceivers" -> va1tworeceivers(s, n, m, x, y)
+    "vA4functionTypedExtVal" -> va4functiontypedextval(s, n, m, x, y)
+    "vA5bareExtValBesideTopVal" -> va5bareextvalbesidetopval(s, n, m, x, y)
+    "vA6bareMemberBesideExtVals" -> va6barememberbesideextvals(s, n, m, x, y)
+    "vA7bareInLambda" -> va7bareinlambda(s, n, m, x, y)
+    "vA8localShadowsExtVal" -> va8localshadowsextval(s, n, m, x, y)
+    "vA9paramShadowsMember" -> va9paramshadowsmember(s, n, m, x, y)
+    "vA10extValNamedAsOwnMember" -> va10extvalnamedasownmember(s, n, m, x, y)
+    "vA11extValOnInterfaceBesideVariantMember" -> va11extvaloninterfacebesidevariantmember(s, n, m, x, y)
+    "vA12extFunBesideProperty" -> va12extfunbesideproperty(s, n, m, x, y)
+    "vA15extValNullableReceiverTypes" -> va15extvalnullablereceivertypes(s, n, m, x, y)
+    "vB1funExtValProperty" -> vb1funextvalproperty(s, n, m, x, y)
+    "vB2localNamedAsExtVal" -> vb2localnamedasextval(s, n, m, x, y)
+    "vB3localNamedAsFun" -> vb3localnamedasfun(s, n, m, x, y)
+    "vB5extValCallerId" -> vb5extvalcallerid(s, n, m, x, y)
+    "vC1whenRoles" -> vc1whenroles(s, n, m, x, y)
+    "vC3ensureChain" -> vc3ensurechain(s, n, m, x, y)
+    "vC4mapOnGate" -> vc4mapongate(s, n, m, x, y)
+    "vC5letElvisRaise" -> vc5letelvisraise(s, n, m, x, y)
+    "vC6raiseInLambda" -> vc6raiseinlambda(s, n, m, x, y)
+    "vD1importedFunOwnFunByType" -> vd1importedfunownfunbytype(s, n, m, x, y)
+    "vD3importedExtValOwnExtVal" -> vd3importedextvalownextval(s, n, m, x, y)
+    "vD4importedNullableOwn" -> vd4importednullableown(s, n, m, x, y)
+    "vD7importedExtFunOwnTopFun" -> vd7importedextfunowntopfun(s, n, m, x, y)
+    "vD11importedCtorOwnFun" -> vd11importedctorownfun(s, n, m, x, y)
+    "vD14importedTopValOwnExtVal" -> vd14importedtopvalownextval(s, n, m, x, y)
+    "vD19importedTopFunOwnExtFunOtherArgs" -> vd19importedtopfunownextfunotherargs(s, n, m, x, y)
+    "vD20importedValOwnFunSameName" -> vd20importedvalownfunsamename(s, n, m, x, y)
+    "vD21importAsBesideOwn" -> vd21importasbesideown(s, n, m, x, y)
+    "vE1propertyOfAnswer" -> ve1propertyofanswer(s, n, m, x, y)
+    else -> null
+}

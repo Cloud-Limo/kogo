@@ -1,0 +1,3 @@
+// DEV-2223, variant D21importAsBesideOwn: its other package.
+package vd21importasbesideown.far
+fun check(x: Long): String = "far"

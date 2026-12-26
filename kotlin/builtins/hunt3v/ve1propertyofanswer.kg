@@ -1,0 +1,22 @@
+// DEV-2223, variant E1propertyOfAnswer (hunt3/variants.kg).
+package ve1propertyofanswer
+
+
+data class Tenant(val id: Long, val slug: String)
+data class Admin(val tenant: Long, val person: Long)
+sealed interface Who {
+    data class AdminW(val access: Admin) : Who
+    data class Customer(val bookerId: Long) : Who
+}
+data class StoreCall(val tenant: Tenant, val caller: Long?, val admin: Admin?)
+data class WhoCall(val tenant: Tenant, val who: Who)
+data class Access(val isAdmin: Boolean, val isOwner: Boolean)
+fun storeCall(n: Int, x: Long): StoreCall = StoreCall(Tenant(x, "t"), if (n % 2 == 0) x else null, if (n % 3 == 0) Admin(x, x + 1L) else null)
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.AdminW(Admin(x, x)) else Who.Customer(x)
+fun gate(n: Int, x: Long): Either<String, StoreCall> = either { ensure(n > 0) { "no" }; storeCall(n, x) }
+fun work(n: Int, x: Long): Either<String, String> = either {
+    val call = gate(n, x).bind()
+    val id = gate(n, x).bind().tenant.id
+    "${call.tenant.slug} $id ${call.admin?.person} ${call.caller ?: -1L}"
+}
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${work(n, x)}"

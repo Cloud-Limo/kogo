@@ -1,0 +1,19 @@
+// DEV-2223, variant A12extFunBesideProperty (hunt3/variants.kg).
+package va12extfunbesideproperty
+
+
+data class Tenant(val id: Long, val slug: String)
+data class Admin(val tenant: Long, val person: Long)
+sealed interface Who {
+    data class AdminW(val access: Admin) : Who
+    data class Customer(val bookerId: Long) : Who
+}
+data class StoreCall(val tenant: Tenant, val caller: Long?, val admin: Admin?)
+data class WhoCall(val tenant: Tenant, val who: Who)
+data class Access(val isAdmin: Boolean, val isOwner: Boolean)
+fun storeCall(n: Int, x: Long): StoreCall = StoreCall(Tenant(x, "t"), if (n % 2 == 0) x else null, if (n % 3 == 0) Admin(x, x + 1L) else null)
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.AdminW(Admin(x, x)) else Who.Customer(x)
+data class Row(val isConfirmed: Boolean, val notes: String)
+internal fun Row.isConfirmed(admin: Boolean): Boolean? = if (admin) isConfirmed else null
+fun Row.notes(admin: Boolean): String = if (admin) notes else ""
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${Row(n > 0, s).isConfirmed(m > 0)} ${Row(n > 0, s).isConfirmed} ${Row(n > 0, s).notes(m > 0)}"

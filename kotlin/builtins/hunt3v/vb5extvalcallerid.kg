@@ -1,0 +1,20 @@
+// DEV-2223, variant B5extValCallerId (hunt3/variants.kg).
+package vb5extvalcallerid
+
+
+data class Tenant(val id: Long, val slug: String)
+data class Admin(val tenant: Long, val person: Long)
+sealed interface Who {
+    data class AdminW(val access: Admin) : Who
+    data class Customer(val bookerId: Long) : Who
+}
+data class StoreCall(val tenant: Tenant, val caller: Long?, val admin: Admin?)
+data class WhoCall(val tenant: Tenant, val who: Who)
+data class Access(val isAdmin: Boolean, val isOwner: Boolean)
+fun storeCall(n: Int, x: Long): StoreCall = StoreCall(Tenant(x, "t"), if (n % 2 == 0) x else null, if (n % 3 == 0) Admin(x, x + 1L) else null)
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.AdminW(Admin(x, x)) else Who.Customer(x)
+val WhoCall.callerId: Long? get() = who.let { if (it is Who.Customer) it.bookerId else null }
+val WhoCall.admin: Admin? get() = who.let { if (it is Who.AdminW) it.access else null }
+val callerId: Long? = -5L
+fun WhoCall.f(): String = "$callerId $admin ${this.callerId}"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = WhoCall(Tenant(x, s), whoOf(n, x)).f()

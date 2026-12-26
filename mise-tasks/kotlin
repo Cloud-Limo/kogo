@@ -39,7 +39,7 @@ JARS
 for f in builtins/*.kg builtins/*/*.kg; do cp "$f" "_work/$(basename "$f" .kg).kt"; done
 # The hunts' packages (DEV-2223) use the prelude's names that arrow.kt
 # and round.kt give package builtins: a copy of each in theirs.
-for p in hunt1 hunt2 hunt3; do
+for p in $(sed -n 's/^package \([a-z0-9.]*\).*/\1/p' builtins/hunt*/*.kg | sort -u); do
     for k in arrow round; do sed "s/^package builtins$/package $p/" $k.kt > "_work/${k}_$p.kt"; done
 done
 # A typealias reaches no nested class, so a file that names Either's

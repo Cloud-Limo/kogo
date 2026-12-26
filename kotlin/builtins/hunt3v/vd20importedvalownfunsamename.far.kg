@@ -1,0 +1,3 @@
+// DEV-2223, variant D20importedValOwnFunSameName: its other package.
+package vd20importedvalownfunsamename.far
+val notAdmin: String = "far val"

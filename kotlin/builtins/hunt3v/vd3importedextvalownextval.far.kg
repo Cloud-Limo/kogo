@@ -1,0 +1,4 @@
+// DEV-2223, variant D3importedExtValOwnExtVal: its other package.
+package vd3importedextvalownextval.far
+data class Session(val id: Long)
+val Session.isAdmin: Boolean get() = id > 0L

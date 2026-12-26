@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Generate functions that test names and paths for null and for a
+variant in random formulas and shapes, then use one as narrowed. Both
+checkers read the same file; a function kogo check passes and kotlinc
+refuses is a narrowing Kogo makes and Kotlin does not."""
+import random, sys
+r = random.Random(int(sys.argv[2]) if len(sys.argv) > 2 else 7)
+N = int(sys.argv[1]) if len(sys.argv) > 1 else 2000
+HEAD = '''package gen
+
+sealed interface Viewer {
+    data class Customer(val tag: String) : Viewer
+    data object Anon : Viewer
+}
+data class Inner(val price: Long?, val who: Viewer)
+data class Box(val price: Long?, val who: Viewer, val inner: Inner?, val deep: Inner)
+'''
+# name -> (kind, use expression needing the narrowing)
+VARS = {
+    'x': ('null', '"${x + 1L}"'), 'y': ('null', '"${y + 1L}"'),
+    'v': ('is', 'v.tag'), 'w': ('is', 'w.tag'),
+    'b.price': ('null', '"${b.price + 1L}"'), 'b.who': ('is', 'b.who.tag'),
+    'b.inner': ('null', '"${b.inner.who}"'), 'b.deep.price': ('null', '"${b.deep.price + 1L}"'),
+    'b.deep.who': ('is', 'b.deep.who.tag'),
+}
+LIVE = list(VARS)
+def atom():
+    n = r.choice(LIVE); k = VARS[n][0]
+    if r.random() < 0.12: return 'c'
+    if k == 'null': return n + r.choice([' != null', ' == null'])
+    return n + r.choice([' is Viewer.Customer', ' !is Viewer.Customer', ' is Viewer.Anon', ' == Viewer.Anon', ' != Viewer.Anon'])
+def formula(d=0):
+    p = r.random()
+    if d >= 2 or p < 0.45: return atom()
+    if p < 0.65: return '(' + formula(d+1) + ' && ' + formula(d+1) + ')'
+    if p < 0.9: return '(' + formula(d+1) + ' || ' + formula(d+1) + ')'
+    return '!(' + formula(d+1) + ')'
+def use(): return VARS[r.choice(LIVE)][1]
+def stmt(d=0):
+    """a statement that may narrow for the rest of the block"""
+    F = formula(); p = r.randrange(9)
+    if p == 0: return f'if ({F}) return "r"'
+    if p == 1: return f'if ({F}) {{ }} else return "r"'
+    if p == 2: return f'if ({F}) error("e")'
+    if p == 3:
+        n = r.choice(['x', 'y', 'b.price', 'b.inner', 'b.deep.price']); return f'{n} ?: return "r"'
+    if p == 4: return f'if ({F}) {{ out += {use()} }}'
+    if p == 5: return f'while ({F}) {{ return "r" }}'
+    if p == 6 and d < 2: return f'if ({F}) {{ {stmt(d+1)} }} else {{ {stmt(d+1)} }}'
+    if p == 7: return f'when {{ {F} -> return "r"; {formula()} -> out += {use()}; else -> {{ }} }}'
+    return f'if ({F}) {{ return "r" }} else if ({formula()}) {{ out += {use()} }}'
+def value():
+    F = formula(); p = r.randrange(10); U = use()
+    if p == 0: return f'if ({F}) {U} else "e"'
+    if p == 1: return f'if ({F}) "t" else {U}'
+    if p == 2: return f'when {{ {F} -> {U}; else -> "e" }}'
+    if p == 3: return f'when {{ {F} -> "t"; {formula()} -> {U}; else -> {use()} }}'
+    if p == 4: return f'if ({F} && {U} == "q") "t" else "e"'
+    if p == 5: return f'if ({F} || {U} == "q") "t" else "e"'
+    if p == 6: return f'when (x) {{ null -> "n"; else -> if ({F}) {U} else "${{x + 1L}}" }}'
+    if p == 7: return f'when (v) {{ is Viewer.Anon -> "a"; is Viewer.Customer -> if ({F}) {U} else v.tag }}'
+    if p == 8: return f'xs.map {{ if ({F}) {U} else "e" }}.joinToString(",")'
+    return U
+print(HEAD)
+for i in range(N):
+    LIVE[:] = r.sample(list(VARS), r.choice([1, 1, 2, 2, 3]))
+    body = ['    var out = ""']
+    for _ in range(r.randrange(3)): body.append('    ' + stmt())
+    if r.random() < 0.15: body.append(f'    val g = {{ {value()} }}'); body.append('    return out + g()')
+    elif r.random() < 0.1: body.append(f'    fun g(): String = {value()}'); body.append('    return out + g()')
+    else: body.append(f'    return out + {value()}')
+    print(f'fun f{i}(x: Long?, y: Long?, v: Viewer, w: Viewer, b: Box, c: Boolean, xs: List<Int>): String {{')
+    print('\n'.join(body)); print('}')

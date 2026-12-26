@@ -1,0 +1,3 @@
+// DEV-2223, variant D11importedCtorOwnFun: its other package.
+package vd11importedctorownfun.far
+data class Mark(val a: Long, val b: Long)

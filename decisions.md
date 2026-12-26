@@ -95,8 +95,8 @@ Each entry: what was decided, why, and what would reopen it.
   and stays taken. Nor a cast by a function of the schema's (`create cast ... with
   function`), an extension's included: it is a function of the schema's, and may return
   null. Not taken: every cast function of Postgres's, which promises non-null where Postgres
-  gives null. A needless `"name!"` stays allowed. Reopen when one of the four turns out
-  nullable in another case Postgres makes null.
+  gives null. Reopen when one of the four turns out nullable in another case Postgres makes
+  null.
 - **The module is `github.com/Cloud-Limo/kogo`** (19 Nov 2026), the repository's own
   path, so that a program fetches it as an ordinary Go module pinned by commit. It was
   `module kogo` from 15 Nov, while everything built on one machine where a `replace` to
@@ -11257,6 +11257,34 @@ is impossible in the DB saves agents time, so it's generally a good."
 
 Reopens if a null is often found at run time under an expression this
 does not follow, or if the refusals under a `where` prove a nuisance.
+
+## A `"name!"` on a column that is never null (DEV-2153), 26 Dec 2026
+
+Greg, 26 Dec 2026, on DEV-2149's choice 2: "Yes to a "name!" on a column
+Kogo already knows is not null is a check error." It replaces "A
+needless `"name!"` stays allowed", in the entry on what is non-null
+(DEV-1119): such a `!` switches the check off in advance, so when the
+SQL is later edited to something that may be null, the check stays
+silent and the program panics.
+
+- **`sql-needless-assertion`, at the `"name!"`** (spec 10.5), from the
+  SQL pass, by the rule that types the column. A column null only
+  through an outer join may be null, so its `!` stays.
+- **Its recurring cost**: a later rule that teaches the check one more
+  kind of column that is never null turns each `!` on such a column into
+  an error. The PR that adds such a rule counts them in the port. A
+  migration that sets a column `NOT NULL` does the same to each `!` on
+  that column, and its PR takes them off.
+- **One is reported for each statement**, the first, as the pass reports
+  any fault of a column. Not taken: a list of them on the statement,
+  as a written null has, more code for a statement that has two.
+- **`exists` and `execute` pass it**: they throw the columns away, so
+  the pass types none. Not taken: typing them for this alone.
+- **A needless `"name?"` stays allowed**: it makes the check stricter,
+  never silent.
+
+Reopens if a rule that finds more columns never null would break more
+statements than it helps.
 
 ## A failed row's alert in the transaction that fails it (DEV-1583), 26 Dec 2026
 

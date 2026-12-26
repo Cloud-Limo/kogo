@@ -58,7 +58,7 @@ test "refuses an invoice with no number, by no constraint that has a name" { tx,
 // draft, which takes a Tx (spec/16-tests.md 16.1).
 fun drafts(tx: SerializableTx, prefix: String): Long =
     tx.queryOne<Long>(sql"""
-        select count(*) as "count!" from invoice where status = 'draft' and number like $prefix
+        select count(*) as count from invoice where status = 'draft' and number like $prefix
     """) ?: 0L
 
 test "counts the drafts it wrote, reading with no lock" { tx, env ->

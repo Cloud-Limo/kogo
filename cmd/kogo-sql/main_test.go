@@ -134,7 +134,7 @@ func TestWrongStatements(t *testing.T) {
 	want := []string{
 		`5:36 sql-rejected column "legal_nam" does not exist`,
 		`10:26 sql-rejected operator does not exist: text = integer`,
-		`14:84 sql-rejected invalid input value for enum invoice_status: "payed"`,
+		`14:81 sql-rejected invalid input value for enum invoice_status: "payed"`,
 		`20:73 sql-rejected operator does not exist: uuid = citext`,
 		`24:65 sql-rejected operator does not exist: text < integer`,
 	}

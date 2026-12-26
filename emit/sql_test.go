@@ -116,7 +116,7 @@ fun inScope(db: Db, name: String): String {
 // Two of these that both count before either inserts cannot both
 // commit: neither could have run wholly before the other.
 fun invoiced(db: Db, between: () -> Unit): Long = db.tx(serializable = true) { tx ->
-    val n = tx.querySingle<Long>(sql"""select count(*) as "n!" from invoice""")
+    val n = tx.querySingle<Long>(sql"""select count(*) as n from invoice""")
     between()
     val id = newId()
     val number = "INV-$id"

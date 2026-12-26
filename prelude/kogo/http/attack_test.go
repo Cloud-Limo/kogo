@@ -18,8 +18,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -675,3 +677,42 @@ func TestAttackServiceThatDoesNotRead(t *testing.T) {
 	}
 	t.Logf("held: %s after %v, a log line of %d bytes", got, took.Round(10*time.Millisecond), log.Len())
 }
+
+// Item 4, more: a line that is not Kogo's. After a whole answer the
+// connection is kept; what the service then says on it unasked, Go's
+// transport writes to Go's standard logger, quoted: up to 4 KiB of
+// the service's bytes, in a line no promise of prelude/http.kg names.
+func TestAttackUnaskedBytes(t *testing.T) {
+	std := &locked{}
+	stdlog.SetOutput(std)
+	defer stdlog.SetOutput(os.Stderr)
+	h, log, _ := raw(t, Service{}, func(c net.Conn, req string) {
+		io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+		time.Sleep(100 * time.Millisecond) // the answer is read and the connection idle
+		io.WriteString(c, req+strings.Repeat("x", 8<<10))
+		time.Sleep(200 * time.Millisecond)
+	})
+	got := rt.ToString(Http_Ask(h, look, nil))
+	out := ""
+	for range 100 { // Go writes the line from a goroutine of its own
+		if out = std.String(); out != "" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Logf("the call: %s; Kogo's log: %d bytes; Go's standard logger: %d bytes: %.200s", got, log.Len(), len(out), out)
+	if !strings.Contains(out, secretQuery) || !strings.Contains(out, secretHeader) {
+		t.Errorf("mended? Go's standard log holds neither credential: %q", out)
+	} else {
+		t.Logf("FAULT: both credentials of the handle are in Go's standard log, after a call that succeeded")
+	}
+}
+
+// locked is a buffer two goroutines may use.
+type locked struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *locked) Write(p []byte) (int, error) { l.mu.Lock(); defer l.mu.Unlock(); return l.b.Write(p) }
+func (l *locked) String() string              { l.mu.Lock(); defer l.mu.Unlock(); return l.b.String() }

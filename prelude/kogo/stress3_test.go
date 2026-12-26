@@ -30,3 +30,28 @@ func TestStress3CheckPoolRefusesSimpleProtocol(t *testing.T) {
 	}()
 	CheckPool(pool)
 }
+
+// F-F: a session that reads a string another way than the session
+// kogo check prepared in runs another statement from the same text.
+// With standard_conforming_strings off, '\' no longer ends at its
+// second quote; with a client_encoding that is not UTF8, each byte of
+// a letter is a letter. Either comes with the connection string, as
+// here, or from a setting of the role or the database, which only a
+// connection can be asked.
+func TestStress3CheckPoolRefusesAnotherReadingOfAString(t *testing.T) {
+	for setting, query := range map[string]string{
+		"standard_conforming_strings": "options=-c%20standard_conforming_strings%3Doff",
+		"client_encoding":             "client_encoding=LATIN1",
+	} {
+		t.Run(setting, func(t *testing.T) {
+			pool := must(pgxpool.New(context.Background(), "postgres://kogo:kogo@127.0.0.1/kogo_test?timezone=UTC&"+query))
+			defer pool.Close()
+			defer func() {
+				if p := fmt.Sprint(recover()); !strings.Contains(p, setting) {
+					t.Errorf("CheckPool says %s, want a panic that names %s", p, setting)
+				}
+			}()
+			CheckPool(pool)
+		})
+	}
+}

@@ -391,9 +391,12 @@ resolutions".
   which it tells by `alert.queue`, and by reading the row of `alert.id`
   where the queue carries other things; the application's report finds
   the failed row.
-- **An alert whose session Postgres ends leaves the row as it was**, as
-  does a `failed` that does so (18.4), to be served again, and that is
-  logged: it is for a short write.
+- **An alert that takes a `Tx` and outlasts its session's time limit
+  leaves the row as it was**, as a `failed` that does so: the failing is
+  rolled back with it, that is logged, and the row is served again,
+  `act` called again where `attempts` allows (DEV-1583). So it writes
+  its row and asks nothing outside. Not taken: failing the row again
+  with no alert, a second path in the runner for an alert that waits.
 - **A reset is a person's word that a second write is safe.** It makes
   the row a first attempt, and the runner cannot know what the person
   looked at.

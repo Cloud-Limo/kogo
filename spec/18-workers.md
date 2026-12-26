@@ -111,7 +111,7 @@ which.
 | `record` | `effect` | a `Tx` | the row; the result `R` | `Either<String, Unit>` |
 | `failed` | `effect` | the `Tx` that fails the row | the row; why, a `Failure` | |
 | `recovery` | `effect` | that `Tx` | the row; why, a `Failure` | words, `String?` |
-| alert | `work` | nothing (a `fun` or an `action fun`) | the `Alert` | `Either<E, Unit>` |
+| alert | `work` | the transaction that fails the row, where it is a `fun` that takes a `Tx`; else nothing (a `fun` or an `action fun`) | the `Alert` | `Either<E, Unit>` |
 
 - A job's transactions are what its `next` takes: a job whose `next`
   takes a `SerializableTx` runs each of its transactions, `failed`'s
@@ -119,7 +119,8 @@ which.
   `next` takes a `Tx` runs at READ COMMITTED, and a fun of it that takes
   a `SerializableTx` is a compile error, `tx-kind`. An effect's steps
   take a `Tx` (`tx-kind`): its claim and its two transactions run at
-  READ COMMITTED, so each read writes its lock in its statement.
+  READ COMMITTED, so each read writes its lock in its statement. A work
+  list's alert, which serves both, takes a `Tx` or none (`tx-kind`).
 - The steps of one queue take one row type. A job's row is what `next`
   gives. An effect's row is a data class the application declares,
   whose properties are plain columns of the effect's table, by name in
@@ -254,10 +255,10 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   row is failed all the same, and the alert says so, a decline's too.
 - **A job's row that fails.** Where `run` panics, its transaction is
   rolled back, and `failed` and `recovery` run in a fresh one, which
-  commits; then the runner alerts. A queue's loop waits after a job's
-  row fails, as it does when idle, so a `failed` that does not stop
-  `next` finding the row does not alert as fast as the loop turns.
-  Where `failed` itself panics, the row is still owed: that is logged.
+  commits. A queue's loop waits after a job's row fails, as it does
+  when idle, so a `failed` that does not stop `next` finding the row
+  does not alert as fast as the loop turns. Where `failed` itself
+  panics, the row is still owed: that is logged.
 - **The database's failure.** A failure that ends the connection is
   the database's and not the step's, but for a session's time limit
   (`idle_in_transaction_session_timeout`, `transaction_timeout`),
@@ -289,13 +290,20 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   that pass.
 - **A conflict.** A deadlock or a serialization failure runs its
   transaction again, without limit; `act` is never run again for one.
-- **The alert.** After the commit that failed a row, for any failure
-  but a decline, and after a job's `failed` has committed, the runner
-  hands the work list's alert an `Alert`: the queue, the effect's table
-  and the row's id (null for a job), the row as text, the cause, the
-  queue's `recovery` words or null, and for an effect the statement
-  that offers the row again, `reset`, which names no time. It is best
-  effort: a `Left` or a panic of the alert is logged.
+- **The alert.** For any failure but a decline, the runner hands the
+  work list's alert an `Alert`: the queue, the effect's table and the
+  row's id (null for a job), the row as text, the cause, the queue's
+  `recovery` words or null, and for an effect the statement that offers
+  the row again, `reset`, which names no time. An alert that takes a
+  `Tx` first, `fun note(tx: Tx, env: Env, alert: Alert): Either<E,
+  Unit>`, writes a row of the application's in the transaction that
+  fails the row, a job's `failed`'s, last and with the queue's value
+  entered: the two commit together (DEV-1583). One that takes none is
+  called after that commit, and may send at once. A `Left` or a panic
+  of either is logged and the row stays failed: the first runs in a
+  savepoint, which it rolls back, and where the constraints deferred to
+  the commit are checked. A session's time limit that the first outlasts
+  is 18.7's.
 - **A row nobody is told of is the application's to find.** A row past
   its `not_after`, and one backing off without limit, stay in their
   table, neither done nor failed, and the runner tells nobody of them.
@@ -369,16 +377,21 @@ resolutions".
   once and answers `Act.More` with its id, which `record` keeps on the
   row; the second has that thing acted on, and on any doubt asks the
   service for it by that id (18.3).
-- **A lost alert is silent**, and so is a row past its `not_after`
-  (18.4). An alert is sent once, after the commit that fails the row,
-  and nothing on the row says it was: a worker that dies between, or a
-  commit whose answer is lost, leaves a failed row nobody was told of
-  (DEV-1566: 49 rows of 25,428). The row holds what is known, and an
-  application that cares reports such rows. Greg ruled on 5 Dec 2026
-  that the alert becomes a row of the application's, written in the
-  transaction that fails the row, once it has a queue to hold one
-  (DEV-1583). Not taken: a mark on the row, a column of every
-  effect's table, where a job has no row of the runner's to mark.
+- **A row past its `not_after` is silent** (18.4), and so is a row
+  whose alert had a fault, which is logged. An alert that takes no `Tx`
+  is lost too where the worker dies between the commit and the send, or
+  the commit's answer is lost (DEV-1566: 49 rows of 25,428); one that
+  takes a `Tx` is not (DEV-1583). The row holds what is known, and an
+  application that cares reports such rows. Not taken: a mark on the
+  row, a column of every effect's table, where a job has no row of the
+  runner's to mark.
+- **An alert's row may fail as any row does.** Where a queue of the same
+  list carries it, that failure alerts too, by another row that may fail
+  the same way: without end, and with no pause (DEV-1583). So the alert
+  returns `Right` and writes nothing for a row that is itself an alert,
+  which it tells by `alert.queue`, and by reading the row of `alert.id`
+  where the queue carries other things; the application's report finds
+  the failed row.
 - **A reset is a person's word that a second write is safe.** It makes
   the row a first attempt, and the runner cannot know what the person
   looked at.
@@ -388,12 +401,21 @@ resolutions".
   fail the row with its step's outcome and its alert (18.3, 18.4): a
   job's, and an effect's in `prepare` as not made or in `record` as
   `Unrecorded`, whatever `act` answered, its cause naming the answer
-  (DEV-1563, DEV-1566). Not taken: leaving a cancelled row owed, which
-  lets one whose statement always runs past the limit block its queue in
-  silence; the session's limits as the connection ending, which serves
-  the row every 10 seconds for ever with no alert (Greg, 5 Dec 2026);
-  running `record`'s transaction again, a loop in the runner for a case
-  that needs the database to stop a short transaction.
+  (DEV-1563, DEV-1566). A session's limit that an alert with a `Tx`
+  outlasts ends the transaction that fails the row, so the row is failed
+  again in a fresh one with no alert: an effect's as 18.4 has it, after
+  `act` as `Unrecorded`, its `last_error` keeping the alert's cause.
+  That alert is lost, and only logged. Not taken: calling it again in
+  the fresh transaction, as the runner first did for an effect, where an
+  alert that always outlasts the limit left the row claimed and its
+  queue blocked (DEV-1583). An effect's alert that outlasts it in the
+  fresh transaction of a step that did so first leaves the row as it is
+  (18.4). Not taken: leaving a cancelled row owed, which lets one whose
+  statement always runs past the limit block its queue in silence; the
+  session's limits as the connection ending, which serves the row every
+  10 seconds for ever with no alert (Greg, 5 Dec 2026); running
+  `record`'s transaction again, a loop in the runner for a case that
+  needs the database to stop a short transaction.
 - **Nothing stops a row whose connection ends at every serving.** A
   statement of a job's `run`, or of an effect's `prepare`, that ends its
   own backend each time it runs leaves the row first in line: the claim

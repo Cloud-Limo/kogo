@@ -828,7 +828,8 @@ action fun announce(console: Console, message: String) {
 - `action` goes before a top-level `fun` only.
 - A worker's alert, the fun a `work` list names, is a `fun` or an
   `action fun`: the runner calls it once the transaction that failed a
-  row has committed, with none open, so it may send at once (18.4). An
+  row has committed, with none open, so it may send at once, or, where
+  it is a `fun` that takes a `Tx`, in that transaction (18.4). An
   effect's `act` is an `action fun`, called with no transaction open
   (18.2).
 

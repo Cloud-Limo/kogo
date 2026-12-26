@@ -662,7 +662,8 @@ loadPallet    job
   `plain` for any other.
 - **`reads`, `writes` and `locks`** are the tables, and views, that
   Postgres's tree names for each statement reached from a fun the
-  queue names that takes a `Tx`, through the funs it calls, and
+  queue names that takes a `Tx`, or from its work list's alert where
+  that takes one (18.4), through the funs it calls, and
   through every override of an interface's fun it calls: `over`,
   `enter`, `next`, `run`, `prepare`, `record`, `failed`, `recovery`.
   A statement reads a table where Postgres asks `select` of it (a

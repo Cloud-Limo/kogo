@@ -360,7 +360,8 @@ committing "bookCourier books the courier once" { db, env ->
   committed as in the program, with `act` really called with what
   `env` holds. It gives a `Served`: the `Outcome`, and the `Alert` the
   work list's alert would be handed, null where nobody is told. The
-  alert is not sent. The time is `env`'s one `Clock` (18.1), which a
+  alert is not called: a test calls one that takes a `Tx` itself, with
+  that `Alert`. The time is `env`'s one `Clock` (18.1), which a
   test sets with `fixedClock` (16.4).
 - A queue of the file's own package needs no import. Another package's
   is imported by its name, `import shop.parcels.bookCourier`, as its

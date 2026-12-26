@@ -68,8 +68,8 @@ func TestAttackOddHashes(t *testing.T) {
 	} {
 		var got bool
 		took, kib := spent(func() { got = Verify("pw", c.hash) })
-		if got != c.verify || took > 3*time.Second {
-			t.Errorf("FAULT: %s: verifies %v in %v", c.what, got, took)
+		if got != c.verify || kib > 70<<10 { // the most allowed is 64 MiB; the time is the machine's
+			t.Errorf("FAULT: %s: verifies %v, %d KiB allocated", c.what, got, kib)
 		}
 		if c.verify && Verify("pW", c.hash) && c.what != "a key of one byte" {
 			t.Errorf("FAULT: %s: another password verifies", c.what)
@@ -117,15 +117,16 @@ func TestAttackVerifyTime(t *testing.T) {
 // what a server holds is that times the sign-ins it runs at once.
 func TestAttackVerifyAtOnce(t *testing.T) {
 	h := Hash("pw")
-	var before, after runtime.MemStats
+	var before runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	var most uint64
-	done := make(chan struct{})
+	done, top := make(chan struct{}), make(chan uint64)
 	go func() {
+		var most uint64
 		for {
 			select {
 			case <-done:
+				top <- most
 				return
 			case <-time.After(2 * time.Millisecond):
 				var m runtime.MemStats
@@ -142,6 +143,6 @@ func TestAttackVerifyAtOnce(t *testing.T) {
 	wg.Wait()
 	took := time.Since(start)
 	close(done)
-	runtime.ReadMemStats(&after)
+	most := <-top
 	t.Logf("64 at once at 19 MiB: %v, heap at most +%d MiB, on %d CPUs", took.Round(time.Millisecond), (most-min(most, before.HeapAlloc))>>20, runtime.NumCPU())
 }

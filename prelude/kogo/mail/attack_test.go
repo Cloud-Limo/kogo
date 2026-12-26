@@ -24,6 +24,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	gotime "time"
 
@@ -257,15 +258,24 @@ func TestAttackAddressRule(t *testing.T) {
 	t.Logf("held: %d addresses the rule allows, each read by net/mail as itself alone", allowed)
 }
 
+// lines is what a server heard, a line each, kept under a lock.
+type lines struct {
+	mu  sync.Mutex
+	all []string
+}
+
+func (l *lines) add(line string) { l.mu.Lock(); l.all = append(l.all, line); l.mu.Unlock() }
+func (l *lines) said() string    { l.mu.Lock(); defer l.mu.Unlock(); return strings.Join(l.all, " | ") }
+
 // smtpRaw is a mail server of bytes: serve is handed each connection.
-func smtpRaw(t *testing.T, security string, login bool, serve func(c net.Conn, r *bufio.Reader, heard *[]string)) (Smtp, *[]string) {
+func smtpRaw(t *testing.T, security string, login bool, serve func(c net.Conn, r *bufio.Reader, heard *lines)) (Smtp, *lines) {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.Close() })
-	heard := &[]string{}
+	heard := &lines{}
 	go func() {
 		for {
 			c, err := l.Accept()
@@ -289,16 +299,12 @@ func smtpRaw(t *testing.T, security string, login bool, serve func(c net.Conn, r
 
 // talk answers each command by its verb until the script has no word
 // for one; "FLOOD:" before a reply sends what follows it without end.
-func talk(script map[string]string) func(net.Conn, *bufio.Reader, *[]string) {
-	return func(c net.Conn, r *bufio.Reader, heard *[]string) {
+func talk(script map[string]string) func(net.Conn, *bufio.Reader, *lines) {
+	return func(c net.Conn, r *bufio.Reader, heard *lines) {
 		say := func(reply string) bool {
 			if unit, ok := strings.CutPrefix(reply, "FLOOD:"); ok {
-				chunk := strings.Repeat(unit, 1+(64<<10)/len(unit))
-				for {
-					if _, err := io.WriteString(c, chunk); err != nil {
-						return false
-					}
-				}
+				io.WriteString(c, strings.Repeat(unit, flood/len(unit))) // and then hangs up
+				return false
 			}
 			if reply == "" {
 				return false
@@ -315,7 +321,7 @@ func talk(script map[string]string) func(net.Conn, *bufio.Reader, *[]string) {
 			if err != nil {
 				return
 			}
-			*heard = append(*heard, strings.TrimSpace(line))
+			heard.add(strings.TrimSpace(line))
 			verb := strings.ToUpper(strings.Fields(line + " x")[0])
 			if verb == "." {
 				verb = "end"
@@ -338,61 +344,45 @@ func talk(script map[string]string) func(net.Conn, *bufio.Reader, *[]string) {
 	}
 }
 
-func memory() uint64 {
-	var m runtime.MemStats
-	runtime.ReadMemStats(&m)
-	return m.HeapAlloc
-}
+// flood is how much a server of TestAttackHostileMailServer says in
+// one reply before it hangs up.
+const flood = 32 << 20
 
 // Item 3: a hostile mail server. net/smtp reads a reply's line, and a
-// reply's lines, with no limit of bytes: only the handle's time ends
-// it, and what was read by then is held in memory.
+// reply's lines, with no limit of bytes: only the handle's time, or
+// the server's hanging up, ends it, and what was read by then is held
+// in memory. Each server here says 32 MiB in one reply and hangs up;
+// the client allocates at least as much to hold it. With a server
+// that does not hang up and a handle of 2 seconds, the heap grew by
+// 5.6 GiB for a greeting with no end (the report).
 func TestAttackHostileMailServer(t *testing.T) {
 	eml := Eml(full())
 	for _, c := range []struct {
 		what     string
 		security string
-		login    bool
 		script   map[string]string
 	}{
-		{"a greeting with no end", SMTP, false, map[string]string{"greeting": "FLOOD:a"}},
-		{"a greeting of lines with no end", SMTP, false, map[string]string{"greeting": "FLOOD:220-a\r\n"}},
-		{"EHLO's reply with no end", SMTP_TLS_, false, map[string]string{"greeting": "220 hi", "EHLO": "FLOOD:250-a\r\n"}},
-		{"a refusal of RCPT TO with no end", SMTP, false, map[string]string{"greeting": "220 hi", "RCPT": "FLOOD:550-no\r\n"}},
-		{"the reply to the message's end with no end", SMTP, false, map[string]string{"greeting": "220 hi", "end": "FLOOD:250-a\r\n"}},
+		{"a greeting of 32 MiB and no line end", SMTP, map[string]string{"greeting": "FLOOD:a"}},
+		{"a greeting of 32 MiB of lines", SMTP, map[string]string{"greeting": "FLOOD:220-a\r\n"}},
+		{"EHLO's reply of 32 MiB of lines", SMTPTLS, map[string]string{"greeting": "220 hi", "EHLO": "FLOOD:250-a\r\n"}},
+		{"a refusal of RCPT TO of 32 MiB of lines", SMTP, map[string]string{"greeting": "220 hi", "RCPT": "FLOOD:550-no\r\n"}},
+		{"the reply to the message's end, 32 MiB of lines", SMTP, map[string]string{"greeting": "220 hi", "end": "FLOOD:250-a\r\n"}},
 	} {
-		h, _ := smtpRaw(t, c.security, c.login, talk(c.script))
-		h.s.Timeout = 300 * gotime.Millisecond // a longer one fills more: 5.6 GiB in 2 s, on this machine
-		runtime.GC()
-		before := memory()
-		var most uint64
-		done := make(chan struct{})
-		sampled := make(chan struct{})
-		go func() {
-			defer close(sampled)
-			for {
-				select {
-				case <-done:
-					return
-				case <-gotime.After(10 * gotime.Millisecond):
-					most = max(most, memory())
-				}
-			}
-		}()
+		h, _ := smtpRaw(t, c.security, false, talk(c.script))
+		h.s.Timeout = 20 * gotime.Second
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
 		start := gotime.Now()
 		got := rt.ToString(Smtp_Send(h, eml))
 		took := gotime.Since(start)
-		close(done)
-		<-sampled
-		grew := (most - min(most, before)) >> 20
-		t.Logf("FAULT: %s: %v, heap +%d MiB, a failure of %d bytes: %.100s", c.what, took.Round(gotime.Millisecond), grew, len(got), got)
-		if grew < 4 { // a limit of 64 KiB would hold it under one
-			t.Errorf("mended? %s: the heap grew %d MiB", c.what, grew)
+		runtime.ReadMemStats(&after)
+		allocated := (after.TotalAlloc - before.TotalAlloc) >> 20
+		t.Logf("FAULT: %s: %d MiB allocated to read it, in %v: %.110s", c.what, allocated, took.Round(gotime.Millisecond), got)
+		if allocated < flood>>20 { // a limit of 64 KiB on a send would allocate under one
+			t.Errorf("mended? %s: %d MiB allocated", c.what, allocated)
 		}
 	}
 }
-
-const SMTP_TLS_ = SMTPTLS
 
 // Item 3 and 4: a refusal's reply is given to the program whole. One
 // of 8 MiB is a failure of 8 MiB, which cusoon2 writes to its row.
@@ -436,7 +426,7 @@ func TestAttackStartTLSAndLogin(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s:\n got %s\nwant %s", c.what, got, c.want)
 		}
-		said := strings.Join(*heard, " | ")
+		said := heard.said()
 		if i := strings.Index(said, "| DATA"); i > 0 {
 			said = said[:i] + "| DATA and the message"
 		}
@@ -453,8 +443,8 @@ func TestAttackStartTLSAndLogin(t *testing.T) {
 	h, heard := smtpRaw(t, SMTP, true, talk(plain))
 	h.s.Host = "localhost."
 	got := rt.ToString(Smtp_Send(h, eml))
-	t.Logf("SMTP, a login, no STARTTLS offered, to a host Go does not take for this machine (localhost.): %s\n   the server heard: %s", got, strings.Join(*heard, " | "))
-	if strings.Contains(strings.Join(*heard, " "), "AUTH") {
+	t.Logf("SMTP, a login, no STARTTLS offered, to a host Go does not take for this machine (localhost.): %s\n   the server heard: %s", got, heard.said())
+	if strings.Contains(heard.said(), "AUTH") {
 		t.Errorf("FAULT: the login left on a plain connection")
 	}
 }
@@ -572,7 +562,7 @@ func TestAttackUncheckedMailCertificate(t *testing.T) {
 	defer web.Close()
 	config := &tls.Config{Certificates: web.TLS.Certificates}
 	for _, security := range []string{SMTPS, SMTPTLS, SMTP} {
-		h, heard := smtpRaw(t, security, true, func(c net.Conn, r *bufio.Reader, heard *[]string) {
+		h, heard := smtpRaw(t, security, true, func(c net.Conn, r *bufio.Reader, heard *lines) {
 			if security != SMTPS {
 				io.WriteString(c, "220 hi\r\n")
 				for range 2 { // EHLO, STARTTLS
@@ -580,22 +570,22 @@ func TestAttackUncheckedMailCertificate(t *testing.T) {
 					if err != nil {
 						return
 					}
-					*heard = append(*heard, strings.TrimSpace(line))
+					heard.add(strings.TrimSpace(line))
 					io.WriteString(c, map[bool]string{true: "250-hi\r\n250 STARTTLS\r\n", false: "220 go on\r\n"}[strings.HasPrefix(line, "EHLO")])
 				}
 			}
 			secure := tls.Server(c, config)
 			if secure.Handshake() != nil {
-				*heard = append(*heard, "(the TLS handshake failed)")
+				heard.add("(the TLS handshake failed)")
 				return
 			}
 			io.WriteString(secure, "220 hi\r\n")
 			line, _ := bufio.NewReader(secure).ReadString('\n')
-			*heard = append(*heard, "in TLS: "+strings.TrimSpace(line))
+			heard.add("in TLS: " + strings.TrimSpace(line))
 		})
 		got := rt.ToString(Smtp_Send(h, Eml(full())))
 		gotime.Sleep(50 * gotime.Millisecond) // the server's side of the handshake
-		said := strings.Join(*heard, " | ")
+		said := heard.said()
 		if !strings.HasPrefix(got, "Either.Left(NotSent(why=tls: failed to verify certificate") || strings.Contains(said, "AUTH") || strings.Contains(said, "in TLS") {
 			t.Errorf("FAULT: %s: %s; heard %s", security, got, said)
 		}

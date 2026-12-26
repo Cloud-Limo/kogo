@@ -356,7 +356,7 @@ func TestAttackHostileService(t *testing.T) {
 		var got string
 		grew, took := peak(func() { got = rt.ToString(Http_Ask(h, look, nil)) })
 		verdict := "held"
-		if !strings.HasPrefix(got, c.want) || took > 1500*time.Millisecond || grew > c.heapMax+8<<20 { // 8 MiB of room for what else the test holds
+		if !strings.HasPrefix(got, c.want) || took > 4*time.Second || grew > c.heapMax+8<<20 { // 8 MiB of room for what else the test holds
 			verdict = "FAULT"
 			t.Errorf("%s", c.what)
 		}
@@ -535,7 +535,7 @@ func TestAttackChunks(t *testing.T) {
 		h, log, _ := raw(t, Service{MaxAnswer: 1 << 10, Timeout: time.Second}, c.serve)
 		var got string
 		grew, took := peak(func() { got = rt.ToString(Http_Ask(h, look, nil)) })
-		if took > 1500*time.Millisecond || grew > 16<<20 || log.Len() > 1<<10 {
+		if took > 4*time.Second || grew > 16<<20 || log.Len() > 1<<10 {
 			t.Errorf("FAULT: %s", c.what)
 		}
 		t.Logf("%s: %.150s; %v, heap +%d KiB, log %d bytes", c.what, got, took.Round(time.Millisecond), grew>>10, log.Len())

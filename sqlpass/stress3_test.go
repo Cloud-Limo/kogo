@@ -51,6 +51,26 @@ func TestStress3NameInAQuotedNameTheSchemaHas(t *testing.T) {
 	wantCode(t, c, `with w$x as (select b from q where b = $x) select b from w$x`, "sql-parameter-syntax")
 }
 
+// F-G: Postgres drops from its tree the parameter of an expression
+// that group by, order by or distinct on repeats, so the pass asks it
+// by renumbering one, and takes the refusal that the two expressions
+// no longer match (42803, 42P10) to mean the parameter was read. A
+// string that holds the name, repeated the same way, is refused the
+// same, and is sent with the text $1 in it.
+func TestStress3NameInAStringThatGroupByRepeats(t *testing.T) {
+	c := stressed(t, `create table t (id int primary key, note text not null);`)
+	for _, literal := range []string{
+		`select 'for $n: ' || note as s, count(*) as c from t where note <> $n group by 'for $n: ' || note`,
+		`select distinct 'for $n: ' || note as s from t where note <> $n order by 'for $n: ' || note`,
+		`select distinct on ('for $n: ' || note) id from t where note <> $n order by 'for $n: ' || note`,
+		`select count(*) over (partition by 'for $n: ' || note) as c from t where note <> $n group by 'for $n: ' || note`,
+	} {
+		wantCode(t, c, literal, "sql-parameter-syntax")
+	}
+	// and the parameter itself repeated so passes, as it does today
+	wantSignature(t, c, `select $n || note as s, count(*) as c from t where note <> $n group by $n || note`, "(n: String) -> s: String?, c: Long")
+}
+
 // F-D: a view whose own definition locks rows locks them for whoever
 // selects from it, and Postgres refuses that select in the read-only
 // savepoint a SerializableTx gate runs in. The tree names the view

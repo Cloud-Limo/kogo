@@ -1,15 +1,20 @@
 package work
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	"github.com/Cloud-Limo/kogo/rt"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // The showings of DEV-2226, a research run that read the runner as it
@@ -353,4 +358,164 @@ func TestDev2226ALastErrorThatIsAVarchar(t *testing.T) {
 	s.want("the row", s.row(1), "attempts 3 claimed next +0")
 	s.want("the row behind, due at 10:00", s.row(2), "attempts 0 next +60")
 	s.want("alerts", len(s.alerts), 0)
+}
+
+// The same column where act made the write and record refuses it in
+// words that do not fit: the row cannot be failed as Unrecorded, so it
+// is left claimed, and the write is asked for again at each lease's
+// end, where 18.3 fails the row at once and never calls act again.
+func TestDev2226AWriteMadeAgainWhereItsRefusalDoesNotFit(t *testing.T) {
+	s := open(t, 3, bookCourier(3).Queue())
+	s.exec("alter table parcel_dispatch alter last_error type varchar(40)")
+	s.parcel(1, "1 High St", true)
+	s.answer = Act_Success[string]{Result: "withdrawn"}
+	for n, minutes := range []float64{0, 3, 6} {
+		s.want(fmt.Sprintf("attempt %d", n+1), s.at(minutes, "bookCourier"), Outcome_Broken)
+	}
+	s.want("writes made for one row whose record refused the first", len(s.calls), 3)
+	s.want("a pass an hour on", s.at(60, "bookCourier"), Outcome_Broken)
+	s.want("the row", s.row(1), "attempts 3 claimed next +0")
+	s.want("alerts", len(s.alerts), 0)
+}
+
+// A lock's session as a proxy carries it: stalled, its bytes go
+// neither way and neither side is told; cut, the runner's side is
+// closed and Postgres's is kept, as where a network drops a path and
+// only one end learns of it.
+type lockLine struct {
+	client, server net.Conn
+	stalled, cut   atomic.Bool
+}
+
+// through gives a pool on the test's schema through a proxy, and the
+// lines that carry a queue's lock, which Hold's settings tell apart.
+func (s *stage) through() (*pgxpool.Pool, func() []*lockLine) {
+	to := s.pool.Config().ConnConfig
+	door, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.t.Cleanup(func() { door.Close() })
+	var mu sync.Mutex
+	var locks []*lockLine
+	go func() {
+		for {
+			client, err := door.Accept()
+			if err != nil {
+				return
+			}
+			server, err := net.Dial("tcp", net.JoinHostPort(to.Host, fmt.Sprint(to.Port)))
+			if err != nil {
+				client.Close()
+				continue
+			}
+			l := &lockLine{client: client, server: server}
+			s.t.Cleanup(func() { server.Close() })
+			go func() {
+				buf := make([]byte, 1<<16)
+				for {
+					n, err := server.Read(buf)
+					if err != nil {
+						client.Close()
+						return
+					}
+					for l.stalled.Load() && !l.cut.Load() {
+						time.Sleep(5 * time.Millisecond)
+					}
+					if !l.cut.Load() {
+						client.Write(buf[:n])
+					}
+				}
+			}()
+			go func() {
+				buf := make([]byte, 1<<16)
+				for first := true; ; first = false {
+					n, err := client.Read(buf)
+					if err != nil {
+						if !l.stalled.Load() { // a stalled line's far end is never told
+							server.Close()
+						}
+						return
+					}
+					if first && bytes.Contains(buf[:n], []byte("idle_session_timeout")) {
+						mu.Lock()
+						locks = append(locks, l)
+						mu.Unlock()
+					}
+					for l.stalled.Load() {
+						time.Sleep(5 * time.Millisecond)
+					}
+					server.Write(buf[:n])
+				}
+			}()
+		}
+	}()
+	cfg, err := pgxpool.ParseConfig(fmt.Sprintf("postgres://%s:%s@%s/%s?sslmode=disable", to.User, to.Password, door.Addr(), to.Database))
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams = to.RuntimeParams
+	cfg.MaxConns = 4
+	p, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.t.Cleanup(p.Close)
+	return p, func() []*lockLine { mu.Lock(); defer mu.Unlock(); return append([]*lockLine(nil), locks...) }
+}
+
+// The loop asks before each pass whether the lock's session lives
+// (18.4), and the asking has no time of its own. Where the session
+// neither answers nor ends, a path that carries nothing either way,
+// the loop waits in that question: its queue is not served and not a
+// line is logged, and a second runner cannot take the lock, which
+// Postgres still sees held. Where the runner's end then learns that
+// the path is gone and Postgres's does not, the runner logs once that
+// the lock ended, and waits, with no time limit, for the lock its own
+// old session holds: the queue is served by nobody until Postgres ends
+// that session, which by its defaults is two hours of keepalive away.
+func TestDev2226ALockWhoseSessionStopsAnswering(t *testing.T) {
+	s := open(t, 3, bookCourier(3).Queue())
+	direct := s.r.Db
+	pool, locks := s.through()
+	s.r.Db = kogo.NewDb(ctx, pool)
+	calls := func() int { s.r.Env.mu.Lock(); defer s.r.Env.mu.Unlock(); return len(s.calls) }
+	until := func(what string, n int) {
+		t.Helper()
+		for range 400 {
+			if calls() == n {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("%s: %d calls of act, want %d\n%s", what, calls(), n, s.logged.String())
+	}
+	s.parcel(1, "1 High St", true)
+	stop, wait := run(s.r)
+	until("the first parcel is booked", 1)
+	held := locks()
+	s.want("lines that carry the lock", len(held), 1)
+	held[0].stalled.Store(true)
+	time.Sleep(300 * time.Millisecond) // the loop is in its question
+	s.parcel(2, "2 High St", true)
+	second := *s.r
+	second.Db = direct
+	stopSecond, waitSecond := run(&second)
+	time.Sleep(3 * time.Second)
+	s.want("calls of act, three seconds after a parcel was queued", calls(), 1)
+	s.want("the row", s.row(2), "attempts 0 next +0")
+	s.want("errors logged while the queue is served by nobody", s.logged.String(), "")
+
+	held[0].cut.Store(true)
+	held[0].client.Close()
+	time.Sleep(3 * time.Second)
+	s.want("calls of act, three seconds after the runner learned its session was gone", calls(), 1)
+	s.want("errors logged", s.logged.String(), "work: the queue's lock ended with its session, and is taken again before a row is served\n")
+
+	held[0].server.Close() // Postgres ends the old session at last
+	until("the parcel is booked once the old session is gone", 2)
+	stop()
+	stopSecond()
+	wait()
+	waitSecond()
 }

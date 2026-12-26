@@ -505,3 +505,16 @@ func TestAttackWithoutBccOfAnyBytes(t *testing.T) {
 	t.Logf("in %d, withoutBcc leaves out a line net/mail does not read as a Bcc: as it reads them", other)
 	t.Logf("held: %d header blocks that have an envelope, %d with a Bcc: no Bcc header is in what is sent", read, withBcc)
 }
+
+// Item 2, bytes eml did not write: a Bcc written "Bcc :", RFC 5322's
+// obsolete form, is left out of what is sent and its address is not
+// sent to, since the envelope's reader does not take it for a Bcc.
+func TestAttackObsoleteBcc(t *testing.T) {
+	eml := []byte("From: <s@s.example>\r\nTo: <a@a.example>\r\nBcc : <h@hidden.example>\r\n\r\nbody\r\n")
+	_, to, err := envelope(eml)
+	sent := withoutBcc(eml)
+	t.Logf("the envelope: %q (%v); what is sent: %q", to, err, sent)
+	if slices.Contains(to, "h@hidden.example") || bytes.Contains(sent, []byte("hidden")) {
+		t.Errorf("mended? the envelope is %q and what is sent %q", to, sent)
+	}
+}

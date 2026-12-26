@@ -1,4 +1,4 @@
-// Package mergecheck tests mise-tasks/merge-check, the clerk's check
+// Package mergecheck tests mise-tasks/merge-check, the poller's check
 // before a merge (DEV-1855): its order, the conditions that skip a
 // check, and that the first check to fail stops it, named. A stub mise
 // stands in for every check, so none of them runs here.
@@ -127,7 +127,7 @@ func last(out string) string {
 
 func same(a, b []string) bool { return strings.Join(a, " ") == strings.Join(b, " ") }
 
-// Each condition the clerk has: kotlin and test-kogo need more than .md
+// Each condition the check has: kotlin and test-kogo need more than .md
 // files changed; x needs x/go.mod and a diff touching what kogox is built from.
 func TestOrderAndConditions(t *testing.T) {
 	all := []string{"testdb", "gotest", "x", "leaks", "kotlin", "test-kogo@"}

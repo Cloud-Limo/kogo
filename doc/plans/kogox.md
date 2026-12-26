@@ -284,8 +284,9 @@ harness `internal/kgtest` and the mise task `x`, and move Greg's ruling
 rewritten in `x/` on the harness (22). `emit_test.go`'s `TestUtf8` (88) moves, and
 `TestTextByChar` (50) splits: `nameEnd` and `escape` move, while
 `commentEnd`, `codes` and an `isDigit` case stay in core. Spec 3 and 14
-and `kogo.kg`'s comment follow, as do the pipeline's `doc/clerk/merge.md`'s list of
-checks, `prelude/README.md`'s line and `kogo.text`'s For. *Budget:*
+and `kogo.kg`'s comment follow, as do the list of checks in
+`mise-tasks/merge-check`, which the poller runs,
+`prelude/README.md`'s line and `kogo.text`'s For. *Budget:*
 written 34 / 255, and moved 184 / 164 (section 5's totals). *Done
 when:* `mise exec -- go test -count=1 ./...` passes in core and in
 `x/`, `x/README.md`'s test fails on a file it does not list, no file

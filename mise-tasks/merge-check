@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-#MISE description="The clerk's check before it merges a PR: tests, kogox, leaks, kotlin, cusoon2's test-kogo"
-# Kogo has no CI: this is the whole check, which the pipeline's clerk runs
+#MISE description="The poller's check before it merges a PR: tests, kogox, leaks, kotlin, cusoon2's test-kogo"
+# Kogo has no CI: this is the whole check, which the pipeline's poller runs
 # on a PR's branch, merged with main, before it merges it (DEV-1855).
 #
 #     CUSOON2=<a cusoon2 checkout> mise run merge-check
@@ -46,7 +46,7 @@ check() {
 ends() {
     local name=$1; shift
     # Each line stripped, and the blank lines at the output's ends dropped,
-    # not those inside it, as the clerk has it.
+    # not those inside it.
     last=$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/./,$!d' "$out")
     last=$(tail -n $# <<<"$last")
     [ -n "$last" ] && [ "$(wc -l <<<"$last")" -eq $# ] || fail "$name" "stopped before its last lines"

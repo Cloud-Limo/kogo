@@ -673,16 +673,19 @@ Each entry: what was decided, why, and what would reopen it.
   not remembered. Not taken: due dates, a milestone per day. Since 3 Dec 2026 (Greg;
   DEV-1508) a label of the group `Waits on`, a `Parked:` line or both say it, not a `Lead:`
   comment: cusoon2's `doc/plans/linear-workflow.md`, "The Backlog", has the reasons.
-- **A clerk runs the pipeline and merges; the lead decides** (20 Nov 2026, Greg; DEV-999).
+- **The poller runs the pipeline and merges; the lead decides** (20 Nov 2026, Greg;
+  DEV-999; without a clerk since 26 Dec 2026, DEV-2159).
   The lead of 19 Nov made 283 calls in 3.5 hours and its context grew from 29k to 640k
   tokens, each call reading all of it again; 55% of the calls were pipeline work set off
-  by background waits. So that work goes to a clerk, one `claude -p` on Opus at medium
-  effort for each event, started by a poller (`lin clerk`, DEV-1000) and following
-  `doc/clerk.md`; the lead lasts one sitting, is woken only by Greg and never waits.
-  Greg's: the clerk merges a Kogo PR when every check passes and nothing is Open, and
-  otherwise hands it on; a cusoon2 PR stays his to merge, after the clerk says it is
-  ready; what the clerk hands on carries the label `lead` and waits for his next "Lead",
-  with no notification. Taken here, where the issue was silent or said otherwise:
+  by background waits. So that work goes to the poller (`lin clerk`, DEV-1000), which is
+  code (the pipeline's `doc/pipeline.md`, The poller); the lead lasts one sitting, is
+  woken only by Greg and never waits. Until 26 Dec 2026 the poller started a clerk for
+  each event, one `claude -p` on Opus at medium effort: the points below, and the other
+  entries that name the clerk, were chosen for that session and are kept as its record.
+  Greg's: the poller merges a Kogo PR when its check and final read pass and nothing is
+  Open, and otherwise hands it on; a cusoon2 PR stays his to merge, after the poller says
+  it is ready; what the poller hands on carries the label `lead` and waits for his next
+  "Lead", with no notification. Taken here, where the issue was silent or said otherwise:
   - `Ruling:` starts a clerk too, with `Handoff:`, `Review:` and `Fixed:`: the table's
     rows after a Ruling are a Fix or a merge, both the clerk's. Not taken: the lead
     launching the Fix, which leaves a Ruling with nothing to change no one to merge it.

@@ -1,0 +1,3 @@
+// DEV-2223, variant L6listOfNullable: its other package.
+package vl6listofnullable.far
+fun total(xs: List<Long?>): String = "far long?"

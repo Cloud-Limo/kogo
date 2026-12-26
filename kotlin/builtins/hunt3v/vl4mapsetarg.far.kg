@@ -1,0 +1,4 @@
+// DEV-2223, variant L4mapSetArg: its other package.
+package vl4mapsetarg.far
+fun count(xs: Set<Long>): String = "far set long"
+fun count(xs: Map<String, Long>): String = "far map long"

@@ -1,0 +1,17 @@
+// DEV-2223, variant V5cprecedence (hunt3/variants.kg).
+package vv5cprecedence
+
+
+val limit: Long = 10L
+data class Cap(val limit: Long, val twice: Long = limit * 2L)
+data class Tag(val name: String)
+sealed interface Who {
+    data class Customer(val bookerId: Long) : Who
+    data object Anon : Who
+}
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.Anon else Who.Customer(x)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val a: Long? = if (n > 0) x else null
+    val xs = listOf(x, y)
+    return "${a ?: y == x} ${a ?: 0L in xs} ${1 + 2 to 3 * 4} ${x to y == y to x} ${n in 0..m - 1} ${n !in 0 until m + 1} ${!xs.isEmpty() && x in xs} ${1 + if (n > 0) 2 else 3 + 4} ${x < y == n < m} ${a == null == (n <= 0)} ${-n % 3} ${-n * -m} ${n - -m} ${a?.let { it + 1L } ?: -1L}"
+}

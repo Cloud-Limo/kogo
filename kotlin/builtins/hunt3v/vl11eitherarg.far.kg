@@ -1,0 +1,3 @@
+// DEV-2223, variant L11eitherArg: its other package.
+package vl11eitherarg.far
+fun settle(e: Either<String, Long>): String = "far long"

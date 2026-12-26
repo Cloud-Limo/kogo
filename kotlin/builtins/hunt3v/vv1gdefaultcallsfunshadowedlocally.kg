@@ -1,0 +1,18 @@
+// DEV-2223, variant V1gdefaultCallsFunShadowedLocally (hunt3/variants.kg).
+package vv1gdefaultcallsfunshadowedlocally
+
+
+val limit: Long = 10L
+data class Cap(val limit: Long, val twice: Long = limit * 2L)
+data class Tag(val name: String)
+sealed interface Who {
+    data class Customer(val bookerId: Long) : Who
+    data object Anon : Who
+}
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.Anon else Who.Customer(x)
+fun base(): Long = 3L
+fun scaled(x: Long, by: Long = base()): Long = x * by
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    fun base(): Long = 100L
+    return "${scaled(x)} ${base()}"
+}

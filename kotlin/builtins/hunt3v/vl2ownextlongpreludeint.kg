@@ -1,0 +1,8 @@
+// DEV-2223, variant L2ownExtLongPreludeInt (hunt3/variants.kg).
+package vl2ownextlongpreludeint
+
+
+fun <T> List<T>.take(n: Long): List<T> = emptyList()
+fun String.take(n: Long): String = "own"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String =
+    "${listOf(x, y).take(1 + 0)} ${s.take(if (n > 0) 1 else 2)} ${listOf(x, y).take(n)} ${s.take(-(-1))}"

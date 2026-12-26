@@ -1,0 +1,3 @@
+// DEV-2223, variant V3listArg: its other package.
+package vv3listarg.far
+fun total(xs: List<Long>): String = "far long"

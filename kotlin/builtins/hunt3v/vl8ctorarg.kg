@@ -1,0 +1,6 @@
+// DEV-2223, variant L8ctorArg (hunt3/variants.kg).
+package vl8ctorarg
+import vl8ctorarg.far.Bag
+
+fun Bag(xs: List<Int>): String = "own fun int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${Bag(listOf(1, 2))}"

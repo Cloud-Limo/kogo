@@ -32,6 +32,41 @@ import vd19importedtopfunownextfunotherargs.run as vd19importedtopfunownextfunot
 import vd20importedvalownfunsamename.run as vd20importedvalownfunsamename
 import vd21importasbesideown.run as vd21importasbesideown
 import ve1propertyofanswer.run as ve1propertyofanswer
+import vv1defaultatcallsitelocal.run as vv1defaultatcallsitelocal
+import vv1bdefaultatcallsiteparam.run as vv1bdefaultatcallsiteparam
+import vv1cdefaultctorlocal.run as vv1cdefaultctorlocal
+import vv1ddefaultextreadsmember.run as vv1ddefaultextreadsmember
+import vv1edefaultinlambda.run as vv1edefaultinlambda
+import vv1fdefaultreadsearlierparamshadow.run as vv1fdefaultreadsearlierparamshadow
+import vv1gdefaultcallsfunshadowedlocally.run as vv1gdefaultcallsfunshadowedlocally
+import vv2memberlongextint.run as vv2memberlongextint
+import vv2bproplongextint.run as vv2bproplongextint
+import vv3listarg.run as vv3listarg
+import vv4bextcopysame.run as vv4bextcopysame
+import vv5minusliteralcall.run as vv5minusliteralcall
+import vv5bdanglingelse.run as vv5bdanglingelse
+import vv5cprecedence.run as vv5cprecedence
+import vv5dtemplates.run as vv5dtemplates
+import vv5enewlines.run as vv5enewlines
+import vv6literaltyping.run as vv6literaltyping
+import vi2isexpr.run as vi2isexpr
+import vi2withindex.run as vi2withindex
+import vi2droplast.run as vi2droplast
+import vi2tomap.run as vi2tomap
+import vi2letraise.run as vi2letraise
+import vi2typenamebesideextval.run as vi2typenamebesideextval
+import vl1importlongownintexprs.run as vl1importlongownintexprs
+import vl1bimportintownlongexprs.run as vl1bimportintownlongexprs
+import vl1csamepackageexprs.run as vl1csamepackageexprs
+import vl2ownextlongpreludeint.run as vl2ownextlongpreludeint
+import vl3pairarg.run as vl3pairarg
+import vl4mapsetarg.run as vl4mapsetarg
+import vl6listofnullable.run as vl6listofnullable
+import vl8ctorarg.run as vl8ctorarg
+import vl9extreceiverliterallist.run as vl9extreceiverliterallist
+import vl10nestedcall.run as vl10nestedcall
+import vl11eitherarg.run as vl11eitherarg
+import vl12elvisarg.run as vl12elvisarg
 
 fun variants(f: String, s: String, n: Int, m: Int, x: Long, y: Long): String? = when (f) {
     "vA1twoReceivers" -> va1tworeceivers(s, n, m, x, y)
@@ -64,5 +99,40 @@ fun variants(f: String, s: String, n: Int, m: Int, x: Long, y: Long): String? = 
     "vD20importedValOwnFunSameName" -> vd20importedvalownfunsamename(s, n, m, x, y)
     "vD21importAsBesideOwn" -> vd21importasbesideown(s, n, m, x, y)
     "vE1propertyOfAnswer" -> ve1propertyofanswer(s, n, m, x, y)
+    "vV1defaultAtCallSiteLocal" -> vv1defaultatcallsitelocal(s, n, m, x, y)
+    "vV1bdefaultAtCallSiteParam" -> vv1bdefaultatcallsiteparam(s, n, m, x, y)
+    "vV1cdefaultCtorLocal" -> vv1cdefaultctorlocal(s, n, m, x, y)
+    "vV1ddefaultExtReadsMember" -> vv1ddefaultextreadsmember(s, n, m, x, y)
+    "vV1edefaultInLambda" -> vv1edefaultinlambda(s, n, m, x, y)
+    "vV1fdefaultReadsEarlierParamShadow" -> vv1fdefaultreadsearlierparamshadow(s, n, m, x, y)
+    "vV1gdefaultCallsFunShadowedLocally" -> vv1gdefaultcallsfunshadowedlocally(s, n, m, x, y)
+    "vV2memberLongExtInt" -> vv2memberlongextint(s, n, m, x, y)
+    "vV2bpropLongExtInt" -> vv2bproplongextint(s, n, m, x, y)
+    "vV3listArg" -> vv3listarg(s, n, m, x, y)
+    "vV4bextCopySame" -> vv4bextcopysame(s, n, m, x, y)
+    "vV5minusLiteralCall" -> vv5minusliteralcall(s, n, m, x, y)
+    "vV5bdanglingElse" -> vv5bdanglingelse(s, n, m, x, y)
+    "vV5cprecedence" -> vv5cprecedence(s, n, m, x, y)
+    "vV5dtemplates" -> vv5dtemplates(s, n, m, x, y)
+    "vV5enewlines" -> vv5enewlines(s, n, m, x, y)
+    "vV6literalTyping" -> vv6literaltyping(s, n, m, x, y)
+    "vI2isExpr" -> vi2isexpr(s, n, m, x, y)
+    "vI2withIndex" -> vi2withindex(s, n, m, x, y)
+    "vI2dropLast" -> vi2droplast(s, n, m, x, y)
+    "vI2toMap" -> vi2tomap(s, n, m, x, y)
+    "vI2letRaise" -> vi2letraise(s, n, m, x, y)
+    "vI2typeNameBesideExtVal" -> vi2typenamebesideextval(s, n, m, x, y)
+    "vL1importLongOwnIntExprs" -> vl1importlongownintexprs(s, n, m, x, y)
+    "vL1bimportIntOwnLongExprs" -> vl1bimportintownlongexprs(s, n, m, x, y)
+    "vL1csamePackageExprs" -> vl1csamepackageexprs(s, n, m, x, y)
+    "vL2ownExtLongPreludeInt" -> vl2ownextlongpreludeint(s, n, m, x, y)
+    "vL3pairArg" -> vl3pairarg(s, n, m, x, y)
+    "vL4mapSetArg" -> vl4mapsetarg(s, n, m, x, y)
+    "vL6listOfNullable" -> vl6listofnullable(s, n, m, x, y)
+    "vL8ctorArg" -> vl8ctorarg(s, n, m, x, y)
+    "vL9extReceiverLiteralList" -> vl9extreceiverliterallist(s, n, m, x, y)
+    "vL10nestedCall" -> vl10nestedcall(s, n, m, x, y)
+    "vL11eitherArg" -> vl11eitherarg(s, n, m, x, y)
+    "vL12elvisArg" -> vl12elvisarg(s, n, m, x, y)
     else -> null
 }

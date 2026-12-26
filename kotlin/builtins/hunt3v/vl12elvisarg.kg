@@ -1,0 +1,9 @@
+// DEV-2223, variant L12elvisArg (hunt3/variants.kg).
+package vl12elvisarg
+import vl12elvisarg.far.rate
+
+fun rate(x: Int): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val k: Int? = if (n > 0) n else null
+    return "${rate(k ?: 0)}"
+}

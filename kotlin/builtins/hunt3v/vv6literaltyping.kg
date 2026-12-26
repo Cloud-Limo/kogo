@@ -1,0 +1,21 @@
+// DEV-2223, variant V6literalTyping (hunt3/variants.kg).
+package vv6literaltyping
+
+
+val limit: Long = 10L
+data class Cap(val limit: Long, val twice: Long = limit * 2L)
+data class Tag(val name: String)
+sealed interface Who {
+    data class Customer(val bookerId: Long) : Who
+    data object Anon : Who
+}
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.Anon else Who.Customer(x)
+fun wide(x: Long): Long = x
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val a: Long = 2147483647
+    val b: Long = -1
+    val c: Long = 100000 * 100000L
+    val d = 100000 * 100000
+    val e = 2147483647 + 1
+    return "$a $b $c $d $e ${wide(5)} ${wide(-5)} ${x + 1} ${x * 1000000 * 1000000} ${n * 1000000 * 1000000} ${1000000 * 1000000 * x} ${n + 2147483647} ${x == 0L} ${listOf<Long>(1, 2)}"
+}

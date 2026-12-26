@@ -1,0 +1,17 @@
+// DEV-2223, variant I2toMap (hunt3/variants.kg).
+package vi2tomap
+
+
+val limit: Long = 10L
+data class Cap(val limit: Long, val twice: Long = limit * 2L)
+data class Tag(val name: String)
+sealed interface Who {
+    data class Customer(val bookerId: Long) : Who
+    data object Anon : Who
+}
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.Anon else Who.Customer(x)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val ps = listOf(x to "a", y to "b", x to "c", (x + y) to s)
+    val mp = ps.toMap()
+    return "$mp ${mp.size} ${mp[x]} ${listOf<Pair<Long, Long>>().toMap()} ${ps.map { it.second to it.first }.toMap()}"
+}

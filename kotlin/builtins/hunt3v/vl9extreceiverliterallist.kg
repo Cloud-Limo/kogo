@@ -1,0 +1,6 @@
+// DEV-2223, variant L9extReceiverLiteralList (hunt3/variants.kg).
+package vl9extreceiverliterallist
+import vl9extreceiverliterallist.far.sum2
+
+fun List<Int>.sum2(): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = listOf(1, 2).sum2()

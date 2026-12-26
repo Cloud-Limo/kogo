@@ -1,0 +1,6 @@
+// DEV-2223, variant L11eitherArg (hunt3/variants.kg).
+package vl11eitherarg
+import vl11eitherarg.far.settle
+
+fun settle(e: Either<String, Int>): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = settle(1.right())

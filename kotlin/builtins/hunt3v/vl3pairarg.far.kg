@@ -1,0 +1,3 @@
+// DEV-2223, variant L3pairArg: its other package.
+package vl3pairarg.far
+fun span(p: Pair<Long, Long>): String = "far long"

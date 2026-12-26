@@ -1,0 +1,3 @@
+// DEV-2223, variant L8ctorArg: its other package.
+package vl8ctorarg.far
+data class Bag(val xs: List<Long>)

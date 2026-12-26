@@ -1,0 +1,14 @@
+// DEV-2223, variant V5minusLiteralCall (hunt3/variants.kg).
+package vv5minusliteralcall
+
+
+val limit: Long = 10L
+data class Cap(val limit: Long, val twice: Long = limit * 2L)
+data class Tag(val name: String)
+sealed interface Who {
+    data class Customer(val bookerId: Long) : Who
+    data object Anon : Who
+}
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.Anon else Who.Customer(x)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String =
+    "${-1L.coerceAtLeast(0L)} ${-1L.coerceAtMost(x)} ${-x.coerceAtLeast(0L)} ${-1.toLong()} ${- 2L.coerceAtLeast(y)} ${-(1L).coerceAtLeast(0L)} ${(-1L).coerceAtLeast(0L)} ${-n.toLong().coerceAtLeast(0L)} ${-1.toString().length} ${-s.length.toLong().coerceAtLeast(2L)} ${-2147483647.toLong().coerceAtMost(x)}"

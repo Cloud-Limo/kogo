@@ -1,0 +1,7 @@
+// DEV-2223, variant L4mapSetArg (hunt3/variants.kg).
+package vl4mapsetarg
+import vl4mapsetarg.far.count
+
+fun count(xs: Set<Int>): String = "own set int"
+fun count(xs: Map<String, Int>): String = "own map int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${count(setOf(1, 2))} ${count(mapOf("a" to 1))}"

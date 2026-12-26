@@ -1,0 +1,8 @@
+// DEV-2223, variant L1csamePackageExprs (hunt3/variants.kg).
+package vl1csamepackageexprs
+
+
+fun rate(x: Int): String = "int"
+fun rate(x: Long): String = "long"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String =
+    "${rate(1 + 2)} ${rate(if (n > 0) 1 else 2)}"

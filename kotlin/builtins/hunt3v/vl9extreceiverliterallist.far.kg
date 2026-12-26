@@ -1,0 +1,3 @@
+// DEV-2223, variant L9extReceiverLiteralList: its other package.
+package vl9extreceiverliterallist.far
+fun List<Long>.sum2(): String = "far long"

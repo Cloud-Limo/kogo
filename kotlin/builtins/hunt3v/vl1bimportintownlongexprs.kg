@@ -1,0 +1,7 @@
+// DEV-2223, variant L1bimportIntOwnLongExprs (hunt3/variants.kg).
+package vl1bimportintownlongexprs
+import vl1bimportintownlongexprs.far.rate
+
+fun rate(x: Long): String = "own long"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String =
+    "${rate(1 + 2)} ${rate(if (n > 0) 1 else 2)}"

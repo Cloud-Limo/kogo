@@ -1,0 +1,26 @@
+// DEV-2223, variant I2isExpr (hunt3/variants.kg).
+package vi2isexpr
+
+
+val limit: Long = 10L
+data class Cap(val limit: Long, val twice: Long = limit * 2L)
+data class Tag(val name: String)
+sealed interface Who {
+    data class Customer(val bookerId: Long) : Who
+    data object Anon : Who
+}
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.Anon else Who.Customer(x)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val w = whoOf(n, x)
+    val v: Who? = if (m > 0) whoOf(m, y) else null
+    val a = w is Who.Customer
+    val b = w !is Who.Customer
+    val c = v is Who.Customer
+    val d = v !is Who.Customer
+    val e = w is Who.Anon == a
+    val f = !(w is Who.Anon) && w !is Who.Anon
+    val g = if (v is Who.Customer) v.bookerId else -1L
+    val h = if (v !is Who.Customer) -2L else v.bookerId
+    val i = v is Who.Anon || v == null
+    return "$a $b $c $d $e $f $g $h $i ${listOf(w, w).filter { it is Who.Customer }.size} ${listOf(w).all { it !is Who.Anon }}"
+}

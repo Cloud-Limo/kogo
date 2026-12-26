@@ -1,0 +1,7 @@
+// DEV-2223, variant L10nestedCall (hunt3/variants.kg).
+package vl10nestedcall
+import vl10nestedcall.far.rate
+
+fun rate(x: Int): String = "own int"
+fun <T> same(v: T): T = v
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${rate(same(1))} ${rate(listOf(1, 2)[0])}"

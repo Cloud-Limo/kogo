@@ -1,0 +1,18 @@
+// DEV-2223, variant V1cdefaultCtorLocal (hunt3/variants.kg).
+package vv1cdefaultctorlocal
+
+
+val limit: Long = 10L
+data class Cap(val limit: Long, val twice: Long = limit * 2L)
+data class Tag(val name: String)
+sealed interface Who {
+    data class Customer(val bookerId: Long) : Who
+    data object Anon : Who
+}
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.Anon else Who.Customer(x)
+data class Fee(val amount: Long, val cap: Long = limit)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val limit = y
+    val fee = Fee(x)
+    return "$fee ${fee.copy(amount = y)} ${Cap(x)} $limit"
+}

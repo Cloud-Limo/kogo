@@ -1,0 +1,6 @@
+// DEV-2223, variant L3pairArg (hunt3/variants.kg).
+package vl3pairarg
+import vl3pairarg.far.span
+
+fun span(p: Pair<Int, Int>): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = span(1 to 2)

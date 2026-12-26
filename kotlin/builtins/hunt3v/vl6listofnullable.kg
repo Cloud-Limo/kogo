@@ -1,0 +1,6 @@
+// DEV-2223, variant L6listOfNullable (hunt3/variants.kg).
+package vl6listofnullable
+import vl6listofnullable.far.total
+
+fun total(xs: List<Int?>): String = "own int?"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = total(listOf(1, null))

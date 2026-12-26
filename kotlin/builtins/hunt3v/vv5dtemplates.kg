@@ -1,0 +1,19 @@
+// DEV-2223, variant V5dtemplates (hunt3/variants.kg).
+package vv5dtemplates
+
+
+val limit: Long = 10L
+data class Cap(val limit: Long, val twice: Long = limit * 2L)
+data class Tag(val name: String)
+sealed interface Who {
+    data class Customer(val bookerId: Long) : Who
+    data object Anon : Who
+}
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.Anon else Who.Customer(x)
+data class P(val a: Long, val xs: List<Long>)
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val p = P(x, listOf(y))
+    val a_b = n
+    val xs = listOf(x, y)
+    return "$p.a ${p.a}b $a_b$n$m $xs[0] ${xs[0]} $s.length ${s.length} \$n $ n $$n ${'$'}n ${"$n${"$m"}"} $n-$m $n.$m ${n}L"
+}

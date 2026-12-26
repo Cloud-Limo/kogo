@@ -1,0 +1,3 @@
+// DEV-2223, variant L12elvisArg: its other package.
+package vl12elvisarg.far
+fun rate(x: Long): String = "far long"

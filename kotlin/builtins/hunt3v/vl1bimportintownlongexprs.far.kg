@@ -1,0 +1,3 @@
+// DEV-2223, variant L1bimportIntOwnLongExprs: its other package.
+package vl1bimportintownlongexprs.far
+fun rate(x: Int): String = "far int"

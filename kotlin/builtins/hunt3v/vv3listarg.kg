@@ -1,0 +1,14 @@
+// DEV-2223, variant V3listArg (hunt3/variants.kg).
+package vv3listarg
+import vv3listarg.far.total
+
+val limit: Long = 10L
+data class Cap(val limit: Long, val twice: Long = limit * 2L)
+data class Tag(val name: String)
+sealed interface Who {
+    data class Customer(val bookerId: Long) : Who
+    data object Anon : Who
+}
+fun whoOf(n: Int, x: Long): Who = if (n % 2 == 0) Who.Anon else Who.Customer(x)
+fun total(xs: List<Int>): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = total(listOf(1, 2))

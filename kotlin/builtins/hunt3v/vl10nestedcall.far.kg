@@ -1,0 +1,3 @@
+// DEV-2223, variant L10nestedCall: its other package.
+package vl10nestedcall.far
+fun rate(x: Long): String = "far long"

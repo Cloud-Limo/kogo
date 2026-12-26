@@ -45,6 +45,10 @@ func TestStress3NameInAQuotedNameTheSchemaHas(t *testing.T) {
 	wantCode(t, c, `select 't$x'::regclass::text as a, $x::text as b`, "sql-parameter-syntax")
 	// and on any schema, a quoted alias that the statement names again
 	wantCode(t, c, `select b as "n$x" from q where b = $x order by "n$x"`, "sql-parameter-syntax")
+	// nor need the name be quoted: a $ is a letter of a name to Postgres
+	wantCode(t, c, `select b as n$x from q where b = $x order by n$x`, "sql-parameter-syntax")
+	wantCode(t, c, `select w$x.b from q w$x where w$x.b = $x`, "sql-parameter-syntax")
+	wantCode(t, c, `with w$x as (select b from q where b = $x) select b from w$x`, "sql-parameter-syntax")
 }
 
 // F-D: a view whose own definition locks rows locks them for whoever

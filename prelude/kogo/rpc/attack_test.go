@@ -17,8 +17,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -123,6 +126,9 @@ func atkMsgs(lines []map[string]any) string {
 		}
 		if l["msg"] == "service" {
 			msg += fmt.Sprintf("(%v: %v)", l["service"], l["error"])
+		}
+		if l["msg"] == "database" {
+			msg += fmt.Sprintf("(%v)", l["error"])
 		}
 		if l["msg"] == "panic" {
 			msg += fmt.Sprintf("(%.200v)", l["message"])
@@ -689,7 +695,12 @@ func TestAttackMore(t *testing.T) {
 		reason := khttp.Json_StringOrNull(*j, "message")
 		return kogo.Either_Right[string]{Value: atkText(tx, "select $1::text", *reason)}
 	}
-	ops := []Operation[atkEnv]{Db("names", names), Db("sums", sums), Db("doubles", doubles), Tx("stores", false, stores)}
+	// A bug of an application's own Go, a binding that reads a file
+	// that is cut short and panics with Go's error for it.
+	breaks := func(_ kogo.Db, _ atkEnv, _ Request, _ rt.Unit) kogo.Either[string, string] {
+		panic(fmt.Errorf("pdf: reading the logo: %w", io.ErrUnexpectedEOF))
+	}
+	ops := []Operation[atkEnv]{Db("names", names), Db("sums", sums), Db("doubles", doubles), Tx("stores", false, stores), Db("breaks", breaks)}
 	h := handler(ops, atkEnv{}, log)
 	post := func(name, body string) {
 		w := httptest.NewRecorder()
@@ -709,6 +720,7 @@ func TestAttackMore(t *testing.T) {
 	post("names", `{"name":"line\nbreak \u2028 </script> \u0001"}`)
 	post("sums", strings.Replace(atkGood, `"l":2`, `"l":9007199254740991`, 1))
 	post("doubles", strings.Replace(atkGood, `"d":1.5`, `"d":1.7976931348623157e308`, 1))
+	post("breaks", "")
 
 	c := calls(ops, atkEnv{}, log)
 	r := httptest.NewRequest("POST", "/hook", nil)
@@ -737,4 +749,82 @@ func TestAttackMore(t *testing.T) {
 			t.Logf("the test's call, a refusal naming %q -> passes, field %q", key, *got.Field)
 		}()
 	}
+}
+
+type atkNode struct {
+	_ struct{} `kogo:"Node"`
+	C *atkNode `kogo:"c"`
+}
+
+// Item 3: a data class that holds itself, which kogo check accepts as
+// an input, sent as deep as Go's reader of JSON allows. The reader
+// names each value by its path, and each level holds its own.
+func TestAttackDeep(t *testing.T) {
+	var out bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&out, nil))
+	_, handler, _ := atkPool(t)
+	depth := func(_ kogo.Db, _ atkEnv, _ Request, n atkNode) kogo.Either[string, int32] {
+		d := int32(1)
+		for at := n.C; at != nil; at = at.C {
+			d++
+		}
+		return kogo.Either_Right[int32]{Value: d}
+	}
+	h := handler([]Operation[atkEnv]{Db("depth", depth)}, atkEnv{}, log)
+	send := func(what, body string, n int) {
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		var peak atomic.Uint64
+		stop := make(chan struct{})
+		go func() {
+			var m runtime.MemStats
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					runtime.ReadMemStats(&m)
+					if m.HeapAlloc > peak.Load() {
+						peak.Store(m.HeapAlloc)
+					}
+				}
+			}
+		}()
+		start := time.Now()
+		var wg sync.WaitGroup
+		codes := map[int]int{}
+		var mu sync.Mutex
+		for range n {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				w := httptest.NewRecorder()
+				r := httptest.NewRequest("POST", "/depth", strings.NewReader(body))
+				r.Header.Set("Content-Type", "application/json")
+				h.ServeHTTP(w, r)
+				mu.Lock()
+				codes[w.Code]++
+				mu.Unlock()
+			}()
+		}
+		wg.Wait()
+		took := time.Since(start)
+		runtime.ReadMemStats(&after)
+		close(stop)
+		debug.FreeOSMemory()
+		t.Logf("%s: %d at once, each a body of %d bytes -> %v in %v; %d MB allocated, %d MB a request, %.0f times its body; the heap in use rose to %d MB above where it began",
+			what, n, len(body), codes, took.Round(time.Millisecond), (after.TotalAlloc-before.TotalAlloc)>>20, (after.TotalAlloc-before.TotalAlloc)>>20/uint64(n),
+			float64(after.TotalAlloc-before.TotalAlloc)/float64(n)/float64(len(body)), (max(peak.Load(), before.HeapAlloc)-before.HeapAlloc)>>20)
+		atkLines(&out)
+	}
+	nest := func(key string, levels int) string {
+		return strings.Repeat(`{"`+key+`":`, levels) + "null" + strings.Repeat("}", levels)
+	}
+	flat := `{"c":null}` + strings.Repeat(" ", 59900)
+	send("a body of spaces, one level", flat, 1)
+	send("9,990 levels", nest("c", 9990), 1)
+	send("9,990 levels", nest("c", 9990), 4)
+	// The last level of another type: the reader's error is built at the bottom.
+	send("9,990 levels, the last a number", strings.Replace(nest("c", 9990), "null", "7", 1), 1)
 }

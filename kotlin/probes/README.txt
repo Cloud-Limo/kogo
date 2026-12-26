@@ -23,3 +23,6 @@ scan.patch       a throwaway detector, never merged: applied to check/, it
                  name narrowed or a literal inside an argument read as the
                  parameter wants, and each narrowed value of an Either.
                  It over-reports; what it does not report is clear.
+                 scan-f2b is the rule finding 2's mend proposes, and
+                 scan-f4 each use of an Either that binds, folds or
+                 returns nothing.

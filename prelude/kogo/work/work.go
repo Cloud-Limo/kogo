@@ -217,6 +217,9 @@ type Runner[Env any] struct {
 	// crash stands in, for this package's tests, for a process that
 	// dies between act and record: the row stays claimed.
 	crash bool
+	// silent is set for the transaction that fails a row again after its
+	// alert outlasted the session's time limit: it calls no alert.
+	silent bool
 	// each runs each value's pass of a queue: nil but in a test's
 	// serveEach, which marks each row with what its pass wrote.
 	each func(serve func() Served) Served
@@ -463,19 +466,35 @@ func values[Env, V any](r *Runner[Env], name string, over func(kogo.Tx, Env) kog
 // what the alert takes: the transaction that fails the row, or nil
 // after its commit. A failure or a panic of the alert's own is logged,
 // and in t rolled back to a savepoint, so that the row stays failed.
+// Where the alert outlasts its session's time limit it panics with an
+// untold.
 func (r *Runner[Env]) tell(t *kogo.Tx, a *Alert) {
-	if a == nil || r.List.inTx != (t != nil) {
+	if a == nil || r.silent || r.List.inTx != (t != nil) {
 		return
 	}
-	var failure, p any
+	var failure string
 	var failed bool
-	call := func() { failure, failed = r.List.alert(t, r.Env, *a) }
+	var p any
+	call := func() {
+		if left, is := r.List.alert(t, r.Env, *a); is {
+			failure, failed = rt.ToString(left), true // a panic where it holds a handle
+		}
+	}
 	if t == nil {
 		p = caught(call)
 	} else {
 		_, p = guarded(*t, func() rt.Unit {
-			if call(); failed {
-				panic(left{})
+			fault := caught(call)
+			if failed {
+				fault = left{}
+			}
+			if fault != nil {
+				// Where the session ended while the alert asked it nothing,
+				// the next statement is told why, and the rollback is not.
+				if end := caught(func() { kogo.Tx_Execute(*t, "select") }); outlasted(end) {
+					panic(end)
+				}
+				panic(fault)
 			}
 			// A deferred constraint that the alert's row breaks would else
 			// fail the commit, and the row's failing with it. Nothing of
@@ -484,11 +503,42 @@ func (r *Runner[Env]) tell(t *kogo.Tx, a *Alert) {
 			return rt.Unit{}
 		})
 	}
-	if failed {
-		r.Log.Error("work: the alert failed", "queue", a.Queue, "row", a.Row, "failure", rt.ToString(failure))
+	if t != nil && outlasted(p) {
+		r.Log.Error("work: the alert outlasted its session's time limit, and its row is failed again with no alert", "queue", a.Queue, "row", a.Row, "panic", fmt.Sprint(p))
+		panic(untold{a.Cause, p})
+	} else if failed {
+		r.Log.Error("work: the alert failed", "queue", a.Queue, "row", a.Row, "failure", failure)
 	} else if p != nil {
 		r.Log.Error("work: the alert panicked", "queue", a.Queue, "row", a.Row, "panic", fmt.Sprint(p))
 	}
+}
+
+// outlasted says whether p is a session's time limit, which ended the
+// connection.
+func outlasted(p any) bool {
+	var pg *pgconn.PgError
+	err, ok := p.(error)
+	return ok && errors.As(err, &pg) && (pg.Code == "25P03" || pg.Code == "25P04")
+}
+
+// An untold is the time limit that the alert outlasted, on its way out
+// of the transaction that fails the row, which it ended. Its text keeps
+// the cause that nobody was told of, for an effect's last_error.
+type untold struct {
+	cause string
+	limit any
+}
+
+func (u untold) String() string {
+	return fmt.Sprintf("%v, which ended the alert of: %s", u.limit, u.cause)
+}
+
+// after is r for the transaction that follows one that ended with p:
+// it calls no alert where p is an untold.
+func (r *Runner[Env]) after(p any) *Runner[Env] {
+	next := *r
+	_, next.silent = p.(untold)
+	return &next
 }
 
 // A Job is a job's form: next claims one owed row or none, run does it
@@ -549,7 +599,7 @@ func (j Job[Env, V, Row]) serve(r *Runner[Env], v V) Served {
 	why := fmt.Sprint(panicked)
 	r.Log.Error("work: a job's run panicked", "queue", j.Name, "row", rt.ToString(*row), "panic", why)
 	var alert *Alert
-	if p := caught(func() {
+	fail := func() {
 		tx(r, j.Serializable, func(t kogo.Tx) rt.Unit {
 			alert = &Alert{Queue: j.Name, Row: rt.ToString(*row), Cause: why}
 			if j.Enter != nil {
@@ -561,7 +611,13 @@ func (j Job[Env, V, Row]) serve(r *Runner[Env], v V) Served {
 			r.tell(&t, alert)
 			return rt.Unit{}
 		})
-	}); p != nil {
+	}
+	p := caught(fail)
+	if _, is := p.(untold); is {
+		r = r.after(p)
+		p = caught(fail)
+	}
+	if p != nil {
 		r.Log.Error("work: a job's failed panicked, and its row is still owed", "queue", j.Name, "row", rt.ToString(*row), "panic", fmt.Sprint(p))
 		return Served{Outcome: Outcome_Broken}
 	}
@@ -710,7 +766,7 @@ func (e Effect[Env, V, Row, P, R]) apart(r *Runner[Env], v V, p any, c *claimed,
 	if c == nil || kogo.Ended(p) {
 		panic(p)
 	}
-	r = r.serving(time.Time{}, "queue", e.Name, "id", c.text)
+	r = r.after(p).serving(time.Time{}, "queue", e.Name, "id", c.text)
 	cause = fmt.Sprintf("%s: %v", cause, p)
 	var why Failure = Failure_Unrecorded{Why: cause}
 	if out == Outcome_NotMade {

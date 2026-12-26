@@ -302,7 +302,8 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   called after that commit, and may send at once. A `Left` or a panic
   of either is logged and the row stays failed: the first runs in a
   savepoint, which it rolls back, and where the constraints deferred to
-  the commit are checked.
+  the commit are checked. A session's time limit that the first outlasts
+  is 18.7's.
 - **A row nobody is told of is the application's to find.** A row past
   its `not_after`, and one backing off without limit, stay in their
   table, neither done nor failed, and the runner tells nobody of them.
@@ -391,12 +392,6 @@ resolutions".
   which it tells by `alert.queue`, and by reading the row of `alert.id`
   where the queue carries other things; the application's report finds
   the failed row.
-- **An alert that takes a `Tx` and outlasts its session's time limit
-  leaves the row as it was**, as a `failed` that does so: the failing is
-  rolled back with it, that is logged, and the row is served again,
-  `act` called again where `attempts` allows (DEV-1583). So it writes
-  its row and asks nothing outside. Not taken: failing the row again
-  with no alert, a second path in the runner for an alert that waits.
 - **A reset is a person's word that a second write is safe.** It makes
   the row a first attempt, and the runner cannot know what the person
   looked at.
@@ -406,12 +401,21 @@ resolutions".
   fail the row with its step's outcome and its alert (18.3, 18.4): a
   job's, and an effect's in `prepare` as not made or in `record` as
   `Unrecorded`, whatever `act` answered, its cause naming the answer
-  (DEV-1563, DEV-1566). Not taken: leaving a cancelled row owed, which
-  lets one whose statement always runs past the limit block its queue in
-  silence; the session's limits as the connection ending, which serves
-  the row every 10 seconds for ever with no alert (Greg, 5 Dec 2026);
-  running `record`'s transaction again, a loop in the runner for a case
-  that needs the database to stop a short transaction.
+  (DEV-1563, DEV-1566). A session's limit that an alert with a `Tx`
+  outlasts ends the transaction that fails the row, so the row is failed
+  again in a fresh one with no alert: an effect's as 18.4 has it, after
+  `act` as `Unrecorded`, its `last_error` keeping the alert's cause.
+  That alert is lost, and only logged. Not taken: calling it again in
+  the fresh transaction, as the runner first did for an effect, where an
+  alert that always outlasts the limit left the row claimed and its
+  queue blocked (DEV-1583). An effect's alert that outlasts it in the
+  fresh transaction of a step that did so first leaves the row as it is
+  (18.4). Not taken: leaving a cancelled row owed, which lets one whose
+  statement always runs past the limit block its queue in silence; the
+  session's limits as the connection ending, which serves the row every
+  10 seconds for ever with no alert (Greg, 5 Dec 2026); running
+  `record`'s transaction again, a loop in the runner for a case that
+  needs the database to stop a short transaction.
 - **Nothing stops a row whose connection ends at every serving.** A
   statement of a job's `run`, or of an effect's `prepare`, that ends its
   own backend each time it runs leaves the row first in line: the claim

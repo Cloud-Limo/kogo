@@ -11279,7 +11279,15 @@ door: a lost alert is one that a row would hold.
 - **The runner checks deferred constraints in the alert's savepoint**
   (`set constraints all immediate`): one that the alert's row breaks
   would else fail the commit, and leave the row owed. Not taken: failing
-  the row again with no alert, a second path for the same fault.
+  the row again with no alert, which the savepoint makes needless.
+- **An alert that outlasts its session's time limit (25P03, 25P04) is
+  lost, and its row is then failed with no alert**, in a fresh
+  transaction, and logged (the Ruling on PR 450, 2). Left as it was, the
+  row stayed first in line, its queue was blocked, and `act` was called
+  again where `attempts` allowed. An effect's `last_error` keeps the
+  cause that nobody was told of. Not taken: a second try of the alert in
+  a third transaction, about 10 / 10, for an alert that only inserts a
+  row.
 - **The alert's own carrier is the application's to except**, by an `if`
   in the alert. With none, 50 passes of a queue whose every row fails
   wrote 50 more rows. Not taken: `alertedBy note except sendMail`, a new

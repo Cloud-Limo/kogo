@@ -1289,8 +1289,12 @@ of the base type is.
   nulled by a grouping set. A `where` that excludes the null rows of an
   outer join does not make its columns non-null.
 - Override by naming the column `as "name!"` (assert non-null; a null at
-  run time panics) or `as "name?"` (force nullable). A field has no
-  override: select it as a column of its own.
+  run time panics) or `as "name?"` (force nullable). A `"name!"` on a
+  column that is non-null by the rules above is
+  `sql-needless-assertion`: it asserts nothing, and would hide a null
+  that a later edit lets in, so `count(*)::int as "count!"` is written
+  `count(*)::int as count`. A field has no override: select it as a
+  column of its own.
 - A non-null column may fill a `T?` property. A nullable column filling a
   `T` property is a compile error, but for one null only through an
   outer join inside a nullable nested data class, which the class's

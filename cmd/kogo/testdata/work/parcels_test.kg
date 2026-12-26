@@ -203,7 +203,7 @@ committing "loadPallet serves one pallet of each depot in a pass, each seen only
     val south = pallet(db, env, "south")
     assertEquals(listOf(Outcome.Done, Outcome.Done), serveEach(db, env, loadPallet).map { it.outcome })
     // Serving left no depot entered on the connections it used.
-    assertEquals(0L, db.tx { tx -> tx.querySingle<Long>(sql"""select count(*) as "count!" from pallet""") })
+    assertEquals(0L, db.tx { tx -> tx.querySingle<Long>(sql"""select count(*) as count from pallet""") })
     assertEquals("loaded", palletSeenFrom(db, env, "south", south))
     assertNull(palletSeenFrom(db, env, "north", south))
     assertEquals(listOf("loaded", "waiting"), listOf(first, second).map { palletSeenFrom(db, env, "north", it) ?: "" }.sortedBy { it })

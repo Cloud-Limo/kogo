@@ -70,7 +70,7 @@ fun setStatus(tx: Tx, invoice: OpenInvoice, paid: Boolean): Boolean =
 
 // Reads that anyone at the desk may make take the transaction alone.
 fun invoiceStatus(tx: Tx, number: String): String? =
-    tx.queryOne<String>(sql"""select status::text as "status!" from invoice where number = $number""")
+    tx.queryOne<String>(sql"""select status::text as status from invoice where number = $number""")
 
 fun unpaidNumbers(tx: Tx): List<String> =
     tx.query<String>(sql"select number from invoice where status <> 'paid' order by number")

@@ -135,14 +135,18 @@ func TestSignatures(t *testing.T) {
 		{"a cast of count, exists and a coalesce, and of sum",
 			`select count(*)::int as n, exists (select from tenant)::text as e, coalesce(sum(amount), 0)::bigint as total, sum(amount)::bigint as bare from every_type`,
 			"() -> n: Int, e: String, total: Long, bare: Long?"},
+		{"an assertion on a count an outer join can null, and a count with none",
+			`select count(*)::int as count, max(o.n) as "most!", o.n as "n!" from business b
+				left join (select business_id, count(*) as n from tenant group by business_id) o on o.business_id = b.id group by o.n`,
+			"() -> count: Int, most: Long, n: Long"},
 		{"count through a subquery in from, not null on an inner join and nullable on an outer one",
 			`select i.n, o.n as o, o.n::int as cast, coalesce(o.n, 0) as zero from business b
 				join (select business_id, count(*) as n from tenant group by business_id) i on i.business_id = b.id
 				left join (select business_id, count(*) as n from tenant group by business_id) o on o.business_id = b.id`,
 			"() -> n: Long, o: Long?, cast: Int?, zero: Long"},
 		{"both overrides",
-			`select count(*) as "n!", max(legal_name) as "name!", id as "id?" from business group by id`,
-			"() -> n: Long, name: String, id: Uuid?"},
+			`select max(legal_name) as "name!", id as "id?" from business group by id`,
+			"() -> name: String, id: Uuid?"},
 		{"a grouped column",
 			`select legal_name, abn from business group by legal_name, abn`, "() -> legal_name: String, abn: String?"},
 		{"a column nulled by a grouping set",
@@ -350,6 +354,8 @@ func TestErrors(t *testing.T) {
 			`«with gone as (delete from session returning id) select count(*) from gone`, "sql-writing-with", "move the writing with into a statement of its own"},
 		{"two columns of one name, which the wrap cannot name apart",
 			`«select b.id, t.id from business b join tenant t on t.business_id = b.id`, "sql-duplicate-column", "two columns are named id"},
+		{"an assertion on a column that is never null, after one that may be",
+			`select max(slug) as "slug!", count(*)::int as «"count!" from tenant`, "sql-needless-assertion", `"count!" asserts nothing, and would hide a null that a later edit lets in: write as count`},
 		{"an empty literal", `«`, "sql-empty", "this literal holds no statement"},
 		{"a literal of a comment alone", "«  -- later\n", "sql-empty", "this literal holds no statement"},
 		{"a parameter of a type outside the table",
@@ -451,9 +457,9 @@ func TestReads(t *testing.T) {
 func TestWrap(t *testing.T) {
 	c := connect(t)
 	for literal, want := range map[string]string{
-		"select slug from tenant -- by slug":  `select "slug" from (select slug from tenant -- by slug` + "\n) _",
-		`select count(*) as "n!" from tenant`: `select "n!" from (select count(*) as "n!" from tenant` + "\n) _",
-		"select slug from tenant; -- by slug": `select "slug" from (select slug from tenant` + "\n) _",
+		"select slug from tenant -- by slug":   `select "slug" from (select slug from tenant -- by slug` + "\n) _",
+		`select max(slug) as "s!" from tenant`: `select "s!" from (select max(slug) as "s!" from tenant` + "\n) _",
+		"select slug from tenant; -- by slug":  `select "slug" from (select slug from tenant` + "\n) _",
 		`merge into account a using (values (1)) v(id) on a.id = v.id when matched then delete returning a.id`: `with _ as (merge into account a ` +
 			"using (values (1)) v(id) on a.id = v.id when matched then delete returning a.id\n) select \"id\" from _",
 		// A whole row in a write's returning, with a composite inside it.

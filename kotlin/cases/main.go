@@ -51,10 +51,11 @@ var kept = []struct{ names, from, to, why string }{
 	{"replace", `[Ii]llegal group reference.*`, "illegal group reference", "spec.md section 12: replace with a bad group"},
 	{"replace", `No group (\d)`, "no group $1", "spec.md section 12: replace with a bad group"},
 	{"parseOrNull32", `[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}`, "null", "prelude/kogo.kg: Uuid.parseOrNull of 32 hex digits"},
-	{"hSortCalls", `^(\[[^\]]*\]) .*$`, "$1", "spec.md section 12: how often and in what order sortedBy calls its selector"},
+	{"hSortCalls|o1hSortCalls", `^(\[[^\]]*\]) .*$`, "$1", "spec.md section 12: how often and in what order sortedBy calls its selector"},
 	{"replace", `(no group in ".*" at \d+|No group with name \{.*\}|named capturing group .*)$`, "no such named group", "spec.md section 12: replace with a bad group"},
 	{"dayOfWeekValueOf", `java\.time\.DayOfWeek`, "kogo.time.DayOfWeek", "prelude/time.kg: DayOfWeek.valueOf names Kogo's package"},
 	{"sin|cos|asin|greatCircle", `-?\d+\.\d+(E-?\d+)?`, "%.10g", "spec.md section 12: kogo.math's sin, cos and asin are Go's"},
+	{"o2tTimeParse|o2tDateParse|o2tDateParseOdd|o2tDateParseText", `(Text '.*' could not be parsed).*$`, "$1", "spec.md section 12: LocalDate.parse and LocalTime.parse say the start of java.time's message"},
 }
 
 // refused are Kogo's limits (doc/design.md, principle 3): in a case

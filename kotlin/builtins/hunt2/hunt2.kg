@@ -1,0 +1,276 @@
+// DEV-1780's sketch: the second hunt's cases, in the harness's form
+// (see lists.kg). A case marked DIFFERS is a finding of that issue's
+// Answer and leaves `mise run kotlin` red on this branch; the others
+// agreed on all 250 inputs.
+package hunt2
+
+import baret.bareTNames
+import defaultsb.defaultNames
+import implicit.implicitThis
+import initorder.initNames
+import nested.nestedNames
+import ownext.ownExtNames
+import owned.ownedNames
+import shop.Cents
+import shop.Kind
+import shop.Money
+import shop.Outcome
+import shop.RATE
+import shop.badge
+import shop.cost
+import shop.deep.inner.Kind as DeepKind
+import shop.deep.inner.Money as DeepMoney
+import shop.deep.inner.kindOf
+import shop.deep.inner.price as deepPrice
+import shop.double
+import shop.gate
+import shop.kindOf as shopKind
+import shop.label
+import shop.names
+import shop.outcome
+import shop.price
+import shop.rate
+import shop.secretA
+import shop.secretB
+import shop.show
+import shop.viaA
+import shop.viaB
+import shop.wide
+
+fun hunt2(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    // DIFFERS, finding 1: a property that holds a function, called by
+    // its name, loses to a fun of that name; Kotlin calls the property.
+    "o2kInvokeExt" -> "${Deal({ it > 0L }).test(x)}"
+    "o2kInvokeTop" -> "${Gate({ it > 0L }, x).viaThis()}"
+    "o2kInvokeIface" -> "${Fixed({ it > 0L }).pass(x)} ${asRule(Fixed({ it > 0L })).pass(x)}"
+    "o2kInvokeImport" -> "${gate(x)}"
+    // Agree: a property that is read beside an extension fun of its
+    // name, and a top-level val that holds a function beside a fun.
+    "o2kTopValFun" -> "${probe(x)}"
+    "o2kPropFun" -> "${Calc(x).scale} ${Calc(x).scale(y)}"
+    // Agree: which name wins among an extension, a member, an implicit
+    // this, a local and a smart cast.
+    "o2rImplicitVal" -> Crate(x).over()
+    "o2rMemberWide" -> "${Tag(x).label(x)}"
+    "o2rExtVal" -> "${Crate(x).width} ${Crate(x).wide()}"
+    "o2rLocalFn" -> localFn(x)
+    "o2rShadow" -> shadow(x, y)
+    "o2rParamVsProp" -> Crate(x).pick(y)
+    "o2rLambdaIt" -> "${listOf(x, y).map { limit + it }} ${Crate(x).inLambda(xs)}"
+    "o2rOwnCopy" -> "${Crate(x).copy(limit = y)} ${Crate(x).copy(y)}"
+    "o2rOwnValProp" -> "${Crate(x).limit}"
+    "o2rSmartWhen" -> viaWhen(shapeOf(x))
+    "o2rSmartIf" -> viaIf(shapeOf(x))
+    "o2rDirect" -> "${Figure.Circle(x).label()} ${Figure.Circle(x).r}"
+    // DIFFERS, finding 9: an extension component1 on a program's own
+    // data class is called by name, where Kotlin calls the member.
+    // Agree: a program of three packages.
+    "o2pText" -> "${Money(x)} ${DeepMoney(y, s)} ${shopKind(x)} ${DeepKind.Huge} ${DeepKind.entries} ${Kind.entries}"
+    "o2pValueOf" -> "${Kind.valueOf(s)}"
+    "o2pValueOfDeep" -> "${kindOf(s)}"
+    "o2pValueOfAlias" -> "${DeepKind.valueOf(if (x > 0L) "Huge" else t)}"
+    "o2pFuns" -> "${price(x)} ${deepPrice(y)} ${Money(x).label()} ${Money(x).double} ${total(x)} $names"
+    "o2pOutcome" -> "${describe(outcome(x))} ${outcome(x)} ${outcome(x) == Outcome.Ok(y)} ${outcome(x) == Outcome.Gone}"
+    "o2pPrivate" -> "${viaA(x)} ${viaB(x)} ${secretA()} ${secretB()}"
+    "o2pEq" -> "${Money(x) == Money(y)} ${setOf(Money(x), Money(y), Money(x)).size} ${mapOf(Money(x) to 1, Money(y) to 2)[Money(x)]} ${Kind.Small == shopKind(x)} ${DeepKind.Small.name}"
+    "o2pImportVsOwnLit" -> "${cost(x)} ${cost(n)}"
+    // DIFFERS, finding 5: another package's internal fun fits the call
+    // in Kotlin, whose internal is the module's, and is unseen in Kogo.
+    "o2pInternalGeneric" -> show(x)
+    "o2pInternalWide" -> wide(x)
+    // DIFFERS, finding 5: Kotlin "internal 4 p 4", Kogo "own 4 p 4".
+    "o2pInternalExt" -> "${Money(x).badge()} ${Money(x).badge("p")}"
+    else -> hunt2Time(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Math(f, xs, ys, s, t, n, m, x, y, d)
+        ?: hunt2Literals(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Orders(f, xs, ys, s, t, n, m, x, y, d)
+        ?: hunt2Mends(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Values(f, xs, ys, s, t, n, m, x, y, d)
+        ?: hunt2Order(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Flow(f, xs, ys, s, t, n, m, x, y, d)
+        ?: implicitNames(f, xs, s, t, n, m, x, y) ?: implicitEither(f, s, n, m, x)
+        ?: hunt2Names(f, xs, ys, s, t, n, m, x, y, d) ?: ownedCases(f, xs, ys, s, t, n, m, x, y, d)
+        ?: nestedCases(f, xs, ys, s, t, n, m, x, y, d) ?: hunt2Either(f, xs, s, t, n, m, x, y)
+}
+
+fun cost(x: Int): String = "own.cost"
+
+fun total(c: Cents): Cents = c * RATE
+
+fun describe(o: Outcome): String = when (o) {
+    is Outcome.Ok -> "ok ${o.value}"
+    Outcome.Gone -> "gone $o"
+}
+
+val limit: Long = 5L
+
+data class Crate(val limit: Long)
+
+fun Crate.over(): String = "$limit"
+
+fun Crate.copy(limit: Long): Crate = Crate(-1L)
+
+
+val Crate.limit: Long
+    get() = -2L
+
+val Crate.width: Long
+    get() = 1L
+
+val width: Long = 99L
+
+fun Crate.wide(): String = "$width"
+
+fun Crate.pick(limit: Long): String = "$limit ${this.limit}"
+
+fun Crate.inLambda(xs: List<Long>): String = "${xs.map { it + limit }}"
+
+fun destruct(b: Crate): Long {
+    val (a) = b
+    return a
+}
+
+interface Named {
+    fun label(x: Long?): String
+}
+
+data class Tag(val n: Long) : Named {
+    override fun label(x: Long?): String = "member"
+}
+
+fun Named.label(x: Long): String = "ext"
+
+fun twice(v: Long): Long = v * 2L
+
+fun localFn(x: Long): String {
+    val twice: (Long) -> Long = { it + 1L }
+    return "${twice(x)}"
+}
+
+fun shadow(x: Long, y: Long): String {
+    val limit = x
+    val r = if (y > 0L) {
+        val limit = y
+        limit
+    } else {
+        limit
+    }
+    return "$r $limit"
+}
+
+interface HasLabel {
+    fun label(): String
+}
+
+sealed interface Figure {
+    data class Circle(val r: Long) : Figure, HasLabel {
+        override fun label(): String = "member"
+    }
+
+    data class Square(val side: Long) : Figure
+}
+
+fun Figure.label(): String = "ext"
+
+val Figure.r: Long
+    get() = -1L
+
+fun HasLabel.label(): String = "ext2"
+
+fun shapeOf(x: Long): Figure = if (x > 0L) Figure.Circle(x) else Figure.Square(x)
+
+fun viaWhen(s: Figure): String = when (s) {
+    is Figure.Circle -> "${s.label()} ${s.r}"
+    is Figure.Square -> "${s.label()} ${s.r}"
+}
+
+fun viaIf(s: Figure): String = if (s is Figure.Circle) "${s.label()} ${s.r}" else "${s.label()} ${s.r}"
+
+fun gate(v: Long): Boolean = false
+
+val probe: (Long) -> Boolean = { it > 0L }
+
+fun probe(v: Long): Boolean = false
+
+data class Deal(val test: (Long) -> Boolean)
+
+fun Deal.test(v: Long): Boolean = false
+
+data class Gate(val open: (Long) -> Boolean, val n: Long)
+
+fun open(v: Long): Boolean = false
+
+fun Gate.viaThis(): Boolean = open(n)
+
+interface Rule {
+    val pass: (Long) -> Boolean
+}
+
+data class Fixed(override val pass: (Long) -> Boolean) : Rule
+
+fun Rule.pass(v: Long): Boolean = false
+
+fun asRule(r: Rule): Rule = r
+
+data class Calc(val scale: Long)
+
+fun Calc.scale(v: Long): Long = v * 2L
+
+// Finding 2 on an Either, whose Kotlin name arrow.kt gives this package alone.
+fun implicitEither(f: String, s: String, n: Int, m: Int, x: Long): String? = when (f) {
+    else -> null
+}
+
+fun isLeft(): Boolean = false
+
+
+// Finding 2's cases are hunted/implicit.kg's; cases gen reads a case's
+// name from this directory's files, so each is named here. The first
+// six DIFFER; the last two agree.
+fun implicitNames(f: String, xs: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long): String? = when (f) {
+    "o2iInstantZone" -> implicitThis(f, xs, s, t, n, m, x, y)
+    "o2iCharCode" -> implicitThis(f, xs, s, t, n, m, x, y)
+    else -> null
+}
+
+// hunted/owned.kg's cases, named here for cases gen. All agree.
+fun ownedCases(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    "o2yOwnPair" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "o2yOwnTypes" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "o2yUnicode" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "o2sIt" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "o2sLocalIt" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "o2sLoop" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "o2vImplicitVals" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "o2vLocalVsMember" -> ownedNames(f, xs, ys, s, t, n, m, x, y, d)
+    else -> null
+}
+
+// Finding 6 and more that agree, in package nested: named here for cases gen.
+fun nestedCases(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    "o2bLocalOver" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "o2sRaw" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "o2sEscapes" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "o2cCtorFun" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "o2cCtorOver" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "o2cRef" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "o2cImplicit" -> nestedNames(f, xs, ys, s, t, n, m, x, y, d)
+    "o2zCtorDefault" -> defaultNames(f, xs, s, n, x, y)
+    "o2zCtorDefault2" -> defaultNames(f, xs, s, n, x, y)
+    "o2zLocalOrder" -> defaultNames(f, xs, s, n, x, y)
+    "o2zLambdaBefore" -> defaultNames(f, xs, s, n, x, y)
+    "o2zUseBefore" -> defaultNames(f, xs, s, n, x, y)
+    "o2zBlockBefore" -> defaultNames(f, xs, s, n, x, y)
+    "o2zTypeParam" -> defaultNames(f, xs, s, n, x, y)
+    "o2zTypeParamSealed" -> defaultNames(f, xs, s, n, x, y)
+    "o2zSubject" -> defaultNames(f, xs, s, n, x, y)
+    "o2zBranches" -> defaultNames(f, xs, s, n, x, y)
+    "o2zFunDefault" -> defaultNames(f, xs, s, n, x, y)
+    "o2zExtDefault" -> defaultNames(f, xs, s, n, x, y)
+    "o2zExtDefaultList" -> defaultNames(f, xs, s, n, x, y)
+    "o2zOverride" -> defaultNames(f, xs, s, n, x, y)
+    "o2zLam" -> defaultNames(f, xs, s, n, x, y)
+    "o2eOwnSorted" -> ownExtNames(f, xs, s, n, x, y)
+    "o2eOwnUpper" -> ownExtNames(f, xs, s, n, x, y)
+    "o2eOwnGetOrElse" -> ownExtNames(f, xs, s, n, x, y)
+    "o2eOwnLit" -> ownExtNames(f, xs, s, n, x, y)
+    else -> null
+}
+
+fun Money.badge(): String = "own $cents"

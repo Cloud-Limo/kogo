@@ -1,0 +1,34 @@
+// What hunt.kg read from package builtins when it was a file of it
+// (constructs.kg, either.kg): copied, since builtins imports this
+// package and two packages do not import each other.
+package hunt1
+
+enum class Light { red, amber, green }
+
+sealed interface Shape {
+    data class Dot(val n: Int) : Shape
+    data class Line(val length: Int) : Shape
+    data object Empty : Shape
+}
+
+data class Box(val a: Long, val b: String = "b", val c: Int = 0)
+
+fun lightOf(n: Int): Light? = if (n % 4 == 0) null else if (n % 4 == 1 || n % 4 == -1) Light.red else if (n > 0) Light.amber else Light.green
+
+fun shapeOf(n: Int): Shape = if (n > 0) Shape.Dot(n) else if (n < 0) Shape.Line(-n) else Shape.Empty
+
+fun shapeOrNull(n: Int): Shape? = if (n == 1) null else shapeOf(n)
+
+fun shape(s: Shape): String = when (s) {
+    is Shape.Dot -> "dot ${s.n}"
+    is Shape.Line -> "line ${s.length}"
+    Shape.Empty -> "empty"
+}
+
+fun greet(who: String, times: Int = 1, sep: String = "-"): String {
+    var out = ""
+    for (i in 0 until times) out += if (i == 0) who else "$sep$who"
+    return "[$out]"
+}
+
+fun pick(s: String, n: Int, m: Int, x: Long): Either<String, Long> = if (n > m) x.right() else s.left()

@@ -1,0 +1,79 @@
+// DEV-1780's sketch, finding 6: inside a sealed interface's body a
+// short name is the variant nested there in Kotlin, and the top-level
+// declaration of that name in Kogo. Then cases that agree: a variant
+// declared outside the body, a fun named for a type, an override that
+// reads through an implicit this, raw strings and escapes. A package of its own, so its names
+// are no other case's.
+package nested
+
+fun nestedNames(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+    // DIFFERS (finding 6): Kotlin "Gone Bad(why=x)", Kogo "top gone top bad x".
+    // DIFFERS (finding 6): Kotlin "Mark(text=in) Holds(m=Mark(text=made)) false",
+    // Kogo "Mark(v=in) Holds(m=Mark(v=made)) false".
+    "o2bLocalOver" -> locals(x)
+    "o2sRaw" -> raws(x, s)
+    "o2sEscapes" -> escapes(x)
+    // A variant declared outside the body, and an extension: the
+    // top-level names in both languages.
+    "o2cCtorFun" -> "${Tag(s)}"
+    "o2cCtorOver" -> "${Lot(x)} ${Lot(s)} ${Lot(xs)}"
+    "o2cRef" -> "${listOf(s, t).map(::Lot)}"
+    "o2cImplicit" -> "${Item(x, s).again()} ${Item(x, s).dup()}"
+    else -> null
+}
+
+val Gone: String = "top gone"
+fun Bad(why: String): String = "top bad $why"
+data class Mark(val v: String)
+
+fun twice(s: String): String = s + s
+fun locals(x: Long): String {
+    fun twice(v: Long): Long = v * 2L
+    return "${twice(x)}"
+}
+
+fun raws(x: Long, s: String): String {
+    val a = """a\nb\t$x\\"""
+    val b = """line one
+    line two $s
+  end"""
+    val c = """say "hi" and ""twice"" ${x + 1L}"""
+    val e = """$"""
+    val g = """${'$'}x \$x $ x"""
+    val h = """""""
+    val i = """"q""""
+    val j = """aAb"""
+    val k = """tab	here"""
+    return "$a|$b|$c|$e|$g|$h|$i|$j|$k|${a.length} ${b.length} ${h.length} ${i.length}"
+}
+
+fun escapes(x: Long): String {
+    val a = "éA\t|\b|\r|\n|\$x|\"|\'|\\|$"
+    val b = "😀"
+    val c = "a\uD83D\uDE00b"
+    val e = "\u0000z"
+    val g = "${x}L $x.5 $x$x ${x}${x} \${x} $ {x} ${"in ${x + 1L} side"} ${"}"} ${'}'.code} ${"\""}"
+    val h = 'A'.code + '\n'.code + '\''.code + '\\'.code + '$'.code + '"'.code
+    return "$a $b ${b.length} ${c.length} ${e.length} $e $g $h ${b[0].code} ${c[1].code}"
+}
+
+
+data class Tag(val v: String)
+data class Lot(val n: Long)
+fun Lot(s: String): Lot = Lot(s.length.toLong())
+fun <T> Lot(x: List<T>): Lot = Lot(x.size.toLong())
+
+fun copy(n: String): String = "top copy $n"
+fun component2(): String = "top c2"
+val label: String = "top label"
+val n: Long = -1L
+interface Named {
+    fun describe(): String
+    fun again(): String
+    fun dup(): String
+}
+data class Item(val n: Long, val label: String) : Named {
+    override fun describe(): String = "item $label"
+    override fun again(): String = describe() + "!"
+    override fun dup(): String = "${copy(n = 5L)} ${copy("s")} $label $n ${this.n}"
+}

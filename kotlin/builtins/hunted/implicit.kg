@@ -1,0 +1,78 @@
+// DEV-1780's sketch, finding 2: a top-level val or fun named for a
+// member Kotlin has and the prelude lacks, or for an extension of
+// Kotlin's library that it lacks, read in an extension through its
+// implicit this. Kotlin reads the receiver's; Kogo, which has no such
+// member or extension, the top-level name. A package of its own, so its
+// names are no other case's.
+package implicit
+
+import kogo.time.Duration
+import kogo.time.Instant
+import kogo.time.LocalDate
+import kogo.time.ZoneId
+import kogo.time.ZonedDateTime
+
+enum class Tier { Gold, Silver, Bronze }
+
+val zone: ZoneId = ZoneId.of("Australia/Sydney")
+
+val year: Int = 1999
+
+val ordinal: Int = -1
+
+val values: List<Long> = listOf(-5L)
+
+val nano: Int = -9
+
+val code: Int = 7
+
+fun indexOf(element: Long): Int = -7
+
+
+
+
+fun LocalDate.yearOf(): Int = year
+
+
+
+
+
+
+fun Instant.inZone(): ZonedDateTime = atZone(zone)
+
+fun Char.num(): Int = code
+
+fun String.codes(): List<Int> = map { it.num() }
+
+fun at(x: Long, n: Int): ZonedDateTime =
+    Instant.ofEpochSecond(x % 2000000000L, n.toLong()).atZone(ZoneId.of(listOf("UTC", "America/New_York", "Australia/Sydney")[(n % 3 + 3) % 3]))
+
+fun implicitThis(f: String, xs: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long): String? = when (f) {
+    // DIFFER.
+    // DIFFER too: lastIndex, indices and asReversed are extensions of
+    // Kotlin's library, which its call finds on the receiver before a
+    // top-level name of the program's package.
+    // Agree: Instant has no zone, and the prelude has Char.code.
+    "o2iInstantZone" -> "${Instant.ofEpochSecond(x % 2000000000L, 0L).inZone()}"
+    "o2iCharCode" -> "${s.codes()}"
+    else -> null
+}
+
+// In a data class's own fun the same holds of component1; its
+// properties, its copy and its interface's funs agree.
+interface Named {
+    fun describe(): String
+    fun other(): String
+}
+
+val n: Long = -1L
+
+val label: String = "top"
+
+fun component1(): Long = -6L
+
+
+
+val lastIndex: Int = 0
+val indices: String = "top indices"
+fun asReversed(): List<Long> = listOf(-1L)

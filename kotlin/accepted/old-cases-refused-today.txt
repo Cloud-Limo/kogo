@@ -1,0 +1,79 @@
+DECL component1 builtins/hunt2/hunt2.kg:112 extension-member
+CASE o2iIsLeft builtins/hunt2/hunt2.kg:221 no-overload
+DECL failed builtins/hunt2/hunt2.kg:227 this-member
+CASE o2vUnitText builtins/hunt2/hunt2values.kg:46 kotlin-regex
+DECL indexOf builtins/hunted/baret.kg:19 extension-member
+DECL containsKey builtins/hunted/baret.kg:20 extension-member
+DECL ordinal builtins/hunted/baret.kg:21 extension-member
+DECL lastIndexOf builtins/hunted/baret.kg:22 extension-member
+DECL containsValue builtins/hunted/baret.kg:23 extension-member
+DECL subList builtins/hunted/baret.kg:24 extension-member
+DECL compareTo builtins/hunted/baret.kg:25 extension-member
+DECL toChar builtins/hunted/baret.kg:26 extension-member
+DECL startOfDay builtins/hunted/implicit.kg:31 this-member
+DECL zoneText builtins/hunted/implicit.kg:33 this-member
+DECL yearOf builtins/hunted/implicit.kg:35 this-member
+DECL rank builtins/hunted/implicit.kg:39 this-member
+DECL all builtins/hunted/implicit.kg:41 this-member
+DECL nanos builtins/hunted/implicit.kg:43 this-member
+DECL nanos builtins/hunted/implicit.kg:45 this-member
+DECL where builtins/hunted/implicit.kg:47 this-member
+DECL Tag builtins/hunted/implicit.kg:93 this-member
+DECL tailOr builtins/hunted/implicit.kg:102 this-member
+DECL idx builtins/hunted/implicit.kg:103 this-member
+DECL lastAt builtins/hunted/implicit.kg:104 this-member
+DECL backwards builtins/hunted/implicit.kg:105 this-member
+DECL early builtins/hunted/initorder.kg:24 val-order
+DECL earlyText builtins/hunted/initorder.kg:25 val-order
+DECL Trouble builtins/hunted/nested.kg:38 nested-short
+DECL show builtins/hunted/shop.kg:42 internal
+DECL wide builtins/hunted/shop.kg:46 internal
+DECL rate builtins/hunted/shop.kg:50 internal
+DECL badge builtins/hunted/shop.kg:68 internal
+CASE o2rOwnComponent builtins/hunt2/hunt2.kg:68 uses component1 (extension-member)
+CASE o2gIndexOf builtins/hunted/baret.kg:11 no-overload
+CASE o2gContainsKey builtins/hunted/baret.kg:12 uses containsKey (extension-member)
+CASE o2gOrdinal builtins/hunted/baret.kg:13 uses ordinal (extension-member)
+CASE o2gOther builtins/hunted/baret.kg:14 uses subList (extension-member)
+CASE o2iZone builtins/hunted/implicit.kg:52 uses startOfDay (this-member)
+CASE o2iYear builtins/hunted/implicit.kg:53 arguments
+CASE o2iOrdinal builtins/hunted/implicit.kg:54 uses rank (this-member)
+CASE o2iValues builtins/hunted/implicit.kg:55 no-overload
+CASE o2iNano builtins/hunted/implicit.kg:56 uses nanos (this-member)
+CASE o2iIndexOf builtins/hunted/implicit.kg:57 uses where (this-member)
+CASE o2bMemberBody builtins/hunted/implicit.kg:58 uses Tag (this-member)
+CASE o2iExtLastIndex builtins/hunted/implicit.kg:62 uses tailOr (this-member)
+CASE o2iExtIndices builtins/hunted/implicit.kg:63 uses idx (this-member)
+CASE o2iExtFun builtins/hunted/implicit.kg:64 uses backwards (this-member)
+DECL asNamed builtins/hunted/implicit.kg:85 uses Tag (this-member)
+CASE o2oInitIface builtins/hunted/initorder.kg:9 uses early (val-order)
+CASE o2oInitIfaceText builtins/hunted/initorder.kg:11 uses earlyText (val-order)
+CASE o2bSealed builtins/hunted/nested.kg:11 uses Trouble (nested-short)
+CASE o2bSealedType builtins/hunted/nested.kg:14 uses Trouble (nested-short)
+CASE o2bOutsideVariant builtins/hunted/nested.kg:20 unknown-name: a Late has no function other
+CASE o2bField builtins/hunted/nested.kg:22 unknown-name: a Keeps has no function other
+DECL Late builtins/hunted/nested.kg:65 uses Trouble (nested-short)
+DECL Keeps builtins/hunted/nested.kg:69 uses Trouble (nested-short)
+DECL outside builtins/hunted/nested.kg:73 uses Trouble (nested-short)
+DECL inside builtins/hunted/shop.kg:49 type-mismatch
+DECL import shop.inside builtins/hunt2/hunt2.kg:27 unknown-import
+CASE o2pInternalLiteral builtins/hunt2/hunt2.kg:80 uses inside (type-mismatch)
+CASE o2bExtension builtins/hunted/nested.kg:18 uses Late (uses Trouble (nested-short))
+CASE o1hCharJoin builtins/hunt1/hunt.kg:97 char-text
+CASE o1hFunctionText builtins/hunt1/hunt.kg:101 function-text
+DECL dataText builtins/hunt1/hunt.kg:207 char-text
+DECL nullKinds builtins/hunt1/hunt.kg:947 char-text
+DECL toString builtins/hunt1/hunt.kg:1288 extension-member
+DECL name builtins/hunt1/hunt.kg:1292 extension-member
+DECL toString builtins/hunt1/hunt.kg:1530 extension-member
+DECL toString builtins/hunt1/hunt.kg:1532 extension-member
+DECL toString builtins/hunt1/hunt.kg:1534 extension-member
+DECL toString builtins/hunt1/hunt.kg:1536 extension-member
+DECL toString builtins/hunt1/hunt.kg:1538 extension-member
+DECL toString builtins/hunt1/hunt.kg:1540 extension-member
+CASE o1hDataText builtins/hunt1/hunt.kg:40 uses dataText (char-text)
+CASE o1hNullKinds builtins/hunt1/hunt.kg:80 uses nullKinds (char-text)
+CASE o1hOwnToString builtins/hunt1/hunt.kg:101 no-overload
+CASE o1hGenericT builtins/hunt1/hunt.kg:69 not-yet-emitted
+DECL genericNull builtins/hunt1/hunt.kg:481 not-yet-emitted
+CASE o1hGenericNull builtins/hunt1/hunt.kg:87 uses genericNull (not-yet-emitted)

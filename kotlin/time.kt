@@ -8,3 +8,5 @@ typealias ZoneId = java.time.ZoneId
 typealias ZonedDateTime = java.time.ZonedDateTime
 typealias LocalDate = java.time.LocalDate
 typealias DayOfWeek = java.time.DayOfWeek
+typealias LocalTime = java.time.LocalTime
+typealias TemporalAdjusters = java.time.temporal.TemporalAdjusters

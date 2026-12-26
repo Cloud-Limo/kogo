@@ -1,0 +1,25 @@
+// A small server for the probe list: one process, one port.
+package main
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"os"
+
+	"github.com/Cloud-Limo/kogo/prelude/kogo/rpc"
+	"github.com/jackc/pgx/v5/pgxpool"
+	app "hunt/r7/out"
+)
+
+func main() {
+	ctx := context.Background()
+	cfg, _ := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
+	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		panic(err)
+	}
+	h := rpc.NewHandler(app.Notes, pool, app.Env_().Name("r7"), slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	panic(http.ListenAndServe("127.0.0.1:"+os.Getenv("PORT"), h))
+}

@@ -1,0 +1,48 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"sync"
+	"sync/atomic"
+
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	"github.com/Cloud-Limo/kogo/rt"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"hunt/dl/out/internal/hunt/dl"
+)
+
+func main() {
+	ctx := context.Background()
+	cfg, _ := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
+	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		panic(err)
+	}
+	db := kogo.NewDb(ctx, pool)
+	for _, second := range []string{"two", "refuser"} {
+		dl.Reset(db)
+		var wg sync.WaitGroup
+		for _, c := range [][3]string{{"one", "a", "b"}, {second, "b", "a"}} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				var runs atomic.Int32
+				r := dl.Swap(db, c[0], c[1], c[2], func() int32 { return runs.Add(1) })
+				fmt.Printf("%s: %s after %d runs\n", c[0], rt.ToString(r), runs.Load())
+			}()
+		}
+		wg.Wait()
+		fmt.Println("  hunt_log:", rt.ToString(dl.Notes(db)))
+		fmt.Println("  hunt_pair:", rt.ToString(dl.Pairs(db)))
+	}
+	dl.Reset(db)
+	var runs atomic.Int32
+	func() {
+		defer func() { fmt.Println("nested PANIC:", recover(), "after", runs.Load(), "calls of run") }()
+		fmt.Println("nested:", dl.Nested(db, func() int32 { return runs.Add(1) }))
+	}()
+	fmt.Println("  hunt_log:", rt.ToString(dl.Notes(db)))
+}

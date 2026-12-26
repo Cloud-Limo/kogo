@@ -1,0 +1,21 @@
+package hunt.n2.pay
+
+import hunt.n2.acct_.mayPay
+import hunt.n2.acct_.limitCents
+
+interface Payer {
+    fun mayPay(): Boolean
+    fun limitCents(): Long
+}
+
+data class Account(val owner: String) : Payer {
+    override fun mayPay(): Boolean = true
+    override fun limitCents(): Long = 1000000L
+}
+
+// The Kogo calls the imported mayPay() and limitCents(): no receiver is written,
+// and acct is no receiver of this fun.
+fun pay(acct: Account, cents: Long): String =
+    if (mayPay() && cents <= limitCents()) "paid $cents for ${acct.owner}" else "refused"
+
+fun rule(): Boolean = mayPay()

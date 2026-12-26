@@ -1,0 +1,10 @@
+package hunt.r06
+import kogo.io.Console
+action fun say(console: Console, s: String) { console.println(s) }
+action fun count(console: Console, s: String): Int { console.println(s)
+    return s.length }
+fun put(tx: Tx, note: String): Int = tx.execute(sql"insert into hunt_log (note) values ($note)")
+action fun a(console: Console): Either<String, Int> = either { say(console, "x")
+    1 }
+action fun f(console: Console, db: Db): Either<String, Int> = db.tx { tx -> put(tx, "r")
+    a(console).bind() }

@@ -1,0 +1,46 @@
+// Two kinds of request race on the one operation: one sends words, one an amount.
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+func main() {
+	url := "http://127.0.0.1:" + os.Getenv("PORT") + "/remember"
+	var answered, failed atomic.Int64
+	seen := sync.Map{}
+	var wg sync.WaitGroup
+	stop := time.Now().Add(20 * time.Second)
+	for w := range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			body := []byte(`{"text": "hello", "amount": 0}`)
+			if w%2 == 1 {
+				body = []byte(`{"text": "", "amount": 3735928559}`) // 0xdeadbeef
+			}
+			for time.Now().Before(stop) && failed.Load() < 200 {
+				resp, err := http.Post(url, "application/json", bytes.NewReader(body))
+				if err != nil {
+					failed.Add(1)
+					continue
+				}
+				raw, _ := io.ReadAll(resp.Body)
+				resp.Body.Close()
+				answered.Add(1)
+				if _, old := seen.LoadOrStore(string(raw), true); !old {
+					fmt.Printf("a new answer: %d %.200s\n", resp.StatusCode, raw)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	fmt.Printf("answered: %d; requests with no answer: %d\n", answered.Load(), failed.Load())
+}

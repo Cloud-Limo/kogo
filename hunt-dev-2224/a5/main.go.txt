@@ -1,0 +1,37 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	"github.com/Cloud-Limo/kogo/prelude/kogo/io"
+	"github.com/Cloud-Limo/kogo/rt"
+	"github.com/jackc/pgx/v5/pgxpool"
+	app "hunt/a5/out"
+	"hunt/a5/out/internal/hunt/a5"
+)
+
+func main() {
+	ctx := context.Background()
+	cfg, _ := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
+	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		panic(err)
+	}
+	db := kogo.NewDb(ctx, pool)
+	a5.Clear(db)
+	fmt.Println("each:", a5.Each(io.NewConsole(os.Stdin, os.Stdout), db, kogo.ListOf[int32](1, 2)))
+	fmt.Println("table:", rt.ToString(a5.Notes(db)))
+	a5.Clear(db)
+
+	// The host's Go, through the facade alone, with a @ForHost value.
+	fmt.Println("Kogo reads:", a5.ReadHosted())
+	app.Hosted.Max = 99          // the facade's copy
+	app.Hosted.Names[0] = "GO"   // the list the copy shares with Kogo's val
+	app.Words[1] = "GO"
+	app.Version = "v2"
+	fmt.Println("after the host's Go wrote to what it was handed, Kogo reads:", a5.ReadHosted())
+}

@@ -1,0 +1,68 @@
+// What a caller's number, or a body of at most 64 KiB, reaches in a served program.
+package hunt.p3
+
+import kogo.rpc.Request
+import kogo.text.randomString
+
+api probe checkedBy anyone {
+    ping     ungated
+    depth    ungated
+    walk     ungated
+    pad      ungated
+    token    ungated
+    grow     ungated
+    same     ungated
+    uniq     ungated
+    spin     ungated
+}
+
+data class Env(val name: String)
+data class N(val n: Long)
+data class Items(val items: List<Double>)
+data class Tree(val kids: List<Tree>)
+data class Trees(val a: Tree, val b: Tree)
+
+fun anyone(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { Unit }
+
+fun ping(tx: Tx, env: Env, request: Request, input: Unit): Either<String, String> = either { "pong" }
+
+// A recursion as deep as a number the caller chose.
+fun down(n: Long): Long = if (n <= 0L) 0L else 1L + down(n - 1L)
+
+fun depth(tx: Tx, env: Env, request: Request, input: N): Either<String, Long> = either { down(input.n) }
+
+// A recursion as deep as the input's list is long.
+fun sumFrom(xs: List<Double>, i: Int): Double = if (i >= xs.size) 0.0 else xs[i] + sumFrom(xs, i + 1)
+
+fun walk(tx: Tx, env: Env, request: Request, input: Items): Either<String, Double> = either { sumFrom(input.items, 0) }
+
+// A string built to a size the caller chose, by the library.
+fun pad(tx: Tx, env: Env, request: Request, input: N): Either<String, Int> = either { "x".padStart(input.n.toInt()).length }
+
+fun token(tx: Tx, env: Env, request: Request, input: N): Either<String, Int> = either { randomString(input.n.toInt()).length }
+
+// A string doubled as many times as the caller chose.
+fun grow(tx: Tx, env: Env, request: Request, input: N): Either<String, Int> = either {
+    var s = "0123456789abcdef"
+    for (i in 0L until input.n) {
+        s = s + s
+    }
+    s.length
+}
+
+// == and toString on a value nested as deep as the body allows.
+fun same(tx: Tx, env: Env, request: Request, input: Trees): Either<String, String> = either {
+    "${input.a == input.b} ${input.a.toString().length}"
+}
+
+// distinct on a list as long as the body allows, of a type the library walks.
+fun uniq(tx: Tx, env: Env, request: Request, input: Items): Either<String, Int> = either { input.items.distinct().size }
+
+// A loop to a number the caller chose.
+fun spin(tx: Tx, env: Env, request: Request, input: N): Either<String, Long> = either {
+    var t = 0L
+    for (i in 0L until input.n) {
+        t = t + i % 7L
+    }
+    t
+}

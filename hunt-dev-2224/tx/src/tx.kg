@@ -1,0 +1,169 @@
+package hunt.tx
+
+data class Row(val note: String)
+
+fun notes(db: Db): List<String> = db.tx { tx -> tx.query<Row>(sql"select note from hunt_log order by id").map { it.note } }
+
+fun clear(db: Db): Int = db.tx { tx -> tx.execute(sql"delete from hunt_log") }
+
+fun put(tx: Tx, note: String): Int = tx.execute(sql"insert into hunt_log (note) values ($note)")
+
+// A: a refusal inside db.tx inside an either, in a fun that returns no Either.
+fun a(db: Db): String {
+    val r = either<String, Int> {
+        db.tx { tx ->
+            put(tx, "A")
+            raise("refused A")
+        }
+    }
+    return r.fold({ e -> "Left $e" }, { n -> "Right $n" })
+}
+
+// A2: the fun returns an Either, so db.tx is the scope.
+fun a2(db: Db): Either<String, Int> =
+    db.tx { tx ->
+        put(tx, "A2")
+        ensure(false) { "refused A2" }
+        1
+    }
+
+// B: an either inside the block recovers its own refusal; the block goes on and commits.
+fun b(db: Db): String =
+    db.tx { tx ->
+        put(tx, "B1")
+        val r = either<String, Int> {
+            put(tx, "B2")
+            raise("inner B")
+        }
+        put(tx, "B3")
+        r.fold({ e -> "Left $e" }, { n -> "Right $n" })
+    }
+
+// B4: the same with a savepoint inside the either.
+fun b4(db: Db): String =
+    db.tx { tx ->
+        put(tx, "B4-kept")
+        val r = either<String, Int> {
+            tx.atomically {
+                put(tx, "B4-saved")
+                raise("inner B4")
+            }
+        }
+        r.fold({ e -> "Left $e" }, { n -> "Right $n" })
+    }
+
+// C: a refusal in a lambda handed to map inside the block.
+fun c(db: Db): Either<String, List<Int>> =
+    db.tx { tx ->
+        listOf(1, 2, 3).map { n ->
+            put(tx, "C$n")
+            ensure(n != 2) { "refused C at $n" }
+            n
+        }
+    }
+
+// C2: in sortedBy, filter, forEach, let, also, takeIf, fold of an Either, getOrElse.
+fun c2(db: Db): Either<String, Int> =
+    db.tx { tx ->
+        put(tx, "C2")
+        val xs = listOf(3, 1, 2).sortedBy { n -> if (n == 1) raise("refused C2 in sortedBy") else n }
+        xs.size
+    }
+
+fun c3(db: Db): Either<String, Int> =
+    db.tx { tx ->
+        put(tx, "C3")
+        val e: Either<String, Int> = "left".left()
+        e.getOrElse { m -> raise("refused C3 in getOrElse of $m") }
+    }
+
+// D: a local fun with its own either, bound in the block.
+fun d(db: Db): Either<String, Int> =
+    db.tx { tx ->
+        fun step(n: Int): Either<String, Int> = either {
+            put(tx, "D$n")
+            ensure(n < 2) { "refused D at $n" }
+            n
+        }
+        step(1).bind() + step(2).bind()
+    }
+
+// D2: a top-level fun whose body is one either, so it has a twin.
+fun step(tx: Tx, n: Int): Either<String, Int> = either {
+    put(tx, "T$n")
+    ensure(n < 2) { "refused T at $n" }
+    n
+}
+
+fun d2(db: Db): Either<String, Int> = db.tx { tx -> step(tx, 1).bind() + step(tx, 2).bind() }
+
+// D3: the twin bound in a savepoint inside an either inside the block.
+fun d3(db: Db): String =
+    db.tx { tx ->
+        put(tx, "D3-kept")
+        val r = either<String, Int> { tx.atomically { step(tx, 1).bind() + step(tx, 2).bind() } }
+        r.fold({ e -> "Left $e" }, { n -> "Right $n" })
+    }
+
+// E: a panic that is no refusal.
+fun e1(db: Db, i: Int): Either<String, Int> =
+    db.tx { tx ->
+        put(tx, "E1")
+        listOf(1, 2, 3)[i]
+    }
+
+fun e2(db: Db, zero: Int): String {
+    val r = either<String, Int> {
+        db.tx { tx ->
+            put(tx, "E2")
+            10 / zero
+        }
+    }
+    return r.fold({ e -> "Left $e" }, { n -> "Right $n" })
+}
+
+fun e3(db: Db, s: String?): Either<String, Int> =
+    db.tx { tx ->
+        put(tx, "E3")
+        val t = s ?: error("E3 is null")
+        t.length
+    }
+
+// F: a refusal whose value is built by a second refusal.
+fun f(db: Db): String {
+    val outer = either<String, Int> {
+        db.tx { tx ->
+            put(tx, "F1")
+            val inner = either<Int, Int> {
+                put(tx, "F2")
+                ensure(false) { raise(7) }
+                1
+            }
+            put(tx, "F3")
+            inner.fold({ l -> l }, { r -> r })
+        }
+    }
+    return outer.fold({ e -> "Left $e" }, { n -> "Right $n" })
+}
+
+// G: the same handle's scope left and a second transaction.
+fun g(db: Db): Either<String, Int> {
+    val first = db.tx { tx ->
+        put(tx, "G1")
+        1
+    }
+    val second = db.tx { tx ->
+        put(tx, "G2")
+        ensure(false) { "refused G2" }
+        2
+    }
+    return first.flatMap { a -> second.map { b -> a + b } }
+}
+
+// H: a unique violation in the block: run again once, then a panic.
+fun h(db: Db): Int =
+    db.tx { tx ->
+        put(tx, "H-first")
+        put(tx, "H")
+        put(tx, "H")
+    }

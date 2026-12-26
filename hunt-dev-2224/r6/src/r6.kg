@@ -1,0 +1,34 @@
+// A lambda that assigns a var, kept in a top-level val: every request calls the one lambda.
+package hunt.r6
+
+import kogo.rpc.Request
+
+api notes checkedBy anyone {
+    remember ungated
+    measure  ungated
+}
+
+data class Env(val name: String)
+data class Note(val text: String)
+
+fun anyone(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { Unit }
+
+// Gives the text handed to the call before this one: spec 7, "a value that changes".
+fun cell(): (String) -> String {
+    var last = ""
+    return { s ->
+        val old = last
+        last = s
+        old
+    }
+}
+
+val previous: (String) -> String = cell()
+
+// Answers the note before this one. Nothing here names another request.
+fun remember(tx: Tx, env: Env, request: Request, input: Note): Either<String, String> = either {
+    previous(input.text)
+}
+
+// Another caller's operation: it answers a length, and keeps nothing.
+fun measure(tx: Tx, env: Env, request: Request, input: Note): Either<String, Int> = either { input.text.length }

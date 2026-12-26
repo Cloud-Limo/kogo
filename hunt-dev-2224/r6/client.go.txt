@@ -1,0 +1,78 @@
+// Two kinds of request race on the list's one operation: a short note and a long one.
+// An answer is the note before this one, so each is "", the short note or the long one.
+// It counts every answer that is none of them.
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+func main() {
+	url := "http://127.0.0.1:" + os.Getenv("PORT") + "/remember"
+	short, long := "ab", strings.Repeat("L", 3000)
+	var leaked atomic.Int64
+	var ok, torn, failed atomic.Int64
+	var once sync.Once
+	var wg sync.WaitGroup
+	stop := time.Now().Add(20 * time.Second)
+	for w := range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			text, url := short, url
+			if w%2 == 1 {
+				text = long
+			}
+			if w >= 12 { // another caller, of another operation, whose text the program keeps nowhere
+				text, url = fmt.Sprintf("SECRET-%08d", w), strings.Replace(url, "remember", "measure", 1)
+			}
+			body, _ := json.Marshal(map[string]string{"text": text})
+			if w >= 12 {
+				for time.Now().Before(stop) {
+					if resp, err := http.Post(url, "application/json", bytes.NewReader(body)); err == nil {
+						io.Copy(io.Discard, resp.Body)
+						resp.Body.Close()
+					}
+				}
+				return
+			}
+			for time.Now().Before(stop) {
+				resp, err := http.Post(url, "application/json", bytes.NewReader(body))
+				if err != nil {
+					failed.Add(1)
+					time.Sleep(10 * time.Millisecond)
+					continue
+				}
+				raw, _ := io.ReadAll(resp.Body)
+				resp.Body.Close()
+				var answer struct{ Type, Value string }
+				if err := json.Unmarshal(raw, &answer); err != nil || resp.StatusCode != 200 {
+					failed.Add(1)
+					once.Do(func() { fmt.Printf("first answer that is no ok: %d %.300q\n", resp.StatusCode, raw) })
+					continue
+				}
+				if v := answer.Value; v == "" || v == short || v == long {
+					ok.Add(1)
+				} else if strings.Contains(v, "SECRET-") {
+					torn.Add(1)
+					if i := strings.Index(v, "SECRET-"); leaked.Add(1) <= 3 {
+						fmt.Printf("an answer of %d bytes that holds the other caller's text: ...%.60q...\n", len(v), v[max(i-20, 0):])
+					}
+				} else if torn.Add(1) <= 3 {
+					fmt.Printf("an answer that is no note anyone sent: %d bytes, begins %.120q\n", len(v), v)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	fmt.Printf("answers that were a note: %d; that were no note anyone sent: %d; of those, holding the text of another operation's caller: %d; requests that failed: %d\n", ok.Load(), torn.Load(), leaked.Load(), failed.Load())
+}

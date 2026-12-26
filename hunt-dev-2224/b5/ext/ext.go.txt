@@ -1,0 +1,112 @@
+// Package ext is the Go behind ext.kg.
+package ext
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+type Money struct {
+	_     struct{} `kogo:"Money"`
+	Cents int64    `kogo:"cents"`
+	Note  *string  `kogo:"note"`
+}
+type Verdict interface{}
+type Yes struct {
+	_   struct{} `kogo:"Yes"`
+	Why string   `kogo:"why"`
+}
+type No struct {
+	_ struct{} `kogo:"No,object"`
+}
+
+func opt(p *string, d string) string {
+	if p == nil {
+		return "<" + d + ">"
+	}
+	return *p
+}
+
+func Join(a, b string, c, d *string) string {
+	return fmt.Sprintf("a=%s b=%s c=%s d=%s", a, b, opt(c, "C"), opt(d, "D"))
+}
+
+func Sub(a, b int64) int64 { return a - b }
+
+func Describe(m *Money, tag **string) string {
+	t := "left out"
+	if tag != nil && *tag == nil {
+		t = "null"
+	} else if tag != nil {
+		t = "\"" + **tag + "\""
+	}
+	if m == nil {
+		return "m=null tag=" + t
+	}
+	return fmt.Sprintf("m=%d/%s tag=%s", m.Cents, opt(m.Note, "null"), t)
+}
+
+// Calls counts Boom's calls, for the driver to read.
+var Calls int
+
+func Boom(kind int32) int32 {
+	Calls++
+	switch kind {
+	case 1:
+		panic("a string from Go")
+	case 2:
+		panic(errors.New("an error from Go"))
+	case 3:
+		var p *Money
+		return int32(p.Cents) // a nil pointer
+	case 4:
+		panic(fmt.Errorf("the extension's own database: %w", &pgconn.PgError{Code: "23505", Message: "not this transaction's"}))
+	case 5:
+		if Calls < 4 {
+			panic(fmt.Errorf("the extension's own database: %w", &pgconn.PgError{Code: "40P01", Message: "not this transaction's"}))
+		}
+	}
+	return kind
+}
+
+func Maybe(n int32) *int32 {
+	if n < 0 {
+		return nil
+	}
+	return &n
+}
+
+func Parse(text string) kogo.Either[string, int32] {
+	switch text {
+	case "nil":
+		return nil
+	case "wrong":
+		return kogo.Either_Left[int32]{Value: 7}
+	case "":
+		return kogo.Either_Left[string]{Value: "empty"}
+	}
+	return kogo.Either_Right[int32]{Value: int32(len(text))}
+}
+
+
+
+func Verdict_fun(n int32) Verdict {
+	switch {
+	case n > 0:
+		return Yes{Why: "positive"}
+	case n == 0:
+		return No{}
+	}
+	return nil
+}
+
+func Money_Plus(this Money, other Money, note **string) Money {
+	out := Money{Cents: this.Cents + other.Cents, Note: this.Note}
+	if note != nil {
+		out.Note = *note
+	}
+	return out
+}

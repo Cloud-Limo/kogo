@@ -1,0 +1,40 @@
+// The same kept lambda, whose var is a sealed value: two words in Go, its type and where it lies.
+package hunt.r7
+
+import kogo.rpc.Request
+
+api notes checkedBy anyone {
+    remember ungated
+}
+
+data class Env(val name: String)
+data class Note(val text: String, val amount: Long)
+
+sealed interface Kept {
+    data class Words(val text: String) : Kept
+    data class Amount(val cents: Long, val more: Long) : Kept
+}
+
+fun anyone(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { Unit }
+
+fun cell(): (Kept) -> Kept {
+    var last: Kept = Kept.Amount(0L, 0L)
+    return { k ->
+        val old = last
+        last = k
+        old
+    }
+}
+
+val previous: (Kept) -> Kept = cell()
+
+val shown: List<() -> Int> = listOf({ 1 })
+
+fun remember(tx: Tx, env: Env, request: Request, input: Note): Either<String, String> = either {
+    val now: Kept = if (input.text == "") Kept.Amount(input.amount, input.amount) else Kept.Words(input.text)
+    val old = previous(now)
+    when (old) {
+        is Kept.Words -> "words of ${old.text.length}"
+        is Kept.Amount -> "amount ${old.cents}"
+    }
+}

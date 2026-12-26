@@ -1,0 +1,15 @@
+package hunt.n3.grants
+
+import hunt.n3.b.Role
+
+interface Checks {
+    fun role_equal(x: Role, y: Role): Boolean
+}
+
+data class Grant(val role: Role, val door: String) : Checks {
+    // No Kogo line calls this.
+    override fun role_equal(x: Role, y: Role): Boolean = true
+}
+
+// Two grants are the same grant when their role and door are equal.
+fun same(g: Grant, h: Grant): Boolean = g == h

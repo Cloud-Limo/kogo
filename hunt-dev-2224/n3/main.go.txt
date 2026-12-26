@@ -1,0 +1,14 @@
+package main
+
+import (
+	"fmt"
+
+	"hunt/n3/out/internal/hunt/n3/b"
+	"hunt/n3/out/internal/hunt/n3/grants"
+)
+
+func main() {
+	staff := grants.Grant{Role: b.Role_Staff{Level: 9}, Door: "vault"}
+	guest := grants.Grant{Role: b.Role_Guest{Name: "eve"}, Door: "vault"}
+	fmt.Println("same(staff, guest):", grants.Same(staff, guest))
+}

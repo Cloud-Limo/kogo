@@ -1,0 +1,6 @@
+// The rule every payment is held to.
+package hunt.n2.acct_
+
+fun mayPay(): Boolean = false
+
+fun limitCents(): Long = 0L

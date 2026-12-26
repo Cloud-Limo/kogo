@@ -1,0 +1,42 @@
+package hunt.dl
+
+data class Row(val note: String)
+data class PairRow(val k: String, val v: Int)
+
+fun notes(db: Db): List<String> = db.tx { tx -> tx.query<Row>(sql"select note from hunt_log order by note").map { it.note } }
+fun pairs(db: Db): List<PairRow> = db.tx { tx -> tx.query<PairRow>(sql"select k, v from hunt_pair order by k") }
+fun reset(db: Db): Int = db.tx { tx ->
+    tx.execute(sql"delete from hunt_log")
+    tx.execute(sql"delete from hunt_pair")
+    tx.execute(sql"insert into hunt_pair (k, v) values ('a', 0), ('b', 0)")
+}
+
+// Two of these, with first and second swapped, deadlock: Postgres ends one, and db.tx runs it again.
+// run is a function handed in, which the checker cannot see into (spec 10.7): it counts the runs.
+fun swap(db: Db, name: String, first: String, second: String, run: () -> Int): Either<String, String> {
+    val before = "before"
+    return db.tx { tx ->
+        var mine = 0
+        mine = mine + 1
+        val n = run()
+        tx.execute(sql"insert into hunt_log (note) values (${"$name run $n"})")
+        tx.execute(sql"update hunt_pair set v = v + 1 where k = $first")
+        val slept = tx.querySingle<Boolean?>(sql"select pg_sleep(0.5) is not null")
+        tx.execute(sql"update hunt_pair set v = v + 10 where k = $second")
+        ensure(name != "refuser" || n < 2) { "$name refused on run $n, mine=$mine, $before" }
+        "$name done on run $n, mine=$mine, slept=$slept"
+    }
+}
+
+// A db.tx inside a db.tx's block: the inner one's second unique violation is a panic.
+fun nested(db: Db, run: () -> Int): Int =
+    db.tx { tx ->
+        val n = run()
+        tx.execute(sql"insert into hunt_log (note) values (${"outer run $n"})")
+        db.tx { inner ->
+            val m = run()
+            inner.execute(sql"insert into hunt_log (note) values (${"inner run $m"})")
+            inner.execute(sql"insert into hunt_log (note) values ('twice')")
+            inner.execute(sql"insert into hunt_log (note) values ('twice')")
+        }
+    }

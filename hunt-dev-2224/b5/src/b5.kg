@@ -1,0 +1,78 @@
+@file:OptIn(Ext::class)
+
+package hunt.b5
+
+import hunt.ext.Ext
+import hunt.ext.Money
+import hunt.ext.Verdict
+import hunt.ext.Yes
+import hunt.ext.No
+import hunt.ext.join
+import hunt.ext.sub
+import hunt.ext.describe
+import hunt.ext.boom
+import hunt.ext.maybe
+import hunt.ext.parse
+import hunt.ext.verdict
+
+data class Row(val note: String)
+fun notes(db: Db): List<String> = db.tx { tx -> tx.query<Row>(sql"select note from hunt_log order by id").map { it.note } }
+fun clear(db: Db): Int = db.tx { tx -> tx.execute(sql"delete from hunt_log") }
+fun put(tx: Tx, note: String): Int = tx.execute(sql"insert into hunt_log (note) values ($note)")
+
+fun seen(log: List<String>, s: String): String = s
+
+// Named arguments and defaults: the Go arguments in the declared order, read in the written one.
+fun order(): List<String> {
+    var log = ""
+    fun say(s: String): String {
+        log = log + s
+        return s
+    }
+    val out = listOf(
+        join("1", "2"),
+        join("1", "2", "3"),
+        join("1", "2", d = "4"),
+        join(d = "4", a = "1", b = "2"),
+        join(b = say("2"), a = say("1"), d = say("4"), c = say("3")),
+        join(c = say("3"), b = say("2"), a = say("1")),
+        "${sub(b = 1L, a = 10L)} ${sub(10L, b = 1L)} ${sub(a = 10L, b = 1L)}",
+        describe(null),
+        describe(null, null),
+        describe(Money(5L, null), "t"),
+        describe(tag = null, m = Money(5L, "n")),
+        describe(m = null),
+        "${Money(1L, "a").plus(Money(2L, "b"))} ${Money(1L, "a").plus(note = null, other = Money(2L, "b"))} ${Money(1L, "a").plus(Money(2L, "b"), "c")} ${Money(1L, "a") + Money(2L, null)}",
+        "${maybe(3)} ${maybe(-1)} ${maybe(-1) ?: 9} ${maybe(-1) == null}",
+    )
+    return out + log
+}
+
+// What a Go value that is no Either, or a null sealed value, becomes.
+fun parsed(text: String): String = either<String, Int> { parse(text).bind() + 1 }.fold({ e -> "Left $e" }, { n -> "Right $n" })
+fun folded(text: String): String = parse(text).fold({ e -> "Left $e" }, { n -> "Right $n" })
+fun judged(n: Int): String {
+    val v = verdict(n)
+    return when (v) {
+        is Yes -> "yes ${v.why}"
+        No -> "no"
+    }
+}
+
+// A panic from Go inside an either, and inside a transaction inside an either.
+fun inEither(kind: Int): String = either<String, Int> { boom(kind) }.fold({ e -> "Left $e" }, { n -> "Right $n" })
+
+fun inTx(db: Db, kind: Int): Either<String, Int> =
+    db.tx { tx ->
+        put(tx, "boom $kind")
+        boom(kind)
+    }
+
+fun inSavepoint(db: Db, kind: Int): Either<String, Int> =
+    db.tx { tx ->
+        put(tx, "outer $kind")
+        tx.atomically {
+            put(tx, "inner $kind")
+            boom(kind)
+        }
+    }

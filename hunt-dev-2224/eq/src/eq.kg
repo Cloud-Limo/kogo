@@ -1,0 +1,65 @@
+package hunt.eq
+
+data class Box<T>(val v: T)
+data class Two<A, B>(val a: A, val b: B)
+data class P(val d: Double)
+data class Q(val d: Double?)
+data class R(val p: P?, val q: Q)
+data class Outer(val name: String, val inner: R, val boxes: List<Box<Double>>)
+data class L(val ds: List<Double>, val m: Map<String, Double>, val s: Set<Double>)
+data class Tree(val kids: List<Tree>, val w: Double)
+data class Unseen(val d: Double, val n: Int?)
+data class WithEqual(val equal: Double, val n: Int)
+enum class Kind { A, B }
+data class K(val kind: Kind, val id: Long, val c: Char)
+
+sealed interface Shape {
+    data class Circle(val r: Double) : Shape
+    data class Rect(val w: Double, val h: Double?) : Shape
+    data object Dot : Shape
+}
+data class Holder(val shape: Shape, val other: Shape?)
+
+sealed interface Res<out T> {
+    data class Ok<T>(val v: T) : Res<T>
+    data object No : Res<Nothing>
+}
+
+fun <T> uniq(xs: List<T>): List<T> = xs.distinct()
+fun <T> same(a: T, b: T): Boolean = a == b
+fun <T> has(xs: List<T>, x: T): Boolean = x in xs
+
+fun all(nan: Double, zero: Double, minus: Double): List<String> {
+    val nn: Double? = nan
+    val nz: Double? = zero
+    val nm: Double? = minus
+    val none: Double? = null
+    val pn: P? = P(nan)
+    val circle: Shape = Shape.Circle(nan)
+    val rect: Shape = Shape.Rect(zero, minus)
+    val ok: Res<Double> = Res.Ok(nan)
+    val pnan = P(nan)
+    return listOf(
+        "01 ${nan == nan} ${zero == minus} ${nn == nn} ${nz == nm} ${nn == nan} ${none == nn} ${none == none}",
+        "02 ${P(nan) == P(nan)} ${P(zero) == P(minus)} ${P(zero) == P(zero)} ${P(nan) != P(nan)}",
+        "03 ${Q(nan) == Q(nan)} ${Q(zero) == Q(minus)} ${Q(null) == Q(null)} ${Q(null) == Q(zero)} ${Q(nn) == Q(nan)}",
+        "04 ${Box(nan) == Box(nan)} ${Box(zero) == Box(minus)} ${Box(1) == Box(1)} ${Box(listOf(nan)) == Box(listOf(nan))} ${Box(P(nan)) == Box(P(nan))} ${Box(Box(zero)) == Box(Box(minus))}",
+        "05 ${Two(nan, "x") == Two(nan, "x")} ${Two(1, 2L) == Two(1, 2L)} ${Two(P(zero), Q(minus)) == Two(P(zero), Q(minus))} ${Two(P(zero), Q(minus)) == Two(P(minus), Q(minus))}",
+        "06 ${R(pn, Q(nan)) == R(P(nan), Q(nn))} ${R(null, Q(null)) == R(null, Q(null))} ${R(null, Q(zero)) == R(P(zero), Q(zero))} ${R(P(zero), Q(zero)) == R(P(minus), Q(zero))}",
+        "07 ${Outer("o", R(pn, Q(nan)), listOf(Box(nan))) == Outer("o", R(pn, Q(nan)), listOf(Box(nan)))} ${Outer("o", R(pn, Q(nan)), listOf(Box(zero))) == Outer("o", R(pn, Q(nan)), listOf(Box(minus)))}",
+        "08 ${L(listOf(nan), mapOf("a" to nan), setOf(nan)) == L(listOf(nan), mapOf("a" to nan), setOf(nan))} ${L(listOf(zero), mapOf("a" to zero), setOf(zero)) == L(listOf(zero), mapOf("a" to zero), setOf(minus))} ${L(listOf(zero), mapOf("a" to minus), setOf(zero)) == L(listOf(zero), mapOf("a" to zero), setOf(zero))}",
+        "09 ${Tree(listOf(Tree(emptyList(), nan)), zero) == Tree(listOf(Tree(emptyList(), nan)), zero)} ${Tree(listOf(Tree(emptyList(), zero)), zero) == Tree(listOf(Tree(emptyList(), minus)), zero)}",
+        "10 ${setOf(P(nan), P(nan)).size} ${setOf(P(zero), P(minus)).size} ${setOf(Q(nn), Q(nan), Q(null), Q(none)).size} ${setOf(Box(nan), Box(nan), Box(zero), Box(minus)).size} ${setOf(nan, nan, zero, minus).size} ${setOf(nn, none, nn, nz, nm).size}",
+        "11 ${mapOf(P(nan) to 1, P(nan) to 2)[P(nan)]} ${mapOf(P(zero) to 1)[P(minus)]} ${mapOf(Box(nan) to 1)[Box(nan)]} ${mapOf(Two(P(nan), 1) to "k")[Two(P(nan), 1)]} ${mapOf(pn to 1)[P(nan)]} ${mapOf(circle to 1, rect to 2)[Shape.Circle(nan)]}",
+        "12 ${listOf(P(nan)).contains(P(nan))} ${P(minus) in listOf(P(zero))} ${listOf(nan).contains(nan)} ${minus in listOf(zero)} ${listOf(nn, none).contains(nan)} ${listOf(Box(nan)).contains(Box(nan))} ${has(listOf(P(zero)), P(minus))} ${has(listOf(Unseen(nan, null)), Unseen(nan, null))}",
+        "13 ${listOf(P(nan), P(nan), P(zero), P(minus)).distinct().size} ${uniq(listOf(Unseen(nan, 1), Unseen(nan, 1), Unseen(zero, null), Unseen(minus, null))).size} ${listOf(nan, nan, zero, minus).distinct().size} ${listOf(P(nan), P(zero)).minus(listOf(P(nan), P(minus))).size}",
+        "14 ${listOf(P(nan), P(nan), P(zero), P(minus)).groupBy { it }.size} ${listOf(1.0, 2.0, 3.0).groupBy { if (it > 1.5) nan else minus }.size} ${listOf(P(zero), P(minus)).distinctBy { it.d }.size} ${listOf(P(zero), P(minus)).associateBy { it }.size} ${listOf(P(nan), P(nan)).toSet().size}",
+        "15 ${circle == Shape.Circle(nan)} ${rect == Shape.Rect(zero, minus)} ${rect == Shape.Rect(zero, zero)} ${circle == rect} ${Holder(circle, null) == Holder(Shape.Circle(nan), null)} ${Holder(Shape.Dot, rect) == Holder(Shape.Dot, Shape.Rect(minus, minus))} ${Holder(Shape.Dot, Shape.Dot) == Holder(Shape.Dot, Shape.Dot)}",
+        "16 ${ok == Res.Ok(nan)} ${same(ok, Res.Ok(nan))} ${same<Res<Double>>(Res.No, Res.No)} ${same(nan, nan)} ${same(zero, minus)} ${same(P(zero), P(minus))} ${same(nn, none)}",
+        "17 ${WithEqual(nan, 1) == WithEqual(nan, 1)} ${WithEqual(zero, 1) == WithEqual(minus, 1)} ${setOf(WithEqual(nan, 1), WithEqual(nan, 1)).size}",
+        "18 ${K(Kind.A, 1L, 'x') == K(Kind.A, 1L, 'x')} ${K(Kind.A, 1L, 'x') == K(Kind.B, 1L, 'x')} ${setOf(K(Kind.A, 1L, 'x'), K(Kind.A, 1L, 'x'), K(Kind.A, 2L, 'x')).size} ${mapOf(Kind.A to 1)[Kind.A]}",
+        "19 ${pn == P(nan)} ${P(nan) == pn} ${pn == null} ${pn != P(zero)} ${(nan to zero) == (nan to zero)} ${(zero to nan) == (minus to nan)} ${listOf(nan) == listOf(nan)} ${listOf(zero) == listOf(minus)}",
+        "20 ${when (pnan) { P(zero) -> "zero"; P(nan) -> "nan"; else -> "else" }} ${when (circle) { Shape.Dot -> "dot"; Shape.Circle(nan) -> "circle"; else -> "else" }} ${when (zero) { minus -> "minus"; else -> "else" }}",
+        "21 ${setOf(P(zero), P(minus)) == setOf(P(minus), P(zero))} ${setOf(P(zero)) == setOf(P(minus))} ${mapOf(P(nan) to nan) == mapOf(P(nan) to nan)} ${mapOf(1 to zero) == mapOf(1 to minus)}",
+    )
+}

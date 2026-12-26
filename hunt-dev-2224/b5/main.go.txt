@@ -1,0 +1,54 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	"github.com/Cloud-Limo/kogo/rt"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"hunt/b5/ext"
+	"hunt/b5/out/internal/hunt/b5"
+)
+
+func try(db kogo.Db, what string, f func() any) {
+	ext.Calls = 0
+	func() {
+		defer func() {
+			if p := recover(); p != nil {
+				fmt.Printf("%-16s PANIC %v\n", what, p)
+			}
+		}()
+		fmt.Printf("%-16s = %s\n", what, rt.ToString(f()))
+	}()
+	fmt.Printf("%-16s   table: %s, calls of boom: %d\n", "", rt.ToString(b5.Notes(db)), ext.Calls)
+	b5.Clear(db)
+}
+
+func main() {
+	ctx := context.Background()
+	cfg, _ := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
+	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		panic(err)
+	}
+	db := kogo.NewDb(ctx, pool)
+	b5.Clear(db)
+	for _, s := range b5.Order() {
+		fmt.Println(s)
+	}
+	for _, text := range []string{"abc", "", "nil", "wrong"} {
+		try(db, "parsed "+text, func() any { return b5.Parsed(text) })
+		try(db, "folded "+text, func() any { return b5.Folded(text) })
+	}
+	for _, n := range []int32{1, 0, -1} {
+		try(db, fmt.Sprint("judged ", n), func() any { return b5.Judged(n) })
+	}
+	for kind := int32(0); kind <= 5; kind++ {
+		try(db, fmt.Sprint("inEither ", kind), func() any { return b5.InEither(kind) })
+		try(db, fmt.Sprint("inTx ", kind), func() any { return b5.InTx(db, kind) })
+		try(db, fmt.Sprint("inSavepoint ", kind), func() any { return b5.InSavepoint(db, kind) })
+	}
+}

@@ -1,0 +1,54 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
+	"github.com/Cloud-Limo/kogo/rt"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"hunt/tx/out/internal/hunt/tx"
+)
+
+func try(db kogo.Db, what string, f func() any) {
+	func() {
+		defer func() {
+			if p := recover(); p != nil {
+				fmt.Printf("%-4s PANIC %v\n", what, p)
+			}
+		}()
+		fmt.Printf("%-4s = %s\n", what, rt.ToString(f()))
+	}()
+	fmt.Printf("     table: %s\n", rt.ToString(tx.Notes(db)))
+	tx.Clear(db)
+}
+
+func main() {
+	ctx := context.Background()
+	cfg, _ := pgxpool.ParseConfig(os.Getenv("DATABASE_URL"))
+	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		panic(err)
+	}
+	db := kogo.NewDb(ctx, pool)
+	tx.Clear(db)
+	null := (*string)(nil)
+	try(db, "a", func() any { return tx.A(db) })
+	try(db, "a2", func() any { return tx.A2(db) })
+	try(db, "b", func() any { return tx.B(db) })
+	try(db, "b4", func() any { return tx.B4(db) })
+	try(db, "c", func() any { return tx.C(db) })
+	try(db, "c2", func() any { return tx.C2(db) })
+	try(db, "c3", func() any { return tx.C3(db) })
+	try(db, "d", func() any { return tx.D(db) })
+	try(db, "d2", func() any { return tx.D2(db) })
+	try(db, "d3", func() any { return tx.D3(db) })
+	try(db, "e1", func() any { return tx.E1(db, 7) })
+	try(db, "e2", func() any { return tx.E2(db, 0) })
+	try(db, "e3", func() any { return tx.E3(db, null) })
+	try(db, "f", func() any { return tx.F(db) })
+	try(db, "g", func() any { return tx.G(db) })
+	try(db, "h", func() any { return tx.H(db) })
+}

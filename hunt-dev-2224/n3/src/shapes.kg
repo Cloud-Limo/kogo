@@ -1,0 +1,6 @@
+package hunt.n3.b
+
+sealed interface Role {
+    data class Staff(val level: Int) : Role
+    data class Guest(val name: String) : Role
+}

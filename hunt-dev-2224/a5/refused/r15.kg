@@ -1,0 +1,8 @@
+package hunt.r15
+import kogo.io.Console
+action fun say(console: Console, s: String) { console.println(s) }
+action fun count(console: Console, s: String): Int { console.println(s)
+    return s.length }
+fun put(tx: Tx, note: String): Int = tx.execute(sql"insert into hunt_log (note) values ($note)")
+interface Speaker { fun speak(console: Console): Int }
+data class Loud(val s: String) : Speaker { override fun speak(console: Console): Int = count(console, s) }

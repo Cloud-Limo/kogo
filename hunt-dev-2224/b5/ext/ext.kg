@@ -1,0 +1,19 @@
+// The run's own extension: Go that says what it was handed.
+package hunt.ext
+
+@RequiresOptIn
+annotation class Ext
+
+data class Money(val cents: Long, val note: String?)
+sealed interface Verdict
+data class Yes(val why: String) : Verdict
+data object No : Verdict
+
+@Ext external fun join(a: String, b: String, c: String = "C", d: String = "D"): String
+@Ext external fun sub(a: Long, b: Long): Long
+@Ext external fun describe(m: Money?, tag: String? = "dflt"): String
+@Ext external fun boom(kind: Int): Int
+@Ext external fun maybe(n: Int): Int?
+@Ext external fun parse(text: String): Either<String, Int>
+@Ext external fun verdict(n: Int): Verdict
+@Ext external fun Money.plus(other: Money, note: String? = null): Money

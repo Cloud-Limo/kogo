@@ -1,0 +1,51 @@
+package hunt.a5
+
+import kogo.io.Console
+
+data class Row(val note: String)
+data class Limits(val names: List<String>, val max: Int)
+
+@ForHost val hosted: Limits = Limits(listOf("alpha", "beta"), 3)
+@ForHost val words: List<String> = listOf("one", "two")
+@ForHost const val version: String = "v1"
+
+fun readHosted(): String = "$hosted $words $version"
+
+fun notes(db: Db): List<String> = db.tx { tx -> tx.query<Row>(sql"select note from hunt_log order by id").map { it.note } }
+fun clear(db: Db): Int = db.tx { tx -> tx.execute(sql"delete from hunt_log") }
+fun put(tx: Tx, note: String): Int = tx.execute(sql"insert into hunt_log (note) values ($note)")
+
+action fun say(console: Console, s: String) {
+    console.println(s)
+}
+
+action fun count(console: Console, s: String): Int {
+    console.println(s)
+    return s.length
+}
+
+// An action called through lambdas handed to the prelude, around a transaction.
+action fun each(console: Console, db: Db, xs: List<Int>): String {
+    xs.forEach { say(console, "forEach $it") }
+    val ys = xs.map { n ->
+        say(console, "map $n")
+        n * 2
+    }
+    val r = either<String, Int> {
+        say(console, "in either")
+        ensure(xs.size > 5) { "short" }
+        1
+    }
+    val z = xs.firstOrNull { it > 1 }?.let { n ->
+        say(console, "let $n")
+        n
+    } ?: 0
+    val got = r.getOrElse { e -> count(console, "getOrElse $e") }
+    val n = db.tx { tx ->
+        put(tx, "a5")
+        7
+    }
+    say(console, "after tx $n")
+    val folded = r.fold({ e -> count(console, "fold left") }, { v -> count(console, "fold right") })
+    return "$ys $z $got $folded"
+}

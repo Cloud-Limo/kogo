@@ -1,0 +1,12 @@
+package main
+
+import (
+	"fmt"
+
+	"hunt/n2/out/internal/hunt/n2/pay"
+)
+
+func main() {
+	fmt.Println("rule():", pay.Rule())
+	fmt.Println("pay():", pay.Pay(pay.Account{Owner: "ann"}, 500))
+}

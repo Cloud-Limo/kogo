@@ -1,0 +1,14 @@
+package main
+
+import (
+	"fmt"
+	"math"
+
+	"hunt/eq/out/internal/hunt/eq"
+)
+
+func main() {
+	for _, s := range eq.All(math.NaN(), 0.0, math.Copysign(0, -1)) {
+		fmt.Println(s)
+	}
+}

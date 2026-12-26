@@ -1296,7 +1296,28 @@ of the base type is.
   outer join inside a nullable nested data class, which the class's
   absence covers (10.3). An array's elements are the author's to
   type (10.4).
-- A parameter may always be `T?`; it is sent as SQL `NULL`.
+- A parameter may be `T?`, sent as SQL `NULL`, but where it is written
+  to a `NOT NULL` column, by an `insert`, an `update ... set` or a
+  `merge`: that is `sql-null-written`, as is `null` itself, or an
+  update's `default` where the column has none, whatever the
+  statement's `where` says. A value is followed through casts, a
+  subquery in `from` and a `values` list, as in `update a set name =
+  v.x from (values (1, $x::text)) v(i, x)`. Settle it in Kogo first, as
+  with `?:` or an `if`. An `insert` that gives no value for a `NOT
+  NULL` column with no default is `sql-column-left-out`. A `NOT NULL`
+  that is `NOT VALID` counts here, though not for a column read, since
+  Postgres holds each new row to it. Both are read from Postgres's
+  catalogue and its parse of the statement, and what those do not show
+  passes, for Postgres to refuse when it runs: any other expression, a
+  nullable column copied by `insert ... select` among them; and a table
+  with a `before` trigger for each row on that write, which may fill
+  the column, a view, a foreign table and one whose rule does something
+  else instead. A trigger on a partition or child counts as the
+  table's, and for an update of a partitioned table so does a `before
+  insert` one, since a row may move to another partition. An identity
+  column's value is passed over under `overriding user value`, where
+  Postgres ignores it. A test's `tx.refusal` and `tx.attempt` take
+  either (10.8).
 
 ### 10.6 Idioms that replace a query builder
 
@@ -1438,7 +1459,9 @@ assertEquals(0.right(), tx.attempt(sql"update invoice set number = 'INV-2' where
   is refused (`42501`).
 - The literal is checked when the test is compiled, as `execute`'s is
   and with its columns discarded: a statement that does not parse or
-  type is a compile error, not a `Refusal`.
+  type is a compile error, not a `Refusal`. But a null written to a
+  `NOT NULL` column, and one left out, are not errors here (10.5):
+  Postgres's refusal, `23502`, is what the call waits for.
 - It is a value, and nothing is caught: a refused statement anywhere
   else in a test is the panic it is in the program, and fails the
   test.

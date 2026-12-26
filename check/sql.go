@@ -122,6 +122,9 @@ func (c *checker) sql(e *syntax.Call, lit *syntax.SQL) Type {
 	}
 	q.Stmt, q.Args = st, make([]syntax.Expr, len(st.Params))
 	c.params(lit, q, types)
+	if sel.Name != "refusal" && sel.Name != "attempt" { // a test's, which wait for Postgres's own refusal
+		c.nulls(lit, q, types)
+	}
 	if q.Row != nil && q.Row != unknown && (sel.Name != "queryOne" || !c.oneScalar(e.TypeArgs[0], q)) {
 		c.row(lit, q)
 	}
@@ -195,6 +198,21 @@ func (c *checker) params(lit *syntax.SQL, q *Query, types []Type) {
 			}
 			c.errorf(p, "sql-parameter-type", "%s is a %s, and Postgres takes a %s there%s: pass a %s, or cast it in the statement%s",
 				spelt, types[i], kogoName(pt), why, kogoName(pt), hint)
+		}
+	}
+}
+
+// nulls refuses what puts a null in a NOT NULL column (spec.md 10.5):
+// the pass's own finds, and a parameter whose Kogo type may be null.
+func (c *checker) nulls(lit *syntax.SQL, q *Query, types []Type) {
+	for _, fault := range q.Stmt.Nulls {
+		c.errorf(position(lit, fault.Offset), fault.Code, "%s", fault.Message)
+	}
+	for i, p := range lit.Params {
+		_, null := types[i].(*Nullable)
+		if j := slices.Index(q.Args, p.Expr); null && j >= 0 && q.Stmt.Params[j].NotNull != "" {
+			c.errorf(p, "sql-null-written", "%s is a %s, and %s, which it is written to, is NOT NULL: settle the null in Kogo first, as with ?: or an if",
+				lit.Text[p.Offset-lit.TextPos.Offset:p.End.Offset-lit.TextPos.Offset], types[i], q.Stmt.Params[j].NotNull)
 		}
 	}
 }

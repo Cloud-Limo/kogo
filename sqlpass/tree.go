@@ -166,10 +166,13 @@ func (n *node) items() []*node {
 // Postgres's numbering of statement and range table kinds.
 const (
 	cmdSelect   = 1
-	cmdDelete   = 4 // update and insert lie between; merge is 5
+	cmdUpdate   = 2
+	cmdInsert   = 3
+	cmdDelete   = 4 // merge is 5
 	rteRelation = 0
 	rteSubquery = 1
 	rteJoin     = 2
+	rteValues   = 5
 	rteGroup    = 9
 )
 

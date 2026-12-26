@@ -46,7 +46,8 @@ document.
   time or an outside service. A view decides nothing either: it holds
   no length of time, price or rate, and does not read Postgres's
   clock. **No column has a default: the program writes every value**,
-  a time from the clock it is handed. An application that inherited
+  a time from the clock it is handed, and `kogo check` refuses an
+  insert that leaves a required one out. An application that inherited
   defaults keeps them, each excused by name in its check.
 - **A table's key is what makes a row the only one of its kind.** A
   thing the application makes, as a booking or a person, has a uuid

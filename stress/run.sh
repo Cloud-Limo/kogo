@@ -6,18 +6,20 @@
 #
 #   stress/run.sh [queue rounds] [ledger rounds] [first seed]
 #
-# stress/gen is `kogo emit stress/kg stress/gen`, checked in: emit it
-# again, against a database that holds stress/schema.sql, when
-# stress/kg changes.
+# stress/gen is `kogo emit stress/kg stress/gen`, checked in, and
+# stress/build.sh emits it again for the build it is asked for: the
+# effects' attempts, and the alert as an action fun or as a fun that
+# takes a Tx.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bin=${STRESS_BIN:-/tmp/stress-bin} out=${STRESS_OUT:-/tmp/stress-out}
 queue=${1:-20} ledger=${2:-10} seed=${3:-1}
-go build -race -o "$bin/" ./stress/courier ./stress/depotd ./stress/ledgerd
-go build -o "$bin/harness" ./stress/harness
-# Known to break, and why (the Answer on DEV-1566): Q01, a write with no
-# key is made again; Q09, an alert dies with its daemon; Q16 and Q10, a
-# lock lost is not taken again; Q08, Q11 and Q19, a job's row failed by
-# a connection that ended.
-"$bin/harness" -mode queue -seed "$seed" -rounds "$queue" -workers 4 -bin "$bin" -out "$out" -known Q01,Q09,Q16,Q10,Q08,Q11,Q19
+DATABASE_URL=${DATABASE_URL:?a database that holds stress/schema.sql, to emit against} stress/build.sh 3 desk "$bin"
+go build -race -o "$bin/" ./stress/ledgerd
+# Known to break, and why: Q01, a write with no key is made again
+# (18.7); Q09, an alert that takes no Tx dies with its daemon (18.7);
+# Q16, two daemons act at once inside the pass in flight when a lock's
+# session ended (18.4), which Q25 holds to that pass. The four that
+# DEV-1566 knew besides (Q08, Q10, Q11, Q19) hold since DEV-1572.
+"$bin/harness" -mode queue -seed "$seed" -rounds "$queue" -workers 4 -bin "$bin" -out "$out" -known Q01,Q09,Q16
 "$bin/harness" -mode ledger -seed "$seed" -rounds "$ledger" -workers 2 -bin "$bin" -out "$out"

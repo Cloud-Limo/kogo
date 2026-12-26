@@ -134,6 +134,7 @@ create table courier_log (seq bigint, at double precision, until double precisio
     kind text, parcel text, shipment text, mode text, worked boolean, status integer, tracking text, killed boolean,
     queue text, row text, row_id text, cause text);
 create table act_log (pid integer, queue text, id text, result text, started double precision, ended double precision);
+create table lost_log (pid integer, queue text, at double precision);
 create table round (profile text, daemons integer, attempts integer);
 create table client_call (n bigint, id uuid, op text, from_id integer, to_id integer, cents bigint, outcome text, message text);
 `
@@ -211,6 +212,30 @@ func (w *worker) cancelWaiting() (cancelled int) {
 	conn.Exec(ctx, "rollback")
 	return cancelled
 }
+
+// holdLocks locks the queued parcels for longer than the round's
+// transaction_timeout, and cancels nothing: a step that waits on one,
+// prepare's read, record's or failed's write, outlasts the session's
+// limit, and Postgres ends its connection (25P04). DEV-2226.
+func (w *worker) holdLocks() int {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	held, err := pgx.Connect(ctx, w.dsn("stress"))
+	if err != nil {
+		return 0
+	}
+	defer held.Close(ctx)
+	// Its own session has no limit.
+	if _, err := held.Exec(ctx, "set transaction_timeout = 0; begin; select from parcel where status = 'queued' for update"); err != nil {
+		return 0
+	}
+	time.Sleep(2 * timeLimit)
+	held.Exec(ctx, "rollback")
+	return 1
+}
+
+// timeLimit is the transaction_timeout of a round of time limits.
+const timeLimit = 400 * time.Millisecond
 
 // deadlock locks the queued parcels and then their dispatches, where
 // the runner locks a dispatch and then its parcel: Postgres ends one
@@ -350,7 +375,7 @@ type faults struct {
 	courierFault, courierKill                   float64
 	refuse                                      bool
 	kill9, term, leap, backend, pgFast, pgCrash int // weights of each event
-	withdraw, cancel, deadlock                  int
+	withdraw, cancel, deadlock, limits          int
 	leapByKill                                  bool // a leap takes the daemons down with kill -9, not SIGTERM
 	daemons                                     int  // 0 for the seed's 1 to 3
 }
@@ -370,6 +395,13 @@ var profiles = []faults{
 	// -profile 9: one daemon, stopped and started and its clock set
 	// forward, with nothing that makes a row wait: for the order.
 	{name: "order", term: 6, leap: 5, daemons: 1},
+	// -profile 10 (DEV-2226): the database ends each session whose
+	// transaction outlasts 400 ms, and the queued parcels are locked
+	// for 800 ms at a time, so steps, failed and recovery outlast it;
+	// the courier is slow at times, so that a lock lands while an act is
+	// out and record waits on it.
+	// No daemon is killed, so no alert may be lost.
+	{name: "time limits", courierFault: 0.2, limits: 8, leap: 3},
 }
 
 // seeded is how many of the profiles a seed chooses among.
@@ -404,6 +436,9 @@ func (w *worker) queueRound(seed uint64, ps []promise) result {
 	}
 	w.freshDB()
 	w.admin("stress", "insert into round values ($1, $2, $3)", p.name, daemons, *attempts)
+	if p.limits > 0 {
+		w.admin("postgres", fmt.Sprintf("alter database stress set transaction_timeout = '%dms'", timeLimit.Milliseconds()))
+	}
 	clock, offset := filepath.Join(dir, "clock"), 0.0
 	setClock(clock, 0)
 
@@ -480,9 +515,9 @@ func (w *worker) queueRound(seed uint64, ps []promise) result {
 	}
 
 	// The faults, at the seed's moments.
-	weights := []int{p.kill9, p.term, p.leap, p.backend, p.pgFast, p.pgCrash, p.withdraw, p.cancel, p.deadlock}
+	weights := []int{p.kill9, p.term, p.leap, p.backend, p.pgFast, p.pgCrash, p.withdraw, p.cancel, p.deadlock, p.limits}
 	names := []string{"kill -9 by the harness", "SIGTERM", "leap", "backend killed", "postgres stopped fast", "postgres stopped immediate", "withdrawn",
-		"statements cancelled", "deadlocks made"}
+		"statements cancelled", "deadlocks made", "locks held past the time limit"}
 	total := 0
 	for _, x := range weights {
 		total += x
@@ -540,6 +575,9 @@ func (w *worker) queueRound(seed uint64, ps []promise) result {
 		case 8:
 			res.Did[names[event]] += w.deadlock()
 			ok = false
+		case 9:
+			res.Did[names[event]] += w.holdLocks()
+			ok = false
 		}
 		if ok {
 			res.Did[names[event]]++
@@ -553,6 +591,9 @@ func (w *worker) queueRound(seed uint64, ps []promise) result {
 		r.Body.Close()
 	}
 	w.pgStart()
+	if p.limits > 0 { // the quiet, the logs' insert and the promises run with no limit
+		w.admin("postgres", "alter database stress reset transaction_timeout")
+	}
 	owed := `select (select count(*) from single_dispatch where done_at is null and not failed)
 		+ (select count(*) from pair_dispatch where done_at is null and not failed)
 		+ (select count(*) from parcel where status = 'new')`
@@ -576,7 +617,10 @@ func (w *worker) queueRound(seed uint64, ps []promise) result {
 	must(err)
 	w.admin("stress", `insert into courier_log select * from jsonb_populate_recordset(null::courier_log, $1::jsonb)`,
 		"["+strings.Join(strings.Split(strings.TrimSpace(string(lines)), "\n"), ",")+"]")
-	var acts []map[string]any
+	// The notes of an alert that takes a Tx, beside the desk's own log
+	// of the alerts it was sent: the promises read both as alerts.
+	w.admin("stress", `insert into courier_log (kind, queue, row, row_id, cause) select 'alert', queue, row, coalesce(row_id, ''), cause from desk_note`)
+	var acts, lost []map[string]any
 	for slot := range daemons {
 		file, err := os.Open(fmt.Sprintf("%s-%d.log", f.logs, slot))
 		if err != nil {
@@ -605,12 +649,16 @@ func (w *worker) queueRound(seed uint64, ps []promise) result {
 				ended := float64(l.Time.UnixMicro()) / 1e6
 				acts = append(acts, map[string]any{"pid": l.Pid, "queue": l.Queue, "id": l.Id, "result": l.Result, "started": ended - float64(l.Duration)/1e9, "ended": ended})
 				res.Did["act "+strings.TrimPrefix(strings.SplitN(l.Result, "[", 2)[0], "work.Act_")]++
+			case strings.HasPrefix(l.Msg, "work: the queue's lock ended with its session"):
+				lost = append(lost, map[string]any{"pid": l.Pid, "queue": l.Queue, "at": float64(l.Time.UnixMicro()) / 1e6})
+				res.Did["log: the queue's lock ended with its session"]++
 			case strings.HasPrefix(l.Msg, "work: the row is no longer this claim's"):
 				res.Did["log: the row is no longer this claim's"]++
-			case l.Msg == "work: the queue's lock could not be taken", l.Msg == "work: an effect's row could not be served",
-				l.Msg == "work: a job panicked before it had a row", l.Msg == "work: the alert failed", l.Msg == "work: the alert panicked",
-				l.Msg == "work: a transaction is run again", l.Msg == "work: a job's failed panicked, and its row is still owed":
-				res.Did["log: "+strings.TrimPrefix(l.Msg, "work: ")]++
+			case strings.HasPrefix(l.Msg, "work: "):
+				// Every other line of the runner's, by its words to the first
+				// comma or colon: the runner of 26 Dec 2026 logs lines that
+				// the one of 4 Dec did not.
+				res.Did["log: "+strings.FieldsFunc(strings.TrimPrefix(l.Msg, "work: "), func(r rune) bool { return r == ',' || r == ':' })[0]]++
 			}
 		}
 		file.Close()
@@ -618,6 +666,9 @@ func (w *worker) queueRound(seed uint64, ps []promise) result {
 	actsJSON, _ := json.Marshal(acts)
 	if len(acts) > 0 {
 		w.admin("stress", `insert into act_log select * from jsonb_populate_recordset(null::act_log, $1::jsonb)`, string(actsJSON))
+	}
+	if lostJSON, _ := json.Marshal(lost); len(lost) > 0 {
+		w.admin("stress", `insert into lost_log select * from jsonb_populate_recordset(null::lost_log, $1::jsonb)`, string(lostJSON))
 	}
 	f.mu.Lock()
 	for how, n := range f.died {
@@ -630,23 +681,25 @@ func (w *worker) queueRound(seed uint64, ps []promise) result {
 	res.Did["daemon starts"] = f.starts
 	f.mu.Unlock()
 	for name, sql := range map[string]string{
-		"parcels":                       "select count(*) from parcel",
-		"parcels booked":                "select count(*) from parcel where status = 'booked'",
-		"rows failed":                   "select (select count(*) from single_dispatch where failed) + (select count(*) from pair_dispatch where failed)",
-		"rows failed Exhausted":         "select (select count(*) from single_dispatch where failure = 'Exhausted') + (select count(*) from pair_dispatch where failure = 'Exhausted')",
-		"rows failed Unrecorded":        "select (select count(*) from single_dispatch where failure = 'Unrecorded') + (select count(*) from pair_dispatch where failure = 'Unrecorded')",
-		"alerts":                        "select count(*) from courier_log where kind = 'alert'",
-		"courier requests":              "select count(*) from courier_log where kind in ('booking', 'shipment', 'book', 'ask')",
-		"courier writes made":           "select count(*) from courier_log where worked and kind in ('booking', 'shipment', 'book')",
-		"courier faults":                "select count(*) from courier_log where kind in ('booking', 'shipment', 'book', 'ask') and mode <> 'ok'",
-		"courier refusing":              "select count(*) from courier_log where kind = 'refusing'",
-		"kill -9 by the courier":        "select count(*) from courier_log where killed",
-		"kill -9 before the write":      "select count(*) from courier_log where killed and mode = 'kill-before'",
-		"kill -9 after the write":       "select count(*) from courier_log where killed and mode = 'kill-worked'",
-		"kill -9 after the answer":      "select count(*) from courier_log where killed and mode = 'kill-answered'",
-		"kill -9 at the second write":   "select count(*) from courier_log where killed and kind = 'book'",
-		"shipments made and not booked": "select count(*) from courier_log s where s.kind = 'shipment' and s.worked and not exists (select from courier_log b where b.kind = 'book' and b.worked and b.shipment = s.shipment)",
-		"rows due later":                "select count(*) from parcel where delay_seconds > 0",
+		"parcels":                "select count(*) from parcel",
+		"parcels booked":         "select count(*) from parcel where status = 'booked'",
+		"rows failed":            "select (select count(*) from single_dispatch where failed) + (select count(*) from pair_dispatch where failed)",
+		"rows failed Exhausted":  "select (select count(*) from single_dispatch where failure = 'Exhausted') + (select count(*) from pair_dispatch where failure = 'Exhausted')",
+		"rows failed Unrecorded": "select (select count(*) from single_dispatch where failure = 'Unrecorded') + (select count(*) from pair_dispatch where failure = 'Unrecorded')",
+		"alerts":                 "select count(*) from courier_log where kind = 'alert'",
+		"alerts written in the row's transaction":  "select count(*) from desk_note",
+		"rows failed with their failed not called": "select (select count(*) from single_dispatch where failed and failed_calls = 0) + (select count(*) from pair_dispatch where failed and failed_calls = 0)",
+		"courier requests":                         "select count(*) from courier_log where kind in ('booking', 'shipment', 'book', 'ask')",
+		"courier writes made":                      "select count(*) from courier_log where worked and kind in ('booking', 'shipment', 'book')",
+		"courier faults":                           "select count(*) from courier_log where kind in ('booking', 'shipment', 'book', 'ask') and mode <> 'ok'",
+		"courier refusing":                         "select count(*) from courier_log where kind = 'refusing'",
+		"kill -9 by the courier":                   "select count(*) from courier_log where killed",
+		"kill -9 before the write":                 "select count(*) from courier_log where killed and mode = 'kill-before'",
+		"kill -9 after the write":                  "select count(*) from courier_log where killed and mode = 'kill-worked'",
+		"kill -9 after the answer":                 "select count(*) from courier_log where killed and mode = 'kill-answered'",
+		"kill -9 at the second write":              "select count(*) from courier_log where killed and kind = 'book'",
+		"shipments made and not booked":            "select count(*) from courier_log s where s.kind = 'shipment' and s.worked and not exists (select from courier_log b where b.kind = 'book' and b.worked and b.shipment = s.shipment)",
+		"rows due later":                           "select count(*) from parcel where delay_seconds > 0",
 		"rows Exhausted that the courier had booked": `select (select count(*) from single_dispatch d where failure = 'Exhausted' and exists (select from courier_log c where c.kind = 'booking' and c.worked and c.parcel = d.parcel_id::text))
 			+ (select count(*) from pair_dispatch d where failure = 'Exhausted' and exists (select from courier_log c where c.kind = 'book' and c.worked and c.parcel = d.parcel_id::text))`,
 		"rows failed NotMade":                       "select (select count(*) from single_dispatch where failure = 'NotMade') + (select count(*) from pair_dispatch where failure = 'NotMade')",

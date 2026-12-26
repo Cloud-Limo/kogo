@@ -16,7 +16,6 @@ import kogo.http.lookup
 import kogo.time.Clock
 import kogo.work.Act
 import kogo.work.Alert
-import kogo.work.EffectKey
 import kogo.work.Failure
 
 data class DepotEnv(val courier: Http, val desk: Http, val clock: Clock)
@@ -108,12 +107,12 @@ fun prepareOnce(tx: Tx, env: DepotEnv, row: Single): Either<String, Label> = lab
 
 val BOOKINGS: Action = action("POST", "/v1/bookings")
 
-action fun book(env: DepotEnv, key: EffectKey, label: Label): Act<String> {
+action fun book(env: DepotEnv, label: Label): Act<String> {
     val sent = env.courier.perform(BOOKINGS, listOf(field("parcel", label.parcel), field("address", label.address), field("grams", label.grams.toLong())))
     return sent.fold(
         { failure -> unmade(failure) },
         { answer ->
-            val tracking = answer.string("tracking")
+            val tracking = answer.stringOrNull("tracking")
             if (tracking == null) Act.Unknown("the courier's answer has no tracking") else Act.Success(tracking)
         })
 }
@@ -151,7 +150,7 @@ fun prepareInTwo(tx: Tx, env: DepotEnv, row: Pair): Either<String, Step> = eithe
 
 val SHIPMENTS: Action = action("POST", "/v1/shipments")
 
-action fun makeOrBook(env: DepotEnv, key: EffectKey, step: Step): Act<String> {
+action fun makeOrBook(env: DepotEnv, step: Step): Act<String> {
     val shipment = step.shipment
     return if (shipment == null) makeShipment(env, step.label) else bookShipment(env, shipment)
 }
@@ -161,7 +160,7 @@ action fun makeShipment(env: DepotEnv, label: Label): Act<String> {
     return sent.fold(
         { failure -> unmade(failure) },
         { answer ->
-            val id = answer.string("id")
+            val id = answer.stringOrNull("id")
             if (id == null) Act.Unknown("the courier's answer has no id") else Act.More(id)
         })
 }
@@ -182,7 +181,7 @@ action fun bookShipment(env: DepotEnv, shipment: String): Act<String> {
             }
         },
         { answer ->
-            val tracking = answer.string("tracking")
+            val tracking = answer.stringOrNull("tracking")
             if (tracking == null) askShipment(env, shipment) else Act.Success(tracking)
         })
 }
@@ -199,7 +198,7 @@ fun askShipment(env: DepotEnv, shipment: String): Act<String> {
             }
         },
         { answer ->
-            val tracking = answer.string("tracking")
+            val tracking = answer.stringOrNull("tracking")
             if (tracking == null) Act.NotYet("the courier has not booked shipment $shipment") else Act.Success(tracking)
         })
 }

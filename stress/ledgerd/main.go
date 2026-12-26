@@ -9,7 +9,7 @@ import (
 	"os"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo/rpc"
-	"github.com/Cloud-Limo/kogo/stress/gen/stress/ledger"
+	"github.com/Cloud-Limo/kogo/stress/gen"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -25,7 +25,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	h := rpc.NewHandler(ledger.Ledger, pool, ledger.LedgerEnv{FloorCents: 0}, log)
+	h := rpc.NewHandler(gen.Ledger, pool, gen.LedgerEnv_().FloorCents(0), log)
 	log.Info("ledgerd: serving")
 	panic(http.ListenAndServe(os.Getenv("LISTEN"), http.StripPrefix("/rpc", h)))
 }

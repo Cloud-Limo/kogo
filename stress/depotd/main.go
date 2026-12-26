@@ -23,7 +23,7 @@ import (
 	khttp "github.com/Cloud-Limo/kogo/prelude/kogo/http"
 	ktime "github.com/Cloud-Limo/kogo/prelude/kogo/time"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/work"
-	"github.com/Cloud-Limo/kogo/stress/gen/stress/depot"
+	"github.com/Cloud-Limo/kogo/stress/gen"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -75,8 +75,8 @@ func main() {
 		}
 		return h
 	}
-	env := depot.DepotEnv{Courier: service(os.Getenv("COURIER")), Desk: service(os.Getenv("DESK")), Clock: offsetClock(os.Getenv("CLOCK_FILE"))}
-	runner := &work.Runner[depot.DepotEnv]{Db: kogo.NewDb(context.Background(), pool), Env: env, List: depot.Depot, Log: log,
+	env := gen.DepotEnv_().Courier(service(os.Getenv("COURIER"))).Desk(service(os.Getenv("DESK"))).Clock(offsetClock(os.Getenv("CLOCK_FILE")))
+	runner := &work.Runner[gen.DepotEnv]{Db: kogo.NewDb(context.Background(), pool), Env: env, List: gen.Depot, Log: log,
 		Wait: func(ctx context.Context, d time.Duration) {
 			if d >= time.Second {
 				d /= 20

@@ -169,3 +169,21 @@ join owed b on b.kind = a.kind join first fb on fb.kind = b.kind and fb.parcel =
 where r.profile = 'order'
   and fb.seq < fa.seq and (a.due, a.id) < (b.due, b.id)
   and a.due <= fb.clock - 1 and a.due - a.delay <= fb.clock - 1;
+
+-- @Q23 18.4 An attempt: act is called at most attempts times for a row, whoever dies (the rule since DEV-1572; Q15 is the bound of 4 Dec) | No write is asked of the courier more than attempts times
+select kind, parcel as of, count(*) from courier_log where kind in ('booking', 'shipment')
+group by kind, parcel having count(*) > (select attempts from round)
+union all
+select kind, shipment, count(*) from courier_log where kind = 'book'
+group by kind, shipment having count(*) > (select attempts from round);
+
+-- @Q24 18.4 A living runner never leaves a row claimed, and never leaves first in line a row it cannot serve | No dispatch is left neither done nor failed once the queue is quiet (Q07 without the parcel, whose status a failed that outlasts a time limit does not write)
+select 'single_dispatch' as of, id from single_dispatch where done_at is null and not failed
+union all select 'pair_dispatch', id from pair_dispatch where done_at is null and not failed;
+
+-- @Q25 18.4 One worker a queue: a queue has one worker across a restart too, to within the pass in flight when the session ended | A daemon whose act another daemon's overlapped, begun after it, acts for that queue again only once it has found its lock gone (Q16 with the window the spec gives since DEV-1572)
+select a.queue, a.pid, a.id, n.id as next_id
+from act_log a
+join act_log b on b.queue = a.queue and b.pid <> a.pid and b.started > a.started and b.started < a.ended
+join lateral (select * from act_log n where n.pid = a.pid and n.queue = a.queue and n.ended > a.ended order by n.ended limit 1) n on true
+where not exists (select from lost_log l where l.pid = a.pid and l.queue = a.queue and l.at >= a.ended and l.at <= n.ended);

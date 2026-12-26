@@ -69,3 +69,12 @@ create table attempt (
     id uuid primary key,
     tries integer not null default 1
 );
+
+-- Where the alert of the depot's second build, one that takes a Tx,
+-- writes (DEV-2226): a row in the transaction that fails the row.
+create table desk_note (
+    queue text not null,
+    row_id text,
+    row text not null,
+    cause text not null
+);

@@ -847,7 +847,8 @@ The checker holds that:
 - every job states `failed`;
 - an effect's and a job's lines are in the order they run;
 - every `work` list is `alertedBy` a `fun` or an `action fun` that
-  takes the environment and an `Alert`, and no transaction;
+  takes the environment and an `Alert`, or a `fun` that takes a `Tx`
+  before them;
 - a work list's environment holds exactly one `Clock`, which the
   runner reads the time from, with a code for none or two (the sketch
   finds it at run time and panics; the checker's rule is owed, about
@@ -1129,6 +1130,10 @@ action fun opsAlert(env: Env, alert: Alert): Either<SmtpFailure, Unit> =
     env.smtp.send(eml(opsMail(env.operators, alert)))
 ```
 
+- **An alert may be a row instead** (DEV-1583, 26 Dec 2026): a `fun`
+  that takes a `Tx` first writes it in the transaction that fails the
+  row, so none is lost (`spec/18-workers.md`, 18.4). What follows is of
+  an alert that takes none.
 - **The runner decides when**, as the Kotlin does: after the commit
   that failed the row, for a failure that is not a refusal, and after
   a job's `failed` has committed.

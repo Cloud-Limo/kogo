@@ -1145,13 +1145,10 @@ Each entry: what was decided, why, and what would reopen it.
 - **The runner says when to alert, and a function of the application's sends it**
   (17 Nov 2026, Greg; `doc/work.md`, "An alert is the application's to send"). Every
   `work` list names one, with no default: it takes the environment and an `Alert` of what
-  the runner knows, holds no transaction and is an `action fun`. It is called after the
-  commit that failed the row and is best effort, as the Kotlin's is, so nothing goes into
-  the Kotlin first.
+  the runner knows. When it is called, and in what, is "A failed row's alert in the
+  transaction that fails it" (DEV-1583), below.
   - Not taken: each queue's `failed` queuing the alert, a habit of 16 queues and a row
     the Kotlin does not write; the runner sending mail, with the wording in Go.
-  - Reopen if an alert lost to a server that was down is ever missed: a row would then
-    hold it.
 - **The lists are one mechanism, stated once: one rule for a role's shape and one table of
   roles** (17 Nov 2026, Greg; `doc/lists.md`). Six lists and fifteen roles had each been
   designed alone, against principle 6. A function the runtime calls takes the handle it
@@ -6290,9 +6287,8 @@ DEV-1423). `doc/work.md` carries each.
   Not taken: a back-off to 30 minutes, weighed and not asked for. A row
   retried without limit alerts nobody: mail leans on the outbox's daily
   report, as the Kotlin does.
-- **A work list's alert is a `fun` or an `action fun`**, taking the
-  environment and the `Alert` and no transaction, so silence is a plain
-  `fun` that does nothing. Not taken: `action fun` alone, with
+- **A work list's alert is a `fun` or an `action fun`**, so silence is a
+  plain `fun` that does nothing. Not taken: `action fun` alone, with
   `idle-action` excepting it.
 - **The panic line carries no input**, as spec 8 has it. Not taken:
   the request's input on the line, about 5 / 10, which writes what a
@@ -11263,3 +11259,41 @@ is impossible in the DB saves agents time, so it's generally a good."
 
 Reopens if a null is often found at run time under an expression this
 does not follow, or if the refusals under a `where` prove a nuisance.
+
+## A failed row's alert in the transaction that fails it (DEV-1583), 26 Dec 2026
+
+Greg asked for the alert in a row on 5 Dec 2026. This replaces, of "The
+runner says when to alert" (17 Nov 2026), that the alert holds no
+transaction and is always sent after the commit, by that entry's own
+door: a lost alert is one that a row would hold.
+
+- **The alert's first parameter says when it runs**: with a `Tx`, in
+  the transaction that fails the row; with none, after its commit, as
+  before. So a program with no queue to hold an alert writes what it
+  wrote, and cusoon2's port moves when it chooses. Not taken: a `Tx`
+  for every alert, which leaves an application with no such queue no
+  way to send one, since an `action fun` takes no `Tx`; a word in the
+  `work` form, which would say again what the parameter says.
+- **A `Left` rolls back what the alert wrote**, as a step's does. Not
+  taken: keeping it, so that half an alert is sent.
+- **The runner checks deferred constraints in the alert's savepoint**
+  (`set constraints all immediate`): one that the alert's row breaks
+  would else fail the commit, and leave the row owed. Not taken: failing
+  the row again with no alert, a second path for the same fault.
+- **The alert's own carrier is the application's to except**, by an `if`
+  in the alert. With none, 50 passes of a queue whose every row fails
+  wrote 50 more rows. Not taken: `alertedBy note except sendMail`, a new
+  form that also silences the mail that is no alert; the runner passing
+  over a queue whose table the alert writes, which does the same unseen;
+  a second work list for the carrier, with an alert of its own, which a
+  program may already write.
+- **The printed table counts the alert in each queue of its list**,
+  where it takes a `Tx`: its write is in their transactions. Not taken:
+  a line of the list's own.
+- **`serve` does not call it**: a queue does not know its list, and a
+  test calls the fun with the `Alert` that `Served` holds. Not taken:
+  the list handed to `serve`.
+
+Reopens if an application's alert loops over its own carrier in earnest,
+or a test that calls the alert by hand hides a fault that `serve` would
+have shown.

@@ -799,9 +799,33 @@ committing "queueParcel is served from another package" { db, env ->
     assertEquals(Outcome.Done, serve(db, env, queueParcel).outcome)
 }
 `
-	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "16 tests ran, and all passed\n" {
-		t.Errorf("exit %d, want 0 and 16 tests ran\n%s", code, out)
+	// The list's alert may take a Tx, and then a test calls it.
+	plain := files["34_work.kg"]
+	files["34_work.kg"] = strings.Replace(plain, "alertedBy tellTheDesk", "alertedBy noteForTheDesk", 1) + `
+fun noteForTheDesk(tx: Tx, env: DepotEnv, alert: Alert): Either<String, Unit> = either {
+    tx.execute(sql"insert into depot (name) values (${alert.cause})")
+}
+`
+	files["noted_test.kg"] = `package example.parcels
+
+import kogo.test.assertEquals
+import kogo.test.assertNotNull
+import kogo.test.serve
+
+environment DepotEnv
+
+committing "a failed parcel's alert is written for the desk" { db, env ->
+    db.tx { tx -> parcel(tx, "nowhere") }
+    val alert = assertNotNull(serve(db, env, queueParcel).alert)
+    assertEquals(Unit.right(), db.tx { tx -> noteForTheDesk(tx, env, alert) })
+    assertEquals("no depot serves nowhere", db.tx { tx -> tx.querySingle<String>(sql"select name from depot where name like 'no %'") })
+}
+`
+	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "17 tests ran, and all passed\n" {
+		t.Errorf("exit %d, want 0 and 17 tests ran\n%s", code, out)
 	}
+	files["34_work.kg"] = plain
+	delete(files, "noted_test.kg")
 	delete(files, "listed_test.kg")
 	delete(files, "apart_test.kg")
 	os.RemoveAll(filepath.Join(dir, "out/internal/example/apart"))

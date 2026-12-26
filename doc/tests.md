@@ -214,7 +214,8 @@ data class Served(val outcome: Outcome, val alert: Alert?)
   the claim and `prepare` in one, `act` with none open, `record` in a
   second.
 - `act` is really called, with what `env` holds.
-- The alert function is not called. The `Alert` it would be handed
+- The alert function is not called; a test calls one that takes a `Tx`
+  itself. The `Alert` it would be handed
   comes back in `Served`, null where nobody is told. In the program
   the loop sends what a row's serving gives back, so a test reads the
   alert through the same code.

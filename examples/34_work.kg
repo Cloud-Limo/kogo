@@ -129,8 +129,8 @@ fun bookingRecovery(tx: Tx, env: DepotEnv, row: Dispatch, why: Failure): String?
         is Failure.Declined, is Failure.NotMade, is Failure.Exhausted -> null
     }
 
-// The alert: the application's own, after the commit that failed the
-// row. Here it is a line on the console.
+// The alert: a line on the console, once the row's failing commits. A
+// fun that takes a Tx first writes a row in that transaction instead.
 action fun tellTheDesk(env: DepotEnv, alert: Alert): Either<String, Unit> = either {
     env.console.println("ALERT ${alert.queue} ${alert.row}: ${alert.cause}. ${alert.recovery ?: "No words."}")
 }

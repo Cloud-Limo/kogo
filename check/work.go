@@ -49,6 +49,7 @@ type Queue struct {
 type WorkList struct {
 	Env    Type
 	Alert  *Func
+	InTx   bool // the alert takes the transaction that fails the row, first
 	Queues []*syntax.Queue
 }
 
@@ -117,12 +118,12 @@ func (c *checker) works(program []*syntax.File) {
 			l := &WorkList{}
 			c.info.Works[d] = l
 			if d.Alert == nil {
-				c.errorf(d, "alert", "work %s names no alert: write work %s alertedBy <alert>, a fun or an action fun that takes the environment and an Alert and tells someone a row failed for good; one that wants silence names a fun that does nothing", d.Name, d.Name)
-			} else if f := c.part(d.Alert, "alert", "a work list's alert", "env: Env, alert: Alert): Either<E, Unit>", "env", "Alert"); f != nil {
+				c.errorf(d, "alert", "work %s names no alert: write work %s alertedBy <alert>, a fun or an action fun that takes the environment and an Alert and tells someone a row failed for good, or a fun that takes a Tx before them and writes a row that does; one that wants silence names a fun that does nothing", d.Name, d.Name)
+			} else if f := c.alert(d.Alert); f != nil {
 				if e := c.either(f.Result); e == nil || !is(f.Result.(*Named).Args[1], tUnit) {
 					c.errorf(d.Alert, "alert", "%s returns %s: a work list's alert returns Either<E, Unit>, its own failure or nothing, which the runner logs", d.Alert.Name, f.Result)
 				}
-				l.Alert, l.Env = f, f.Params[0].Type
+				l.Alert, l.InTx, l.Env = f, len(f.Params) == 3, f.Params[len(f.Params)-2].Type
 			}
 			for _, id := range d.Queues {
 				q := queues[id.Name]
@@ -158,6 +159,22 @@ func (c *checker) works(program []*syntax.File) {
 	}
 }
 
+// alert finds the fun a work list's alertedBy names: one that takes
+// the environment and an Alert, called after the commit that fails the
+// row, or a Tx before them, that transaction.
+func (c *checker) alert(id *syntax.Ident) *Func {
+	const what, as = "a work list's alert", "env: Env, alert: Alert): Either<E, Unit>"
+	if fs := c.funcs(id.Name); len(fs) != 1 || len(fs[0].Params) != 3 {
+		return c.part(id, "alert", what, as, "env", "Alert")
+	}
+	f := c.part(id, "alert", what, "tx: Tx, "+as, "tx", "env", "Alert")
+	if f != nil && c.serializable(f.Params[0].Type) {
+		c.errorf(id, "tx-kind", "%s takes a SerializableTx: the runner calls %s in the transaction that fails a row, which is an effect's at READ COMMITTED, so take a Tx", id.Name, what)
+		return nil
+	}
+	return f
+}
+
 // A Reached is what funs reach, for the printed table (spec/15-operations.md
 // 15.8): the tables, by Postgres's answer, of each statement reached;
 // and each fun of the program that calls Http.ask, true where a Tx is
@@ -179,11 +196,22 @@ func (c *checker) reaches(program []*syntax.File) {
 	for _, f := range program {
 		mine[f] = true
 	}
-	for _, q := range c.info.Queues {
+	alerts := map[*syntax.Queue]*Func{} // by queue, the alert that writes in its transaction
+	for _, l := range c.info.Works {
+		for _, d := range l.Queues {
+			if l.InTx {
+				alerts[d] = l.Alert
+			}
+		}
+	}
+	for d, q := range c.info.Queues {
 		if q == nil {
 			continue
 		}
 		var r Reached
+		if f := alerts[d]; f != nil {
+			c.collect(&r, f, true, true, mine)
+		}
 		for word, f := range q.Funcs {
 			c.collect(&r, f, word != "act", word != "act", mine)
 		}

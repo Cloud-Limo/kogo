@@ -163,27 +163,45 @@ func backOff(attempts int) time.Duration {
 var Columns = [][2]string{{"id", ""}, {"attempts", "Int"}, {"next_attempt_at", "Instant"}, {"claimed_at", "Instant?"},
 	{"last_error", "String?"}, {"failed", "Boolean"}, {"done_at", "Instant?"}, {"not_after", "Instant?"}}
 
-// A List is a work list: its queues and the application's alert.
+// A List is a work list: its queues and the application's alert, which
+// is called in the transaction that fails the row where inTx says so,
+// and else after its commit, with a nil Tx.
 type List[Env any] struct {
 	Name   string
-	alert  func(Env, Alert) (failure any, failed bool)
+	alert  func(*kogo.Tx, Env, Alert) (failure any, failed bool)
+	inTx   bool
 	Queues []Queue[Env]
 }
 
 // NewList is a work list, work name alertedBy alert { queues }.
 func NewList[Env, E any](name string, alert func(Env, Alert) kogo.Either[E, rt.Unit], queues ...Queue[Env]) List[Env] {
-	return List[Env]{name, func(env Env, a Alert) (any, bool) {
+	return List[Env]{name, func(_ *kogo.Tx, env Env, a Alert) (any, bool) {
 		left, failed := alert(env, a).(kogo.Either_Left[E])
 		return left.Value, failed
-	}, queues}
+	}, false, queues}
+}
+
+// NewListInTx is NewList for an alert that takes a Tx: it writes the
+// alert as a row in the transaction that fails the row.
+func NewListInTx[Env, E any](name string, alert func(kogo.Tx, Env, Alert) kogo.Either[E, rt.Unit], queues ...Queue[Env]) List[Env] {
+	return List[Env]{name, func(t *kogo.Tx, env Env, a Alert) (any, bool) {
+		left, failed := alert(*t, env, a).(kogo.Either_Left[E])
+		return left.Value, failed
+	}, true, queues}
 }
 
 // Alert runs the list's alert as the runner does for a row that failed
 // for good, and gives its Left when it failed: what an application's
 // Go test of an alert calls, since an alert that is an action fun is
 // no Kogo test's to call, and the fun is behind the wall
-// (spec/13-bindings.md 13.2).
-func (l List[Env]) Alert(env Env, a Alert) (failure any, failed bool) { return l.alert(env, a) }
+// (spec/13-bindings.md 13.2). An alert that takes a Tx is a Kogo
+// test's to call, and this panics.
+func (l List[Env]) Alert(env Env, a Alert) (failure any, failed bool) {
+	if l.inTx {
+		panic("work list " + l.Name + "'s alert takes a Tx: call it from a Kogo test, which has one")
+	}
+	return l.alert(nil, env, a)
+}
 
 // A Runner serves a list's queues. It is handed what it reaches the
 // world through: Db opens its transactions, Env holds the one Clock it
@@ -274,8 +292,8 @@ func (r *Runner[Env]) Pass(queue string) []Served {
 // loop waits on, so that a queue has one worker. Before each pass it
 // asks whether the lock's session still lives, and where it does not,
 // as after the database's restart, takes the lock again and serves
-// nothing of its queue until it holds it. It sends each alert once
-// the row's serving is over.
+// nothing of its queue until it holds it. It sends each alert that
+// takes no Tx once the row's serving is over.
 func (r *Runner[Env]) Run(ctx context.Context) {
 	if r.Wait == nil {
 		panic("the runner has no Wait: hand it work.Sleep")
@@ -303,7 +321,7 @@ func (r *Runner[Env]) Run(ctx context.Context) {
 				}
 				var busy, failed, broken bool
 				for _, s := range q.pass(r) {
-					r.tell(s)
+					r.tell(nil, s.Alert)
 					busy = busy || s.Outcome != Outcome_Idle && s.Outcome != Outcome_Broken
 					failed = failed || s.Outcome == Outcome_Failed
 					broken = broken || s.Outcome == Outcome_Broken
@@ -441,19 +459,35 @@ func values[Env, V any](r *Runner[Env], name string, over func(kogo.Tx, Env) kog
 	return vs, false
 }
 
-// tell calls the application's alert for a row served, best effort: a
-// failure or a panic of its own is logged.
-func (r *Runner[Env]) tell(s Served) {
-	a := s.Alert
-	if a == nil {
+// tell calls the application's alert for a row that failed, where t is
+// what the alert takes: the transaction that fails the row, or nil
+// after its commit. A failure or a panic of the alert's own is logged,
+// and in t rolled back to a savepoint, so that the row stays failed.
+func (r *Runner[Env]) tell(t *kogo.Tx, a *Alert) {
+	if a == nil || r.List.inTx != (t != nil) {
 		return
 	}
-	var failure any
+	var failure, p any
 	var failed bool
-	if p := caught(func() { failure, failed = r.List.alert(r.Env, *a) }); p != nil {
-		r.Log.Error("work: the alert panicked", "queue", a.Queue, "row", a.Row, "panic", fmt.Sprint(p))
-	} else if failed {
+	call := func() { failure, failed = r.List.alert(t, r.Env, *a) }
+	if t == nil {
+		p = caught(call)
+	} else {
+		_, p = guarded(*t, func() rt.Unit {
+			if call(); failed {
+				panic(left{})
+			}
+			// A deferred constraint that the alert's row breaks would else
+			// fail the commit, and the row's failing with it. Nothing of
+			// the application's runs in t after this.
+			kogo.Tx_Execute(*t, "set constraints all immediate")
+			return rt.Unit{}
+		})
+	}
+	if failed {
 		r.Log.Error("work: the alert failed", "queue", a.Queue, "row", a.Row, "failure", rt.ToString(failure))
+	} else if p != nil {
+		r.Log.Error("work: the alert panicked", "queue", a.Queue, "row", a.Row, "panic", fmt.Sprint(p))
 	}
 }
 
@@ -514,22 +548,24 @@ func (j Job[Env, V, Row]) serve(r *Runner[Env], v V) Served {
 	}
 	why := fmt.Sprint(panicked)
 	r.Log.Error("work: a job's run panicked", "queue", j.Name, "row", rt.ToString(*row), "panic", why)
-	var words *string
+	var alert *Alert
 	if p := caught(func() {
 		tx(r, j.Serializable, func(t kogo.Tx) rt.Unit {
-			if words = nil; j.Enter != nil {
+			alert = &Alert{Queue: j.Name, Row: rt.ToString(*row), Cause: why}
+			if j.Enter != nil {
 				j.Enter(t, r.Env, v)
 			}
 			if j.Failed(t, r.Env, *row, why); j.Recovery != nil {
-				words = j.Recovery(t, r.Env, *row, why)
+				alert.Recovery = j.Recovery(t, r.Env, *row, why)
 			}
+			r.tell(&t, alert)
 			return rt.Unit{}
 		})
 	}); p != nil {
 		r.Log.Error("work: a job's failed panicked, and its row is still owed", "queue", j.Name, "row", rt.ToString(*row), "panic", fmt.Sprint(p))
 		return Served{Outcome: Outcome_Broken}
 	}
-	return Served{Outcome: Outcome_Failed, Alert: &Alert{Queue: j.Name, Row: rt.ToString(*row), Cause: why, Recovery: words}}
+	return Served{Outcome: Outcome_Failed, Alert: alert}
 }
 
 // An Effect is an effect's form: one outside write for one row of
@@ -619,8 +655,9 @@ func Reset(table, id string) string {
 }
 
 // fail marks the row failed, calls the queue's failed and recovery in
-// a savepoint, and gives the alert to send once the transaction has
-// committed: none for a decline whose failed and recovery kept.
+// a savepoint, and gives the alert, told in t where the list's takes a
+// Tx and else to be sent once the transaction has committed: none for a
+// decline whose failed and recovery kept.
 func (e Effect[Env, V, Row, P, R]) fail(r *Runner[Env], t kogo.Tx, c *claimed, row Row, why Failure, cause string, out Outcome) (Outcome, *Alert) {
 	cause = stored(cause)
 	kogo.Tx_Execute(t, "update "+e.Table+" set failed = true, claimed_at = null, last_error = $2 where id = $1", c.id, cause)
@@ -639,7 +676,9 @@ func (e Effect[Env, V, Row, P, R]) fail(r *Runner[Env], t kogo.Tx, c *claimed, r
 		return out, nil
 	}
 	reset := Reset(e.Table, c.text)
-	return out, &Alert{Queue: e.Name, Table: &e.Table, Id: &c.text, Row: rt.ToString(row), Cause: cause, Recovery: words, Reset: &reset}
+	alert := &Alert{Queue: e.Name, Table: &e.Table, Id: &c.text, Row: rt.ToString(row), Cause: cause, Recovery: words, Reset: &reset}
+	r.tell(&t, alert)
+	return out, alert
 }
 
 // again backs a row off to be offered again, after Act.NotYet or

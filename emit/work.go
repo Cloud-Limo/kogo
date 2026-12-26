@@ -54,5 +54,9 @@ func (e *emitter) workList(d *syntax.Work) {
 	for _, q := range l.Queues {
 		args = append(args, e.qualify(e.info.Queues[q].Pkg, e.names[q]))
 	}
-	e.w("var %s = %s(%s)", e.names[d], e.qualify("kogo.work", "NewList"), strings.Join(args, ", "))
+	list := "NewList"
+	if l.InTx {
+		list = "NewListInTx"
+	}
+	e.w("var %s = %s(%s)", e.names[d], e.qualify("kogo.work", list), strings.Join(args, ", "))
 }

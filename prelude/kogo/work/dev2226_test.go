@@ -534,8 +534,16 @@ func TestDev2226ALockWhoseSessionStopsAnswering(t *testing.T) {
 // claimed with nobody told, and act is called again at the lease's
 // end, where 18.7 has the row failed and act called once.
 func TestDev2226AParentRowLockedPastTheTimeLimit(t *testing.T) {
+	// A session's limit, which ends the connection, and a statement's,
+	// which cancels the wait (57014): the same end.
+	for _, limit := range []string{"transaction_timeout", "statement_timeout"} {
+		t.Run(limit, func(t *testing.T) { parentLocked(t, limit) })
+	}
+}
+
+func parentLocked(t *testing.T, limit string) {
 	s := open(t, 3, bookCourier(3).Queue())
-	s.r.Db = kogo.NewDb(ctx, s.second(4, "transaction_timeout", "300"))
+	s.r.Db = kogo.NewDb(ctx, s.second(4, limit, "300"))
 	s.parcel(1, "1 High St", true)
 	holder, err := s.pool.Acquire(ctx) // a session of the application's, with no limit
 	if err != nil {

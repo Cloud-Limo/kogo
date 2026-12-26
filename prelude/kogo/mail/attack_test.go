@@ -7,6 +7,7 @@ package mail
 import (
 	"bufio"
 	"bytes"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
+	"net/http/httptest"
 	netmail "net/mail"
 	"os"
 	"regexp"
@@ -516,5 +518,87 @@ func TestAttackObsoleteBcc(t *testing.T) {
 	t.Logf("the envelope: %q (%v); what is sent: %q", to, err, sent)
 	if slices.Contains(to, "h@hidden.example") || bytes.Contains(sent, []byte("hidden")) {
 		t.Errorf("mended? the envelope is %q and what is sent %q", to, sent)
+	}
+}
+
+// Item 2 and 3: a text that holds the message's end, and a command
+// after it, is one message to the server, and no command.
+func TestAttackMessageEndInText(t *testing.T) {
+	s, h := smtpServer(t, script{})
+	smtp, err := NewSmtp(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := full()
+	end := "\r\n.\r\nMAIL FROM:<eve@e.example>\r\nRCPT TO:<victim@v.example>\r\nDATA\r\nforged\r\n.\r\n"
+	m.Text, m.Subject, m.To[0].Name = "before"+end+"\n.\n"+"\r.\r"+"after", "s"+end, "n"+end
+	html := end
+	m.Html = &html
+	m.Attachments[0].Name = end
+	eml := Eml(m)
+	got := rt.ToString(Smtp_Send(smtp, eml))
+	data, conns := h.message()
+	if got != "Either.Right(kotlin.Unit)" || conns != 1 || data != string(withoutBcc(eml)) || strings.Count(h.String(), "MAIL FROM") != 1 || strings.Contains(h.String(), "eve@") {
+		t.Errorf("FAULT: %s\n%s", got, h)
+	}
+	t.Logf("held: one message of %d bytes, as stored but for its Bcc; the server heard: %s", len(data), strings.ReplaceAll(h.String(), "\n", " | "))
+	// Bytes eml did not write, with bare line ends about a dot.
+	for _, body := range []string{"a\n.\nMAIL FROM:<eve@e.example>\n", "a\r\n.\nRCPT TO:<eve@e.example>\r\n", "a\n.\r\nDATA\r\n", "a\r.\rb\r\n", "a\r\n.\rb\r\n"} {
+		s, h := smtpServer(t, script{})
+		smtp, _ := NewSmtp(s)
+		got := rt.ToString(Smtp_Send(smtp, []byte("From: <s@s.example>\r\nTo: <a@a.example>\r\n\r\n"+body)))
+		if got != "Either.Right(kotlin.Unit)" || strings.Count(h.String(), "MAIL FROM") != 1 || strings.Contains(h.String(), "eve@") {
+			t.Errorf("FAULT: %q: %s\n%s", body, got, h)
+		}
+		data, _ := h.message()
+		t.Logf("held: a body of %q arrives as %q, and no command after it", body, strings.SplitN(data, "\r\n\r\n", 2)[1])
+	}
+}
+
+// Item 2, bytes eml did not write: two To headers. The envelope reads
+// the first alone.
+func TestAttackTwoToHeaders(t *testing.T) {
+	_, to, err := envelope([]byte("From: <s@s.example>\r\nTo: <a@a.example>\r\nTo: <b@b.example>\r\nCc: <c@c.example>\r\nCc: <d@d.example>\r\n\r\nbody\r\n"))
+	t.Logf("the envelope of two To and two Cc: %q (%v)", to, err)
+	if slices.Contains(to, "b@b.example") {
+		t.Errorf("mended? %q", to)
+	}
+}
+
+// Item 3 and 4: a mail server whose certificate cannot be checked is
+// sent no login and no message, by SMTPS and by STARTTLS.
+func TestAttackUncheckedMailCertificate(t *testing.T) {
+	web := httptest.NewTLSServer(nil) // for its certificate, which no authority here signed
+	defer web.Close()
+	config := &tls.Config{Certificates: web.TLS.Certificates}
+	for _, security := range []string{SMTPS, SMTPTLS, SMTP} {
+		h, heard := smtpRaw(t, security, true, func(c net.Conn, r *bufio.Reader, heard *[]string) {
+			if security != SMTPS {
+				io.WriteString(c, "220 hi\r\n")
+				for range 2 { // EHLO, STARTTLS
+					line, err := r.ReadString('\n')
+					if err != nil {
+						return
+					}
+					*heard = append(*heard, strings.TrimSpace(line))
+					io.WriteString(c, map[bool]string{true: "250-hi\r\n250 STARTTLS\r\n", false: "220 go on\r\n"}[strings.HasPrefix(line, "EHLO")])
+				}
+			}
+			secure := tls.Server(c, config)
+			if secure.Handshake() != nil {
+				*heard = append(*heard, "(the TLS handshake failed)")
+				return
+			}
+			io.WriteString(secure, "220 hi\r\n")
+			line, _ := bufio.NewReader(secure).ReadString('\n')
+			*heard = append(*heard, "in TLS: "+strings.TrimSpace(line))
+		})
+		got := rt.ToString(Smtp_Send(h, Eml(full())))
+		gotime.Sleep(50 * gotime.Millisecond) // the server's side of the handshake
+		said := strings.Join(*heard, " | ")
+		if !strings.HasPrefix(got, "Either.Left(NotSent(why=tls: failed to verify certificate") || strings.Contains(said, "AUTH") || strings.Contains(said, "in TLS") {
+			t.Errorf("FAULT: %s: %s; heard %s", security, got, said)
+		}
+		t.Logf("held: %s: %s; the server heard: %s", security, got, said)
 	}
 }

@@ -11,9 +11,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	stdlog "log"
 	"log/slog"
 	"math/rand"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"runtime"
 	"strings"
@@ -499,5 +502,88 @@ func TestAttackTextOfEachType(t *testing.T) {
 			}()
 			t.Logf("%s: %s", what, rt.ToString(v))
 		}()
+	}
+}
+
+// Item 3, more: what a chunked answer can stretch.
+func TestAttackChunks(t *testing.T) {
+	endless := func(prefix, unit string) func(net.Conn, string) {
+		return func(c net.Conn, _ string) {
+			io.WriteString(c, prefix)
+			chunk := strings.Repeat(unit, 1+(64<<10)/len(unit))
+			for {
+				if _, err := io.WriteString(c, chunk); err != nil {
+					return
+				}
+			}
+		}
+	}
+	chunked := "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+	for _, c := range []struct {
+		what  string
+		serve func(net.Conn, string)
+	}{
+		{"trailers with no end", endless(chunked+"2\r\n{}\r\n0\r\n", "X-T: a\r\n")},
+		{"one trailer with no end", endless(chunked+"2\r\n{}\r\n0\r\nX-T: ", "a")},
+		{"a chunk's size with no end", endless(chunked, "0")},
+		{"a chunk's extension with no end", endless(chunked+"1;", "a=b;")},
+		{"chunks of one byte, each with a long extension", endless(chunked, "1;"+strings.Repeat("a", 900)+"\r\n{\r\n")},
+		{"many small headers, under the limit, then {}", func(c net.Conn, _ string) {
+			io.WriteString(c, "HTTP/1.1 200 OK\r\n"+strings.Repeat("A:\r\n", 200)+"Content-Length: 2\r\n\r\n{}")
+		}},
+	} {
+		h, log, _ := raw(t, Service{MaxAnswer: 1 << 10, Timeout: time.Second}, c.serve)
+		var got string
+		grew, took := peak(func() { got = rt.ToString(Http_Ask(h, look, nil)) })
+		if took > 1500*time.Millisecond || grew > 16<<20 || log.Len() > 1<<10 {
+			t.Errorf("FAULT: %s", c.what)
+		}
+		t.Logf("%s: %.150s; %v, heap +%d KiB, log %d bytes", c.what, got, took.Round(time.Millisecond), grew>>10, log.Len())
+	}
+}
+
+// Item 4, more: a server whose certificate cannot be checked is sent
+// nothing: no path, no query and no header.
+func TestAttackUncheckedCertificate(t *testing.T) {
+	seen := make(chan string, 1)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- r.URL.String() + " " + r.Header.Get("Authorization")
+	}))
+	defer server.Close()
+	server.Config.ErrorLog = stdlog.New(io.Discard, "", 0)
+	log := &bytes.Buffer{}
+	h, err := New(Service{Address: server.URL, Encoding: Form, MaxAnswer: 1 << 10, Timeout: time.Second, Log: slog.New(slog.NewTextHandler(log, nil)),
+		Headers: map[string]string{"Authorization": "Bearer " + secretHeader}, Query: map[string]string{"key": secretQuery}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := rt.ToString(Http_Perform(h, post, nil))
+	select {
+	case s := <-seen:
+		t.Errorf("FAULT: the server was sent %s", s)
+	default:
+	}
+	if !strings.HasPrefix(got, "Either.Left(NotSent(why=tls: failed to verify certificate") || strings.Contains(log.String(), secretQuery) {
+		t.Errorf("%s %s", got, log)
+	}
+	t.Logf("held: %s; the server was sent nothing", got)
+}
+
+// Item 4, more: a login in the handle's address. New takes it, Go
+// sends it as Basic auth where the handle has no Authorization of its
+// own, and Local, which the test runner prints, gives it whole.
+func TestAttackLoginInAddress(t *testing.T) {
+	seen := make(chan string, 1)
+	h, _, addr := raw(t, Service{Headers: map[string]string{"X": "y"}}, func(c net.Conn, req string) { seen <- req; ok(c, req) })
+	at, err := h.At("http://user:ADDRESS-PASSWORD@" + addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	Http_Ask(at, look, nil)
+	req := <-seen
+	address, _ := at.Local()
+	t.Logf("sent: %q; Local gives %s", strings.Split(req, "\r\n")[1:4], address)
+	if !strings.Contains(req, "Authorization: Basic") || !strings.Contains(address, "ADDRESS-PASSWORD") {
+		t.Errorf("mended? %q %s", req, address)
 	}
 }

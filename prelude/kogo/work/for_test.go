@@ -38,8 +38,8 @@ func TestHandlesServeTheirRow(t *testing.T) {
 	for step, c := range seen {
 		s.want(step+" names", fmt.Sprint(c.Log), fmt.Sprint([]any{"queue", "bookCourier", "id", id(1)}))
 	}
-	if by := seen["act"].By.Sub(start); len(seen) != 3 || by < Lease-toRecord || by > Lease-toRecord+5*time.Second {
-		t.Errorf("act's calls end %v after its claim, want %v", by, Lease-toRecord)
+	if by := seen["act"].By.Sub(start); len(seen) != 3 || by < Lease-10*time.Second || by > Lease-5*time.Second {
+		t.Errorf("act's calls end %v after its claim, want 10 seconds before its lease, %v", by, Lease)
 	}
 	s.want("prepare and record have no end", seen["prepare"].By.IsZero() && seen["record"].By.IsZero(), true)
 	s.want("main's handle is as it was", s.r.Env.Courier.Log == nil, true)

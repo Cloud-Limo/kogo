@@ -1,0 +1,3 @@
+// DEV-2223, variant M8elvisRaiseArg: its other package.
+package vm8elvisraisearg.far
+fun rate(x: Long): String = "far long"

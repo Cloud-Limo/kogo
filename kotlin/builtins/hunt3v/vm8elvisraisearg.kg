@@ -1,0 +1,8 @@
+// DEV-2223, variant M8elvisRaiseArg (hunt3/variants.kg).
+package vm8elvisraisearg
+import vm8elvisraisearg.far.rate
+fun rate(x: Int): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val k: Int? = if (n > 0) n else null
+    return either<String, String> { rate(k ?: raise("none")) }.getOrElse { it }
+}

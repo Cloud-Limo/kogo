@@ -1,0 +1,5 @@
+// DEV-2223, variant M2centsAlias (hunt3/variants.kg).
+package vm2centsalias
+import vm2centsalias.far.label
+fun label(count: Int): String = "$count bookings"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${label(if (n > 0) 0 else 500)} ${label(100 * 5)}"

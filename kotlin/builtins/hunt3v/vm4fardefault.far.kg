@@ -1,0 +1,3 @@
+// DEV-2223, variant M4farDefault: its other package.
+package vm4fardefault.far
+fun rate(x: Long, k: Int = 0): String = "far long"

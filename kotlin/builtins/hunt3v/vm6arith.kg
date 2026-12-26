@@ -1,0 +1,8 @@
+// DEV-2223, variant M6arith (hunt3/variants.kg).
+package vm6arith
+
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    var out = ""
+    for (i in n..x.coerceAtMost(n + 3L)) out += "$i,"
+    return "${100000 * 100000 + x} ${7 / 2 * x} ${-7 % 3} ${7 % -3} ${-7 / 2} ${n % 3L} ${x % 3} ${x in n..n + 5} ${n in x..x + 5} ${3L in n..x} $out ${x + 7 / 2} ${n + x} ${n * x} ${n < x} ${x >= n}"
+}

@@ -1,0 +1,49 @@
+//// M1lambdaArg
+import PKG.far.twice
+fun twice(g: () -> Int): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${twice { 1 }} ${twice { if (n > 0) 1 else 2 }}"
+//-- .far
+fun twice(g: () -> Long): String = "far long"
+//// M2centsAlias
+import PKG.far.label
+fun label(count: Int): String = "$count bookings"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${label(if (n > 0) 0 else 500)} ${label(100 * 5)}"
+//-- .far
+typealias Cents = Long
+fun label(cents: Cents): String = "$cents cents"
+//// M3namedArg
+import PKG.far.rate
+fun rate(x: Int): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = rate(x = 1 + 2)
+//-- .far
+fun rate(x: Long): String = "far long"
+//// M4farDefault
+import PKG.far.rate
+fun rate(x: Int): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = rate(1 + 2)
+//-- .far
+fun rate(x: Long, k: Int = 0): String = "far long"
+//// M5eitherBlockArg
+import PKG.far.pay
+fun pay(e: Either<String, Int>): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = pay(either { 1 })
+//-- .far
+fun pay(e: Either<String, Long>): String = "far long"
+//// M6arith
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    var out = ""
+    for (i in n..x.coerceAtMost(n + 3L)) out += "$i,"
+    return "${100000 * 100000 + x} ${7 / 2 * x} ${-7 % 3} ${7 % -3} ${-7 / 2} ${n % 3L} ${x % 3} ${x in n..n + 5} ${n in x..x + 5} ${3L in n..x} $out ${x + 7 / 2} ${n + x} ${n * x} ${n < x} ${x >= n}"
+}
+//// M7ownLongPreludeIntReceiver
+fun String.padStart(length: Long, padChar: String): String = "own"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = "${s.take(3)} ${s.drop(1 + 1)}"
+//// M8elvisRaiseArg
+import PKG.far.rate
+fun rate(x: Int): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String {
+    val k: Int? = if (n > 0) n else null
+    return either<String, String> { rate(k ?: raise("none")) }.getOrElse { it }
+}
+//-- .far
+fun rate(x: Long): String = "far long"

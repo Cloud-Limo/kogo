@@ -2,9 +2,9 @@ DEV-2223's probes, kept as they ran: text files, so that no task reads them.
 
 probe.py FILE    gives each program of FILE (begun by a line "//// name")
                  to kogo check and prints PASS or the refusal's code.
-                 e5 e5b e10 lv m7 n9 nw nw2 th2 th3 w8 are its files;
+                 a11 e5 e5b e10 lv m7 n9 nw nw2 th2 th3 w8 are its files;
                  s6 needs DATABASE_URL, a sql literal being checked.
-variants.py      gives g3 g4 g5's programs to kogo check and to kotlinc,
+variants.py      gives g3 g4 g5 g6's programs to kogo check and to kotlinc,
                  and writes those that pass both as cases under
                  kotlin/builtins/hunt3v.
 api6.py t6.py w6.py   edit examples/24_gates.kg, a test of it and

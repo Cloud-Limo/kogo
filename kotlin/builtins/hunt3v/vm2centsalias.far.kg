@@ -1,0 +1,4 @@
+// DEV-2223, variant M2centsAlias: its other package.
+package vm2centsalias.far
+typealias Cents = Long
+fun label(cents: Cents): String = "$cents cents"

@@ -67,6 +67,11 @@ import vl9extreceiverliterallist.run as vl9extreceiverliterallist
 import vl10nestedcall.run as vl10nestedcall
 import vl11eitherarg.run as vl11eitherarg
 import vl12elvisarg.run as vl12elvisarg
+import vm2centsalias.run as vm2centsalias
+import vm3namedarg.run as vm3namedarg
+import vm4fardefault.run as vm4fardefault
+import vm6arith.run as vm6arith
+import vm8elvisraisearg.run as vm8elvisraisearg
 
 fun variants(f: String, s: String, n: Int, m: Int, x: Long, y: Long): String? = when (f) {
     "vA1twoReceivers" -> va1tworeceivers(s, n, m, x, y)
@@ -134,5 +139,10 @@ fun variants(f: String, s: String, n: Int, m: Int, x: Long, y: Long): String? = 
     "vL10nestedCall" -> vl10nestedcall(s, n, m, x, y)
     "vL11eitherArg" -> vl11eitherarg(s, n, m, x, y)
     "vL12elvisArg" -> vl12elvisarg(s, n, m, x, y)
+    "vM2centsAlias" -> vm2centsalias(s, n, m, x, y)
+    "vM3namedArg" -> vm3namedarg(s, n, m, x, y)
+    "vM4farDefault" -> vm4fardefault(s, n, m, x, y)
+    "vM6arith" -> vm6arith(s, n, m, x, y)
+    "vM8elvisRaiseArg" -> vm8elvisraisearg(s, n, m, x, y)
     else -> null
 }

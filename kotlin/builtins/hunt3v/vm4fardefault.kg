@@ -1,0 +1,5 @@
+// DEV-2223, variant M4farDefault (hunt3/variants.kg).
+package vm4fardefault
+import vm4fardefault.far.rate
+fun rate(x: Int): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = rate(1 + 2)

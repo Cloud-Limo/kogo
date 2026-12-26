@@ -1,0 +1,5 @@
+// DEV-2223, variant M3namedArg (hunt3/variants.kg).
+package vm3namedarg
+import vm3namedarg.far.rate
+fun rate(x: Int): String = "own int"
+fun run(s: String, n: Int, m: Int, x: Long, y: Long): String = rate(x = 1 + 2)

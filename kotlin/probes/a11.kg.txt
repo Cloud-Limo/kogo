@@ -1,0 +1,96 @@
+package probe
+
+//// intPlusLong
+fun f(n: Int, x: Long): String = "${n + x}"
+//// longPlusInt
+fun f(n: Int, x: Long): String = "${x + n}"
+//// intTimesLong
+fun f(n: Int, x: Long): String = "${n * x} ${n / x} ${n % x} ${n - x}"
+//// intLtLong
+fun f(n: Int, x: Long): Boolean = n < x
+//// longLtInt
+fun f(n: Int, x: Long): Boolean = x >= n
+//// intEqLong
+fun f(n: Int, x: Long): Boolean = n == x
+//// intPlusAssignLong
+fun f(n: Int, x: Long): Int { var a = n; a += x; return a }
+//// longPlusAssignInt
+fun f(n: Int, x: Long): Long { var a = x; a += n; return a }
+//// doublePlusAssignInt
+fun f(n: Int, d: Double): Double { var a = d; a += n; return a }
+//// intPlusAssignDouble
+fun f(n: Int, d: Double): Int { var a = n; a += d; return a }
+//// longInIntRange
+fun f(n: Int, x: Long): Boolean = x in n..n + 5
+//// intInLongRange
+fun f(n: Int, x: Long): Boolean = n in x..x + 5
+//// mixedRange
+fun f(n: Int, x: Long): Boolean = 3L in n..x
+//// forMixedRange
+fun f(n: Int, x: Long): String { var out = ""; for (i in n..x) out += "$i"; return out }
+//// forIntRangeToLong
+fun need(x: Long): String = "$x"
+fun f(n: Int): String { var out = ""; for (i in 0..n) out += need(i); return out }
+//// doublePlusLong
+fun f(x: Long, d: Double): String = "${d + x} ${x + d} ${d * x} ${x / d}"
+//// doubleLtInt
+fun f(n: Int, d: Double): Boolean = d < n
+//// doubleLtLiteral
+fun f(d: Double): Boolean = d < 1
+//// doublePlusLiteral
+fun f(d: Double): Double = d + 1
+//// literalPlusDouble
+fun f(d: Double): Double = 1 + d
+//// doubleEqLiteral
+fun f(d: Double): Boolean = d == 1
+//// longDivLiteral
+fun f(x: Long): Long = x / 2
+//// literalDivLong
+fun f(x: Long): Long = 7 / x
+//// intLiteralsThenLong
+fun f(x: Long): Long = 7 / 2 * x
+//// intLiteralsThenLongPlus
+fun f(x: Long): Long = x + 7 / 2
+//// bigProductThenLong
+fun f(x: Long): Long = 100000 * 100000 + x
+//// longReturnLiteralExpr
+fun f(): Long = 7 / 2
+//// longValLiteralExpr
+fun f(): Long { val a: Long = 100000 * 100000; return a }
+//// doubleReturnLiteral
+fun f(): Double = 1
+//// doubleValLiteralDiv
+fun f(): Double { val a: Double = 1 / 2; return a }
+//// longDefault
+fun g(x: Long = 60 * 60 * 24 * 365 * 100): Long = x
+//// compareToMixed
+fun f(n: Int, x: Long): Int = n.compareTo(x)
+//// minusUnaryLongMin
+fun f(): Long = -9223372036854775807L - 1
+//// shiftLike
+fun f(n: Int): Int = n / -1
+//// modNeg
+fun f(n: Int, x: Long): String = "${-7 % 3} ${7 % -3} ${-7 / 2} ${n % 3L} ${x % 3}"
+//// sumOfInt
+fun need(x: Long): String = "$x"
+fun f(xs: List<Int>): String = need(xs.sum())
+//// sumOfLen
+fun need(x: Long): String = "$x"
+fun f(xs: List<String>): String = need(xs.sumOf { it.length })
+//// sumOfLiteral
+fun f(xs: List<String>): Long = xs.sumOf { 1 }
+//// sumOfLiteralL
+fun f(xs: List<String>): Long = xs.sumOf { 1L }
+//// countLong
+fun f(xs: List<String>): Long = xs.size
+//// lengthLong
+fun f(s: String): Long = s.length + 1L
+//// indexLong
+fun f(xs: List<String>, x: Long): String = xs[x]
+//// takeLong
+fun f(xs: List<String>, x: Long): List<String> = xs.take(x)
+//// repeatLong
+fun f(s: String, x: Long): String = s.repeat(x)
+//// toIntImplicit
+fun g(n: Int): Int = n
+fun f(x: Long): Int = g(x)

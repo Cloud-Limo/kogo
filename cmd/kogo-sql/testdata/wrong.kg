@@ -11,7 +11,7 @@ fun mistypedComparison(tx: Tx): List<Uuid> =
     """)
 
 fun unknownEnumLabel(tx: Tx): Long =
-    tx.querySingle<Long>(sql"""select count(*) as "n!" from invoice where status = 'payed'""")
+    tx.querySingle<Long>(sql"""select count(*) as n from invoice where status = 'payed'""")
 
 fun mismatchedJoin(tx: Tx, personId: Uuid): List<Uuid> =
     tx.query<Uuid>(sql"""

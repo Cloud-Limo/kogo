@@ -356,6 +356,8 @@ func TestErrors(t *testing.T) {
 			`«select b.id, t.id from business b join tenant t on t.business_id = b.id`, "sql-duplicate-column", "two columns are named id"},
 		{"an assertion on a column that is never null, after one that may be",
 			`select max(slug) as "slug!", count(*)::int as «"count!" from tenant`, "sql-needless-assertion", `"count!" asserts nothing, and would hide a null that a later edit lets in: write as count`},
+		{"a needless assertion whose name a comment and a subquery write first",
+			`/* "n!" */ select (select max(slug) as "n!" from tenant) as m, count(*) as «"n!" from tenant where slug = $s`, "sql-needless-assertion", `"n!" asserts nothing`},
 		{"an empty literal", `«`, "sql-empty", "this literal holds no statement"},
 		{"a literal of a comment alone", "«  -- later\n", "sql-empty", "this literal holds no statement"},
 		{"a parameter of a type outside the table",

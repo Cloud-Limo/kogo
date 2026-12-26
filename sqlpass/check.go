@@ -282,7 +282,8 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 		if n := len(col.Name) - 1; n > 0 && (col.Name[n] == '!' || col.Name[n] == '?') && col.Name != "?column?" {
 			// A rule that finds more columns never null refuses more of these: count them in the port (decisions.md, DEV-2153).
 			if name := col.Name[:n]; col.Name[n] == '!' && !col.Nullable {
-				return nil, &Error{max(strings.Index(literal, `"`+col.Name+`"`), 0), "sql-needless-assertion", fmt.Sprintf(
+				at := origin(edits, max(exprs[i].num("location"), 0)) // the name follows its expression
+				return nil, &Error{at + max(strings.Index(literal[at:], `"`+col.Name+`"`), 0), "sql-needless-assertion", fmt.Sprintf(
 					"column %s is never null, so %q asserts nothing, and would hide a null that a later edit lets in: write as %s", name, col.Name, name)}
 			}
 			col.Name, col.Nullable = col.Name[:n], col.Name[n] == '?'

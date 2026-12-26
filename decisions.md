@@ -11278,7 +11278,9 @@ silent and the program panics.
   through an outer join may be null, so its `!` stays.
 - **Its recurring cost**: a later rule that teaches the check one more
   kind of column that is never null turns each `!` on such a column into
-  an error. The PR that adds such a rule counts them in the port.
+  an error. The PR that adds such a rule counts them in the port. A
+  migration that sets a column `NOT NULL` does the same to each `!` on
+  that column, and its PR takes them off.
 - **One is reported for each statement**, the first, as the pass reports
   any fault of a column. Not taken: a list of them on the statement,
   as a written null has, more code for a statement that has two.

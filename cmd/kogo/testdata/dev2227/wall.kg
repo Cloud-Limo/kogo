@@ -1,0 +1,78 @@
+// The program of DEV-2227's probe of the test runner: one api list
+// over a table behind a policy, a table a trigger writes and a
+// sequence, of schema.sql beside this file.
+package atk.wall
+
+import kogo.http.Http
+import kogo.http.Lookup
+import kogo.http.field
+import kogo.http.lookup
+import kogo.rpc.Request
+
+data class WallEnv(val courier: Http)
+
+data class Name(val name: String)
+
+api wall checkedBy anyone {
+    who        ungated
+    seeOthers  ungated
+    writeOther ungated
+    sneak      ungated
+    viaTrigger ungated
+    askAfter   ungated
+    askRefuse  ungated
+}
+
+fun anyone(tx: Tx, env: WallEnv, request: Request): Either<String, Unit> = either {
+    ensure(request.header("X-No") == null) { "no" }
+}
+
+fun who(tx: Tx, env: WallEnv, request: Request, input: Unit): Either<String, String> = either {
+    tx.querySingle<String>(sql"""select current_user::text || '/' || session_user::text as "u!" """)
+}
+
+// How many notes of others a caller who has entered as input.name sees: 0 behind the wall.
+fun seeOthers(tx: Tx, env: WallEnv, request: Request, input: Name): Either<String, Int> = either {
+    tx.execute(sql"select set_config('wall.who', ${input.name}, true)")
+    tx.querySingle<Int>(sql"""select count(*)::int as n from note where who <> ${input.name}""")
+}
+
+// Writes a note as another: the policy refuses it, behind the wall.
+fun writeOther(tx: Tx, env: WallEnv, request: Request, input: Name): Either<String, String> = either {
+    tx.execute(sql"select set_config('wall.who', ${input.name}, true)")
+    tx.execute(sql"insert into note (id, who, body) values (99, 'someone-else', 'planted')")
+    "written"
+}
+
+// Commits a sequence's value and a truncate made by a function, then refuses.
+fun sneak(db: Db, env: WallEnv, request: Request, input: Unit): Either<String, String> = either {
+    db.tx { tx ->
+        tx.querySingle<Long>(sql"""select nextval('ticket') as "n!" """)
+        tx.querySingle<Int>(sql"""select wipe_tally() as "n!" """)
+    }.bind()
+    raise("refused, after a truncate and a sequence's value")
+}
+
+// Commits an update whose trigger writes a second table, then refuses.
+fun viaTrigger(db: Db, env: WallEnv, request: Request, input: Unit): Either<String, String> = either {
+    db.tx { tx -> tx.execute(sql"update tally set n = n + 1 where name = 'a'") }.bind()
+    raise("refused, after an update and its trigger's insert")
+}
+
+val RATES: Lookup = lookup("GET", "/v1/rates")
+
+// Writes, then asks outside in the same transaction, and answers.
+fun askAfter(tx: Tx, env: WallEnv, request: Request, input: Unit): Either<String, String> = either {
+    tx.execute(sql"insert into audit (what) values ('before the ask')")
+    env.courier.ask(RATES, listOf(field("grams", 1L))).mapLeft { failure -> "no answer" }.bind()
+    "asked"
+}
+
+// The same in a transaction of its own that commits, and then refuses.
+fun askRefuse(db: Db, env: WallEnv, request: Request, input: Unit): Either<String, String> = either {
+    db.tx { tx ->
+        tx.execute(sql"insert into audit (what) values ('before the ask')")
+        env.courier.ask(RATES, listOf(field("grams", 1L))).mapLeft { failure -> "no answer" }.bind()
+    }.bind()
+    raise("refused, after a commit")
+}

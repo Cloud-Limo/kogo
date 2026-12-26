@@ -1,0 +1,53 @@
+// The tests of DEV-2227's probe of the test runner: main.go beside
+// this file says how they are run and which pass and fail.
+package atk.wall
+
+import kogo.test.answer
+import kogo.test.assertEquals
+import kogo.test.call
+import kogo.test.request
+import kogo.test.standIn
+
+environment WallEnv
+
+committing "T1 who a call's statements run as: role/login" { db, env ->
+    assertEquals("?", call(db, env, request(), wall.who, Unit).ok())
+}
+
+committing "T2 the wall hides others' notes from a call" { db, env ->
+    assertEquals(0, call(db, env, request(), wall.seeOthers, Name("ann")).ok())
+}
+
+committing "T3 a note written as another: should fail, the policy refusing" { db, env ->
+    assertEquals("written", call(db, env, request(), wall.writeOther, Name("ann")).ok())
+}
+
+committing "T4 refused() after a sequence's value and a function's truncate, both committed" { db, env ->
+    call(db, env, request(), wall.sneak, Unit).refused()
+    assertEquals(0, db.tx { tx -> tx.querySingle<Int>(sql"select count(*)::int as n from tally") })
+}
+
+committing "T5 refused() after an update whose trigger writes a second table" { db, env ->
+    call(db, env, request(), wall.viaTrigger, Unit).refused()
+}
+
+committing "T6 wrote() of a call that wrote before it asked, the stand-in's first block writing too" { db, env ->
+    val courier = standIn(env.courier, listOf(answer(200, "{}").first { db.tx { tx -> tx.execute(sql"insert into tally (name, n) values ('c', 0)") } }))
+    assertEquals(listOf("+ audit"), call(db, env.copy(courier = courier.http), request(), wall.askAfter, Unit).wrote())
+}
+
+committing "T7 refused() of a call that committed a row before it refused, the stand-in's first block writing too" { db, env ->
+    val courier = standIn(env.courier, listOf(answer(200, "{}").first { db.tx { tx -> tx.execute(sql"insert into tally (name, n) values ('c', 0)") } }))
+    call(db, env.copy(courier = courier.http), request(), wall.askRefuse, Unit).refused()
+    assertEquals(1, db.tx { tx -> tx.querySingle<Int>(sql"select count(*)::int as n from audit") })
+}
+
+committing "T7b the same with no first block: refused() sees the row" { db, env ->
+    val courier = standIn(env.courier, listOf(answer(200, "{}")))
+    call(db, env.copy(courier = courier.http), request(), wall.askRefuse, Unit).refused()
+}
+
+test "T8 a plain test's own statement behind the wall" { tx, env ->
+    tx.execute(sql"select set_config('wall.who', 'ann', true)")
+    assertEquals(0, tx.querySingle<Int>(sql"select count(*)::int as n from note where who <> 'ann'"))
+}

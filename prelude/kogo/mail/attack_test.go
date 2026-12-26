@@ -298,7 +298,8 @@ func smtpRaw(t *testing.T, security string, login bool, serve func(c net.Conn, r
 }
 
 // talk answers each command by its verb until the script has no word
-// for one; "FLOOD:" before a reply sends what follows it without end.
+// for one; "FLOOD:" before a reply sends what follows it without end,
+// and "ECHO:" what follows it and then the command it answers.
 func talk(script map[string]string) func(net.Conn, *bufio.Reader, *lines) {
 	return func(c net.Conn, r *bufio.Reader, heard *lines) {
 		say := func(reply string) bool {
@@ -335,6 +336,9 @@ func talk(script map[string]string) func(net.Conn, *bufio.Reader, *lines) {
 				if reply == "" {
 					reply = "250 ok"
 				}
+			}
+			if code, ok := strings.CutPrefix(reply, "ECHO:"); ok {
+				reply = code + strings.TrimSpace(line) // the command, said back
 			}
 			inData = verb == "DATA" && strings.HasPrefix(reply, "354")
 			if !say(reply) {
@@ -418,7 +422,7 @@ func TestAttackStartTLSAndLogin(t *testing.T) {
 			"Either.Left(NotSent(why=tls: first record does not look like a TLS handshake))"},
 		{"SMTP, no login, STARTTLS offered and refused: no fall back to plain", "", SMTP, false, map[string]string{"greeting": "220 hi", "EHLO": offered, "STARTTLS": "502 no"},
 			"Either.Left(NotSent(why=the server refused the session at STARTTLS and the EHLO after it: 502 no))"},
-		{"a login refused, the reply echoing what it was sent", "", SMTP, true, map[string]string{"greeting": "220 hi", "EHLO": plain["EHLO"], "AUTH": "535 no"},
+		{"a login refused", "", SMTP, true, map[string]string{"greeting": "220 hi", "EHLO": plain["EHLO"], "AUTH": "535 no"},
 			"Either.Left(NotSent(why=the server refused the session at AUTH: 535 no))"},
 	} {
 		h, heard := smtpRaw(t, c.security, c.login, talk(c.script))
@@ -446,6 +450,20 @@ func TestAttackStartTLSAndLogin(t *testing.T) {
 	t.Logf("SMTP, a login, no STARTTLS offered, to a host Go does not take for this machine (localhost.): %s\n   the server heard: %s", got, heard.said())
 	if strings.Contains(heard.said(), "AUTH") {
 		t.Errorf("FAULT: the login left on a plain connection")
+	}
+}
+
+// Item 4: a mail server that says the command back in its refusal of
+// a login, as some do of a command they cannot read. The refusal's
+// text is NotSent's why, whole, and the login is in it: the name and
+// the password in base64, which is no cipher.
+func TestAttackLoginSaidBack(t *testing.T) {
+	h, _ := smtpRaw(t, SMTP, true, talk(map[string]string{"greeting": "220 hi", "EHLO": "250 AUTH PLAIN", "AUTH": "ECHO:535 5.7.8 bad: "}))
+	got := rt.ToString(Smtp_Send(h, Eml(full())))
+	login := base64.StdEncoding.EncodeToString([]byte("\x00user\x00SMTPSECRET"))
+	t.Logf("FAULT: %s\n   and %s is %q", got, login, "\x00user\x00SMTPSECRET")
+	if !strings.Contains(got, login) {
+		t.Errorf("mended? the login is not in the failure: %s", got)
 	}
 }
 

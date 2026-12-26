@@ -18,9 +18,10 @@ func (e *Error) Error() string { return e.Message }
 
 // A Param is one bound parameter.
 type Param struct {
-	Source string // the name or expression as written, without $ or ${}
-	Offset int    // of its first occurrence in the literal
-	Type   Type
+	Source  string // the name or expression as written, without $ or ${}
+	Offset  int    // of its first occurrence in the literal
+	Type    Type
+	NotNull string // the NOT NULL column it is written to, as invoice.number; empty where there is none
 }
 
 // A Span is where one $name or ${expr} of a literal lies, as the

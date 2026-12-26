@@ -210,7 +210,8 @@ asking Postgres to prepare it.
    join, which the pass tells apart from one that may be null where the
    join finds a row
    (the class that holds it is absent where it is null); `as "name!"`
-   and `as "name?"` override.
+   and `as "name?"` override. What is written to a `NOT NULL` column is
+   read from the same tree and the catalogue.
 6. Hand the signature to the checker, whose facts the emitter writes
    the call from ("The emitter" below).
 

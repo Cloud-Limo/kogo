@@ -307,7 +307,7 @@ fun again(db: Db): Int = db.tx { tx ->
     val e = tx.querySingle<Every>(sql"select * from every_type")
     tx.execute(sql"""
         insert into every_type values (${e.flag}, ${e.small}, ${e.big}, ${e.ratio}, ${e.amount}, ${e.body}, ${e.folded}, ${e.code},
-            ${e.id}, ${e.at}, ${e.day}, ${e.clock}, ${e.span}, ${e.kind}, ${e.tags}, ${e.share}, ${e.note}, ${e.pending})
+            ${e.id}, ${e.at}, ${e.day}, ${e.clock}, ${e.span}, ${e.kind}, ${e.tags}, ${e.share}, ${e.note}, ${e.pending ?: ""})
     """)
 }
 

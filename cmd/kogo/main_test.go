@@ -1465,6 +1465,44 @@ fun o(tx: Tx): List<Row> = tx.query<Row>(sql"""select s.bid::text as legal_name,
 	}
 }
 
+// A value that may be null written to a NOT NULL column, null itself
+// and an insert that leaves a required column out are refused, each by
+// its name; a value settled first is not, nor is a test's tx.refusal or
+// tx.attempt, which wait for Postgres's own refusal (spec.md 10.5).
+func TestNullWritten(t *testing.T) {
+	testDB(t)
+	code, out := kogo(t, map[string]string{"a.kg": `package a
+
+fun rename(tx: Tx, id: Uuid, name: String?): Int =
+    tx.execute(sql"update invoice set number = $name where id = $id")
+
+fun erase(tx: Tx): Int = tx.execute(sql"update invoice set number = null")
+
+fun short(tx: Tx, id: Uuid): Int = tx.execute(sql"insert into invoice (id) values ($id)")
+
+fun settled(tx: Tx, id: Uuid, name: String?, cents: Long?): Int =
+    if (name == null) 0 else tx.execute(sql"insert into invoice (id, number, total_cents) values ($id, $name, $cents)")
+`, "a_test.kg": `package a
+
+import kogo.id.newId
+
+environment Unit
+
+test "Postgres refuses each" { tx, env ->
+    val none: String? = null
+    require(tx.refusal(sql"insert into invoice (id) values (${newId()})")?.sqlState == "23502") { "short" }
+    require(tx.attempt(sql"insert into invoice (id, number) values (${newId()}, $none)").fold({ it.sqlState }, { "" }) == "23502") { "null" }
+}
+`})
+	want := `{"file":"a.kg","line":4,"column":48,"code":"sql-null-written","message":"$name is a String?, and invoice.number, which it is written to, is NOT NULL: settle the null in Kogo first, as with ?: or an if"}
+{"file":"a.kg","line":6,"column":69,"code":"sql-null-written","message":"null is written to invoice.number, which is NOT NULL: write a value, or leave the column out"}
+{"file":"a.kg","line":8,"column":51,"code":"sql-column-left-out","message":"this insert gives no value for invoice.number, NOT NULL with no default, so Postgres refuses every row: name each such column and give it a value"}
+`
+	if code != 1 || out != want {
+		t.Errorf("exit %d, want 1\n got %s\nwant %s", code, out, want)
+	}
+}
+
 // A <dir> that is a link to a program's directory is that directory:
 // its errors are found and name each file under the link as given.
 func TestLinkedDir(t *testing.T) {

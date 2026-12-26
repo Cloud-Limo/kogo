@@ -8468,10 +8468,10 @@ on the defaults; the rest stand until he reopens them.
   DEV-1644's "a view and a default decide nothing", which allowed a
   default that reads no clock and holds no price. Not taken: a
   default that is a constant, which keeps a migration to one
-  statement and gives up the loud failure of an
-  insert that leaves a column out, since `kogo check` passes such an
-  insert. Its cost: a later migration that adds a required column
-  needs a `drop default` line. Reopens at the first application with
+  statement and gives up `kogo check`'s refusal of an
+  insert that leaves a column out (DEV-2151; until then the check
+  passed one, and it failed when it ran). Its cost: a later migration
+  that adds a required column needs a `drop default` line. Reopens at the first application with
   tenants (26 of cusoon2's 112 defaults bind the tenant, and 26 of its
   port's 37 inserts go into a table with that default, at most three
   of them naming the tenant themselves), or if the `drop default` line
@@ -11223,3 +11223,37 @@ Reopens if Kotlin comes to fall back to the type.
 Reopens if a page's loop is written through a fun of the program's own
 that takes a lambda, or a queue's or a command's loop is what a reviewer
 misses.
+
+## A null written to a NOT NULL column (DEV-2151), 26 Dec 2026
+
+Greg, 26 Dec 2026, on DEV-2149's choice 1: "making the check catch what
+is impossible in the DB saves agents time, so it's generally a good."
+
+- **Two codes, `sql-null-written` and `sql-column-left-out`** (spec
+  10.5), read from the catalogue and Postgres's parse tree. A value is
+  followed as a result column is, through casts, a subquery in `from`
+  and a values list, to a parameter or a `null`, and no further. Not
+  taken: following a strict function or operator, as `lower($name)`,
+  which the catalogue would also tell; cusoon2's port has no hit to
+  weigh it by.
+- **`tx.refusal` and `tx.attempt` are how a test says it wants
+  Postgres's own error**: each already says so at the statement, and a
+  column left out by mistake shows in the `sqlState` the test compares.
+  Not taken: a marker on the literal, a second way to say one thing;
+  nor refusing in both, which leaves a test of a `NOT NULL` no form.
+- **A `where` that excludes the null is not read**, as in `set number =
+  $name where $name is not null`: 10.5 reads no `where`, and an `if` in
+  Kogo narrows the value. Not taken: passing any statement whose `where`
+  names the parameter.
+- **A NOT NULL that is NOT VALID counts here**, though not for a column
+  read: Postgres holds each new row to it. So a value read from such a
+  column is not written back without settling its null.
+- **`merge` is held to it too**, since its parts are the same lists in
+  the tree. Not taken: `insert` and `update` alone.
+- **A table is passed over where something else may decide**: a `before`
+  trigger for each row on that write, on it or on a partition or child;
+  a foreign table; a rule done instead; and, for an update, a NOT NULL a
+  child need not keep.
+
+Reopens if a null is often found at run time under an expression this
+does not follow, or if the refusals under a `where` prove a nuisance.

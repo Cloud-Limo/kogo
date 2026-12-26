@@ -72,7 +72,8 @@ type Statement struct {
 	Params  []Param
 	Columns []Column
 	Tables  []Table
-	Utility string // Postgres's tag for a utility statement, as TRUNCATESTMT; empty for the rest
+	Nulls   []*Error // what makes Postgres refuse a row whatever is bound: a null written to a NOT NULL column, or one an insert leaves out
+	Utility string   // Postgres's tag for a utility statement, as TRUNCATESTMT; empty for the rest
 }
 
 // A Checker checks literals against one database. It only prepares
@@ -82,7 +83,8 @@ type Checker struct {
 	tree    string // the parse tree of the statement last prepared
 	types   map[uint32]Type
 	columns map[columnKey]bool // whether a column is NOT NULL
-	casts   map[int]bool       // the functions of the casts Postgres ships
+	writes  map[writeKey][]required
+	casts   map[int]bool // the functions of the casts Postgres ships
 }
 
 type columnKey struct {
@@ -97,7 +99,7 @@ func Connect(ctx context.Context, connString string) (*Checker, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Checker{types: map[uint32]Type{}, columns: map[columnKey]bool{}}
+	c := &Checker{types: map[uint32]Type{}, columns: map[columnKey]bool{}, writes: map[writeKey][]required{}}
 	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) {
 		if n.Message == "parse tree:" {
 			c.tree = n.Detail
@@ -242,6 +244,9 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 		st.Utility = query.field("utilityStmt").tag
 	}
 	if st.Tables, err = c.tables(ctx, query); err != nil {
+		return nil, err
+	}
+	if err = c.nulls(ctx, st, query, edits); err != nil {
 		return nil, err
 	}
 	if discard {

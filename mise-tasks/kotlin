@@ -42,6 +42,9 @@ for f in builtins/*.kg builtins/*/*.kg; do cp "$f" "_work/$(basename "$f" .kg).k
 for p in hunt1 hunt2 hunt3; do
     for k in arrow round; do sed "s/^package builtins$/package $p/" $k.kt > "_work/${k}_$p.kt"; done
 done
+# A typealias reaches no nested class, so a file that names Either's
+# variants gets Arrow's own Either by an import, on its package line.
+grep -lE 'Either\.(Left|Right)\b' _work/*.kt | xargs -r sed -i 's/^package \([a-z0-9.]*\)$/package \1; import arrow.core.Either/'
 kotlinc -nowarn -cp "$arrow" _work/*.kt main.kt kogo.kt text.kt time.kt math.kt round.kt arrow.kt wire.kt -d _work/kotlin.jar
 kotlin -cp "_work/kotlin.jar:$arrow" MainKt _work/cases > _work/kotlin
 

@@ -54,6 +54,28 @@ fun narrows(f: String, s: String, n: Int, m: Int, x: Long, y: Long): String? = w
     "nIsAndIs" -> nIsAndIs(viewerOf(s, n), viewerOf(s, m))
     "nIfNothingElse" -> nIfNothingElse(viewerOf(s, n))
     "nWhenStmt" -> nWhenStmt(viewerOf(s, n))
+    // DIFFERS (finding 1), the same in more places: a declared type
+    // wider than its value, a var after an assignment, a test kept in
+    // a val, a value-position if and when, and exits Kotlin follows.
+    "nInit" -> nInit(x)
+    "nInitIs" -> nInitIs(s)
+    "nVarAssign" -> nVarAssign(x)
+    "nBoolVal" -> nBoolVal(maybe(x, n))
+    "nValueIf" -> nValueIf(maybe(x, n))
+    "nValueWhen" -> nValueWhen(viewerOf(s, n))
+    "nWhileTrue" -> nWhileTrue(maybe(x, n))
+    "nAndRequire" -> nAndRequire(maybe(x, n), maybe(y, m))
+    "nNestedIf" -> nNestedIf(maybe(x, n), m > 0)
+    "nEqTrue" -> nEqTrue(maybe(x, n))
+    // A path Kotlin does not narrow, since its property is another
+    // module's: Pair's first, and an Either.Right's value.
+    "nPairFirst" -> nPairFirst(viewerOf(s, n) to m)
+    // DIFFERS (finding 2): Kogo narrows an Either.Right's value.
+    "nRightValue" -> nRightValue(if (m > 0) viewerOf(s, n).right() else s.left())
+    "nRightWhen" -> nRightWhen(if (m > 0) viewerOf(s, n).right() else s.left())
+    "nThisBare" -> viewerOf(s, n).thisBare()
+    "nThisWritten" -> viewerOf(s, n).thisWritten()
+    "nForBreak" -> nForBreak(listOf(viewerOf(s, n), viewerOf(s, m), viewerOf(s, 1)))
     else -> null
 }
 
@@ -135,4 +157,68 @@ fun nWhenStmt(v: Viewer): String {
         is Viewer.Customer -> {}
     }
     return v.label
+}
+
+fun nInit(a: Long): String {
+    val x: Long? = a
+    return show(x)
+}
+fun nInitIs(s: String): String {
+    val v: Viewer = Viewer.Customer(s)
+    return v.label
+}
+fun nVarAssign(a: Long): String {
+    var x: Long? = null
+    x = a
+    return show(x)
+}
+fun nBoolVal(x: Long?): String {
+    val ok = x != null
+    return if (ok) show(x) else "none"
+}
+fun nValueIf(x: Long?): String {
+    val p = if (x != null) x else return "none"
+    return "${show(x)} $p"
+}
+fun nValueWhen(v: Viewer): String {
+    val k = when (v) {
+        is Viewer.Customer -> 1
+        else -> return "anon"
+    }
+    return "${v.label} $k"
+}
+fun nWhileTrue(x: Long?): String {
+    while (true) {
+        if (x != null) break else return "none"
+    }
+    return show(x)
+}
+fun nAndRequire(x: Long?, y: Long?): String {
+    require(x != null && y != null) { "no" }
+    return "${show(x)} ${show(y)}"
+}
+fun nNestedIf(x: Long?, c: Boolean): String {
+    if (c) {
+        if (x == null) return "none"
+    } else {
+        if (x == null) return "none2"
+    }
+    return show(x)
+}
+fun nEqTrue(x: Long?): String = if ((x != null) == true) show(x) else "none"
+fun nPairFirst(p: Pair<Viewer, Int>): String = if (p.first is Viewer.Customer) p.first.label else "anon"
+fun Viewer.thisBare(): String = if (this is Viewer.Customer) label else "anon"
+fun Viewer.thisWritten(): String = if (this is Viewer.Customer) this.label else "anon"
+fun nForBreak(xs: List<Viewer>): String {
+    var out = ""
+    for (v in xs) {
+        if (v !is Viewer.Customer) break
+        out += v.label
+    }
+    return out
+}
+fun nRightValue(e: Either<String, Viewer>): String = if (e is Either.Right && e.value is Viewer.Customer) e.value.label else "none"
+fun nRightWhen(e: Either<String, Viewer>): String = when (e) {
+    is Either.Left -> "left ${e.value}"
+    is Either.Right -> if (e.value !is Viewer.Customer) "anon" else e.value.label
 }

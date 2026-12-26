@@ -131,6 +131,8 @@ func TestWork(t *testing.T) {
 		head+plain+"fun n2(tx: SerializableTx, env: Env): Row? = null\nfun f2(tx: SerializableTx, env: Env, row: Row, why: String) { }\njob j {\n    next n2\n    run go\n    failed f2\n}\n"+list,
 		// The alert may be a plain fun: one that wants silence does nothing.
 		with("fun quiet(env: Env, alert: Alert): Either<String, Unit> = either { }\n")+plain+job+"work w alertedBy quiet { e, j }\n",
+		// The alert may take the transaction that fails the row, first.
+		with("fun note(tx: Tx, env: Env, alert: Alert): Either<String, Unit> = either { }\n")+plain+job+"work w alertedBy note { e, j }\n",
 		// A queue's name is a value of type Queue<Env>.
 		with("fun named(): Queue<Env> = e\n")+plain+job+list,
 		// A job's name is one too, and needs no database, where an effect's
@@ -165,6 +167,8 @@ func TestWork(t *testing.T) {
 		{head + plain + job + "‸work w { e, j }\n", "alert", "work w names no alert"},
 		{with("fun loud(env: Env, alert: Alert): String = \"\"\n") + plain + job + "work w alertedBy ‸loud { e, j }\n", "alert", "a work list's alert returns Either<E, Unit>"},
 		{with("fun inTx(tx: Tx, alert: Alert): Either<String, Unit> = either { }\n") + plain + job + "work w alertedBy ‸inTx { e, j }\n", "alert", "a work list's alert takes the environment there"},
+		{with("fun note(tx: Tx, env: Env, why: String): Either<String, Unit> = either { }\n") + plain + job + "work w alertedBy ‸note { e, j }\n", "alert", "a work list's alert takes an Alert there, with import kogo.work.Alert, as fun note(tx: Tx, env: Env, alert: Alert)"},
+		{with("fun note(tx: SerializableTx, env: Env, alert: Alert): Either<String, Unit> = either { }\n") + plain + job + "work w alertedBy ‸note { e, j }\n", "tx-kind", "note takes a SerializableTx"},
 		{strings.Replace(head, "val clock: Clock", "val since: Int", 1) + plain + job + "‸" + list, "clock", "holds no Clock"},
 		{strings.Replace(head, "val clock: Clock", "val clock: Clock, val other: Clock", 1) + plain + job + "‸" + list, "clock", "holds 2 Clocks, clock, other"},
 		{with("fun plainSend(env: Env, n: Int): Act<String> = Act.Success(\"x\")\n") + effect("attempts 1", "prepare prep", "act ‸plainSend", "record rec") + job + list,
@@ -226,15 +230,20 @@ func TestReaches(t *testing.T) {
 		"interface Stamp {\n    fun stamp(tx: Tx)\n}\ndata object Booked : Stamp {\n    override fun stamp(tx: Tx) { tx.execute(sql\"@pallet:insert\") }\n}\nval STAMPS: List<Stamp> = listOf(Booked)\n" +
 		"effect e on q {\n    attempts 1\n    prepare prep\n    act send\n    record rec\n    failed bad\n    recovery words\n}\n" +
 		"job j {\n    next next\n    run go\n    failed gone\n}\nwork w alertedBy tell { e, j }\n"
-	info, errs := run(t, src)
-	if len(errs) > 0 {
-		t.Fatalf("%s\n%v", src, errs[0])
-	}
-	for d, q := range info.Queues {
-		got := fmt.Sprint(q.Reads, q.Writes, q.Locks, q.Asks, q.Acts)
-		want := map[string]string{"e": "[q] [clerk depot pallet parcel q] [parcel] map[t.look:true t.send:false] [t.send]", "j": "[] [] [] map[] []"}[d.Name]
-		if got != want {
-			t.Errorf("%s reaches %s, want %s", d.Name, got, want)
+	// An alert that takes a Tx writes in each of its list's queues.
+	noted := strings.Replace(src, "alertedBy tell", "alertedBy note", 1) + "fun note(tx: Tx, env: Env, alert: Alert): Either<String, Unit> = either { tx.execute(sql\"@desk:insert\") }\n"
+	for src, want := range map[string]map[string]string{
+		src:   {"e": "[q] [clerk depot pallet parcel q] [parcel] map[t.look:true t.send:false] [t.send]", "j": "[] [] [] map[] []"},
+		noted: {"e": "[q] [clerk depot desk pallet parcel q] [parcel] map[t.look:true t.send:false] [t.send]", "j": "[] [desk] [] map[] []"},
+	} {
+		info, errs := run(t, src)
+		if len(errs) > 0 {
+			t.Fatalf("%s\n%v", src, errs[0])
+		}
+		for d, q := range info.Queues {
+			if got := fmt.Sprint(q.Reads, q.Writes, q.Locks, q.Asks, q.Acts); got != want[d.Name] {
+				t.Errorf("%s reaches %s, want %s", d.Name, got, want[d.Name])
+			}
 		}
 	}
 }

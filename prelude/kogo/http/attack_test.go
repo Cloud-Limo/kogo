@@ -587,3 +587,60 @@ func TestAttackLoginInAddress(t *testing.T) {
 		t.Errorf("mended? %q %s", req, address)
 	}
 }
+
+// Item 3, the fault: a 101 with an Upgrade header, after which Go
+// hands the connection over as the body and no longer ends its reads
+// when the call's time is up. The call is out for as long as the
+// service holds the connection: 3 s here, against a limit of 500 ms,
+// and with no end if the service never closes.
+func TestAttackSwitchingProtocols(t *testing.T) {
+	const upgrade = "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n"
+	for _, c := range []struct {
+		what  string
+		held  bool
+		serve func(net.Conn, string)
+	}{
+		{"a 101 with Upgrade, then silence for 3 s", true, func(c net.Conn, _ string) {
+			io.WriteString(c, upgrade)
+			time.Sleep(3 * time.Second)
+		}},
+		{"a 101 with Upgrade, then a byte each 200 ms for 3 s", true, func(c net.Conn, _ string) {
+			io.WriteString(c, upgrade)
+			for range 15 {
+				io.WriteString(c, "a")
+				time.Sleep(200 * time.Millisecond)
+			}
+		}},
+		{"a 101 with no Upgrade, then silence for 3 s", false, func(c net.Conn, _ string) {
+			io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\n\r\n")
+			time.Sleep(3 * time.Second)
+		}},
+		{"a 200 with Upgrade, then silence for 3 s", false, func(c net.Conn, _ string) {
+			io.WriteString(c, "HTTP/1.1 200 OK\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n")
+			time.Sleep(3 * time.Second)
+		}},
+	} {
+		for _, method := range []string{"ask", "perform"} {
+			h, log, _ := raw(t, Service{MaxAnswer: 1 << 10, Timeout: 500 * time.Millisecond}, c.serve)
+			start := time.Now()
+			var got string
+			if method == "ask" {
+				got = rt.ToString(Http_Ask(h, look, nil))
+			} else {
+				got = rt.ToString(Http_Perform(h, post, nil))
+			}
+			took := time.Since(start)
+			verdict := "held to its limit"
+			if took > 2*time.Second {
+				verdict = "FAULT, out past its limit of 500 ms"
+			}
+			if c.held && took <= 2*time.Second {
+				t.Errorf("mended? %s: %v", c.what, took)
+			}
+			if !c.held && took > 2*time.Second {
+				t.Errorf("FAULT: %s: %v", c.what, took)
+			}
+			t.Logf("%s: %s, %s: %s after %v; logged: %s", verdict, method, c.what, got, took.Round(10*time.Millisecond), strings.TrimSpace(log.String()))
+		}
+	}
+}

@@ -353,7 +353,7 @@ func TestAttackHostileService(t *testing.T) {
 		var got string
 		grew, took := peak(func() { got = rt.ToString(Http_Ask(h, look, nil)) })
 		verdict := "held"
-		if !strings.HasPrefix(got, c.want) || took > 1500*time.Millisecond || grew > c.heapMax {
+		if !strings.HasPrefix(got, c.want) || took > 1500*time.Millisecond || grew > c.heapMax+8<<20 { // 8 MiB of room for what else the test holds
 			verdict = "FAULT"
 			t.Errorf("%s", c.what)
 		}

@@ -16,7 +16,9 @@ is building it because he wants to; do not argue whether it is practical.
   reference: each package's declarations, with its rules in the
   comments beside them. `examples/` are programs in it.
 - `decisions.md` records each choice with its reason and what reopens it.
-  Add to it whenever you choose something the spec or the issue did not.
+  Add to it a choice that changes what the language or a prelude package
+  takes, refuses or means, or one a later session would undo for want of
+  its reason; any other stays in the Handoff's Decided.
   A PR that reverses an entry, or makes its reopen condition true,
   deletes that entry, or the part of it that no longer stands, and the
   new entry says in a line what it replaced and why; git keeps the old

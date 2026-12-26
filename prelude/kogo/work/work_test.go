@@ -20,6 +20,7 @@ import (
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	ktime "github.com/Cloud-Limo/kogo/prelude/kogo/time"
 	"github.com/Cloud-Limo/kogo/rt"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -1445,6 +1446,35 @@ func TestAlertInTx(t *testing.T) {
 				})
 			}
 		}},
+		{"an effect's row whose failing meets the time limit at each savepoint, or fails at each enter, is failed again until nothing is left to drop, and no more", func(t *testing.T) {
+			e, enters := bookCourier(0), 0
+			s := open(t, 0, e.Queue())
+			s.inTx(noted)
+			s.parcel(1, "1 High St", true)
+			cfg, stalls := s.pool.Config(), stall(-1)
+			cfg.ConnConfig.Tracer = &stalls
+			pool, err := pgxpool.NewWithConfig(ctx, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer pool.Close()
+			s.r.Db = kogo.NewDb(ctx, pool)
+			s.r.Env.act = func(label) Act[string] { stalls = 0; return s.answer }
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Unrecorded)
+			s.want("savepoints: record's, failed's and the alert's", int(stalls), 3)
+			s.want("desk", s.desk(), "1 failed, 0 noted")
+
+			e.Enter = func(kogo.Tx, env, string) rt.Unit {
+				if enters++; enters > 1 && enters < 9 {
+					panic("enter has a bug")
+				}
+				return rt.Unit{}
+			}
+			s = open(t, 0, e.Queue())
+			s.parcel(1, "1 High St", true)
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Broken)
+			s.want("enters: the claim's, record's and two that fail the row", enters, 4)
+		}},
 		{"a job's run that catches a raise out of tx.atomically after its session's time limit passed there, and goes on: the row fails with its alert, and the row behind it is served", func(t *testing.T) {
 			j := queueParcel(base)
 			queue := j.Run
@@ -1509,6 +1539,20 @@ func limit(t kogo.Tx, code string) {
 		kogo.Tx_Execute(t, "select pg_sleep(1)")
 	}
 }
+
+// A stall counts a connection's savepoints from 0, and has the session's
+// time limit pass before each of the first eight.
+type stall int
+
+func (s *stall) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
+	if *s >= 0 && *s < 8 && strings.HasPrefix(q.SQL, "savepoint") {
+		*s++
+		c.Exec(ctx, "set local idle_in_transaction_session_timeout = 100")
+		time.Sleep(300 * time.Millisecond)
+	}
+	return ctx
+}
+func (*stall) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 // second gives a second pool on the test's schema, of at most max
 // connections, each with the settings of set, a name and its value.

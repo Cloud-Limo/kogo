@@ -2390,8 +2390,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   `pgxpool`, which brings pgx's own `puddle` and `x/sync` into `go.mod`.
 - **`Decimal` is the text Postgres writes**, `12.50`, `NaN`, `Infinity`: a Go string. Two
   are equal when their text is, so `1.5` is not `1.50`, as with Java's `BigDecimal.equals`.
-  The driver reads a zero, which Postgres sends with no digits, as `0` whatever its scale,
-  so the prelude registers a numeric codec of its own on each connection as a transaction
+  Before pgx v5.14 the driver read a zero, which Postgres sends with no digits, as `0`
+  whatever its scale, so the prelude registers a numeric codec of its own on each connection as a transaction
   begins: it reads a zero's scale from the header and leaves every other value to pgx's.
   `LocalTime` is the nanoseconds since midnight and `Duration` seconds and nanoseconds, as
   java.time holds them, each writing itself as java.time does. They are declared with no

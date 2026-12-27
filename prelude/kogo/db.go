@@ -555,9 +555,10 @@ func (d Decimal) NumericValue() (pgtype.Numeric, error) {
 }
 
 // decimals has the driver read a numeric into a Decimal by a codec of
-// its own, alone and in an array, once for each connection. The
-// driver's own reads a zero, which Postgres sends with no digits, as
-// 0 whatever its scale; this one reads 0.00 for a zero of scale 2.
+// its own, alone and in an array, once for each connection. Before pgx
+// v5.14 the driver's own read a zero, which Postgres sends with no
+// digits, as 0 whatever its scale; this one reads 0.00 for a zero of
+// scale 2. From v5.14 the driver's does too, and this is not needed.
 func decimals(types *pgtype.Map) {
 	if t, ok := types.TypeForOID(pgtype.NumericOID); ok {
 		if _, ours := t.Codec.(numericCodec); ours {

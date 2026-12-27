@@ -11082,20 +11082,19 @@ DEV-2225's findings 1 (its mail part), 3, 5, 7 and 9.
   shape by shape nor by the rule below. Four PRs refused 11 shapes in
   two days and each one's final read found more, while no line of
   cusoon2's port or of `examples/` was ever shown to mean something
-  else. What they built stays. One that bites calls one wrong function,
-  which a test of that code finds.
+  else. What they built stays.
 - **It is no work until a line of a product's program (cusoon2's port,
   an example, a later product) is shown to be read otherwise by
   Kotlin**, which reopens this. Until then a new shape met in a Pickup,
   a Code review or a final read is at most a line under "Left open", in
   the PR at hand: no Fix, no Question, and nothing for the lead.
-- **Left open**: five shapes, each run in both languages, and none
-  called in the port or `examples/`. In the first three `x` and `d` may
-  be null and the call stands after `require(x != null)` or
-  `require(d != null)`; `V` is a sealed interface with variants `C` and
-  `D`, and `Box` a data class.
-  - `data class D(val let: ...)`, no variant, then `d.let { }`: Kotlin
-    calls D's property, Kogo the prelude's `let`. So with a program's
+- **Left open**: five shapes, each run in Kotlin, with Kogo's choice
+  read from its checker, and none called in the port or `examples/`. In
+  the first three `x` and `e` may be null and the call stands after
+  `require(x != null)` or `require(e != null)`; `V` is a sealed
+  interface with variants `C` and `D`, and `Box` a data class.
+  - `data class E(val let: ...)`, no variant, then `e.let { }`: Kotlin
+    calls E's property, Kogo the prelude's `let`. So with a program's
     own `fun <T> T.kind()` beside an interface's `kind`.
   - `fun k(x: Long?)` beside `fun W.k(x: Long)`, then `k(x)` in an
     extension on `W`: Kotlin calls the extension, Kogo the other.
@@ -11118,13 +11117,14 @@ DEV-2225's findings 1 (its mail part), 3, 5, 7 and 9.
 lines of code / of tests. The three branches named are on `origin`; the
 merged PRs' cases are in `check/twins_test.go`.
 
-1. DEV-2223, a hunt for Kogo that means other than it reads: 25 cases of
-   narrowing, in `kotlin/builtins/hunt3/narrow.kg` on
+1. DEV-2223, a hunt for Kogo that means other than it reads, no PR: 25
+   cases of narrowing, in `kotlin/builtins/hunt3/narrow.kg` on
    `dev-2223-hold-kogos-type-checker-to-kotlin-a-third-time`.
 2. DEV-2269, a design sitting, no PR: Greg took "narrow as Kotlin does"
    at a guess of 60 / 45.
-3. DEV-2277, PR 487, not merged: that, built, at 529 lines added to the
-   checker, on `dev-2277-narrow-a-val-a-parameter-and-a-property-path`.
+3. DEV-2277, PR 487, not merged: that, built, at 529 lines in the
+   checker and the emitter, on
+   `dev-2277-narrow-a-val-a-parameter-and-a-property-path`.
 4. DEV-2312, research, no PR: of the port's 34,258 lines the gap changes
    the meaning of 0. Its call: leave PR 487 out and refuse three kinds
    of declaration, sketched at 104 lines. In `hunt-dev-2312/` on
@@ -11138,29 +11138,30 @@ merged PRs' cases are in `check/twins_test.go`.
 8. DEV-2333, PR 496, merged: step 6's three; two left, the last two
    above. DEV-2335, which held all five, is cancelled.
 9. DEV-2341, a count, no PR: of 10,400 generated programs both languages
-   accept 2,171, and 380 of those call different declarations. That is a
-   floor: it made no operators, no `::name` and no `either { }`. Its
-   generator and the sketch of its rule are on no branch, only in the
-   run's private files,
+   accept 2,171, and 380 of those call different declarations. The 23
+   kinds they fall into are a floor: its generator made no operators,
+   no `::name` and no `either { }`. The generator and the sketch of the
+   rule are on no branch, only in the run's private files,
    `r2://cloud-limo-runs/runs/DEV-2341/20261227T201035Z/`, in `sketch/`.
 
 **To close it, start from DEV-2341's rule and not from cases.** It left
 0 of the 380, and refuses one pair in the port, two test helpers:
 
-- Two overloads one file sees are refused unless their counts of
+- Two overloads one file sees, both with a receiver (which counts as a
+  place) or both without, a constructor and a `val` that holds a
+  function counting as a `fun`, are refused unless their counts of
   arguments never meet or some place has two types no value fits both,
   `Int` and `Long` counting as one. Its cost is ordinary Kotlin that
   it refuses: `f(x: Int)` beside `f(x: Long)`, `f(x: Long?)` beside
   `f(x: String?)`, and in two files `f(x: List<A>)` beside
   `f(x: List<B>)`.
 - A member that can be called is not named for an extension on any type,
-  the prelude's (`let`, `also`, `to`) or the program's.
+  the prelude's (`let`, `also`, `to`) or the program's; beside an
+  extension `val`, no property is.
 - In an extension or a type's own `fun`, a bare call is not taken past a
   member or an extension of `this` that takes as many arguments.
 
 Its size is a guess from the sketch: 250 / 90 added, 200 / 80 removed.
-Before believing that it closes the gap, try what the generator did not
-make: four such claims came before it, and each left more.
 
 **To learn whether a program is hit**: build both checkers, `main`'s and
 one that narrows as PR 487's does, to dump what each name and call

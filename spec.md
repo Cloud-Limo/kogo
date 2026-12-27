@@ -388,18 +388,18 @@ There is one absent value, `null`, and it only inhabits `T?`.
 - Where Kotlin narrows and Kogo does not, a line both accept could name
   another declaration in each, so what allows it is refused where it
   stands, but for the gap 5.2 names. Two declarations are
-  `narrowed-twin`: a `fun` or an extension `val` that another fits wherever it does, or a `fun` that so meets a
-  constructor (5.2); and an extension on a sealed interface, or on any
-  type, a bare `T`, named for a member of a variant, a `val` for a
-  property, and a `fun` for a `fun`, `copy` and `componentN` among them,
-  or for a property that holds a function. Where that extension is the
-  prelude's, as `also` is, the variant is refused, and where a file's
-  `import ... as` gives an extension the member's name, the import. The
-  third is a bare name, in an extension on a sealed interface, that
-  reaches the top level: `this-member` where a variant has such a
-  member, and `ambiguous-call` where an extension on a variant has the
-  name, an extension `fun` where it takes the call's arguments by their
-  count and names.
+  `narrowed-twin`: a `fun` or an extension `val` that another fits
+  wherever it does, or a `fun` that so meets a constructor (5.2); and an
+  extension on a sealed interface, or on any type, a bare `T`, named for
+  a member of a variant, a `val` for a property, and a `fun` for a
+  `fun`, `copy` and `componentN` among them, or for a property that
+  holds a function. Where that extension is the prelude's, as `also` is,
+  the variant is refused, and where a file's `import ... as` gives an
+  extension the member's name, the import. The third is a bare name, in
+  an extension on a sealed interface, that reaches the top level:
+  `this-member` where a variant has such a member, and `ambiguous-call`
+  where an extension on a variant has the name, an extension `fun` where
+  it takes the call's arguments by their count and names.
 - `x ?: error("message")` gives a `T` or panics: null there is a bug
   (section 8). `!!`, `requireNotNull` and `checkNotNull` do not exist,
   and a test file has `assertNotNull(x)` (`prelude/test.kg`).

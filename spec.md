@@ -1031,7 +1031,7 @@ fun suppliersOf(tx: Tx, operatorId: ID): List<SupplierRow> =
   written twice is one parameter; an expression is evaluated and bound
   each time it is written. `$1` is an error; any other `$` is SQL text.
   Each `$name` and `${expr}` must be where Postgres reads a parameter:
-  one inside a quoted string, a quoted name, a comment or a dollar
+  one inside a quoted string, a name, a comment or a dollar
   quote's tag is an error, even where the same name is a parameter
   elsewhere. One Postgres reads and then drops as the equal of an
   expression it holds, as the second `n / $bucket` of `select n /

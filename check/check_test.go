@@ -1297,7 +1297,7 @@ func TestFailures(t *testing.T) {
 		// A lambda's parameter, it included, is such a name.
 		{lost + "    ns.map { g(it) }.forEach { ‸r -> log() }\n}", "either-unread", "r is never read, and a failure in its Either<String, Int> is lost with it"},
 		{lost + "    ns.map { g(it) }.forEach ‸{ log() }\n}", "either-unread", "it is never read"},
-		{lost + "    ns.map { it to g(it) }.forEach { ‸(n, _) -> h(n) }\n}", "either-unread", "this _ holds an Either<String, Int> that is dropped"},
+		{lost + "    ns.map { it to g(it) }.forEach { ‸(n, _) -> h(n) }\n}", "either-unread", "this _ of a lambda holds an Either<String, Int> that nothing reads: name it and read it, or, where it is a part of a value, take the value whole and read the part you want, as it.first"},
 		{lost + "    ns.forEach { r: ‸Either<String, Int> -> log() }\n}", "type-mismatch", "this parameter is passed an Int"},
 		// Nothing settles what either's block raises: spec.md 5.1's first row.
 		{"fun f(): Int {\n    val r = ‸either { 1 }\n    return 1\n}", "type-arguments", "nothing settles either's type parameter E before its block is read: write its type arguments, either<...> { ... }"},

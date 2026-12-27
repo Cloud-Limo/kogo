@@ -11020,18 +11020,31 @@ DEV-2225's findings 1 (its mail part), 3, 5, 7 and 9.
 ## A generic Kogo drops and Kotlin may call, and three more holes (DEV-2303), 27 Dec 2026
 
 - **A call that a generic would fit had its arguments a common type, and
-  that another declaration would take, is `ambiguous-call`** (the lead,
-  27 Dec 2026; spec 5.2). Kotlin joins an `Int` and a `Long` at `Any`,
-  so with the generic imported it calls that one, and Kogo called the
-  package's own with no word. Not taken: finding the common type as
-  Kotlin does. It costs the pair in one package, where Kotlin too calls
-  the one that is no generic: beside `<T> g(x: List<T>, y: T)`,
-  `g(x: List<Long>, y: String)` takes no call. Nor is it asked whether
-  Kotlin's common type would fit an invariant argument, a `Box<Int>` and
-  a `Box<String>`: that call is refused too. Reopens if a program needs
-  such a pair.
+  that another declaration would take, is `ambiguous-call` where Kotlin
+  finds the generic first** (the lead, 27 Dec 2026; spec 5.2). Kotlin
+  joins an `Int` and a `Long` at `Any`, so with the generic imported it
+  calls that one, and Kogo called the package's own with no word. Not
+  taken: finding the common type as Kotlin does; and refusing the call
+  wherever the two are declared, since with both in one package, the
+  generic the package's own beside an import, or a program's own
+  `listOf(a: Int, b: Long)`, both languages call the one that is no
+  generic. The order is kotlinc 2.4.21's: a member, an extension on
+  `this`, a fun with no receiver, and of two of a kind the import's, the
+  package's own, the prelude's. So a generic extension on `this` is
+  refused in one package too. Accepted: Kogo does not ask whether the
+  common type would fit an invariant argument, or a function's
+  parameter, so two `val`s, a `Box<Int>` and a `Box<String>`, are
+  refused where Kotlin calls the package's own; for `Box(1)` and
+  `Box("a")` written in the call it calls the generic. Reopens if a
+  program needs such a pair.
 - **A gate answers no function that answers a bare `Tx`, `Db` or
   `Request`**, since work has the thing by calling it.
 - **A lambda's parameter that holds an `Either` and that nothing reads is
   `either-unread`**, `it` and `_` included, as a `for`'s name is
-  (DEV-2276). cusoon2's port has none.
+  (DEV-2276). cusoon2's port has none. A `_` stays refused as in
+  `val (_, m) = p` (DEV-1390), since a lost failure is the costlier
+  mistake. The cost: `ps.filter { (n, _) -> n > 1 }` and
+  `ps.sortedBy { (n, _) -> n }` over pairs that hold an `Either` are
+  refused though they lose nothing. Write `ps.filter { it.first > 1 }`,
+  as the message says. Not taken: letting a lambda's `_` pass, which
+  would pass `ps.forEach { (n, _) -> h(n) }`, a real loss.

@@ -594,11 +594,13 @@ wants. So where one candidate is left, and another would fit too were
 anywhere in it and an `Int` in its type, the call is `ambiguous-call`,
 unless both are the prelude's: bind the argument to a `val` first, or
 rename one. Kotlin finds a common type for any two, `Any` at the last,
-where Kogo has only 5.1's: a call that one candidate would take, and a
-generic one would fit had its arguments a common type, is
-`ambiguous-call` too: give them one type, or rename one. A name in a body is a local before
-it is anything declared outside, and a value's own property or
-interface `fun` before an extension of the same name. So, as in
+where Kogo has only 5.1's. So a call is `ambiguous-call` too where one
+candidate would take it, a generic one would fit had its arguments a
+common type, and Kotlin finds the generic one first, as it finds an
+imported fun before the package's own, and an extension on `this`
+before a fun with no receiver: give them one type, or rename one. A
+name in a body is a local before it is anything declared outside, and
+a value's own property or interface `fun` before an extension of the same name. So, as in
 Kotlin, a call `name(x)` or `v.name(x)` of a property that holds a
 function, its type a type parameter's included where a function fills
 it, calls the property before an extension or a top-level fun of its

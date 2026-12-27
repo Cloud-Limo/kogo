@@ -167,7 +167,10 @@ func (c *checker) unreadYet(s syntax.Node, errs int) {
 // nothing has read.
 func (c *checker) stillUnread(s syntax.Node) {
 	for _, v := range c.info.Vars[s] {
+		_, lambda := s.(*syntax.LambdaParam)
 		switch {
+		case c.unread[v] && v.Name == "_" && lambda:
+			c.errorf(s, "either-unread", "this _ of a lambda holds an %s that nothing reads: name it and read it, or, where it is a part of a value, take the value whole and read the part you want, as it.first", v.Type)
 		case c.unread[v] && v.Name == "_":
 			c.errorf(s, "either-unread", "this _ holds an %s that is dropped, and a failure with it: bind it where it is made, with .bind(), or name it and read it", v.Type)
 		case c.unread[v]:

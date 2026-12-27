@@ -4264,8 +4264,9 @@ for the two tables in spec 15.5; the new rows were the agent's to choose.
 - **Kogo requires of the pool, and sets nothing on it**: the lead's ruling on DEV-1138
   (24 Nov 2026) that the pool is the application's to make. `kogo.CheckPool` panics,
   naming the setting, and `NewHandler`, `NewCalls` and `test.Run` call it at start, so
-  a test runs on a pool the server would take. Not taken: the prelude setting what it
-  requires on the pool it is handed, which changes what the application made.
+  a test runs on a pool the server would take, but for its login (DEV-2273, below). Not
+  taken: the prelude setting what it requires on the pool it is handed, which changes
+  what the application made.
 - **The session's time zone is required to be UTC, read from the pool's config**: every
   key that is `timezone` in any case, as Postgres reads it, must be `UTC`, so a role's
   or a database's default does not meet it. Not taken: any zone, so long as one is
@@ -10705,6 +10706,28 @@ DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
 
 Reopens if Postgres prints its raw tree again.
 
+## A served program whose tables' policies bind it (DEV-2273), 27 Dec 2026
+
+A program served as the tables' owner, a superuser or a role with
+`bypassrls` passed every test and applied no policy. Greg's ruling
+(DEV-2269, piece 7): it guards a slip in the configuration, not against
+an attacker, and asks nothing of a program with no policy.
+
+- **`kogo.CheckPool` counts the tables whose row security is on and does
+  not apply**, by Postgres's `row_security_active`, and refuses any. Not
+  taken: refusing a superuser, `bypassrls` and an owner each by name,
+  which refuses programs with no policy; "owns no table", which refuses
+  every test main that logs in as the owner.
+- **A served program is asked as the role it acts as and as the one it
+  logged in as**, by `set local role none`, since a session can take its
+  login back. `test.Run` is asked the first alone, by `CheckPool`'s
+  `served`: a test main logs in as the owner and steps down, so that a
+  command's test can step back up.
+- **A command is not asked**, since one may act as the owner by design;
+  nor a worker, whose runner takes a `Db` and calls no `CheckPool`.
+
+Reopens if a served program must log in as a role its policies do not
+bind, or shares a database with tables whose policies are another's.
 ## No lambda assigns a `var` from outside it (DEV-2276), 27 Dec 2026
 
 Greg, 27 Dec 2026, in the sitting on DEV-2269, from DEV-2252's four
@@ -10853,3 +10876,25 @@ Reopens if a program needs a longer text of one of the three.
   or a template of its data class, as in Kotlin, and the spec says so
   (the lead's ruling). Not taken: refusing it, 8 lines, where Kotlin
   passes.
+## Go's standard logger is sent nowhere (DEV-2279), 27 Dec 2026
+
+- **Making a `kogo.http` handle sends Go's standard logger nowhere, for
+  the whole process**, and each line dropped is one line of the handle's
+  log, without its text. After a call that succeeded, a service that
+  sends the request back on the kept connection had Go's transport write
+  it there, up to 4 KiB, with the handle's query and headers (DEV-2225,
+  1). Greg's ruling. Not taken: a new connection for every call, about
+  45 ms to `api.stripe.com` and 120 ms to `maps.googleapis.com` before a
+  request can go; each `main` doing it for itself, which one can forget.
+- **It is done where a handle is made, and not when the package loads**:
+  the handle has the log that says so, and only its transport writes
+  there what holds a credential. A `main` that calls `slog.SetDefault`
+  after it moves Go's logger back to a log of its own.
+- **A handle whose log is Go's own default writes text on standard
+  error**: that default writes through the standard logger, and a dropped
+  line would wait for ever on its lock. Not taken: refusing it, where
+  `Log` may be left out.
+
+Reopens if a line of Go's own is needed. Greg: "I am just wary of turning
+the Go logging off. We do not need it now, but may need it later. I agree
+to this but put my reservation as a comment for our future selves."

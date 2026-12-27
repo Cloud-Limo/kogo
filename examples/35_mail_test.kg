@@ -51,7 +51,7 @@ committing "is refused a recipient" { db, env ->
 committing "is not sent when the server refuses the login" { db, env ->
     val smtp = standIn(env.smtp, listOf(answer(535, "5.7.8 bad login").at("AUTH")))
     val there = env.copy(smtp = smtp.smtp)
-    assertEquals("not sent: the server refused the session at AUTH: 535 5.7.8 bad login",
+    assertEquals("not sent: the server refused the session at AUTH: 535",
                  call(db, there, request(), letters.sendLetter, kept(db)).refused())
 }
 

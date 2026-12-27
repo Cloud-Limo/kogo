@@ -1,7 +1,10 @@
 package mail
 
 import (
+	"io"
+	"log"
 	"net"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -102,7 +105,8 @@ func TestWithoutBcc(t *testing.T) {
 // A failure says how far the send got: a 4xx or 5xx reply to MAIL,
 // RCPT, DATA or the message's end is Refused, with its code and text;
 // one before the envelope refuses the session and is NotSent, its code
-// and text in why, and HELO's where EHLO's was refused. Any other
+// and text in why, and HELO's where EHLO's was refused; at AUTH the
+// code alone, since a server may say the login back. Any other
 // failure before the message's end is written is NotSent, and after it
 // Unknown. A server that never answers is ended by the handle's
 // timeout. A server's bytes that are no UTF-8 are U+FFFD in the words.
@@ -114,13 +118,15 @@ func TestSendFailure(t *testing.T) {
 		{script{"greeting", "554 5.3.2 not now"}, "NotSent(why=the server refused the session at the greeting: 554 5.3.2 not now)"},
 		{script{"greeting", "421 4.3.2 busy"}, "NotSent(why=the server refused the session at the greeting: 421 4.3.2 busy)"},
 		{script{"EHLO", "550 no"}, "NotSent(why=the server refused the session at EHLO and HELO: 550 no)"},
-		{script{"AUTH", "535 5.7.8 bad login"}, "NotSent(why=the server refused the session at AUTH: 535 5.7.8 bad login)"},
+		{script{"AUTH", "535 5.7.8 bad: AUTH PLAIN AHVzZXIAc2VjcmV0"}, "NotSent(why=the server refused the session at AUTH: 535)"},
+		{script{"AUTH", "250 AUTH PLAIN AHVzZXIAc2VjcmV0"}, "NotSent(why=the server refused the session at AUTH: 250)"},
+		{script{"AUTH", "AUTH PLAIN AHVzZXIAc2VjcmV0"}, "NotSent(why=the server's answer to AUTH is no SMTP reply)"},
 		{script{"STARTTLS", "454 4.7.0 no TLS"}, "NotSent(why=the server refused the session at STARTTLS and the EHLO after it: 454 4.7.0 no TLS)"},
 		{script{"MAIL FROM", "451 4.3.0 try later"}, "Refused(code=451, reply=4.3.0 try later)"},
 		{script{"RCPT TO", "550 5.1.1 no such user"}, "Refused(code=550, reply=5.1.1 no such user)"},
 		{script{"DATA", "554 no"}, "Refused(code=554, reply=no)"},
 		{script{"end", "552 5.3.4 too big"}, "Refused(code=552, reply=5.3.4 too big)"},
-		{script{"AUTH", "535 refus\xe9"}, "NotSent(why=the server refused the session at AUTH: 535 refus\uFFFD)"}, // bytes that are no UTF-8
+		{script{"greeting", "554 refus\xe9"}, "NotSent(why=the server refused the session at the greeting: 554 refus\uFFFD)"}, // bytes that are no UTF-8
 		{script{"RCPT TO", "550 bo\xeete inconnue"}, "Refused(code=550, reply=bo\uFFFDte inconnue)"},
 		{script{"greeting", "hang up"}, "NotSent(why=EOF)"},
 		{script{"EHLO", "hang up"}, "NotSent(why=EOF)"},
@@ -183,6 +189,9 @@ func TestSendNotSent(t *testing.T) {
 		{closed, Eml(full()), "connection refused"},
 		{s, Eml(none), "the bytes are no message to send: it has no recipient in To, Cc or Bcc"},
 		{s, []byte("no headers"), "the bytes are no message to send: "},
+		{s, []byte("From: <s@s.example>\r\nTo: <a@a.example>\r\nBCC : <h@h.example>\r\n\r\nhi"), "it has a second Bcc header, or one with a space before its colon"},
+		{s, []byte("From: <s@s.example>\r\nTo: <a@a.example>\r\nto: <b@b.example>\r\n\r\nhi"), "it has a second To header"},
+		{s, []byte("From: <s@s.example>\r\nTo: <a@a.example>\r\nCc: <c@c.example>\r\nCc: <d@d.example>\r\n\r\nhi"), "it has a second Cc header"},
 		{s, []byte("From: undisclosed:;\r\nTo: <a@a.example>\r\n\r\nhi"), "its From names no address"},
 		{tls, Eml(full()), "the server offers no STARTTLS, which SMTP_TLS asks"},
 	} {
@@ -196,6 +205,52 @@ func TestSendNotSent(t *testing.T) {
 	}
 	if _, conns := h.message(); conns != 1 {
 		t.Errorf("the server had %d connections, not the SMTP_TLS send's alone", conns)
+	}
+}
+
+// One send reads 64 KiB of what the server says and no more, all its
+// replies and a TLS handshake counted together.
+func TestSendReadsABoundedReply(t *testing.T) {
+	const why = "why=the server said more than 64 KiB)"
+	for _, c := range []struct {
+		sc   script
+		want string
+	}{
+		{script{"greeting", strings.Repeat("a", 64<<10)}, "NotSent(" + why},
+		{script{"EHLO", strings.Repeat("250-a\r\n", 9360) + "250 a"}, "NotSent(" + why}, // under 64 KiB, but for the greeting
+		{script{"RCPT TO", strings.Repeat("550-a\r\n", 10000) + "550 a"}, "NotSent(" + why},
+		{script{"end", strings.Repeat("250-a\r\n", 10000) + "250 a"}, "Unknown(" + why},
+	} {
+		s, _ := smtpServer(t, c.sc)
+		smtp, _ := NewSmtp(s)
+		if got := rt.ToString(Smtp_Send(smtp, Eml(full()))); got != "Either.Left("+c.want+")" {
+			t.Errorf("at %s: send gave %.200s, not %s", c.sc.at, got, c.want)
+		}
+	}
+	web := httptest.NewUnstartedServer(nil)
+	web.Config.ErrorLog = log.New(io.Discard, "", 0) // its handshake fails
+	web.StartTLS()
+	defer web.Close()
+	chain := &web.TLS.Certificates[0].Certificate
+	*chain = slices.Repeat(*chain, 200) // a certificate message past the limit
+	smtp, _ := NewSmtp(Server{Host: "127.0.0.1", Port: web.Listener.Addr().(*net.TCPAddr).Port, Security: SMTPS, Timeout: 2 * gotime.Second})
+	if got := rt.ToString(Smtp_Send(smtp, Eml(full()))); got != "Either.Left(NotSent("+why+")" {
+		t.Errorf("in a TLS handshake: send gave %.200s", got)
+	}
+}
+
+// A failure's text is cut at 4 KiB, at a whole character, and says so.
+func TestSendCutsAReply(t *testing.T) {
+	long := strings.Repeat("é", 10000)
+	for at, want := range map[string]string{
+		"RCPT TO":  "Refused(code=550, reply=x" + long[:4094] + " [cut: the first 4096 of 20001 bytes])",
+		"greeting": "NotSent(why=the server refused the session at the greeting: 550 x",
+	} {
+		s, _ := smtpServer(t, script{at, "550 x" + long})
+		smtp, _ := NewSmtp(s)
+		if got := rt.ToString(Smtp_Send(smtp, Eml(full()))); !strings.HasPrefix(got, "Either.Left("+want) || len(got) > 4200 {
+			t.Errorf("at %s: send gave %d bytes, %.100s", at, len(got), got)
+		}
 	}
 }
 

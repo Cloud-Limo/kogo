@@ -157,12 +157,36 @@ func (h Smtp) send(eml []byte) SmtpFailure {
 }
 
 // asText gives a failure's words as a String holds them: a server's
-// bytes, or the message's, that are no UTF-8 are U+FFFD.
-func asText(words string) string { return strings.ToValidUTF8(words, "\uFFFD") }
+// bytes, or the message's, that are no UTF-8 are U+FFFD, and past 4 KiB
+// they are cut, at a whole character, with a mark that says so.
+func asText(words string) string {
+	words = strings.ToValidUTF8(words, "\uFFFD")
+	if len(words) > 4<<10 {
+		return fmt.Sprintf("%s [cut: the first 4096 of %d bytes]", strings.ToValidUTF8(words[:4<<10], ""), len(words))
+	}
+	return words
+}
+
+// A bounded connection fails a read once left bytes have been read. It
+// is under the TLS, so a handshake counts too.
+type bounded struct {
+	net.Conn
+	left int
+}
+
+func (b *bounded) Read(p []byte) (int, error) {
+	if b.left == 0 {
+		return 0, errors.New("the server said more than 64 KiB")
+	}
+	n, err := b.Conn.Read(p[:min(len(p), b.left)])
+	b.left -= n
+	return n, err
+}
 
 // converse connects, greets, logs in and names the envelope, under a
-// deadline on the whole send, since net/smtp takes none, and gives the
-// writer of DATA once the server has taken it.
+// deadline and a limit of bytes read on the whole send, since net/smtp
+// takes neither, and gives the writer of DATA once the server has taken
+// it.
 func (h Smtp) converse(from string, to []string) (data io.WriteCloser, c *smtp.Client, err error) {
 	deadline := h.serves.Within(h.s.Timeout)
 	conn, err := (&net.Dialer{Deadline: deadline}).Dial("tcp", net.JoinHostPort(h.s.Host, strconv.Itoa(h.s.Port)))
@@ -170,6 +194,7 @@ func (h Smtp) converse(from string, to []string) (data io.WriteCloser, c *smtp.C
 		return nil, nil, err
 	}
 	conn.SetDeadline(deadline)
+	conn = &bounded{conn, 64 << 10}
 	tlsConfig := &tls.Config{ServerName: h.s.Host}
 	if h.s.Security == SMTPS {
 		conn = tls.Client(conn, tlsConfig)
@@ -197,7 +222,7 @@ func (h Smtp) converse(from string, to []string) (data io.WriteCloser, c *smtp.C
 	}
 	if h.s.Username != nil {
 		if err = c.Auth(smtp.PlainAuth("", *h.s.Username, *h.s.Password, h.s.Host)); err != nil {
-			return nil, nil, session("AUTH", err)
+			return nil, nil, login(err)
 		}
 	}
 	if err = c.Mail(from); err != nil {
@@ -226,9 +251,26 @@ func session(at string, err error) error {
 	return err
 }
 
+// login words a failure at AUTH: of a reply its code alone, and of a
+// line that is no reply nothing, since a server may say the command
+// back in either, and the name and password with it.
+func login(err error) error {
+	var reply *textproto.Error
+	var garbled textproto.ProtocolError
+	switch {
+	case errors.As(err, &reply):
+		return fmt.Errorf("the server refused the session at AUTH: %d", reply.Code)
+	case errors.As(err, &garbled):
+		return errors.New("the server's answer to AUTH is no SMTP reply")
+	}
+	return err
+}
+
 // envelope reads the sender from the From header and the recipients
 // from To, Cc and Bcc. The bytes may be a row's from before Kogo, so
-// net/mail reads them, and one it cannot read is no panic.
+// net/mail reads them, and one it cannot read is no panic. AddressList
+// sees neither a "Bcc :" nor a second header of a name, so either is an
+// error, and no recipient is dropped unsaid.
 func envelope(eml []byte) (from string, to []string, err error) {
 	m, err := mail.ReadMessage(bytes.NewReader(eml))
 	if err != nil {
@@ -242,6 +284,11 @@ func envelope(eml []byte) (from string, to []string, err error) {
 		return "", nil, errors.New("its From names no address")
 	}
 	for _, header := range []string{"To", "Cc", "Bcc"} {
+		for name, values := range m.Header {
+			if strings.EqualFold(strings.TrimSpace(name), header) && (name != header || len(values) > 1) {
+				return "", nil, fmt.Errorf("it has a second %s header, or one with a space before its colon", header)
+			}
+		}
 		list, err := m.Header.AddressList(header)
 		if err != nil && err != mail.ErrHeaderNotPresent {
 			return "", nil, fmt.Errorf("its %s: %w", header, err)

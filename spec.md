@@ -546,8 +546,8 @@ the rest by name, and the last a trailing lambda or not. So
 `f(a: Long?, b: String)` beside `f(b: String, a: Long)` is refused, for
 `f(a = x, b = "")`. A constructor counts as a `fun` of its type's name,
 or of a typealias's that builds by it, and the `fun` beside it is the
-one refused. Where a file's import brings the two together, the import
-is refused.
+one refused, or the type where that `fun` is the prelude's. Where a
+file's import brings the two together, the import is refused.
 
 Two `fun`s, or two extension `val`s, of one name in one package whose
 receiver and parameter types are the same are an error at the second,

@@ -11,9 +11,9 @@ import (
 // narrows and Kogo does not could name another declaration (spec.md 4):
 // a top-level fun or an extension val whose receiver and parameters
 // each fit another's of its name, or a constructor's, or the reverse,
-// among those one file can see, and an extension
-// on a sealed interface, or on any type, named for a member of one of
-// its variants. thisMember and extended refuse the third, a bare name.
+// among those one file can see, and an extension on a sealed interface,
+// or on any type, named for a member of a variant. thisMember and
+// extended refuse the third, a bare name.
 func (c *checker) twins(files []*syntax.File) {
 	var every []*Named // each type with its variants, for an extension on any type
 	for _, pkg := range slices.Sorted(maps.Keys(c.pkgs)) {

@@ -68,11 +68,12 @@ follow it. What differs here:
   and the poller: never edit, commit or switch branch there, and never
   work in another issue's worktree.
 - **Who merges.** Kogo: the poller, and no session: only a PR whose
-  Code review, check (`mise run merge-check`, in a run) and final read
-  it launched itself, the last two passed at the PR's head (the
-  pipeline's `doc/pipeline.md`, The poller). Kogo and its examples
-  share one lane. What does not pass it hands to the lead. Greg does
-  not review Kogo's PRs on GitHub: review is the Code review step.
+  Code review, check (`mise run merge-check`, in a run) and, unless
+  that review was clean at the PR's head, final read it launched
+  itself, the last two passed at that head (the pipeline's
+  `doc/pipeline.md`, The poller). What does not pass it hands to the
+  lead. Greg does not review Kogo's PRs on GitHub: review is the Code
+  review step.
 
 `.claude/settings.json` turns off the harness's own attribution.
 Nothing but you holds a commit to the steps' rules: Kogo has no git
@@ -89,8 +90,9 @@ hooks and wants none, though cusoon2 has them.
   -count=1`, since Go's test cache sees neither the Go a test builds
   against nor the database: while iterating, on the packages touched,
   with `./emit/... ./cmd/kogo/...` too whenever `rt`, the prelude's Go
-  or the schema changed; before the handoff, `mise run testdb` and then
-  `./...`. Each worktree `kogo-dev-NNN` has its own database,
+  or the schema changed; before a Pickup's handoff, `mise run testdb`
+  and then `./...`; a Fix leaves `./...` to the poller's check when its
+  brief says so. Each worktree `kogo-dev-NNN` has its own database,
   `kogo_test_NNN` (`.mise.toml`).
   The VM's other databases are not Kogo's: reading them is fine, but
   for anything that writes, cleans or migrates, use a database of your

@@ -290,22 +290,29 @@ On the wire: open, failed as not made, and refused.
 ## What the printed table would show
 
 ```
-createStripeCharge  createStripeChargeGate
-                    runs         serializable
-                    gate reads   invoice, stripe_charge_job, tenant
-                    reads        booker, stripe_charge_job
-                    writes       stripe_charge_job
-stripeCharge        stripeChargeGate
-                    runs         serializable
-                    gate reads   stripe_charge_job, tenant
+app.createStripeCharge   app.createStripeChargeGate
+                         runs         serializable
+                         gate reads   invoice, stripe_charge_job, tenant
+                         reads        booker, stripe_charge_job
+                         writes       stripe_charge_job
+app.stripeCharge         app.stripeChargeGate
+                         runs         serializable
+                         gate reads   stripe_charge_job, tenant
 
 chargeCard     effect   stripe_charge_job   attempts 1
                soonest  payer_waiting_since
+               enter    app.bindTenantOf
+               prepare  app.prepareCharge
+               act      app.chargeInvoice
+               record   app.recordCharge
+               failed   app.chargeFailed
+               recovery app.chargeRecovery
+               alert    app.opsAlert
                runs     plain
                reads    booker, invoice, stripe_charge_job, tenant
                writes   invoice, outbound_message, stripe_charge_job
                locks    booker, invoice, tenant
-               acts     stripe.charge
+               acts     app.stripe.charge
 ```
 
 `stripe_charge_job` is on both lines of each: `insert ... returning`

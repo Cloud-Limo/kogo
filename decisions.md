@@ -11408,5 +11408,6 @@ of the same name in another package, with the table the same bytes (spec
   taken: refusing `as` there, as for an operation, whose own name is the
   page's name for it.
 
-Reopens if two funs of one package can share a printed name and a swap of
-them is missed: a method is printed without its type.
+Two funs of one name in one package, extensions or overloads, print alike
+where they ask or act, so a swap of them is no diff. Reopens if an
+application has two such that ask or act.

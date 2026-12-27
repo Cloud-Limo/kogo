@@ -165,6 +165,9 @@ create domain d_date as date; create domain d_time as time; create domain d_inte
 create domain d_bytea as bytea; create domain d_kind as invite_kind;
 create domain d_tags as text[]; create domain d_amount as amount;
 
+-- A domain whose name must be quoted (emit's TestLimits).
+create domain "Rate" as numeric(10, 2);
+
 -- A composite type with a field of an array type Postgres does not ship.
 create type tag_set as (tags d_tags, names d_text[]);
 

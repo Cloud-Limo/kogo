@@ -1505,16 +1505,49 @@ fun back(n: Int): Int {
 // two where another shares it or it is reserved.
 func TestAliases(t *testing.T) {
 	t.Parallel()
-	got := aliases([]string{rtPath, preludePath + "kogo", preludePath + "kogo/time", "x/a/time", "x/a/go", "x/b/string", "x/c/t1", "x/d/scan", "x/Big-Name", "x/a_b/c", "x/a/b_c", "x/e/f", "x/g/a0"})
+	got := aliases([]string{rtPath, preludePath + "kogo", preludePath + "kogo/time", "x/a/time", "x/a/go", "x/b/string", "x/c/t1", "x/d/scan", "x/Big-Name", "x/a_b/c", "x/a/b_c", "x/e/f", "x/g/a0", "x/acct_", "x/h/acct", "x/pay_", "x/c/b", "x/e/a", "y/_"})
 	want := map[string]string{rtPath: "rt", preludePath + "kogo": "kogo", preludePath + "kogo/time": "kogo_time", "x/a/time": "a_time", "x/a/go": "a_go",
 		"x/b/string": "b_string", "x/c/t1": "c_t1", "x/d/scan": "d_scan", "x/Big-Name": "big_name", "x/a_b/c": "c", "x/a/b_c": "b_c",
-		"x/e/f": "e_f", "x/g/a0": "g_a0"}
+		"x/e/f": "e_f", "x/g/a0": "g_a0",
+		"x/acct_": "x_acct", "x/h/acct": "h_acct", "x/pay_": "pay", "x/c/b": "c_b", "x/e/a": "e_a", "y/_": "y"}
 	if !maps.Equal(got, want) {
 		t.Errorf("aliases\n got %v\nwant %v", got, want)
 	}
 	if got := aliases([]string{"a_b/c", "a/b_c"}); len(got) != 2 || got["a_b/c"] == got["a/b_c"] {
 		t.Errorf("two paths spelled alike share an alias: %v", got)
 	}
+}
+
+// A package named as a local is in Go, with _ after it, or as one of
+// Equal's two values is not taken for it: DEV-2224's two programs, each
+// with a member that the Go would call instead.
+func TestPackageMeetsLocal(t *testing.T) {
+	t.Parallel()
+	expect(t, [][2]string{{`t.Pay(t.Account{Owner: "ann"})`, "refused"}, {"t.Differ()", "false"}}, `package t
+import acct_.mayPay
+import b.Role
+
+interface Payer {
+    fun mayPay(): Boolean
+    fun role_equal(x: Role, y: Role): Boolean
+}
+data class Account(val owner: String) : Payer {
+    override fun mayPay(): Boolean = true
+    override fun role_equal(x: Role, y: Role): Boolean = true
+}
+data class Grant(val role: Role) : Payer {
+    override fun mayPay(): Boolean = true
+    override fun role_equal(x: Role, y: Role): Boolean = true
+}
+fun pay(acct: Account): String = if (mayPay()) "paid for ${acct.owner}" else "refused"
+fun same(g: Grant, h: Grant): Boolean = g == h
+fun differ(): Boolean = same(Grant(Role.Staff(9)), Grant(Role.Guest("eve")))
+`, "package acct_\nfun mayPay(): Boolean = false", `package b
+sealed interface Role {
+    data class Staff(val level: Int) : Role
+    data class Guest(val name: String) : Role
+}
+`)
 }
 
 // The emitted Go names its source by a path relative to itself, and

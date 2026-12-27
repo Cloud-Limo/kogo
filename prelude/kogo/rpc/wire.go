@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
@@ -132,32 +131,10 @@ func decode(body io.Reader, what string) (any, error) {
 		return nil, bad(what, "is not JSON")
 	} else if !utf8.Valid(text.Bytes()) {
 		return nil, bad(what, notUTF8)
-	} else if !paired(text.Bytes()) {
+	} else if !kogo.Paired(text.Bytes()) {
 		return nil, bad(what, "holds half of a surrogate pair, which no String may: send both halves or neither")
 	}
 	return j, nil
-}
-
-// paired says whether each \u escape of a surrogate in text, which is
-// JSON, is a high one followed by a low one.
-func paired(text []byte) bool {
-	unit := func(i int) rune {
-		n, _ := strconv.ParseUint(string(text[i:i+4]), 16, 16)
-		return rune(n)
-	}
-	for i := 0; i < len(text); i++ {
-		if text[i] != '\\' {
-			continue
-		}
-		i++ // the escaped character
-		if text[i] != 'u' || !utf16.IsSurrogate(unit(i+1)) {
-			continue
-		} else if !bytes.HasPrefix(text[i+5:], []byte(`\u`)) || utf16.DecodeRune(unit(i+1), unit(i+7)) == utf8.RuneError {
-			return false
-		}
-		i += 10 // the pair's last digit
-	}
-	return true
 }
 
 // ReadValue gives j, as encoding/json decodes it with UseNumber, as a

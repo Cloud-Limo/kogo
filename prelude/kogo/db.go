@@ -508,9 +508,9 @@ func NotNull[T any](p *T, column string) T {
 // type only when it has been told of the type, and is told once for
 // each connection. citext is an extension's, so the driver is told of
 // that too. A name is as Postgres writes it, quoted where it must be,
-// and is found on the connection's search path; the driver is told of
-// the type by its schema and its name in the catalog, and then by the
-// name as written, so that it is not told again.
+// and is found on the connection's search path; the driver looks it up
+// the same way, but keeps the type by its name in the catalog, so it is
+// told of it by the name as written too, and is not told again.
 func Tx_Known(this Tx, names ...string) Tx {
 	conn := this.tx.Conn()
 	types := conn.TypeMap()
@@ -522,18 +522,16 @@ func Tx_Known(this Tx, names ...string) Tx {
 	if !known("citext") && conn.QueryRow(this.ctx, "select oid from pg_type where typname = 'citext'").Scan(&citext) == nil {
 		types.RegisterType(&pgtype.Type{Name: "citext", OID: citext, Codec: pgtype.TextCodec{}})
 	}
-	var found []string
-	must(0, conn.QueryRow(this.ctx, `select array_agg(coalesce(n.nspname || '.' || t.typname, '') order by u.i)
-		from unnest($1::text[]) with ordinality u(name, i)
-		left join pg_type t on t.oid = to_regtype(u.name)
-		left join pg_namespace n on n.oid = t.typnamespace`, names).Scan(&found))
-	if i := slices.Index(found, ""); i >= 0 {
+	var found []uint32
+	must(0, conn.QueryRow(this.ctx, `select array_agg(coalesce(to_regtype(u.name)::oid, 0) order by u.i)
+		from unnest($1::text[]) with ordinality u(name, i)`, names).Scan(&found))
+	if i := slices.Index(found, 0); i >= 0 {
 		panic("Postgres has no type " + names[i] + " on this connection's search path")
 	}
-	must(conn.LoadTypes(this.ctx, found)) // which tells the driver of each
-	for i, name := range found {
-		t, _ := types.TypeForName(name)
-		types.RegisterType(&pgtype.Type{Name: names[i], OID: t.OID, Codec: t.Codec})
+	must(conn.LoadTypes(this.ctx, names)) // which tells the driver of each
+	for i, oid := range found {
+		t, _ := types.TypeForOID(oid)
+		types.RegisterType(&pgtype.Type{Name: names[i], OID: oid, Codec: t.Codec})
 	}
 	return this
 }
@@ -582,9 +580,10 @@ func (d Decimal) NumericValue() (pgtype.Numeric, error) {
 }
 
 // decimals has the driver read a numeric into a Decimal by a codec of
-// its own, alone and in an array, once for each connection. The
-// driver's own reads a zero, which Postgres sends with no digits, as
-// 0 whatever its scale; this one reads 0.00 for a zero of scale 2.
+// its own, alone and in an array, once for each connection. Before pgx
+// v5.14 the driver's own read a zero, which Postgres sends with no
+// digits, as 0 whatever its scale; this one reads 0.00 for a zero of
+// scale 2. From v5.14 the driver's does too, and this is not needed.
 func decimals(types *pgtype.Map) {
 	if t, ok := types.TypeForOID(pgtype.NumericOID); ok {
 		if _, ours := t.Codec.(numericCodec); ours {

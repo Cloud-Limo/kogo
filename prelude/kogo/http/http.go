@@ -263,7 +263,8 @@ func sorted(answer *Json, f *failed) kogo.Either[HttpFailure, Json] {
 	return kogo.Either_Left[HttpFailure]{Value: HttpFailure_Unknown{Why: f.why}}
 }
 
-// maxLogged is the most of a client's why that is logged.
+// maxLogged is the most of a why that is logged, a client's or a
+// failed call's, whose failure holds no more of it either.
 const maxLogged = 4 << 10
 
 // A failed send: refused, a 4xx, with the service's body; or why,
@@ -327,10 +328,11 @@ func (h Http) refused(e Endpoint, why string) rt.Unit {
 }
 
 // cut is what of a text is logged: its first 4 KiB, with a mark
-// where it is cut.
+// where it is cut, and no part of a character cut in two, which
+// Postgres would not store.
 func cut(s string) string {
 	if len(s) > maxLogged {
-		return fmt.Sprintf("%s [cut: the first %d of %d bytes]", s[:maxLogged], maxLogged, len(s))
+		return fmt.Sprintf("%s [cut: the first %d of %d bytes]", strings.ToValidUTF8(s[:maxLogged], ""), maxLogged, len(s))
 	}
 	return s
 }
@@ -404,7 +406,7 @@ func (h Http) call(e Endpoint, fields kogo.List[Field], again bool) (*Json, *fai
 		h.log.Warn("kogo.http: sent a second time", "method", e.Method, "path", e.Path)
 	}
 	if err != nil {
-		f := &failed{left: sends > 0, why: reason(err)}
+		f := &failed{left: sends > 0, why: h.reason(err, sends > 0)}
 		// A request Go refuses to send, as for a header it cannot
 		// carry, says nothing of the service.
 		if h.serves.NoAnswer != nil && (tried || ctx.Err() != nil) {
@@ -413,12 +415,18 @@ func (h Http) call(e Endpoint, fields kogo.List[Field], again bool) (*Json, *fai
 		return nil, f
 	}
 	defer resp.Body.Close()
+	// After a 101 Go hands over the connection as the body and no longer
+	// ends its read with ctx.
+	defer context.AfterFunc(ctx, func() { resp.Body.Close() })()
 	text, err := io.ReadAll(io.LimitReader(resp.Body, h.s.MaxAnswer+1))
 	status := resp.StatusCode
 	answered := fmt.Sprintf("the service answered %d", status)
+	if err != nil && ctx.Err() != nil {
+		err = ctx.Err() // not that the body was closed
+	}
 	switch {
 	case err != nil:
-		return nil, &failed{left: true, status: int32(status), length: len(text), why: "the answer broke off: " + reason(err)}
+		return nil, &failed{left: true, status: int32(status), length: len(text), why: "the answer broke off: " + h.reason(err, true)}
 	case int64(len(text)) > h.s.MaxAnswer:
 		return nil, &failed{left: true, status: int32(status), length: len(text), why: fmt.Sprintf("the answer is longer than %d bytes", h.s.MaxAnswer)}
 	}
@@ -437,13 +445,27 @@ func (h Http) call(e Endpoint, fields kogo.List[Field], again bool) (*Json, *fai
 }
 
 // reason is an error's text without the URL that Go puts before it,
-// whose query may hold a credential.
-func reason(err error) string {
+// whose query may hold a credential, cut at 4 KiB. Once the call has
+// left, Go's text may quote what came, which may be the request sent
+// back: it is kept only for an error known to quote nothing, the
+// time's end, the connection's, or one of two texts.
+func (h Http) reason(err error, left bool) string {
 	var u *url.Error
 	if errors.As(err, &u) {
 		err = u.Err
 	}
-	return err.Error()
+	root := err
+	for next := errors.Unwrap(root); next != nil; next = errors.Unwrap(root) {
+		root = next
+	}
+	var ofNet net.Error
+	switch {
+	case !left, errors.As(err, &ofNet), root == io.EOF, root == io.ErrUnexpectedEOF,
+		root.Error() == "http: server closed idle connection",
+		root.Error() == fmt.Sprintf("net/http: server response headers exceeded %d bytes; aborted", h.s.MaxAnswer):
+		return cut(err.Error())
+	}
+	return "what came cannot be read as HTTP"
 }
 
 // A Field is one name and its value: text, or the fields of a group,

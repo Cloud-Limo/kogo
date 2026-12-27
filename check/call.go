@@ -699,7 +699,16 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 				typed[a.Value] = c.expr(a.Value, nil)
 			}
 		}
+		all := slices.Clone(left)
 		left = slices.DeleteFunc(left, func(k candidate) bool { return !c.accepts(k, typed) })
+		if len(left) == 1 {
+			for _, k := range all {
+				if k.f != left[0].f && !(fromPrelude(k) && fromPrelude(left[0])) && longerFits(k, typed) {
+					c.loose(args, typed)
+					return c.errorf(where, "ambiguous-call", "in Kotlin a whole number written inside an argument here may be an Int or a Long, so either of these may be the one called: bind that argument to a val first, or rename one of %s", describe(left[0].f, nil)+"; "+describe(k.f, nil))
+				}
+			}
+		}
 		if len(left) > 1 && !slices.ContainsFunc(left, func(k candidate) bool { return !fromPrelude(k) }) {
 			left = c.byLambda(left, typed) // only the prelude's, as only Kotlin's library (spec.md 5.2)
 		}
@@ -950,12 +959,63 @@ func (c *checker) accepts(k candidate, typed map[syntax.Expr]Type) bool {
 			switch {
 			case lambda && lambdaParam(p, a) == nil && !generic:
 				return false
-			case read && !fits(t, want) && !(wholeLiteral(a) && fits(tLong, want)):
+			case read && !takes(a, t, want):
 				return false
 			}
 		}
 	}
 	return true
+}
+
+// takes reports whether a, an argument of type t, fits a parameter of
+// type want.
+func takes(a syntax.Expr, t, want Type) bool {
+	return fits(t, want) || wholeLiteral(a) && fits(tLong, want)
+}
+
+// longerFits reports whether k, which accepts dropped, would fit were
+// Int and Long one type in each argument that holds a whole-number
+// literal: Kotlin types that literal by the parameter, and Kogo has
+// read the argument on its own (spec.md 5.2).
+func longerFits(k candidate, typed map[syntax.Expr]Type) bool {
+	for i, p := range k.f.Params {
+		want := subst(p.Type, k.b)
+		for _, a := range k.placed[i] {
+			t, read := typed[a]
+			if !read && lambdaParam(p, a) == nil {
+				return false
+			} else if !read || takes(a, t, want) {
+				continue
+			}
+			held := false
+			syntax.Walk(a, func(n syntax.Node) {
+				l, ok := n.(*syntax.Literal)
+				held = held || ok && l.Kind == "Int"
+			})
+			if !held || !fits(longer(t), longer(want)) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// longer gives t with Long for each Int in it.
+func longer(t Type) Type {
+	switch t := t.(type) {
+	case *Nullable:
+		return nullable(longer(t.Elem))
+	case *Named:
+		if is(t, tInt) {
+			return tLong
+		}
+		args := make([]Type, len(t.Args))
+		for i, a := range t.Args {
+			args[i] = longer(a)
+		}
+		return &Named{t.Decl, args}
+	}
+	return t
 }
 
 // byLambda chooses among candidates that differ only in what one

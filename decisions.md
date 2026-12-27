@@ -11421,3 +11421,34 @@ DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
   leaving it, a wrong statement in silence.
 
 Reopens if Postgres prints its raw tree again.
+
+## A name Kotlin or the emitted Go reads as another (DEV-2260), 27 Dec 2026
+
+DEV-2223's findings 2 and 3, and DEV-2224's 2 and 3.
+
+- **A call left with one candidate is `ambiguous-call` where another
+  would fit were `Int` and `Long` one type in each argument that holds a
+  whole-number literal.** Kotlin tries the import, then the package, then
+  its library, and gives a literal the type that parameter wants, so an
+  imported `total(List<Long>)` takes `total(listOf(1, 2))` before the
+  package's `total(List<Int>)`, which Kogo called. It completes "An
+  overload is chosen by fit" (15 Nov), which held only for a bare
+  literal. The rule is about the text, so it refuses calls on which the
+  two agree: `rate(n + 1)` with an `n: Int`, and `rate(x + 1)` with an
+  `x: Long`. A `val` for the argument ends it, since both languages type
+  that alone. Not taken: reading the argument again as the dropped
+  parameter wants, since Kogo refuses `listOf(1, 2)` as a `List<Long>`;
+  `own-import` for a fun, which leaves an extension beside the prelude's.
+- **Two candidates of the prelude's are left out of it**, or
+  `max(n + 1, 2)` is refused: they are one scope in Kotlin, which takes
+  the `Int` one as Kogo does.
+- **An `Either`'s `value` does not narrow**, against "a path of a data
+  class's constructor `val`s" (15 Nov): it is Arrow's, and Kotlin
+  narrows no other module's property, so `e.value.label` was the
+  variant's own where Kotlin calls the extension.
+- **A Go package's alias never ends in `_`, and is never `a` or `b`.** A
+  local is its name with `_` after it, and `a` and `b` are an `Equal`'s
+  two values: Go took the package for the value and called its member.
+
+Reopens if a literal comes to follow the type wanted inside an
+expression, or if ports keep meeting the first rule where the two agree.

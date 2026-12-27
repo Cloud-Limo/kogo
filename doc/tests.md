@@ -379,7 +379,7 @@ reach for the savepoints kept in hand (section 8).
 **What a call left** (DEV-1628, spec/16-tests.md 16.7) costs a run
 its own copy of the template with a trigger on each table, 50 to
 110 ms, and the triggers' writes, about 0.3 s over cusoon2's port at
-load 7; then two reads of the log's newest row a call or a pass, 0.3
+load 7; then two reads of the log's end a call or a pass, 0.3
 to 0.8 s over the port's 2,059 calls and 235 passes (DEV-1622's
 second sketch, under load 2.5 to 4.7). Reading a list costs about a
 millisecond. Greg: "irrelevant".

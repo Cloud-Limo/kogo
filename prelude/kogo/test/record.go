@@ -20,9 +20,9 @@ import (
 // Once a run the runner copies the template and puts a trigger on
 // each listed table of the copy, which writes each row's before and
 // after, as JSON, to a log in it; every committing test's copy is made
-// from that one. A call's window is the log's newest row before and
-// after it (wrote.go), and its list is the log's rows in the window,
-// folded to each row's first before and last after.
+// from that one. A call's window is the log's rows past its start,
+// seen at its end (wrote.go), and its list is those rows, folded to
+// each row's first before and last after.
 
 // Unlisted names what no list holds, a table as "session" or a column
 // as "session.seen_at": the test main sets it before test.Run, as it
@@ -164,10 +164,9 @@ func (c *copies) tables(ctx context.Context, conn *pgx.Conn) []listed {
 
 func literal(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
-// folded gives each row written in the log past $1 and up to $2, but
-// those numbered in $3: by its table and key, the row
-// before its first write and after its last. An update that moves the
-// key is a row gone and a row come.
+// folded gives each row written in the log's rows numbered in $1: by
+// its table and key, the row before its first write and after its last.
+// An update that moves the key is a row gone and a row come.
 const folded = `
 	with e as (
 		select l.n, t.label, t.omit, v.k, v.was, v.now
@@ -180,17 +179,15 @@ const folded = `
 			lateral (values (1, k.ko, l.was, case when k.kn = k.ko then l.now end),
 				(2, k.kn, case when k.kn = k.ko then l.was end, l.now)) v (i, k, was, now)
 		where v.k is not null and (v.i = 1 or k.ko is distinct from k.kn)
-			and l.n > $1 and l.n <= $2
-			and l.n <> all($3)),
+			and l.n = any($1)),
 	net as (
 		select label, omit, k, (array_agg(was order by n))[1] as was, (array_agg(now order by n desc))[1] as now
 		from e group by label, omit, k)
 	select label, (was - omit)::text, (now - omit)::text from net`
 
-// between gives each row written in the log past from and up to to,
-// but those left out.
-func between(ctx context.Context, pool *pgxpool.Pool, from, to int64, out []int64) []change {
-	rows, err := pool.Query(ctx, folded, from, to, out)
+// between gives each row written in the log's rows of these numbers.
+func between(ctx context.Context, pool *pgxpool.Pool, numbers []int64) []change {
+	rows, err := pool.Query(ctx, folded, numbers)
 	if err != nil {
 		panic(fmt.Sprintf("the runner could not read its record of the test's writes: %v", err))
 	}

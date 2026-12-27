@@ -372,7 +372,7 @@ func NewHandler[Env any](t Table[Env], pool *pgxpool.Pool, env Env, log *slog.Lo
 // pooled is the Db of a server over pool, which it checks.
 func pooled(pool *pgxpool.Pool) kogo.Db {
 	if pool != nil {
-		kogo.CheckPool(pool)
+		kogo.CheckPool(pool, true)
 	}
 	return kogo.NewDb(context.Background(), pool)
 }

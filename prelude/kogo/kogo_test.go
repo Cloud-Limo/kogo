@@ -836,7 +836,7 @@ func TestCheckPool(t *testing.T) {
 					t.Errorf("CheckPool says %s, want %s", p, c.want)
 				}
 			}()
-			CheckPool(pool)
+			CheckPool(pool, true)
 		}()
 		pool.Close()
 	}

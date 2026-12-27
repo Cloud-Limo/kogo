@@ -397,6 +397,7 @@ func TestLiteralInArgument(t *testing.T) {
 		src(long, int, "g(n) + g(x) + g(1L + 2L) + g(n + n)"),
 		src(long, int, "\"${max(n + 1, 2)} ${max(x + 1, 2)}\"")+"\n---\npackage kogo\nexternal fun max(a: Int, b: Int): Int\nexternal fun max(a: Long, b: Long): Long", // the prelude's own pair
 		src("fun g(x: List<Long>, k: String): String = k", "fun g(x: List<Int>, k: Int): String = \"\"", "g(listOf(1), n)"),
+		src(long, int, "g(if (s == \"\") n else n)"),
 		src("fun g(x: Long, k: Long): String = \"\"", int+"\nfun g(x: Int, k: () -> Int): String = \"\"", "g(1 + 2) { 3 }"),
 	)
 	refused(t, [][3]string{
@@ -413,7 +414,13 @@ func TestLiteralInArgument(t *testing.T) {
 		// A parameter that takes more than the other's; and the Long kept.
 		{src("fun g(x: Long?): String = \"far\"", int, "‸g(1 + 2)"), "ambiguous-call", ""},
 		{src(long, int, "‸g(x + 1)"), "ambiguous-call", ""},
+		// Beside an argument that fits both, and a lambda, still read.
+		{src("fun g(x: Long, k: String): String = k", "fun g(x: Int, k: String): String = k", "‸g(1 + 2, s)"), "ambiguous-call", ""},
+		{src("fun g(x: Long, k: () -> Int): String = \"\"", "fun g(x: Int, k: () -> Int): String = \"\"", "‸g(1 + 2) { 3 }"), "ambiguous-call", ""},
 	})
+	if _, errs := run(t, src("fun g(x: Long, k: () -> Int): String = \"\"", "fun g(x: Int, k: () -> Int): String = \"\"", "g(1 + 2) { none }")); len(errs) != 2 {
+		t.Errorf("the lambda's own error is not told: %v", errs)
+	}
 }
 
 // An imported val that holds a function is called before the file's

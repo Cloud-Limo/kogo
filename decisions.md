@@ -4519,10 +4519,8 @@ The lead ruled finding 11; the agent's, for the rest.
 - **Each `$name` is checked where it is written**, by the byte offset of each `PARAM`
   in Postgres's tree against where the rewrite put it, and no SQL text is read. Not taken:
   a scan of the literal for quotes, which re-implements Postgres's lexer. A cast moves an
-  untyped `PARAM`'s location to the cast's start (`cast(` or `text(`), so each location
-  claims the first unclaimed `$name` of its number at or after it, and one left over is
-  refused. Not taken: matching offsets exactly, which refused `cast($x as int)`. A `$x`
-  in a comment inside a cast, `cast(/* $x */ $x as int)`, is refused at the real `$x`.
+  untyped `PARAM`'s location to the cast's start (`cast(` or `text(`), so a `$name` with no
+  `PARAM` at its place is asked of Postgres (DEV-2254, below).
 - **A syntax error at a parameter gets the hint for a `$` as text**, since a dollar
   quote's tag, `$q$`, reads as one: told by the error's offset being a parameter's. Not
   taken: telling a dollar quote from the text, which is more reading of SQL text. A real
@@ -10100,32 +10098,10 @@ What the issue left open:
 
 Reopens if Kogo reads any of the four as Kotlin does instead.
 
-## A $name Postgres dropped as an equal, and two messages (DEV-1796), 15 Dec 2026
+## Two messages for a $ as text (DEV-1796), 15 Dec 2026
 
-The agent's, on DEV-1781's findings 3, 5 and 6.
+The agent's, on DEV-1781's findings 5 and 6.
 
-- **A `$name` left unclaimed by the tree is asked of Postgres again.**
-  Where `group by`, `order by`, `distinct on`, a window or an
-  aggregate's `order by` holds an expression equal to one Postgres
-  already has, it drops the second from its tree, and its `PARAM` with
-  it. Where any `$name` of a number is unclaimed, each of that
-  number's is prepared again alone under a number of its own and the
-  type Postgres gave the first: a comment between a cast and its
-  parameter takes the cast's claim, so the one left unclaimed may be
-  the real one. The statement prepared once already, so the probe
-  refused (42803 in `group by`, where the two now differ) or holding a
-  `PARAM` of the new number is a parameter read; one taken with no
-  such `PARAM` is not read. Given the type, one Postgres could not type
-  alone (`order by $x is null`) still reads as read, and gets the
-  untyped refusal. One round trip per `$name` asked, so a statement
-  with every one claimed pays nothing. Not taken: the probe untyped,
-  read as unseen on 42P18, which takes such a `$x` for one in a
-  comment; probing only the unclaimed `$name`, which lets the comment
-  in a cast through; reading the raw parse tree, which Postgres 18
-  does not print (`debug_print_raw_parse` is gone); matching the
-  dropped expression to the kept one in the analysed tree, which must
-  know every place Postgres matches and every spelling it takes as
-  one, `$x::int` beside `cast($x as integer)`.
 - **A `$` in a quoted name is refused with how to write it**, not taken
   as text. Told from Postgres's refusal, whose message quotes the name
   with the `$1` Kogo put there (`relation "my$1" does not exist`), and
@@ -10133,8 +10109,7 @@ The agent's, on DEV-1781's findings 3, 5 and 6.
   as text, which needs the Kogo parser to read SQL's quoted names and
   the pass to scan the literal, the reading of SQL text DEV-1154
   declined. A quoted alias, `as "x$y"`, which Postgres takes, is
-  refused as a parameter it does not see, whose message now names a
-  quoted name too.
+  refused as a parameter it does not see.
 - **A syntax error at a `$` just after a parameter gets the hint as
   one at it.** `$q$ hello $q$` is sent as `$1$ hello $1$`, and
   Postgres's error lies at the `$` after `$1`; one at any other byte
@@ -10142,8 +10117,7 @@ The agent's, on DEV-1781's findings 3, 5 and 6.
   quote from the text. The hint for a `$1` Postgres quotes back says
   "inside quotes", since a string's text is quoted back the same way.
 
-Reopens if Postgres prints its raw tree again, or a quoted name with a
-`$` is met in a schema Kogo must read.
+Reopens if a quoted name with a `$` is met in a schema Kogo must read.
 
 ## A column typed by its type, not its name or a cast (DEV-1797), 15 Dec 2026
 
@@ -11382,3 +11356,39 @@ was, since `act` was then called again at each lease.
 
 Reopens if an application must have its own record of a failure whatever
 its `failed` meets.
+
+## A $name is a parameter only at a parameter's own place (DEV-2254), 27 Dec 2026
+
+DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
+
+- **A `$name` with no `PARAM` of its number at exactly its place in the
+  tree is asked of Postgres**, by preparing the statement with the letter
+  `a` put after it, and is a parameter only if that is a syntax error
+  (42601) at the name's own place. The tree has none there for one under
+  `cast($x as t)`, which takes the cast's place, and for one in an
+  expression that a `group by`, `order by`, `distinct on` or window
+  repeats, which Postgres drops. In a string, a name or a comment the
+  letter is more text. One round trip per `$name` asked. This replaced
+  two rules, each of which let text through as `$1`: a place in the tree
+  claimed the next `$name` of its number (DEV-1154), and `cast($n as int)
+  between` gives one `$n` two places; and one unclaimed was prepared
+  under a number of its own, any refusal read as seen (DEV-1796), and a
+  string or a name written twice is refused so too.
+- **Not taken**: the old probe held to 42803 and 42P10, which a string
+  repeated in `group by` gives too; the probe `$1$1`, which reads
+  `U&'$$1' uescape '$'` as a parameter; a letter that is no hex digit,
+  which breaks an escape that began at the name; matching the dropped
+  expression to the kept one in the tree, which must know every place
+  Postgres matches; reading the raw parse tree, which Postgres 18 does
+  not print.
+- **The pass sets `client_encoding` to UTF8 on its own connection**, over
+  the connection string's: in LATIN1 Postgres counts an accented letter
+  as two, and a true parameter after one was refused.
+- **A database whose own encoding is not UTF8 is refused in `Connect`.**
+  Postgres converts the statement to it, so the tree's places count
+  other bytes than Kogo's: after an accented letter in LATIN1 a quoted
+  `$x` passed, and `id = 12;` was emitted as `id = 1`. Not taken: the
+  session's encoding left alone, which refuses a true parameter;
+  leaving it, a wrong statement in silence.
+
+Reopens if Postgres prints its raw tree again.

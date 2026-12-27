@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -110,13 +110,17 @@ func Connect(ctx context.Context, connString string) (*Checker, error) {
 	cfg.RuntimeParams["debug_print_parse"] = "on"
 	cfg.RuntimeParams["debug_pretty_print"] = "off"
 	cfg.RuntimeParams["client_min_messages"] = "log"
+	cfg.RuntimeParams["client_encoding"] = "UTF8" // in another, Postgres may count an accented letter as two
 	if c.conn, err = pgx.ConnectConfig(ctx, cfg); err != nil {
 		return nil, err
 	}
 	var version int
-	err = c.conn.QueryRow(ctx, "select current_setting('server_version_num')::int").Scan(&version)
+	var encoding string
+	err = c.conn.QueryRow(ctx, "select current_setting('server_version_num')::int, current_setting('server_encoding')").Scan(&version, &encoding)
 	if err == nil && version < 180000 {
 		err = fmt.Errorf("Postgres 18 or later is needed, this is %d", version)
+	} else if err == nil && encoding != "UTF8" { // Postgres would count a parse tree's places in bytes of another text
+		err = fmt.Errorf("a database whose encoding is UTF8 is needed, this one's is %s: create one with create database <name> encoding 'UTF8' template template0", encoding)
 	}
 	if err == nil { // initdb's casts, below FirstNormalObjectId
 		var funcs []int32
@@ -182,40 +186,24 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 		return nil, errors.New("Postgres sent no parse tree for the statement, so what can be null is unknown: " +
 			"connect to it directly, since a pooler can drop the session's debug_print_parse and client_min_messages")
 	}
-	// Each $name or ${expr} must be a parameter where it is written: a
-	// name written twice is one parameter, so one inside a quoted string
-	// would otherwise be hidden by the other. A cast moves a parameter's
-	// location to its own start, so each location claims the first
-	// unclaimed edit of its number at or after it. Where an expression
-	// of group by, order by, distinct on or a window equals one Postgres
-	// already holds, it keeps that one and drops the other's parameter
-	// from its tree; an edit left unclaimed is asked of Postgres (seen).
+	// A parameter is one only where Postgres reads one: a $name inside
+	// a quoted string, a name or a comment is rewritten too, and one
+	// beside a real parameter of its number would hide behind it. The
+	// tree gives each parameter's place, but for one under a cast in
+	// the function form, which takes the cast's, and one in an
+	// expression that group by, order by, distinct on or a window
+	// repeats, which Postgres drops; each of those is asked (read).
 	at := map[int]int{}
 	query.params(at)
-	claimed := make([]bool, len(edits))
-	for _, loc := range slices.Sorted(maps.Keys(at)) {
-		for i, e := range edits {
-			if !claimed[i] && e.n == at[loc] && e.at >= loc {
-				claimed[i] = true
-				break
-			}
+	for i, e := range edits {
+		if at[e.at] == e.n {
+			continue
 		}
-	}
-	// A comment between a cast and its parameter takes the cast's
-	// claim, so every edit of a number with one unclaimed is asked.
-	ask := map[int]bool{}
-	for i, e := range edits {
-		ask[e.n] = ask[e.n] || !claimed[i]
-	}
-	for i, e := range edits {
-		if ask[e.n] {
-			if seen, err := c.seen(ctx, sql, e, sd.ParamOIDs); err != nil {
-				return nil, err
-			} else if seen {
-				continue
-			}
+		if read, err := c.read(ctx, sql, e); err != nil {
+			return nil, err
+		} else if !read {
 			return nil, &Error{spans[i].Start, "sql-parameter-syntax", fmt.Sprintf(
-				"Postgres does not see %s as a parameter: it is inside a quoted string, a quoted name or a comment; %s",
+				"Postgres does not see %s as a parameter: it is inside a quoted string, a name or a comment; %s",
 				literal[spans[i].Start:spans[i].End], dollarText)}
 		}
 	}
@@ -455,27 +443,20 @@ func (c *Checker) prepare(ctx context.Context, sql string, n int) (
 	}
 }
 
-// seen says whether Postgres reads the parameter of edit e where it
-// is written, by preparing sql again with that one occurrence given a
-// number of its own and the type Postgres gave e's. The statement
-// prepared before, so one Postgres does not read changes nothing and
-// is absent from the tree. One it reads is in the tree, or makes an
-// expression unequal to the one it was dropped for, which Postgres
-// may refuse (42803 in group by).
-func (c *Checker) seen(ctx context.Context, sql string, e edit, oids []uint32) (bool, error) {
-	k := len(oids) + 1
-	probe := sql[:e.at] + "$" + strconv.Itoa(k) + sql[e.at+len("$"+strconv.Itoa(e.n)):]
-	c.tree = ""
-	_, err := c.conn.PgConn().Prepare(ctx, "", probe, append(slices.Clone(oids), oids[e.n-1]))
+// read says whether Postgres reads a parameter at edit e, by preparing
+// sql with a letter put after it. Where it is a parameter that is
+// trailing junk, a syntax error at the parameter's own place; inside a
+// string, a name or a comment it is one more letter of the text. The
+// letter is a hex digit, which no U& string takes for its escape and
+// which leaves an escape that began there one.
+func (c *Checker) read(ctx context.Context, sql string, e edit) (bool, error) {
+	end := e.at + len("$"+strconv.Itoa(e.n))
+	_, err := c.conn.PgConn().Prepare(ctx, "", sql[:end]+"a"+sql[end:], nil)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
-		return true, nil
-	} else if err != nil {
-		return false, err
+		return pgErr.Code == "42601" && int(pgErr.Position) == utf8.RuneCountInString(sql[:e.at])+1, nil
 	}
-	at := map[int]int{}
-	parseTree(c.tree).params(at)
-	return slices.Contains(slices.Collect(maps.Values(at)), k), nil
+	return false, err
 }
 
 func spelling(p Param) string {

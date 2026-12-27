@@ -10837,3 +10837,25 @@ Reopens if a program needs a longer text of one of the three.
   or a template of its data class, as in Kotlin, and the spec says so
   (the lead's ruling). Not taken: refusing it, 8 lines, where Kotlin
   passes.
+## Go's standard logger is sent nowhere (DEV-2279), 27 Dec 2026
+
+- **Making a `kogo.http` handle sends Go's standard logger nowhere, for
+  the whole process**, and each line dropped is one line of the handle's
+  log, without its text. After a call that succeeded, a service that
+  sends the request back on the kept connection had Go's transport write
+  it there, up to 4 KiB, with the handle's query and headers (DEV-2225,
+  1). Greg's ruling. Not taken: a new connection for every call, about
+  45 ms to `api.stripe.com` and 120 ms to `maps.googleapis.com` before a
+  request can go; each `main` doing it for itself, which one can forget.
+- **It is done where a handle is made, and not when the package loads**:
+  the handle has the log that says so, and only its transport writes
+  there what holds a credential. A `main` that calls `slog.SetDefault`
+  after it moves Go's logger back to a log of its own.
+- **A handle whose log is Go's own default writes text on standard
+  error**: that default writes through the standard logger, and a dropped
+  line would wait for ever on its lock. Not taken: refusing it, where
+  `Log` may be left out.
+
+Reopens if a line of Go's own is needed. Greg: "I am just wary of turning
+the Go logging off. We do not need it now, but may need it later. I agree
+to this but put my reservation as a comment for our future selves."

@@ -2711,19 +2711,21 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   `main`'s, or gitleaks's own while `main` has none; a `gitleaks:allow` comment counts;
   and the commits are read from the git directory, where a `.gitleaksignore` or a `-diff`
   in `.gitattributes` is not seen, with what a merge commit itself changed and binary
-  files in the diff. Until then a six-line `.gitleaks.toml` on the branch passed it. A
+  files in the diff. Until then a six-line `.gitleaks.toml` on the branch passed it. The
+  commits' messages are searched too (DEV-2282), being published as the code is. A
   false finding is let through by a `.gitleaks.toml` merged to `main` first. Not covered:
-  the paths gitleaks's default rules skip, such as `go.sum` and images; commit messages;
-  and an edit to `mise-tasks/leaks` itself, since the merge check runs the branch's own
-  copy: the Code review holds that.
+  the paths gitleaks's default rules skip, such as `go.sum` and images, and an edit to
+  `mise-tasks/leaks` itself, since the merge check runs the branch's own copy: the Code
+  review holds that.
 - **The four tools install only against a checksum in `mise.lock`** (DEV-2266):
   `locked = true` refuses a platform the lock has not got, or a version changed without
   `mise lock`. Without it mise installs what the download site serves and writes that into
   the lock. It holds linux-x64, the runs' boxes, and linux-arm64, the dev VM. Not taken:
   a Mac's platforms, since nobody builds Kogo on one.
-- **The `go` line stays at 1.27.4** (DEV-2266): it is only the floor an outside builder
-  may use, ours is pinned at 1.27.5 in `.mise.toml`, and raising it takes cusoon2's
-  first. Reopens if someone outside builds Kogo.
+- **Both `go` lines say 1.27.5, the Go `.mise.toml` pins** (DEV-2282), in place of
+  DEV-2266's 1.27.4, under which Kogo's code reaches four known holes; cusoon2's moved
+  first. **A Go dependency has no cool-down**: it is pinned exactly, fetching it runs no
+  code, and a published version cannot be swapped.
 - **The light rule extends rule 1 rather than becoming a rule of its own,** so the rules
   keep their numbers, which reviews cite.
 
@@ -5258,6 +5260,7 @@ twice.
   panic and so it was never live. Not taken: reading the call's
   result, `Either<E, A>`, which says the same and changed the
   messages of the cases already tested.
+
 ## A forgotten `bind` in a list or an unread val (DEV-1390), 1 Dec 2026
 
 - **A statement whose type holds an `Either` in a type argument is
@@ -5623,6 +5626,7 @@ to 3.7).
   makes a stand-in answer, calls none (16.1). Not taken: a check of
   its own, `action-kept` for `first`, of about 10 lines, for a block
   no test can reach. Reopens with `serve`, whose act a test calls.
+
 ## The runner's rulings, first sitting (DEV-1141), 1 Dec 2026
 
 Greg's, in the guide's sitting on the sketch's twelve gaps (DEV-1141's
@@ -5951,6 +5955,7 @@ unbuilt (gaps 6 and 7).
   guard would otherwise turn every record away. Not taken: requiring
   `timestamptz` of full precision, which the checker would have to
   hold every effect's table to.
+
 ## The SMTP binding, `Smtp` and `send` (DEV-1439), 1 Dec 2026
 
 - **`NotSent` lasts until the message's end is written**, and any
@@ -5998,6 +6003,7 @@ unbuilt (gaps 6 and 7).
 - **`examples/30_mail.kg` sends**, an action fun that sorts each
   `SmtpFailure`, so the emitted Go is built against `Smtp_Send`; its
   two imports move the lines `cmd/kogo-sql`'s test names by two.
+
 ## `call`, the test of an operation through its row (DEV-1433), 1 Dec 2026
 
 The form is Greg's ruling of 1 Dec 2026 on DEV-1141 and `doc/tests.md`
@@ -7819,6 +7825,7 @@ on the defaults; the rest stand until he reopens them.
   its place, and overrides the naming rule of DEV-830 when it is
   built); a README in the spec in place of the prelude's; pgcrypto as
   sketched.
+
 ## kogo migrate (DEV-1659), 10 Dec 2026
 
 Greg's ruling of 11 Dec 2026 on DEV-1641 (section 1, 7; section 3,
@@ -9066,6 +9073,7 @@ one. The default now sees each property before it as a parameter.
 
 Reopens if Kotlin's order of a call's defaults is found to differ from
 the one written here.
+
 ## A bare name Kotlin finds on an implicit this (DEV-1794)
 
 DEV-1780's finding 2: `val zone: ZoneId` read as `zone` in a
@@ -9112,6 +9120,7 @@ prelude, which mends only the names added.
 Reopens when the prelude gains a type with members (the list is made
 again), or if a port's name is refused that Kotlin's metadata would
 show is no extension on the receiver.
+
 ## A property that holds a function, and ::name of a local fun (DEV-1793), 15 Dec 2026
 
 DEV-1780's findings 1 and 4: `deal.test(x)` called an extension
@@ -10502,6 +10511,7 @@ From DEV-2222's attack on the server, and the lead's rulings on it.
 
 Reopens if a service must be told apart by what it answered in place of
 HTTP.
+
 ## A row failed by its id, and updated once (DEV-2255), 27 Dec 2026
 
 The last transaction that fails an effect's row (DEV-2162) needed two
@@ -10596,6 +10606,7 @@ served program's role could write (DEV-2227, findings 1 to 3 and 7).
   database before a deploy. Not taken: leaving that to the next run,
   which finds it with the program stopped. Reopens if deploys log in as
   several roles that share an owner.
+
 ## The printed table names every fun with its package (DEV-2229), 27 Dec 2026
 
 DEV-2212 and DEV-2221 showed that `import` lines alone could put a gate
@@ -10725,6 +10736,7 @@ could end the process, since a race in Go tears a value.
 
 Reopens if a port needs a lambda to assign a `var` where neither a `for`
 nor an answered value will do.
+
 ## A list's environment holds no function, Db, Tx or walled class (DEV-2272), 27 Dec 2026
 
 Greg, 27 Dec 2026, in the sitting on DEV-2269. Every request reaches
@@ -10751,6 +10763,7 @@ whose constructor is marked or private (DEV-2221's D).
 
 Reopens if a program needs one of these in an environment, or a gate is
 found to write through an interface the environment holds.
+
 ## A name Kotlin or the emitted Go reads as another (DEV-2260), 27 Dec 2026
 
 DEV-2223's findings 2 and 3, and DEV-2224's 2 and 3.
@@ -10784,6 +10797,7 @@ DEV-2223's findings 2 and 3, and DEV-2224's 2 and 3.
 
 Reopens if a literal comes to follow the type wanted inside an
 expression, or if ports keep meeting the first rule where the two agree.
+
 ## A catalog's name is never kogo schema's source (DEV-2265), 27 Dec 2026
 
 DEV-2227's finding 6: a newline in a table's or a type's name put its
@@ -10802,6 +10816,7 @@ second line into `schema.kg` as Kogo, which `kogo check` took.
   comment an application has committed.
 
 Reopens when an application has an enum it cannot rename.
+
 ## Three functions' lengths are capped (DEV-2274), 27 Dec 2026
 
 DEV-2224's finding 4, and Greg's ruling on it in DEV-2269, piece 9.
@@ -10819,6 +10834,7 @@ DEV-2224's finding 4, and Greg's ruling on it in DEV-2269, piece 9.
   passing it ends the process too.
 
 Reopens if a program needs a longer text of one of the three.
+
 ## A list, a marker and a gate, held to their rules (DEV-2259), 27 Dec 2026
 
 - **An `api` and a `commands` list use each marked fun they name**, as a

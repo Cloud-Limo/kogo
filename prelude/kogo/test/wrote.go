@@ -39,13 +39,13 @@ type watch struct {
 }
 
 // A window is one call's or one pass's place in the record: the log's
-// newest row before it and after it, less the spans a stand-in's first
-// block wrote while it was out. It is nil outside a committing test.
+// newest row before it and after it, less the rows a stand-in's first
+// block committed while it was out. It is nil outside a committing test.
 type window struct {
 	w        *watch
 	held     held // the operation or the queue whose writes these are
 	from, to int64
-	out      [][2]int64
+	out      []int64 // never nil, which Postgres would read as null
 }
 
 // The state of the run's record: the test at hand, the windows open
@@ -76,10 +76,10 @@ type opLedger struct {
 	read        bool
 }
 
-// at is the record's newest row.
-func (w *watch) at() int64 {
+// at is the record's newest row, but for those left out.
+func (w *watch) at(out []int64) int64 {
 	var n int64
-	if err := w.pool.QueryRow(w.ctx, "select coalesce(max(n), 0) from kogo_test.log").Scan(&n); err != nil {
+	if err := w.pool.QueryRow(w.ctx, "select coalesce(max(n), 0) from kogo_test.log where n <> all($1)", out).Scan(&n); err != nil {
 		panic(fmt.Sprintf("the runner could not read its record of the test's writes: %v", err))
 	}
 	return n
@@ -93,7 +93,7 @@ func open(op held) *window {
 	if w == nil {
 		return nil
 	}
-	c := &window{w: w, held: op, from: w.at()}
+	c := &window{w: w, held: op, from: w.at([]int64{}), out: []int64{}}
 	writes.Lock()
 	writes.opened = append(writes.opened, c)
 	writes.Unlock()
@@ -107,11 +107,11 @@ func (c *window) shut(answered bool) {
 	if c == nil {
 		return
 	}
-	c.to = c.w.at()
+	c.to = c.w.at(c.out)
 	writes.Lock()
 	defer writes.Unlock()
 	writes.opened = slices.DeleteFunc(writes.opened, func(o *window) bool { return o == c })
-	if !answered || !c.grew() {
+	if !answered || c.to == c.from {
 		return
 	}
 	l := writes.ledger[c.held]
@@ -126,7 +126,11 @@ func (c *window) shut(answered bool) {
 }
 
 // aside runs a stand-in's first block, whose writes are the test's and
-// in no open window's list.
+// in no open window's list. The rows left out are those seen after it
+// and not before it, each by its number: a row is numbered when it is
+// written and seen when it commits, so one the call wrote before it
+// asked, in a transaction still open, may be numbered among them and
+// is the call's.
 func aside(block func()) {
 	writes.Lock()
 	open := slices.Clone(writes.opened)
@@ -135,31 +139,24 @@ func aside(block func()) {
 		block()
 		return
 	}
-	from := open[0].w.at()
+	w := open[0].w
+	from := w.at([]int64{})
 	block()
-	to := open[0].w.at()
-	if to > from {
-		writes.Lock()
-		for _, c := range open {
-			c.out = append(c.out, [2]int64{from, to})
-		}
-		writes.Unlock()
+	var its []int64
+	if err := w.pool.QueryRow(w.ctx, "select array_agg(n) from kogo_test.log where n > $1", from).Scan(&its); err != nil {
+		panic(fmt.Sprintf("the runner could not read its record of the test's writes: %v", err))
 	}
-}
-
-// grew says whether the window's own writes grew the log.
-func (c *window) grew() bool {
-	n := c.to - c.from
-	for _, s := range c.out {
-		n -= s[1] - s[0]
+	writes.Lock()
+	for _, c := range open {
+		c.out = append(c.out, its...)
 	}
-	return n > 0
+	writes.Unlock()
 }
 
 // lines is what the window left, a line each. A window the log did
 // not grow in costs no read.
 func (c *window) lines() kogo.List[string] {
-	if !c.grew() {
+	if c.to == c.from {
 		return kogo.List[string]{}
 	}
 	return lines(between(c.w.ctx, c.w.pool, c.from, c.to, c.out))

@@ -55,9 +55,7 @@ type change struct {
 // It is named as a copy with the count 0, so that the next run's sweep
 // drops one a killed run left.
 func (c *copies) record(ctx context.Context, own string) {
-	if _, err := c.pool.Exec(ctx, "create database "+quote(own)+" template "+quote(c.template)); err != nil {
-		panic(copyRefused(c.template, err))
-	}
+	c.create(ctx, own, c.template)
 	var acting string
 	if err := c.pool.QueryRow(ctx, "select current_user").Scan(&acting); err != nil {
 		panic(err)
@@ -167,7 +165,7 @@ func (c *copies) tables(ctx context.Context, conn *pgx.Conn) []listed {
 func literal(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
 // folded gives each row written in the log past $1 and up to $2, but
-// in the spans from $3 to $4 left out: by its table and key, the row
+// those numbered in $3: by its table and key, the row
 // before its first write and after its last. An update that moves the
 // key is a row gone and a row come.
 const folded = `
@@ -183,38 +181,34 @@ const folded = `
 				(2, k.kn, case when k.kn = k.ko then l.was end, l.now)) v (i, k, was, now)
 		where v.k is not null and (v.i = 1 or k.ko is distinct from k.kn)
 			and l.n > $1 and l.n <= $2
-			and not exists (select from unnest($3::int8[], $4::int8[]) x (lo, hi) where l.n > x.lo and l.n <= x.hi)),
+			and l.n <> all($3)),
 	net as (
 		select label, omit, k, (array_agg(was order by n))[1] as was, (array_agg(now order by n desc))[1] as now
 		from e group by label, omit, k)
 	select label, (was - omit)::text, (now - omit)::text from net`
 
 // between gives each row written in the log past from and up to to,
-// but in the spans left out.
-func between(ctx context.Context, pool *pgxpool.Pool, from, to int64, aside [][2]int64) []change {
-	lo, hi := []int64{}, []int64{}
-	for _, s := range aside {
-		lo, hi = append(lo, s[0]), append(hi, s[1])
-	}
-	rows, err := pool.Query(ctx, folded, from, to, lo, hi)
+// but those left out.
+func between(ctx context.Context, pool *pgxpool.Pool, from, to int64, out []int64) []change {
+	rows, err := pool.Query(ctx, folded, from, to, out)
 	if err != nil {
 		panic(fmt.Sprintf("the runner could not read its record of the test's writes: %v", err))
 	}
 	defer rows.Close()
-	var out []change
+	var changes []change
 	for rows.Next() {
 		var c change
 		if err := rows.Scan(&c.label, &c.was, &c.now); err != nil {
 			panic(err)
 		}
 		if string(c.was) != string(c.now) {
-			out = append(out, c)
+			changes = append(changes, c)
 		}
 	}
 	if err := rows.Err(); err != nil {
 		panic(fmt.Sprintf("the runner could not read its record of the test's writes: %v", err))
 	}
-	return out
+	return changes
 }
 
 // lines writes changes as a test reads them: "parcel.status =

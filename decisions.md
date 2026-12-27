@@ -5863,8 +5863,16 @@ and the switches made for measuring.
   copy made ahead, which run 4 measured at 52 ms to 34 ms a test.
 - **The sweep is the sketch's**: at a run's first committing test, a
   copy named for a pid that is no process on this machine is dropped,
-  unless a session is on it. Reopens when two machines run tests
-  against one server.
+  unless a session is on it. A copy is known by the comment the runner
+  puts on it, or on the run's own copy, `<template>_<pid>_0`, as well
+  as by its name (DEV-2264), since the name alone dropped an archive
+  named `<template>_2026_12`. The run's own copy counts because a run
+  killed while a test's copy is made leaves that one with no comment.
+  The sweep lists such copies once it has dropped the run's own, since
+  that drop waits for Postgres to end the copying: listed before, one
+  still being made was missed, and nothing was left to know it by. A
+  run killed while its own copy is made, once a run, leaves one no
+  sweep drops. Reopens when two machines run tests against one server.
 - **`committing` is listed in `check`'s sorting of bindings that take
   a lambda as run "by the test runner"**, beside `test`'s "with a
   Tx": it keeps its lambda for the runner, which runs it once.
@@ -7139,10 +7147,13 @@ DEV-1542 and DEV-1545, whose entries were deleted (DEV-2128).
   say all it left (form 2), which makes every test of something else
   fail when an operation writes one more column.
 - **A call is marked by two reads of the log's newest row**, and
-  nothing outside `kogo.test` changes. Not taken: a tag on each of the
-  call's transactions, `set local kogo_test.call`, which costs less
-  (0.08 s a run of the port to 0.3 to 0.8 s) but puts a test's hook in
-  `kogo.Db`'s begin and a setting the program's SQL could read.
+  nothing outside `kogo.test` changes. What a `first` block committed
+  is left out row by row, by number (DEV-2264): a span of numbers also
+  held what the call had written and not yet committed. Not taken: a tag
+  on each of the call's transactions, `set local kogo_test.call`, which
+  costs less (0.08 s a run of the port to 0.3 to 0.8 s) but puts a
+  test's hook in `kogo.Db`'s begin and a setting the program's SQL could
+  read.
 - **The window rides in the field of the name's tag**, which the
   emitter leaves blank (`_ struct{}`): `Called.Ok`, `Called.Refused`
   and `Served` name it `w` or `mark`. `==` passes over an unexported

@@ -69,25 +69,26 @@ another test's.
   and `alter role … in database … set`), which `create database …
   template` does not: the runner reads them once and sets them on
   each copy (as run 4 built it).
-- The tests' role may create a database, and needs nothing to signal
-  with. In this repository `mise run testdb` makes
-  `kogo_test_NNN_template` from `testdata/schema.sql`, shuts it to
-  connections and grants that. Where an autovacuum worker is on a copy
-  the forced drop is refused, for a role without `pg_signal_backend`;
-  the runner then ends the role's own sessions on it and drops it
-  without force, which cancels the worker and waits up to 5 s for any
-  other session (DEV-1451). Postgres 18's
+- The tests' role may create a database, owns the template or finds it
+  marked `is_template`, and needs nothing to signal with. In this
+  repository `mise run testdb` makes `kogo_test_NNN_template` from
+  `testdata/schema.sql`, shuts it to connections and grants that. Where
+  an autovacuum worker is on a copy the forced drop is refused, for a
+  role without `pg_signal_backend`; the runner then ends the role's own
+  sessions on it and drops it without force, which cancels the worker
+  and waits up to 5 s for any other session (DEV-1451). Postgres 18's
   `pg_signal_autovacuum_worker` does not let the forced drop through.
 - A copy is named for the template, the run's process and a count, and
   dropped `with (force)` when its test ends. At its first committing
-  test a run drops the copies whose process is no process of this
-  machine, ending no session and keeping a copy that has one (as run 4
-  built it). **The sweep is safe on one machine** (the lead, 1 Dec
-  2026), and the spec says so: a run on another machine against the
-  same server would look dead to it, and a copy in its first
-  milliseconds, made and not yet connected to, could be dropped.
-  Postgres records no time a database was made, so there is no sweep
-  by age.
+  test a run drops the copies, each known by its name and the comment
+  the runner puts on it, or on the same run's copy with the count 0,
+  whose process is no process of this machine, ending no session and
+  keeping a copy that has one (as run 4 built it).
+  **The sweep is safe on one machine** (the lead, 1 Dec 2026), and the
+  spec says so: a run on another machine against the same server would
+  look dead to it, and a copy in its first milliseconds, made and not
+  yet connected to, could be dropped. Postgres records no time a
+  database was made, so there is no sweep by age.
 - **The test main turns `synchronous_commit` off on its pool** (the
   lead, 1 Dec 2026), with a comment that says why. Nothing a test can
   see changes, only what a crash of the server would keep, and a

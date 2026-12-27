@@ -11494,3 +11494,22 @@ DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
   leaving it, a wrong statement in silence.
 
 Reopens if Postgres prints its raw tree again.
+
+## A catalog's name is never kogo schema's source (DEV-2265), 27 Dec 2026
+
+DEV-2227's finding 6: a newline in a table's or a type's name put its
+second line into `schema.kg` as Kogo, which `kogo check` took.
+
+- **An enum's name is snake_case or the enum is left out**, the one rule
+  a table's and a domain's name already kept. It was checked by nothing,
+  so `"OrderState"`, `iso_4217` and `"en$um"` were written, the last as
+  a syntax error; all three are now left out with a comment, and so is
+  a table with a column of one. The author writes such an enum by hand.
+  Not taken: any name whose PascalCase is an identifier, a second rule,
+  by which `"OrderState"` and `order_state` are both `OrderState`.
+- **A name in a comment is quoted where it is no identifier**, and a
+  newline anywhere in the reason is escaped, a type's in `sqlpass`'s
+  words among them. Not taken: quoting every name, which changes each
+  comment an application has committed.
+
+Reopens when an application has an enum it cannot rename.

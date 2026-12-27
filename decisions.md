@@ -4748,7 +4748,7 @@ for the two tables in spec 15.5; the new rows were the agent's to choose.
   is reported and the script goes on. Not taken: `with (force)`; keeping each database
   `git worktree list` shows, wherever it lives (about 2 lines), which nothing needs yet.
 - **The pools that never connect keep `kogo_test` in their URL** (`TestPool`,
-  `TestCheckPool`, `TestRunChecksPool`): they are refused before connecting, so the name
+  `TestRunChecksPool`): they are refused before connecting, so the name
   is not read. Reopens if one of them comes to connect.
 
 ## The clerk goes on past a spec.md change the Scope asked for (DEV-1203), 24 Nov 2026
@@ -7518,7 +7518,8 @@ and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
   words of bytes that are no UTF-8, the message's own among them;
   U+0000 stays, since a `String` may hold it (10.4).
 - **The queue's lock's connection sets `statement_timeout`,
-  `lock_timeout` and `idle_session_timeout` to 0** (the Ruling, 3),
+  `lock_timeout`, `idle_session_timeout` and, since DEV-2253,
+  `transaction_timeout` to 0** (the Ruling, 3),
   so that a second worker's wait is no error at each timeout, and a
   lock idle between pings is not ended by a role's setting.
 - **An answer of `act` that is no `Act`**, nil or another Go value,
@@ -11357,6 +11358,34 @@ was, since `act` was then called again at each lease.
 Reopens if an application must have its own record of a failure whatever
 its `failed` meets.
 
+## A pool that reads a statement as `kogo check` did (DEV-2253), 27 Dec 2026
+
+One word in `DATABASE_URL`, or a role's or a database's setting, changed
+what a checked statement meant, and the program started and served
+(DEV-2220, F-A and F-F). `kogo.CheckPool` now refuses such a pool.
+
+- **Every `default_query_exec_mode` but the driver's default is refused**,
+  `exec` too (the lead's ruling): one rule is simpler to say than a list
+  of the modes that happen to agree.
+- **`standard_conforming_strings` and `client_encoding` are asked of one
+  connection at the start**, where the time zone is read from the pool's
+  config (DEV-1155), since a requirement on the config would put two
+  lines in every `main`. It tells nothing of a setting changed while the
+  program runs. Not taken: both keys required in `RuntimeParams`.
+- **A database that gives no connection in 10 seconds stops the start**:
+  what cannot be asked is not served. A program that did not ping its
+  database at start now fails there, where each request was a 503. Not
+  taken: starting unasked, which serves a wrong reading once the database
+  is back; no time of its own, since pgx has none for a host that never
+  answers.
+- **The pass refuses its session for `standard_conforming_strings`, and
+  does not set it**, so a database's own setting is met at `kogo check`
+  and not at the first start. Not taken: setting it on its connection,
+  under which the check passes and the start then refuses. That is so of
+  `client_encoding`, which the pass sets (DEV-2254, below).
+
+Reopens if a pooler that a program must run behind takes only another
+mode, or a program must start before its database.
 ## A $name is a parameter only at a parameter's own place (DEV-2254), 27 Dec 2026
 
 DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.

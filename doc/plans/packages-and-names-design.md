@@ -1,11 +1,8 @@
 # Packages and names: the design
 
 DEV-1068, ruled by Greg on 22 Nov 2026. Build from this.
-`packages-and-names.md` beside it is the record of how it was reached:
-its rules, its survey of cusoon2 and its probes hold, and where its
-proposals differ from this file, this file wins. Sizes are code / tests
-/ spec lines, and are estimates. Spec wording here is a draft for the
-issue that lands it.
+Sizes are code / tests / spec lines, and are estimates. Spec wording
+here is a draft for the issue that lands it.
 
 ## 1. A package has one table of names
 

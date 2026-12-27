@@ -21,7 +21,8 @@ type Call struct {
 	Log []any
 	// NoAnswer, where not nil, is told of each call of a kogo.http
 	// handle that got no answer, refused or timed out before any status
-	// came: its service's host, and why.
+	// came: its service's host, and why. One Go refuses to send, as
+	// for a header it cannot carry, is not told.
 	NoAnswer func(service, why string)
 }
 

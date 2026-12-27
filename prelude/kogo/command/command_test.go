@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"testing"
 
@@ -174,30 +173,24 @@ func TestHandlesServeTheirCommand(t *testing.T) {
 		Of("none", func(kogo.Db, kogo.List[told], rt.Unit) kogo.Either[string, string] { panic("it ran") })}}, "none", nil, io.Discard, io.Discard)
 }
 
-// A command is not run on a pool that reads a statement otherwise than
-// kogo check did (spec/15-operations.md 15.5).
+// A command whose flags read is not run on a pool Kogo refuses, here one
+// not in UTC; a refused flag needs no pool (spec/15-operations.md 15.5).
 func TestRunChecksDb(t *testing.T) {
-	url := os.Getenv("KOGO_TEST_DATABASE_URL")
-	if url == "" {
-		url = "postgres://kogo:kogo@127.0.0.1/kogo_test"
-	}
-	cfg, err := pgxpool.ParseConfig(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
-	cfg.ConnConfig.RuntimeParams["standard_conforming_strings"] = "off"
-	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	pool, err := pgxpool.New(context.Background(), "postgres://kogo:kogo@127.0.0.1/kogo_test") // it connects when first asked
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer pool.Close()
+	db := kogo.NewDb(context.Background(), pool)
+	if code := Run(db, rt.Unit{}, list, "none", []string{"--x", "1"}, io.Discard, io.Discard); code != 1 {
+		t.Errorf("a refused flag: exit %d", code)
+	}
 	defer func() {
-		if p := fmt.Sprint(recover()); !strings.HasPrefix(p, "the pool's sessions have standard_conforming_strings off") {
+		if p := fmt.Sprint(recover()); !strings.Contains(p, "timezone") {
 			t.Errorf("the command ran, or was refused with %s", p)
 		}
 	}()
-	Run(kogo.NewDb(context.Background(), pool), rt.Unit{}, list, "none", nil, io.Discard, io.Discard)
+	Run(db, rt.Unit{}, list, "none", nil, io.Discard, io.Discard)
 }
 
 // The outcome is the exit code: a Right printed with 0, a Left on

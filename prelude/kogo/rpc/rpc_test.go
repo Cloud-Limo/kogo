@@ -774,6 +774,7 @@ func TestDeadline(t *testing.T) {
 	// One still held after 10 seconds was never given back, or its
 	// statement never cancelled: pgx gives up on that one at 15.
 	held := func() {
+		t.Helper()
 		var busy int32
 		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 			if busy = pool.Stat().AcquiredConns(); busy == 0 {

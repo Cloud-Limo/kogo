@@ -385,7 +385,7 @@ There is one absent value, `null`, and it only inhabits `T?`.
 - `require`, `check` and `ensure` do not narrow, though Kotlin's do:
   write `val y = x ?: error("why")`, or `?: raise(e)`.
 - Where Kotlin narrows and Kogo does not, a line both accept could name
-  another declaration in each, so the declarations that allow it are
+  another declaration in each, so three declarations that allow it are
   refused where they stand. Two are `narrowed-twin`: a `fun` or an
   extension `val` that another fits wherever it does (5.2), and an
   extension on a sealed interface named for a member of one of its
@@ -536,10 +536,10 @@ lists the candidates; several left is an error that names them and says
 to rename one. Nothing is ranked as more specific, so with `f(x: Int)`
 beside `f(x: Int?)` no call could choose the first, though Kotlin picks
 it for an `Int`. The first is refused where it is declared,
-`narrowed-twin`: so is any `fun`, or extension `val`, whose receiver and
-parameters each fit another's of its name, among those one file can see,
-in a call of as many arguments as both take. Where a file's import
-brings the two together, the import is refused.
+`narrowed-twin`: so is any top-level `fun`, or extension `val`, whose
+receiver and parameters each fit another's of its name, among those one
+file can see, in a call of any one count of arguments both take. Where a
+file's import brings the two together, the import is refused.
 
 Two `fun`s, or two extension `val`s, of one name in one package whose
 receiver and parameter types are the same are an error at the second,

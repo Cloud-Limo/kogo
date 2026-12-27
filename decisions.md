@@ -10964,7 +10964,7 @@ Greg's yes to DEV-2312's Answer.
   known after it, where forgetting is a nil in the Go, and Kotlin's own
   rule moved in two of its last five releases. Without it a form Kogo
   does not narrow is a refusal, which the author sees.
-- **The three declarations beside which such a form is no refusal are
+- **Three declarations beside which such a form is no refusal are
   refused instead** (spec 4): the narrower of two overloads, which no
   call of Kogo's could choose; an extension on a sealed interface named
   for a variant's member; a bare name in such an extension that passes
@@ -10977,6 +10977,13 @@ Greg's yes to DEV-2312's Answer.
 - **Two overloads that an import brings together are refused at the
   import**, since each may stand well in its own package and `import b.g
   as Other` ends it.
+- **Left open**: beside each of these a line both accept can still mean
+  another thing in each. A variant's property that holds a function and
+  is named for a prelude extension on any type (`also`); a program's own
+  extension on any type, named for a variant's member; an extension on a
+  variant, beside a top-level declaration of its name read bare; a fun
+  beside a constructor it covers; two funs whose parameters stand in
+  another order, called by name.
 
 Reopens if a program needs one of the three names, or if ports keep
 binding a value to a `val` only because `require` does not narrow it.

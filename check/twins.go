@@ -1,6 +1,7 @@
 package check
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/Cloud-Limo/kogo/syntax"
@@ -8,7 +9,7 @@ import (
 
 // twins refuses the two shapes of declaration by which a value Kotlin
 // narrows and Kogo does not could name another declaration (spec.md
-// 4): a fun or an extension val whose receiver and parameters each fit
+// 4): a top-level fun or an extension val whose receiver and parameters each fit
 // another's of its name, among those one file can see, and an extension
 // on a sealed interface named for a member of one of its variants.
 // thisMember refuses the third, a bare name.
@@ -35,11 +36,6 @@ func (c *checker) twins(files []*syntax.File) {
 						c.errorf(g.Decl, "narrowed-twin", "%s has a member %s, which Kotlin reads over this extension wherever it knows the value is one, and Kogo only where its own test narrows it (spec.md 4): name the extension otherwise", v, name)
 					}
 				}
-			}
-		}
-		for _, d := range c.pkg.types {
-			for name := range byName(d.Methods) {
-				c.pairs(c.methods(self(d), name), "", nil)
 			}
 		}
 	}
@@ -83,65 +79,70 @@ func (c *checker) pairs(fs []*Func, name string, imp *syntax.Import) {
 				continue // told, by another file or for another reason
 			}
 			c.file = on
-			c.errorf(at, "narrowed-twin", "%s of package %s fits wherever %s of package %s does, so no call of Kogo's chooses the second (spec.md 5.2), and Kotlin calls it where it knows the narrower type: %s", describe(w, nil), w.Pkg, describe(n, nil), n.Pkg, fix)
+			c.errorf(at, "narrowed-twin", "%s of package %s fits wherever %s of package %s does, at a count of arguments both take, so a call that fits both is ambiguous in Kogo (spec.md 5.2), and Kotlin calls the second where it knows the narrower type: %s", describe(w, nil), w.Pkg, describe(n, nil), n.Pkg, fix)
 		}
 	}
 }
 
-// covers reports whether w fits wherever n does, in a call of a count
-// both take, and the two differ there. Two that overloads refuses are
-// not told again.
+// covers reports whether w fits wherever n does, in the calls of some
+// count both take, and the two differ there. Two that overloads refuses
+// are not told again.
 func covers(w, n *Func) bool {
 	if (w.Kind == Getter) != (n.Kind == Getter) || (w.Receiver == nil) != (n.Receiver == nil) {
 		return false
 	}
-	if w.Owner != nil { // two members of one value, of two interfaces maybe
-		w1, n1 := *w, *n
-		w1.Receiver, n1.Receiver = nil, nil
-		w, n = &w1, &n1
-	}
-	k := min(len(w.Params), len(n.Params))
-	for _, f := range []*Func{w, n} {
-		for _, p := range f.Params[k:] {
-			if p.Decl.(*syntax.Param).Default == nil {
-				return false
-			}
-		}
-	}
-	cut := func(f *Func) string {
-		g := *f
-		g.Params = f.Params[:k]
-		s, ok := shape(&g, false)
-		if !ok {
-			return ""
-		}
-		return s
-	}
 	ew, _ := shape(w, true)
 	en, _ := shape(n, true)
-	if sw, sn := cut(w), cut(n); sw == "" || sn == "" || sw == sn || w.file == n.file && ew == en {
+	if w.file == n.file && ew == en {
 		return false
 	}
-	b := binding{}
+	required := func(p *Var) bool { return p.Decl.(*syntax.Param).Default == nil }
+	for k := min(len(w.Params), len(n.Params)); k >= 0; k-- {
+		if slices.ContainsFunc(w.Params[k:], required) || slices.ContainsFunc(n.Params[k:], required) {
+			return false
+		}
+		w1, n1 := *w, *n
+		w1.Params, n1.Params = w.Params[:k], n.Params[:k]
+		sw, okw := shape(&w1, false)
+		sn, okn := shape(&n1, false)
+		if okw && okn && sw != sn && takes(&w1, &n1) {
+			return true
+		}
+	}
+	return false
+}
+
+// takes reports whether w, which has as many parameters as n, can be
+// called with a value of each of n's types. As in a call, the receiver
+// settles w's type parameters first, and the arguments settle the rest,
+// each by their common type (spec.md 5.1).
+func takes(w, n *Func) bool {
+	b, met := binding{}, binding{}
 	for _, p := range w.TypeParams {
 		b[p] = nil
 	}
-	over := func(wt, nt Type) bool {
-		if _, bare := wt.(*TypeParam); bare {
-			return true
-		}
-		unify(wt, nt, b, func(p *TypeParam, t Type) { b[p] = t })
-		return fits(nt, subst(wt, b))
-	}
-	if w.Receiver != nil && !over(w.Receiver, n.Receiver) {
-		return false
-	}
-	for i := range k {
-		if !over(w.Params[i].Type, n.Params[i].Type) {
+	if w.Receiver != nil {
+		unify(w.Receiver, n.Receiver, b, func(p *TypeParam, t Type) { b[p] = t })
+		if !fits(n.Receiver, subst(w.Receiver, b)) {
 			return false
 		}
 	}
-	return true
+	ok := true
+	for i, p := range w.Params {
+		unify(p.Type, n.Params[i].Type, b, func(p *TypeParam, t Type) {
+			if met[p] != nil {
+				var joined bool
+				t, joined = join(met[p], t)
+				ok = ok && joined
+			}
+			met[p] = t
+		})
+	}
+	maps.Copy(b, met)
+	for i, p := range w.Params {
+		ok = ok && fits(n.Params[i].Type, subst(p.Type, b))
+	}
+	return ok
 }
 
 // variantHas names the variant of n, a sealed interface, that has a

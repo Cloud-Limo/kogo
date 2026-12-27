@@ -13,7 +13,6 @@ import (
 func TestNarrowedTwins(t *testing.T) {
 	const v = "sealed interface V {\n    data class C(val label: String, val act: (Long) -> String) : V\n    data object No : V\n}\n"
 	const wide, thin = "fun g(x: Long?): String = \"w\"", "fun g(x: Long): String = \"n\""
-	const two = "interface A {\n    fun g(x: Long?): Int\n}\ninterface B {\n    ‸fun g(x: Long): Int\n}\n"
 	b := func(decls string) string { return "\n---\npackage b\n" + decls }
 	kogo := func(decls string) string { return "\n---\npackage kogo\n" + decls }
 	refused(t, [][3]string{
@@ -23,13 +22,14 @@ func TestNarrowedTwins(t *testing.T) {
 		{v + "val V.k: Int\n    get() = 1\n‸val V.C.k: Int\n    get() = 2", "narrowed-twin", "val V.k: Int"},
 		{v + "fun V.k(x: Long): Int = 1\n‸fun V.C.k(x: Long): Int = 2", "narrowed-twin", ""},
 		{"fun <T> g(x: T): Int = 1\n‸" + thin, "narrowed-twin", ""},
-		{"fun <T> g(x: T, y: T): Int = 1\n‸fun g(x: Long, y: Long?): Int = 2", "narrowed-twin", ""},
+		{"fun <T> g(x: T, y: T, z: T): Int = 1\n‸fun g(x: Long, y: Long?, z: Long): Int = 2", "narrowed-twin", ""},
+		{"fun <T> List<T>.g(y: T): Int = 1\n‸fun List<Long>.g(y: Long): Int = 2", "narrowed-twin", ""},
 		{wide + "\n---\npackage t\n\n\n‸" + thin, "narrowed-twin", ""},
 		{v + "fun g(x: V?): Int = 1\n---\npackage t\n‸fun g(x: V): Int = 2", "narrowed-twin", ""},
 		{"fun <T> g(x: List<T>?): Int = 1\n‸fun g(x: List<Long>): String = \"\"", "narrowed-twin", ""},
 		{wide + "\n‸fun g(x: Long, k: Int = 0): Int = k", "narrowed-twin", ""},
-		{"interface I {\n    fun g(x: Long?): Int\n    ‸fun g(x: Long): Int\n}", "narrowed-twin", ""},
-		{two + "data class D(val n: Int) : A, B {\n    override fun g(x: Long?): Int = 1\n    override fun g(x: Long): Int = 2\n}", "narrowed-twin", ""},
+		{"fun g(x: Long?, k: Int = 0): String = \"w$k\"\n‸fun g(x: Long, k: String = \"\"): String = \"n$k\"", "narrowed-twin", "at a count of arguments both take"},
+		{v + "fun V.k(x: Long = 1): Int = 1\n‸fun V.C.k(x: String = \"\"): Int = 2", "narrowed-twin", ""},
 		// Two that one file sees, by its import; and once where others do too.
 		{"package a\nimport ‸b.g\n" + wide + b(thin), "narrowed-twin", "import it as another name"},
 		{"package a\nimport ‸b.h as g\n" + thin + b("fun h(x: Long?): Int = 1"), "narrowed-twin", ""},
@@ -48,7 +48,7 @@ func TestNarrowedTwins(t *testing.T) {
 		{v + "‸fun V.act(x: Long): String = \"\"", "narrowed-twin", ""},
 		{v + "‸fun V.copy(label: String): Int = 1", "narrowed-twin", ""},
 		{v + "‸fun V.component2(): Int = 1", "narrowed-twin", ""},
-		{two[:len("interface A {\n    fun g(x: Long?): Int\n}\n")] + "sealed interface W {\n    data class C(val n: Int) : W, A {\n        override fun g(x: Long?): Int = 1\n    }\n}\n‸fun W.g(x: Long?): Int = 2", "narrowed-twin", ""},
+		{"interface A {\n    fun g(x: Long?): Int\n}\nsealed interface W {\n    data class C(val n: Int) : W, A {\n        override fun g(x: Long?): Int = 1\n    }\n}\n‸fun W.g(x: Long?): Int = 2", "narrowed-twin", ""},
 		{"sealed interface W<T> {\n    data class C<T>(val f: T) : W<T>\n}\n‸fun W<() -> Int>.f(): Int = 1", "narrowed-twin", ""},
 		{v + "val a: Int = 1\n---\npackage t\n‸val V.label: String\n    get() = \"\"", "narrowed-twin", ""},
 		// 3. A bare name that passes over a variant's member.
@@ -61,6 +61,11 @@ func TestNarrowedTwins(t *testing.T) {
 		"fun g(x: Long, y: Long?): Int = 1\nfun g(x: Long?, y: Long): Int = 2",
 		wide+"\nfun g(x: Long, k: Int): Int = k",
 		thin+"\nfun g(x: Long, k: Int = 0): Int = k",
+		"fun <T> g(x: List<T>, y: T): Int = 1\nfun g(x: List<Long>, y: String): Int = 2\nfun f(): Int = g(listOf(1L), \"a\")",
+		"interface A {\n    fun k(): Int\n}\ndata class D(val n: Int) : A {\n    override fun k(): Int = 1\n}\ndata class E(val n: Int) : A {\n    override fun k(): Int = 1\n}\nfun <T> g(x: T, y: T, z: T, w: T): Int = 1\nfun g(x: D, y: E, z: A, w: A): Int = 2",
+		"fun <T> g(x: T, y: T): Int = 1\nfun g(x: Long, y: String): Int = 2",
+		"fun g(x: Long?, k: Int): Int = k\n"+thin,
+		"fun <T> List<T>.g(y: T): Int = 1\nfun List<Long>.g(y: Long?): Int = 2\nfun f(y: Long?): Int = listOf(1L).g(y)", // the receiver settles T
 		"private "+wide+"\n---\npackage t\nprivate "+thin,
 		v+"fun k(): Int = 1\nfun V.k(): Int = 2",
 		v+"val V.k: Int\n    get() = 1\nfun V.C.k(): Int = 2",

@@ -866,23 +866,36 @@ The checker holds that:
 
 The compiler prints each queue with its kind, table, attempts and
 soonest into a file that is checked in, as it prints the gates, and
-under each the tables it reads, writes and locks (`doc/gates.md`,
-"The table is printed"):
+under each the functions it names, its work list's alert and the
+tables it reads, writes and locks (`doc/gates.md`, "The table is
+printed"):
 
 ```
 chargeCard     effect   stripe_charge_job   attempts 1
                soonest  payer_waiting_since
+               over     app.activeTenants
+               enter    app.enterTenant
+               prepare  app.stripe.prepareCharge
+               act      app.stripe.charge
+               record   app.stripe.recordCharge
+               alert    app.opsAlert
                runs     plain
                reads    booker, invoice, stripe_card
                writes   invoice, mail_job, payment
                locks    invoice
-               acts     stripe.charge
+               acts     app.stripe.charge
 notifyBooker   job
+               over     app.activeTenants
+               enter    app.enterTenant
+               next     app.notices.nextBookerNotice
+               run      app.notices.sendBookerNotice
+               failed   app.notices.bookerNoticeFailed
+               alert    app.opsAlert
                runs     plain
                reads    booker, booking
                writes   booking, mail_job
                locks    booking
-               asks     google.placeDetails (in transaction)
+               asks     app.google.placeDetails (in transaction)
 ```
 
 - **A queue has one set of lines**, over every function it names
@@ -900,7 +913,7 @@ notifyBooker   job
 - **A job's `locks` may nearly repeat its `reads`**: cusoon2's daemon
   locks every row it reads, `for share` unless told `for update`.
 
-Weighed and not taken: lines for each step, up to nine a queue, where
+Weighed and not taken: tables for each step apart, up to nine a queue, where
 a queue has no part shared as a gate is; no tables for queues, which
 leaves the unattended writes out of the file; and the printer adding
 an effect's table to the lines, which has the file state what
@@ -1320,9 +1333,9 @@ A timeout almost never happens, so it has no path of its own.
 
 A charge is not stamped with a `not_after`: agreed on 17 Nov 2026,
 withdrawn for the charge on 18 Nov because each of its consequences
-was a gotcha of its own ("simple", `decisions.md`). The charge is as
-the Kotlin's, so a payer told "Timed out" when the daemon is down or
-backed up may be charged later, as in production today. The order is
+was a gotcha of its own ("simple"). Kogo gives two ways not to act once
+the watcher has gone: a `not_after`, past which the row is silent, or a
+`Left` from `prepare`, which fails the row with no call. The order is
 kept: a waiting payer goes before an invoice run ("Soonest is each
 queue's stated choice").
 

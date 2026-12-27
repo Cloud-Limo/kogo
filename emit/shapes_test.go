@@ -178,6 +178,7 @@ func TestLimits(t *testing.T) {
 		{`t.Uuids(db)`, "[00000000-0000-0000-0000-000000000002]"},
 		{`t.Tags(db)`, "[a, b] [Fold] null"},
 		{`t.Cardinals(db)`, "[1, 2]"},
+		{`t.Rates(db)`, "[1.50, 2.00] {1.50,2.00}"},
 		{`t.TagSets(db)`, "TagSet(tags=[a, b], names=[c])"},
 		{`t.SendDates(db)`, "2"}, // d_date[] is read by no case before it
 		{`t.Keep(db, "a\x00b", nil)`, zero},
@@ -223,6 +224,12 @@ fun tagSets(db: Db): TagSet = db.tx { tx ->
 // An array of a domain initdb makes, below Postgres's first oid.
 fun cardinals(db: Db): List<Int> = db.tx { tx ->
     tx.querySingle<List<Int>>(sql"""select '{1,2}'::information_schema.cardinal_number[] as "x!" """)
+}
+
+// An array of a domain whose name must be quoted, read and sent back.
+fun rates(db: Db): String = db.tx { tx ->
+    val ps = tx.querySingle<List<Decimal>>(sql"""select '{1.50,2.00}'::"Rate"[] as "x!" """)
+    "$ps ${tx.querySingle<String>(sql"""select $ps::"Rate"[]::text as "t!" """)}"
 }
 fun sendDates(db: Db): Int = db.tx { tx ->
     val ds = tx.querySingle<List<LocalDate>>(sql"""select '{2026-01-02,2026-01-03}'::date[] as "x!" """)

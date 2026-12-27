@@ -434,6 +434,25 @@ func TestTables(t *testing.T) {
 	}
 }
 
+// The columns of a table that a unique index holds each alone, over
+// every row: none of an index on two columns, on part of the table, on
+// an expression or not unique.
+func TestUnique(t *testing.T) {
+	c := connect(t)
+	if _, err := c.conn.Exec(context.Background(), `create temp table held (id int primary key, a int, b int, c int, d int, e int, f text, g int unique deferrable);
+		create unique index on held (b, c); create unique index on held (d) where d > 0; create index on held (e);
+		create unique index on held (lower(f)); create unique index on held (a) include (e); create unique index on held (a desc)`); err != nil {
+		t.Fatal(err)
+	}
+	for table, want := range map[string]string{"held": "[a g id]", "people": "[]"} {
+		if st, err := c.Check(context.Background(), "select 1 as n from "+table, nil); err != nil {
+			t.Error(err)
+		} else if got := fmt.Sprint(st.Tables[0].Unique); got != want {
+			t.Errorf("%s's unique columns are %s, want %s", table, got, want)
+		}
+	}
+}
+
 // What a statement reads, by Postgres's answer, beside what it needs:
 // a where or a returning reads the table written; a bare insert, and
 // an update with no where, do not (doc/gates.md, "The table is

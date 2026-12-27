@@ -48,9 +48,9 @@ func (d Db) With(ctx context.Context) Db { return Db{ctx, d.pool} }
 // gives the lock, or the error that stopped it, ctx's end among them.
 // A process that dies releases it with its connection, and where its
 // machine or the network goes with nobody told, Postgres ends the
-// session in about half a minute: by keepalives where the session was
-// quiet, and by tcp_user_timeout where an answer of Postgres's was on
-// its way, for which TCP sends no keepalive. It is the
+// session in about half a minute: tcp_user_timeout ends it, whether it
+// was quiet or an answer of Postgres's was on its way, and the
+// keepalives are what finds a quiet session dead. It is the
 // runner's lock for each queue (prelude/kogo/work), which outlasts
 // the transactions round an act, where none is open.
 func Hold(ctx context.Context, db Db, key string) (*Lock, error) {
@@ -58,9 +58,8 @@ func Hold(ctx context.Context, db Db, key string) (*Lock, error) {
 	for _, limit := range []string{"statement_timeout", "lock_timeout", "transaction_timeout", "idle_session_timeout"} {
 		cfg.RuntimeParams[limit] = "0"
 	}
-	cfg.RuntimeParams["tcp_keepalives_idle"] = "10" // seconds, then 4 probes 5 apart
+	cfg.RuntimeParams["tcp_keepalives_idle"] = "10" // seconds
 	cfg.RuntimeParams["tcp_keepalives_interval"] = "5"
-	cfg.RuntimeParams["tcp_keepalives_count"] = "4"
 	cfg.RuntimeParams["tcp_user_timeout"] = "30000" // milliseconds
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {

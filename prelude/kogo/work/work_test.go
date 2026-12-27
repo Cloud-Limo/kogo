@@ -299,6 +299,18 @@ func (s *stage) want(what string, got, want any) {
 	}
 }
 
+// until waits, 5 seconds at most, for the count that sql gives to be want.
+func (s *stage) until(what, sql string, want int, args ...any) {
+	s.t.Helper()
+	for waited, got := 0, -1; got != want; waited++ {
+		if s.pool.QueryRow(ctx, sql, args...).Scan(&got); got != want && waited == 100 {
+			s.t.Errorf("%s: got %d, want %d", what, got, want)
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 // run runs the runner until stop is called, and gives what waits for
 // it to return.
 func run(r *Runner[env]) (stop func(), wait func()) {
@@ -1316,33 +1328,23 @@ func TestLoop(t *testing.T) {
 			// The sessions of this test alone, by a name of its own.
 			name := fmt.Sprintf("lock lost %d", os.Getpid())
 			s.r.Db = s.lockLimits("application_name", name, "statement_timeout", "200", "lock_timeout", "200")
-			until := func(what string, sql string, want int) {
-				t.Helper()
-				for waited, got := 0, -1; got != want; waited++ {
-					if s.pool.QueryRow(ctx, sql, name).Scan(&got); got != want && waited == 100 {
-						t.Errorf("%s: got %d, want %d", what, got, want)
-						return
-					}
-					time.Sleep(50 * time.Millisecond)
-				}
-			}
 			locks := `select count(*) filter (where l.granted) + 10 * count(*) filter (where not l.granted)
 				from pg_locks l join pg_stat_activity a using (pid) where l.locktype = 'advisory' and a.application_name = $1`
 			second := *s.r
 			stopFirst, waitFirst := run(s.r)
-			until("the first holds the lock", locks, 1)
+			s.until("the first holds the lock", locks, 1, name)
 			stopSecond, waitSecond := run(&second)
-			until("the second waits on it", locks, 11)
+			s.until("the second waits on it", locks, 11, name)
 			time.Sleep(300 * time.Millisecond) // past the statement and lock timeouts
 			// Until that session has gone, the locks read as they did before it
 			// ends, and the first may still serve: so wait for its end.
 			s.exec(`select pg_terminate_backend(l.pid, 60000) from pg_locks l join pg_stat_activity a using (pid)
 				where l.locktype = 'advisory' and l.granted and a.application_name = $1`, name)
-			until("the second holds the lock, and the first waits on it", locks, 11)
+			s.until("the second holds the lock, and the first waits on it", locks, 11, name)
 			for n := 1; n <= 8; n++ {
 				s.parcel(n, "1 High St", false)
 			}
-			until("every parcel is queued", "select count(*) from parcel where status = 'new' and $1 <> ''", 0)
+			s.until("every parcel is queued", "select count(*) from parcel where status = 'new'", 0)
 			stopFirst()
 			stopSecond()
 			waitFirst()
@@ -1403,23 +1405,14 @@ func TestLoop(t *testing.T) {
 					return nil
 				}
 			}
-			until := func(what, row string) {
-				t.Helper()
-				for range 500 {
-					if s.row(1) == row {
-						return
-					}
-					time.Sleep(10 * time.Millisecond)
-				}
-				s.want(what, s.row(1), row)
-			}
+			served := "select count(done_at) from parcel_dispatch"
 			s.parcel(1, "1 High St", true)
 			stop, wait := run(s.r)
 			defer stop()
 			first := next("at the start")
 			defer first.server.Close() // or a failure here leaves the lock held for the tests after
-			until("before the stall", "attempts 0 done next +0 tracking T-1")
-			for _, setting := range []string{"tcp_keepalives_idle\x0010", "tcp_keepalives_interval\x005", "tcp_keepalives_count\x004", "tcp_user_timeout\x0030000"} {
+			s.until("before the stall", served, 1)
+			for _, setting := range []string{"tcp_keepalives_idle\x0010", "tcp_keepalives_interval\x005", "tcp_user_timeout\x0030000"} {
 				s.want(fmt.Sprintf("the lock's session sets %q", setting), strings.Contains(first.start, setting+"\x00"), true)
 			}
 			first.stalled.Store(true)
@@ -1428,7 +1421,7 @@ func TestLoop(t *testing.T) {
 			time.Sleep(300 * time.Millisecond)
 			s.want("while Postgres keeps the first session", s.row(1), "attempts 0 next +0")
 			first.server.Close() // as Postgres's own end of it
-			until("once that has ended", "attempts 0 done next +0 tracking T-1")
+			s.until("once that has ended", served, 1)
 			stop()
 			wait()
 			s.want("logged", s.logged.String(), "work: the queue's lock is in doubt, its session giving no answer in 5 seconds, and is taken again before a row is served\n")

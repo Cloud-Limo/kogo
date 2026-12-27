@@ -10851,7 +10851,8 @@ DEV-2226's findings 4 and 5, both ruled by Greg on DEV-2269.
 - **The lock's session sets `tcp_user_timeout` beside its keepalives.**
   TCP sends no keepalive while a segment is unacknowledged, so a path
   lost with Postgres's answer to a ping on it would leave the session to
-  the kernel's retransmissions, about 15 minutes. Not taken: the
+  the kernel's retransmissions, about 15 minutes. On Linux it also
+  replaces the keepalives' count, so none is set. Not taken: the
   keepalives alone.
 
 Reopens if a database is so slow that 5 seconds is no sign of a lost path.

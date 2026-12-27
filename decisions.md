@@ -6506,8 +6506,11 @@ and the switches made for measuring.
   puts on it, or on the run's own copy, `<template>_<pid>_0`, as well
   as by its name (DEV-2264), since the name alone dropped an archive
   named `<template>_2026_12`. The run's own copy counts because a run
-  killed while a test's copy is made leaves that one with no comment;
-  one killed while its own copy is made, once a run, leaves a copy no
+  killed while a test's copy is made leaves that one with no comment.
+  The sweep lists such copies once it has dropped the run's own, since
+  that drop waits for Postgres to end the copying: listed before, one
+  still being made was missed, and nothing was left to know it by. A
+  run killed while its own copy is made, once a run, leaves one no
   sweep drops. Reopens when two machines run tests against one server.
 - **`committing` is listed in `check`'s sorting of bindings that take
   a lambda as run "by the test runner"**, beside `test`'s "with a

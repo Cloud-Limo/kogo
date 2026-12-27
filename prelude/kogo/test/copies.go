@@ -169,32 +169,41 @@ func (c *copies) start(ctx context.Context) {
 	}
 	c.started = true // each test of a run with no template says so
 	// A copy's name is the template's, the pid of the run that made it
-	// and a count, and it has the mark, or the run's own copy, count 0,
-	// has: a run killed while Postgres made a test's copy left that one
-	// unmarked. A run whose process is gone from this machine left it,
-	// unless that run was on another machine with the same server: so
-	// the sweep ends no session, and keeps a copy that has one.
-	rows, err := c.pool.Query(ctx, `select datname from pg_database d where starts_with(datname, $1) and exists (select from pg_database o
-		where o.datname in (d.datname, regexp_replace(d.datname, '_[0-9]+$', '_0')) and shobj_description(o.oid, 'pg_database') = $2)`, c.template+"_", copyMark)
-	if err != nil {
-		panic(err)
-	}
-	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		panic(err)
+	// and a count, and it has the mark. A run whose process is gone from
+	// this machine left it, unless that run was on another machine with
+	// the same server: so the sweep ends no session, and keeps a copy
+	// that has one. A run killed while Postgres made a test's copy left
+	// that one unmarked, and Postgres may be at it still: it is known by
+	// the run's own copy, count 0, whose drop waits for the copying.
+	named := func(where string, args ...any) []string {
+		rows, err := c.pool.Query(ctx, "select datname from pg_database where starts_with(datname, $1)"+where, args...)
+		if err != nil {
+			panic(err)
+		}
+		names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			panic(err)
+		}
+		return names
 	}
 	copyName := regexp.MustCompile(`^` + regexp.QuoteMeta(c.template) + `_([0-9]+)_[0-9]+$`)
-	for _, n := range names {
+	names := named(" and shobj_description(oid, 'pg_database') = $2", c.template+"_", copyMark)
+	for i := 0; i < len(names); i++ {
+		n := names[i]
 		if m := copyName.FindStringSubmatch(n); m != nil {
 			if pid, _ := strconv.Atoi(m[1]); pid != os.Getpid() && syscall.Kill(pid, 0) == syscall.ESRCH {
 				var pg *pgconn.PgError
-				if _, err := c.pool.Exec(ctx, "drop database if exists "+quote(n)); err != nil && !(errors.As(err, &pg) && pg.Code == "55006") {
+				_, err := c.pool.Exec(ctx, "drop database if exists "+quote(n))
+				if err != nil && !(errors.As(err, &pg) && pg.Code == "55006") {
 					panic(fmt.Sprintf("a copy of template %s that an earlier run left could not be dropped: %v", c.template, err))
+				}
+				if run, own := strings.CutSuffix(n, "_0"); own && err == nil {
+					names = append(names, named("", run+"_")...)
 				}
 			}
 		}
 	}
-	rows, err = c.pool.Query(ctx, `select r.rolname, unnest(s.setconfig) from pg_db_role_setting s
+	rows, err := c.pool.Query(ctx, `select r.rolname, unnest(s.setconfig) from pg_db_role_setting s
 		join pg_database d on d.oid = s.setdatabase left join pg_roles r on r.oid = s.setrole
 		where d.datname = $1 order by 1 nulls first, 2`, c.template)
 	if err != nil {

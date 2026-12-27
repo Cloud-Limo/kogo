@@ -46,7 +46,11 @@ func (d Db) With(ctx context.Context) Db { return Db{ctx, d.pool} }
 // session timeout, so that a long wait is no error and an idle lock is
 // not ended, which holds the lock and runs nothing else. It
 // gives the lock, or the error that stopped it, ctx's end among them.
-// A process that dies releases it with its connection. It is the
+// A process that dies releases it with its connection, and where its
+// machine or the network goes with nobody told, Postgres ends the
+// session in about half a minute: tcp_user_timeout ends it, whether it
+// was quiet or an answer of Postgres's was on its way, and the
+// keepalives are what finds a quiet session dead. It is the
 // runner's lock for each queue (prelude/kogo/work), which outlasts
 // the transactions round an act, where none is open.
 func Hold(ctx context.Context, db Db, key string) (*Lock, error) {
@@ -54,6 +58,9 @@ func Hold(ctx context.Context, db Db, key string) (*Lock, error) {
 	for _, limit := range []string{"statement_timeout", "lock_timeout", "transaction_timeout", "idle_session_timeout"} {
 		cfg.RuntimeParams[limit] = "0"
 	}
+	cfg.RuntimeParams["tcp_keepalives_idle"] = "10" // seconds
+	cfg.RuntimeParams["tcp_keepalives_interval"] = "5"
+	cfg.RuntimeParams["tcp_user_timeout"] = "30000" // milliseconds
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -71,8 +78,17 @@ type Lock struct{ conn *pgx.Conn }
 
 // Held asks the lock's session whether it still lives, which is
 // whether the lock is held: Postgres releases it when the session
-// ends, as at a restart, and tells nobody.
-func (l *Lock) Held(ctx context.Context) bool { return l != nil && l.conn.Ping(ctx) == nil }
+// ends, as at a restart, and tells nobody. It gives nil where it is
+// held, and else why not: context.DeadlineExceeded where no answer came
+// in 5 seconds, which closes this end of the session.
+func (l *Lock) Held(ctx context.Context) error {
+	if l == nil {
+		return errors.New("no lock was taken")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return l.conn.Ping(ctx)
+}
 
 // Release releases the lock by closing its connection.
 func (l *Lock) Release() {
@@ -114,17 +130,19 @@ func Outlasted(panicked any) bool {
 	return errors.As(err, &pg) && (pg.Code == "25P03" || pg.Code == "25P04")
 }
 
-// CheckPool panics, naming the setting, where pool is not as Kogo
+// CheckDb panics, naming the setting, where db's pool is not as Kogo
 // requires of the pool an application makes and hands over
 // (spec/15-operations.md 15.5, the database handle): every connection in UTC, and each
 // closed past a longest life; a statement sent as kogo check prepared
-// it, and its text read as there; and no table's row security passing
-// over the role a session acts as, nor, where served, the one it logged
-// in as. The last two are asked of a connection, since a role's or a
-// database's setting changes them too, so a database that gives none
-// in 10 seconds is refused. The handler, which is served, and the test
-// runner, whose main may log in as the owner, check it at start.
-func CheckPool(pool *pgxpool.Pool, served bool) {
+// it, and its text read as there. The last is asked of a connection,
+// since a role's or a database's setting changes it too, so a database
+// that gives none in 10 seconds is refused. A worker and a command
+// check it at start. A Db with no pool runs no statement, and passes.
+func CheckDb(db Db) {
+	pool := db.pool
+	if pool == nil {
+		return
+	}
 	c := pool.Config()
 	utc := false // Postgres reads the key in any case, pgx keeps it as written
 	for k, v := range c.ConnConfig.RuntimeParams {
@@ -149,12 +167,23 @@ func CheckPool(pool *pgxpool.Pool, served bool) {
 		panic(fmt.Sprintf("the pool gave no connection to ask how it reads a statement, which Kogo does at the start (spec/15-operations.md 15.5): %v", err))
 	}
 	defer conn.Release()
-	for _, s := range [][2]string{{"standard_conforming_strings", "on"}, {"client_encoding", "UTF8"}} {
-		if got := conn.Conn().PgConn().ParameterStatus(s[0]); got != s[1] {
+	for _, s := range [][2]string{{"standard_conforming_strings", "on"}, {"client_encoding", "UTF8"}, {"transform_null_equals", "off"}} {
+		var got string // asked, since Postgres reports the last to no driver
+		if must(0, conn.QueryRow(ctx, "select current_setting($1)", s[0]).Scan(&got)); got != s[1] {
 			panic(fmt.Sprintf("the pool's sessions have %s %s, not %s, so Postgres reads a statement's text otherwise than kogo check did: take the setting out of the connection string, the role and the database, or set ConnConfig.RuntimeParams[%[1]q] = %[3]q (spec/15-operations.md 15.5)", s[0], got, s[1]))
 		}
 	}
-	tx := must(conn.Begin(ctx)) // its end gives the session its role back
+}
+
+// CheckPool is CheckDb of pool, and panics too where a table's row
+// security passes over the role a session acts as or, where served,
+// the one it logged in as. The handler, which is served, and the test
+// runner, whose main may log in as the owner, check it at start.
+func CheckPool(pool *pgxpool.Pool, served bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	CheckDb(NewDb(ctx, pool))
+	tx := must(pool.Begin(ctx)) // its end gives the session its role back
 	defer tx.Rollback(ctx)
 	unbound := func(as string) {
 		var role string

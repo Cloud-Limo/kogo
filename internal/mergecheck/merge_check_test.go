@@ -30,7 +30,7 @@ echo "$n${KOGO:+ KOGO=$KOGO}" >> "$STUB/log"
 [ "${FAIL:-}" = "$n" ] && { echo "$n failed"; exit 3; }
 [ -f "$STUB/$n.out" ] && { cat "$STUB/$n.out"; exit 0; }
 case $n in
-leaks) printf 'no leaks found\nno leaks found\n' ;;
+leaks) printf 'no leaks found\nno leaks found\nno leaks found\n' ;;
 kotlin) printf '412 cases of 97 names, 0 differ\ndeviations: kotlinc refuses all 31\nrefused: kotlinc and kogo check refuse all 12\n' ;;
 test-kogo) echo "test-kogo: 2120 tests, emit, wall, builds pass" ;;
 esac
@@ -170,7 +170,7 @@ func TestStopsAtFirstFailure(t *testing.T) {
 	order := []string{"testdb", "gotest", "x", "leaks", "kotlin", "test-kogo"}
 	for i, c := range []struct{ stub, name, out, why string }{
 		{"gotest", "go test", "", "exit 3"},
-		{"leaks", "mise run leaks", "no leaks found\n", "did not end `no leaks found` twice"},
+		{"leaks", "mise run leaks", "no leaks found\nno leaks found\n", "did not end `no leaks found` three times"},
 		{"kotlin", "mise run kotlin", "0 cases of 97 names, 0 differ\ndeviations: kotlinc refuses all 31\nrefused: kotlinc and kogo check refuse all 12\n",
 			"`0 cases of 97 names, 0 differ`: no case ran"},
 		{"kotlin", "mise run kotlin", "412 cases of 97 names, 2 differ\ndeviations: kotlinc refuses all 31\nrefused: kotlinc and kogo check refuse all 12\n",

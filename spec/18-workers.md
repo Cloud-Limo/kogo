@@ -250,7 +250,12 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   session still lives, and takes the lock again when it does not,
   serving nothing of its queue until it holds it: a queue has one worker
   across a restart too, to within the pass in flight when the session
-  ended (DEV-1563, DEV-1566, DEV-1572). `record`'s transaction writes
+  ended (DEV-1563, DEV-1566, DEV-1572). A session that gives no answer
+  in 5 seconds, as where the network between drops everything and tells
+  neither end, is logged and given up, and the lock is taken again in
+  the same way: Postgres ends the old session, and so releases its lock,
+  about half a minute after it last heard from the runner (DEV-2278).
+  `record`'s transaction writes
   only a row still held by the claim it served; one that another claim
   took or that went while `act` was out is logged and alerts nobody.
 - **A `Left` or a panic undoes its step's writes.** `prepare` and
@@ -300,6 +305,9 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   as Postgres writes them (DEV-2255). The row is left as
   it is, and that is logged, only where that one fails as well, where
   the connection ends, or where another worker has served the row since.
+- **The start.** `Run` checks its `Db`'s pool before it serves a row,
+  and panics on one that Kogo refuses, or that gives no connection
+  (15.5). A database that ends later is waited for, as above.
 - **A stop.** A runner whose context ends starts no further pass, and
   the pass in flight runs its rows to their record on a context the
   stop does not end, whatever `main` handed over (DEV-1563, DEV-1572).
@@ -314,7 +322,9 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   row's id (null for a job), the row as text, the cause, the queue's
   `recovery` words or null, and for an effect the statement that offers
   the row again, `reset`, which names no time and which every session
-  reads alike, whatever its `standard_conforming_strings`. An alert
+  reads alike, whatever its `standard_conforming_strings`. It resets
+  only a row that is `failed`, so pasted a second time it changes
+  nothing, though the row is being served by then (DEV-2278). An alert
   that takes a `Tx` first, `fun note(tx: Tx, env: Env, alert: Alert):
   Either<E, Unit>`, writes a row of the application's in the transaction that
   fails the row, a job's `failed`'s, last and with the queue's value

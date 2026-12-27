@@ -468,8 +468,9 @@ func TestHandler(t *testing.T) {
 	if n := h.env.gates.Swap(0); n != 7 {
 		t.Errorf("the gate ran %d times, want 7", n)
 	}
-	h.Limit = 50 * time.Millisecond
+	h.Limit = 500 * time.Millisecond // a loaded machine may take 50 to begin the first attempt
 	for _, name := range []string{"deadlocked", "deadlockedPlain"} {
+		pool.Ping(ctx) // the limit may have closed the connection, and a new one's opening would use up the next limit
 		if status, body := post("POST", name, ""); status != 503 || !strings.HasPrefix(body, "request ") {
 			t.Errorf("%s: reruns past the limit answer %d %s", name, status, body)
 		}
@@ -551,10 +552,10 @@ func TestHandler(t *testing.T) {
 		t.Errorf("the log has %d requests, or holds an input, an answer or a refusal:\n%s", len(ids), log.String())
 	}
 	// Each rerun pauses first, so a request that conflicts every time
-	// reruns a few times in 50 ms, where with no pause it reruns
+	// reruns about 25 times in 500 ms, where with no pause it reruns
 	// hundreds.
 	if reruns["race ok"] < 1 || reruns["heldRace ok"] < 1 || reruns["deadlocked 503"] < 1 || reruns["deadlockedPlain 503"] < 1 || reruns["add ok"] != 0 ||
-		reruns["deadlocked 503"] > 20 || reruns["deadlockedPlain 503"] > 20 {
+		reruns["deadlocked 503"] > 60 || reruns["deadlockedPlain 503"] > 60 {
 		t.Errorf("reruns are counted as %v", reruns)
 	}
 }
@@ -735,7 +736,7 @@ func TestDeadline(t *testing.T) {
 	defer drop()
 	var log bytes.Buffer
 	h := NewHandler(table, pool, env{&sync.WaitGroup{}, &atomic.Int32{}, &atomic.Int32{}, &sync.Map{}, nobody()}, slog.New(slog.NewJSONHandler(&log, nil)))
-	h.Limit = 500 * time.Millisecond
+	h.Limit = time.Minute // but where the limit is what is tested
 	post := func(rctx context.Context, name string) (int, time.Duration) {
 		start, w := time.Now(), httptest.NewRecorder()
 		r := httptest.NewRequestWithContext(rctx, "POST", "/"+name, nil)
@@ -744,9 +745,11 @@ func TestDeadline(t *testing.T) {
 		return w.Code, time.Since(start)
 	}
 	// The row is locked by a connection outside the pool, until the
-	// test ends or for 3 seconds, after which a request that has not
-	// ended answers. A request waits on it; then the test holds every
-	// connection of the pool itself, for 2.
+	// test ends or for 30 seconds, after which a request that has not
+	// ended answers: longer than held waits, or a statement that was
+	// never cancelled would end with the lock, unseen. A request waits
+	// on it; then the test holds every connection of the pool itself,
+	// for 2.
 	pool.Exec(ctx, "insert into person (id, name, email) values ($1, 'locked', 'locked')", kogo.NewId())
 	holder, err := pgx.ConnectConfig(ctx, pool.Config().ConnConfig)
 	if err != nil {
@@ -756,14 +759,36 @@ func TestDeadline(t *testing.T) {
 	lock, _ := holder.Begin(ctx)
 	lock.Exec(ctx, "select 1 from person where name = 'locked' for update")
 	unlock := sync.OnceFunc(func() { lock.Rollback(ctx) })
-	time.AfterFunc(3*time.Second, unlock)
+	time.AfterFunc(30*time.Second, unlock)
 	defer unlock()
+	// blocked returns once Postgres shows a request waiting on the row.
+	// A client that left sooner might have its cancel reach Postgres
+	// before its statement does, and Postgres ignores such a cancel.
+	blocked := func() {
+		for end, waits := time.Now().Add(20*time.Second), false; !waits && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			pool.QueryRow(ctx, "select exists (select from pg_stat_activity where $1 = any(pg_blocking_pids(pid)))", int32(holder.PgConn().PID())).Scan(&waits)
+		}
+	}
+	// A connection a request ended is closed, and the pool counts it
+	// given back once its session ends, which pgx's cancel brings about.
+	// One still held after 10 seconds was never given back, or its
+	// statement never cancelled: pgx gives up on that one at 15.
+	held := func() {
+		var busy int32
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			if busy = pool.Stat().AcquiredConns(); busy == 0 {
+				return
+			}
+		}
+		t.Errorf("%d connections are still held 10 seconds after every request ended", busy)
+	}
 	// The client leaves while its request waits on the row.
 	left, leave := context.WithCancel(ctx)
-	time.AfterFunc(100*time.Millisecond, leave)
+	go func() { blocked(); leave() }()
 	if status, _ := post(left, "waits"); status != 499 {
 		t.Errorf("a request whose client left answers %d, want 499", status)
 	}
+	held()
 	// A client that sent its body and left, over a socket, while a
 	// Unit operation waits on the row: Go sees it go only once the
 	// body is read.
@@ -777,29 +802,21 @@ func TestDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start := time.Now()
 	fmt.Fprint(conn, "POST /waits HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}")
-	time.AfterFunc(100*time.Millisecond, func() { conn.Close() })
+	blocked()
+	start := time.Now()
+	conn.Close()
 	<-served
 	if took := time.Since(start); took > 400*time.Millisecond {
 		t.Errorf("a client that left during a Unit operation is seen after %v, want at once", took)
 	}
-	// A connection a request ended is closed, and the pool counts it
-	// given back once it is.
-	held := func() (busy int32) {
-		for end := time.Now().Add(time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
-			if busy = pool.Stat().AcquiredConns(); busy == 0 {
-				break
-			}
-		}
-		return
-	}
+	held()
+	pool.Ping(ctx) // so that the limit is not spent opening a connection
+	h.Limit = 500 * time.Millisecond
 	if status, _ := post(ctx, "waits"); status != 503 {
 		t.Errorf("a request waiting on a row lock answers %d, want 503", status)
 	}
-	if busy := held(); busy != 0 {
-		t.Errorf("%d connections are still held a second after every request ended", busy)
-	}
+	held()
 	var taken []*pgxpool.Conn
 	for range pool.Config().MaxConns {
 		c, _ := pool.Acquire(ctx)
@@ -815,6 +832,7 @@ func TestDeadline(t *testing.T) {
 		t.Errorf("a request waiting on a full pool answers %d after %v, want 503 at %v", status, took, h.Limit)
 	}
 	give()
+	h.Limit = time.Minute // a new pool's first connection may take longer than 500 ms
 	// A service that does not answer is a 503 too, with one line.
 	if status, _ := post(ctx, "unanswered"); status != 503 {
 		t.Errorf("a service that does not answer answers %d, want 503", status)
@@ -851,9 +869,7 @@ func TestDeadline(t *testing.T) {
 	if status, _ := post(ctx, "who"); status != 503 {
 		t.Errorf("a database that cannot be reached answers %d, want 503", status)
 	}
-	if busy := held(); busy != 0 {
-		t.Errorf("%d connections are still held a second after every request ended", busy)
-	}
+	held()
 	var got []string
 	for _, l := range strings.Split(strings.TrimSpace(log.String()), "\n") {
 		var m map[string]any

@@ -887,6 +887,13 @@ Partner`), whether it is a value or a statement.
 The server catches it at the request boundary, rolls the transaction back,
 logs it and answers 500 (section 15).
 
+A stack too deep or memory run out is no panic: Go ends the process,
+and everything in flight with it, where Kotlin fails the one request.
+So an operation bounds a number its caller sent, with `ensure`, before
+it drives a recursion or a loop that builds a text or a list. `padStart`,
+`randomString` and `randomDigits` panic on a length past 65,536, but
+nothing else is capped. An input's own size is bounded (15.4).
+
 There is no `try`, `catch`, `finally`, `throw`, `runCatching` or
 `Either.catch`, and no exception types.
 
@@ -1649,6 +1656,8 @@ all listed here:
   a `Set<Any>`. Write `setOf(x)` to add or remove `x` whole. So is a
   `List`'s `+` of one such element, with `list-operand`: write
   `listOf(x)`.
+- `padStart` panics on a length past 65,536 (section 8), which Kotlin
+  pads to while memory lasts.
 - `trim(char)` takes one `Char`, where Kotlin's takes any number.
 - `split(delimiter)` takes one `String`, where Kotlin's also takes
   several, a `Char`, `ignoreCase` and `limit`; an `Re2`'s

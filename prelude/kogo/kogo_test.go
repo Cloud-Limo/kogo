@@ -581,12 +581,19 @@ func TestSplitPadParseCorners(t *testing.T) {
 			t.Errorf("%q.toLongOrNull() is %s, want %s", s, got, want)
 		}
 	}
-	defer func() {
-		if got := recover(); got != "Desired length -1 is less than zero." {
-			t.Errorf("padStart(-1) panics %v", got)
-		}
-	}()
-	String_PadStart("a", -1, nil)
+	if n := len(String_PadStart("a", 65536, nil)); n != 65536 {
+		t.Errorf("padStart(65536) is %d long", n)
+	}
+	for n, want := range map[int32]string{-1: "Desired length -1 is less than zero.", 65537: "Desired length 65537 is past 65536."} {
+		func() {
+			defer func() {
+				if got := recover(); got != want {
+					t.Errorf("padStart(%d) panics %v", n, got)
+				}
+			}()
+			String_PadStart("a", n, nil)
+		}()
+	}
 }
 
 // A Decimal is a numeric as Postgres writes it, digit for digit, and

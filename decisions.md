@@ -10637,3 +10637,21 @@ DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
   leaving it, a wrong statement in silence.
 
 Reopens if Postgres prints its raw tree again.
+
+## Three functions' lengths are capped (DEV-2274), 27 Dec 2026
+
+DEV-2224's finding 4, and Greg's ruling on it in DEV-2269, piece 9.
+
+- **`padStart`, `randomString` and `randomDigits` panic on a length past
+  65,536**, the default of the server's `MaxBody`: a caller's number
+  handed to one could run the process out of memory, which Go cannot
+  recover, where a panic fails the one request. The cap is on the length
+  asked for, so `padStart` past it panics even on a text already longer,
+  which Kotlin gives back: whether a length is let through does not hang
+  on the text. It is fixed, and does not follow a `MaxBody` that `main`
+  sets.
+- **A recursion or a loop that builds is the author's to bound**, and
+  spec 8 says so. Not taken: a smaller stack (`debug.SetMaxStack`), since
+  passing it ends the process too.
+
+Reopens if a program needs a longer text of one of the three.

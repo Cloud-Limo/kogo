@@ -579,7 +579,7 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   principle 6. With `Either` only, every place a body can fail is marked in it, at a call by
   `.bind()`, so it reads without opening the callee, and a forgotten `bind` is caught as an
   `Either` mistyped, dropped or held unread where the check looks: a statement's value, a
-  type argument of it, or a local (DEV-1390); a data class's property is not looked at.
+  type argument of it, a local (DEV-1390) or a lambda's parameter (DEV-2303); a data class's property is not looked at.
   `withError` served calling receiver code of another error type; without that, it was a
   second way to write `either<E2, A> { ... }.mapLeft { ... }.bind()`. `Raise<E>` stays
   inside `check/core.kg`, the receiver of `raise`, `ensure` and `ensureNotNull` and of
@@ -1011,9 +1011,9 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
     taken: test mains inside `<out>`, which then may name any fun. The lead kept it
     when the Review asked, 12 Dec 2026.
   - **A `@ForHost` val's type holds no function** (DEV-1733's Review): the walk goes
-    through a nullable, a type's arguments, a data class's properties and a sealed
-    interface's variants (DEV-2272: DEV-2221's C handed Go one in a variant), and stops at
-    any other interface, whose methods are among what the wall still lets through. Not taken:
+    through a nullable, a type's arguments, a data class's or an interface's properties
+    (DEV-2303) and a sealed interface's variants (DEV-2272: DEV-2221's C handed Go one in a
+    variant), and stops at an interface's methods, which are among what the wall still lets through. Not taken:
     walking an interface's implementations too, which a value's type does not name.
   - **Two names that would meet in the facade are refused** (`go-name`), as two
     packages' environments both called `Env`. Not taken: the facade's names prefixed
@@ -11016,3 +11016,35 @@ DEV-2225's findings 1 (its mail part), 3, 5, 7 and 9.
   `NotSent`**: the envelope is read from one header of each name, and the
   rest were dropped unsaid. Not taken: reading them all, more code for
   bytes no known writer makes.
+
+## A generic Kogo drops and Kotlin may call, and three more holes (DEV-2303), 27 Dec 2026
+
+- **A call that a generic would fit had its arguments a common type, and
+  that another declaration would take, is `ambiguous-call` where Kotlin
+  finds the generic first** (the lead, 27 Dec 2026; spec 5.2). Kotlin
+  joins an `Int` and a `Long` at `Any`, so with the generic imported it
+  calls that one, and Kogo called the package's own with no word. Not
+  taken: finding the common type as Kotlin does; and refusing the call
+  wherever the two are declared, since with both in one package, the
+  generic the package's own beside an import, or a program's own
+  `listOf(a: Int, b: Long)`, both languages call the one that is no
+  generic. The order is kotlinc 2.4.21's: an extension on `this`, a fun
+  with no receiver, and of two of a kind the import's, the package's
+  own, the prelude's. So a generic extension on `this` is
+  refused in one package too. Accepted: Kogo does not ask whether the
+  common type would fit an invariant argument, or a function's
+  parameter, so two `val`s, a `Box<Int>` and a `Box<String>`, are
+  refused where Kotlin calls the package's own; for `Box(1)` and
+  `Box("a")` written in the call it calls the generic. Reopens if a
+  program needs such a pair.
+- **A gate answers no function that answers a bare `Tx`, `Db` or
+  `Request`**, since work has the thing by calling it.
+- **A lambda's parameter that holds an `Either` and that nothing reads is
+  `either-unread`**, `it` and `_` included, as a `for`'s name is
+  (DEV-2276). cusoon2's port has none. A `_` stays refused as in
+  `val (_, m) = p` (DEV-1390), since a lost failure is the costlier
+  mistake. The cost: `ps.filter { (n, _) -> n > 1 }` and
+  `ps.sortedBy { (n, _) -> n }` over pairs that hold an `Either` are
+  refused though they lose nothing. Write `ps.filter { it.first > 1 }`,
+  as the message says. Not taken: letting a lambda's `_` pass, which
+  would pass `ps.forEach { (n, _) -> h(n) }`, a real loss.

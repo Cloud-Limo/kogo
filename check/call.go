@@ -701,6 +701,15 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 		}
 		all := slices.Clone(left)
 		left = slices.DeleteFunc(left, func(k candidate) bool { return !c.accepts(k, typed, false) })
+		for _, k := range all {
+			if slices.ContainsFunc(left, func(l candidate) bool { return !c.nearer(name, k.f, l.f) }) {
+				continue
+			}
+			if tp, ts := c.unjoined(k, typed); tp != nil && len(left) > 0 {
+				c.loose(args, typed)
+				return c.errorf(where, "ambiguous-call", "the arguments that settle %s are %s, for which Kotlin finds a common type and Kogo does not (spec.md 5.2), so Kotlin calls the first of these and Kogo would call the second: give the arguments one type, or rename one of %s", tp.Name, list("", ts, ""), describe(k.f, nil)+"; "+describe(left[0].f, nil))
+			}
+		}
 		if len(left) == 1 {
 			for _, k := range all {
 				if k.f != left[0].f && !(fromPrelude(k) && fromPrelude(left[0])) && c.accepts(k, typed, true) {
@@ -969,6 +978,34 @@ func (c *checker) accepts(k candidate, typed map[syntax.Expr]Type, long bool) bo
 		}
 	}
 	return true
+}
+
+// nearer reports whether Kotlin finds f, called name, before g, and so
+// calls it where both fit, however narrow g is: an extension, then a
+// fun with no receiver, and of two of a kind the import's, then the
+// package's own, then the prelude's.
+func (c *checker) nearer(name string, f, g *Func) bool {
+	rank := func(f *Func) int {
+		home := slices.IndexFunc(c.homes(name), func(p *pkg) bool { return p.name == f.Pkg })
+		if f.Receiver == nil {
+			return home + 3 // after each of homes' three
+		}
+		return home
+	}
+	return rank(f) < rank(g)
+}
+
+// unjoined gives a type parameter of k whose arguments have no common
+// type, and their types, where k would accept them if they had one.
+func (c *checker) unjoined(k candidate, typed map[syntax.Expr]Type) (*TypeParam, []Type) {
+	tp, ts := settle(k, typed)
+	for p := tp; p != nil; p, _ = settle(k, typed) {
+		k.b[p] = unknown
+	}
+	if !c.accepts(k, typed, true) {
+		return nil, nil
+	}
+	return tp, ts
 }
 
 // holdsWhole reports whether a whole-number literal is anywhere in e.

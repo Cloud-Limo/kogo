@@ -1224,7 +1224,9 @@ func TestJumps(t *testing.T) {
 // Section 9: expected failures. Each row of both tables, then each
 // rule broken.
 func TestFailures(t *testing.T) {
+	const lost = "fun g(n: Int): Either<String, Int> = either { n }\nfun log() {}\nfun h(n: Int) {}\nfun f(ns: List<Int>) {\n"
 	passes(t,
+		lost+"    ns.map { g(it) }.forEach { r -> ns.forEach { n -> h(r.getOrElse { n }) } }\n}",
 		// The forms of a raise scope, either's block.
 		"fun f(n: Int): Either<String, Int> = either {\n    if (n < 0) raise(\"negative\")\n    n\n}",
 		"fun f(n: Int): Either<String, Int> = either {\n    ensure(n > 0) { \"not positive\" }\n    n\n}",
@@ -1292,6 +1294,11 @@ func TestFailures(t *testing.T) {
 		// A for already refused says no more.
 		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>) {\n    ‸for (r in ns.map { g(it) }.withIndex()) {}\n}", "with-index", "takes each element apart"},
 		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>): Int {\n    var all = 0\n    ‸for ((n, _) in ns.map { it to g(it) }) all += n\n    return all\n}", "either-unread", "this _ holds an Either<String, Int> that is dropped"},
+		// A lambda's parameter, it included, is such a name.
+		{lost + "    ns.map { g(it) }.forEach { ‸r -> log() }\n}", "either-unread", "r is never read, and a failure in its Either<String, Int> is lost with it"},
+		{lost + "    ns.map { g(it) }.forEach ‸{ log() }\n}", "either-unread", "it is never read"},
+		{lost + "    ns.map { it to g(it) }.forEach { ‸(n, _) -> h(n) }\n}", "either-unread", "this _ of a lambda holds an Either<String, Int> that nothing reads: name it and read it, or, where it is a part of a value, take the value whole and read the part you want, as it.first"},
+		{lost + "    ns.forEach { r: ‸Either<String, Int> -> log() }\n}", "type-mismatch", "this parameter is passed an Int"},
 		// Nothing settles what either's block raises: spec.md 5.1's first row.
 		{"fun f(): Int {\n    val r = ‸either { 1 }\n    return 1\n}", "type-arguments", "nothing settles either's type parameter E before its block is read: write its type arguments, either<...> { ... }"},
 		// A program writes no Raise<E>, and a fun with that receiver
@@ -1627,6 +1634,7 @@ func TestForHost(t *testing.T) {
 		{"data class Box(val n: Int, val inner: Inner?)\ndata class Inner(val f: (Int) -> Int)\n‸@ForHost\nval b: Box = Box(1, null)", "for-host", fun},
 		{"data class Box<T>(val t: T)\n‸@ForHost\nval b: Box<(Int) -> Int> = Box { n: Int -> n }", "for-host", fun},
 		{"sealed interface Way {\n    data object None : Way\n    data class By(val f: (Int) -> Int) : Way\n}\n‸@ForHost\nval w: Way = Way.None", "for-host", fun},
+		{"interface Base {\n    val hook: (Int) -> Int\n}\ndata class R(val b: Base?)\n‸@ForHost\nval r: R = R(null)", "for-host", fun},
 	})
 	passes(t,
 		"data class Tree(val n: Int, val kids: List<Tree>)\n@ForHost\nval t: Tree = Tree(1, listOf())",

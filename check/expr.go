@@ -1331,6 +1331,7 @@ func (c *checker) lambda(l *syntax.Lambda, params []Type, want Type) *FuncType {
 	c.push(nil)
 	c.scope.closure = true
 	c.lambdas = append(c.lambdas, l)
+	errs := len(c.errs)
 	defer func() { c.pop(); c.lambdas = c.lambdas[:len(c.lambdas)-1] }()
 	ft := &FuncType{Params: slices.Clone(params)}
 	unsettled := func(at syntax.Node, name string) Type {
@@ -1382,8 +1383,18 @@ func (c *checker) lambda(l *syntax.Lambda, params []Type, want Type) *FuncType {
 		c.inTx++
 		defer func() { c.inTx-- }()
 	}
+	declares := []syntax.Node{l} // it, or each parameter
+	for _, p := range l.Params {
+		declares = append(declares, p)
+	}
+	for _, n := range declares {
+		c.unreadYet(n, errs)
+	}
 	if ft.Result = c.block(l.Body, want, true, nil); want != nil {
 		ft.Result = want
+	}
+	for _, n := range declares {
+		c.stillUnread(n)
 	}
 	c.info.Types[l] = ft
 	return ft

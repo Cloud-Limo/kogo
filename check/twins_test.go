@@ -76,6 +76,44 @@ func TestNarrowedTwins(t *testing.T) {
 		"sealed interface W {\n    data object A : W\n}\nfun W.copy(): Int = 1",
 		v+"val label: String = \"top\"\nfun V.f(): String = if (this is V.C) label else if (this is V.No) label else \"\"\nfun V.C.g(): String = label",
 	)
+	// Section 5.2: a generic whose arguments have no common type in Kogo,
+	// where Kotlin finds it first, is Kotlin's choice: no other takes the
+	// call. imp is in package b, which a's file imports g from.
+	g := func(imp, own, f string) string {
+		return "package a\nimport b.g\nfun " + own + ": Int = 2\nfun f(n: Int, x: Long): Int = " + f + b("fun "+imp+": Int = 1")
+	}
+	in := func(generic, own, f string) string {
+		return "fun " + generic + ": Int = 1\nfun " + own + ": Int = 2\nfun " + f
+	}
+	const tt, il = "<T> g(a: T, b: T)", "g(a: Int, b: Long)"
+	const bare = "String.f(n: Int, x: Long): Int = ‸g(n, x)"
+	refused(t, [][3]string{
+		{g(tt, il, "‸g(n, x)"), "ambiguous-call", "the arguments that settle T are Int, Long, for which Kotlin finds a common type and Kogo does not (spec.md 5.2), so Kotlin calls the first of these and Kogo would call the second: give the arguments one type, or rename one of fun <T> g(a: T, b: T): Int; fun g(a: Int, b: Long): Int"},
+		{g(tt, il, "‸g(1 + 2, x)"), "ambiguous-call", "Int, Long"},
+		{g("<T> g(x: List<T>, y: T)", "g(x: List<Long>, y: String)", "‸g(listOf(1L), \"a\")"), "ambiguous-call", "Long, String"},
+		{g("<A, B> g(a: A, b: A, c: B, d: B)", "g(a: Int, b: Long, c: Int, d: Long)", "‸g(n, x, n, x)"), "ambiguous-call", "settle A"},
+		{g("<T> g(a: T, b: T, c: Long)", "g(a: Int, b: Long, c: Int)", "‸g(n, x, 1 + 2)"), "ambiguous-call", "settle T"},
+		// The lambda is read still, so e is.
+		{g("<T> g(a: T, b: T, c: () -> Int?)", "g(a: Int, b: Long, c: () -> Int?)", "either<String, Int> {\n    val e = either<String, Int> { n }\n    ‸g(n, x) { e.getOrNull() }\n}.getOrElse { 0 }"), "ambiguous-call", ""},
+		// No other takes it.
+		{g(tt, il, "‸g(n, \"a\")"), "no-overload", ""},
+		// An extension on this comes before an import, and the prelude's last.
+		{in("<T> String.g(a: T, b: T)", il, bare), "ambiguous-call", "settle T"},
+		{"package a\nimport b.g\n" + in("<T> String.g(a: T, b: T)", "h()", bare) + b("fun "+il+": Int = 2"), "ambiguous-call", "settle T"},
+		{in("<T> String.g(a: T, b: T)", "h()", "f(n: Int, x: Long): Int = \"\".‸g(n, x)") + kogo("external fun String."+il+": Int"), "ambiguous-call", "settle T"},
+	})
+	passes(t,
+		g(tt, il, "g(n.toLong(), x)"),
+		// The generic is dropped for another argument too.
+		g("<T> g(a: T, b: T, c: String)", "g(a: Int, b: Long, c: Int)", "g(n, x, n)"),
+		// Kotlin, too, calls the one that is no generic: it finds that
+		// one first, or both at once.
+		in(tt, il, "f(n: Int, x: Long): Int = g(n, x)"),
+		g(il, tt, "g(n, x)"),
+		"package a\nimport b.g\nfun f(n: Int, x: Long): Int = g(n, x)"+b("fun "+tt+": Int = 1\nfun "+il+": Int = 2"),
+		g(tt, "String."+il, "0\nfun String.k(n: Int, x: Long): Int = g(n, x)"),
+		"fun listOf(a: Int, b: Long): Int = 2\nfun f(n: Int, x: Long): Int = listOf(n, x)",
+	)
 	// Each is told in its own file, whichever the other is in.
 	_, errs := run(t, v+"fun V.act(x: Long): Int = 1\n"+wide+"\nfun k(x: Long?): Int = 1\nfun k(x: Long): Int = 2\n---\npackage t\n\n\n\n\n\n\nfun V.C.act(x: Long): Int = 2\n"+thin)
 	var at []string

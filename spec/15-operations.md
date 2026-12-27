@@ -145,7 +145,8 @@ an operation, a `Refused` that names the box it is about:
   request, and the gate's answer is all it is handed. So a gate
   answers none of the three either, nor one that is nullable or in a
   `Pair`, a `Triple`, a `List`, a `Set` or a `Map`, as `Tx?` or
-  `List<Request>` (`gate`). It answers no `Either`, and none in any
+  `List<Request>`, nor a function that answers one, as `() -> Tx`
+  (`gate`). It answers no `Either`, and none in any
   type's argument (`gate`): the gate unwraps it, with `.bind()`. It
   answers a call (15.7), a data class of the application's that holds
   the transaction in a plain property beside what the gate found, or

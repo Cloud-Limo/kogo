@@ -82,7 +82,11 @@ func (d dropped) Write(line []byte) (int, error) {
 // network. It sends Go's standard logger nowhere, for the whole
 // process, and the last handle made has the log that says so: a main
 // that calls slog.SetDefault, which moves that logger too, does it
-// before it makes a handle.
+// before it makes a handle. From then on what main itself writes with
+// package log is dropped too, and with slog while its default is Go's
+// own: main writes with a logger it made. Log's handler never writes
+// through Go's standard logger: New replaces Go's own default, but one
+// that wraps it hangs at its first line.
 func New(s Service) (Http, error) {
 	base, err := url.Parse(s.Address)
 	switch {

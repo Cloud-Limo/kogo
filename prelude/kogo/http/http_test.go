@@ -12,7 +12,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -585,56 +584,35 @@ func TestAnswerThatIsNotHTTP(t *testing.T) {
 	want(t, "a kept connection closed", h.reason(errors.New("http: server closed idle connection"), true), "http: server closed idle connection")
 }
 
-// locked is a buffer that two goroutines may use.
-type locked struct {
-	mu sync.Mutex
-	b  bytes.Buffer
-}
-
-func (l *locked) Write(p []byte) (int, error) { l.mu.Lock(); defer l.mu.Unlock(); return l.b.Write(p) }
-func (l *locked) String() string              { l.mu.Lock(); defer l.mu.Unlock(); return l.b.String() }
-
 // A service that answers, then sends the request back on the kept
 // connection, has Go write it to its standard logger: that goes
 // nowhere, and the handle's log says a line was dropped, and no more.
+// The handle is left to slog's default, which writes through that
+// logger: a dropped line would wait on itself if New let it.
 func TestUnaskedBytes(t *testing.T) {
-	std, log := &locked{}, &locked{}
-	stdlog.SetOutput(std) // for standard error, where it goes at first
 	server := httptest.NewServer(bytesOf(0, func(r *http.Request) string {
 		return "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}GET " + r.RequestURI + " HTTP/1.1\r\nAuthorization: " + r.Header.Get("Authorization") + "\r\n\r\n"
 	}))
 	defer server.Close()
-	h, err := New(Service{Address: server.URL, Encoding: Form, MaxAnswer: 1 << 10, Timeout: 5 * time.Second, Log: slog.New(slog.NewTextHandler(log, nil)),
+	r, w, _ := os.Pipe()
+	defer func(was *os.File) { os.Stderr = was }(os.Stderr)
+	os.Stderr = w
+	stdlog.SetOutput(w) // standard error, where it goes at first
+	h, err := New(Service{Address: server.URL, Encoding: Form, MaxAnswer: 1 << 10, Timeout: 5 * time.Second,
 		Headers: map[string]string{"Authorization": "secret"}, Query: map[string]string{"key": "secret"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want(t, "the call", rt.ToString(Http_Ask(h, look, nil)), "Either.Right({})")
-	for i := 0; i < 200 && std.String()+log.String() == ""; i++ { // Go writes from a goroutine of its own
-		time.Sleep(10 * time.Millisecond)
+	r.SetReadDeadline(time.Now().Add(5 * time.Second)) // Go writes from a goroutine of its own
+	got := make([]byte, 8<<10)
+	n, err := r.Read(got)
+	if line := string(got[:n]); err != nil || !strings.HasSuffix(line, ` level=WARN msg="kogo.http: dropped a line of Go's standard logger"`+"\n") || strings.Count(line, "\n") != 1 {
+		t.Errorf("standard error: %q, %v", line, err)
 	}
-	if got := log.String(); std.String() != "" || strings.Count(got, "\n") != 1 || !strings.HasSuffix(got, ` level=WARN msg="kogo.http: dropped a line of Go's standard logger"`+"\n") {
-		t.Errorf("Go's standard logger: %q\nthe handle's log: %q", std.String(), got)
-	}
-}
-
-// A handle left to slog's default, whose handler writes through Go's
-// standard logger, writes to standard error instead: a dropped line
-// would otherwise wait on itself.
-func TestDefaultLog(t *testing.T) {
-	r, w, _ := os.Pipe()
-	stderr := os.Stderr
-	os.Stderr = w
-	_, err := New(Service{Address: "http://a.example", Encoding: Form, MaxAnswer: 1, Timeout: time.Second})
-	os.Stderr = stderr
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { stdlog.Print("secret"); w.Close() }()
-	r.SetReadDeadline(time.Now().Add(5 * time.Second))
-	got, err := io.ReadAll(r)
-	if err != nil || strings.Count(string(got), "dropped a line") != 1 || strings.Contains(string(got), "secret") {
-		t.Errorf("standard error: %q, %v", got, err)
+	_, log := serve(t, Service{}, answer(200, "{}")) // a handle with a log of its own
+	if stdlog.Print("secret"); strings.Count(log.String(), "dropped a line") != 1 || strings.Contains(log.String(), "secret") {
+		t.Errorf("the handle's log: %q", log)
 	}
 }
 

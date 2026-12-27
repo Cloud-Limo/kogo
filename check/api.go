@@ -183,7 +183,7 @@ func (c *checker) operation(row *syntax.Row, env func(*syntax.Ident, *Func, *rol
 	env(id, f, workRole)
 	c.inputs[f] = f.Params[2]
 	op := &Op{Func: f, Gate: g, Serializable: c.serializable(g.Params[0].Type), Given: given, Input: f.Params[2].Type, Answer: answer}
-	if c.bare(given) {
+	if c.bare(given, true) {
 		c.errorf(row.Gate, "gate", "%s answers a %s: gated work is handed no bare transaction, Db or Request, so answer a call, a data class that holds the transaction and what the gate found, or the facts alone (spec/15-operations.md 15.2)", g.Name, given)
 	} else if c.holdsEither(given) {
 		c.errorf(row.Gate, "gate", "%s answers a %s, and work is handed no Either, which may be a refusal: unwrap it in the gate, with .bind(), and answer what it holds (spec/15-operations.md 15.2)", g.Name, given)
@@ -212,16 +212,19 @@ func (c *checker) operation(row *syntax.Row, env func(*syntax.Ident, *Func, *rol
 	return op
 }
 
-// bare reports whether t is a transaction, a Db or a Request, or holds
-// one as an argument of a type of package kogo, as List<Tx> does, or
-// as a function's result, as () -> Tx does. The application's own
-// Box<Tx> is a call, which may hold its transaction.
-func (c *checker) bare(t Type) bool {
+// bare reports whether t hands work a transaction, a Db or a Request:
+// it is one, or holds one as an argument of a type of package kogo, as
+// List<Tx> does, as a function's result, as () -> Tx does, or as what a
+// function calls back with, as ((Tx) -> Unit) -> Unit does. The
+// application's own Box<Tx> is a call, which may hold its transaction.
+// out is false in what work itself gives, as the Tx of (Tx) -> Unit.
+func (c *checker) bare(t Type, out bool) bool {
 	if f, ok := nonNull(t).(*FuncType); ok {
-		return c.bare(f.Result)
+		return c.bare(f.Result, out) || slices.ContainsFunc(f.Params, func(p Type) bool { return c.bare(p, !out) })
 	}
 	n, ok := nonNull(t).(*Named)
-	return ok && (c.isTx(n) || n.Decl == c.prelude("Db") || n.Decl.Pkg == "kogo.rpc" && n.Decl.Name == "Request" || n.Decl.Pkg == "kogo" && slices.ContainsFunc(n.Args, c.bare))
+	return ok && (out && (c.isTx(n) || n.Decl == c.prelude("Db") || n.Decl.Pkg == "kogo.rpc" && n.Decl.Name == "Request") ||
+		n.Decl.Pkg == "kogo" && slices.ContainsFunc(n.Args, func(a Type) bool { return c.bare(a, out) }))
 }
 
 // named gives the declaration of a named type, or nil.

@@ -608,7 +608,17 @@ where Kogo has only 5.1's. So a call is `ambiguous-call` too where one
 candidate would take it, a generic one would fit had its arguments a
 common type, and Kotlin finds the generic one first, as it finds an
 imported fun before the package's own, and an extension on `this`
-before a fun with no receiver: give them one type, or rename one. A
+before a fun with no receiver: give them one type, or rename one. The
+receiver counts there as one of the arguments, where its type lets
+Kotlin widen what it settles, as a `List<T>` or a bare `T` does and a
+data class's `Box<T>` does not: `xs.g(1L)` on a `List<Int>` fits an
+imported `fun <T> List<T>.g(b: T)` in Kotlin. And where Kotlin finds the
+two at once, as in one package, it calls the narrower, or the one that
+is no generic, or, where each is as narrow as the other, the one that
+leaves fewer defaults out. Where both are generic and the one Kogo would
+call is not the one so chosen, the call is `ambiguous-call`: Kotlin calls
+the other, or refuses the call where neither is the narrower, or where
+each is as narrow and they leave out as many. A
 name in a body is a local before it is anything declared outside, and
 a value's own property or interface `fun` before an extension of the same name. So, as in
 Kotlin, a call `name(x)` or `v.name(x)` of a property that holds a

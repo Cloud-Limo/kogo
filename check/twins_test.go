@@ -127,9 +127,10 @@ func TestNarrowedTwins(t *testing.T) {
 		return "fun " + generic + ": Int = 1\nfun " + own + ": Int = 2\nfun " + f
 	}
 	const tt, il = "<T> g(a: T, b: T)", "g(a: Int, b: Long)"
+	const two, lists = "<T> g(a: List<T>, b: List<T>)", "f(xs: List<Int>, ys: List<String>): Int = ‸g(xs, ys)"
 	const bare = "String.f(n: Int, x: Long): Int = ‸g(n, x)"
 	refused(t, [][3]string{
-		{g(tt, il, "‸g(n, x)"), "ambiguous-call", "the arguments that settle T are Int, Long, for which Kotlin finds a common type and Kogo does not (spec.md 5.2), so Kotlin calls the first of these and Kogo would call the second: give the arguments one type, or rename one of fun <T> g(a: T, b: T): Int; fun g(a: Int, b: Long): Int"},
+		{g(tt, il, "‸g(n, x)"), "ambiguous-call", "the arguments that settle T are Int, Long, for which Kotlin finds a common type and Kogo does not (spec.md 5.2), so Kotlin calls the first of these and Kogo would call the second: give them one type, or rename one of fun <T> g(a: T, b: T): Int; fun g(a: Int, b: Long): Int"},
 		{g(tt, il, "‸g(1 + 2, x)"), "ambiguous-call", "Int, Long"},
 		{g("<T> g(x: List<T>, y: T)", "g(x: List<Long>, y: String)", "‸g(listOf(1L), \"a\")"), "ambiguous-call", "Long, String"},
 		{g("<A, B> g(a: A, b: A, c: B, d: B)", "g(a: Int, b: Long, c: Int, d: Long)", "‸g(n, x, n, x)"), "ambiguous-call", "settle A"},
@@ -142,6 +143,21 @@ func TestNarrowedTwins(t *testing.T) {
 		{in("<T> String.g(a: T, b: T)", il, bare), "ambiguous-call", "settle T"},
 		{"package a\nimport b.g\n" + in("<T> String.g(a: T, b: T)", "h()", bare) + b("fun "+il+": Int = 2"), "ambiguous-call", "settle T"},
 		{in("<T> String.g(a: T, b: T)", "h()", "f(n: Int, x: Long): Int = \"\".‸g(n, x)") + kogo("external fun String."+il+": Int"), "ambiguous-call", "settle T"},
+		// Kotlin widens what the receiver settles, where its type lets it.
+		{g("<T> List<T>.g(b: T)", "List<Int>.g(b: Long)", "listOf(n).‸g(x)"), "ambiguous-call", "the receiver and the argument that settle T are Int, Long, for which Kotlin finds a common type and Kogo does not (spec.md 5.2), so Kotlin calls the first of these"},
+		{g("<T> T.g(b: T)", "Int.g(b: Long)", "n.‸g(x)"), "ambiguous-call", "Int, Long"},
+		{g("<T> T.g(b: T)", "Int.g(b: Int?)", "n.‸g(null)"), "ambiguous-call", "Int, Nothing?"},
+		{g("<T> T.g(b: T)", "Int.g(b: Long)", "0\nfun Int.k(x: Long): Int = ‸g(x)"), "ambiguous-call", "Int, Long"},
+		{"package a\nimport b.Box\nimport b.V\nimport b.g\nfun V.g(b: Box<V.C>): Int = 2\nfun f(v: V, c: V.C): Int = v.‸g(Box(c))" + b("data class Box<T>(val t: T)\nsealed interface V {\n    data class C(val n: Int) : V\n}\nfun <T> T.g(b: Box<T>): Int = 1"), "ambiguous-call", "settle T are V, V.C"},
+		// Of two generics Kotlin finds at once it calls the narrower, and
+		// refuses a call where neither is.
+		{in(two, "<A> g(a: A, b: List<String>)", lists), "ambiguous-call", "the arguments that settle T are Int, String, for which Kotlin finds a common type and Kogo does not (spec.md 5.2), so both of these fit in Kotlin, which calls the first or, where neither is the narrower, refuses the call: give them one type, or rename one of fun <T> g(a: List<T>, b: List<T>): Int; fun <A> g(a: A, b: List<String>): Int"},
+		{in("<T> g(a: T, b: T, c: (T) -> Int)", "<A> g(a: A, b: Long, c: (A) -> Int)", "f(n: Int, x: Long): Int = ‸g(n, x) { 1 }"), "ambiguous-call", "neither is the narrower"},
+		{in("<T> List<T>.g(b: T)", "<A> A.g(b: Long)", "f(n: Int, x: Long): Int = listOf(n).‸g(x)"), "ambiguous-call", "neither is the narrower"},
+		// Where each is as narrow, it calls the one that leaves fewer defaults
+		// out, and refuses a call where they leave out as many.
+		{in("<T> List<T>.g(b: T)", "<A> List<A>.g(b: A?, c: Int = 0)", "f(xs: List<Long>, x: Long?): Int = xs.‸g(x)"), "ambiguous-call", "which calls the first or"},
+		{in("<T> List<T>.g(b: T, c: Int)", "<A> List<A>.g(c: Int, b: A?)", "f(xs: List<Long>, x: Long?): Int = xs.‸g(b = x, c = 1)"), "ambiguous-call", "neither is the narrower"},
 	})
 	passes(t,
 		g(tt, il, "g(n.toLong(), x)"),
@@ -153,6 +169,18 @@ func TestNarrowedTwins(t *testing.T) {
 		g(il, tt, "g(n, x)"),
 		"package a\nimport b.g\nfun f(n: Int, x: Long): Int = g(n, x)"+b("fun "+tt+": Int = 1\nfun "+il+": Int = 2"),
 		g(tt, "String."+il, "0\nfun String.k(n: Int, x: Long): Int = g(n, x)"),
+		// A receiver of an invariant type is not widened.
+		"package a\nimport b.Box\nimport b.g\nfun Box<Int>.g(b: Long): Int = 2\nfun f(n: Int, x: Long): Int = Box(n).g(x)"+b("data class Box<T>(val t: T)\nfun <T> Box<T>.g(b: T): Int = 1"),
+		// The second is found first, is the narrower, or is no generic.
+		g("<A> g(a: A, b: List<String>)", two, "g(listOf(n), listOf(\"a\"))"),
+		"data class Box<T>(val t: T)\n"+in("<T, U> g(a: T, b: T, c: Box<U>)", "<A> g(a: Int, b: Long, c: Box<A>)", "f(n: Int, x: Long): Int = g(n, x, Box(n))"),
+		in("<T> g(a: T, b: T)", "<A> g(a: A, b: Long)", "f(n: Int, x: Long): Int = g(n, x)"),
+		in("<T> List<T>.g(b: T)", "<A> List<A>.g(b: Long)", "f(n: Int, x: Long): Int = listOf(n).g(x)"),
+		in("<T> List<T>.g(b: T, c: Int = 0)", "<A> List<A>.g(b: A?)", "f(xs: List<Long>, x: Long?): Int = xs.g(x)"),
+		in("<T> List<T>.g(b: T, c: Int = 0, d: Int = 0)", "<A> List<A>.g(b: A?, c: String = \"\")", "f(xs: List<Long>, x: Long?): Int = xs.g(x)"),
+		in("<T> g(a: T, b: T)", "<A> g(a: A, b: Long, c: Int = 0)", "f(n: Int, x: Long): Int = g(n, x)"),
+		in("List<Long?>.g(b: String)", "<A> List<A>.g(b: A, c: Int = 0)", "f(xs: List<Long?>, x: Long): Int = xs.g(x)"),
+		in("<T> g(a: T, b: T, c: Int)", "g(a: Int, b: Long, c: Int?)", "f(n: Int, x: Long): Int = g(n, x, n)"),
 		"fun listOf(a: Int, b: Long): Int = 2\nfun f(n: Int, x: Long): Int = listOf(n, x)",
 	)
 	// Each is told in its own file, whichever the other is in.

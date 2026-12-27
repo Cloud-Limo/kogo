@@ -703,13 +703,22 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 		}
 		all := slices.Clone(left)
 		left = slices.DeleteFunc(left, func(k candidate) bool { return !c.accepts(k, typed, false) })
+		omits := func(k candidate) int { // the defaults it leaves out
+			return len(slices.DeleteFunc(slices.Clone(k.placed), func(as []syntax.Expr) bool { return as != nil }))
+		}
 		for _, k := range all {
-			if slices.ContainsFunc(left, func(l candidate) bool { return !c.nearer(name, k.f, l.f) }) {
+			if slices.ContainsFunc(left, func(l candidate) bool {
+				return !c.nearer(name, k.f, l.f) && (c.nearer(name, l.f, k.f) || c.beats(l, k) && (k.f == l.f || fromPrelude(l) || omits(l) < omits(k) || !c.beats(k, l)))
+			}) {
 				continue
 			}
-			if tp, ts := c.unjoined(k, typed); tp != nil && len(left) > 0 {
+			if why := c.unjoined(k, typed); why != "" && len(left) > 0 {
 				c.loose(args, typed)
-				return c.errorf(where, "ambiguous-call", "the arguments that settle %s are %s, for which Kotlin finds a common type and Kogo does not (spec.md 5.2), so Kotlin calls the first of these and Kogo would call the second: give the arguments one type, or rename one of %s", tp.Name, list("", ts, ""), describe(k.f, nil)+"; "+describe(left[0].f, nil))
+				does := "Kotlin calls the first of these and Kogo would call the second"
+				if !c.nearer(name, k.f, left[0].f) {
+					does = "both of these fit in Kotlin, which calls the first or, where neither is the narrower, refuses the call"
+				}
+				return c.errorf(where, "ambiguous-call", "%s, for which Kotlin finds a common type and Kogo does not (spec.md 5.2), so %s: give them one type, or rename one of %s", why, does, describe(k.f, nil)+"; "+describe(left[0].f, nil))
 			}
 		}
 		if len(left) == 1 {
@@ -1007,17 +1016,66 @@ func (c *checker) nearer(name string, f, g *Func) bool {
 	return rank(f) < rank(g)
 }
 
-// unjoined gives a type parameter of k whose arguments have no common
-// type, and their types, where k would accept them if they had one.
-func (c *checker) unjoined(k candidate, typed map[syntax.Expr]Type) (*TypeParam, []Type) {
-	tp, ts := settle(k, typed)
-	for p := tp; p != nil; p, _ = settle(k, typed) {
+// beats reports whether l is as narrow as k, where both fit and Kotlin
+// finds neither first: l has no type parameters, or l's own types would
+// each fit k. Where each beats the other, Kotlin calls the one that
+// leaves fewer defaults out, and refuses the call where they leave out
+// as many. The prelude's own always do: ranked has Kotlin's order for
+// them.
+func (c *checker) beats(l, k candidate) bool {
+	if len(l.f.TypeParams) == 0 || fromPrelude(l) {
+		return true
+	}
+	b, ok := c.receives(k.f, l.f.Receiver, l.f.Receiver != nil)
+	as, typed := candidate{k.f, b, make([][]syntax.Expr, len(k.placed))}, map[syntax.Expr]Type{}
+	for i, args := range l.placed {
+		for _, a := range args {
+			e := &syntax.Ident{} // stands for an argument of the type l takes a as
+			typed[e] = l.f.Params[i].Type
+			j := slices.IndexFunc(k.placed, func(as []syntax.Expr) bool { return slices.Contains(as, a) })
+			as.placed[j] = append(as.placed[j], e)
+		}
+	}
+	c.unjoined(as, typed)
+	return ok && c.accepts(as, typed, false) && !slices.ContainsFunc(k.f.TypeParams, func(p *TypeParam) bool {
+		return b[p] == unknown && slices.ContainsFunc(k.f.Params, func(v *Var) bool { return !widens(v.Type, p) })
+	})
+}
+
+// widens reports whether t with a wider type for p takes all it took.
+func widens(t Type, p *TypeParam) bool {
+	return fits(subst(t, binding{p: tNothing}), subst(t, binding{p: tInt}))
+}
+
+// unjoined says which types settle a type parameter of k and have no
+// common type, where k would accept the arguments if they had one, or
+// gives "". Kogo settles by the receiver alone what it mentions; Kotlin
+// widens that for an argument, where the receiver's type lets it.
+func (c *checker) unjoined(k candidate, typed map[syntax.Expr]Type) string {
+	on, why := maps.Clone(k.b), ""
+	for p := range on {
+		if widens(k.f.Receiver, p) {
+			k.b[p] = nil
+		}
+	}
+	clash := func(what string, p *TypeParam, ts []Type) {
 		k.b[p] = unknown
+		if why == "" {
+			why = fmt.Sprintf("%s that settle %s are %s", what, p.Name, list("", ts, ""))
+		}
+	}
+	for p, ts := settle(k, typed); p != nil; p, ts = settle(k, typed) {
+		clash("the arguments", p, ts)
+	}
+	for _, p := range k.f.TypeParams {
+		if t := k.b[p]; t != nil && on[p] != nil && !same(t, on[p]) {
+			clash("the receiver and the argument", p, []Type{on[p], t})
+		}
 	}
 	if !c.accepts(k, typed, true) {
-		return nil, nil
+		return ""
 	}
-	return tp, ts
+	return why
 }
 
 // holdsWhole reports whether a whole-number literal is anywhere in e.

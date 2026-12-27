@@ -201,6 +201,10 @@ fun v(env: Env, p: P, input: Unit): Either<String, Unit> = either { }
 	answers := func(p string) string {
 		return fun("x(tx: Tx, env: Env, request: Request): Either<String, "+p+">") + "fun y(env: Env, p: " + p + ", input: Unit): Either<String, Unit> = either { }\napi ops unchecked { y gatedBy ‸x }"
 	}
+	// What work must give itself, it is not handed.
+	for _, p := range []string{"(Tx) -> Unit", "(() -> Tx) -> Unit", "(List<Tx>) -> Unit"} {
+		passes(t, strings.Replace(answers(p), "‸", "", 1))
+	}
 	refused(t, [][3]string{
 		// The head.
 		{head + "‸api ops { me ungated }", "no-check", "api ops names no check: write api ops checkedBy <check>, with the fun the server runs before every row, or api ops unchecked"},
@@ -229,6 +233,8 @@ fun v(env: Env, p: P, input: Unit): Either<String, Unit> = either { }
 		{answers("() -> Tx"), "gate", "x answers a () -> Tx: gated work is handed no bare"},
 		{answers("(() -> List<Db>)?"), "gate", "gated work is handed no bare"},
 		{answers("List<() -> Request>"), "gate", "gated work is handed no bare"},
+		// Nor one that calls back with one.
+		{answers("((Tx) -> Unit) -> Unit"), "gate", "x answers a ((Tx) -> Unit) -> Unit: gated work is handed no bare"},
 		// A .bind() forgotten in the gate.
 		{answers("Either<String, P>"), "gate", "x answers an Either<String, P>, and work is handed no Either, which may be a refusal: unwrap it in the gate, with .bind()"},
 		{answers("List<Either<String, P>>"), "gate", "x answers a List<Either<String, P>>, and work is handed no Either"},

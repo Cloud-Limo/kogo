@@ -785,9 +785,11 @@ func TestDeadline(t *testing.T) {
 		t.Errorf("a client that left during a Unit operation is seen after %v, want at once", took)
 	}
 	// A connection a request ended is closed, and the pool counts it
-	// given back once it is.
+	// given back once Postgres has ended its session: at once, but on a
+	// loaded machine it took 2 seconds, and pgx stops waiting at 15. One
+	// still held after that is one the request never gave back.
 	held := func() (busy int32) {
-		for end := time.Now().Add(time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 			if busy = pool.Stat().AcquiredConns(); busy == 0 {
 				break
 			}
@@ -798,7 +800,7 @@ func TestDeadline(t *testing.T) {
 		t.Errorf("a request waiting on a row lock answers %d, want 503", status)
 	}
 	if busy := held(); busy != 0 {
-		t.Errorf("%d connections are still held a second after every request ended", busy)
+		t.Errorf("%d connections are still held 20 seconds after every request ended", busy)
 	}
 	var taken []*pgxpool.Conn
 	for range pool.Config().MaxConns {
@@ -855,7 +857,7 @@ func TestDeadline(t *testing.T) {
 		t.Errorf("a database that cannot be reached answers %d, want 503", status)
 	}
 	if busy := held(); busy != 0 {
-		t.Errorf("%d connections are still held a second after every request ended", busy)
+		t.Errorf("%d connections are still held 20 seconds after every request ended", busy)
 	}
 	var got []string
 	for _, l := range strings.Split(strings.TrimSpace(log.String()), "\n") {

@@ -210,6 +210,8 @@ external fun String.split(delimiter: String): List<String>
 // Cut at \r\n, \n and \r, so a line break at the end leaves a last "".
 external fun String.lines(): List<String>
 
+// A length past 65,536 panics with "Desired length <n> is past 65536.",
+// even where this is as long already (spec.md 8, 12).
 external fun String.padStart(length: Int, padChar: Char = ' '): String
 external fun String.toIntOrNull(): Int?
 external fun String.toLongOrNull(): Long?

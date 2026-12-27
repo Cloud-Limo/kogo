@@ -887,6 +887,14 @@ Partner`), whether it is a value or a statement.
 The server catches it at the request boundary, rolls the transaction back,
 logs it and answers 500 (section 15).
 
+A stack too deep or memory run out is no panic: the process ends, and
+everything in flight with it, where Kotlin fails the one request. So an
+operation bounds a number its caller sent, with `ensure`, before it
+drives a recursion, a loop that builds a text or a list, or the length
+of a `padStart`, `randomString` or `randomDigits`. Those three panic on
+a length past 65,536; nothing else that builds is capped. A text doubled
+30 times is enough, so a short list can drive a loop too far as well.
+
 There is no `try`, `catch`, `finally`, `throw`, `runCatching` or
 `Either.catch`, and no exception types.
 
@@ -1504,7 +1512,11 @@ a marked constructor: a call of it; a `copy` and a row read into one
 (10.3), which use it; and an operation's input, which is refused even
 where the file opts in (15.4). Only the file's opt-in counts: marking the function
 that makes the use does not stand in for it, as it does in Kotlin, and
-the file that declares a marked function opts in to use it too. A type
+the file that declares a marked function opts in to use it too. An
+`api`, `commands` or `work` list, a `job` and an `effect` use each
+function they name. A marked property's value is still read as text, by
+`toString()` or a template of the value that holds it, in a file with no
+opt-in, as in Kotlin. A type
 carries no marker; mark its constructor. Markers do nothing at run time.
 No other annotation exists but `@ForHost`, which is no marker: it
 hands a top-level `val` to the application's Go (13.2).
@@ -1649,6 +1661,8 @@ all listed here:
   a `Set<Any>`. Write `setOf(x)` to add or remove `x` whole. So is a
   `List`'s `+` of one such element, with `list-operand`: write
   `listOf(x)`.
+- `padStart` panics on a length past 65,536 (section 8), which Kotlin
+  pads to while memory lasts.
 - `trim(char)` takes one `Char`, where Kotlin's takes any number.
 - `split(delimiter)` takes one `String`, where Kotlin's also takes
   several, a `Char`, `ignoreCase` and `limit`; an `Re2`'s

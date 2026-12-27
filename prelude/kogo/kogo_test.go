@@ -546,7 +546,8 @@ func TestStringReplace(t *testing.T) {
 
 // split, padStart, toIntOrNull and toLongOrNull at their corners, each
 // as Kotlin 2.4 gives it but for split("😀", ""): Kotlin's gives two
-// lone surrogates, where a Kogo String never holds one (spec 3).
+// lone surrogates, where a Kogo String never holds one (spec 3); and
+// padStart past 65,536, which Kotlin pads (spec 12).
 func TestSplitPadParseCorners(t *testing.T) {
 	split := func(s, d string) string {
 		return rt.ToString(String_Split(s, d)) + rt.ToString(int32(len(String_Split(s, d))))
@@ -581,12 +582,19 @@ func TestSplitPadParseCorners(t *testing.T) {
 			t.Errorf("%q.toLongOrNull() is %s, want %s", s, got, want)
 		}
 	}
-	defer func() {
-		if got := recover(); got != "Desired length -1 is less than zero." {
-			t.Errorf("padStart(-1) panics %v", got)
-		}
-	}()
-	String_PadStart("a", -1, nil)
+	if n := len(String_PadStart("a", 65536, nil)); n != 65536 {
+		t.Errorf("padStart(65536) is %d long", n)
+	}
+	for n, want := range map[int32]string{-1: "Desired length -1 is less than zero.", 65537: "Desired length 65537 is past 65536."} {
+		func() {
+			defer func() {
+				if got := recover(); got != want {
+					t.Errorf("padStart(%d) panics %v", n, got)
+				}
+			}()
+			String_PadStart("a", n, nil)
+		}()
+	}
 }
 
 // A Decimal is a numeric as Postgres writes it, digit for digit, and

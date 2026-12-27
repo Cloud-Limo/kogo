@@ -1512,7 +1512,16 @@ func TestTransactions(t *testing.T) {
 // that opts in to its marker.
 func TestMarkers(t *testing.T) {
 	marked := "package a\n@RequiresOptIn\nannotation class M\n@M\nfun f(): Int = 1\n@M\nval limit: Int = 2\ndata class H @M constructor(val n: Int)\n---\n"
+	lists := "import kogo.rpc.Request\n@RequiresOptIn\nannotation class M\ndata class E(val n: Int)\n" +
+		"@M fun c(tx: Tx, env: E, request: Request): Either<String, Unit> = either { }\n" +
+		"@M fun g(tx: Tx, env: E, request: Request): Either<String, Int> = either { 1 }\n" +
+		"@M fun o(db: Db, env: E, request: Request, input: Unit): Either<String, Unit> = either { }\n" +
+		"@M fun k(db: Db, env: E, input: Unit): Either<String, String> = either { \"\" }\n" +
+		"fun u(db: Db, env: E, request: Request, input: Unit): Either<String, Unit> = either { }\n" +
+		"fun w(env: E, n: Int, input: Unit): Either<String, Unit> = either { }\n"
+	list := func(l string) string { return "package kogo.rpc\nexternal class Request\n---\n" + lists + l }
 	passes(t,
+		"package kogo.rpc\nexternal class Request\n---\n@file:OptIn(M::class)\npackage t\n"+lists+"api l checkedBy c { o ungated, w gatedBy g }\ncommands m { k }",
 		marked+"@file:OptIn(M::class)\npackage b\nimport a.M\nimport a.f\nimport a.limit\nfun g(): Int = f() + limit",
 		marked+"package b\nimport a.H\nfun g(h: H): Int = h.n",
 	)
@@ -1520,6 +1529,11 @@ func TestMarkers(t *testing.T) {
 		{marked + "package b\nimport a.f\nfun g(): Int = ‸f()", "opt-in", "f is marked @M: begin this file with @file:OptIn(M::class)"},
 		{marked + "package b\nimport a.limit\nfun g(): Int = ‸limit", "opt-in", "limit is marked @M"},
 		{marked + "package a\nfun g(): Int = ‸f()", "opt-in", "f is marked @M"},
+		// Naming a marked fun in a list is a use of it.
+		{list("api l checkedBy ‸c { u ungated }"), "opt-in", "c is marked @M"},
+		{list("api l unchecked { ‸o ungated }"), "opt-in", "o is marked @M"},
+		{list("api l unchecked { w gatedBy ‸g }"), "opt-in", "g is marked @M"},
+		{list("commands l { ‸k }"), "opt-in", "k is marked @M"},
 		{"data class X(val n: Int)\n‸@X\nfun f() {}", "marker", "X is not a marker: a marker is declared @RequiresOptIn annotation class X"},
 		{"@file:OptIn(‸X::class)\npackage t\ndata class X(val n: Int)", "marker", "X is not a marker"},
 		{"‸@Marker\nfun f() {}", "unknown-name", "nothing named Marker"},

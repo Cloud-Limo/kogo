@@ -108,8 +108,8 @@ test "issue applies the card discount and makes a card invoice due at once" { tx
   test's own sessions, and waits up to 5 s for one the role may not
   end, an autovacuum worker's. A copy that a killed
   run left is dropped by the next run that makes one, which knows it
-  by its name and by the comment the runner puts on each copy, and
-  drops no other database. A committing
+  by its name and by the comment the runner puts on it, or on the
+  first copy of the same run, and drops no other database. A committing
   test that runs with no template named fails, and says to name one.
 - Each `test` runs in a transaction of its own, which is rolled back
   when the test ends, however it ends. A test sees the rows the

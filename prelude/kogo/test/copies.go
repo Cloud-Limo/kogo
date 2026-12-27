@@ -169,11 +169,13 @@ func (c *copies) start(ctx context.Context) {
 	}
 	c.started = true // each test of a run with no template says so
 	// A copy's name is the template's, the pid of the run that made it
-	// and a count, and it has the mark. A run whose process is gone from
-	// this machine left it, unless that run was on another machine with
-	// the same server: so the sweep ends no session, and keeps a copy
-	// that has one.
-	rows, err := c.pool.Query(ctx, "select datname from pg_database where starts_with(datname, $1) and shobj_description(oid, 'pg_database') = $2", c.template+"_", copyMark)
+	// and a count, and it has the mark, or the run's own copy, count 0,
+	// has: a run killed while Postgres made a test's copy left that one
+	// unmarked. A run whose process is gone from this machine left it,
+	// unless that run was on another machine with the same server: so
+	// the sweep ends no session, and keeps a copy that has one.
+	rows, err := c.pool.Query(ctx, `select datname from pg_database d where starts_with(datname, $1) and exists (select from pg_database o
+		where o.datname in (d.datname, regexp_replace(d.datname, '_[0-9]+$', '_0')) and shobj_description(o.oid, 'pg_database') = $2)`, c.template+"_", copyMark)
 	if err != nil {
 		panic(err)
 	}

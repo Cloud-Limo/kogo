@@ -81,8 +81,9 @@ another test's.
 - A copy is named for the template, the run's process and a count, and
   dropped `with (force)` when its test ends. At its first committing
   test a run drops the copies, each known by its name and the comment
-  the runner puts on it, whose process is no process of this machine,
-  ending no session and keeping a copy that has one (as run 4 built it).
+  the runner puts on it, or on the same run's copy with the count 0,
+  whose process is no process of this machine, ending no session and
+  keeping a copy that has one (as run 4 built it).
   **The sweep is safe on one machine** (the lead, 1 Dec 2026), and the
   spec says so: a run on another machine against the same server would
   look dead to it, and a copy in its first milliseconds, made and not

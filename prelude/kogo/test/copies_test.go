@@ -22,8 +22,9 @@ import (
 // carries the template's own settings, and is dropped after, ending
 // the test's own sessions and waiting for one that the tests' role
 // may not end, as an autovacuum worker's. A run marks its copies and
-// drops those that a run whose process is gone left, and no other
-// database, one named as a copy is and not marked among them; and with
+// drops those that a run whose process is gone left, one it was killed
+// before it marked among them, and no other database, not even one
+// named as a copy is, where neither it nor its _0 is marked; and with
 // no template, or one the server has not, each committing test fails
 // and says what to change. So does the first of a run whose role may
 // not copy the template: for want of createdb, or as another's.
@@ -45,14 +46,15 @@ func TestCommitting(t *testing.T) {
 	defer pool.Close()
 	template := cfg.ConnConfig.Database + "_template"
 	left, archive, live := template+"_4194305_1", template+"_4194305_2", template+"_1_1" // no pid is above 4194304; 1 is init's
-	for _, name := range []string{left, archive, live} {
+	own, unmarked := template+"_4194306_0", template+"_4194306_1"                        // a run killed before it marked its test's copy
+	for _, name := range []string{left, archive, live, own, unmarked} {
 		pool.Exec(ctx, "drop database if exists "+quote(name))
 		if _, err := pool.Exec(ctx, "create database "+quote(name)+" template "+quote(template)); err != nil {
 			t.Fatal(err)
 		}
 		defer pool.Exec(ctx, "drop database if exists "+quote(name))
-		if name == archive {
-			continue // no run made it
+		if name == archive || name == unmarked {
+			continue
 		}
 		if _, err := pool.Exec(ctx, "comment on database "+quote(name)+" is "+literal(copyMark)); err != nil {
 			t.Fatal(err)
@@ -123,7 +125,7 @@ func TestCommitting(t *testing.T) {
 	if strings.Join(settings, "; ") != ` TimeZone=Pacific/Chatham; kogo search_path="$user", public` {
 		t.Errorf("the copy has the settings %q, not the template's", settings)
 	}
-	rows, _ := pool.Query(ctx, "select datname from pg_database where datname = any($1) order by 1", append(databases, left, archive, live))
+	rows, _ := pool.Query(ctx, "select datname from pg_database where datname = any($1) order by 1", append(databases, left, archive, live, own, unmarked))
 	var stay []string
 	for rows.Next() {
 		var s string
@@ -131,7 +133,7 @@ func TestCommitting(t *testing.T) {
 		stay = append(stay, s)
 	}
 	if strings.Join(stay, " ") != live+" "+archive {
-		t.Errorf("after the run the databases %v stand, want %s and %s: the test's copy and the one a gone run left are dropped, and no other", stay, live, archive)
+		t.Errorf("after the run the databases %v stand, want %s and %s: the test's copy and those that gone runs left are dropped, and no other", stay, live, archive)
 	}
 
 	cfg = cfg.Copy()

@@ -6503,10 +6503,12 @@ and the switches made for measuring.
 - **The sweep is the sketch's**: at a run's first committing test, a
   copy named for a pid that is no process on this machine is dropped,
   unless a session is on it. A copy is known by the comment the runner
-  puts on it as well as by its name (DEV-2264), since the name alone
-  dropped an archive named `<template>_2026_12`; a run killed between
-  making a copy and marking it leaves one no sweep drops. Reopens when
-  two machines run tests against one server.
+  puts on it, or on the run's own copy, `<template>_<pid>_0`, as well
+  as by its name (DEV-2264), since the name alone dropped an archive
+  named `<template>_2026_12`. The run's own copy counts because a run
+  killed while a test's copy is made leaves that one with no comment;
+  one killed while its own copy is made, once a run, leaves a copy no
+  sweep drops. Reopens when two machines run tests against one server.
 - **`committing` is listed in `check`'s sorting of bindings that take
   a lambda as run "by the test runner"**, beside `test`'s "with a
   Tx": it keeps its lambda for the runner, which runs it once.

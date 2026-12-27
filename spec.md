@@ -177,7 +177,8 @@ or on a value whose type holds one, is an error where check sees it
 (`handle-equality`, `regex-equality`, `function-equality`), as for a
 `ByteArray` below, and panics where it does not (section 14). A
 handle has no text: in a template or `toString()`, a handle or a value
-whose type holds one is an error (`handle-text`), and panics where
+whose type holds one is an error (`handle-text`), as is a job's row
+that holds one (18.2), and panics where
 check does not see it, behind a type parameter: write what the handle
 answers, or the other properties. The prelude's other types with no
 text of their own (`MatchResult`, `TemporalAdjuster`, `rpc.Row`, and

@@ -1,8 +1,8 @@
 # Security
 
-Report a hole in Kogo in private: on GitHub, this repository's Security
-tab, "Report a vulnerability". Do not open a pull request for it, since
-the repository is public.
+Report a hole in Kogo in private, by GitHub's form:
+["Report a vulnerability"](https://github.com/Cloud-Limo/kogo/security/advisories/new).
+Do not open a pull request for it, since the repository is public.
 
 Say what you ran, on which commit, and what came back.
 

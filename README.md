@@ -256,9 +256,9 @@ bin/kogo migrate <dir>             # the migrations in dir, to the database
 bin/kogo schema <app> <file>       # schema.kg: a data class for each table
 ```
 
-It needs Postgres 18 or later: a program with a `sql"""` literal is
-checked against the database `DATABASE_URL` names. `-ext <dir>` after
-a command's name adds an application's binding files.
+It needs Postgres 18 or later and a UTF8 database: a program with a
+`sql"""` literal is checked against the one `DATABASE_URL` names.
+`-ext <dir>` after a command's name adds an application's binding files.
 `doc/commands.md` has each command in full, and the flip script,
 `flips/flips.py`, which lists the comparisons no test stands on.
 
@@ -271,6 +271,7 @@ a command's name adds an application's binding files.
 - `doc/design.md`: principles and how it compiles.
 - `decisions.md`: what was decided and why.
 - `kotlin/README.md`: the check against kotlinc.
+- [`SECURITY.md`](SECURITY.md): how to report a hole, in private.
 
 Copyright 2026 Gregory Tod. Licensed under the Apache License,
 Version 2.0, as Kotlin is: see `LICENSE`.

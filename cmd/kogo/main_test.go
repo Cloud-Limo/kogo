@@ -845,9 +845,10 @@ committing "a failed parcel's alert is written for the desk" { db, env ->
 }
 
 // kogo table prints the queues of examples/34_work.kg as doc/work.md,
-// "The list of work", has them: what each fun that takes a Tx reads,
-// writes and locks, by Postgres's answer, and act's call on its own
-// line. Its test file is no part of the program.
+// "The list of work", has them: the funs each names and its work
+// list's alert, what each fun that takes a Tx reads, writes and locks,
+// by Postgres's answer, and act's call on its own line. Its test
+// file is no part of the program.
 func TestTable(t *testing.T) {
 	testDB(t)
 	src, file := t.TempDir(), filepath.Join(t.TempDir(), "table")
@@ -863,17 +864,33 @@ func TestTable(t *testing.T) {
 	text, _ := os.ReadFile(file)
 	want := `bookCourier   effect   parcel_dispatch   attempts 3
               soonest  express_since
+              prepare  example.parcels.prepareBooking
+              act      example.parcels.book
+              record   example.parcels.recordBooking
+              failed   example.parcels.bookingFailed
+              recovery example.parcels.bookingRecovery
+              alert    example.parcels.tellTheDesk
               runs     plain
               reads    parcel, parcel_dispatch
               writes   parcel, parcel_dispatch
               locks    parcel
-              acts     parcels.book
+              acts     example.parcels.book
 loadPallet    job
+              over     example.parcels.depots
+              enter    example.parcels.enterDepot
+              next     example.parcels.nextPallet
+              run      example.parcels.loadPalletOn
+              failed   example.parcels.palletFailed
+              alert    example.parcels.tellTheDesk
               runs     plain
               reads    depot, pallet
               writes   pallet
               locks    pallet
 queueParcel   job
+              next     example.parcels.nextNewParcel
+              run      example.parcels.queueDispatch
+              failed   example.parcels.parcelFailed
+              alert    example.parcels.tellTheDesk
               runs     plain
               reads    parcel
               writes   parcel, parcel_dispatch
@@ -898,37 +915,37 @@ func TestTableOperations(t *testing.T) {
 		t.Fatalf("exit %d\n%s%s", code, &stdout, &stderr)
 	}
 	text, _ := os.ReadFile(file)
-	want := `api desk   checked by fromOurPage
-statusOf      atDesk
-              runs         serializable
-              gate reads   look
-              reads        invoice
-unpaid        atDesk
-              runs         serializable
-              gate reads   look
-              reads        invoice
-markPaid      atDesk
-              runs         serializable
-              gate reads   look
-              reads        invoice
-              writes       invoice
-sendInvoice   atDesk
-              runs         serializable
-              gate reads   look
-              reads        invoice
-              writes       invoice
-testPrinter   mayPrint   action
-              runs         serializable
-              gate reads   look
-              acts         gates.testPrinter
-looks         ungated
-              runs         plain
-              reads        look
+	want := `api desk   checked by example.gates.fromOurPage
+example.gates.statusOf      example.gates.atDesk
+                            runs         serializable
+                            gate reads   look
+                            reads        invoice
+example.gates.unpaid        example.gates.atDesk
+                            runs         serializable
+                            gate reads   look
+                            reads        invoice
+example.gates.markPaid      example.gates.atDesk
+                            runs         serializable
+                            gate reads   look
+                            reads        invoice
+                            writes       invoice
+example.gates.sendInvoice   example.gates.atDesk
+                            runs         serializable
+                            gate reads   look
+                            reads        invoice
+                            writes       invoice
+example.gates.testPrinter   example.gates.mayPrint   action
+                            runs         serializable
+                            gate reads   look
+                            acts         example.gates.testPrinter
+example.gates.looks         ungated
+                            runs         plain
+                            reads        look
 api hooks   unchecked: not served to a browser
-forgetLooks   ungated
-              runs         plain
-              reads        look
-              writes       look
+example.gates.forgetLooks   ungated
+                            runs         plain
+                            reads        look
+                            writes       look
 `
 	if string(text) != want {
 		t.Errorf("wrote\n%s\nwant\n%s", text, want)
@@ -998,13 +1015,13 @@ fun viaBlock(db: Db, env: AskEnv, request: Request, input: Unit): Either<String,
 		t.Fatalf("exit %d\n%s%s", code, &stdout, &stderr)
 	}
 	text, _ := os.ReadFile(file)
-	want := `api p   checked by chk   check reads look
-viaGate    g
-           runs         serializable
-           gate asks    asks.gateAsks (in transaction)
-           asks         asks.workAsks (in transaction)
-viaBlock   ungated
-           asks         asks.txAsks (in transaction), asks.viaBlock
+	want := `api p   checked by example.asks.chk   check reads look
+example.asks.viaGate    example.asks.g
+                        runs         serializable
+                        gate asks    example.asks.gateAsks (in transaction)
+                        asks         example.asks.workAsks (in transaction)
+example.asks.viaBlock   ungated
+                        asks         example.asks.txAsks (in transaction), example.asks.viaBlock
 `
 	if string(text) != want {
 		t.Errorf("wrote\n%s\nwant\n%s", text, want)
@@ -1082,7 +1099,7 @@ fun outside(tx: Tx, env: Env, request: Request, input: Unit): Either<String, Int
 	var op string
 	for _, l := range strings.Split(string(text), "\n") {
 		if name, _, ok := strings.Cut(l, " "); ok && name != "" {
-			op = name
+			op = name[strings.LastIndexByte(name, '.')+1:]
 		} else if _, tables, ok := strings.Cut(l, " per row "); ok {
 			got[op] = strings.TrimSpace(tables)
 		}
@@ -1145,35 +1162,153 @@ fun poll(db: Db, env: OpsEnv, input: Unit): Either<String, String> = either {
 	text, _ := os.ReadFile(file)
 	want := `bookCourier   effect   parcel_dispatch   attempts 3
               soonest  express_since
+              prepare  example.parcels.prepareBooking
+              act      example.parcels.book
+              record   example.parcels.recordBooking
+              failed   example.parcels.bookingFailed
+              recovery example.parcels.bookingRecovery
+              alert    example.parcels.tellTheDesk
               runs     plain
               reads    parcel, parcel_dispatch
               writes   parcel, parcel_dispatch
               locks    parcel
-              acts     parcels.book
+              acts     example.parcels.book
 loadPallet    job
+              over     example.parcels.depots
+              enter    example.parcels.enterDepot
+              next     example.parcels.nextPallet
+              run      example.parcels.loadPalletOn
+              failed   example.parcels.palletFailed
+              alert    example.parcels.tellTheDesk
               runs     plain
               reads    depot, pallet
               writes   pallet
               locks    pallet
 queueParcel   job
+              next     example.parcels.nextNewParcel
+              run      example.parcels.queueDispatch
+              failed   example.parcels.parcelFailed
+              alert    example.parcels.tellTheDesk
               runs     plain
               reads    parcel
               writes   parcel, parcel_dispatch
               locks    parcel
 commands admin   ungated: run on the server
-setTotal    command
-            reads        invoice
-            writes       invoice
-showTotal   command
-            reads        invoice
+example.admin.setTotal    command
+                          reads        invoice
+                          writes       invoice
+example.admin.showTotal   command
+                          reads        invoice
 commands ops   ungated: run on the server
-ping   command   action
-       acts         ops.ping
-poll   command
-       asks         ops.poll, ops.txAsks (in transaction)
+example.ops.ping   command   action
+                   acts         example.ops.ping
+example.ops.poll   command
+                   asks         example.ops.poll, example.ops.txAsks (in transaction)
 `
 	if string(text) != want {
 		t.Errorf("wrote\n%s\nwant\n%s", text, want)
+	}
+}
+
+// Two packages of one last name declare the same funs, and each name
+// kogo table holds, imported from the other, changes the table: a
+// list's check, a gate, either imported as another name too, an
+// operation, a command, a fun a row asks or acts through, each fun of
+// a job and an effect, and a work list's alert (spec/15-operations.md
+// 15.8).
+func TestTableSwapped(t *testing.T) {
+	testDB(t)
+	const funs = `
+import app.base.Env
+import app.base.Row
+import kogo.http.Http
+import kogo.http.action
+import kogo.http.lookup
+import kogo.rpc.Request
+import kogo.work.Act
+import kogo.work.Alert
+import kogo.work.Failure
+
+fun chk(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { }
+fun gate(tx: Tx, env: Env, request: Request): Either<String, Int> = either { 1 }
+fun op(env: Env, who: Int, input: Unit): Either<String, Int> = either { who }
+fun cmd(db: Db, env: Env, input: Unit): Either<String, String> = either { "" }
+fun rate(svc: Http): Either<String, Unit> = either { svc.ask(lookup("GET", "/v1/rate"), listOf()).mapLeft { "down" }.bind() }
+action fun ping(svc: Http): Either<String, Unit> = either { svc.perform(action("POST", "/v1/ping"), listOf()).mapLeft { "down" }.bind() }
+fun values(tx: Tx, env: Env): List<Int> = listOf(1)
+fun into(tx: Tx, env: Env, value: Int) { }
+fun claim(tx: Tx, env: Env): Row? = null
+fun work(tx: Tx, env: Env, row: Row) { }
+fun broke(tx: Tx, env: Env, row: Row, why: String) { }
+fun prep(tx: Tx, env: Env, row: Row): Either<String, Int> = either { 1 }
+action fun send(env: Env, n: Int): Act<Int> = Act.NotYet(ping(env.svc).fold({ why -> why }, { "later" }))
+fun rec(tx: Tx, env: Env, row: Row, n: Int): Either<String, Unit> = either { }
+fun gone(tx: Tx, env: Env, row: Row, why: Failure) { }
+fun words(tx: Tx, env: Env, row: Row, why: Failure): String? = null
+fun tell(env: Env, alert: Alert): Either<String, Unit> = either { }
+`
+	names := strings.Fields("chk gate op cmd rate ping values into claim work broke prep send rec gone words tell")
+	api := "package app.api\nimport app.base.Env\n"
+	for _, name := range names {
+		api += "import app.strict.desk." + name + "\n"
+	}
+	api += `
+fun asks(env: Env, who: Int, input: Unit): Either<String, Unit> = either { rate(env.svc).bind() }
+action fun acts(env: Env, who: Int, input: Unit): Either<String, Unit> = either { ping(env.svc).bind() }
+api desk checkedBy chk {
+    op   gatedBy gate
+    asks gatedBy gate
+    acts gatedBy gate
+}
+commands admin { cmd }
+job j {
+    over     values
+    enter    into
+    next     claim
+    run      work
+    failed   broke
+}
+effect e on parcel_dispatch {
+    attempts 1
+    prepare  prep
+    act      send
+    record   rec
+    failed   gone
+    recovery words
+}
+work depot alertedBy tell { j, e }
+`
+	table := func(api string) string {
+		src, file := t.TempDir(), filepath.Join(t.TempDir(), "table")
+		for name, text := range map[string]string{
+			"base.kg":   "package app.base\nimport kogo.http.Http\nimport kogo.time.Clock\ndata class Env(val svc: Http, val clock: Clock)\ndata class Row(val id: Uuid)\n",
+			"strict.kg": "package app.strict.desk\n" + funs, "loose.kg": "package app.loose.desk\n" + funs, "api.kg": api,
+		} {
+			os.WriteFile(filepath.Join(src, name), []byte(text), 0o644)
+		}
+		var stdout, stderr bytes.Buffer
+		if code := run([]string{"table", src, file}, &stdout, &stderr); code != 0 {
+			t.Fatalf("exit %d\n%s%s\n%s", code, &stdout, &stderr, api)
+		}
+		text, _ := os.ReadFile(file)
+		return string(text)
+	}
+	strict := table(api)
+	for _, name := range names {
+		line := "import app.strict.desk." + name + "\n"
+		loose := table(strings.Replace(api, line, "import app.loose.desk."+name+"\n", 1))
+		if loose == strict || !strings.Contains(loose, "app.loose.desk."+name) {
+			t.Errorf("%s of app.loose.desk in place of app.strict.desk's printed\n%s", name, loose)
+		}
+		if name == "chk" || name == "gate" {
+			as := strings.Replace(api, line, "import app.loose.desk."+name+" as other\n", 1)
+			for _, by := range []string{"checkedBy ", "gatedBy "} {
+				as = strings.ReplaceAll(as, by+name, by+"other")
+			}
+			if got := table(as); got != loose {
+				t.Errorf("%s imported as other printed\n%s\nwant\n%s", name, got, loose)
+			}
+		}
 	}
 }
 

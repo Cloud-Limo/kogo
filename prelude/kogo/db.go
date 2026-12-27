@@ -42,16 +42,16 @@ func (d Db) With(ctx context.Context) Db { return Db{ctx, d.pool} }
 
 // Hold waits for the advisory lock that key names, at the level of a
 // session: on a connection of its own, made with the settings of db's
-// pool but outside it and with no statement, lock or idle session
-// timeout, so that a long wait is no error and an idle lock is not
-// ended, which holds the lock and runs nothing else. It
+// pool but outside it and with no statement, lock, transaction or idle
+// session timeout, so that a long wait is no error and an idle lock is
+// not ended, which holds the lock and runs nothing else. It
 // gives the lock, or the error that stopped it, ctx's end among them.
 // A process that dies releases it with its connection. It is the
 // runner's lock for each queue (prelude/kogo/work), which outlasts
 // the transactions round an act, where none is open.
 func Hold(ctx context.Context, db Db, key string) (*Lock, error) {
 	cfg := db.pool.Config().ConnConfig.Copy()
-	for _, limit := range []string{"statement_timeout", "lock_timeout", "idle_session_timeout"} {
+	for _, limit := range []string{"statement_timeout", "lock_timeout", "transaction_timeout", "idle_session_timeout"} {
 		cfg.RuntimeParams[limit] = "0"
 	}
 	conn, err := pgx.ConnectConfig(ctx, cfg)
@@ -116,8 +116,11 @@ func Outlasted(panicked any) bool {
 // CheckPool panics, naming the setting, where pool is not as Kogo
 // requires of the pool an application makes and hands over
 // (spec/15-operations.md 15.5, the database handle): every connection in UTC, and each
-// closed past a longest life. The handler and the test runner check
-// it at start.
+// closed past a longest life; a statement sent as kogo check prepared
+// it, and its text read as there. The last is asked of a connection,
+// since a role's or a database's setting changes it too, so a database
+// that gives none in 10 seconds is refused. The handler and the test
+// runner check it at start.
 func CheckPool(pool *pgxpool.Pool) {
 	c := pool.Config()
 	utc := false // Postgres reads the key in any case, pgx keeps it as written
@@ -133,6 +136,20 @@ func CheckPool(pool *pgxpool.Pool) {
 		panic(`the pool does not set timezone to UTC, which Kogo requires: set ConnConfig.RuntimeParams["timezone"] = "UTC", and no other key that is timezone in another case (spec/15-operations.md 15.5)`)
 	} else if c.MaxConnLifetime <= 0 {
 		panic("the pool's MaxConnLifetime is not above 0, so a connection lives for ever: leave pgxpool's hour or set another (spec/15-operations.md 15.5)")
+	} else if mode := c.ConnConfig.DefaultQueryExecMode; mode != pgx.QueryExecModeCacheStatement {
+		panic(fmt.Sprintf("the pool's default_query_exec_mode is %s, not the driver's default, cache statement, so a statement is not sent as kogo check prepared it: take default_query_exec_mode out of the connection string, and set no ConnConfig.DefaultQueryExecMode (spec/15-operations.md 15.5)", mode))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		panic(fmt.Sprintf("the pool gave no connection to ask how it reads a statement, which Kogo does at the start (spec/15-operations.md 15.5): %v", err))
+	}
+	defer conn.Release()
+	for _, s := range [][2]string{{"standard_conforming_strings", "on"}, {"client_encoding", "UTF8"}} {
+		if got := conn.Conn().PgConn().ParameterStatus(s[0]); got != s[1] {
+			panic(fmt.Sprintf("the pool's sessions have %s %s, not %s, so Postgres reads a statement's text otherwise than kogo check did: take the setting out of the connection string, the role and the database, or set ConnConfig.RuntimeParams[%[1]q] = %[3]q (spec/15-operations.md 15.5)", s[0], got, s[1]))
+		}
 	}
 }
 
@@ -483,9 +500,9 @@ func NotNull[T any](p *T, column string) T {
 // type only when it has been told of the type, and is told once for
 // each connection. citext is an extension's, so the driver is told of
 // that too. A name is as Postgres writes it, quoted where it must be,
-// and is found on the connection's search path; the driver is told of
-// the type by its schema and its name in the catalog, and then by the
-// name as written, so that it is not told again.
+// and is found on the connection's search path; the driver looks it up
+// the same way, but keeps the type by its name in the catalog, so it is
+// told of it by the name as written too, and is not told again.
 func Tx_Known(this Tx, names ...string) Tx {
 	conn := this.tx.Conn()
 	types := conn.TypeMap()
@@ -497,18 +514,16 @@ func Tx_Known(this Tx, names ...string) Tx {
 	if !known("citext") && conn.QueryRow(this.ctx, "select oid from pg_type where typname = 'citext'").Scan(&citext) == nil {
 		types.RegisterType(&pgtype.Type{Name: "citext", OID: citext, Codec: pgtype.TextCodec{}})
 	}
-	var found []string
-	must(0, conn.QueryRow(this.ctx, `select array_agg(coalesce(n.nspname || '.' || t.typname, '') order by u.i)
-		from unnest($1::text[]) with ordinality u(name, i)
-		left join pg_type t on t.oid = to_regtype(u.name)
-		left join pg_namespace n on n.oid = t.typnamespace`, names).Scan(&found))
-	if i := slices.Index(found, ""); i >= 0 {
+	var found []uint32
+	must(0, conn.QueryRow(this.ctx, `select array_agg(coalesce(to_regtype(u.name)::oid, 0) order by u.i)
+		from unnest($1::text[]) with ordinality u(name, i)`, names).Scan(&found))
+	if i := slices.Index(found, 0); i >= 0 {
 		panic("Postgres has no type " + names[i] + " on this connection's search path")
 	}
-	must(conn.LoadTypes(this.ctx, found)) // which tells the driver of each
-	for i, name := range found {
-		t, _ := types.TypeForName(name)
-		types.RegisterType(&pgtype.Type{Name: names[i], OID: t.OID, Codec: t.Codec})
+	must(conn.LoadTypes(this.ctx, names)) // which tells the driver of each
+	for i, oid := range found {
+		t, _ := types.TypeForOID(oid)
+		types.RegisterType(&pgtype.Type{Name: names[i], OID: oid, Codec: t.Codec})
 	}
 	return this
 }
@@ -557,9 +572,10 @@ func (d Decimal) NumericValue() (pgtype.Numeric, error) {
 }
 
 // decimals has the driver read a numeric into a Decimal by a codec of
-// its own, alone and in an array, once for each connection. The
-// driver's own reads a zero, which Postgres sends with no digits, as
-// 0 whatever its scale; this one reads 0.00 for a zero of scale 2.
+// its own, alone and in an array, once for each connection. Before pgx
+// v5.14 the driver's own read a zero, which Postgres sends with no
+// digits, as 0 whatever its scale; this one reads 0.00 for a zero of
+// scale 2. From v5.14 the driver's does too, and this is not needed.
 func decimals(types *pgtype.Map) {
 	if t, ok := types.TypeForOID(pgtype.NumericOID); ok {
 		if _, ours := t.Codec.(numericCodec); ours {

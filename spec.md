@@ -1502,7 +1502,8 @@ and overridden, as is a marked `fun` of an interface, only in such a
 file. A value of a data class is made four ways, each held to
 a marked constructor: a call of it; a `copy` and a row read into one
 (10.3), which use it; and an operation's input, which is refused even
-where the file opts in (15.4). Only the file's opt-in counts: marking the function
+where the file opts in (15.4). A list's environment, which Go and a
+configuration file fill, holds no such class (15.2). Only the file's opt-in counts: marking the function
 that makes the use does not stand in for it, as it does in Kotlin, and
 the file that declares a marked function opts in to use it too. A type
 carries no marker; mark its constructor. Markers do nothing at run time.

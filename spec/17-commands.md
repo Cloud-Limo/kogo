@@ -59,7 +59,8 @@ fun name(db: Db, env: Env, input: I): Either<String, String>
 - It takes a `Db`, and opens its own transactions with `db.tx`, so it
   may act between them (7.1).
 - `Env` is the application's environment, a data class, as an
-  operation's is (15.2); the funs of one list take one `Env`.
+  operation's is, and holds what one may (15.2, `env-holds`); the
+  funs of one list take one `Env`.
 - `I` is a data class, a flag for each property, or `Unit` for a
   command that takes no flag. It has no type parameters, and its
   constructor is not marked, private or internal (15.4).

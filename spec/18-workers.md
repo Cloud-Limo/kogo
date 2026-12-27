@@ -86,7 +86,8 @@ checked in (15.8).
 - The funs of one queue take one environment type, and so do a work
   list's queues and its alert (`step`, `work`). That environment holds
   exactly one property of type `Clock`, which the runner reads the time
-  from; none, or two, is a compile error, `clock`.
+  from; none, or two, is a compile error, `clock`. It holds what an
+  operation's may (15.2, `env-holds`).
 - A queue's name is a value of type `Queue<E>` of its environment, which
   a test hands to `serve` (16.6). No `val` of its package has its name,
   and a file of another package imports it as it does a `val`, `import
@@ -343,7 +344,8 @@ queue's own columns, as `tracking`, are the application's, written by
 
 `queue-part`, `part-order`, `step`, `tx-kind`, `holds-tx`, `act-db`,
 `soonest`, `effect-table`, `effect-row`, `duplicate`, `work`,
-`unserved`, `alert`, `clock`, and `opt-in` (section 11); in a test,
+`unserved`, `alert`, `clock`, `env-holds` (15.2), and `opt-in`
+(section 11); in a test,
 `plain-serve` (16.6).
 
 ### 18.7 What the runner cannot know

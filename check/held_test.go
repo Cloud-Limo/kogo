@@ -1,6 +1,9 @@
 package check
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Section 15.7: a value holds its transaction in a plain property and
 // passes it on; what outlives its transaction holds none, which is the
@@ -65,4 +68,41 @@ func TestHeldTransactions(t *testing.T) {
 func gives(decl string) string {
 	return decl + "\nfun g(tx: Tx, env: Env, request: Request): Either<String, Clerk> = either { raise(\"no\") }\n" +
 		"api a unchecked { out gatedBy ‸g }"
+}
+
+// Section 15.2: what a list's environment holds, anywhere in its type.
+func TestEnvironmentHolds(t *testing.T) {
+	api := "package kogo.rpc\nexternal class Request\n---\nimport kogo.rpc.Request\n@RequiresOptIn\nannotation class M\n" +
+		"data class Marked @M constructor(val n: Int)\ndata class Private private constructor(val n: Int)\ndata class Internal internal constructor(val n: Int)\n" +
+		"data class Box<T>(val v: T)\ninterface Regime {\n    fun rate(n: Int): Int\n}\n" +
+		op("Unit", "Unit") + "‸api ops unchecked { f ungated }\n"
+	function := "a function, at Env.%: kogo check cannot see what it does, a write in a gate among it, so take it out, and call a fun by its name (spec/15-operations.md 15.2)"
+	handle := ": what it writes is outside the transaction the server or the runner opened, so take it out, and use the one the fun is handed"
+	made := ", and the application's Go or its configuration file would make one unchecked, so hold what it is made from, and make it with the function that checks it"
+	for _, c := range [][2]string{
+		{"data class Env(val hook: (Tx) -> Int)", strings.Replace(function, "%", "hook", 1)},
+		{"data class Env(val hook: (() -> Int)?)", strings.Replace(function, "%", "hook", 1)},
+		// The second Box is read for what it is a Box of.
+		{"data class Env(val a: Box<Int>, val b: Box<() -> Int>)", strings.Replace(function, "%", "b", 1)},
+		{"data class Env(val s: Settings)\ndata class Settings(val way: Way)\nsealed interface Way {\n    data object None : Way\n    data class By(val f: () -> Int) : Way\n}", strings.Replace(function, "%", "s.way.f", 1)},
+		{"data class Env(val b: Base)\ninterface Base {\n    val hook: () -> Int\n}", strings.Replace(function, "%", "b.hook", 1)},
+		{"data class Env(val db: Db)", "a Db, at Env.db" + handle},
+		{"data class Env(val tx: SerializableTx?)", "a SerializableTx, at Env.tx" + handle},
+		{"data class Env(val h: Marked)", "a Marked, at Env.h: its constructor is marked @M" + made},
+		{"data class Env(val s: Settings)\ndata class Settings(val hs: List<Private>)", "a Private, at Env.s.hs: its constructor is private" + made},
+		{"data class Env(val h: Internal)", "an Internal, at Env.h: its constructor is internal" + made},
+	} {
+		refused(t, [][3]string{{api + c[0], "env-holds", "api ops's environment holds " + c[1]}})
+	}
+	pass := strings.Replace(api, "‸", "", 1)
+	passes(t,
+		// An interface's funs are a reviewer's, and a type that holds itself ends.
+		pass+"data class Env(val n: Int, val regimes: List<Regime>, val tree: Tree)\ndata class Tree(val kids: List<Tree>)",
+		// The environment's own constructor may be walled.
+		pass+"data class Env private constructor(val n: Int)",
+	)
+	refused(t, [][3]string{
+		{strings.Replace(cmd("Unit"), "val n: Int", "val hook: () -> Int", 1) + "‸commands admin { f }", "env-holds", "commands admin's environment holds a function, at Env.hook"},
+		{strings.Replace(workHead, "val n: Int, val clock", "val hook: () -> Int, val clock", 1) + "job j {\n    next next\n    run go\n    failed gone\n}\n‸work w alertedBy tell { j }", "env-holds", "work w's environment holds a function, at Env.hook"},
+	})
 }

@@ -174,7 +174,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		ctx := context.Background()
 		db, err := sqlpass.Connect(ctx, os.Getenv("DATABASE_URL"))
 		if err != nil {
-			fatal.Encode(syntax.Error{Code: "sql-connect", Message: fmt.Sprintf("the development database that DATABASE_URL or the PG* variables name cannot be used: %v", err)})
+			fatal.Encode(syntax.Error{Code: "sql-connect", Message: fmt.Sprintf("cannot use the development database, which DATABASE_URL or the PG* variables must name: %v", err)})
 			return 2
 		}
 		defer db.Close(ctx)
@@ -632,7 +632,7 @@ func writeSchema(app, file string, fatal *json.Encoder) int {
 		db, err = sqlpass.Connect(ctx, url)
 	}
 	if err != nil {
-		fatal.Encode(syntax.Error{Code: "sql-connect", Message: fmt.Sprintf("no database to read, set DATABASE_URL or the PG* variables: %v", err)})
+		fatal.Encode(syntax.Error{Code: "sql-connect", Message: fmt.Sprintf("cannot read the database, which DATABASE_URL or the PG* variables must name: %v", err)})
 		return 2
 	}
 	defer db.Close(ctx)

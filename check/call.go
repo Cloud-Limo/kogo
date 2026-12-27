@@ -981,8 +981,7 @@ func holdsWhole(e syntax.Expr) bool {
 	return held
 }
 
-// longer gives t with Long for each Int in it, but a function type's
-// parameters, which no literal settles.
+// longer gives t with Long for each Int in it.
 func longer(t Type) Type {
 	switch t := t.(type) {
 	case *Nullable:
@@ -997,7 +996,11 @@ func longer(t Type) Type {
 		}
 		return &Named{t.Decl, args}
 	case *FuncType:
-		return &FuncType{t.Receiver, t.Params, longer(t.Result)}
+		params := make([]Type, len(t.Params))
+		for i, p := range t.Params {
+			params[i] = longer(p)
+		}
+		return &FuncType{t.Receiver, params, longer(t.Result)}
 	}
 	return t
 }

@@ -422,6 +422,8 @@ func TestLiteralInArgument(t *testing.T) {
 		// A literal that a lambda in the argument returns.
 		{src("fun g(xs: List<() -> Long>): String = \"far\"", "fun g(xs: List<() -> Int>): String = \"own\"", "‸g(listOf({ 1 }))"), "ambiguous-call", ""},
 		{src("fun g(k: () -> Long): String = \"far\"", "fun g(k: () -> Int): String = \"own\"", "‸g(same({ 1 }))"), "ambiguous-call", ""},
+		// A function whose parameter the literal settles.
+		{src("fun g(k: (Long) -> String): String = \"far\"", "fun g(k: (Int) -> String): String = \"own\"\nfun <T> eater(v: T): (T) -> String = { \"e\" }", "‸g(eater(1))"), "ambiguous-call", ""},
 	})
 	if _, errs := run(t, src("fun g(x: Long, k: () -> Int): String = \"\"", "fun g(x: Int, k: () -> Int): String = \"\"", "g(1 + 2) { none }")); len(errs) != 2 {
 		t.Errorf("the lambda's own error is not told: %v", errs)

@@ -700,10 +700,10 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 			}
 		}
 		all := slices.Clone(left)
-		left = slices.DeleteFunc(left, func(k candidate) bool { return !c.accepts(k, typed) })
+		left = slices.DeleteFunc(left, func(k candidate) bool { return !c.accepts(k, typed, false) })
 		if len(left) == 1 {
 			for _, k := range all {
-				if k.f != left[0].f && !(fromPrelude(k) && fromPrelude(left[0])) && longerFits(k, typed) {
+				if k.f != left[0].f && !(fromPrelude(k) && fromPrelude(left[0])) && c.accepts(k, typed, true) {
 					c.loose(args, typed)
 					return c.errorf(where, "ambiguous-call", "in Kotlin a whole number written inside an argument here may be an Int or a Long, so either of these may be the one called: bind that argument to a val first, or rename one of %s", describe(left[0].f, nil)+"; "+describe(k.f, nil))
 				}
@@ -802,7 +802,7 @@ func (c *checker) ranked(left []candidate, args []*syntax.Arg) (candidate, Type,
 		c.trials++
 		t := c.expr(args[0].Value, want)
 		c.trials--
-		if len(c.errs) == len(errs) && c.accepts(k, map[syntax.Expr]Type{args[0].Value: t}) {
+		if len(c.errs) == len(errs) && c.accepts(k, map[syntax.Expr]Type{args[0].Value: t}, false) {
 			if c.trials == 0 {
 				c.tried = nil
 			}
@@ -945,8 +945,11 @@ func wholeLiteral(e syntax.Expr) bool {
 }
 
 // accepts reports whether the arguments read so far fit a candidate:
-// a lambda fits any parameter of a function type.
-func (c *checker) accepts(k candidate, typed map[syntax.Expr]Type) bool {
+// a lambda fits any parameter of a function type. With long, Int and
+// Long are one type in an argument that holds a whole-number literal
+// and has an Int in its type: Kotlin types that literal by the
+// parameter, and Kogo has read the argument on its own (spec.md 5.2).
+func (c *checker) accepts(k candidate, typed map[syntax.Expr]Type, long bool) bool {
 	if tp, _ := settle(k, typed); tp != nil {
 		return false
 	}
@@ -959,7 +962,8 @@ func (c *checker) accepts(k candidate, typed map[syntax.Expr]Type) bool {
 			switch {
 			case lambda && lambdaParam(p, a) == nil && !generic:
 				return false
-			case read && !takes(a, t, want):
+			case read && !fits(t, want) && !(wholeLiteral(a) && fits(tLong, want)) &&
+				!(long && holdsWhole(a) && !same(t, longer(t)) && fits(longer(t), longer(want))):
 				return false
 			}
 		}
@@ -967,40 +971,18 @@ func (c *checker) accepts(k candidate, typed map[syntax.Expr]Type) bool {
 	return true
 }
 
-// takes reports whether a, an argument of type t, fits a parameter of
-// type want.
-func takes(a syntax.Expr, t, want Type) bool {
-	return fits(t, want) || wholeLiteral(a) && fits(tLong, want)
+// holdsWhole reports whether a whole-number literal is anywhere in e.
+func holdsWhole(e syntax.Expr) bool {
+	held := false
+	syntax.Walk(e, func(n syntax.Node) {
+		l, ok := n.(*syntax.Literal)
+		held = held || ok && l.Kind == "Int"
+	})
+	return held
 }
 
-// longerFits reports whether k, which accepts dropped, would fit were
-// Int and Long one type in each argument that holds a whole-number
-// literal: Kotlin types that literal by the parameter, and Kogo has
-// read the argument on its own (spec.md 5.2).
-func longerFits(k candidate, typed map[syntax.Expr]Type) bool {
-	for i, p := range k.f.Params {
-		want := subst(p.Type, k.b)
-		for _, a := range k.placed[i] {
-			t, read := typed[a]
-			if !read && lambdaParam(p, a) == nil {
-				return false
-			} else if !read || takes(a, t, want) {
-				continue
-			}
-			held := false
-			syntax.Walk(a, func(n syntax.Node) {
-				l, ok := n.(*syntax.Literal)
-				held = held || ok && l.Kind == "Int"
-			})
-			if !held || !fits(longer(t), longer(want)) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// longer gives t with Long for each Int in it.
+// longer gives t with Long for each Int in it, but a function type's
+// parameters, which no literal settles.
 func longer(t Type) Type {
 	switch t := t.(type) {
 	case *Nullable:
@@ -1014,6 +996,8 @@ func longer(t Type) Type {
 			args[i] = longer(a)
 		}
 		return &Named{t.Decl, args}
+	case *FuncType:
+		return &FuncType{t.Receiver, t.Params, longer(t.Result)}
 	}
 	return t
 }

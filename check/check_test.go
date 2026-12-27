@@ -394,7 +394,7 @@ func TestLiteralInArgument(t *testing.T) {
 	const long, int = "fun g(x: Long): String = \"far\"", "fun g(x: Int): String = \"own\""
 	const either = "bind that argument to a val first, or rename one of fun g(x: Int): String; fun g(x: Long): String"
 	passes(t,
-		src(long, int, "g(n) + g(x) + g(1L + 2L) + g(n + n)"),
+		src(long, int, "g(n) + g(x) + g(1L + 2L) + g(n + n) + g(x + 1)"),
 		src(long, int, "\"${max(n + 1, 2)} ${max(x + 1, 2)}\"")+"\n---\npackage kogo\nexternal fun max(a: Int, b: Int): Int\nexternal fun max(a: Long, b: Long): Long", // the prelude's own pair
 		src("fun g(x: List<Long>, k: String): String = k", "fun g(x: List<Int>, k: Int): String = \"\"", "g(listOf(1), n)"),
 		src(long, int, "g(if (s == \"\") n else n)"),
@@ -411,12 +411,15 @@ func TestLiteralInArgument(t *testing.T) {
 		{src("fun g(c: Cents): String = \"far\"", int, "‸g(100 * 5)"), "ambiguous-call", ""},
 		{src(long, int, "‸g(x = 1 + 2)"), "ambiguous-call", either},
 		{src("fun g(x: Long, k: Int = 0): String = \"far\"", int, "‸g(1 + 2)"), "ambiguous-call", ""},
-		// A parameter that takes more than the other's; and the Long kept.
+		// A parameter that takes more than the other's.
 		{src("fun g(x: Long?): String = \"far\"", int, "‸g(1 + 2)"), "ambiguous-call", ""},
-		{src(long, int, "‸g(x + 1)"), "ambiguous-call", ""},
 		// Beside an argument that fits both, and a lambda, still read.
 		{src("fun g(x: Long, k: String): String = k", "fun g(x: Int, k: String): String = k", "‸g(1 + 2, s)"), "ambiguous-call", ""},
 		{src("fun g(x: Long, k: () -> Int): String = \"\"", "fun g(x: Int, k: () -> Int): String = \"\"", "‸g(1 + 2) { 3 }"), "ambiguous-call", ""},
+		{src("fun <T> g(x: Long, k: T): String = \"\"", "fun g(x: Int, k: () -> Int): String = \"\"", "‸g(1 + 2) { 3 }"), "ambiguous-call", ""},
+		// A literal that a lambda in the argument returns.
+		{src("fun g(xs: List<() -> Long>): String = \"far\"", "fun g(xs: List<() -> Int>): String = \"own\"", "‸g(listOf({ 1 }))"), "ambiguous-call", ""},
+		{src("fun g(k: () -> Long): String = \"far\"", "fun g(k: () -> Int): String = \"own\"", "‸g(same({ 1 }))"), "ambiguous-call", ""},
 	})
 	if _, errs := run(t, src("fun g(x: Long, k: () -> Int): String = \"\"", "fun g(x: Int, k: () -> Int): String = \"\"", "g(1 + 2) { none }")); len(errs) != 2 {
 		t.Errorf("the lambda's own error is not told: %v", errs)

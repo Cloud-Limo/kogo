@@ -576,8 +576,9 @@ argument is read on its own first. There `1 + 2` and `listOf(1, 2)`
 hold `Int`s, where Kotlin may give them the `Long`s that a parameter
 wants. So where one candidate is left, and another would fit too were
 `Int` and `Long` one type in each argument with a whole-number literal
-anywhere in it, the call is `ambiguous-call`, unless both are the
-prelude's: bind the argument to a `val` first, or rename one. A name in a body is a local before
+anywhere in it and an `Int` in its type, the call is `ambiguous-call`,
+unless both are the prelude's: bind the argument to a `val` first, or
+rename one. A name in a body is a local before
 it is anything declared outside, and a value's own property or
 interface `fun` before an extension of the same name. So, as in
 Kotlin, a call `name(x)` or `v.name(x)` of a property that holds a

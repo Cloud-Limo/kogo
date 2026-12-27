@@ -446,8 +446,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   checking over this.
 - **A name or a path of properties narrows** (15 Nov 2026, reopened 14 Dec 2026; spec 4):
   a local `val`, a parameter or `this`, or a path of a data class's constructor `val`s read
-  from one, by `!= null`, `== null` and `is`, through `&&`, `||` and `!`, and for the rest
-  of a block when the other branch cannot finish. Neither a name that narrows nor such a
+  from one, but an `Either`'s `value` (DEV-2260), by `!= null`, `== null` and `is`,
+  through `&&`, `||` and `!`, and for the rest of a block when the other branch cannot finish. Neither a name that narrows nor such a
   path ever changes, so nothing learned is ever forgotten; Kotlin's version is large
   because it follows `var`s and asks which properties are stable, and Kogo knows by the
   declaration. In the checker a path is a name of its own in what a test shows, so every
@@ -11428,17 +11428,20 @@ DEV-2223's findings 2 and 3, and DEV-2224's 2 and 3.
 
 - **A call left with one candidate is `ambiguous-call` where another
   would fit were `Int` and `Long` one type in each argument that holds a
-  whole-number literal.** Kotlin tries the import, then the package, then
-  its library, and gives a literal the type that parameter wants, so an
-  imported `total(List<Long>)` takes `total(listOf(1, 2))` before the
-  package's `total(List<Int>)`, which Kogo called. It completes "An
-  overload is chosen by fit" (15 Nov), which held only for a bare
-  literal. The rule is about the text, so it refuses calls on which the
-  two agree: `rate(n + 1)` with an `n: Int`, and `rate(x + 1)` with an
-  `x: Long`. A `val` for the argument ends it, since both languages type
-  that alone. Not taken: reading the argument again as the dropped
-  parameter wants, since Kogo refuses `listOf(1, 2)` as a `List<Long>`;
-  `own-import` for a fun, which leaves an extension beside the prelude's.
+  whole-number literal and has an `Int` in its type.** Kotlin tries the
+  import, then the package, then its library, and gives a literal the
+  type that parameter wants, so an imported `total(List<Long>)` takes
+  `total(listOf(1, 2))` before the package's `total(List<Int>)`, which
+  Kogo called. It completes "An overload is chosen by fit" (15 Nov),
+  which held only for a bare literal. The rule is about the text, so it
+  refuses calls on which the two agree, `rate(n + 1)` with an `n: Int`.
+  A `val` for the argument ends it, since both languages type that
+  alone. `rate(x + 1)` with an `x: Long` passes: what Kogo reads as a
+  `Long` is one in Kotlin too. Not taken: refusing that as well, which
+  protects nothing and falls on arithmetic with an amount; reading the
+  argument again as the dropped parameter wants, since Kogo refuses
+  `listOf(1, 2)` as a `List<Long>`; `own-import` for a fun, which leaves
+  an extension beside the prelude's.
 - **Two candidates of the prelude's are left out of it**, or
   `max(n + 1, 2)` is refused: they are one scope in Kotlin, which takes
   the `Int` one as Kogo does.

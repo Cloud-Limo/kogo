@@ -2,11 +2,13 @@
 // table is printed"; spec/15-operations.md 15.8): each api list with
 // its check, and each operation with its gate, how it runs and what
 // its gate and its work read, write, lock, ask and act on; then each
-// queue, with its kind, table, attempts and soonest, how it runs, and
-// what its funs reach (doc/work.md, "The list of work"); then each
-// commands list, each command with what it reads, writes, locks, asks
-// and acts on (doc/gates.md, "Commands"). It reads what the checker
-// records, and asks nothing of its own.
+// queue, with its kind, table, attempts and soonest, the funs it names
+// and its work list's alert, how it runs, and what those reach
+// (doc/work.md, "The list of work"); then each commands list, each
+// command with what it reads, writes, locks, asks and acts on
+// (doc/gates.md, "Commands"). Every fun is printed with its whole
+// package (check.Func.Full). It reads what the checker records, and
+// asks nothing of its own.
 package table
 
 import (
@@ -42,9 +44,9 @@ func Print(info *check.Info) []byte {
 		case l.Check == nil:
 			fmt.Fprintf(&b, "api %s   unchecked: not served to a browser\n", d.Name)
 		case len(l.CheckReads) > 0:
-			fmt.Fprintf(&b, "api %s   checked by %s   check reads %s\n", d.Name, l.Check.Name, strings.Join(l.CheckReads, ", "))
+			fmt.Fprintf(&b, "api %s   checked by %s   check reads %s\n", d.Name, l.Check.Full(), strings.Join(l.CheckReads, ", "))
 		default:
-			fmt.Fprintf(&b, "api %s   checked by %s\n", d.Name, l.Check.Name)
+			fmt.Fprintf(&b, "api %s   checked by %s\n", d.Name, l.Check.Full())
 		}
 		// A list's rows make a column of their own, as the queues do,
 		// so that a long name elsewhere moves no line of theirs.
@@ -52,12 +54,12 @@ func Print(info *check.Info) []byte {
 		for _, op := range l.Ops {
 			gate := "ungated"
 			if op.Gate != nil {
-				gate = op.Gate.Name
+				gate = op.Gate.Full()
 			}
 			if op.Func.Action {
 				gate += "   action"
 			}
-			fmt.Fprintf(w, "%s\t%s\n", op.Func.Name, gate)
+			fmt.Fprintf(w, "%s\t%s\n", op.Func.Full(), gate)
 			var runs []string
 			if op.Gate != nil || op.Tx {
 				runs = []string{kind(op.Serializable)}
@@ -76,6 +78,12 @@ func Print(info *check.Info) []byte {
 		}
 	}
 	slices.SortFunc(queues, func(a, b *syntax.Queue) int { return strings.Compare(a.Name, b.Name) })
+	alerts := map[*syntax.Queue]*check.Func{}
+	for _, l := range info.Works {
+		for _, d := range l.Queues {
+			alerts[d] = l.Alert
+		}
+	}
 	// Only the names make a column: the words below are padded to
 	// nine, which a job's first line, holding no tab after its kind,
 	// would otherwise narrow block by block.
@@ -95,7 +103,16 @@ func Print(info *check.Info) []byte {
 		if q.Soonest != "" {
 			soonest = []string{q.Soonest}
 		}
-		lines(w, 9, line{"soonest", soonest}, line{"runs", []string{kind(q.Serializable)}}, line{"reads", q.Reads}, line{"writes", q.Writes},
+		lines(w, 9, line{"soonest", soonest})
+		for _, p := range d.Parts {
+			if f := q.Funcs[p.Word]; f != nil {
+				lines(w, 9, line{p.Word, []string{f.Full()}})
+			}
+		}
+		if f := alerts[d]; f != nil {
+			lines(w, 9, line{"alert", []string{f.Full()}})
+		}
+		lines(w, 9, line{"runs", []string{kind(q.Serializable)}}, line{"reads", q.Reads}, line{"writes", q.Writes},
 			line{"locks", q.Locks}, line{"asks", asks(q.Asks)}, line{"acts", q.Acts})
 	}
 	w.Flush()
@@ -117,7 +134,7 @@ func Print(info *check.Info) []byte {
 			if cmd.Func.Action {
 				role += "   action"
 			}
-			fmt.Fprintf(w, "%s\t%s\n", cmd.Func.Name, role)
+			fmt.Fprintf(w, "%s\t%s\n", cmd.Func.Full(), role)
 			r := cmd.Reached
 			lines(w, 13, line{"reads", r.Reads}, line{"writes", r.Writes}, line{"locks", r.Locks}, line{"asks", asks(r.Asks)}, line{"acts", r.Acts})
 		}

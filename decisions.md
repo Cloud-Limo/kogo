@@ -6928,7 +6928,7 @@ printed", are the design; these are the choices they left open.
   as a write.
 - **`asks` is a call of `kogo.http`'s `Http.ask`, and `acts` a call
   of any `action external fun`**, each printed as the program's fun
-  that makes it, `<package's last name>.<name>` (DEV-1437). A binding
+  that makes it (DEV-1437; how it is named is DEV-2229's). A binding
   no longer says `lookup`, so `ask` is the one call the checker can
   tell as a lookup. A call reached from a fun that takes a `Tx` is
   marked `(in transaction)`, for any queue, not a job's alone. Not
@@ -11378,3 +11378,35 @@ was, since `act` was then called again at each lease.
 
 Reopens if an application must have its own record of a failure whatever
 its `failed` meets.
+
+## The printed table names every fun with its package (DEV-2229), 27 Dec 2026
+
+DEV-2212 and DEV-2221 showed that `import` lines alone could put a gate
+that admits anyone, or any other fun the table holds, in the place of one
+of the same name in another package, with the table the same bytes (spec
+15.8).
+
+- **The whole package, `app.strict.desk.markPaid`, for every fun**: a
+  check, a gate, an operation, a command, and what asks or acts. It
+  replaces DEV-1437's `<package's last name>.<name>`, which two packages
+  that share a last name both print. Not taken: the last name where it is
+  unique in the program, which moves lines nobody touched when a second
+  package arrives.
+- **An operation and a command carry it in the first column**, so a
+  list's column is as wide as its longest package and name, and moving a
+  list's longest fun indents its other rows anew; `git diff -w` hides
+  that. Not taken: the bare name there and a `work` line under it, a line
+  more for each row.
+- **A queue's funs are a line each, by their part's word**, above `runs`,
+  so a swap is a diff of one line. Not taken: one line of them all, up to
+  ten names long.
+- **A work list's alert is an `alert` line of each of its queues**, whether
+  or not it takes a `Tx`, since each queue stands in one work list. Not
+  taken: a block for the work list, which would hold that name alone.
+- **A check or a gate imported `as` another name is not refused**: the
+  table prints its declared name and package, which says whose it is. Not
+  taken: refusing `as` there, as for an operation, whose own name is the
+  page's name for it.
+
+Reopens if two funs of one package can share a printed name and a swap of
+them is missed: a method is printed without its type.

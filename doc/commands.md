@@ -47,9 +47,10 @@ facade's package and Go would refuse it there.
 list: its wire types and an interface of its operations (spec/15-operations.md 15.6).
 
 `kogo table` checks them and then writes into `<file>` the table a
-reviewer reads: each operation with its gate, and each operation and
-queue with the tables it reads, writes and locks and what it asks and
-acts on, and each operation's tables that it touches from inside a loop
+reviewer reads: each operation with its gate, each queue with the
+functions it names, and each operation and queue with the tables it
+reads, writes and locks and what it asks and acts on, and
+each operation's tables that it touches from inside a loop
 (spec/15-operations.md 15.8).
 
 `kogo test` checks them with their test files, those named `_test.kg`,

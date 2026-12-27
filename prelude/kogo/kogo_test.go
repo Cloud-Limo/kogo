@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -799,8 +800,13 @@ func TestAffectedPastInt(t *testing.T) {
 }
 
 // A pool is refused, naming the setting, unless every connection is
-// in UTC and has a longest life (spec/15-operations.md 15.5, the database handle).
+// in UTC and has a longest life, sends a statement as kogo check
+// prepared it and reads its text the same way, and one can be asked (spec/15-operations.md 15.5, the database handle).
 func TestCheckPool(t *testing.T) {
+	_, tested := testPool(t)
+	options := func(setting string) func(*pgxpool.Config) {
+		return func(c *pgxpool.Config) { c.ConnConfig.RuntimeParams["options"] = "-c " + setting }
+	}
 	for _, c := range []struct {
 		edit func(*pgxpool.Config)
 		want string
@@ -814,10 +820,16 @@ func TestCheckPool(t *testing.T) {
 		}, "<nil>"},
 		{func(c *pgxpool.Config) { c.ConnConfig.RuntimeParams["TimeZone"] = "Pacific/Chatham" }, `the pool does not set timezone to UTC`},
 		{func(c *pgxpool.Config) { c.MaxConnLifetime = 0 }, "the pool's MaxConnLifetime is not above 0"},
+		{func(c *pgxpool.Config) { c.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol }, "the pool's default_query_exec_mode is simple protocol"},
+		{func(c *pgxpool.Config) { c.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec }, "the pool's default_query_exec_mode is exec"},
+		{options("standard_conforming_strings=off"), "the pool's sessions have standard_conforming_strings off, not on"},
+		{options("client_encoding=LATIN1"), "the pool's sessions have client_encoding LATIN1, not UTF8"},
+		{options("no_such_setting=1"), "the pool gave no connection to ask"},
 	} {
-		cfg := must(pgxpool.ParseConfig("postgres://kogo:kogo@127.0.0.1/kogo_test?timezone=UTC"))
+		cfg := tested.Config()
+		cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
 		c.edit(cfg)
-		pool := must(pgxpool.NewWithConfig(context.Background(), cfg)) // it connects when first asked
+		pool := must(pgxpool.NewWithConfig(context.Background(), cfg))
 		func() {
 			defer func() {
 				if p := fmt.Sprint(recover()); !strings.HasPrefix(p, c.want) {

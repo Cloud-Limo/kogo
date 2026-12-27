@@ -65,7 +65,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	ctx := context.Background()
 	checker, err := sqlpass.Connect(ctx, os.Getenv("DATABASE_URL"))
 	if err != nil {
-		return fatal("sql-connect", fmt.Errorf("no development database, set DATABASE_URL or the PG* variables: %w", err))
+		return fatal("sql-connect", fmt.Errorf("the development database that DATABASE_URL or the PG* variables name cannot be used: %w", err))
 	}
 	defer checker.Close(ctx)
 	ask := check.Signer(ctx, checker)

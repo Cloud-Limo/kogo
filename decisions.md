@@ -4294,7 +4294,9 @@ for the two tables in spec 15.5; the new rows were the agent's to choose.
 
 - **`decisions.md merge=union`**, and no other file (Greg): git reads it from the branch
   merged into, so a PR opened before this lands conflicts once more; GitHub's own merge
-  does not read it, which does not matter, since `main` is merged in the worktree.
+  does not read it, so a PR whose entries conflict there needs a Fix that merges `main`
+  into its branch in a checkout (DEV-2356; until 28 Dec 2026 the merge step did that for
+  every PR).
   Reopens if two kept versions of one rewritten entry reach `main`.
 
 ## A test database for each worktree (DEV-1204), 24 Nov 2026

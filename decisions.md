@@ -10537,6 +10537,39 @@ From DEV-2222's attack on the server, and the lead's rulings on it.
   the Handler setting the read's deadline.
 - **The test's call stays exported from `rpc`**: 13.2 leaves it to a
   reviewer. Not taken: a build tag that only `kogo test` sets.
+## A row failed by its id, and updated once (DEV-2255), 27 Dec 2026
+
+The last transaction that fails an effect's row (DEV-2162) needed two
+things of the application, and either left the row owed or claimed: its
+row's reader, and a row that a foreign key names not to be locked.
+
+- **The last transaction marks the row by its id and does not read it**;
+  its alert's row is the data class's columns as Postgres writes them, by
+  the statement the checker checked. Not taken: the whole row, which
+  shows in an alert a column that the application left out of its class to
+  keep it from one, as a mail's bytes; the id alone, which tells the
+  reader of the alert less. Where a column is dropped under a running
+  worker that statement fails, and the row stays owed, for the worker of
+  the new schema: failing it would fail every row of the queue.
+- **Each failing transaction updates the row once**, for a second update
+  has Postgres check its foreign keys again. So the claim is one update,
+  the count with `claimed_at`, inside `prepare`'s savepoint: a refusal or
+  a panic rolls it back, and the failing is then the row's one update.
+  `prepare` now sees its row claimed. Not taken: the claim's update after
+  `prepare`, where a `prepare` that reads `attempts` would see one fewer
+  than 18.4 says.
+- **In a fresh transaction `failed` and `recovery` are handed the row as
+  it stands once marked**, `failed` true in it. Not taken: the row as it
+  stood before, whose `attempts` would be one short.
+- **A `record` that writes its row and is then recorded done is still two
+  updates**, and may meet the limit: its row then fails `Unrecorded`,
+  `act` called once. Not taken: marking the row done before `record`,
+  which moves the wait into `record`'s own write.
+- **`effect-table` asks for a unique index on `id` alone**, read with the
+  statement's tables. Not taken: a primary key, which refuses a table
+  whose `id` is unique by an index.
+
+Reopens if a row that Postgres cannot read by its class's columns must fail.
 ## A migration keeps its transaction and its session (DEV-2258), 27 Dec 2026
 
 `kogo migrate` recorded as applied a file that held its own `rollback`,

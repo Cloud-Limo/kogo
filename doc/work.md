@@ -445,7 +445,7 @@ answer came, why and the length of the body read, so a month's failed
 calls can be counted. No body is logged, a 4xx's included: it may echo
 what was sent (DEV-1225, `decisions.md`). A decline's code and
 request id are stored instead on the effect's row: `Act.Declined(words,
-detail)` puts `detail` in `last_error` (`doc/charge.md` Q9, b, Greg,
+detail)` puts `detail` in `last_error` (`decisions.md`, DEV-1483; Greg,
 25 Nov 2026); what a payer is shown stays fixed words.
 
 ## Workers
@@ -1030,7 +1030,7 @@ while its card was charged, and it alerts. A `Left` from `prepare`
 stays a refusal; a broken invariant there, as a tenant with no
 Stripe account, is a panic, which fails the row as not made. A panic
 in any step is a bug the runner survives, never a way to report an
-outcome (agreed with Greg on 18 Nov 2026; `doc/charge.md`, Q6). Both
+outcome (agreed with Greg on 18 Nov 2026; `decisions.md`). Both
 functions run in the transaction that fails the row,
 after the runner has marked it, and their statements count in the
 queue's printed lines. A decline alerts nobody.
@@ -1170,7 +1170,8 @@ action fun opsAlert(env: Env, alert: Alert): Either<SmtpFailure, Unit> =
 - **The words and the statement meet in the alert function.** A
   queue's recovery words refer to "the reset statement below", and
   the alert function prints `alert.recovery` and then `alert.reset`,
-  so the statement has one source, the runner (Q11, `decisions.md`).
+  so the statement has one source, the runner (`decisions.md`,
+  "`recovery` is not handed the reset statement").
 
 It is what the Kotlin does, so nothing goes into the Kotlin first.
 Perhaps 15 lines of checker, 15 of runner and 20 of tests. Weighed
@@ -1238,8 +1239,8 @@ parameter in the statement the compiler builds). It is plain columns
 of the effect's own table, with no join and no expression; anything
 more is a query in the step. So the runner's hand-written Go names
 only its own columns and the names an effect's declaration states.
-Agreed with Greg on 18 Nov 2026 (`doc/charge.md`, Q13; the seam is in
-`decisions.md`).
+Agreed with Greg on 18 Nov 2026 (`decisions.md`, "The row a step
+takes", which has the seam).
 
 A job claims in its own `next`, entered, and takes its value's oldest
 owed row as its SQL says.
@@ -1319,11 +1320,11 @@ A timeout almost never happens, so it has no path of its own.
 
 A charge is not stamped with a `not_after`: agreed on 17 Nov 2026,
 withdrawn for the charge on 18 Nov because each of its consequences
-was a gotcha of its own ("simple", `decisions.md`; `doc/charge.md`,
-Q1 to Q5). The charge is as the Kotlin's, so a payer told "Timed out"
-when the daemon is down or backed up may be charged later, as in
-production today. The order is kept: a waiting payer goes before an
-invoice run ("Soonest is each queue's stated choice").
+was a gotcha of its own ("simple", `decisions.md`). The charge is as
+the Kotlin's, so a payer told "Timed out" when the daemon is down or
+backed up may be charged later, as in production today. The order is
+kept: a waiting payer goes before an invoice run ("Soonest is each
+queue's stated choice").
 
 The direction is unchanged: the request runs the effect itself in an
 outside step, with the daemon as the net for a process that dies,

@@ -2411,8 +2411,8 @@ fun g(tx: Tx, env: Their, request: Request, input: List<Size?>): Either<String, 
 `
 
 // What an application's hand-written main needs of the emitted Go
-// (doc/main.md): Env and an input built by the chain, the settings
-// read from JSON, and an operation called by its typed value. Each
+// (spec/13-bindings.md 13.2): Env and an input built by the chain, the
+// settings read from JSON, and an operation called by its typed value. Each
 // mistake that must not compile is main with one edit, or the Kogo
 // with a property renamed, and go build's own error.
 func TestHandWrittenMain(t *testing.T) {

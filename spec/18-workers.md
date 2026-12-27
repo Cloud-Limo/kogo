@@ -356,9 +356,7 @@ The runner's rules, 18.3, 18.4 and this section, were reached over
 more than ten rounds (`doc/work.md`, "How the runner's rules were
 reached"), and each says its reason or the issue that weighed it. A
 finding of a review or an attack that would change one of them shows
-that a recorded reason no longer holds, or it is no finding. Where
-all this stands, and who decided each, is read in DEV-1575, "Runner
-resolutions".
+that a recorded reason no longer holds, or it is no finding.
 
 - **At `attempts 1` a lost answer ends the row as "may have been
   made"**, and so does a worker's death: `Failure.Exhausted`, with an

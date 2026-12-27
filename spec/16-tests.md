@@ -9,13 +9,13 @@ file's order, each in a transaction of its own, or, for a committing
 test, on a database of its own.
 
 ```kotlin
-package cusoon.invoice
+package example.invoice
 
 import kogo.test.assertEquals
 
 environment Env
 
-test "issue applies the 5% card discount and makes a card invoice due at once" { tx, env ->
+test "issue applies the card discount and makes a card invoice due at once" { tx, env ->
     val invoice = issue(tx, env.clock, cardBooking(tx))
     assertEquals(9975L, invoice.totalCents)
 }

@@ -1,6 +1,6 @@
-// From cusoon2 model/supplier.kt. The Kotlin used toMutableList(); Kogo has
-// no mutable collections, so the first digit is adjusted with mapIndexed.
-package cusoon.model
+// Whether an ABN is valid, and how it is printed. Kogo has no mutable
+// collections, so the first digit is adjusted with mapIndexed.
+package example.model
 
 import kogo.text.Re2
 

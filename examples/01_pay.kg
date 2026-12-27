@@ -1,8 +1,8 @@
-// From cusoon2 model/pay.kt, unchanged apart from imports.
-package cusoon.model
+// What a booking is worth, and what its supplier is paid of it.
+package example.model
 
-import cusoon.invoice.discountedCents
-import cusoon.pricing.Cents
+import example.invoice.discountedCents
+import example.pricing.Cents
 
 fun jobWorth(booking: Booking, extras: List<BookingExtraCharge>, card: Boolean): Cents? =
     booking.price?.let { price ->

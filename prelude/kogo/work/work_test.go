@@ -97,6 +97,42 @@ func bookCourier(attempts int) Effect[env, string, dispatch, label, string] {
 	}
 }
 
+// tagged is bookCourier(attempts) whose row has a List<String>, read as
+// the emitter's reader does, which refuses an array that holds a NULL
+// (spec.md 10.4): Postgres takes one, so the row is one no reader reads.
+func tagged(t *testing.T, attempts int) *stage {
+	e := bookCourier(attempts)
+	e.Select = "select id, parcel_id, t from parcel_dispatch"
+	e.Read = func(scan kogo.Scan) (d dispatch) {
+		var tags kogo.Array[string]
+		scan(&d.Id, &d.ParcelId, &tags)
+		tags.List("t")
+		return d
+	}
+	s := open(t, attempts, e.Queue())
+	s.exec("alter table parcel_dispatch add t text[] not null default '{}'") // t, the name the runner gives the table
+	s.parcel(1, "1 High St", true)
+	s.parcel(2, "2 High St", true)
+	return s
+}
+
+const unreadable = "update parcel_dispatch set t = '{a,NULL}' where id = $1"
+
+// lockParcel has a session with no time limit hold parcel 1, which
+// dispatch 1 names by a foreign key, until free is called or the test ends.
+func (s *stage) lockParcel() (free func()) {
+	tx, err := s.pool.Begin(ctx)
+	if err == nil {
+		_, err = tx.Exec(ctx, "select from parcel where id = $1 for update", id(1))
+	}
+	if err != nil {
+		s.t.Error(err)
+	}
+	free = func() { tx.Rollback(ctx) }
+	s.t.Cleanup(free) // before the schema's drop, which would wait
+	return free
+}
+
 // handed wraps e's failed to keep the Failure it was last handed.
 func handed(e Effect[env, string, dispatch, label, string]) (Effect[env, string, dispatch, label, string], *Failure) {
 	var got Failure
@@ -778,26 +814,114 @@ func TestEffect(t *testing.T) {
 			}
 		}},
 		{"prepare's transaction fails outside prepare's savepoint, and another worker serves the row before the transaction that would fail it: that transaction finds the row no longer as its claim found it, and leaves it as it is", func(t *testing.T) {
-			e, entered := bookCourier(3), 0
-			prepare := e.Prepare
-			e.Prepare = func(t kogo.Tx, v env, row dispatch) kogo.Either[string, label] {
-				kogo.Tx_Execute(t, "update parcel_dispatch set tracking = 'no depot' where id = $1", row.Id)
-				return prepare(t, v, row)
-			}
-			var s *stage
-			e.Enter = func(kogo.Tx, env, string) rt.Unit {
-				if entered++; entered == 2 { // another worker's act answered NotYet
-					s.exec("update parcel_dispatch set attempts = 1, next_attempt_at = $2, last_error = 'not yet' where id = $1", id(1), base.Add(time.Hour))
+			for set, row := range map[string]string{ // what another worker's act came to
+				"attempts = 1, next_attempt_at = next_attempt_at + interval '1 hour', last_error = 'not yet'": "attempts 1 next +60 (not yet)",
+				"done_at = next_attempt_at": "attempts 0 done next +0",
+				"failed = true":             "attempts 0 failed next +0",
+			} {
+				e, entered := bookCourier(3), 0
+				prepare := e.Prepare
+				e.Prepare = func(t kogo.Tx, v env, row dispatch) kogo.Either[string, label] {
+					kogo.Tx_Execute(t, "update parcel_dispatch set tracking = 'no depot' where id = $1", row.Id)
+					return prepare(t, v, row)
 				}
-				return rt.Unit{}
+				var s *stage
+				e.Enter = func(kogo.Tx, env, string) rt.Unit {
+					if entered++; entered == 2 {
+						s.exec("update parcel_dispatch set "+set+" where id = $1", id(1))
+					}
+					return rt.Unit{}
+				}
+				s = open(t, 3, e.Queue())
+				s.exec("insert into depot values ('T-1'); alter table parcel_dispatch add foreign key (tracking) references depot deferrable initially deferred")
+				s.parcel(1, "1 High St", true)
+				s.want("outcome", s.at(0, "bookCourier"), Outcome_Broken)
+				s.want("row", s.row(1), row)
+				s.want("alerts", len(s.alerts), 0)
+				s.want("logged", s.logged.String(), "work: an effect's transaction failed outside its step, and its row is left as it is: another worker has served it since\n")
 			}
-			s = open(t, 3, e.Queue())
-			s.exec("insert into depot values ('T-1'); alter table parcel_dispatch add foreign key (tracking) references depot deferrable initially deferred")
+		}},
+		{"a row its reader refuses: it is failed as not made, act is never called, its alert holds the row as Postgres writes it, and the row behind it is served", func(t *testing.T) {
+			s := tagged(t, 3)
+			s.exec(unreadable, id(1))
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_NotMade)
+			row := s.row(1)
+			s.want("row "+row, strings.HasPrefix(row, "attempts 1 failed next +0 (prepare's transaction failed: column t "), true)
+			if len(s.alerts) != 1 {
+				t.Fatalf("alerts: got %d, want 1", len(s.alerts))
+			}
+			s.want("the alert's row", s.alerts[0].Row, "("+id(1)+`,"2026-11-23 09:00:00+00",`+id(1)+`,,,0,,,f,,,,"{a,NULL}")`)
+			s.want("the row behind it", s.at(0, "bookCourier"), Outcome_Done)
+			s.want("calls", s.calls, []string{id(2)})
+		}},
+		{"a row made one its reader refuses while its act is out, or while a dead worker's last claim is: it is failed as unrecorded, or as exhausted, with an alert, act is called once, and the row behind it is served", func(t *testing.T) {
+			for _, died := range []bool{false, true} {
+				s := tagged(t, 1)
+				s.r.Env.act = func(label) Act[string] {
+					s.exec(unreadable, id(1))
+					return Act_Success[string]{Result: "T-1"}
+				}
+				out, minutes := Outcome_Unrecorded, 0.0
+				if s.r.crash = died; died {
+					s.at(0, "bookCourier")
+					s.r.crash, out, minutes = false, Outcome_Exhausted, 2
+				}
+				s.want("outcome", s.at(minutes, "bookCourier"), out)
+				s.want("row "+s.row(1), strings.Contains(s.row(1), " failed next +0 ("), true)
+				s.want("alerts", len(s.alerts), 1)
+				s.want("the row behind it", s.at(minutes, "bookCourier"), Outcome_Done)
+				s.want("past the lease", s.at(60, "bookCourier"), Outcome_Idle)
+				s.want("calls", s.calls, []string{id(1), id(2)})
+			}
+		}},
+		{"two rows of one id, which the checker lets no table have: both are failed, with one alert, and the row behind them is served", func(t *testing.T) {
+			s := open(t, 3)
+			s.exec("alter table parcel_dispatch drop constraint parcel_dispatch_pkey")
 			s.parcel(1, "1 High St", true)
-			s.want("outcome", s.at(0, "bookCourier"), Outcome_Broken)
-			s.want("row", s.row(1), "attempts 1 next +60 (not yet)")
-			s.want("alerts", len(s.alerts), 0)
-			s.want("logged", s.logged.String(), "work: an effect's transaction failed outside its step, and its row is left as it is: another worker has served it since\n")
+			s.exec("insert into parcel_dispatch (id, next_attempt_at, parcel_id) values ($1, $2, $1)", id(1), base)
+			s.parcel(2, "2 High St", true)
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_NotMade)
+			s.want("alerts", len(s.alerts), 1)
+			s.want("the row behind them", s.at(0, "bookCourier"), Outcome_Done)
+			s.want("no more", s.at(60, "bookCourier"), Outcome_Idle)
+			s.want("calls", s.calls, []string{id(2)})
+		}},
+		{"a row its row names is locked past the time limit, a session's or a statement's, while its act is out: the row is failed as unrecorded with an alert, and act is called once", func(t *testing.T) {
+			for _, limit := range []string{"transaction_timeout", "statement_timeout"} {
+				t.Run(limit, func(t *testing.T) {
+					s := open(t, 3)
+					s.r.Db = kogo.NewDb(ctx, s.second(4, limit, "300"))
+					s.parcel(1, "1 High St", true)
+					free := func() {}
+					s.r.Env.act = func(label) Act[string] { free = s.lockParcel(); return Act_Success[string]{Result: "T-1"} }
+					s.want("outcome", s.at(0, "bookCourier"), Outcome_Unrecorded)
+					free()
+					s.want("row "+s.row(1), strings.HasPrefix(s.row(1), "attempts 1 failed next +0 (") && strings.Contains(s.row(1), "act answered Success"), true)
+					s.want("alerts", len(s.alerts), 1)
+					s.want("past the lease", s.at(60, "bookCourier"), Outcome_Idle)
+					s.want("calls", s.calls, []string{id(1)})
+				})
+			}
+		}},
+		{"a row its row names is locked past the time limit while the row is claimed: the claim, prepare's refusal and its panic each wait on nothing, and end as they do with no lock", func(t *testing.T) {
+			for address, want := range map[string]string{
+				"1 High St": "Retry attempts 1 next +1 (no answer)",
+				"":          "Declined attempts 1 failed next +0 (The parcel has no address.)",
+				"-1 High":   "NotMade attempts 1 failed next +0 (prepare panicked: a parcel weighs less than nothing)",
+			} {
+				t.Run(want, func(t *testing.T) {
+					e := bookCourier(3)
+					e.Failed = nil // which writes the row again
+					s := open(t, 3, e.Queue())
+					s.r.Db = kogo.NewDb(ctx, s.second(4, "statement_timeout", "300"))
+					s.parcel(1, address, true)
+					s.answer = Act_NotYet{Why: "no answer"}
+					free := s.lockParcel()
+					out := s.at(0, "bookCourier")
+					free()
+					s.want("the pass", fmt.Sprint(out, " ", s.row(1)), want)
+				})
+			}
 		}},
 		{"act gives what is no Act, nil or another value: the row is failed as unrecorded, with an alert, after one call of act", func(t *testing.T) {
 			s := open(t, 3)

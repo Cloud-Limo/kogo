@@ -11378,3 +11378,36 @@ was, since `act` was then called again at each lease.
 
 Reopens if an application must have its own record of a failure whatever
 its `failed` meets.
+
+## A row failed by its id, and updated once (DEV-2255), 27 Dec 2026
+
+The last transaction that fails an effect's row (DEV-2162) needed two
+things of the application, and either left the row owed or claimed: its
+row's reader, and a row that a foreign key names not to be locked.
+
+- **The last transaction marks the row by its id and does not read it**;
+  its alert's row is the whole row as Postgres writes it. Not taken: the
+  effect's own columns alone, by the statement that reads the data class,
+  which shows an alert no column the application did not name, but fails
+  where that statement is what failed, as after a column is dropped under
+  a running worker; the id alone, which tells the reader of the alert
+  less.
+- **Each failing transaction updates the row once**, for a second update
+  has Postgres check its foreign keys again. So the claim is one update,
+  the count with `claimed_at`, inside `prepare`'s savepoint: a refusal or
+  a panic rolls it back, and the failing is then the row's one update.
+  `prepare` now sees its row claimed. Not taken: the claim's update after
+  `prepare`, where a `prepare` that reads `attempts` would see one fewer
+  than 18.4 says.
+- **In a fresh transaction `failed` and `recovery` are handed the row as
+  it stands once marked**, `failed` true in it. Not taken: the row as it
+  stood before, whose `attempts` would be one short.
+- **A `record` that writes its row and is then recorded done is still two
+  updates**, and may meet the limit: its row then fails `Unrecorded`,
+  `act` called once. Not taken: marking the row done before `record`,
+  which moves the wait into `record`'s own write.
+- **`effect-table` asks for a unique index on `id` alone**, read with the
+  statement's tables. Not taken: a primary key, which refuses a table
+  whose `id` is unique by an index.
+
+Reopens if an application's alert must not show a whole row.

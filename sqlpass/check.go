@@ -60,9 +60,10 @@ type Column struct {
 // A Table is a table or a view that Postgres's tree lists for a
 // statement, and what the statement needs of it beyond select.
 type Table struct {
-	Name  string   // as Postgres writes it on the connection's search path
-	Needs []string // of insert, update, delete and lock, in that order; none where the statement only reads it
-	Reads bool     // the statement reads its rows, as Postgres asks select of it: a where, a returning, a select
+	Name   string   // as Postgres writes it on the connection's search path
+	Needs  []string // of insert, update, delete and lock, in that order; none where the statement only reads it
+	Reads  bool     // the statement reads its rows, as Postgres asks select of it: a where, a returning, a select
+	Unique []string // its columns that a unique index holds each alone, over every row, by name
 }
 
 // A Statement is a checked literal: the SQL to send, its signature
@@ -406,7 +407,9 @@ func (c *Checker) tables(ctx context.Context, query *node) ([]Table, error) {
 	query.perms(seen)
 	for oid, perms := range seen {
 		t := Table{Reads: perms&2 != 0}
-		if err := c.conn.QueryRow(ctx, "select $1::oid::regclass::text", uint32(oid)).Scan(&t.Name); err != nil {
+		if err := c.conn.QueryRow(ctx, `select $1::oid::regclass::text, array(select distinct a.attname::text from pg_index i
+			join pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0]
+			where i.indrelid = $1 and i.indisunique and i.indisvalid and i.indpred is null and i.indnkeyatts = 1 order by 1)`, uint32(oid)).Scan(&t.Name, &t.Unique); err != nil {
 			return nil, err
 		}
 		for _, n := range needs {

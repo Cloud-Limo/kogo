@@ -2708,11 +2708,13 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   `main`'s before the commits searched, or gitleaks's own while it has none; a
   `gitleaks:allow` comment counts; and the commits are read from the git directory,
   where a `.gitleaksignore` or a `-diff` in `.gitattributes` is not seen, with what a
-  merge commit itself changed and binary files in the diff. Until then a six-line `.gitleaks.toml` on the branch passed it. The
-  commits' messages are searched too (DEV-2282), being published as the code is. A
-  false finding is let through by a `.gitleaks.toml` merged to `main` first. Not covered:
-  the paths gitleaks's default rules skip, such as `go.sum` and images, and an edit to
-  `mise-tasks/leaks` itself, since the merge check runs the branch's own copy: the Code
+  merge commit itself changed and binary files in the diff. Until then a six-line
+  `.gitleaks.toml` on the branch passed it. The commits' messages are searched too
+  (DEV-2282), being published as the code is. A false finding is let through by a
+  `.gitleaks.toml` merged to `main` first. Not covered: the paths gitleaks's default
+  rules skip, such as `go.sum` and images, and an edit to `mise-tasks/leaks` itself or
+  to `mise-tasks/merge-base`, which says what commits are searched and whose
+  configuration is read, since the merge check runs the branch's own copies: the Code
   review holds that.
 - **The four tools install only against a checksum in `mise.lock`** (DEV-2266):
   `locked = true` refuses a platform the lock has not got, or a version changed without

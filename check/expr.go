@@ -984,16 +984,22 @@ type path struct{ root, prop *Var }
 
 // pathKey gives the path e is, or the zero path when a test cannot
 // narrow it: a property is a data class's constructor val, read with
-// no ?. from a name or a path that narrows.
+// no ?. from a name or a path that narrows. An Either's value is not
+// one: it is Arrow's, and Kotlin narrows no other module's property.
 func (c *checker) pathKey(e *syntax.Select) path {
 	p, ok := c.info.Uses[e].(*Var)
 	if !ok || e.Safe || p.Kind != Property || p.Owner == nil || p.Owner.Kind != "data class" {
 		return path{}
 	}
-	if root := c.narrowable(e.X); root != nil {
+	if root := c.narrowable(e.X); root != nil && !c.ofEither(p.Owner) {
 		return path{root, p}
 	}
 	return path{}
+}
+
+// ofEither reports whether d is Either.Left or Either.Right.
+func (c *checker) ofEither(d *TypeDecl) bool {
+	return slices.ContainsFunc(d.Supers, func(s *Named) bool { return c.either(s) != nil })
 }
 
 // pathType gives the type of e, declared as t, where a test has
@@ -1109,6 +1115,9 @@ func (c *checker) unstable(e syntax.Expr) (why, fix string) {
 			case o.Owner.Kind == "data class":
 				if why, fix := c.unstable(e.X); why != "" {
 					return "in " + text + ", " + why, fix
+				}
+				if c.ofEither(o.Owner) {
+					return text + " is an Either's value, which Kotlin does not narrow", bind
 				}
 			}
 		}

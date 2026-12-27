@@ -364,7 +364,9 @@ There is one absent value, `null`, and it only inhabits `T?`.
   at its next read does not narrow: a `var`, an extension `val` (its
   getter runs each time), an interface's `val` (an override may give it
   a getter, and Kotlin does not narrow it), a call's result, and a path
-  with `?.` in it. Nor does a member of `this` written bare, `price`
+  with `?.` in it. Nor does the `value` of an `Either.Left` or an
+  `Either.Right`, which is Arrow's property: Kotlin narrows no other
+  module's. Nor does a member of `this` written bare, `price`
   for `this.price`, though Kotlin narrows it: write `this.price`. The
   checker names which of these a path is: bind it to a `val` first.
 - The tests are `x != null`, `x == null` and `x is T`, joined by `&&`,
@@ -570,7 +572,13 @@ an element, which section 12 refuses.
 Where the receiver, the count and the names leave one candidate, each
 argument is read as that candidate's parameter wants it, so a whole-number literal
 is a `Long` for a `Long` parameter. Where they leave several, each
-argument is read on its own first. A name in a body is a local before
+argument is read on its own first. There `1 + 2` and `listOf(1, 2)`
+hold `Int`s, where Kotlin may give them the `Long`s that a parameter
+wants. So where one candidate is left, and another would fit too were
+`Int` and `Long` one type in each argument with a whole-number literal
+anywhere in it and an `Int` in its type, the call is `ambiguous-call`,
+unless both are the prelude's: bind the argument to a `val` first, or
+rename one. A name in a body is a local before
 it is anything declared outside, and a value's own property or
 interface `fun` before an extension of the same name. So, as in
 Kotlin, a call `name(x)` or `v.name(x)` of a property that holds a
@@ -889,6 +897,14 @@ panics, as Kotlin's throws, on a value none of its branches names, with
 Partner`), whether it is a value or a statement.
 The server catches it at the request boundary, rolls the transaction back,
 logs it and answers 500 (section 15).
+
+A stack too deep or memory run out is no panic: the process ends, and
+everything in flight with it, where Kotlin fails the one request. So an
+operation bounds a number its caller sent, with `ensure`, before it
+drives a recursion, a loop that builds a text or a list, or the length
+of a `padStart`, `randomString` or `randomDigits`. Those three panic on
+a length past 65,536; nothing else that builds is capped. A text doubled
+30 times is enough, so a short list can drive a loop too far as well.
 
 There is no `try`, `catch`, `finally`, `throw`, `runCatching` or
 `Either.catch`, and no exception types.
@@ -1497,9 +1513,14 @@ and overridden, as is a marked `fun` of an interface, only in such a
 file. A value of a data class is made four ways, each held to
 a marked constructor: a call of it; a `copy` and a row read into one
 (10.3), which use it; and an operation's input, which is refused even
-where the file opts in (15.4). Only the file's opt-in counts: marking the function
+where the file opts in (15.4). A list's environment, which Go and a
+configuration file fill, holds no such class (15.2). Only the file's opt-in counts: marking the function
 that makes the use does not stand in for it, as it does in Kotlin, and
-the file that declares a marked function opts in to use it too. A type
+the file that declares a marked function opts in to use it too. An
+`api`, `commands` or `work` list, a `job` and an `effect` use each
+function they name. A marked property's value is still read as text, by
+`toString()` or a template of the value that holds it, in a file with no
+opt-in, as in Kotlin. A type
 carries no marker; mark its constructor. Markers do nothing at run time.
 No other annotation exists but `@ForHost`, which is no marker: it
 hands a top-level `val` to the application's Go (13.2).
@@ -1644,6 +1665,8 @@ all listed here:
   a `Set<Any>`. Write `setOf(x)` to add or remove `x` whole. So is a
   `List`'s `+` of one such element, with `list-operand`: write
   `listOf(x)`.
+- `padStart` panics on a length past 65,536 (section 8), which Kotlin
+  pads to while memory lasts.
 - `trim(char)` takes one `Char`, where Kotlin's takes any number.
 - `split(delimiter)` takes one `String`, where Kotlin's also takes
   several, a `Char`, `ignoreCase` and `limit`; an `Re2`'s

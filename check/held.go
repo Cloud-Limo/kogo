@@ -78,3 +78,57 @@ func (c *checker) outlives(at syntax.Node, code, who string, t Type, why string)
 	}
 	c.errorf(at, code, "%s %s, %s: %s", who, t, path, why)
 }
+
+// envHolds refuses a list whose environment holds, anywhere in its
+// type, a function, a Db or a Tx, or a data class, but its own, whose
+// constructor is marked or not public: every fun of the list reaches
+// what it holds (spec/15-operations.md 15.2). list is the list as a
+// message says it. The walk reads a nullable, type arguments, a data
+// class's or an interface's properties and a sealed interface's
+// variants, and follows no value.
+func (c *checker) envHolds(at syntax.Node, list string, env Type) {
+	own, seen := named(env), map[*TypeDecl]bool{}
+	bad := func(what, path, why string) bool {
+		c.errorf(at, "env-holds", "%s's environment holds %s, at %s: %s (spec/15-operations.md 15.2)", list, what, path, why)
+		return true
+	}
+	var walk func(t Type, path string) bool // whether it refused
+	walk = func(t Type, path string) bool {
+		if _, ok := nonNull(t).(*FuncType); ok {
+			return bad("a function", path, "kogo check cannot see what it does, a write in a gate among it, so take it out, and call a fun by its name")
+		}
+		n, _ := nonNull(t).(*Named)
+		if n == nil {
+			return false
+		}
+		d := n.Decl
+		if d == c.prelude("Db") || c.isTx(n) {
+			return bad("a "+d.Name, path, "what it writes is outside the transaction of the fun that uses it, so take it out, and use the Tx or Db the fun is handed, or the one its call holds")
+		} else if by := wall(d); by != "" && d != own {
+			return bad("a "+d.Name, path, "its constructor is "+by+", and the application's Go or its configuration file would make one unchecked, so hold what it is made from, and make it with the function that checks it")
+		}
+		if slices.ContainsFunc(n.Args, func(a Type) bool { return walk(a, path) }) {
+			return true
+		} else if seen[d] {
+			return false
+		}
+		seen[d] = true
+		return slices.ContainsFunc(d.Props, func(p *Var) bool { return walk(p.Type, path+"."+p.Name) }) ||
+			slices.ContainsFunc(d.Variants, func(v *TypeDecl) bool { return walk(&Named{Decl: v}, path) })
+	}
+	if own != nil {
+		walk(env, own.Name)
+	}
+}
+
+// wall says what keeps d's constructor from any file, as marked @M or
+// private; or "" for a public one, and for a type with none.
+func wall(d *TypeDecl) string {
+	switch {
+	case d.Ctor == nil:
+		return ""
+	case len(d.Ctor.markers) > 0:
+		return "marked @" + d.Ctor.markers[0].Name
+	}
+	return d.Ctor.visibility
+}

@@ -22,6 +22,7 @@ type scope struct {
 	names      map[string]Object // a *Var, or the *Func of a local fun
 	typeParams map[string]*TypeParam
 	known      facts
+	closure    bool // a lambda's or a fun's own, which assigns no var from outside it
 }
 
 func (c *checker) push(known facts) { c.scope = &scope{parent: c.scope, known: maps.Clone(known)} }
@@ -1319,6 +1320,7 @@ func (c *checker) cond(cond *syntax.Cond, st Type, subject *Var, covered map[str
 // is the type its result must have, when that is known.
 func (c *checker) lambda(l *syntax.Lambda, params []Type, want Type) *FuncType {
 	c.push(nil)
+	c.scope.closure = true
 	c.lambdas = append(c.lambdas, l)
 	defer func() { c.pop(); c.lambdas = c.lambdas[:len(c.lambdas)-1] }()
 	ft := &FuncType{Params: slices.Clone(params)}
@@ -1369,14 +1371,10 @@ func (c *checker) lambda(l *syntax.Lambda, params []Type, want Type) *FuncType {
 	tx := slices.ContainsFunc(ft.Params, func(t Type) bool { return t != nil && c.isTx(nonNull(t)) })
 	if tx {
 		c.inTx++
-		defer func(s *scope) { c.inTx, c.txScope = c.inTx-1, s }(c.txScope)
-		c.txScope = c.scope
+		defer func() { c.inTx-- }()
 	}
 	if ft.Result = c.block(l.Body, want, true, nil); want != nil {
 		ft.Result = want
-	}
-	if tx {
-		c.txCalls(l.Body)
 	}
 	c.info.Types[l] = ft
 	return ft

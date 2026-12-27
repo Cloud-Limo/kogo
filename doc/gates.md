@@ -733,8 +733,7 @@ run: a cascade, a trigger and `for no key update`.
   $number or status = 'sent'` compiles.
 - **A transaction that leaves a block another way than as its
   answer's type.** A lambda that closes over one, answered as a `()
-  -> Int`, is not refused, nor one assigned to a `var` declared
-  outside the block.
+  -> Int`, is not refused.
 - **Whether a gate on a `Tx` locks enough**, or calls a function of
   the database that writes.
 - **A lock inside a view or a policy.** Either with a `for update` of its

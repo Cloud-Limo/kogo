@@ -29,7 +29,7 @@ fun probes(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: I
 // that equal it: half of a surrogate pair is never text of its own.
 fun charSet(s: String): String {
     var seen = ""
-    s.map { it }.toSet().forEach { c -> seen = "$seen<${s.filter { it == c }}>" }
+    for (c in s.map { it }.toSet()) seen = "$seen<${s.filter { it == c }}>"
     return seen
 }
 

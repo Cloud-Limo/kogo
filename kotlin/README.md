@@ -27,7 +27,8 @@ must refuse. It needs a JVM and is not part of `go test ./...`.
   cases are named there and `call` reaches them through an import.
 - `cases gen` writes the inputs, edges first and then random from a
   fixed seed, one case a line; `main.kt` and `driver/main.go` run each
-  and print its result or its panic's message; `cases diff` prints each
+  and print its result or its panic's message, then what the case gave
+  `note`, which shows the order of calls; `cases diff` prints each
   case that differs and exits 1 if any does.
 - A difference is fixed in the prelude, or listed in `cases/main.go`'s
   `kept` with where `spec.md` states it: the cases it applies to and a

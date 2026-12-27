@@ -751,12 +751,11 @@ the parser.
 ## 7. Effects
 
 **Nothing a Kogo program holds changes.** A value is what it was made
-as, and a call cannot change anything its caller holds, but by running
-a lambda the caller wrote. Two things change: a local `var`, assigned
-only by code written inside the fun that declares it, a local fun or
-a lambda of its own included; and the world outside the program,
-which a fun reaches only through a handle among its parameters, or a
-test through a stand-in it makes (16.4). State that must change and be
+as, and a call cannot change anything its caller holds. Two things
+change: a local `var`, assigned only by the fun or the lambda that
+declares it; and the world outside the program, which a fun reaches
+only through a handle among its parameters, or a test through a
+stand-in it makes (16.4). State that must change and be
 shared between funs is the database's, reached through a `Tx` (section
 10). What the prelude keeps in memory is Go's, behind its own bindings.
 
@@ -769,9 +768,13 @@ the same rows, the transaction's kind settles it (10.7): a
 what it needs. Either may run more than once, which is why a
 transaction's block has no effect outside it (7.1).
 
-A lambda that assigns a `var` and is kept in a value carries the `var`
-with it, and so is a value that changes. Nothing refuses it; a program
-that wants such state keeps it in the database.
+**A lambda or a local fun assigns no `var` declared outside it**
+(`var-captured`), though it may read one. Kept in a top-level `val`, it
+would be memory that every request changes at once, with no lock. The
+block of an `either { }` or a `db.tx { }` is a lambda; the body of a
+`for`, a `while`, an `if` or a `when` is not. So write a `for` where a
+`forEach` would add up, and elsewhere answer the value and assign it
+after.
 
 A function can only do what its parameters let it do.
 
@@ -979,8 +982,8 @@ An `Either` value that is computed and then dropped is a compile error:
 bind it, fold it, return it or assign it.
 So are a statement whose value holds one in a type argument, as the
 `List` that `ns.map { save(it) }` gives where a `forEach` was meant,
-and a local `val` or `var` that holds one and that nothing reads
-(`either-unread`), as Kotlin warns of an unused variable.
+and a local `val` or `var`, or a `for`'s name, that holds one and that
+nothing reads (`either-unread`), as Kotlin warns of an unused variable.
 
 `Either.Left` and `Either.Right` are the variants of the sealed
 interface `Either`, each with a `value`. An `Either` is built only with
@@ -1374,19 +1377,11 @@ fun checkout(db: Db, cart: Cart): Either<OrderError, Order> =
 - A rerun comes after a short random pause, and either form may rerun,
   so the block must have no effect outside the transaction
   (`action-in-tx`, section 7).
-- For the same reason a block handed a `Tx` assigns no `var` declared
-  outside it (`var-in-tx`), in a lambda of the block too, since a
-  rerun starts from what the last run left and a rollback leaves the
-  `var` as assigned: the block answers the value and the line after
-  it assigns it. A `var` of the block's own is assigned freely. A
-  local `fun`, or a lambda kept in a `val`, that the block calls is
-  held to the same rule, as is one that such a fun calls: the call
-  is refused where the fun's body does what the block may not. A
-  function the checker cannot see into is not: one handed in as a
-  parameter, or a kept lambda the block hands to a fun or a binding
-  that calls it. Nor is a `var` of the block assigned in
-  `tx.atomically { }`, whose block is not handed a `Tx`: it keeps its
-  value when the savepoint rolls back.
+- The block is a lambda, so it assigns no `var` declared outside it
+  (`var-captured`, section 7), nor does that of `tx.atomically { }`: a
+  rerun would start from what the last run left, and a rollback would
+  leave the `var` as assigned. It answers the value, and the line after
+  it assigns it.
 - The transaction ends with the block, so the block answers or raises
   nothing that holds one (`tx-escapes`, 15.7): not the `Tx`, and not a
   value with one in a property. It answers the facts the lines after
@@ -1689,6 +1684,7 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `lateinit`, top-level `var` | pass the value as a parameter |
 | `apply { }`, `run { }`, `with(x) { }` | name the value and call it |
 | `return@label` | `if`/`else` or a local function |
+| a lambda that assigns a `var` from outside it, as `xs.forEach { total += it }` (`var-captured`) | `for (x in xs) total += x`, or answer the value (section 7) |
 | `return` inside a lambda, as `xs.forEach { if (it < 0) return false }` | end the lambda with its value; return after the call |
 | `suspend`, coroutines, `Flow`, threads | plain blocking code |
 | `Sequence`, `generateSequence`, `MutableList`, arrays | a `while` loop with a local `var`, or the list functions |

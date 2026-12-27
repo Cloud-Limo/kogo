@@ -150,6 +150,17 @@ func expect(t *testing.T, cases [][2]string, sources ...string) {
 	expectWith(t, "", "", cases, sources...)
 }
 
+// watch is Go for a driver: note writes what it is given to a log, and
+// gives it back; maybe writes its tag. seen puts the log before a result,
+// and empties it. A lambda in Kogo assigns no var outside it, so what
+// watches the order of calls is handed in from Go.
+const watch = `
+var log string
+func note[T any](x T) T { log += fmt.Sprint(x); return x }
+func maybe(s *string, tag string) *string { log += tag; return s }
+func seen(r string) string { r = log + " " + r; log = ""; return r }
+`
+
 func expectWith(t *testing.T, more, setup string, cases [][2]string, sources ...string) {
 	t.Helper()
 	var calls []string
@@ -168,50 +179,35 @@ func expectWith(t *testing.T, more, setup string, cases [][2]string, sources ...
 }
 
 // Evaluation is left to right where Go does not promise it: Go reads
-// a variable when it likes beside a call that changes it, and reads
+// a variable when it likes beside an operand that changes it, and reads
 // arguments in the order of the parameters, not as they are written.
 // x in c is c.contains(x), and Kotlin reads c first.
 func TestOrder(t *testing.T) {
 	t.Parallel()
-	expect(t, [][2]string{
+	expectWith(t, watch, "", [][2]string{
 		{"t.ReadThenCall()", "11"},
-		{"t.Named()", "12 21"},
-		{"t.Within()", "abcb true"},
-		{"t.Defaults()", "12 Span(from=2, to=1, step=9)"},
-		{"t.Copied()", "12 Span(from=2, to=1, step=0)"},
-		{"t.Earlier()", "123 Trip(from=2, to=1, fare=3, back=-1) Trip(from=5, to=6, fare=7, back=1) Trip(from=-1, to=0, fare=7, back=1)"},
+		{"seen(t.Named(note))", "12 21"},
+		{"seen(t.Within(note))", "abcb true"},
+		{"seen(t.Defaults(note))", "12 Span(from=2, to=1, step=9)"},
+		{"seen(t.Copied(note))", "12 Span(from=2, to=1, step=0)"},
+		{"seen(t.Earlier(note))", "123 Trip(from=2, to=1, fare=3, back=-1) Trip(from=5, to=6, fare=7, back=1) Trip(from=-1, to=0, fare=7, back=1)"},
 	}, `package t
 
 fun readThenCall(): Int {
     var n = 1
-    val bump = { n = n * 10; n }
-    return n + bump()
+    return n + (if (n > 0) { n = n * 10; n } else 0)
 }
 
 fun join(a: String, b: String): String = a + b
 
-fun named(): String {
-    var log = ""
-    val note = { s: String -> log += s; s }
-    val r = join(b = note("1"), a = note("2"))
-    return log + " " + r
-}
+fun named(note: (String) -> String): String =
+    join(b = note("1"), a = note("2"))
 
-fun within(): String {
-    var log = ""
-    val note = { s: String -> log += s; s }
-    val found = note("b") in note("abc")
-    return "$log $found"
-}
+fun within(note: (String) -> String): String = "${note("b") in note("abc")}"
 
 data class Span(val from: Int, val to: Int, val step: Int = 9)
 
-fun defaults(): String {
-    var log = ""
-    val note = { n: Int -> log += "$n"; n }
-    val s = Span(to = note(1), from = note(2))
-    return "$log $s"
-}
+fun defaults(note: (Int) -> Int): String = "${Span(to = note(1), from = note(2))}"
 
 // A default reads the properties before it as the call gives them,
 // not the top-level val of that name (DEV-1792), after the arguments
@@ -219,19 +215,12 @@ fun defaults(): String {
 val from: Int = 100
 data class Trip(val from: Int, val to: Int = from + 1, val fare: Int = to + 1, val back: Int = to - from)
 
-fun earlier(): String {
-    var log = ""
-    val note = { n: Int -> log += "$n"; n }
+fun earlier(note: (Int) -> Int): String {
     val a = Trip(to = note(1), from = note(2), fare = note(3))
-    return "$log $a ${Trip(5)} ${Trip(fare = 7, from = -1)}"
+    return "$a ${Trip(5)} ${Trip(fare = 7, from = -1)}"
 }
 
-fun copied(): String {
-    var log = ""
-    val note = { n: Int -> log += "$n"; n }
-    val s = Span(0, 0, 0).copy(to = note(1), from = note(2))
-    return "$log $s"
-}
+fun copied(note: (Int) -> Int): String = "${Span(0, 0, 0).copy(to = note(1), from = note(2))}"
 `)
 }
 
@@ -413,7 +402,7 @@ func TestStrings(t *testing.T) {
 		{"t.HalfFace()", "a\uFFFD"},
 		{"t.Chars()", "[true, false, false, true]"},
 		{"t.Numbers()", "1.0 5.0 0.3333333333333333 1.0 3 -1 Infinity 1.0E7"},
-		{"t.Units()", "ab kotlin.Unit"},
+		{"t.Units()", "kotlin.Unit"},
 	}, `package t
 
 fun faceLength(): Int = "😀".length
@@ -422,10 +411,9 @@ fun chars(): List<Boolean> = "a😀a".map { it == 'a' }
 fun numbers(): String = "${1.0} ${2.5 * 2.0} ${1.0 / 3.0} ${10.0 % 3.0} ${7 / 2} ${-7 % 3} ${1.0 / 0.0} ${10000000.0}"
 
 fun units(): String {
-    var out = ""
-    "a".let { out += it }
-    val u = "b".let { out += it }
-    return "$out $u"
+    "a".let { require(it == "a") { it } }
+    val u = "b".let { require(it == "b") { it } }
+    return "$u"
 }
 `)
 }
@@ -441,7 +429,7 @@ fun walk(words: List<String>): String {
     var out = ""
     for ((w, n) in m) out += "$w$n "
     for (x in setOf(3, 1, 2) + 1 + 0) out += "$x "
-    words.toSet().forEach { out += "$it " }
+    for (w in words.toSet()) out += "$w "
     return out.trim()
 }
 `)
@@ -1366,30 +1354,26 @@ fun all(): String = "${ints(1, 1)} ${ints(1, 2)} ${kinds(E.A, E.A)} ${kinds(E.A,
 // x ?: y inside a larger expression is one call of rt.Or, or of
 // rt.OrNull where y may be null, and keeps Kotlin's order: the
 // operands before it, then x, then y only when x is null, then the
-// operands after it; a var read in x after a call that changes it.
+// operands after it; a var read in x after an operand that changes it.
 func TestOrCall(t *testing.T) {
 	t.Parallel()
 	const src = `package t
 
-fun order(): String {
-    var log = ""
-    val note = { s: String -> log += s; s }
-    val maybe = { s: String?, tag: String -> log += tag; s }
+fun order(note: (String) -> String, maybe: (String?, String) -> String?): String {
     val r = note("a") + (maybe(null, "b") ?: note("c")) + (maybe("d", "e") ?: note("f")) + note("g")
     val n = "${maybe(null, "h") ?: maybe(null, "i")}" + "${maybe("j", "k") ?: maybe(null, "l")}"
-    return "$log $r $n"
-}
-
-fun after(): String {
-    var p: String? = null
-    val set = { p = "x"; "s" }
-    return set() + (p ?: "none")
+    return "$r $n"
 }
 
 data class Dog(val name: String) : Animal
 sealed interface Animal
 
 fun wider(d: Dog?, a: Animal): String = "${d ?: a}"
+
+fun after(c: Boolean): String {
+    var p: String? = null
+    return (if (c) { p = "x"; "s" } else "") + (p ?: "none")
+}
 `
 	_, files, errs := emit(t, "x", src)
 	text := regexp.MustCompile(`/\*line [^*]*\*/ *`).ReplaceAllString(string(files["internal/t/kogo.go"]), "")
@@ -1399,12 +1383,13 @@ fun wider(d: Dog?, a: Animal): String = "${d ?: a}"
 			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
 		}
 	}
-	if strings.Contains(text, "}()") {
+	// The if in after is one, as any if inside an expression.
+	if text, _, _ := strings.Cut(text, "func After("); strings.Contains(text, "}()") {
 		t.Errorf("a function called on the spot in:\n%s", text)
 	}
-	expect(t, [][2]string{
-		{"t.Order()", "abceghik acdg nullj"},
-		{"t.After()", "sx"},
+	expectWith(t, watch, "", [][2]string{
+		{"seen(t.Order(note, maybe))", "abceghik acdg nullj"},
+		{"t.After(true)", "sx"},
 		{"t.Wider(nil, t.Dog{Name: \"a\"})", "Dog(name=a)"},
 		{"t.Wider(rt.Ptr(t.Dog{Name: \"d\"}), t.Dog{Name: \"a\"})", "Dog(name=d)"},
 	}, src)
@@ -1413,7 +1398,7 @@ fun wider(d: Dog?, a: Animal): String = "${d ?: a}"
 // x?.member inside a larger expression is one call of rt.Safe and
 // keeps Kotlin's order: the operands before it, then x, then the
 // member's arguments only when x is not null, then the operands after
-// it; a var read in x after a call that changes it.
+// it; a var read in x after an operand that changes it.
 func TestSafeCall(t *testing.T) {
 	t.Parallel()
 	const src = `package t
@@ -1422,18 +1407,13 @@ data class Rider(val phone: String?)
 
 fun phoneLength(r: Rider?): Int = (r?.phone?.length ?: 0) + 1
 
-fun order(): String {
-    var log = ""
-    val note = { s: String -> log += s; s }
-    val maybe = { s: String?, tag: String -> log += tag; s }
-    val r = note("a") + "${maybe(null, "b")?.plus(note("c"))}" + "${maybe("d", "e")?.plus(note("f"))}" + note("g")
-    return "$log $r"
+fun order(note: (String) -> String, maybe: (String?, String) -> String?): String {
+    return note("a") + "${maybe(null, "b")?.plus(note("c"))}" + "${maybe("d", "e")?.plus(note("f"))}" + note("g")
 }
 
-fun after(): String {
+fun after(c: Boolean): String {
     var p: String? = null
-    val set = { p = "x"; "s" }
-    return set() + "${p?.length}"
+    return (if (c) { p = "x"; "s" } else "") + "${p?.length}"
 }
 `
 	_, files, errs := emit(t, "x", src)
@@ -1444,15 +1424,16 @@ fun after(): String {
 			t.Errorf("no %s in:\n%s\n%v", want, text, errs)
 		}
 	}
-	if strings.Contains(text, "}()") {
+	// The if in after is one, as any if inside an expression.
+	if text, _, _ := strings.Cut(text, "func After("); strings.Contains(text, "}()") {
 		t.Errorf("a function called on the spot in:\n%s", text)
 	}
-	expect(t, [][2]string{
+	expectWith(t, watch, "", [][2]string{
 		{"t.PhoneLength(nil)", "1"},
 		{"t.PhoneLength(rt.Ptr(t.Rider{}))", "1"},
 		{`t.PhoneLength(rt.Ptr(t.Rider{Phone: rt.Ptr("123")}))`, "4"},
-		{"t.Order()", "abefg anulldfg"},
-		{"t.After()", "s1"},
+		{"seen(t.Order(note, maybe))", "abefg anulldfg"},
+		{"t.After(true)", "s1"},
 	}, src)
 }
 
@@ -1782,7 +1763,7 @@ fun words(s: String): String =
 fun tally(words: List<String>): Pair<Int, String> {
     var n = 0
     var out = ""
-    words.filter { it.isNotBlank() }.forEach { w ->
+    for (w in words.filter { it.isNotBlank() }) {
         n += 1
         out = if (out.isNotEmpty()) "$out $w" else w
     }

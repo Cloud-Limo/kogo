@@ -198,6 +198,9 @@ fun v(env: Env, p: P, input: Unit): Either<String, Unit> = either { }
 		}
 	}
 	fun := func(decl string) string { return head + "fun " + decl + " = either { raise(\"no\") }\n" }
+	answers := func(p string) string {
+		return fun("x(tx: Tx, env: Env, request: Request): Either<String, "+p+">") + "fun y(env: Env, p: " + p + ", input: Unit): Either<String, Unit> = either { }\napi ops unchecked { y gatedBy ‸x }"
+	}
 	refused(t, [][3]string{
 		// The head.
 		{head + "‸api ops { me ungated }", "no-check", "api ops names no check: write api ops checkedBy <check>, with the fun the server runs before every row, or api ops unchecked"},
@@ -218,6 +221,13 @@ fun v(env: Env, p: P, input: Unit): Either<String, Unit> = either { }
 		{fun("x(tx: Tx, env: Env, request: Request): Either<String, Tx>") + "fun y(env: Env, tx: Tx, input: Unit): Either<String, Unit> = either { }\n" + "api ops unchecked { y gatedBy ‸x }", "gate", "x answers a Tx: gated work is handed no bare transaction, Db or Request, so answer a call, a data class that holds the transaction and what the gate found, or the facts alone"},
 		{fun("x(tx: Tx, env: Env, request: Request): Either<String, Db>") + "fun y(env: Env, db: Db, input: Unit): Either<String, Unit> = either { }\n" + "api ops unchecked { y gatedBy ‸x }", "gate", "x answers a Db: gated work is handed no bare transaction, Db or Request"},
 		{fun("x(tx: Tx, env: Env, request: Request): Either<String, Request>") + "fun y(env: Env, r: Request, input: Unit): Either<String, Unit> = either { }\n" + "api ops unchecked { y gatedBy ‸x }", "gate", "x answers a Request: gated work is handed no bare transaction, Db or Request"},
+		// Nor one that is nullable, or in a type's argument.
+		{answers("Tx?"), "gate", "x answers a Tx?: gated work is handed no bare transaction, Db or Request"},
+		{answers("Pair<Int, Request>"), "gate", "x answers a Pair<Int, Request>: gated work is handed no bare"},
+		{answers("List<Db?>"), "gate", "x answers a List<Db?>: gated work is handed no bare"},
+		// A .bind() forgotten in the gate.
+		{answers("Either<String, P>"), "gate", "x answers an Either<String, P>, and work is handed no Either, which may be a refusal: unwrap it in the gate, with .bind()"},
+		{answers("List<Either<String, P>>"), "gate", "x answers a List<Either<String, P>>, and work is handed no Either"},
 		// Gated work.
 		{head + "api ops unchecked { ‸me gatedBy g }", "operation", "me takes 4 parameters: gated work takes three, as fun me(env: Env, call: Call, input: Input)"},
 		{fun("x(tx: Tx, p: P, input: Unit): Either<String, Unit>") + "api ops unchecked { ‸x gatedBy g }", "operation", "x takes a Tx first: gated work takes the list's environment there"},

@@ -684,9 +684,9 @@ func (c *checker) reachesDb(t Type, seen map[*TypeDecl]bool) string {
 }
 
 // table checks an effect's table by Postgres's answer: it has the
-// runner's columns, work.Columns, soonest names a timestamptz of it,
-// and the row's properties are its columns. Each is a statement the
-// SQL pass prepares and never runs.
+// runner's columns, work.Columns, and one row an id, soonest names a
+// timestamptz of it, and the row's properties are its columns. Each is
+// a statement the SQL pass prepares and never runs.
 func (c *checker) table(d *syntax.Queue, q *Queue, soonest *syntax.Part) {
 	table := d.Table.Name
 	// asked gives the signature of a select of cols from the table, or
@@ -724,6 +724,9 @@ func (c *checker) table(d *syntax.Queue, q *Queue, soonest *syntax.Part) {
 			if want != "" && (col.Type.Name != want || col.Type.List || col.Nullable != null) || want == "" && col.Nullable {
 				c.errorf(d.Table, "effect-table", "%s.%s is a %s, and the runner's %s is a %s: an effect's table declares it so, not null where there is no ?", table, col.Name, got, col.Name, cmp.Or(work.Columns[i][1], "column that is not null"))
 			}
+		}
+		if !slices.ContainsFunc(st.Tables, func(t sqlpass.Table) bool { return slices.Contains(t.Unique, "id") }) {
+			c.errorf(d.Table, "effect-table", "%s has no unique index on id alone, and the runner claims, records and fails a row by its id: make id its primary key, or create unique index on %s (id), with no where", table, table)
 		}
 	}
 	if soonest != nil {

@@ -22,6 +22,8 @@ var tables = map[string]string{
 		"done_at: Instant?, not_after: Instant?, parcel_id: Uuid",
 }
 
+func init() { tables["twice"] = tables["q"] } // q with no unique index on id
+
 var selectFrom = regexp.MustCompile(`^select (.*) from (\w+)$`)
 
 // tableSelect answers for a statement of the checker's own, select
@@ -32,7 +34,10 @@ func tableSelect(lit *syntax.SQL) (*sqlpass.Statement, error, bool) {
 	if m == nil || tables[m[2]] == "" {
 		return nil, nil, false
 	}
-	st := &sqlpass.Statement{SQL: lit.Text}
+	st := &sqlpass.Statement{SQL: lit.Text, Tables: []sqlpass.Table{{Name: m[2], Unique: []string{"id"}}}}
+	if m[2] == "twice" {
+		st.Tables[0].Unique = []string{"parcel_id"}
+	}
 	for _, name := range strings.Split(m[1], ", ") {
 		_, rest, found := strings.Cut(", "+tables[m[2]]+",", ", "+name+": ")
 		if !found {
@@ -200,6 +205,8 @@ func TestWork(t *testing.T) {
 		{head + strings.Replace(plain, "on q", "on ‸odd", 1) + job + list, "effect-table", "odd.attempts is a String, and the runner's attempts is an Int"},
 		// A due time that may be null is never due: its row would wait unseen.
 		{head + strings.Replace(plain, "on q", "on ‸loose", 1) + job + list, "effect-table", "loose.next_attempt_at is an Instant?, and the runner's next_attempt_at is an Instant"},
+		// Two rows of one id are one to the runner.
+		{head + strings.Replace(plain, "on q", "on ‸twice", 1) + job + list, "effect-table", "twice has no unique index on id alone"},
 		{with("data class Wide(val id: Uuid, val weight: Int)\nfun prepW(tx: Tx, env: Env, row: Wide): Either<String, Int> = either { 1 }\nfun recW(tx: Tx, env: Env, row: Wide, s: String): Either<String, Unit> = either { }\n") +
 			"effect e on ‸q {\n    attempts 1\n    prepare prepW\n    act send\n    record recW\n}\n" + job + list, "effect-row", `column "weight" does not exist`},
 		{with("fun prepS(tx: Tx, env: Env, row: String): Either<String, Int> = either { 1 }\nfun recS(tx: Tx, env: Env, row: String, s: String): Either<String, Unit> = either { }\n") +

@@ -63,6 +63,6 @@ func Verify(password, hash string) bool {
 // none spends what Hash would and verifies nothing, so that the clock
 // does not tell a person with no hash from one with a hash.
 func none(password string) bool {
-	argon2.IDKey([]byte(password), make([]byte, 16), Passes, Memory, 1, 32)
+	Hash(password)
 	return false
 }

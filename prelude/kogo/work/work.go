@@ -300,12 +300,14 @@ func (r *Runner[Env]) Pass(queue string) []Served {
 // asks whether the lock's session still lives, and where it does not,
 // as after the database's restart, takes the lock again and serves
 // nothing of its queue until it holds it. It sends each alert that
-// takes no Tx once the row's serving is over.
+// takes no Tx once the row's serving is over. It panics before it
+// serves a row on a pool kogo.CheckDb refuses.
 func (r *Runner[Env]) Run(ctx context.Context) {
 	if r.Wait == nil {
 		panic("the runner has no Wait: hand it work.Sleep")
 	}
 	kogo.CheckHandles(r.Env)
+	kogo.CheckDb(r.Db)
 	detached := *r
 	detached.Db = r.Db.With(context.WithoutCancel(ctx))
 	r = &detached

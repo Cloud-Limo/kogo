@@ -4262,7 +4262,8 @@ for the two tables in spec 15.5; the new rows were the agent's to choose.
 - **Kogo requires of the pool, and sets nothing on it**: the lead's ruling on DEV-1138
   (24 Nov 2026) that the pool is the application's to make. `kogo.CheckPool` panics,
   naming the setting, and `NewHandler`, `NewCalls` and `test.Run` call it at start, so
-  a test runs on a pool the server would take, but for its login (DEV-2273, below). Not
+  a test runs on a pool the server would take, but for its login (DEV-2273, below); a
+  worker and a command ask its settings alone (DEV-2287, below). Not
   taken: the prelude setting what it requires on the pool it is handed, which changes
   what the application made.
 - **The session's time zone is required to be UTC, read from the pool's config**: every
@@ -10713,10 +10714,36 @@ an attacker, and asks nothing of a program with no policy.
   `served`: a test main logs in as the owner and steps down, so that a
   command's test can step back up.
 - **A command is not asked**, since one may act as the owner by design;
-  nor a worker, whose runner takes a `Db` and calls no `CheckPool`.
+  nor a worker (DEV-2287, below).
 
 Reopens if a served program must log in as a role its policies do not
 bind, or shares a database with tables whose policies are another's.
+
+## A worker and a command check their pool's settings (DEV-2287), 27 Dec 2026
+
+With `standard_conforming_strings` off in the database a handler
+refused to start, and a worker and a command ran on with the wrong
+reading (DEV-2253's final read).
+
+- **`work.Runner.Run` and `command.Run` call `kogo.CheckDb`**, the part of
+  `CheckPool` that asks the settings, on the `Db` they are handed. Not
+  taken: a pool in place of the `Db`, which changes every `main`; the
+  check in `NewDb`, which each request calls.
+- **Neither is asked of row security**: a command may act as the owner by
+  design, and a worker's `main` may log in as the owner to take another
+  role. Open: a worker asked as the role it acts as, as `test.Run` is.
+- **A worker whose database gives no connection at the start panics**, as
+  a handler does, where it waited and tried again; one lost later is
+  still waited for. A command is checked once its flags have read, so a
+  refused flag needs no database.
+- **A `Db` with no pool passes**, since it can run no statement: a command
+  that uses no database is handed one.
+- **`transform_null_equals` on is refused too**, by the pool's check and by
+  the pass: it reads `a = null` as `a is null`. Postgres does not report
+  it to the driver, so the pool's check asks for all three by a query.
+
+Reopens if a worker must start before its database.
+
 ## No lambda assigns a `var` from outside it (DEV-2276), 27 Dec 2026
 
 Greg, 27 Dec 2026, in the sitting on DEV-2269, from DEV-2252's four

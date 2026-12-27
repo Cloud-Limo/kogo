@@ -1333,9 +1333,9 @@ A timeout almost never happens, so it has no path of its own.
 
 A charge is not stamped with a `not_after`: agreed on 17 Nov 2026,
 withdrawn for the charge on 18 Nov because each of its consequences
-was a gotcha of its own ("simple", `decisions.md`). The charge is as
-the Kotlin's, so a payer told "Timed out" when the daemon is down or
-backed up may be charged later, as in production today. The order is
+was a gotcha of its own ("simple"). Kogo gives two ways not to act once
+the watcher has gone: a `not_after`, past which the row is silent, or a
+`Left` from `prepare`, which fails the row with no call. The order is
 kept: a waiting payer goes before an invoice run ("Soonest is each
 queue's stated choice").
 

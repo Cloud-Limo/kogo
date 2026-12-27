@@ -15,7 +15,9 @@ must refuse. It needs a JVM and is not part of `go test ./...`.
   functions `kogo.math`'s, `round.kt`, which gives `roundToLong`, `max`
   and `min` the import kotlinc needs and Kogo does not, and `arrow.kt`,
   which gives Arrow's `Either` the names Kogo's prelude needs no
-  import for; the task fetches Arrow's jar once). A directory under
+  import for; the task fetches Arrow's jar once, and gives
+  `either.kt`, which names Either's variants, an import of Arrow's own
+  on its package line). A directory under
   `builtins/`, as `builtins/gates/`, is a package of its own that the
   others import, and its files go to kotlinc too. Each branch of
   a `when` is one case, calling prelude functions singly or in a short

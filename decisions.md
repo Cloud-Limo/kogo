@@ -7738,7 +7738,7 @@ DEV-1542 and DEV-1545, whose entries were deleted (DEV-2128).
   read**: its limits, then what else was weighed and left, each with
   what was not taken, and a paragraph naming what was mended and the
   rule of 18.3 or 18.4 that now says it with its key. The guarding
-  sentence covers 18.3, 18.4 and 18.7, and names DEV-1575. Not taken:
+  sentence covers 18.3, 18.4 and 18.7. Not taken:
   writing a mended rule a second time in 18.7.
 - **The history is `doc/work.md`, "How the runner's rules were
   reached"**, after "What the sketch settled", the other account of

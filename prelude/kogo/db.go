@@ -23,8 +23,8 @@ import (
 // Db, Tx and the Go behind spec.md section 10: the five calls, db.tx
 // and tx.atomically, over the Postgres driver. Each handle holds the
 // request's context (doc/design.md, "The emitter"). What Postgres or
-// the driver refuses is a bug (section 8): a panic whose value is the
-// driver's error.
+// the driver refuses is a bug (section 8): a panic whose value wraps the
+// driver's error (fromDriver).
 
 // A Db is a connection pool, as one request sees it.
 type Db struct {

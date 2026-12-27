@@ -400,8 +400,9 @@ application chooses.
   neither it, nor a database that is down, nor a service that does not
   answer is answered or logged as a panic. A service has not
   answered where a call of the request got no status, refused or past
-  its time limit or the request's, and the panic's message holds that
-  failure as text, as `error("idp: $failure")` does: a later panic of
+  its time limit or the request's, and the panic is a text that holds
+  that failure, as `error("idp: $failure")` gives. One whose value is a
+  Go `error` stays a panic, whatever its message holds. A later panic of
   the program's own stays a panic, even one whose message holds the
   bare `why`, and so does Postgres's refusal of a statement, whatever
   text it quotes. A call that was never sent, as for a header HTTP

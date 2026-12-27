@@ -2400,8 +2400,9 @@ Each entry: what was decided, why, and what would reopen it.
   would. `infinity` in a `timestamptz` or a `date` is a panic. Sub-microsecond digits are
   cut, not rounded, as the driver does. Reopen if a port stores calendar intervals.
   *Agreed with Greg 24 Nov 2026 (DEV-1198), kept as written.*
-- **A panic from the database carries the driver's error unchanged**, so `db.tx` can tell
-  a serialization failure by its code and a server can log Postgres's own message. A
+- **A panic from the database wraps the driver's error**, marked as the driver's
+  (DEV-2256), with its message unchanged, so `db.tx` can tell a serialization failure by
+  its code, with `errors.As`, and a server can log Postgres's own message. A
   wrong row count panics with a text that holds the statement. `queryOne` and
   `querySingle` stop at a second row, so the text says "more than one row", not how many.
 - **`24:00` in a `time` is a panic, as is sending a `Duration` past an int64 of
@@ -4313,9 +4314,9 @@ The agent's, on DEV-1133's stress run; the issue gave the three mends and left t
   or Postgres's `57014` while the request's context is done is the client's leaving where
   the context was cancelled, and the limit where its deadline passed (503, no line beyond
   the served one, as a rerun past the limit was). Otherwise `57014`, class `57P`, class `08`,
-  `pgconn.ConnectError`, `pgconn.ErrConnClosed`, a `net.Error` or an EOF is a database
-  that is down: 503 with the request's id, and one ERROR line, `database`, with the
-  driver's error and no trace. Anything else is the panic it is. Not taken: a WARN for the
+  `pgconn.ConnectError`, `pgconn.ErrConnClosed`, a `net.Error` or an EOF from the
+  driver (DEV-2256) is a database that is down: 503 with the request's id, and one ERROR
+  line, `database`, with the driver's error and no trace. Anything else is the panic it is. Not taken: a WARN for the
   database (it is an operator's to act on); a trace for it (it names no Kogo line worth
   reading). Class `57P` is the whole of it, not `57P01` alone: `57P02` is the crash
   restart every session sees after one backend crashes, and `57P04` a dropped database

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -272,9 +273,12 @@ func breaks(kogo.Db, env, Request, rt.Unit) kogo.Either[string, bool] {
 	panic(fmt.Errorf("reading the logo: %w", io.ErrUnexpectedEOF))
 }
 
-// A hangUp is a connection whose other end hangs up once gone is set,
-// as hangs sets it in its transaction.
-type hangUp struct{ net.Conn }
+// A hangUp is a connection that ends with the error end once gone is
+// set, as hangs sets it in its transaction.
+type hangUp struct {
+	net.Conn
+	end error
+}
 
 var gone atomic.Bool
 
@@ -286,7 +290,7 @@ func hangs(tx kogo.Tx, _ env, _ Request, _ rt.Unit) kogo.Either[string, int32] {
 func (c hangUp) Read(b []byte) (int, error) {
 	n, err := c.Conn.Read(b)
 	if gone.Load() {
-		return 0, io.EOF
+		return 0, c.end
 	}
 	return n, err
 }
@@ -827,16 +831,19 @@ func TestDeadline(t *testing.T) {
 	if status, _ := post(ctx, "crashed"); status != 503 {
 		t.Errorf("a database restarting after a crash answers %d, want 503", status)
 	}
-	cfg := pool.Config()
-	cfg.ConnConfig.DialFunc = func(ctx context.Context, network, address string) (net.Conn, error) {
-		c, err := (&net.Dialer{}).DialContext(ctx, network, address)
-		return hangUp{c}, err
-	}
-	hung, _ := pgxpool.NewWithConfig(ctx, cfg)
-	defer hung.Close()
-	h.db = kogo.NewDb(ctx, hung)
-	if status, _ := post(ctx, "hangs"); status != 503 {
-		t.Errorf("a database that hangs up answers %d, want 503", status)
+	for _, end := range []error{io.EOF, &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}} {
+		cfg := pool.Config()
+		cfg.ConnConfig.DialFunc = func(ctx context.Context, network, address string) (net.Conn, error) {
+			c, err := (&net.Dialer{}).DialContext(ctx, network, address)
+			return hangUp{c, end}, err
+		}
+		gone.Store(false)
+		hung, _ := pgxpool.NewWithConfig(ctx, cfg)
+		defer hung.Close()
+		h.db = kogo.NewDb(ctx, hung)
+		if status, _ := post(ctx, "hangs"); status != 503 {
+			t.Errorf("a database that hangs up with %v answers %d, want 503", end, status)
+		}
 	}
 	down, _ := pgxpool.New(ctx, "postgres://kogo:kogo@127.0.0.1:1/kogo_test")
 	defer down.Close()
@@ -860,7 +867,7 @@ func TestDeadline(t *testing.T) {
 	}
 	if got, want := strings.Join(got, ","), "served waits 499,served waits 499,ERROR service unanswered false,ERROR panic unansweredThenBug true,served unansweredThenBug 500,"+
 		"ERROR panic quotes true,served quotes 500,ERROR panic unsent true,served unsent 500,ERROR panic breaks true,served breaks 500,"+
-		"ERROR database cut false,ERROR database crashed false,ERROR database hangs false,ERROR database who false"; got != want {
+		"ERROR database cut false,ERROR database crashed false,ERROR database hangs false,ERROR database hangs false,ERROR database who false"; got != want {
 		t.Errorf("the log is %s, want %s:\n%s", got, want, log.String())
 	}
 	if !strings.Contains(log.String(), `"message":"idp: NotSent(why=dial`) || strings.Contains(log.String(), strings.Repeat("x", 4096)) {

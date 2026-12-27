@@ -3,6 +3,7 @@ package password
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // A password verifies against its own hash and no other password
@@ -43,5 +44,28 @@ func TestLowerCost(t *testing.T) {
 	Memory, Passes = 19*1024, 2
 	if !strings.Contains(low, "$m=64,t=1,p=1$") || !fullAtLow || !Verify("pw", low) || Verify("pX", low) {
 		t.Errorf("%q and %q", full, low)
+	}
+}
+
+// Each way a text is no hash takes as long as a wrong password does,
+// by the quickest of five, taken in turn. Ten passes, so that one pass
+// or less memory is far below the third a busy machine is allowed.
+func TestNoHashTakesAsLong(t *testing.T) {
+	Memory, Passes = 4096, 10
+	defer func() { Memory, Passes = 19*1024, 2 }()
+	h := Hash("pw")
+	texts := []string{h, "", strings.Replace(h, "t=10", "t=0", 1), h + "="}
+	best := []time.Duration{time.Hour, time.Hour, time.Hour, time.Hour}
+	for range 5 {
+		for i, text := range texts {
+			start := time.Now()
+			Verify("wrong", text)
+			best[i] = min(best[i], time.Since(start))
+		}
+	}
+	for i, took := range best {
+		if took < best[0]/3 {
+			t.Errorf("%q takes %v, a hash %v", texts[i], took, best[0])
+		}
 	}
 }

@@ -85,11 +85,12 @@ func TestRecord(t *testing.T) {
 // call is out, writes as the test, and what the call wrote before it
 // stays the call's: desk.aside committed it, and writes again after;
 // desk.asks and desk.asksUnread have it in a transaction still open;
-// and desk.waits wrote nothing. With Unread set, an operation that
-// wrote and whose list no answered call's wrote() read fails the run
-// at the first test it wrote in; a refusal's list does not count, nor
-// a list with no line, and a refusal's write is not ledgered: desk.count
-// wrote only in refusals. A queue whose pass wrote is held so too, by
+// and desk.waits wrote nothing. A call the block makes lists its own
+// write, and not the outer call's, which commits after it. With Unread
+// set, an operation that wrote and whose list no answered call's
+// wrote() read fails the run at the first test it wrote in; a refusal's
+// list does not count, nor a list with no line, and a refusal's write is
+// not ledgered: desk.count wrote only in refusals. A queue whose pass wrote is held so too, by
 // served.wrote(): bookCourier's is read and queueParcel's is not.
 func TestCallWrote(t *testing.T) {
 	ctx := context.Background()
@@ -120,6 +121,18 @@ func TestCallWrote(t *testing.T) {
 			return Called_Refused{w: w, Message: "no"}
 		}
 		return Called_Ok[int32]{w: w, Value: 1}
+	}
+	// inner is a call made in the first block of another, whose write
+	// commits after it.
+	inner := func(db kogo.Db) (made Called[int32]) {
+		w := open(held{name: "desk.add"})
+		kogo.Db_Tx(db, nil, func(tx kogo.Tx) int32 {
+			n := kogo.Tx_Execute(tx, "insert into shop values ('k.example')")
+			aside(func() { made = call(db, "desk.add", "insert into depot values ('k')", false) })
+			return n
+		})
+		w.shut(true)
+		return made
 	}
 	// pass stands for Serve: a window round a pass of a queue.
 	pass := func(db kogo.Db, queue, sql string) work.Served {
@@ -159,6 +172,7 @@ func TestCallWrote(t *testing.T) {
 				failed(func() { Called_Refused_fun[int32](call(db, "desk.none", "select 1", true), nil) }),
 				strings.Join(Called_Wrote[int32](call(db, "desk.unread", "delete from shop where domain = 'a.example'", true)), ", "),
 				strings.Join(Served_Wrote(pass(db, "bookCourier", "insert into shop values ('g.example')")), ", "),
+				strings.Join(Called_Wrote[int32](inner(db)), ", "),
 			)
 			return rt.Unit{}
 		}),
@@ -185,7 +199,8 @@ func TestCallWrote(t *testing.T) {
 			"the call was refused and wrote [+ shop, - shop], not [+ shop]",
 			"<nil>",
 			"- shop",
-			"+ shop"}
+			"+ shop",
+			"+ depot"} // and not the outer call's shop
 		if strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Errorf("Unread %v: got\n%s\nwant\n%s", unread, strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}

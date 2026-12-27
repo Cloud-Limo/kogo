@@ -57,6 +57,7 @@ external fun Re2.split(input: String): List<String>
 // Secrets. Gives length characters, each drawn evenly from the 62
 // letters and digits (a to z, A to Z, 0 to 9) by the operating system's
 // cryptographic source, so it cannot be guessed: a session's token.
+// kogo.id's newId promises no such thing, and is no secret.
 // Zero gives ""; a negative length is a bug, and it panics with
 // "randomString's length <n> is negative", as one past 65,536 does with
 // "randomString's length <n> is past 65536" (spec.md 8). A token goes in

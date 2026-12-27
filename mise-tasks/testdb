@@ -16,6 +16,9 @@ alter role kogo createdb;
 -- (prelude/kogo/test's tests).
 select 'create role kogo_other login password ''kogo_other'''
 where not exists (select from pg_roles where rolname = 'kogo_other') \gexec
+-- It may act as kogo and holds none of its privileges till it does, as
+-- a login that steps down (prelude/kogo/test's TestRowSecurityApplies).
+grant kogo to kogo_other with inherit false, set true;
 drop database if exists :"db";
 create database :"db" owner kogo;
 alter database :"db" set timezone = 'Pacific/Chatham';

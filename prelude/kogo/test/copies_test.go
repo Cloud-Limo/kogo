@@ -23,8 +23,9 @@ import (
 // the test's own sessions and waiting for one that the tests' role
 // may not end, as an autovacuum worker's. A run marks its copies and
 // drops those that a run whose process is gone left, one it was killed
-// before it marked among them, and no other database, not even one
-// named as a copy is, where neither it nor its _0 is marked; and with
+// before it marked among them, though Postgres makes it still as the
+// sweep begins, and no other database, not even one named as a copy
+// is, where neither it nor its _0 is marked; and with
 // no template, or one the server has not, each committing test fails
 // and says what to change. So does the first of a run whose role may
 // not copy the template: for want of createdb, or as another's.
@@ -47,13 +48,13 @@ func TestCommitting(t *testing.T) {
 	template := cfg.ConnConfig.Database + "_template"
 	left, archive, live := template+"_4194305_1", template+"_4194305_2", template+"_1_1" // no pid is above 4194304; 1 is init's
 	own, unmarked := template+"_4194306_0", template+"_4194306_1"                        // a run killed before it marked its test's copy
-	for _, name := range []string{left, archive, live, own, unmarked} {
+	for _, name := range []string{left, archive, live, own} {
 		pool.Exec(ctx, "drop database if exists "+quote(name))
 		if _, err := pool.Exec(ctx, "create database "+quote(name)+" template "+quote(template)); err != nil {
 			t.Fatal(err)
 		}
 		defer pool.Exec(ctx, "drop database if exists "+quote(name))
-		if name == archive || name == unmarked {
+		if name == archive {
 			continue
 		}
 		if _, err := pool.Exec(ctx, "comment on database "+quote(name)+" is "+literal(copyMark)); err != nil {
@@ -111,9 +112,35 @@ func TestCommitting(t *testing.T) {
 			return rt.Unit{}
 		}),
 	}})
+	// Postgres is still making the unmarked copy when the sweep begins: it
+	// is there only once the sweep waits to drop the run's own, which the
+	// comment locks until then.
+	pool.Exec(ctx, "drop database if exists "+quote(unmarked))
+	defer pool.Exec(ctx, "drop database if exists "+quote(unmarked))
+	making, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := making.Exec(ctx, "comment on database "+quote(own)+" is "+literal(copyMark)); err != nil {
+		t.Fatal(err)
+	}
+	made := make(chan error, 1)
+	go func() {
+		defer making.Rollback(ctx)
+		for waits, n := false, 0; !waits && n < 500; n++ {
+			time.Sleep(10 * time.Millisecond)
+			pool.QueryRow(ctx, "select exists (select from pg_locks l join pg_database d on d.oid = l.objid where not granted and datname = $1)", own).Scan(&waits)
+		}
+		_, err := pool.Exec(ctx, "create database "+quote(unmarked)+" template "+quote(template))
+		made <- err
+	}()
 	var out bytes.Buffer
 	Template = template
-	if failed := Run(ctx, pool, &out, struct{}{}); failed != 0 {
+	failed := Run(ctx, pool, &out, struct{}{})
+	if err := <-made; err != nil {
+		t.Fatal(err)
+	}
+	if failed != 0 {
 		t.Fatalf("%d failed:\n%s", failed, &out)
 	}
 	if len(databases) != 1 || !strings.HasPrefix(databases[0], template+"_") {

@@ -140,7 +140,7 @@ type Queue[Env any] struct {
 }
 
 // Lease is how long after its claim a row is taken for abandoned
-// (decisions.md, "A queue's lease is a constant of the runner").
+// (spec/18-workers.md 18.4), one constant for every queue.
 const Lease = 2 * time.Minute
 
 // toRecord is what of the lease is left when act's calls out end, for
@@ -700,10 +700,15 @@ func (e Effect[Env, V, Row, P, R]) row(t kogo.Tx, id any) Row {
 }
 
 // Reset is the statement that offers a failed row of table again. It
-// says no time: the row was due when it failed, so it is due still.
+// says no time: the row was due when it failed, so it is due still. An
+// id with a backslash is an E'...', which every session reads alike,
+// whatever its standard_conforming_strings.
 func Reset(table, id string) string {
-	return fmt.Sprintf("update %s set failed = false, attempts = 0, claimed_at = null, last_error = null where id = '%s'",
-		table, strings.ReplaceAll(id, "'", "''"))
+	quoted := "'" + strings.ReplaceAll(id, "'", "''") + "'"
+	if strings.Contains(id, `\`) {
+		quoted = "E" + strings.ReplaceAll(quoted, `\`, `\\`)
+	}
+	return fmt.Sprintf("update %s set failed = false, attempts = 0, claimed_at = null, last_error = null where id = %s", table, quoted)
 }
 
 // fail marks the row failed, calls the queue's failed and recovery in

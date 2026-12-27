@@ -122,6 +122,10 @@ func Connect(ctx context.Context, connString string) (*Checker, error) {
 	} else if err == nil && encoding != "UTF8" { // Postgres would count a parse tree's places in bytes of another text
 		err = fmt.Errorf("a database whose encoding is UTF8 is needed, this one's is %s: create one with create database <name> encoding 'UTF8' template template0", encoding)
 	}
+	// What the program's pool must have too (kogo.CheckPool).
+	if got := c.conn.PgConn().ParameterStatus("standard_conforming_strings"); err == nil && got != "on" {
+		err = fmt.Errorf("the session has standard_conforming_strings %s, not on, so Postgres would read a statement's text otherwise than the program's sessions do: take the setting out of DATABASE_URL, the role and the database, or add standard_conforming_strings=on to DATABASE_URL", got)
+	}
 	if err == nil { // initdb's casts, below FirstNormalObjectId
 		var funcs []int32
 		err = c.conn.QueryRow(ctx, "select coalesce(array_agg(distinct castfunc::int), '{}') from pg_cast where oid < 16384 and castfunc <> 0").Scan(&funcs)

@@ -12,9 +12,9 @@ What is built: the list, its check, the gate and the work (spec 15.1
 to 15.3, 15.5), a gate held to reading (15.2, 15.3), `action fun`
 (7.1), markers (11), and the two refusals of a transaction used after
 it ended (15.7; DEV-1040), commands (17; DEV-1372) and the printed
-table (15.8; DEV-1437, DEV-1461, DEV-1468). The listings of the desk are
-`examples/24_gates.kg`, which the tests check and serve. A listing
-marked "a sketch" was not checked.
+table (15.8; DEV-1437, DEV-1461, DEV-1468, DEV-2229). The listings of
+the desk are `examples/24_gates.kg`, which the tests check and serve. A
+listing marked "a sketch" was not checked.
 
 ## The shape
 
@@ -583,30 +583,30 @@ or of what an operation reads and writes, is then a diff, made on
 purpose or by accident:
 
 ```
-api booker   checked by fromOurPage   check reads session, tenant
-setBookingNotes      viewer
-                     runs         serializable
-                     gate reads   booking, booking_role, session
-                     reads        booking
-                     writes       booking
-submitBooking        booker
-                     runs         serializable
-                     gate reads   booker, session
-                     reads        area, booker, place, price_regime, stripe_card
-                     writes       booking, journey, passenger
-                     asks         google.distance (in transaction)
-drivers              admin
-                     runs         serializable
-                     gate reads   booker, session
-                     reads        person, tenant_driver
-areas                anyone
-                     runs         serializable
-                     gate reads   tenant
-                     reads        area
-completeEmailLogin   ungated   action
-                     reads        booker, session
-                     writes       booker, session
-                     acts         idp.redeemEmailCode
+api booker   checked by app.fromOurPage   check reads session, tenant
+app.setBookingNotes      app.viewer
+                         runs         serializable
+                         gate reads   booking, booking_role, session
+                         reads        booking
+                         writes       booking
+app.submitBooking        app.booker
+                         runs         serializable
+                         gate reads   booker, session
+                         reads        area, booker, place, price_regime, stripe_card
+                         writes       booking, journey, passenger
+                         asks         app.google.distance (in transaction)
+app.drivers              app.admin
+                         runs         serializable
+                         gate reads   booker, session
+                         reads        person, tenant_driver
+app.areas                app.anyone
+                         runs         serializable
+                         gate reads   tenant
+                         reads        area
+app.completeEmailLogin   ungated   action
+                         reads        booker, session
+                         writes       booker, session
+                         acts         app.idp.redeemEmailCode
 api hooks   unchecked: not served to a browser
 ```
 
@@ -624,11 +624,14 @@ The file enforces nothing: it is what a reviewer reads.
   "The server"): the application's checks run the command and fail
   when `git diff` shows a change, so Kogo has no rule for a stale
   file. The command needs a database, as `kogo check` does.
+- **Every fun is printed with its whole package** (DEV-2229), so a
+  gate that admits anyone, put in a strict one's place by an `import`
+  line, is a diff though the two share a name.
 - **`action` is on the first line, beside the gate**, for a row
-  whose work is an `action fun`, an ungated one's too: `testPrinter
-  mayPrint   action`. A
-  row's order of calls is then read where its gate is: a line without
-  the word is gate, then work, in one transaction.
+  whose work is an `action fun`, an ungated one's too:
+  `app.testPrinter   app.mayPrint   action`. A row's order of calls is
+  then read where its gate is: a line without the word is gate, then
+  work, in one transaction.
 - **It lists no route**: routes are Go ("Routes that are not
   operations"), and what each writes is on its operation's lines.
 - **The tables are those a statement names**, over the statements the
@@ -652,9 +655,7 @@ The file enforces nothing: it is what a reviewer reads.
   and the Google login's callback do.
 - **`asks` and `acts` are the calls to outside services**, each by
   the name of the application's function that makes it: one that
-  calls `ask` itself, or an `action` binding itself. It is
-  printed as its package's last name and its own, `stripe.charge`. A
-  gate's lookups are on a `gate asks` line. So a change to what an
+  calls `ask` itself, or an `action` binding itself. A gate's lookups are on a `gate asks` line. So a change to what an
   operation reaches outside is a diff, a lookup added to a helper
   three calls down included. A binding no longer says `lookup`: a
   lookup is a call of `kogo.http`'s `Http.ask` (DEV-1437).

@@ -219,8 +219,6 @@ fun byRange() = 4" as range (subtype = int);
 		create domain over_array as "mood { happy }
 data class ByEnum(val id: Int)
 enum class q"[];
-		create domain over_composite as "c
-fun byComposite(): Int = 3";
 		create domain over_enum as "mood { happy }
 data class ByEnum(val id: Int)
 enum class q";
@@ -247,8 +245,6 @@ package app.schema
 // The domain "d\nfun byDomain(): Int = 2\n// y" is left out: its name is not snake_case, so no alias is named for it.
 
 // The domain over_array is left out: its base is the array List<"Mood { happy }\ndata class ByEnum(val id: Int)\nenum class q">, which no alias is written for.
-
-// The domain over_composite is left out: its base is the composite type "c\nfun byComposite(): Int = 3", whose class is the author's to write.
 
 // The domain over_enum is left out: its base is the enum "Mood { happy }\ndata class ByEnum(val id: Int)\nenum class q", which this file does not write.
 

@@ -1,0 +1,96 @@
+package check
+
+import (
+	"slices"
+
+	"github.com/Cloud-Limo/kogo/syntax"
+)
+
+// twins refuses the two shapes of declaration by which a value Kotlin
+// narrows and Kogo does not could name another declaration (spec.md
+// section 4): a fun whose receiver and parameters each fit another's
+// of its name, which Kotlin calls where it knows the narrower type and
+// no call of Kogo's can choose (5.2); and an extension on a sealed
+// interface named for a member of one of its variants, which Kotlin
+// reads where it knows the variant.
+func (c *checker) twins() {
+	for _, p := range c.pkgs {
+		for _, fs := range p.funcs {
+			for i, f := range fs {
+				if !c.own[f.file] {
+					continue
+				}
+				c.file = f.file
+				if g := c.variantMember(f); g != "" {
+					c.errorf(f.Decl, "narrowed-twin", "%s has a member %s, which Kotlin reads over this extension wherever it knows the value is that variant, and Kogo only where its own test narrows it (spec.md 4): name the extension otherwise", g, f.Name)
+				}
+				for _, g := range fs[:i] {
+					if f.file != g.file && f.visibility == "private" && g.visibility == "private" {
+						continue
+					}
+					if covers(f, g) || covers(g, f) {
+						c.errorf(f.Decl, "narrowed-twin", "%s fits wherever this does or the reverse, so no call of Kogo's chooses the narrower (spec.md 5.2), and Kotlin calls it where it knows the narrower type: rename one", describe(g, nil))
+					}
+				}
+			}
+		}
+	}
+}
+
+// covers reports whether every call that fits n fits w too, and the
+// two differ.
+func covers(w, n *Func) bool {
+	if (w.Kind == Getter) != (n.Kind == Getter) || (w.Receiver == nil) != (n.Receiver == nil) {
+		return false
+	}
+	need := func(f *Func) int {
+		return len(f.Params) - len(slices.DeleteFunc(slices.Clone(f.Params), func(p *Var) bool {
+			d, _ := p.Decl.(*syntax.Param)
+			return d == nil || d.Default == nil
+		}))
+	}
+	if max(need(w), need(n)) > min(len(w.Params), len(n.Params)) {
+		return false
+	}
+	differ := false
+	over := func(wt, nt Type) bool {
+		_, any := nonNull(wt).(*TypeParam)
+		differ = differ || !fits(wt, nt)
+		return any || fits(nt, wt)
+	}
+	if w.Receiver != nil && !over(w.Receiver, n.Receiver) {
+		return false
+	}
+	for i := range min(len(w.Params), len(n.Params)) {
+		if !over(w.Params[i].Type, n.Params[i].Type) {
+			return false
+		}
+	}
+	return differ
+}
+
+// variantMember names the variant of f's receiver, a sealed interface,
+// that has a member of f's name, or "".
+func (c *checker) variantMember(f *Func) string {
+	if n, _ := f.Receiver.(*Named); n != nil {
+		return variantHas(n.Decl, f.Name, f.Kind == Getter)
+	}
+	return ""
+}
+
+// variantHas names the variant of d, a sealed interface, that has a
+// member name, or "": a val beside a val, a fun beside what is called.
+func variantHas(d *TypeDecl, name string, val bool) string {
+	for _, v := range d.Variants {
+		if slices.ContainsFunc(v.Props, func(p *Var) bool {
+			_, called := p.Type.(*FuncType)
+			return p.Name == name && called != val
+		}) || !val && slices.ContainsFunc(v.Methods, func(m *Func) bool { return m.Name == name }) {
+			return v.Name
+		}
+		if s := variantHas(v, name, val); s != "" {
+			return s
+		}
+	}
+	return ""
+}

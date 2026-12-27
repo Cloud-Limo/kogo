@@ -1,0 +1,10 @@
+"""Rewrite gen.py's functions as extensions of Box that read b's members bare through this."""
+import re, sys
+s = sys.stdin.read()
+h, _, rest = s.partition('fun f0(')
+rest = 'fun f0(' + rest
+rest = re.sub(r'(?<![a-z])b\.(price|who|inner|deep)', r'\1', rest)
+rest = re.sub(r'(?<![a-z])b = ', 'b2 = ', rest)
+rest = re.sub(r'(?<![a-z])b(?![\w.(=])', 'this', rest)
+rest = re.sub(r'fun f(\d+)\((.*?)this: Box, ', r'fun Box.f\1(\2', rest)
+print(h + rest)

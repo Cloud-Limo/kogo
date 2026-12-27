@@ -1,0 +1,46 @@
+import re, subprocess, json, sys
+root = '/home/agent/kogo-pr487'
+files = ['check/narrow.go', 'check/expr.go', 'check/stmt.go', 'check/call.go', 'check/decls.go', 'emit/expr.go']
+added = {}
+diff = subprocess.run(['git', '-C', root, 'diff', '-U0', 'origin/main...HEAD', '--'] + files, capture_output=True, text=True).stdout
+cur = None
+for l in diff.split('\n'):
+    if l.startswith('+++ b/'): cur = l[6:]; added[cur] = set()
+    m = re.match(r'@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@', l)
+    if m:
+        s = int(m.group(1)); n = int(m.group(2) or 1)
+        added[cur].update(range(s, s + n))
+def split_top(cond, op):
+    parts, depth, last, i = [], 0, 0, 0
+    while i < len(cond):
+        ch = cond[i]
+        if ch in '([{': depth += 1
+        elif ch in ')]}': depth -= 1
+        elif depth == 0 and cond.startswith(op, i):
+            parts.append((last, i)); last = i + len(op); i += len(op); continue
+        i += 1
+    parts.append((last, len(cond)))
+    return parts
+muts = []
+for f in files:
+    lines = open(f'{root}/{f}').read().split('\n')
+    for n in sorted(added.get(f, [])):
+        line = lines[n - 1]
+        m = re.match(r'^(\s*(?:\} else )?if )(.*)( \{)\s*$', line)
+        if not m: continue
+        head, rest, tail = m.groups()
+        k = rest.rfind('; ')
+        init, cond = (rest[:k + 2], rest[k + 2:]) if k >= 0 else ('', rest)
+        if ':=' in cond and ';' not in rest:  # if x, ok := ...; no condition
+            continue
+        muts.append((f, n, head + init + '!(' + cond + ')' + tail, 'negate'))
+        for op, neutral in (('&&', 'true'), ('||', 'false')):
+            parts = split_top(cond, ' ' + op + ' ')
+            if len(parts) < 2: continue
+            for (a, b) in parts:
+                piece = cond[a:b]
+                if ':=' in piece or ', ok =' in piece or re.search(r'\w+, \w+ = ', piece): continue
+                muts.append((f, n, head + init + cond[:a] + neutral + cond[b:] + tail, f'drop {piece.strip()}'))
+            break
+json.dump(muts, open('/tmp/mut/muts.json', 'w'))
+print(len(muts))

@@ -1,0 +1,62 @@
+diff --git a/check/stmt.go b/check/stmt.go
+index 0dd0364..e9d4dc9 100644
+--- a/check/stmt.go
++++ b/check/stmt.go
+@@ -77,6 +77,9 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
+ 		} else {
+ 			c.local(s, s.Name, t, s.Var)
+ 		}
++		if s.Value != nil {
++			c.after(s.Value)
++		}
+ 		c.unreadYet(s, errs)
+ 	case *syntax.FunDecl:
+ 		f := &Func{Kind: Fun, Name: s.Name, Decl: s, vis: vis{Pkg: c.pkg.name, file: c.file}}
+@@ -140,12 +143,9 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
+ 		c.straight = s
+ 		t := c.expr(s, nil)
+ 		b, _ := s.(*syntax.Binary)
++		c.after(s)
+ 		switch {
+ 		case b != nil && b.Op == "?:" && is(c.info.Types[b.Y], tNothing):
+-			// After the statement x ?: return y, x is not null.
+-			if v := c.narrowable(b.X); v != nil {
+-				c.assume(facts{v: nonNull(c.info.Types[b.X])})
+-			}
+ 		case t != unknown && onlyValue(s) && !(unit && is(t, tUnit)):
+ 			c.errorf(first(s), "value-unused", "this statement is only a value, which nothing uses: assign it, return it or remove it")
+ 		case c.either(nonNull(t)) != nil:
+@@ -253,3 +253,33 @@ func (c *checker) destructure(at syntax.Node, names []string, t Type) {
+ 		c.local(at, name, part, false)
+ 	}
+ }
++
++// after records what e, a statement or a val's value, shows for the
++// rest of its block once it has finished: x ?: return y and
++// ensureNotNull(x) that x is not null, and require, check and ensure
++// that their condition holds.
++func (c *checker) after(e syntax.Expr) {
++	present := func(x syntax.Expr) {
++		if v := c.narrowable(x); v != nil {
++			c.assume(facts{v: nonNull(c.info.Types[x])})
++		}
++	}
++	switch e := e.(type) {
++	case *syntax.Binary:
++		if e.Op == "?:" && is(c.info.Types[e.Y], tNothing) {
++			present(e.X)
++		}
++	case *syntax.Call:
++		call := c.info.Calls[e]
++		if call == nil || call.Func == nil || call.Func.Pkg != "kogo" || call.Func.Owner != nil || len(call.Args) == 0 || len(call.Args[0]) == 0 {
++			return
++		}
++		switch arg := call.Args[0][0]; call.Func.Name {
++		case "require", "check", "ensure":
++			holds, _ := c.test(arg)
++			c.assume(holds)
++		case "ensureNotNull":
++			present(arg)
++		}
++	}
++}

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# run2.sh N SEED: as run.sh, with b's members read bare through this in an extension of Box.
+set -uo pipefail
+kogo=${3:-/tmp/bin/kogo-pr}
+w=/tmp/gen/t$2; rm -rf $w; mkdir -p $w/kg $w/kt
+python3 /tmp/gen/gen.py $1 $2 | python3 /tmp/gen/bare.py > $w/kg/gen.kg
+cp $w/kg/gen.kg $w/kt/gen.kt
+DATABASE_URL=postgres://kogo:kogo@127.0.0.1/kogo_test $kogo check $w/kg > $w/kogo.out 2>&1
+cd /home/agent/kogo && JAVA_OPTS=-Xmx3g mise exec -- kotlinc -nowarn $w/kt/gen.kt -d $w/out > $w/kotlin.out 2>&1
+python3 /tmp/gen/cmp.py $w

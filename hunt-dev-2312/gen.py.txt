@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Functions that test names, paths, aliases and vars in the forms PR 487
+adds, then use one where only the narrowed type fits. Both checkers read
+the same text: one that kogo check passes and kotlinc refuses is a
+narrowing Kogo makes and Kotlin does not."""
+import random, sys
+N = int(sys.argv[1]); r = random.Random(int(sys.argv[2])); MODE = sys.argv[3] if len(sys.argv) > 3 else 'mix'
+HEAD = '''package gen
+
+sealed interface Viewer {
+    data class Customer(val tag: String) : Viewer
+    data object Anon : Viewer
+}
+data class Inner(val price: Long?, val who: Viewer)
+data class Box(val price: Long?, val who: Viewer, val inner: Inner?, val deep: Inner)
+fun sure(x: Long): String = "s$x"
+fun cust(v: Viewer.Customer): String = v.tag
+fun inner(i: Inner): String = "${i.who}"
+fun two(a: String, b: String): String = a + b
+fun pick(c: Boolean, x: Long?, y: Long?): Long? = if (c) x else y
+'''
+# name -> (kind, expression that needs the narrowing, type)
+VARS = {
+    'x': ('null', 'sure(x)', 'Long?'), 'y': ('null', 'sure(y)', 'Long?'),
+    'v': ('is', 'cust(v)', 'Viewer'), 'w': ('is', 'cust(w)', 'Viewer'),
+    'b.price': ('null', 'sure(b.price)', 'Long?'), 'b.who': ('is', 'cust(b.who)', 'Viewer'),
+    'b.inner': ('null', 'inner(b.inner)', 'Inner?'), 'b.deep.price': ('null', 'sure(b.deep.price)', 'Long?'),
+    'nb': ('null', 'inner(nb.deep)', 'Box?'), 'nb.price': ('null', 'sure(nb.price)', 'Long?'),
+    'q': ('null', 'sure(q)', 'Long?'), 'z': ('null', 'sure(z)', 'Long?'),
+    'u': ('is', 'cust(u)', 'Viewer'), 'bb.price': ('null', 'sure(bb.price)', 'Long?'),
+    'p': ('null', 'sure(p)', 'Long?'),
+}
+BASE = ['x', 'y', 'v', 'w', 'b.price', 'b.who', 'b.inner', 'b.deep.price', 'nb', 'nb.price']
+LIVE = []
+def name(kind=None):
+    c = [n for n in LIVE if kind is None or VARS[n][0] == kind]
+    return r.choice(c) if c else None
+def test_of(n):
+    k = VARS[n][0]
+    if n == 'nb.price': n = r.choice(['nb?.price', 'nb?.deep?.price', 'nb?.price'])
+    if k == 'null':
+        return n + r.choice([' != null', ' == null', ' != null', ' == 5L', ' != 5L', ' == y', ' == pick(c, 1L, 2L)']) if 'Long' in VARS.get(n, ('', '', 'Long?'))[2] or '?.' in n else n + r.choice([' != null', ' == null'])
+    return n + r.choice([' is Viewer.Customer', ' !is Viewer.Customer', ' is Viewer.Anon', ' == Viewer.Anon', ' != Viewer.Anon'])
+def atom():
+    p = r.random()
+    if p < 0.08: return 'c'
+    if p < 0.16 and 'ok' in FLAGS: return r.choice(['ok', '!ok', 'ok == true', 'ok != false'])
+    if p < 0.20: return f'({test_of(name())}) == {r.choice(["true", "false"])}'
+    if p < 0.24:
+        n = name('null')
+        if n and VARS[n][2] == 'Long?' : return f'({n}?.let {{ it > 0L }} ?: {r.choice(["true", "false"])})'
+    return test_of(name())
+def formula(d=0):
+    p = r.random()
+    if d >= 2 or p < 0.5: return atom()
+    if p < 0.7: return '(' + formula(d+1) + ' && ' + formula(d+1) + ')'
+    if p < 0.9: return '(' + formula(d+1) + ' || ' + formula(d+1) + ')'
+    return '!(' + formula(d+1) + ')'
+def use(): return VARS[name()][1]
+FLAGS = set()
+CNT = [0]
+def fresh():
+    CNT[0] += 1; return f't{CNT[0]}'
+def assign():
+    if 'z' in FLAGS and r.random() < 0.6: return 'z = ' + r.choice(['x', 'y', 'null', '1L', 'pick(c, x, y)', 'q' if 'q' in FLAGS else 'x'])
+    if 'u' in FLAGS: return 'u = ' + r.choice(['v', 'w', 'Viewer.Anon', 'Viewer.Customer("k")'])
+    if 'bb' in FLAGS: return 'bb = ' + r.choice(['b', 'nb ?: b', 'Box(1L, v, null, b.deep)'])
+    return 'out += "a"'
+def stmt(d=0):
+    """a statement that may narrow for the rest of the block, or undo it"""
+    F = formula(); p = r.randrange(24); t = fresh()
+    if p == 0: return f'if ({F}) return "r"'
+    if p == 1: return f'if ({F}) {{ }} else return "r"'
+    if p == 2: return f'require({F}) {{ "m" }}'
+    if p == 3: return f'check({F}) {{ "m" }}'
+    if p == 4:
+        n = name('null'); return f'val {t} = {n} ?: return "r"; out += "${t}"' if n else 'out += "n"'
+    if p == 5: return f'val {t} = if ({F}) 1 else return "r"; out += "${t}"'
+    if p == 6: return f'val {t} = when {{ {F} -> 1; {formula()} -> 2; else -> return "r" }}; out += "${t}"'
+    if p == 7:
+        n = name('is'); return f'when ({n}) {{ is Viewer.Anon -> {r.choice(["return \"r\"", "out += \"a\"", "{ }"])}; is Viewer.Customer -> {r.choice(["return \"r\"", "out += " + VARS[n][1], "{ }"])} }}' if n else 'out += "n"'
+    if p == 8: return f'while ({F}) {{ return "r" }}'
+    if p == 9: return f'while (true) {{ if ({F}) break else return "r" }}'
+    if p == 10 and d < 2: return f'while ({F}) {{ if (c) break; {stmt(d+1)} }}'
+    if p == 11 and d < 2: return f'if ({F}) {{ {stmt(d+1)} }} else {{ {stmt(d+1)} }}'
+    if p == 12 and d < 2: return f'if ({F}) {{ {stmt(d+1)}; {stmt(d+1)} }}'
+    if p == 13: return assign()
+    if p == 14 and d < 2: return f'for (i in xs) {{ {stmt(d+1)}; {assign()} }}'
+    if p == 15 and d < 2: return f'while (out.length < 3) {{ {stmt(d+1)}; {assign()}; out += "w" }}'
+    if p == 16:
+        n = name('null'); return f'{n}?.let {{ out += {use()} }}' if n and '?' not in n else 'out += "n"'
+    if p == 17: return f'out += two({use_or_exit()}, {use()})'
+    if p == 18: return f'out += two(b = {use()}, a = {use_or_exit()})'
+    if p == 19: return f'if ({F}) {{ out += {use()} }}'
+    if p == 20: return f'when {{ {F} -> return "r"; {formula()} -> out += {use()}; else -> {{ }} }}'
+    if p == 21 and d < 2: return f'if ({F}) {{ {assign()} }} else {{ {stmt(d+1)} }}'
+    if p == 22: return f'val {t} = {{ {r.choice(["require(" + F + ") { \"m\" }; 1", "if (" + F + ") 1 else error(\"e\")"])} }}; out += "${{{t}()}}"'
+    if p == 23:
+        n = name('null'); return f'val {t} = {n} ?: {r.choice(["0L", "y ?: return \"r\"", "error(\"e\")"])}; out += "${t}"' if n and VARS[n][2] == 'Long?' else 'out += "n"'
+    return f'if ({F}) {{ return "r" }} else if ({formula()}) {{ out += {use()} }}'
+def use_or_exit():
+    n = name('null')
+    if n and VARS[n][2] == 'Long?' and r.random() < 0.7: return f'sure({n} ?: return "r")'
+    return f'if ({formula()}) "a" else return "r"'
+def value():
+    F = formula(); p = r.randrange(13); U = use()
+    if p == 0: return f'if ({F}) {U} else "e"'
+    if p == 1: return f'if ({F}) "t" else {U}'
+    if p == 2: return f'when {{ {F} -> {U}; else -> "e" }}'
+    if p == 3: return f'when {{ {F} -> "t"; {formula()} -> {U}; else -> {use()} }}'
+    if p == 4: return f'if ({F} && {U} == "q") "t" else "e"'
+    if p == 5: return f'if ({F} || {U} == "q") "t" else "e"'
+    if p == 6:
+        n = name('null'); return f'when ({n}) {{ null -> "n"; else -> if ({F}) {U} else {VARS[n][1]} }}' if n else U
+    if p == 7:
+        n = name('is'); return f'when ({n}) {{ is Viewer.Anon -> "a"; is Viewer.Customer -> if ({F}) {U} else {VARS[n][1]} }}' if n else U
+    if p == 8: return f'xs.map {{ if ({F}) {U} else "e" }}.joinToString(",")'
+    if p == 9:
+        n = name('is'); return f'when ({n}) {{ is Viewer.Anon, is Viewer.Customer -> {VARS[n][1]} }}' if n else U
+    if p == 10:
+        n = name('is'); return f'when ({n}) {{ Viewer.Anon -> "a"; else -> {VARS[n][1]} }}' if n else U
+    if p == 11: return f'two({use_or_exit()}, {U})'
+    return U
+print(HEAD)
+for i in range(N):
+    FLAGS.clear(); CNT[0] = 0
+    LIVE[:] = r.sample(BASE, r.choice([1, 2, 2, 3]))
+    body = ['    var out = ""']
+    def decl():
+        p = r.randrange(7)
+        if p == 0 and 'q' not in FLAGS:
+            FLAGS.add('q'); LIVE.append('q'); return 'val q' + r.choice(['', ': Long?']) + ' = ' + r.choice(['x', 'x', 'b.price', 'z' if 'z' in FLAGS else 'x', 'nb?.price'])
+        if p == 1 and 'z' not in FLAGS:
+            FLAGS.add('z'); LIVE.append('z'); return 'var z' + r.choice(['', ': Long?']) + ' = ' + r.choice(['x', 'x', 'y', 'b.price', 'q' if 'q' in FLAGS else 'x'])
+        if p == 2 and 'u' not in FLAGS:
+            FLAGS.add('u'); LIVE.append('u'); return 'var u' + r.choice(['', ': Viewer']) + ' = ' + r.choice(['v', 'w', 'b.who'])
+        if p == 3 and 'bb' not in FLAGS:
+            FLAGS.add('bb'); LIVE.append('bb.price'); return 'var bb = b'
+        if p == 4 and 'ok' not in FLAGS:
+            s = 'val ok' + r.choice(['', ': Boolean']) + ' = ' + formula(); FLAGS.add('ok'); return s
+        if p == 5 and 'p' not in FLAGS:
+            FLAGS.add('p'); LIVE.append('p'); return 'val p = ' + r.choice(['nb?.price', 'b.inner?.price', 'nb?.deep?.price', 'bb.price' if 'bb' in FLAGS else 'nb?.price'])
+        return stmt()
+    for _ in range(r.randrange(1, 6)): body.append('    ' + decl())
+    q = r.random()
+    if q < 0.12: body.append(f'    val g = {{ {value()} }}'); body.append('    ' + stmt()); body.append('    return out + g()')
+    elif q < 0.2: body.append(f'    fun g(): String = {value()}'); body.append('    return out + g()')
+    else: body.append(f'    return out + {value()}')
+    print(f'fun f{i}(x: Long?, y: Long?, v: Viewer, w: Viewer, b: Box, nb: Box?, c: Boolean, xs: List<Int>): String {{')
+    print('\n'.join(body)); print('}')

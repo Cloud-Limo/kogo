@@ -1,0 +1,8 @@
+package reva
+
+fun crash(a: String?): String {
+    var s = a
+    s = s?.trim()
+    if (s == null) return "none"
+    return "some"
+}

@@ -1,0 +1,15 @@
+package revb
+
+fun sure(x: Long): String = "s$x"
+fun bad(a: Long?, b: Long?): String {
+    var out = ""
+    var v = a
+    while (if (v != null) {
+        out += sure(a)
+        true
+    } else {
+        v = b
+        out.length < 5
+    }) { }
+    return out
+}

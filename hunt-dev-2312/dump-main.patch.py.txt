@@ -1,0 +1,7 @@
+import sys
+p = sys.argv[1]
+s = open(p).read()
+old = "\tinfo, faults := check.CheckWith(append(slices.Clip(pre), lib...), extFiles, files, sigs)\n"
+assert old in s
+new = old + "\tif d := os.Getenv(\"KOGO_DUMP\"); d != \"\" {\n\t\tif w, err := os.Create(d); err == nil {\n\t\t\tcheck.Dump(w, info, files)\n\t\t\tw.Close()\n\t\t}\n\t}\n"
+open(p, "w").write(s.replace(old, new))

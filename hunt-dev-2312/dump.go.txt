@@ -1,0 +1,83 @@
+package check
+
+import (
+	"fmt"
+	"io"
+	"sort"
+
+	"github.com/Cloud-Limo/kogo/syntax"
+)
+
+// DumpExtra, when set, adds lines for a node.
+var DumpExtra func(info *Info, n syntax.Node) []string
+
+func objText(o Object) string {
+	at := func(n syntax.Node) string {
+		if n == nil {
+			return "-"
+		}
+		p := n.At()
+		return fmt.Sprintf("%d:%d", p.Line, p.Column)
+	}
+	switch o := o.(type) {
+	case *Var:
+		own := ""
+		if o.Owner != nil {
+			own = o.Owner.Name + "."
+		}
+		return fmt.Sprintf("var %s.%s%s@%s", o.Pkg, own, o.Name, at(o.Decl))
+	case *Func:
+		own := ""
+		if o.Owner != nil {
+			own = o.Owner.Name + "."
+		}
+		recv := ""
+		if o.Receiver != nil {
+			recv = fmt.Sprintf("(%s).", o.Receiver)
+		}
+		ps := ""
+		for _, p := range o.Params {
+			ps += fmt.Sprintf("%s,", p.Type)
+		}
+		fn := ""
+		if o.file != nil {
+			fn = o.file.Name
+		}
+		return fmt.Sprintf("fun %s.%s%s%s(%s)@%s:%s", o.Pkg, own, recv, o.Name, ps, fn, at(o.Decl))
+	case *TypeDecl:
+		return "type " + o.Name
+	}
+	return fmt.Sprintf("%T", o)
+}
+
+// Dump writes what the checker learned of each node of files.
+func Dump(w io.Writer, info *Info, files []*syntax.File) {
+	var lines []string
+	for _, f := range files {
+		syntax.Walk(f, func(n syntax.Node) {
+			p := n.At()
+			key := fmt.Sprintf("%s:%d:%d %T", f.Name, p.Line, p.Column, n)
+			if o := info.Uses[n]; o != nil {
+				lines = append(lines, fmt.Sprintf("U %s %s", key, objText(o)))
+			}
+			if c := info.Calls[n]; c != nil && c.Func != nil {
+				lines = append(lines, fmt.Sprintf("C %s %s", key, objText(c.Func)))
+			}
+			if t := info.Narrowed[n]; t != nil {
+				lines = append(lines, fmt.Sprintf("N %s %s", key, t))
+			}
+			if t := info.Types[n]; t != nil {
+				lines = append(lines, fmt.Sprintf("T %s %s", key, t))
+			}
+			if DumpExtra != nil {
+				for _, l := range DumpExtra(info, n) {
+					lines = append(lines, fmt.Sprintf("%s %s", l[:1], key+l[1:]))
+				}
+			}
+		})
+	}
+	sort.Strings(lines)
+	for _, l := range lines {
+		fmt.Fprintln(w, l)
+	}
+}

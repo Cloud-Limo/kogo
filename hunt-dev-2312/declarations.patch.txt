@@ -1,0 +1,29 @@
+diff --git a/check/decls.go b/check/decls.go
+index d7f0629..269e4f1 100644
+--- a/check/decls.go
++++ b/check/decls.go
+@@ -84,6 +84,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
+ 	}
+ 	c.extensions(ext)
+ 	c.overloads()
++	c.twins()
+ 	c.internals()
+ 	c.apis(program)
+ 	c.commandLists(program)
+diff --git a/check/kotlin.go b/check/kotlin.go
+index 5511b51..83b4b96 100644
+--- a/check/kotlin.go
++++ b/check/kotlin.go
+@@ -297,6 +297,12 @@ func (c *checker) thisMember(at syntax.Node, name string, val bool, args int, fo
+ 			!c.own[d.vis.file] && slices.Contains(kotlinReceivers[d.Name][i], name) ||
+ 			!val && d.Kind == "data class" && n > 0 && n <= len(d.Props)
+ 	}
++	// A variant's member, which Kotlin reads here wherever it knows
++	// this is that variant, after a test Kogo does not narrow by.
++	if n, isNamed := this.(*Named); isNamed && !ok && variantHas(n.Decl, name, val) != "" {
++		c.errorf(at, "this-member", "in Kotlin %s here is the %s of %s wherever it knows this is one, after a test Kogo does not narrow by (spec.md 4), and Kogo reads the top-level %s: rename the top-level %s, or write this.%s inside the test", name, kind, variantHas(n.Decl, name, val), name, name, name)
++		return true
++	}
+ 	switch {
+ 	case ok:
+ 		c.errorf(at, "this-member", "in Kotlin %s here can be this %s's %s %s, a member or its library's extension, which the prelude lacks, so Kogo reads the top-level %s instead: rename the top-level %s, or pass the value in as a parameter", name, this, kind, name, name, name)

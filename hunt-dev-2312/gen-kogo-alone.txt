@@ -1,0 +1,35 @@
+fun f251(x: Long?, y: Long?, v: Viewer, w: Viewer, b: Box, nb: Box?, c: Boolean, xs: List<Int>): String {
+    var out = ""
+    var u = w
+    val p = b.inner?.price
+    val t1 = when { p != null -> 1; p != null -> 2; else -> return "r" }; out += "$t1"
+    return out + if (((x != null || b.inner == null) && x == y)) "t" else inner(b.inner)
+}
+   kotlinc: argument type mismatch: actual type is 'Inner?', but 'Inner' was expected.fun f479(x: Long?, y: Long?, v: Viewer, w: Viewer, b: Box, nb: Box?, c: Boolean, xs: List<Int>): String {
+    var out = ""
+    val ok: Boolean = !(((v is Viewer.Anon) == false && w == Viewer.Anon))
+    var u: Viewer = w
+    val p = nb?.price
+    require((v is Viewer.Customer || (nb?.price == 5L && p != null))) { "m" }
+    val t2 = if (nb?.price == null) 1 else return "r"; out += "$t2"
+    return out + when (p) { null -> "n"; else -> if ((ok != false && (v is Viewer.Anon || nb?.price == y))) sure(nb.price) else sure(p) }
+}
+   kotlinc: only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Box?'.
+fun f2692(x: Long?, y: Long?, v: Viewer, w: Viewer, b: Box, nb: Box?, c: Boolean, xs: List<Int>): String {
+    var out = ""
+    if (!(y != null)) { } else return "r"
+    val t2 = y ?: return "r"; out += "$t2"
+    var u = w
+    if ((u != Viewer.Anon) == true) { if (((y == null || (u is Viewer.Customer) == false) || (y == null || y != null))) { } else return "r" } else { val t5 = y ?: error("e"); out += "$t5" }
+    val q = nb?.price
+    return out + when (q) { null -> "n"; else -> if (((nb?.price != null || q == 5L) && !(nb?.price == pick(c, 1L, 2L)))) sure(y) else sure(q) }
+}
+   kotlinc: argument type mismatch: actual type is 'Nothing?', but 'Long' was expected.fun f852(x: Long?, y: Long?, v: Viewer, w: Viewer, b: Box, nb: Box?, c: Boolean, xs: List<Int>): String {
+    var out = ""
+    val p = nb?.price
+    if (p == null) { } else return "r"
+    val t2 = p ?: error("e"); out += "$t2"
+    val ok = p != null
+    return out + xs.map { if (p == null) sure(nb.price) else "e" }.joinToString(",")
+}
+   kotlinc: argument type mismatch: actual type is 'Nothing?', but 'Long' was expected. | only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Box?'.

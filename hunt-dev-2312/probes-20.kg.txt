@@ -1,0 +1,97 @@
+package res
+
+sealed interface Viewer {
+    data class Customer(val label: String) : Viewer
+    data object Anon : Viewer
+}
+val Viewer.label: String
+    get() = "any viewer"
+data class Box(val price: Long?, val who: Viewer)
+fun show(x: Long?): String = "maybe $x"
+fun show(x: Long): String = "sure $x"
+
+fun r1(nb: Box?): String {
+    val p = nb?.price
+    if (nb?.price == null) return "r"
+    return show(p)
+}
+fun r2(y: Long?): String {
+    val t = y ?: y ?: return "r"
+    return "${show(y)} $t"
+}
+fun r3(x: Long?): String {
+    val q = x
+    if (q == null) return "r"
+    return show(x)
+}
+fun r4(x: Long?, xs: List<Int>): String {
+    for (i in xs) { if (x == null) return "r" }
+    return show(x)
+}
+fun r5(x: Long?): String = x.also { require(it != null) { "m" } }.let { show(it) }
+fun r6(x: Long?, y: Long?): String {
+    if (x == null && y == null) return "r"
+    if (x != null) return "x"
+    return show(y)
+}
+fun r7(v: Viewer): String {
+    val ok = v is Viewer.Customer
+    require(ok) { "m" }
+    return v.label
+}
+fun r8(b: Box): String {
+    val w = b.who
+    if (w !is Viewer.Customer) return "r"
+    return b.who.label
+}
+fun r9(v: Viewer): String {
+    if (v == Viewer.Anon) return "r"
+    return v.label
+}
+fun r10(x: Long?): String {
+    val g = { require(x != null) { "m" }; 1 }
+    return "${show(x)} ${g()}"
+}
+fun r11(x: Long?): String {
+    val n = x?.let { 1 } ?: return "r"
+    return "${show(x)} $n"
+}
+fun r12(x: Long?): String {
+    val n = (x ?: return "r") + 1L
+    return "${show(x)} $n"
+}
+fun r13(x: Long?, c: Boolean): String {
+    if (c && x == null) return "r"
+    if (!c) return "c"
+    return show(x)
+}
+fun r14(x: Long?): String {
+    val t = when (x) { null -> return "r"; else -> 1 }
+    return "${show(x)} $t"
+}
+fun r15(b: Box?): String {
+    val w = b?.who
+    require(w is Viewer.Customer) { "m" }
+    return b.who.label
+}
+fun r16(b: Box): String {
+    val (p, w) = b
+    if (p == null) return "r"
+    return "${show(b.price)} $w"
+}
+fun r17(x: Long?): String {
+    val t = listOf(x ?: return "r")
+    return "${show(x)} $t"
+}
+fun r18(x: Long?): String {
+    val t = "${x ?: return "r"}"
+    return "${show(x)} $t"
+}
+fun r19(x: Long?, y: Long?): String {
+    val t = if (x != null && y != null) 1 else if (x == null) return "a" else return "b"
+    return "${show(y)} $t"
+}
+fun r20(x: Long?): String {
+    val t = (x != null) || return "r"
+    return "${show(x)} $t"
+}

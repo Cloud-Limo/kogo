@@ -1,0 +1,27 @@
+package res
+
+sealed interface Viewer {
+    data class Customer(val label: String, val act: (Long) -> String) : Viewer
+    data object Anon : Viewer
+}
+val label: String = "top"
+fun act(x: Long): String = "top act"
+fun Viewer.act(x: Long): String = "ext act"
+
+fun Viewer.r21(): String {
+    require(this is Viewer.Customer) { "no" }
+    return label
+}
+fun r23(v: Viewer): String {
+    require(v is Viewer.Customer) { "no" }
+    return v.act(1L)
+}
+fun Viewer.r24(): String {
+    require(this is Viewer.Customer) { "no" }
+    return act(1L)
+}
+data class Holder(val also: (Long) -> String)
+fun r25(h: Holder?): String {
+    require(h != null) { "no" }
+    return h.also { 1L }.let { "$it" }
+}

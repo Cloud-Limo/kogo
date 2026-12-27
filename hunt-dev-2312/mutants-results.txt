@@ -1,0 +1,120 @@
+0	caught-gotest	check/narrow.go:32	negate	if !(out == nil) {
+1	caught-gotest	check/narrow.go:36	negate	if !(out[v] == nil || !fits(out[v], t)) {
+2	survived	check/narrow.go:36	drop out[v] == nil	if false || !fits(out[v], t) {
+3	caught-gotest	check/narrow.go:36	drop !fits(out[v], t)	if out[v] == nil || false {
+4	caught-gotest	check/narrow.go:46	negate	if t := s.known[v]; !(t != nil) {
+5	caught-gotest	check/narrow.go:56	negate	if t := c.fact(c.real(v)); !(tighter(t, v.Type)) {
+6	caught-gotest	check/narrow.go:65	negate	if x := c.alias[v]; !(x != nil) {
+7	caught-gotest	check/narrow.go:79	negate	if !(c.scope.known == nil) {
+8	caught-gotest	check/narrow.go:93	negate	if !(t == nil) {
+9	caught-gotest	check/narrow.go:97	negate	if all, ok = join(all, t); !(!ok) {
+10	caught-gotest	check/narrow.go:119	negate	if !(out[v] == nil) {
+11	caught-gotest	check/narrow.go:131	negate	if x := c.narrowable(value); !(x != nil && !stated) {
+12	survived	check/narrow.go:131	drop x != nil	if x := c.narrowable(value); true && !stated {
+13	caught-gotest	check/narrow.go:131	drop !stated	if x := c.narrowable(value); x != nil && true {
+14	caught-gotest	check/narrow.go:142	negate	if !(q != v && x != v) {
+15	caught-gotest	check/narrow.go:142	drop q != v	if true && x != v {
+16	caught-gotest	check/narrow.go:142	drop x != v	if q != v && true {
+17	caught-gotest	check/narrow.go:146	negate	if t := s.known[x]; !(t != nil && tighter(t, q.Type)) {
+18	survived	check/narrow.go:146	drop t != nil	if t := s.known[x]; true && tighter(t, q.Type) {
+19	survived	check/narrow.go:146	drop tighter(t, q.Type)	if t := s.known[x]; t != nil && true {
+20	caught-gotest	check/narrow.go:160	negate	if !(k.root == v) {
+21	caught-gotest	check/narrow.go:170	negate	if a, ok := n.(*syntax.Assign); !(ok) {
+22	caught-gotest	check/narrow.go:171	negate	if v, ok := c.scope.lookup(a.Target.(*syntax.Ident).Name).(*Var); !(ok && v.Mutable) {
+23	nobuild	check/narrow.go:171	drop ok	if v, ok := c.scope.lookup(a.Target.(*syntax.Ident).Name).(*Var); true && v.Mutable {
+24	survived	check/narrow.go:171	drop v.Mutable	if v, ok := c.scope.lookup(a.Target.(*syntax.Ident).Name).(*Var); ok && true {
+25	caught-gotest	check/narrow.go:182	negate	if !(!ok) {
+26	caught-gotest	check/narrow.go:200	negate	if !(v == nil) {
+27	caught-gotest	check/narrow.go:202	negate	} else if own, _ := c.info.Uses[e].(*Var); !(c.alias[own] != nil) {
+28	caught-kotlin	check/narrow.go:218	negate	if o, ok := c.origins[v]; !(ok) {
+29	caught-gotest	check/narrow.go:228	negate	if !(e.Safe) {
+30	caught-gotest	check/narrow.go:232	negate	if f, ok := e.Fun.(*syntax.Select); !(ok && f.Safe) {
+31	nobuild	check/narrow.go:232	drop ok	if f, ok := e.Fun.(*syntax.Select); true && f.Safe {
+32	survived	check/narrow.go:232	drop f.Safe	if f, ok := e.Fun.(*syntax.Select); ok && true {
+33	caught-gotest	check/narrow.go:241	negate	if l, ok := x.(*syntax.Literal); !(ok && (l.Kind == "Null" || l.Kind == "Boolean")) {
+34	nobuild	check/narrow.go:241	drop ok	if l, ok := x.(*syntax.Literal); true && (l.Kind == "Null" || l.Kind == "Boolean") {
+35	nobuild	check/narrow.go:241	drop (l.Kind == "Null" || l.Kind == "Boolean")	if l, ok := x.(*syntax.Literal); ok && true {
+36	caught-gotest	check/narrow.go:244	negate	if l, ok := y.(*syntax.Literal); !(ok && l.Kind == "Null") {
+37	caught-gotest	check/narrow.go:244	drop ok	if l, ok := y.(*syntax.Literal); true && l.Kind == "Null" {
+38	caught-gotest	check/narrow.go:244	drop l.Kind == "Null"	if l, ok := y.(*syntax.Literal); ok && true {
+39	caught-gotest	check/narrow.go:246	negate	} else if !(ok && l.Kind == "Boolean") {
+40	caught-gotest	check/narrow.go:246	drop ok	} else if true && l.Kind == "Boolean" {
+41	survived	check/narrow.go:246	drop l.Kind == "Boolean"	} else if ok && true {
+42	caught-gotest	check/narrow.go:247	negate	if holds, not = c.test(x); !(l.Value == "false") {
+43	caught-gotest	check/narrow.go:253	negate	if t := c.info.Types[side[1]]; !(t != nil && t != unknown && nonNull(t) == t) {
+44	survived	check/narrow.go:253	drop t != nil	if t := c.info.Types[side[1]]; true && t != unknown && nonNull(t) == t {
+45	survived	check/narrow.go:253	drop t != unknown	if t := c.info.Types[side[1]]; t != nil && true && nonNull(t) == t {
+46	caught-gotest	check/narrow.go:253	drop nonNull(t) == t	if t := c.info.Types[side[1]]; t != nil && t != unknown && true {
+47	caught-gotest	check/narrow.go:265	negate	if !(f.Pkg != "kogo" || f.Owner != nil || len(call.Args) == 0 || len(call.Args[0]) == 0) {
+48	caught-gotest	check/narrow.go:265	drop f.Pkg != "kogo"	if false || f.Owner != nil || len(call.Args) == 0 || len(call.Args[0]) == 0 {
+49	survived	check/narrow.go:265	drop f.Owner != nil	if f.Pkg != "kogo" || false || len(call.Args) == 0 || len(call.Args[0]) == 0 {
+50	caught-gotest	check/narrow.go:265	drop len(call.Args) == 0	if f.Pkg != "kogo" || f.Owner != nil || false || len(call.Args[0]) == 0 {
+51	caught-gotest	check/narrow.go:265	drop len(call.Args[0]) == 0	if f.Pkg != "kogo" || f.Owner != nil || len(call.Args) == 0 || false {
+52	caught-gotest	check/narrow.go:282	negate	if v, _ := c.info.Uses[e].(*Var); !(v != nil && !v.Mutable) {
+53	survived	check/narrow.go:282	drop v != nil	if v, _ := c.info.Uses[e].(*Var); true && !v.Mutable {
+54	caught-gotest	check/narrow.go:282	drop !v.Mutable	if v, _ := c.info.Uses[e].(*Var); v != nil && true {
+55	caught-gotest	check/narrow.go:283	negate	if o, ok := c.origins[v]; !(ok) {
+56	caught-gotest	check/narrow.go:288	negate	if !(e.Op == "!") {
+57	caught-gotest	check/narrow.go:308	negate	if l, ok := e.Y.(*syntax.Literal); !(ok && l.Kind == "Boolean") {
+58	nobuild	check/narrow.go:308	drop ok	if l, ok := e.Y.(*syntax.Literal); true && l.Kind == "Boolean" {
+59	survived	check/narrow.go:308	drop l.Kind == "Boolean"	if l, ok := e.Y.(*syntax.Literal); ok && true {
+60	caught-gotest	check/narrow.go:309	negate	if holds = c.present(e.X); !(l.Value == "true") {
+61	caught-gotest	check/narrow.go:322	negate	if !(t != nil && t != unknown) {
+62	survived	check/narrow.go:322	drop t != nil	if true && t != unknown {
+63	survived	check/narrow.go:322	drop t != unknown	if t != nil && true {
+64	caught-gotest	check/expr.go:380	negate	} else if !(e.Op == "break") {
+65	caught-gotest	check/expr.go:418	negate	if !(c.ofVar(e) && c.target != e) {
+66	caught-gotest	check/expr.go:418	drop c.ofVar(e)	if true && c.target != e {
+67	caught-gotest	check/expr.go:418	drop c.target != e	if c.ofVar(e) && true {
+68	caught-gotest	check/expr.go:719	negate	if t = c.pathType(e, t); !(e.Safe) {
+69	caught-gotest	check/expr.go:773	negate	if !(is(yt, tNothing)) {
+70	caught-gotest	check/expr.go:966	negate	if !(!ok) {
+71	caught-gotest	check/expr.go:968	negate	} else if !(s.Safe) {
+72	caught-gotest	check/expr.go:978	negate	if id, ok := e.(*syntax.Ident); !(ok) {
+73	caught-gotest	check/expr.go:979	negate	if v, ok := c.info.Uses[id].(*Var); !(ok && (v.Kind == Local || v.Kind == Param)) {
+74	nobuild	check/expr.go:979	drop ok	if v, ok := c.info.Uses[id].(*Var); true && (v.Kind == Local || v.Kind == Param) {
+75	caught-gotest	check/expr.go:979	drop (v.Kind == Local || v.Kind == Param)	if v, ok := c.info.Uses[id].(*Var); ok && true {
+76	caught-gotest	check/expr.go:997	negate	if !(!ok || p.Kind != Property || p.Owner == nil || p.Owner.Kind != "data class" || c.ofEither(p.Owner)) {
+77	nobuild	check/expr.go:997	drop !ok	if false || p.Kind != Property || p.Owner == nil || p.Owner.Kind != "data class" || c.ofEither(p.Owner) {
+78	survived	check/expr.go:997	drop p.Kind != Property	if !ok || false || p.Owner == nil || p.Owner.Kind != "data class" || c.ofEither(p.Owner) {
+79	survived	check/expr.go:997	drop p.Owner == nil	if !ok || p.Kind != Property || false || p.Owner.Kind != "data class" || c.ofEither(p.Owner) {
+80	caught-gotest	check/expr.go:997	drop p.Owner.Kind != "data class"	if !ok || p.Kind != Property || p.Owner == nil || false || c.ofEither(p.Owner) {
+81	caught-gotest	check/expr.go:997	drop c.ofEither(p.Owner)	if !ok || p.Kind != Property || p.Owner == nil || p.Owner.Kind != "data class" || false {
+82	caught-gotest	check/expr.go:1007	negate	if !(root == nil) {
+83	caught-gotest	check/expr.go:1032	negate	if !(n == v.Type || c.narrowable(e) == nil) {
+84	caught-gotest	check/expr.go:1032	drop n == v.Type	if false || c.narrowable(e) == nil {
+85	caught-gotest	check/expr.go:1032	drop c.narrowable(e) == nil	if n == v.Type || false {
+86	caught-gotest	check/expr.go:1034	negate	} else if !(c.ofVar(e)) {
+87	caught-gotest	check/expr.go:1113	negate	if !(c.narrowable(e) != nil && !c.ofVar(e)) {
+88	caught-gotest	check/expr.go:1113	drop c.narrowable(e) != nil	if true && !c.ofVar(e) {
+89	survived	check/expr.go:1113	drop !c.ofVar(e)	if c.narrowable(e) != nil && true {
+90	caught-gotest	check/expr.go:1152	negate	if !(!is(then, tNothing)) {
+91	caught-gotest	check/expr.go:1155	negate	if !(e.Else == nil) {
+92	caught-gotest	check/expr.go:1156	negate	if !(used) {
+93	caught-gotest	check/expr.go:1163	negate	if !(!is(other, tNothing)) {
+94	caught-gotest	check/expr.go:1222	negate	if types = append(types, t); !(!is(t, tNothing)) {
+95	caught-gotest	check/expr.go:1248	negate	if !(!total) {
+96	caught-gotest	check/stmt.go:82	negate	if vs := c.info.Vars[s]; !(s.Value != nil && len(vs) > 0) {
+97	survived	check/stmt.go:82	drop s.Value != nil	if vs := c.info.Vars[s]; true && len(vs) > 0 {
+98	survived	check/stmt.go:82	drop len(vs) > 0	if vs := c.info.Vars[s]; s.Value != nil && true {
+99	caught-gotest	check/stmt.go:143	negate	if l, ok := s.Cond.(*syntax.Literal); !(!ok || l.Value != "true") {
+100	nobuild	check/stmt.go:143	drop !ok	if l, ok := s.Cond.(*syntax.Literal); false || l.Value != "true" {
+101	nobuild	check/stmt.go:143	drop l.Value != "true"	if l, ok := s.Cond.(*syntax.Literal); !ok || false {
+102	caught-gotest	check/stmt.go:144	negate	if !(ways != nil) {
+103	caught-gotest	check/stmt.go:214	negate	if !(s.Op == "=") {
+104	caught-gotest	check/stmt.go:220	negate	if !(v != nil && t != unknown) {
+105	survived	check/stmt.go:220	drop v != nil	if true && t != unknown {
+106	survived	check/stmt.go:220	drop t != unknown	if v != nil && true {
+107	caught-gotest	check/stmt.go:237	negate	if !(v == nil || !v.Mutable) {
+108	survived	check/stmt.go:237	drop v == nil	if false || !v.Mutable {
+109	survived	check/stmt.go:237	drop !v.Mutable	if v == nil || false {
+110	caught-gotest	check/stmt.go:241	negate	if !(tighter(got, t) && !is(nonNull(got), tNothing)) {
+111	survived	check/stmt.go:241	drop tighter(got, t)	if true && !is(nonNull(got), tNothing) {
+112	caught-gotest	check/stmt.go:241	drop !is(nonNull(got), tNothing)	if tighter(got, t) && true {
+113	caught-gotest	check/stmt.go:251	negate	if got := c.operate(s, s.Op[:1], id, t, s.Value, t); !(!fits(got, t)) {
+114	caught-gotest	check/call.go:1086	negate	if _, read := typed[a]; !(!read && lambdaParam(p, a) == nil) {
+115	nobuild	check/call.go:1086	drop !read	if _, read := typed[a]; true && lambdaParam(p, a) == nil {
+116	caught-gotest	check/call.go:1086	drop lambdaParam(p, a) == nil	if _, read := typed[a]; !read && true {
+117	caught-gotest	check/call.go:1093	negate	if p := fills[a]; !(!open(p.Type, b)) {
+118	caught-kotlin	emit/expr.go:232	negate	if n := e.info.Narrowed[x]; !(n != nil) {
+119	caught-kotlin	emit/expr.go:264	negate	if t := e.info.This[id]; !(t != nil) {

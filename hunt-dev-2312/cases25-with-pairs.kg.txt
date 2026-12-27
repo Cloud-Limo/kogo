@@ -1,0 +1,112 @@
+package hunt3
+
+sealed interface Viewer {
+    data class Customer(val label: String) : Viewer
+    data object Anon : Viewer
+}
+data class Box(val price: Long?, val who: Viewer)
+val Viewer.label: String
+    get() = "any viewer"
+fun show(x: Long?): String = "maybe $x"
+fun kind(v: Viewer): String = "viewer"
+fun show(x: Long): String = "sure $x"
+fun kind(v: Viewer.Customer): String = "customer"
+fun nRequireNull(x: Long?): String {
+    require(x != null) { "no" }
+    return show(x)
+}
+fun nRequireIs(v: Viewer): String {
+    require(v is Viewer.Customer) { "no" }
+    return kind(v)
+}
+fun nRequireIsMember(v: Viewer): String {
+    require(v is Viewer.Customer) { "no" }
+    return v.label
+}
+fun nCheckNull(x: Long?): String {
+    check(x != null) { "no" }
+    return show(x)
+}
+fun nEnsureNull(x: Long?): Either<String, String> = either {
+    ensure(x != null) { "no" }
+    show(x)
+}
+fun nEnsureIs(v: Viewer): Either<String, String> = either {
+    ensure(v is Viewer.Customer) { "no" }
+    v.label
+}
+fun nEnsureNotNull(x: Long?): Either<String, String> = either {
+    val p = ensureNotNull(x) { "no" }
+    "${show(x)} $p"
+}
+fun nElvisVal(x: Long?): String {
+    val p = x ?: return "none"
+    return "${show(x)} $p"
+}
+fun Box.bareMember(): String = if (price != null) show(price) else "none"
+fun Box.bareMemberIs(): String = if (who is Viewer.Customer) who.label else "none"
+fun nLocalVar(a: Long?): String {
+    var x = a
+    if (x == null) x = 1L
+    return show(x)
+}
+fun nLocalVarIs(a: Viewer): String {
+    var v = a
+    return if (v is Viewer.Customer) v.label else "anon"
+}
+fun nSafeLet(x: Long?): String = x?.let { show(x) } ?: "none"
+fun nEqConst(x: Long?): String = if (x == 5L) show(x) else "other"
+fun nEqVal(x: Long?, y: Long): String = if (x == y) show(x) else "other"
+
+fun nWhenStmt(v: Viewer): String {
+    when (v) {
+        is Viewer.Anon -> return "anon"
+        is Viewer.Customer -> {}
+    }
+    return v.label
+}
+
+fun nWhile(a: Long?): String {
+    val x = a
+    while (x == null) { return "none" }
+    return show(x)
+}
+fun nVarAssign(a: Long): String {
+    var x: Long? = null
+    x = a
+    return show(x)
+}
+fun nBoolVal(x: Long?): String {
+    val ok = x != null
+    return if (ok) show(x) else "none"
+}
+fun nValueIf(x: Long?): String {
+    val p = if (x != null) x else return "none"
+    return "${show(x)} $p"
+}
+fun nValueWhen(v: Viewer): String {
+    val k = when (v) {
+        is Viewer.Customer -> 1
+        else -> return "anon"
+    }
+    return "${v.label} $k"
+}
+fun nWhileTrue(x: Long?): String {
+    while (true) {
+        if (x != null) break else return "none"
+    }
+    return show(x)
+}
+fun nAndRequire(x: Long?, y: Long?): String {
+    require(x != null && y != null) { "no" }
+    return "${show(x)} ${show(y)}"
+}
+fun nNestedIf(x: Long?, c: Boolean): String {
+    if (c) {
+        if (x == null) return "none"
+    } else {
+        if (x == null) return "none2"
+    }
+    return show(x)
+}
+fun nEqTrue(x: Long?): String = if ((x != null) == true) show(x) else "none"

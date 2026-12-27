@@ -1,0 +1,16 @@
+package check
+
+import (
+	"fmt"
+
+	"github.com/Cloud-Limo/kogo/syntax"
+)
+
+func init() {
+	DumpExtra = func(info *Info, n syntax.Node) []string {
+		if t := info.This[n]; t != nil {
+			return []string{fmt.Sprintf("H %s", t)}
+		}
+		return nil
+	}
+}

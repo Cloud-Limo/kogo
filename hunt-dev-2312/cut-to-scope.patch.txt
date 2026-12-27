@@ -1,0 +1,265 @@
+diff --git a/check/decls.go b/check/decls.go
+index ca8fc65..eaa50b1 100644
+--- a/check/decls.go
++++ b/check/decls.go
+@@ -45,7 +45,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
+ 		},
+ 		pkgs: map[string]*pkg{}, members: map[string][]*Func{}, imports: map[*syntax.File]map[string]*pkg{},
+ 		core: core, own: own, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, apiNames: map[string]*syntax.API{}, lists: map[*syntax.File]map[string]*syntax.API{},
+-		paths: map[path]*Var{}, alias: map[*Var]*Var{}, origins: map[*Var]origin{}, right: map[*syntax.Binary]facts{},
++		paths: map[path]*Var{}, right: map[*syntax.Binary]facts{},
+ 	}
+ 	order := map[string]int{}
+ 	for i, f := range files {
+@@ -140,8 +140,6 @@ type checker struct {
+ 	lambdas    []*syntax.Lambda          // the lambdas around this place
+ 	acted      bool                      // the fun at hand has called an action
+ 	paths      map[path]*Var             // each path of properties a test may narrow, as a name of its own
+-	alias      map[*Var]*Var             // each local that is another name of a name or a path
+-	origins    map[*Var]origin           // what each local was last given
+ 	right      map[*syntax.Binary]facts  // what is known after the right side of each && and ||
+ 	left       facts                     // what is known at the end of the block last read
+ 	around     *scope                    // the scope the innermost loop is in
+diff --git a/check/expr.go b/check/expr.go
+index f5bad0c..c19cdc9 100644
+--- a/check/expr.go
++++ b/check/expr.go
+@@ -977,7 +977,7 @@ func (c *checker) narrowable(e syntax.Expr) *Var {
+ func (c *checker) place(e syntax.Expr) *Var {
+ 	if id, ok := e.(*syntax.Ident); ok {
+ 		if v, ok := c.info.Uses[id].(*Var); ok && (v.Kind == Local || v.Kind == Param) {
+-			return c.real(v)
++			return v
+ 		}
+ 	}
+ 	return c.paths[c.pathKey(e)]
+@@ -1002,12 +1002,12 @@ func (c *checker) pathKey(e syntax.Expr) path {
+ 	case *syntax.Ident:
+ 		root, _ = c.scope.lookup("this").(*Var)
+ 	case *syntax.Select:
+-		root = c.place(e.X)
++		root = c.narrowable(e.X)
+ 	}
+ 	if root == nil {
+ 		return path{}
+ 	}
+-	return path{c.real(root), p}
++	return path{root, p}
+ }
+ 
+ // ofEither reports whether d is Either.Left or Either.Right.
+diff --git a/check/narrow.go b/check/narrow.go
+index 444e1f2..20a9d79 100644
+--- a/check/narrow.go
++++ b/check/narrow.go
+@@ -16,14 +16,6 @@ import (
+ // narrowed to.
+ type facts map[*Var]Type
+ 
+-// An origin is what a local was last given: what a test of the local
+-// shows, it shows of the names in value too. stated is set where the
+-// local's own type was written.
+-type origin struct {
+-	value  syntax.Expr
+-	stated bool
+-}
+-
+ func tighter(t, than Type) bool { return fits(t, than) && !fits(than, t) }
+ 
+ // and gives what holds where both a and b do.
+@@ -53,21 +45,12 @@ func (c *checker) fact(v *Var) Type {
+ // typeOf gives a name's type where the checker is: narrowed, when a
+ // test has shown more than its declaration says.
+ func (c *checker) typeOf(v *Var) Type {
+-	if t := c.fact(c.real(v)); tighter(t, v.Type) {
++	if t := c.fact(v); tighter(t, v.Type) {
+ 		return t
+ 	}
+ 	return v.Type
+ }
+ 
+-// real gives the name or path v is another name of, as q is x's after
+-// val q = x, or v.
+-func (c *checker) real(v *Var) *Var {
+-	if x := c.alias[v]; x != nil {
+-		return x
+-	}
+-	return v
+-}
+-
+ // assume records what is known from here, for the rest of the scope.
+ func (c *checker) assume(known facts) {
+ 	for v, t := range known {
+@@ -124,38 +107,10 @@ func (c *checker) since(outer *scope) facts {
+ 	return out
+ }
+ 
+-// given notes what a local, v, is last given: from here a test of one
+-// shows the same of the other. Kotlin takes v as another name of value
+-// only where v's own type is not stated.
+-func (c *checker) given(v *Var, value syntax.Expr, stated bool) {
+-	if x := c.narrowable(value); x != nil && !stated {
+-		c.alias[v] = x
+-	}
+-	c.origins[v] = origin{value, stated}
+-}
+-
+-// forget drops what is known of v, a var about to change, of the paths
+-// read from it and of what was made from it. A name that is no longer
+-// another's keeps what was known of the two.
++// forget drops what is known of v, a var about to change, and of the
++// paths read from it.
+ func (c *checker) forget(v *Var) {
+-	for q, x := range c.alias {
+-		if q != v && x != v {
+-			continue
+-		}
+-		for s := c.scope; s != nil; s = s.parent {
+-			if t := s.known[x]; t != nil && tighter(t, q.Type) {
+-				s.known[q] = t
+-			}
+-		}
+-		delete(c.alias, q)
+-	}
+ 	c.learn(v, v.Type)
+-	delete(c.origins, v)
+-	maps.DeleteFunc(c.origins, func(_ *Var, o origin) bool {
+-		held := false
+-		syntax.Walk(o.value, func(n syntax.Node) { held = held || c.info.Uses[n] == Object(v) })
+-		return held
+-	})
+ 	for k, p := range c.paths {
+ 		if k.root == v {
+ 			c.forget(p)
+@@ -193,47 +148,13 @@ func (c *checker) varRead(e syntax.Expr, t Type) Type {
+ 	return c.errorf(e, "var-narrowed", "Kotlin reads %s as a %s here, from a test or an assignment above, and Kogo narrows no var (spec.md 4): bind the value to a val, and test and read that", pathText(e), t)
+ }
+ 
+-// names gives what a test of e tests: the name or path it is, and with
+-// one that is another's, both, since a var among them may change.
+-func (c *checker) names(e syntax.Expr) []*Var {
+-	v := c.place(e)
+-	if v == nil {
+-		return nil
+-	} else if own, _ := c.info.Uses[e].(*Var); c.alias[own] != nil {
+-		return []*Var{v, own}
+-	}
+-	return []*Var{v}
+-}
+-
+ // present gives what a value of e, already read, shows by not being
+-// null: e is not, nor is what a ?. in it was read from.
++// null: e is not.
+ func (c *checker) present(e syntax.Expr) facts {
+-	out := facts{}
+-	for _, v := range c.names(e) {
+-		out[v] = nonNull(c.fact(v))
+-	}
+-	switch e := e.(type) {
+-	case *syntax.Ident:
+-		v, _ := c.info.Uses[e].(*Var)
+-		if o, ok := c.origins[v]; ok {
+-			from := c.present(o.value)
+-			if o.stated { // not of the value itself, which v is no name of
+-				for _, x := range c.names(o.value) {
+-					delete(from, x)
+-				}
+-			}
+-			out = and(out, from)
+-		}
+-	case *syntax.Select:
+-		if e.Safe {
+-			out = and(out, c.present(e.X))
+-		}
+-	case *syntax.Call:
+-		if f, ok := e.Fun.(*syntax.Select); ok && f.Safe {
+-			out = and(out, c.present(f.X))
+-		}
++	if v := c.narrowable(e); v != nil {
++		return facts{v: nonNull(c.fact(v))}
+ 	}
+-	return out
++	return facts{}
+ }
+ 
+ // equal gives what x == y shows where it holds and where it does not.
+@@ -278,12 +199,6 @@ func (c *checker) shown(call *Call) {
+ // it holds and when it does not.
+ func (c *checker) test(e syntax.Expr) (holds, not facts) {
+ 	switch e := e.(type) {
+-	case *syntax.Ident:
+-		if v, _ := c.info.Uses[e].(*Var); v != nil && !v.Mutable {
+-			if o, ok := c.origins[v]; ok {
+-				return c.test(o.value)
+-			}
+-		}
+ 	case *syntax.Unary:
+ 		if e.Op == "!" {
+ 			not, holds = c.test(e.X)
+@@ -293,23 +208,17 @@ func (c *checker) test(e syntax.Expr) (holds, not facts) {
+ 	case *syntax.Binary:
+ 		switch e.Op {
+ 		case "&&":
+-			xh, xn := c.test(e.X)
+-			yh, yn := c.test(e.Y)
+-			return and(and(xh, c.right[e]), yh), c.or(xn, and(xh, yn))
++			xh, _ := c.test(e.X)
++			yh, _ := c.test(e.Y)
++			return and(and(xh, c.right[e]), yh), nil
+ 		case "||":
+-			xh, xn := c.test(e.X)
+-			yh, yn := c.test(e.Y)
+-			return c.or(xh, and(xn, yh)), and(and(xn, c.right[e]), yn)
++			_, xn := c.test(e.X)
++			_, yn := c.test(e.Y)
++			return nil, and(and(xn, c.right[e]), yn)
+ 		case "==":
+ 			return c.equal(e.X, e.Y)
+ 		case "!=":
+ 			not, holds = c.equal(e.X, e.Y)
+-		case "?:": // x ?: false holds, and x ?: true does not, only where x is not null
+-			if l, ok := e.Y.(*syntax.Literal); ok && l.Kind == "Boolean" {
+-				if holds = c.present(e.X); l.Value == "true" {
+-					holds, not = nil, holds
+-				}
+-			}
+ 		}
+ 	}
+ 	return holds, not
+@@ -318,10 +227,8 @@ func (c *checker) test(e syntax.Expr) (holds, not facts) {
+ // isShows gives what x being a t, a variant, shows.
+ func (c *checker) isShows(x syntax.Expr, t Type) facts {
+ 	out := c.present(x)
+-	for _, v := range c.names(x) {
+-		if t != nil && t != unknown {
+-			out[v] = t
+-		}
++	if v := c.narrowable(x); v != nil && t != nil && t != unknown {
++		out[v] = t
+ 	}
+ 	return out
+ }
+diff --git a/check/stmt.go b/check/stmt.go
+index 2bed709..a84e57c 100644
+--- a/check/stmt.go
++++ b/check/stmt.go
+@@ -79,9 +79,6 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
+ 			c.destructure(s, s.Destructure, t)
+ 		} else {
+ 			c.local(s, s.Name, t, s.Var)
+-			if vs := c.info.Vars[s]; s.Value != nil && len(vs) > 0 {
+-				c.given(vs[len(vs)-1], s.Value, s.Type != nil)
+-			}
+ 		}
+ 		c.unreadYet(s, errs)
+ 	case *syntax.FunDecl:
+@@ -241,9 +238,6 @@ func (c *checker) assign(s *syntax.Assign) {
+ 		if tighter(got, t) && !is(nonNull(got), tNothing) {
+ 			c.learn(v, got)
+ 		}
+-		if c.scope.names[id.Name] == v { // and not on one way of several
+-			c.given(v, s.Value, false)
+-		}
+ 		return
+ 	}
+ 	// What += takes is never null nor of a sealed interface, so nothing

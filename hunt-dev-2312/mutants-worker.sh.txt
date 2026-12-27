@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# worker.sh K N: run mutants i with i % N == K in a copy of the PR's tree.
+set -uo pipefail
+k=$1; n=$2; w=/tmp/mut/w$k
+rm -rf $w; mkdir -p $w; cd /home/agent/kogo-pr487 && git archive HEAD | tar -x -C $w
+cp .mise.toml $w/ 2>/dev/null; cd $w && mise trust -q . 2>/dev/null
+cp /home/agent/kogo-pr487/kotlin/_work/cases /tmp/mut/cases 2>/dev/null; cp /home/agent/kogo-pr487/kotlin/_work/kotlin /tmp/mut/kotlin.out 2>/dev/null
+export DATABASE_URL=postgres://kogo:kogo@127.0.0.1/kogo_test
+total=$(python3 -c "import json;print(len(json.load(open('/tmp/mut/muts.json'))))")
+for ((i=k; i<total; i+=n)); do
+  python3 - $i $w <<'PY'
+import json, sys
+i = int(sys.argv[1]); w = sys.argv[2]
+f, n, new, what = json.load(open('/tmp/mut/muts.json'))[i]
+p = f'{w}/{f}'; lines = open(p).read().split('\n')
+open(f'{w}/.orig', 'w').write('\n'.join(lines)); open(f'{w}/.file', 'w').write(p)
+lines[n - 1] = new; open(p, 'w').write('\n'.join(lines))
+PY
+  res=survived
+  if ! mise exec -- go build ./check/ ./emit/ > $w/.build 2>&1; then res=nobuild
+  elif ! mise exec -- go test -count=1 ./check/ > $w/.test 2>&1; then res=caught-gotest
+  else
+    ( cd kotlin && rm -rf _work && mise exec -- go run ../cmd/kogo emit builtins _work > ../.emit 2>&1 && mkdir -p _work/cmd/driver && cp driver/main.go _work/cmd/driver/ && mise exec -- go build -tags kotlin -o _work/driver ./_work/cmd/driver >> ../.emit 2>&1 && _work/driver < /tmp/mut/cases > _work/kogo.out 2>> ../.emit && mise exec -- go run ./cases diff /tmp/mut/cases _work/kogo.out /tmp/mut/kotlin.out > ../.diff 2>&1 ) || res=caught-kotlin
+    rm -rf kotlin/_work
+  fi
+  echo "$i $res" >> /tmp/mut/results.txt
+  cp $w/.orig "$(cat $w/.file)"
+done
+echo "worker $k done" >> /tmp/mut/results.txt

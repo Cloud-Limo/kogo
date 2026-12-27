@@ -1,0 +1,39 @@
+import sys, re, json
+w = sys.argv[1]
+src = open(w + '/kg/gen.kg').read().split('\n')
+fn = {}; cur = None
+for i, l in enumerate(src, 1):
+    m = re.match(r'fun (?:Box\.)?(f\d+)\(', l)
+    if m: cur = m.group(1)
+    fn[i] = cur
+kogo = {}
+for l in open(w + '/kogo.out'):
+    if l.startswith('{'):
+        e = json.loads(l); kogo.setdefault(fn.get(e['line']), []).append(e['code'])
+kot = {}
+for l in open(w + '/kotlin.out'):
+    m = re.match(r'.*gen\.kt:(\d+):\d+: error: (.*)', l)
+    if m: kot.setdefault(fn.get(int(m.group(1))), []).append(m.group(2)[:110])
+allf = sorted(set(v for v in fn.values() if v), key=lambda s: int(s[1:]))
+both = [f for f in allf if f not in kogo and f not in kot]
+kogoOnly = [f for f in allf if f not in kogo and f in kot]
+kotOnly = [f for f in allf if f in kogo and f not in kot]
+codes = {}
+for f in kotOnly:
+    for c in set(kogo[f]): codes[c] = codes.get(c, 0) + 1
+allcodes = {}
+for f in kogo:
+    for c in set(kogo[f]): allcodes[c] = allcodes.get(c, 0) + 1
+print(f'{len(allf)} functions: both pass {len(both)}, both refuse {len(allf)-len(both)-len(kogoOnly)-len(kotOnly)}, kotlinc alone passes {len(kotOnly)} {codes}, KOGO ALONE PASSES {len(kogoOnly)}')
+print('kogo codes', allcodes)
+if None in kogo: print('kogo errors outside functions', kogo[None][:5])
+if None in kot: print('kotlinc errors outside functions', kot[None][:5])
+def text(f):
+    i = next(i for i, l in enumerate(src) if (l.startswith(f'fun {f}(') or l.startswith(f'fun Box.{f}(')))
+    j = i
+    while src[j] != '}': j += 1
+    return '\n'.join(src[i:j+1])
+open(w + '/kogo-only.txt', 'w').write('\n'.join(text(f) + '\n   kotlinc: ' + ' | '.join(kot[f][:2]) for f in kogoOnly))
+open(w + '/kotlin-only.txt', 'w').write('\n'.join(text(f) + '\n   kogo: ' + ' | '.join(kogo[f][:3]) for f in kotOnly))
+for f in kogoOnly[:int(sys.argv[2]) if len(sys.argv) > 2 else 4]:
+    print(text(f)); print('   kotlinc:', kot[f][:2])

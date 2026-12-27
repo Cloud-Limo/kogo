@@ -122,7 +122,7 @@ committing "bookCourier backs off a minute, then two, and at its third unanswere
     assertEquals("bookCourier", alert.queue)
     assertEquals("$id", alert.id)
     assertNull(alert.recovery)
-    assertEquals("update parcel_dispatch set failed = false, attempts = 0, claimed_at = null, last_error = null where id = '$id'", alert.reset)
+    assertEquals("update parcel_dispatch set failed = false, attempts = 0, claimed_at = null, last_error = null where id = '$id' and failed", alert.reset)
     assertEquals("We could not book a courier.", dispatch(db, id).failedMessage)
     assertEquals(3, courier.seen().size)
 }

@@ -407,6 +407,18 @@ func TestEffect(t *testing.T) {
 			s.want("served at once", s.at(0, "bookCourier"), Outcome_Done)
 			s.want("calls", s.calls, []string{id(1), id(1)})
 		}},
+		{"a reset pasted again while its row is being served changes nothing: what act made is recorded, and act is called once after the reset", func(t *testing.T) {
+			s := open(t, 1)
+			s.parcel(1, "1 High St", true)
+			s.answer = Act_NotMade{Why: "the courier's site is closed"}
+			s.at(0, "bookCourier")
+			reset := *s.alerts[0].Reset
+			s.exec(reset)
+			s.r.Env.act = func(label) Act[string] { s.exec(reset); return Act_Success[string]{Result: "T-1"} }
+			s.want("outcome", s.at(0, "bookCourier"), Outcome_Done)
+			s.want("again", s.at(0, "bookCourier"), Outcome_Idle)
+			s.want("calls", s.calls, []string{id(1), id(1)})
+		}},
 		{"prepare refuses: the row is failed, using an attempt, act is never called, nobody is alerted, and what prepare wrote is rolled back", func(t *testing.T) {
 			e, got := handed(bookCourier(3))
 			prepare := e.Prepare
@@ -563,7 +575,7 @@ func TestEffect(t *testing.T) {
 			s.r.crash = false
 			s.want("the lease ends", s.at(2, "bookCourier"), Outcome_Exhausted)
 			row, _, _ := strings.Cut(s.row(1), ": ERROR")
-			s.want("row", row, "attempts 2 failed next +0 Failure_Exhausted ("+stopped+", and the transaction that fails it failed")
+			s.want("row", row, "attempts 1 failed next +0 Failure_Exhausted ("+stopped+", and the transaction that fails it failed")
 			s.want("calls", s.calls, []string{id(1)})
 			s.want("alerts", len(s.alerts), 1)
 		}},
@@ -991,7 +1003,7 @@ func TestResetOfAnIdWithABackslash(t *testing.T) {
 			t.Errorf("with the setting %s: %v, %v, %d reset of %d rows, want 1 of 2", setting, err, e, reset, rows)
 		}
 	}
-	if got := Reset("note", "o'7"); !strings.HasSuffix(got, " where id = 'o''7'") {
+	if got := Reset("note", "o'7"); !strings.HasSuffix(got, " where id = 'o''7' and failed") {
 		t.Errorf("an id with no backslash is reset by %s", got)
 	}
 }
@@ -1350,6 +1362,76 @@ func TestLoop(t *testing.T) {
 			waitFirst()
 			waitSecond()
 			s.want("logged", s.logged.String(), "")
+		}},
+		{"the session that holds a queue's lock stops answering, and neither end is told: the runner logs it in some seconds and serves nothing until Postgres ends that session, which it is asked to do in about half a minute, and the queue is then served again", func(t *testing.T) {
+			type line struct {
+				server  net.Conn
+				start   string // what the session asked for
+				stalled atomic.Bool
+			}
+			locks := make(chan *line, 9)
+			s := open(t, 3, bookCourier(3).Queue())
+			s.r.Db = kogo.NewDb(ctx, s.proxied(4, func(client, server net.Conn) {
+				l := &line{server: server}
+				carry := func(from, to net.Conn) {
+					buf := make([]byte, 1<<16)
+					for {
+						n, err := from.Read(buf)
+						if l.stalled.Load() {
+							return
+						} else if err != nil {
+							to.Close()
+							return
+						}
+						if bytes.Contains(buf[:n], []byte("idle_session_timeout")) { // Hold's alone
+							l.start = string(buf[:n])
+							locks <- l
+						}
+						to.Write(buf[:n])
+					}
+				}
+				go carry(server, client)
+				carry(client, server)
+			}))
+			next := func(what string) *line {
+				t.Helper()
+				select {
+				case l := <-locks:
+					return l
+				case <-time.After(10 * time.Second):
+					t.Fatalf("%s: no session for the lock in 10 seconds", what)
+					return nil
+				}
+			}
+			until := func(what, row string) {
+				t.Helper()
+				for range 500 {
+					if s.row(1) == row {
+						return
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+				s.want(what, s.row(1), row)
+			}
+			s.parcel(1, "1 High St", true)
+			stop, wait := run(s.r)
+			defer stop()
+			first := next("at the start")
+			defer first.server.Close() // or a failure here leaves the lock held for the tests after
+			until("before the stall", "attempts 0 done next +0 tracking T-1")
+			for _, setting := range []string{"tcp_keepalives_idle\x0010", "tcp_keepalives_interval\x005", "tcp_keepalives_count\x004", "tcp_user_timeout\x0030000"} {
+				s.want(fmt.Sprintf("the lock's session sets %q", setting), strings.Contains(first.start, setting+"\x00"), true)
+			}
+			first.stalled.Store(true)
+			next("once the first gives no answer")
+			s.exec("update parcel_dispatch set done_at = null, tracking = null")
+			time.Sleep(300 * time.Millisecond)
+			s.want("while Postgres keeps the first session", s.row(1), "attempts 0 next +0")
+			first.server.Close() // as Postgres's own end of it
+			until("once that has ended", "attempts 0 done next +0 tracking T-1")
+			stop()
+			wait()
+			s.want("logged", s.logged.String(), "work: the queue's lock is in doubt, its session giving no answer in 5 seconds, and is taken again before a row is served\n")
 		}},
 		{"each queue is served in a loop of its own and holds at most one connection of the pool, and none while its act is out or its alert is sent: two queues are served through a pool of one, the job feeding the effect, and act is called once a parcel", func(t *testing.T) {
 			s := open(t, 3)
@@ -1817,14 +1899,48 @@ func (s *stage) lockLimits(set ...string) kogo.Db {
 // proxy that hands the first commit to Postgres and loses its answer,
 // ending the connection: a commit made and in doubt (DEV-1566).
 func (s *stage) lossy() *pgxpool.Pool {
+	var first atomic.Bool
+	first.Store(true)
+	return s.proxied(1, func(client, server net.Conn) {
+		var lost atomic.Bool // the answers from here on never arrive
+		go func() {
+			defer client.Close()
+			buf := make([]byte, 1<<16)
+			for {
+				n, err := server.Read(buf)
+				if err != nil || lost.Load() {
+					return
+				}
+				client.Write(buf[:n])
+			}
+		}()
+		defer server.Close()
+		buf := make([]byte, 1<<16)
+		for {
+			n, err := client.Read(buf)
+			if err != nil {
+				return
+			}
+			if bytes.Contains(buf[:n], []byte("Q\x00\x00\x00\x0bcommit\x00")) && first.CompareAndSwap(true, false) {
+				lost.Store(true)
+				server.Write(buf[:n])
+				time.Sleep(100 * time.Millisecond) // Postgres commits
+				return
+			}
+			server.Write(buf[:n])
+		}
+	})
+}
+
+// proxied gives a pool of at most max connections on the test's schema,
+// each carried by line from the driver's end to Postgres's.
+func (s *stage) proxied(max int32, line func(client, server net.Conn)) *pgxpool.Pool {
 	to := s.pool.Config().ConnConfig
 	door, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		s.t.Fatal(err)
 	}
 	s.t.Cleanup(func() { door.Close() })
-	var first atomic.Bool
-	first.Store(true)
 	go func() {
 		for {
 			client, err := door.Accept()
@@ -1836,35 +1952,7 @@ func (s *stage) lossy() *pgxpool.Pool {
 				client.Close()
 				continue
 			}
-			var lost atomic.Bool // the answers from here on never arrive
-			go func() {
-				defer client.Close()
-				buf := make([]byte, 1<<16)
-				for {
-					n, err := server.Read(buf)
-					if err != nil || lost.Load() {
-						return
-					}
-					client.Write(buf[:n])
-				}
-			}()
-			go func() {
-				defer server.Close()
-				buf := make([]byte, 1<<16)
-				for {
-					n, err := client.Read(buf)
-					if err != nil {
-						return
-					}
-					if bytes.Contains(buf[:n], []byte("Q\x00\x00\x00\x0bcommit\x00")) && first.CompareAndSwap(true, false) {
-						lost.Store(true)
-						server.Write(buf[:n])
-						time.Sleep(100 * time.Millisecond) // Postgres commits
-						return
-					}
-					server.Write(buf[:n])
-				}
-			}()
+			go line(client, server)
 		}
 	}()
 	// In the clear, for the proxy to read.
@@ -1873,7 +1961,7 @@ func (s *stage) lossy() *pgxpool.Pool {
 		s.t.Fatal(err)
 	}
 	cfg.ConnConfig.RuntimeParams = to.RuntimeParams
-	cfg.MaxConns = 1
+	cfg.MaxConns = max
 	p, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		s.t.Fatal(err)

@@ -1018,6 +1018,10 @@ func TestJob(t *testing.T) {
 			s.want("status", status, "new")
 			s.want("alerts", len(s.alerts), 0)
 		}},
+		{"run panics for a row with no text, a Char that is half of an emoji or a handle: the row is failed and told as any other, the alert and the log saying why there is no text", func(t *testing.T) {
+			textless(t, rt.Char(0xD83D), "the row has no text: half of a surrogate pair, U+D83D")
+			textless(t, kogo.Db{}, "the row has no text: a Db has no text")
+		}},
 		{"a job whose next takes a SerializableTx runs at SERIALIZABLE, and its failed too", func(t *testing.T) {
 			j, levels := queueParcel(base), []string{}
 			j.Serializable = true
@@ -1094,6 +1098,38 @@ func TestJob(t *testing.T) {
 			s.want("alerts", len(s.alerts), 0)
 		}},
 	})
+}
+
+// textless serves a job whose row is what, which has no text, where
+// its run panics, and then where its failed does too.
+func textless[Row any](t *testing.T, what Row, says string) {
+	t.Helper()
+	j, broken := queueParcel(base), false
+	s := open(t, 3, Job[env, string, Row]{
+		Name: j.Name,
+		Next: func(t kogo.Tx, e env) *Row {
+			if j.Next(t, e) == nil {
+				return nil
+			}
+			return &what
+		},
+		Run: func(kogo.Tx, env, Row) rt.Unit { panic("no depot serves nowhere") },
+		Failed: func(t kogo.Tx, e env, _ Row, why string) rt.Unit {
+			if broken {
+				panic("failed has a bug")
+			}
+			return j.Failed(t, e, *j.Next(t, e), why)
+		},
+	}.Queue())
+	s.parcel(1, "nowhere", false)
+	broken = true
+	s.want("outcome where failed panics too", s.at(0, j.Name), Outcome_Broken)
+	broken = false
+	s.want("outcome", s.at(0, j.Name), Outcome_Failed)
+	s.want("alerts", len(s.alerts), 1)
+	s.want("the alert's row: "+s.alerts[0].Row, strings.HasPrefix(s.alerts[0].Row, says), true)
+	s.want("its cause", s.alerts[0].Cause, "no depot serves nowhere")
+	s.want("again", s.at(0, j.Name), Outcome_Idle)
 }
 
 // The cases of a queue's loop, which Run serves it by.

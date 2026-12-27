@@ -1445,17 +1445,25 @@ func (c *checker) holdsPrelude(t Type, id string) (name, held string, ok bool) {
 	}
 }
 
+// holdsHandle is holdsPrelude for the first of handles that t is or
+// holds.
+func (c *checker) holdsHandle(t Type) (name, held string, ok bool) {
+	for _, h := range handles {
+		if name, held, ok = c.holdsPrelude(t, h); ok {
+			return name, held, true
+		}
+	}
+	return "", "", false
+}
+
 // functionText refuses the text of a value whose type holds a
 // function, or a handle (spec.md 3), written in a template or by
 // toString().
 func (c *checker) functionText(at syntax.Node, t Type, how string) {
 	where := holdsFunc(t, nil, map[*TypeDecl]bool{})
 	if where == "" {
-		for _, h := range handles {
-			if name, held, ok := c.holdsPrelude(t, h); ok {
-				c.errorf(at, "handle-text", "a %s %s has no text%s: a %s is a handle, not a value, so write what it answers, or the other properties", t, how, held, name)
-				return
-			}
+		if name, held, ok := c.holdsHandle(t); ok {
+			c.errorf(at, "handle-text", "a %s %s has no text%s: a %s is a handle, not a value, so write what it answers, or the other properties", t, how, held, name)
 		}
 		return
 	}

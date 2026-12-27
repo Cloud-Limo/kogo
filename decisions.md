@@ -10534,6 +10534,27 @@ row's reader, and a row that a foreign key names not to be locked.
   whose `id` is unique by an index.
 
 Reopens if a row that Postgres cannot read by its class's columns must fail.
+
+## `last_error` is `text`, and a job's row may have none (DEV-2261), 27 Dec 2026
+
+DEV-2226's findings 2 and 6: a cause that did not fit a `varchar(n)` left
+its row claimed, and a job's row with no text ended the daemon.
+
+- **`effect-table` holds `last_error` to `text` by Postgres's name for the
+  type**, which the SQL pass now gives with each column, a domain's its
+  own. So a `varchar` with no length, `citext` and a domain with no check
+  are refused too, though a cause fits. Not taken: reading the length and
+  a domain's checks, more to say for a column that `text` serves; cutting
+  the cause to fit, which loses it. A check constraint of the table's on
+  the column is not looked for.
+- **A handle in a job's row is `handle-text`**, at `next`. An effect's row
+  needs no such rule: its properties are columns, which no handle is.
+- **A `Char` in a job's row passes**, and the runner says in the row's
+  place why it has no text. Not taken: refusing it as `char-text`, which
+  refuses every row that holds one for the half of an emoji that few do.
+
+Reopens if Postgres's name for `text` changes, or a row must be told whole.
+
 ## A migration keeps its transaction and its session (DEV-2258), 27 Dec 2026
 
 `kogo migrate` recorded as applied a file that held its own `rollback`,

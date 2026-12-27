@@ -592,12 +592,17 @@ func (j Job[Env, V, Row]) serve(r *Runner[Env], v V) Served {
 		r.Log.Error("work: a job panicked before it had a row", "queue", j.Name, "panic", fmt.Sprint(panicked))
 		return Served{Outcome: Outcome_Broken}
 	}
-	why := fmt.Sprint(panicked)
-	r.Log.Error("work: a job's run panicked", "queue", j.Name, "row", rt.ToString(*row), "panic", why)
+	why, shown := fmt.Sprint(panicked), ""
+	// A row may have no text, as one with half of an emoji in a Char, and
+	// a panic here would end the daemon (spec 18.4).
+	if p := caught(func() { shown = rt.ToString(*row) }); p != nil {
+		shown = fmt.Sprintf("the row has no text: %v", p)
+	}
+	r.Log.Error("work: a job's run panicked", "queue", j.Name, "row", shown, "panic", why)
 	var alert *Alert
 	fail := func() {
 		tx(r, j.Serializable, func(t kogo.Tx) rt.Unit {
-			alert = &Alert{Queue: j.Name, Row: rt.ToString(*row), Cause: why}
+			alert = &Alert{Queue: j.Name, Row: shown, Cause: why}
 			if j.Enter != nil {
 				j.Enter(t, r.Env, v)
 			}
@@ -614,7 +619,7 @@ func (j Job[Env, V, Row]) serve(r *Runner[Env], v V) Served {
 		p = caught(fail)
 	}
 	if p != nil {
-		r.Log.Error("work: a job's failed panicked, and its row is still owed", "queue", j.Name, "row", rt.ToString(*row), "panic", fmt.Sprint(p))
+		r.Log.Error("work: a job's failed panicked, and its row is still owed", "queue", j.Name, "row", shown, "panic", fmt.Sprint(p))
 		return Served{Outcome: Outcome_Broken}
 	}
 	return Served{Outcome: Outcome_Failed, Alert: alert}

@@ -1,4 +1,4 @@
-// The session reader (doc/origin.md): the only file that reads the
+// The session reader: the only file that reads the
 // session's cookie or selects a session. The list's check compares
 // the token (27_origin.kg), and liveSession compares nothing.
 package example.origin

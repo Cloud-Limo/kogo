@@ -54,9 +54,10 @@ api hooks unchecked {
 
 - `checkedBy` names the list's check, which the server runs once for
   a request, before any row, ungated ones included: the Origin's
-  check, then the CSRF token's (`doc/origin.md`; `decisions.md`, 18
-  Nov 2026). It runs in a read-only transaction of its own that the
-  server rolls back, and its refusal is a 403 with its words.
+  check, then the CSRF token's (`examples/27_origin.kg`;
+  `decisions.md`, 18 Nov 2026). It runs in a read-only transaction of
+  its own that the server rolls back, and its refusal is a 403 with
+  its words.
 - A list with no check says so, `api hooks unchecked { ... }`, as a
   row says `ungated`, and its Go type cannot be mounted for a
   browser.
@@ -492,7 +493,7 @@ mux.HandleFunc("POST /backend/smtp2go-webhook", func(w http.ResponseWriter, r *h
   so nothing enforces it: a reviewer holds `main` to it.
 - **Go calls the operation by its emitted value**, through a handler
   of the list that `main` does not mount, and builds the input by the
-  emitter's chain (`decisions.md`, 18 Nov 2026; `doc/main.md`).
+  emitter's chain (`decisions.md`, 18 Nov 2026).
 
 So the language has no `routes` list, no `Response` or `Secret`, no
 `status` or `redirect`, and `Request` gains no `query` or `body`. The
@@ -611,7 +612,8 @@ api hooks   unchecked: not served to a browser
 
 Each list's own line heads its rows: its check and what the check
 reads, and for a list with none `unchecked: not served to a browser`,
-since the absence is what a reviewer looks for (`doc/origin.md`, Q4).
+since the absence is what a reviewer looks for (`decisions.md`, "The
+printed table has one line at the head of each list").
 Lists are in the order of their names and rows in the list's order;
 the queues follow, and then the `commands` lists (`decisions.md`,
 DEV-1461, DEV-1468).
@@ -735,6 +737,9 @@ run: a cascade, a trigger and `for no key update`.
   outside the block.
 - **Whether a gate on a `Tx` locks enough**, or calls a function of
   the database that writes.
+- **A lock inside a view or a policy.** Either with a `for update` of its
+  own is listed as only read; Postgres refuses it at run in a gate on a
+  `SerializableTx`.
 - **Which functions are marked**, and whether a model function takes
   the held value it should.
 - **Anything in the files that make a call or a held value.** There

@@ -809,7 +809,8 @@ func TestDeadline(t *testing.T) {
 }
 
 // The handler refuses at start a pool that is not as Kogo requires,
-// naming the setting (kogo.CheckPool), before anything connects.
+// naming the setting (kogo.CheckPool): here one not in UTC, which is
+// refused before anything connects.
 func TestPool(t *testing.T) {
 	cfg, err := pgxpool.ParseConfig("postgres://kogo:kogo@127.0.0.1/kogo_test")
 	if err != nil {

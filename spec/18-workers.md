@@ -300,9 +300,10 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   work list's alert an `Alert`: the queue, the effect's table and the
   row's id (null for a job), the row as text, the cause, the queue's
   `recovery` words or null, and for an effect the statement that offers
-  the row again, `reset`, which names no time. An alert that takes a
-  `Tx` first, `fun note(tx: Tx, env: Env, alert: Alert): Either<E,
-  Unit>`, writes a row of the application's in the transaction that
+  the row again, `reset`, which names no time and which every session
+  reads alike, whatever its `standard_conforming_strings`. An alert
+  that takes a `Tx` first, `fun note(tx: Tx, env: Env, alert: Alert):
+  Either<E, Unit>`, writes a row of the application's in the transaction that
   fails the row, a job's `failed`'s, last and with the queue's value
   entered: the two commit together (DEV-1583). One that takes none is
   called after that commit, and may send at once. A `Left` or a panic

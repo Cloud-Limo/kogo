@@ -5072,9 +5072,9 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   10), so nothing changes for it (the lead's ruling of 25 Nov 2026).
 - **`syntax`'s example package is `example.ops`, not `cusoon.model`**, in the message for
   a file with no package line and in `File`'s comment (the lead's ruling of 25 Nov
-  2026): a diagnostic every user reads names nothing of cusoon2, while `examples/` and
-  `cmd/kogo/testdata/driver.go` keep theirs as a worked example. Not taken: an issue of
-  its own.
+  2026): a diagnostic every user reads names nothing of cusoon2, and since 27 Dec 2026
+  neither do the packages of `examples/` (DEV-2247, on Greg's word; they kept theirs as
+  a worked example until then). Not taken: an issue of its own.
 - **A property whose column name passes 63 bytes is `sql-column-missing` naming the
   limit**, and the column of that name cut to 63 bytes, which Postgres gives for it, is
   taken as that property's, not also reported unused. Not taken: leaving the unused
@@ -7737,7 +7737,7 @@ DEV-1542 and DEV-1545, whose entries were deleted (DEV-2128).
   read**: its limits, then what else was weighed and left, each with
   what was not taken, and a paragraph naming what was mended and the
   rule of 18.3 or 18.4 that now says it with its key. The guarding
-  sentence covers 18.3, 18.4 and 18.7, and names DEV-1575. Not taken:
+  sentence covers 18.3, 18.4 and 18.7. Not taken:
   writing a mended rule a second time in 18.7.
 - **The history is `doc/work.md`, "How the runner's rules were
   reached"**, after "What the sketch settled", the other account of

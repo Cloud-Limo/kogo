@@ -1761,8 +1761,8 @@ fun taken(stock: Long, amount: Long): Long {
 `)
 }
 
-// What the stage-1 ports call, through the Go each becomes.
-func TestPortCalls(t *testing.T) {
+// Regexes, text and a Pair built in a loop, through the Go each becomes.
+func TestTextCalls(t *testing.T) {
 	t.Parallel()
 	expect(t, [][2]string{
 		{`t.Handle(" Blue Heron Draft ")`, "blue-heron"},

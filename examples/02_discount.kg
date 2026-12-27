@@ -1,7 +1,7 @@
-// From cusoon2 invoice/ledger.kt: fixed-point money and a data class.
-package cusoon.invoice
+// The discount of an invoice: fixed-point money and a data class.
+package example.invoice
 
-import cusoon.pricing.Cents
+import example.pricing.Cents
 
 fun discountedCents(amount: Cents, discountPercent: Double): Cents =
     (amount * 10000 - (amount.toDouble() * discountPercent * 100.0).toLong()) / 10000

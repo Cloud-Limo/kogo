@@ -72,8 +72,8 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 					cands = append(cands, f)
 				}
 			}
-			if d, a := c.built(name); d != nil && d.Ctor != nil && c.visible(d.Ctor.vis) && (a == nil || c.visible(a.vis)) {
-				cands = append(cands, d.Ctor)
+			if f := c.ctor(name); f != nil {
+				cands = append(cands, f)
 			}
 		}
 	case *syntax.Select:
@@ -163,10 +163,12 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		c.info.Uses[e.Fun] = call.Func
 		if f := call.Func; recv == nil && !local && (f.Kind == Fun && f.Receiver == nil && f.Owner == nil || f.Kind == Constructor) {
 			// An extension fun on this was a candidate; an extension
-			// val was not, nor a fun the raise scope alone takes.
+			// val was not, nor a fun the raise scope alone takes, nor
+			// one on a variant this may be.
 			if !c.thisMember(e.Fun, name, false, len(e.Args), f.vis) {
 				c.extended(e.Fun, name, func(f *Func) bool {
-					return called(f, e.Args) && (f.Kind == Getter || rt == nil && onBare(f))
+					_, was := c.receives(f, rt, true)
+					return called(f, e.Args) && (f.Kind == Getter || rt == nil && onBare(f) || !was && c.raised(f.Receiver) == nil)
 				})
 			}
 		} else if !local && (f.Kind == Method || f.Kind == Copy || f.Kind == Fun && f.Receiver != nil && !onBare(f) && c.raised(f.Receiver) == nil) {
@@ -778,6 +780,16 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 		on = fmt.Sprintf(" on a %s", rt) // no candidate takes this receiver: say which it is
 	}
 	return c.errorf(where, "no-overload", "no %s%s fits this call with (%s): the candidates are %s", name, on, strings.Join(types, ", "), sigs(cands))
+}
+
+// ctor gives the constructor that a call of name in the file at hand
+// may mean, its type's or one a typealias of the name builds by, or nil.
+func (c *checker) ctor(name string) *Func {
+	d, a := c.built(name)
+	if d == nil || d.Ctor == nil || !c.visible(d.Ctor.vis) || a != nil && !c.visible(a.vis) {
+		return nil
+	}
+	return d.Ctor
 }
 
 func fromPrelude(k candidate) bool { return kept(k.f.Pkg) }

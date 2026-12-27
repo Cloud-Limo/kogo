@@ -10969,9 +10969,13 @@ Greg's yes to DEV-2312's Answer.
   refused instead** (spec 4): the narrower of two overloads, since a
   call that fits both is ambiguous in Kogo; an extension on a sealed
   interface named for a variant's member; a bare name in such an
-  extension that passes over one. The rule follows nothing through a
-  function, so it holds whatever Kotlin comes to narrow. The port and
-  `examples/` declare none. It costs `val Viewer.label` beside a
+  extension that passes over one. DEV-2326 took them to the five
+  shapes this entry had left open: an extension on any type, the
+  program's, or the prelude's, where the variant is refused; a bare name
+  that passes over an extension on a variant; a fun beside a constructor;
+  and a call by name or with a trailing lambda. The rule follows nothing
+  through a function, so it holds whatever Kotlin comes to narrow. The
+  port and `examples/` declare none. It costs `val Viewer.label` beside a
   variant's `label`, which is ordinary Kotlin: rename it, or declare
   `label` on the interface. Not taken: refusing each read where Kotlin
   knows more, about 540 lines by guess and the port's four reads; a
@@ -10979,14 +10983,17 @@ Greg's yes to DEV-2312's Answer.
 - **Two overloads that an import brings together are refused at the
   import**, since each may stand well in its own package and `import b.g
   as Other` ends it.
-- **Left open**: beside each of these a line both accept can still mean
-  another thing in each. A variant's property that holds a function and
-  is named for a prelude extension on any type (`also`); a program's own
-  extension on any type, named for a variant's member; an extension on a
-  variant, beside a top-level declaration of its name read bare; a fun
-  beside a constructor it covers; two funs that meet only in a call by
-  name or with a trailing lambda: parameters in another order, or a
-  default between them passed over.
+- **A bare call that passes over an extension fun on a variant is refused
+  by the count and the names of its arguments**, as `ambiguous-call` is
+  beside an extension `val`, and not by their types: `k(1)` beside
+  `fun V.C.k(x: String)` is refused, though both languages call the
+  top-level `k`. Not taken: comparing the types, which the refusal beside
+  a `val` does not do either.
+- **Left open**: a member of a type that is no variant, named for an
+  extension on any type, where the value may be null. With `d: D?` and
+  `data class D(val let: ...)`, after `require(d != null)` `d.let { }` is
+  D's property in Kotlin and the prelude's `let` in Kogo; so with a
+  program's own `fun <T> T.kind()` beside an interface's `kind`.
 
 Reopens if a program needs one of the three names, or if ports keep
 binding a value to a `val` only because `require` does not narrow it.

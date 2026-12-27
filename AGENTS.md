@@ -78,8 +78,12 @@ follow it. What differs here:
 Nothing but you holds a commit to the steps' rules: Kogo has no git
 hooks and wants none, though cusoon2 has them.
 
-- Go is pinned in `.mise.toml`; run it as `mise exec -- go ...`. Prefer
-  a dependency release at least seven days old.
+- Go is pinned in `.mise.toml`; run it as `mise exec -- go ...`. A
+  dependency's bump takes the oldest release that fixes what is needed,
+  not the newest. One that cusoon2 links too, or a higher `go` line,
+  moves in cusoon2's `kogo/go/go.mod` first, which is what production
+  builds from, then in Kogo's root and `x/`: the merge check's
+  `test-kogo` fails a Kogo that moved first.
 - Postgres 18 runs in this VM; `sudo -n -u postgres psql` is the
   superuser. Tests use their own database and a schema kept in this repo:
   `mise run testdb` creates it. Always run `mise exec -- go test

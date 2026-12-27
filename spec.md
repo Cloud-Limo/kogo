@@ -1512,7 +1512,11 @@ a marked constructor: a call of it; a `copy` and a row read into one
 (10.3), which use it; and an operation's input, which is refused even
 where the file opts in (15.4). Only the file's opt-in counts: marking the function
 that makes the use does not stand in for it, as it does in Kotlin, and
-the file that declares a marked function opts in to use it too. A type
+the file that declares a marked function opts in to use it too. An
+`api`, `commands` or `work` list, a `job` and an `effect` use each
+function they name. A marked property's value is still read as text, by
+`toString()` or a template of the value that holds it, in a file with no
+opt-in, as in Kotlin. A type
 carries no marker; mark its constructor. Markers do nothing at run time.
 No other annotation exists but `@ForHost`, which is no marker: it
 hands a top-level `val` to the application's Go (13.2).

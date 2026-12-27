@@ -158,6 +158,11 @@ type Func struct {
 	owners int // how many of TypeParams are the owner's
 }
 
+// Full gives the fun's declared name after its whole package, as the
+// printed table names it (spec/15-operations.md 15.8): two packages
+// may share a last name.
+func (f *Func) Full() string { return f.Pkg + "." + f.Name }
+
 // A TypeDecl is a declared type.
 type TypeDecl struct {
 	Kind     string // as syntax.ClassDecl's, or "builtin": Boolean, Int, Long, Double, String, Char, Unit, Nothing

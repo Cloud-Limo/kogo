@@ -2047,9 +2047,10 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   `pgxpool`, which brings pgx's own `puddle` and `x/sync` into `go.mod`.
 - **`Decimal` is the text Postgres writes**, `12.50`, `NaN`, `Infinity`: a Go string. Two
   are equal when their text is, so `1.5` is not `1.50`, as with Java's `BigDecimal.equals`.
-  The driver reads a zero, which Postgres sends with no digits, as `0` whatever its scale,
-  so the prelude registers a numeric codec of its own on each connection as a transaction
-  begins: it reads a zero's scale from the header and leaves every other value to pgx's.
+  Before pgx v5.14 the driver read a zero, which Postgres sends with no digits, as `0`
+  whatever its scale, so the prelude registers a numeric codec of its own on each
+  connection as a transaction begins: it reads a zero's scale from the header and leaves
+  every other value to pgx's.
   `LocalTime` is the nanoseconds since midnight and `Duration` seconds and nanoseconds, as
   java.time holds them, each writing itself as java.time does. They are declared with no
   members yet: nothing uses one, and the test of every type reads them from a row.
@@ -2704,6 +2705,23 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   over the working tree, which reads ignored and uncommitted files; a `.gitleaks.toml` of
   our own, which nothing found so far needs; a git hook, which a fresh worktree or an
   async clone would not have.
+- **Nothing a branch carries quiets `mise run leaks`** (DEV-2266): the configuration is
+  `main`'s, or gitleaks's own while `main` has none; a `gitleaks:allow` comment counts;
+  and the commits are read from the git directory, where a `.gitleaksignore` or a `-diff`
+  in `.gitattributes` is not seen, with what a merge commit itself changed and binary
+  files in the diff. Until then a six-line `.gitleaks.toml` on the branch passed it. A
+  false finding is let through by a `.gitleaks.toml` merged to `main` first. Not covered:
+  the paths gitleaks's default rules skip, such as `go.sum` and images; commit messages;
+  and an edit to `mise-tasks/leaks` itself, since the merge check runs the branch's own
+  copy: the Code review holds that.
+- **The four tools install only against a checksum in `mise.lock`** (DEV-2266):
+  `locked = true` refuses a platform the lock has not got, or a version changed without
+  `mise lock`. Without it mise installs what the download site serves and writes that into
+  the lock. It holds linux-x64, the runs' boxes, and linux-arm64, the dev VM. Not taken:
+  a Mac's platforms, since nobody builds Kogo on one.
+- **The `go` line stays at 1.27.4** (DEV-2266): it is only the floor an outside builder
+  may use, ours is pinned at 1.27.5 in `.mise.toml`, and raising it takes cusoon2's
+  first. Reopens if someone outside builds Kogo.
 - **The light rule extends rule 1 rather than becoming a rule of its own,** so the rules
   keep their numbers, which reviews cite.
 
@@ -10502,6 +10520,39 @@ was, since `act` was then called again at each lease.
 Reopens if an application must have its own record of a failure whatever
 its `failed` meets.
 
+## A row failed by its id, and updated once (DEV-2255), 27 Dec 2026
+
+The last transaction that fails an effect's row (DEV-2162) needed two
+things of the application, and either left the row owed or claimed: its
+row's reader, and a row that a foreign key names not to be locked.
+
+- **The last transaction marks the row by its id and does not read it**;
+  its alert's row is the data class's columns as Postgres writes them, by
+  the statement the checker checked. Not taken: the whole row, which
+  shows in an alert a column that the application left out of its class to
+  keep it from one, as a mail's bytes; the id alone, which tells the
+  reader of the alert less. Where a column is dropped under a running
+  worker that statement fails, and the row stays owed, for the worker of
+  the new schema: failing it would fail every row of the queue.
+- **Each failing transaction updates the row once**, for a second update
+  has Postgres check its foreign keys again. So the claim is one update,
+  the count with `claimed_at`, inside `prepare`'s savepoint: a refusal or
+  a panic rolls it back, and the failing is then the row's one update.
+  `prepare` now sees its row claimed. Not taken: the claim's update after
+  `prepare`, where a `prepare` that reads `attempts` would see one fewer
+  than 18.4 says.
+- **In a fresh transaction `failed` and `recovery` are handed the row as
+  it stands once marked**, `failed` true in it. Not taken: the row as it
+  stood before, whose `attempts` would be one short.
+- **A `record` that writes its row and is then recorded done is still two
+  updates**, and may meet the limit: its row then fails `Unrecorded`,
+  `act` called once. Not taken: marking the row done before `record`,
+  which moves the wait into `record`'s own write.
+- **`effect-table` asks for a unique index on `id` alone**, read with the
+  statement's tables. Not taken: a primary key, which refuses a table
+  whose `id` is unique by an index.
+
+Reopens if a row that Postgres cannot read by its class's columns must fail.
 ## A migration keeps its transaction and its session (DEV-2258), 27 Dec 2026
 
 `kogo migrate` recorded as applied a file that held its own `rollback`,
@@ -10639,3 +10690,22 @@ DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
   leaving it, a wrong statement in silence.
 
 Reopens if Postgres prints its raw tree again.
+
+## A list, a marker and a gate, held to their rules (DEV-2259), 27 Dec 2026
+
+- **An `api` and a `commands` list use each marked fun they name**, as a
+  queue does (DEV-1436): the list's file opts in, `opt-in`. A list has
+  the server or the binary call the fun, so the file that writes it is
+  where the permission is asked.
+- **A gate answers no `Tx`, `Db` or `Request` in a nullable or in a type
+  of package `kogo`**: `Tx?`, `Pair<Tx, Request>`, `Map<String, Db>`. An
+  application's own `Box<Tx>` passes, as a data class with such a
+  property does, since a call holds its transaction in one (DEV-1040).
+  Not taken: `Pair` and `List` by name, which leaves `Map` and `Set`.
+- **A gate answers no `Either`, nor one in a type's argument** (`gate`):
+  a `.bind()` forgotten on its last line made the refusal the call, and
+  the work ran. Reopens if a gate has a use for handing one on.
+- **A marked property is read as text with no opt-in**, by `toString()`
+  or a template of its data class, as in Kotlin, and the spec says so
+  (the lead's ruling). Not taken: refusing it, 8 lines, where Kotlin
+  passes.

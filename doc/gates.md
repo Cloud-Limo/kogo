@@ -708,7 +708,8 @@ on a `SerializableTx` as `gate-writes`. Not run: a cascade and a trigger.
   work's second parameter. A gate that reads an input takes the
   work's input type, and stands in one row.
 - Gated work takes no `Request`, `Tx` or `Db`, and a gate answers
-  none of the three bare.
+  none of the three bare, nullable or in a `Pair` or a `List`, and no
+  `Either`.
 - A gate reaches no statement that writes, by Postgres's answer, nor
   one that locks where its transaction is a `SerializableTx`.
 - A function that takes a `SerializableTx` is not handed a `Tx`.

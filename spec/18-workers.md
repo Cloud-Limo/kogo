@@ -42,8 +42,9 @@ effect bookCourier on parcel_dispatch {
 ```
 
 `examples/34_work.kg` is the whole program; `prelude/work.kg` holds
-`kogo.work`'s names. What each queue reads, writes, locks, asks and
-acts on is printed into a file that is checked in (15.8).
+`kogo.work`'s names. The funs each queue names, and what it reads,
+writes, locks, asks and acts on, are printed into a file that is
+checked in (15.8).
 
 ### 18.1 The forms
 

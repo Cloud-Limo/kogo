@@ -24,9 +24,8 @@ is building it because he wants to; do not argue whether it is practical.
   new entry says in a line what it replaced and why; git keeps the old
   text.
 - `doc/design.md` is the design: principles, pipeline, the SQL pass.
-- `doc/roadmap.md` is the order of the work left to cusoon2's
-  release, operator money among it, with the reasons, and the record
-  of how cusoon2 moved onto Kogo.
+- "The roadmap" is cusoon2's `doc/roadmap.md`: the order of the work
+  left to its release, and the record of how it moved onto Kogo.
 - `doc/porting.md` is how a port of a Kotlin module stays close to it
   and is checked against it, its rules drawn from cusoon2's finished
   port: read it before porting.

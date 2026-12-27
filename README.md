@@ -270,7 +270,6 @@ a command's name adds an application's binding files.
 - `examples/`: a program for each form.
 - `doc/design.md`: principles and how it compiles.
 - `decisions.md`: what was decided and why.
-- `doc/roadmap.md`: what is built and what comes next.
 - `kotlin/README.md`: the check against kotlinc.
 
 Copyright 2026 Gregory Tod. Licensed under the Apache License,

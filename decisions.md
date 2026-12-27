@@ -801,7 +801,7 @@ Each entry: what was decided, why, and what would reopen it.
     merge, and "changes the form" alone would be read as every port.
   - A choice about the language is put to Greg from its use: the plain code, the Kotlin
     today, then what each option's author writes.
-  - `doc/roadmap.md` loses its State column, a day stale within a day of its writing
+  - cusoon2's `doc/roadmap.md` loses its State column, a day stale within a day of its writing
     (rows 6a, 6b, 9, 11 and 12 merged and blank). Not taken: the clerk marking a row at
     each merge, which needs a commit of the clerk's to `main`.
   - How a cusoon2 run gets Kogo's documents and tool is in `doc/clerk.md`, "Launching a
@@ -3713,7 +3713,7 @@ The three entries of 18 Nov 2026 are built as they say. What they left open:
 ## Where a port leaves the Kotlin (DEV-1041), 21 Nov 2026
 
 - **What the side-by-side run can see goes Kotlin first; what it cannot
-  is written from the design** (Greg, 21 Nov 2026), in `doc/roadmap.md`'s
+  is written from the design** (Greg, 21 Nov 2026), in cusoon2's `doc/roadmap.md`'s
   "How it moves" and `doc/porting.md`. An answer, a row, or what
   Postgres is asked or holds changes in the Kotlin first, under its
   tests, and the port matches it. The form (the list's rows, a gate,
@@ -3809,7 +3809,7 @@ The three entries of 18 Nov 2026 are built as they say. What they left open:
   port starts from, stay in cusoon2's `doc/plans/gates.md`. The other
   documents that speak of proofs (`doc/charge.md`, `doc/lists.md`,
   `doc/lists-assessment.md`, `doc/remains.md`, `doc/work.md`) are
-  dated designs and are not rewritten here; `doc/roadmap.md` is
+  dated designs and are not rewritten here; cusoon2's `doc/roadmap.md` is
   DEV-1041's.
 
 ## `Json.strings`, four string names, every failed call logged (DEV-1050), 21 Nov 2026
@@ -3841,7 +3841,7 @@ From Greg's rulings of 21 Nov 2026 on DEV-1049; these are the calls they left op
   The sketch of `timeZone` above it still raises `Unreadable` for a status that is not
   `OK`, which spec 12 now rules out; it is left for the Google client's port, whose
   failure type it needs.
-- **Rows 13i to 13k are new in `doc/roadmap.md`**, and the six job operations become
+- **Rows 13i to 13k are new in cusoon2's `doc/roadmap.md`**, and the six job operations become
   13l, as rows 13 to 18 became 13a to 13i (DEV-1041). Row 6a is marked built, PR 119.
 
 ## A body's limit and a header that is not text (DEV-1056), 21 Nov 2026
@@ -5116,7 +5116,7 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   staging is stood up once the whole port is done, and staging and
   production get the finished system once** (Greg, 26 Nov 2026),
   restating DEV-930's "piece by piece, never one switch" in
-  `doc/roadmap.md`. DEV-930 was written for a site with users, where a
+  cusoon2's `doc/roadmap.md`. DEV-930 was written for a site with users, where a
   list moves in its own release and a rollback is a deploy; nobody uses
   the site before the port is done, so that was robustness nobody
   needs. Fallen away: nginx's route from the release (cusoon2 PR 1646,
@@ -7216,7 +7216,7 @@ list by name and calls its rows (spec/16-tests.md 16.5).
   `ListT_SingleOrNull_fun`, by the naming rule (DEV-830) once an
   overload joins them, as `firstOrNull`'s did. Every emitted program
   that calls `single()` or `singleOrNull()` moves, cusoon2's committed
-  Go included, for good. This is an exception to `doc/roadmap.md`'s
+  Go included, for good. This is an exception to cusoon2's `doc/roadmap.md`'s
   rule of 27 Nov 2026 that a change to Go cusoon2 has emitted waits
   for the batch after the port (Greg, 2 Dec 2026): the rename is the
   same whenever it lands, `firstOrNull` already emits under its long
@@ -7809,7 +7809,7 @@ DEV-1542 and DEV-1545, whose entries were deleted (DEV-2128).
   catch, with no comparison running, is read before the deletion
   (DEV-1504). A low count is mended by tests, not by replay. DEV-1454,
   filed to build the recording, is cancelled on it, and
-  `doc/roadmap.md` drops "the recorded answers before an area's
+  cusoon2's `doc/roadmap.md` drops "the recorded answers before an area's
   Kotlin is deleted". Not taken: the recording as filed, the
   Kotlin's answers stored before an area's deletion and replayed
   against the Go after it.

@@ -75,16 +75,21 @@ func TestStress3NameInAStringThatGroupByRepeats(t *testing.T) {
 // selects from it, and Postgres refuses that select in the read-only
 // savepoint a SerializableTx gate runs in. The tree names the view
 // and nothing of its definition, so the pass lists it as only read.
+// A row-level policy whose condition locks is the same.
 func TestStress3AViewThatLocks(t *testing.T) {
 	c := stressed(t, `create table t (id integer primary key);
 		create view v as select id from t;
 		create view v_lock as select id from t for update;
-		create view v_share as select id from t for key share;`)
+		create view v_share as select id from t for key share;
+		create table guarded (id integer primary key);
+		alter table guarded enable row level security;
+		create policy seen on guarded using (exists (select 1 from t where t.id = guarded.id for update));`)
 	for literal, want := range map[string]string{
 		`select id from v for update`: "v lock",
 		`select id from v`:            "v",
 		`select id from v_lock`:       "v_lock lock",
 		`select id from v_share`:      "v_share lock",
+		`select id from guarded`:      "guarded lock",
 	} {
 		st, err := c.CheckDiscarding(context.Background(), literal, spans(literal))
 		if err != nil {

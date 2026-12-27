@@ -86,8 +86,8 @@ func (l *Lock) Release() {
 // of the program's: Postgres shutting down or ending the session
 // (SQLSTATE 57P01 to 57P05), a connection failure (class 08), the
 // driver's word that the connection is closed or could not be made,
-// and the network's error or the stream's end where an answer was
-// awaited. A commit that ends so may have been made. It is the
+// and the network's error or the stream's end where the driver gave
+// it, and not an application's own Go. A commit that ends so may have been made. It is the
 // server's test for a 503 (spec/15-operations.md 15.5) and the
 // runner's for a row left owed (spec/18-workers.md 18.4). A statement
 // that Postgres cancels (57014) leaves the connection alive, and is
@@ -101,7 +101,8 @@ func Ended(panicked any) bool {
 		code = pg.Code
 	}
 	return strings.HasPrefix(code, "57P") || strings.HasPrefix(code, "08") || errors.Is(err, pgconn.ErrConnClosed) ||
-		errors.As(err, new(*pgconn.ConnectError)) || errors.As(err, new(net.Error)) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF)
+		errors.As(err, new(*pgconn.ConnectError)) ||
+		errors.As(err, new(fromDriver)) && (errors.As(err, new(net.Error)) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF))
 }
 
 // Outlasted says whether panicked is a session's time limit
@@ -144,10 +145,17 @@ type Tx struct {
 
 func must[T any](v T, err error) T {
 	if err != nil {
-		panic(err)
+		panic(fromDriver{err})
 	}
 	return v
 }
+
+// fromDriver marks an error as the driver's: it gives the network's
+// error and the stream's end bare, as an application's own Go may
+// panic with for a file cut short, and Ended tells the two apart.
+type fromDriver struct{ error }
+
+func (e fromDriver) Unwrap() error { return e.error }
 
 // Db_Tx is db.tx { } where the enclosing fun returns no
 // Either: it commits when block returns and rolls back when block

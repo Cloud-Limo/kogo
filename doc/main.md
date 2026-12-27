@@ -276,6 +276,7 @@ func web(ctx context.Context, c Config, env app.Env, pool *pgxpool.Pool, clock k
 		Addr:              net.JoinHostPort(or(c.Deployment.BackendHost, "127.0.0.1"), strconv.Itoa(c.Deployment.GoPort)),
 		Handler:           http.MaxBytesHandler(behindProxy(mux), 1<<20),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second, // the body's too, which no request's limit ends
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
 	drained := make(chan error, 1)
@@ -407,7 +408,7 @@ days after a deploy). **Never** means no test sees it.
 | | | | the check not built yet | this `main` serves no browser until its code lands (DEV-914); designed in `doc/origin.md` |
 | [4] the client's address | 8 | nothing | X-Forwarded-For, or the server not on loopback | never: a client picks its own address |
 | | | | `behindProxy` left out | use: every request is 127.0.0.1, and everyone shares one per-address login limit |
-| [4] the limit, the body's limit, the drain | 17 | nothing | no `ReadHeaderTimeout`, `MaxBytesHandler` or drain | use, under load or at a deploy: a stop cuts requests mid-way |
+| [4] the limit, the body's limit, the drain | 18 | nothing | no `ReadHeaderTimeout`, `ReadTimeout`, `MaxBytesHandler` or drain | use, under load or at a deploy: a stop cuts requests mid-way |
 | | | | a list whose inputs pass 64 KiB, its `MaxBody` not raised in `handler`; `MaxBytesHandler` is for the routes, which the Handler's `MaxBody` does not cover, but it wraps the lists as well: a `MaxBody` above 1 MiB needs it raised too | use: 413 |
 | [4] logout | 11 | a route: 10 to 35 | cookies not written before the redirect | use: the browser stays logged in on its side, its session gone |
 | [4] the webhook | 34 | | the secret unset or blank let through | never: anyone can mark a message bounced. `==` instead of `subtle` leaks timing |

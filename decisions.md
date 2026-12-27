@@ -4788,7 +4788,7 @@ for the two tables in spec 15.5; the new rows were the agent's to choose.
   turns up in a bug's own message): a program that met the failure, dealt with it and
   later panicked on a bug of its own still gets its 500 and trace. Not taken: any panic after a call that got no
   answer. A program whose panic drops the failure's text stays a 500 (cusoon2's
-  `orThrow` is changed in its own issue).
+  `orThrow` is changed in its own issue). DEV-2256 narrows the panic to a string.
 - **A 5xx, an answer that broke off and one past the limit are not "no answer"**: the
   service answered, as a 4xx does. Not taken: every `Unknown`.
 - **The log line is `service`, with the service's host and why**, never its address's
@@ -7461,7 +7461,8 @@ and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
 - **The errors that end the connection are the server's list, as it
   stood**, moved to `kogo.Ended` for both: SQLSTATE 57P01 to 57P05
   and class 08, the driver's `ErrConnClosed` and `ConnectError`, a
-  `net.Error`, `io.EOF` and `io.ErrUnexpectedEOF`. The server adds
+  `net.Error`, `io.EOF` and `io.ErrUnexpectedEOF`, the last three
+  only from the driver since DEV-2256. The server adds
   57014 for its 503; the runner does not, since a cancelled statement
   fails the row (the ruling). Not taken: Postgres's `FATAL` as the
   test, which would add the two session timeouts, 25P03 and 25P04.
@@ -11378,3 +11379,38 @@ was, since `act` was then called again at each lease.
 
 Reopens if an application must have its own record of a failure whatever
 its `failed` meets.
+
+## What the readers refuse, and whose silence a panic is (DEV-2256), 27 Dec 2026
+
+From DEV-2222's attack on the server, and the lead's rulings on it.
+
+- **An input nests to 64 data classes**, and past that is a 400 (the
+  lead's ruling). The reader names each value by its path, so 60 KB of a
+  class that holds itself took 105 MB. Not taken: `kogo check` refusing
+  an input that holds itself, which takes a tree off the wire; the path
+  kept in pieces and written only for an error. Reopens when a program
+  must take a deeper tree.
+- **The settings refuse a key given twice**, where an input reads the
+  last as `JSON.parse` does (DEV-850): no browser reads the settings, and
+  in a file put together from parts the value read first is not the one
+  that counts.
+- **A service's 503 needs a panic that is a string**, as `error(...)`
+  gives: Postgres's error quotes the text it refuses, which a caller may
+  have written as `(why=...)`, and the bug's message and trace were then
+  lost. The `service` line holds the panic's message all the same, since
+  other panics are strings too. Not taken: a type of `error`'s own, which
+  every Go test and binding that reads a panic would have to know.
+- **A call that Go refused to send is no service's silence**
+  (`kogo.Call.NoAnswer` is not told of it), unless the call's time was up.
+- **The driver's errors are marked where the database handle panics with
+  them** (`fromDriver`), since pgx gives a lost connection as a bare
+  `io.ErrUnexpectedEOF` or `net.Error`, which an application's own Go may
+  panic with too. `kogo.Ended` takes those only so marked, for the server
+  and the runner alike: a step whose own Go panics so now fails its row
+  with an alert, where it was left owed and served again without end. Not
+  taken: a test of the server's alone, which 18.4 says is the same one.
+- **The request's limit does not end the wait for its body** (DEV-1196
+  stands): spec 15.5 says so, and `main` sets `ReadTimeout`. Not taken:
+  the Handler setting the read's deadline.
+- **The test's call stays exported from `rpc`**: 13.2 leaves it to a
+  reviewer. Not taken: a build tag that only `kogo test` sets.

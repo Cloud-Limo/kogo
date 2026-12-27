@@ -24,10 +24,11 @@ type Settings struct {
 }
 
 // Settings are read as an input is, but that a key the class does not
-// have is reported and ignored, at any depth; an error names its key
-// and never the value.
+// have is reported and ignored, and one given twice refused, at any
+// depth; an error names its key and never the value.
 func TestReadSettings(t *testing.T) {
-	const whole = `{"opsOrigin":"https://ops.example","flags":[true],"limits":{"retries":3},"note":null`
+	const whole = `{"opsOrigin":"https://ops.example","flags":[true],"note":null`
+	const good = whole + `,"limits":{"retries":3}}`
 	var report strings.Builder
 	s, err := rpc.ReadSettings[Settings]([]byte(whole+`,"old":1,"limits":{"retries":3,"gone":"secret"}}`), &report)
 	if err != nil || s.OpsOrigin != "https://ops.example" || !s.Flags[0] || s.Limits.Retries != 3 || s.Note != nil {
@@ -45,6 +46,13 @@ func TestReadSettings(t *testing.T) {
 		{`null`, "settings is null"},
 		{``, "settings is missing"},
 		{`{`, "settings is not JSON"},
+		{good + `{}`, "settings holds more than one JSON value"},
+		{good + `x`, "settings is not JSON"},
+		{strings.Replace(good, "ops.", "\xff", 1), "settings is not UTF-8: send its text as UTF-8"},
+		{strings.Replace(good, "ops.", `\ud800`, 1), "settings holds half of a surrogate pair, which no String may: send both halves or neither"},
+		{strings.Replace(good, "{", `{"note":"secret",`, 1), "settings.note is given twice: keep one"},
+		{whole + `,"limits":{"retries":3,"retries":4}}`, "settings.limits.retries is given twice: keep one"},
+		{whole + `,"old":[{"a":1},{"a":1,"a":2}]}`, "settings.old[1].a is given twice: keep one"},
 	} {
 		if _, err := rpc.ReadSettings[Settings]([]byte(c[0]), &report); err == nil || err.Error() != c[1] {
 			t.Errorf("%s gives %v, want %s", c[0], err, c[1])

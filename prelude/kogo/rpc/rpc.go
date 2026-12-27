@@ -390,9 +390,10 @@ func newServer[Env any](check func(kogo.Tx, Env, Request) kogo.Either[string, rt
 // ServeHTTP gives each request an id, before any rerun, and logs one
 // line for it with its outcome, its reruns and its time, one more
 // for a database that is down or cut off, with the driver's error,
-// or for a service that did not answer (kogo.Call.NoAnswer), and one
-// for a panic, with its message and trace. It logs no input, answer
-// or refusal.
+// or for a service that did not answer (kogo.Call.NoAnswer), with the
+// panic's message, and one for a panic, with its message and trace.
+// Each names the operation, or the first 64 bytes of a path that is
+// none's. It logs no input, answer or refusal.
 func (h *Handler[Env]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/")
 	// The body is read whole first, whatever the operation, since Go
@@ -469,11 +470,18 @@ type result struct {
 func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env]) (any, result)) (res result) {
 	start := time.Now()
 	id := kogo.NewId().String()
-	called := kogo.Call{By: start.Add(h.Limit), Log: []any{"request", id, "operation", name}}
+	op, found := h.ops[name]
+	logged := name
+	if !found { // the caller's text, as long as it likes
+		logged = name[:min(len(name), 64)]
+	}
+	called := kogo.Call{By: start.Add(h.Limit), Log: []any{"request", id, "operation", logged}}
 	// The newest call out that got no answer, for the 503 of a panic
 	// whose text holds that failure as rt.ToString writes it: one the
 	// program met and dealt with does not make a later panic of its
 	// own a 503, even one whose text holds the bare why, such as "EOF".
+	// error(...) panics with a string: an error, as Postgres's, may
+	// quote a caller's text and is never that failure.
 	// limited says that the request's limit, and not the service, ended it.
 	service, why, limited := "", "", ""
 	called.NoAnswer = func(host, w string) {
@@ -497,7 +505,8 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 	ranOut := false
 	defer func() {
 		p := recover()
-		noAnswer := p != nil && why != "" && strings.Contains(fmt.Sprint(p), "(why="+why+")")
+		said, _ := p.(string)
+		noAnswer := why != "" && strings.Contains(said, "(why="+why+")")
 		err, _ := p.(error)
 		var pg *pgconn.PgError
 		code := ""
@@ -517,7 +526,7 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 			log.Error("database", "error", err.Error())
 			res = result{status: http.StatusServiceUnavailable, text: "request " + id}
 		case noAnswer:
-			log.Error("service", "service", service, "error", limited+why)
+			log.Error("service", "service", service, "error", limited+why, "message", fmt.Sprintf("%.4096s", said))
 			res = result{status: http.StatusServiceUnavailable, text: "request " + id}
 		case h.rethrow:
 			panic(p)
@@ -536,7 +545,6 @@ func (h *server[Env]) run(r *http.Request, name string, input func(Operation[Env
 			return result{status: http.StatusForbidden, text: refusal.Value}
 		}
 	}
-	op, found := h.ops[name]
 	if !found {
 		return result{status: http.StatusNotFound}
 	}
@@ -597,7 +605,7 @@ func (f Failed) Error() string { return fmt.Sprintf("%d %s", f.Status, f.Text) }
 // strict reader does. Its error is a Refused, with the field where the
 // operation named one, or a Failed with the
 // status and text a browser would be answered: 400 for an enum, a
-// String holding U+0000 or a header that is not UTF-8,
+// String that holds U+0000 or is not UTF-8 or a header that is not,
 // 404 for an operation not of the list, 499 where r's client left,
 // 500 with the request's id for a panic, 503 with it past the limit
 // or where the database or a service is down.

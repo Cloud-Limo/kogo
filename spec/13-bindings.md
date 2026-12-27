@@ -191,5 +191,7 @@ stripe := khttp.Service{Headers: map[string]string{"Stripe-Version": app.StripeV
 - What it does not hold: the pool, which `main` opens and could query;
   a fun reached as a method of a value Go holds; an environment
   written as a struct literal with a property left out, where its
-  chain would not compile; Go placed inside `<out>` by hand. Those
-  stay a reviewer's.
+  chain would not compile; Go placed inside `<out>` by hand; the
+  test's call (16.5), `rpc.CallRow`, which is exported, so that Go
+  beside `main` can call a list's row with a request it made, with no
+  power that `main`'s pool does not hold. Those stay a reviewer's.

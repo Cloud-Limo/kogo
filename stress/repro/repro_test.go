@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -57,6 +58,11 @@ var direct *pgxpool.Pool
 
 func runner(t *testing.T, run func(kogo.Tx)) (*work.Runner[env], func(sql string) string) {
 	ctx := context.Background()
+	url := os.Getenv("KOGO_TEST_DATABASE_URL") // as the runner's own tests name it
+	if url == "" {
+		url = "postgres://kogo:kogo@127.0.0.1/kogo_test"
+	}
+	t.Setenv("DATABASE_URL", url)
 	pool, drop := testdb.Open(ctx, "../schema.sql")
 	t.Cleanup(drop)
 	direct = pool

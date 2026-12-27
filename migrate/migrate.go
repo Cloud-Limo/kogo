@@ -244,11 +244,6 @@ func Run(ctx context.Context, conn *pgx.Conn, dir string, now func() time.Time) 
 		if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock($1)", fileKey); err != nil {
 			return nil, err
 		}
-		// The record goes in first, while the role and search_path are the
-		// connection's own: the file may end with others set.
-		if _, err := tx.Exec(ctx, record, f.name, f.sum, now()); err != nil {
-			return nil, err
-		}
 		// The file is one statement to Postgres, so a limit on a statement
 		// would count it whole, and the file could not lift it.
 		if _, err := tx.Exec(ctx, "set local statement_timeout = 0"); err != nil {
@@ -285,6 +280,15 @@ func Run(ctx context.Context, conn *pgx.Conn, dir string, now func() time.Time) 
 				fault.Column = len([]rune(head[strings.LastIndex(head, "\n")+1:])) + 1
 			}
 			return []Error{fault}, nil
+		}
+		// The record goes in last, so that a file that removes the table is
+		// not kept without it, and as the connection's own role and
+		// search_path: the file may have ended with others set.
+		if _, err := tx.Exec(ctx, "reset session authorization; reset role; reset search_path"); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, record, f.name, f.sum, now()); err != nil {
+			return nil, err
 		}
 		return nil, tx.Commit(ctx)
 	}

@@ -313,6 +313,17 @@ func TestFileEndsAsItLikes(t *testing.T) {
 	}
 }
 
+// A file that removes the record is not kept without it.
+func TestFileRemovesTheRecord(t *testing.T) {
+	conn, dir := connect(t), t.TempDir()
+	write(t, dir, map[string]string{"001_a.sql": "create table a1 (n int);"})
+	run(t, conn, dir)
+	write(t, dir, map[string]string{"002_b.sql": "create table a2 (n int);\ndrop table " + Table + ";"})
+	if applied, _, err := Run(context.Background(), conn, dir, clock); err == nil || applied != nil || has(t, conn, "a2") || len(records(t, conn)) != 1 {
+		t.Errorf("applied %v, err %v, a2 is there: %v; want an error and the first file's record alone", applied, err, has(t, conn, "a2"))
+	}
+}
+
 // A refusal near to that of a file's own commit is not called one, and
 // has no line where Postgres gives none in the file.
 func TestRefusedOtherwise(t *testing.T) {

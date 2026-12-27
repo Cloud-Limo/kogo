@@ -11393,11 +11393,12 @@ served program's role could write (DEV-2227, findings 1 to 3 and 7).
   failure follows; reading the file for the words, which is parsing SQL.
   The cost is that a `begin` or a `savepoint` in a file, harmless before,
   is refused too, and that Postgres times the file as one statement, so
-  no `statement_timeout` bounds one. The record is written before the
-  file, in its transaction, since a file may end with a role or a
-  `search_path` set that cannot write it. Reopens with a migration that
-  needs a savepoint, or a statement Postgres runs only outside a
-  transaction.
+  no `statement_timeout` bounds one. The record is written after the
+  file, in its transaction, once the role and `search_path` are reset,
+  since a file may end with others set. Not taken: writing it before the
+  file, which keeps a file that drops the table, its record gone with it.
+  Reopens with a migration that needs a savepoint, or a statement
+  Postgres runs only outside a transaction.
 - **Each file has a connection of its own**, made as the caller's was;
   the caller's keeps the lock. Not taken: `reset all` and `reset role`
   between files, which leaves what they do not name. Killed, a run lets

@@ -86,7 +86,8 @@ checked in (15.8).
 - The funs of one queue take one environment type, and so do a work
   list's queues and its alert (`step`, `work`). That environment holds
   exactly one property of type `Clock`, which the runner reads the time
-  from; none, or two, is a compile error, `clock`.
+  from; none, or two, is a compile error, `clock`. It holds what an
+  operation's may (15.2, `env-holds`).
 - A queue's name is a value of type `Queue<E>` of its environment, which
   a test hands to `serve` (16.6). No `val` of its package has its name,
   and a file of another package imports it as it does a `val`, `import
@@ -133,6 +134,8 @@ which.
   row, which goes from `next`'s transaction to `failed`'s, and what
   `prepare` gives, which `act` takes once `prepare`'s transaction has
   committed.
+- A job's row holds no handle, since the runner writes a row that fails
+  as text, and a handle has none (`handle-text`, section 3).
 - `act` reaches no database: it takes no transaction (7.1), and its
   environment holds no `Db`, in a property or in a value it holds
   (`act-db`). So `prepare` and `record` are an effect's only writes
@@ -261,7 +264,9 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   commits. A queue's loop waits after a job's row fails, as it does
   when idle, so a `failed` that does not stop `next` finding the row
   does not alert as fast as the loop turns. Where `failed` itself
-  panics, the row is still owed: that is logged.
+  panics, the row is still owed: that is logged. A row with no text, as
+  one whose `Char` is half of a surrogate pair, fails as any other, and
+  the log and the alert say in its place why it has none (DEV-2261).
 - **The database's failure.** A failure that ends the connection is
   the database's and not the step's, but for a session's time limit
   (`idle_in_transaction_session_timeout`, `transaction_timeout`),
@@ -342,8 +347,10 @@ Postgres for (`effect-table`):
 A row whose `next_attempt_at` is null would never be due, so the
 column is `not null`. The runner claims, records and fails a row by
 its `id`, so a unique index holds `id`, alone and with no `where`, as a
-primary key does (`effect-table`, DEV-2255). What inserts a row sets
-`next_attempt_at`, and
+primary key does (`effect-table`, DEV-2255). The runner writes a cause
+of any length in `last_error`, so its type is `text` itself, and a
+`varchar(n)`, a `char(n)` or a domain is refused (`effect-table`,
+DEV-2261). What inserts a row sets `next_attempt_at`, and
 `not_after` where the write is no use after a time; the runner sets
 the rest. The claim needs a partial index on each effect's table,
 `where done_at is null`, so that it does not read every done row. A
@@ -354,8 +361,9 @@ queue's own columns, as `tracking`, are the application's, written by
 
 `queue-part`, `part-order`, `step`, `tx-kind`, `holds-tx`, `act-db`,
 `soonest`, `effect-table`, `effect-row`, `duplicate`, `work`,
-`unserved`, `alert`, `clock`, and `opt-in` (section 11); in a test,
-`plain-serve` (16.6).
+`unserved`, `alert`, `clock`, `env-holds` (15.2), `handle-text`
+(section 3), and `opt-in` (section 11); in a test, `plain-serve`
+(16.6).
 
 ### 18.7 What the runner cannot know
 

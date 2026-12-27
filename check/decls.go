@@ -44,7 +44,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 			Classes: map[*syntax.ClassDecl]*TypeDecl{}, Fails: map[syntax.Node]Type{}, SQL: map[*syntax.SQL]*Query{}, APIs: map[*syntax.API]*API{}, Queues: map[*syntax.Queue]*Queue{}, Works: map[*syntax.Work]*WorkList{}, Envs: map[*syntax.File]Type{}, Commands: map[*syntax.Commands]*CommandList{}, Core: core,
 		},
 		pkgs: map[string]*pkg{}, members: map[string][]*Func{}, imports: map[*syntax.File]map[string]*pkg{},
-		core: core, own: own, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, localFuns: map[*syntax.FunDecl]bool{}, txCalled: map[*syntax.Call]bool{}, apiNames: map[string]*syntax.API{}, lists: map[*syntax.File]map[string]*syntax.API{},
+		core: core, own: own, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, apiNames: map[string]*syntax.API{}, lists: map[*syntax.File]map[string]*syntax.API{},
 	}
 	order := map[string]int{}
 	for i, f := range files {
@@ -119,7 +119,7 @@ type checker struct {
 	reads   map[Object][]Object                 // the top-level vals and the funs each val's value and each fun refers to
 	stmts   map[Object][]reached                // the sql literals in each val's value and each fun's body, for gate.go
 	inputs  map[*Func]*Var                      // the input parameter of each operation's work, ungated fun or gate that reads it
-	unread  map[*Var]bool                       // the local vals that hold an Either and that nothing has read yet
+	unread  map[*Var]bool                       // the locals that hold an Either and that nothing has read yet
 	trials  int                                 // the trial readings under way (ranked)
 	tried   []syntax.Node                       // during one, each node a Var was added to in info.Vars, once a Var
 
@@ -140,9 +140,6 @@ type checker struct {
 	acted      bool                      // the fun at hand has called an action
 	paths      map[path]*Var             // each path of properties a test may narrow, as a name of its own
 	inTx       int                       // how many of lambdas are handed a Tx
-	localFuns  map[*syntax.FunDecl]bool  // each local fun, for txCalls
-	txCalled   map[*syntax.Call]bool     // each call txCalls refused outside a trial, refused once in nested blocks
-	txScope    *scope                    // the scope of the innermost lambda handed a Tx
 	acting     map[*syntax.Lambda]string // the lambdas that call an action, and not yet seen passed to the prelude: the action's name
 	raiseDepth int                       // how many of lambdas are outside the raise scope
 
@@ -901,6 +898,7 @@ func (c *checker) body(f *Func, d *syntax.FunDecl) {
 	defer func(o Object, t *TypeDecl) { c.owner, c.within = o, t }(c.owner, c.within)
 	c.owner, c.within = f, f.Owner
 	c.open(f.TypeParams)
+	c.scope.closure = true
 	defer c.pop()
 	var raise Type
 	if f.Receiver != nil {

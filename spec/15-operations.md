@@ -108,7 +108,14 @@ an operation, a `Refused` that names the box it is about:
 - The environment is one type of the application's, the same for
   every fun of a list, its check and gates included: a data
   class of what lives as long as the server, the clock, the log and
-  the handles of outbound calls (sections 7, 12 and 13).
+  the handles of outbound calls (sections 7, 12 and 13). Every
+  request reaches what it holds, so it holds, anywhere in its type,
+  no function, no `Db` or `Tx`, and no data class but itself whose
+  constructor is marked, private or internal; else the list is a
+  compile error, `env-holds`, that names the property. The type is
+  read through a nullable, type arguments, a data class's and an
+  interface's properties and a sealed interface's variants. What a
+  value holds behind an interface is not seen.
 - A `Request` is `kogo.rpc.Request` (`prelude/rpc.kg`): the caller's
   cookies, headers and address.
 - The input is a wire type (15.4), or `Unit` for none, and `A` is a
@@ -331,6 +338,9 @@ Inputs and answers are JSON.
   operation does not run. A whole number is written as digits, as
   JavaScript writes one: `1.0` and `1e3` are not whole. Where the
   input is `Unit` the body is not read.
+- Data classes nest to 64, one in another, which only a class that
+  holds itself can pass: an input nested further is a 400, `input.next
+  ... is nested past 64 data classes`.
 - A body past the list's limit, 64 KiB unless `main` sets another
   where it mounts the list, is a 413, `updateJob: the input is past 65536
   bytes`, and the operation does not run.
@@ -346,9 +356,12 @@ Inputs and answers are JSON.
   property. Nothing defaults: a key that is missing or of another
   type, or a `String` that holds U+0000, stops the start with an
   error that names the key and never its value,
-  `settings.opsOrigin is missing`. It differs from an input
-  twice: a key the class does not have is reported and ignored, so
-  that one file serves the program before and after a deploy; and an
+  `settings.opsOrigin is missing`; so does text that is not UTF-8 or
+  holds half of a surrogate pair, or a second value after the object,
+  with one that names `settings`. It differs from an input three
+  times: a key the class does not have is reported and ignored, so
+  that one file serves the program before and after a deploy; a key
+  given twice is an error, `settings.opsOrigin is given twice`; and an
   enum, a data class of the prelude, a `LocalDate` or a `LocalTime`
   is no setting yet, and an error at the start.
 
@@ -387,6 +400,8 @@ application chooses.
   passes ends there: a connection of the pool, a statement, a lock,
   the pause before a rerun, a call out (section 13). Its connection
   goes back to the pool, or is closed where the limit cut a statement.
+  The limit does not end the wait for the request's body, which is
+  read before it begins: `main` sets the server's `ReadTimeout`.
 - A rerun (15.3, 10.7) comes after a short random pause, so that two
   requests that conflicted do not meet again in step.
 - A client that leaves ends its request as the limit would, but that a
@@ -395,10 +410,13 @@ application chooses.
   neither it, nor a database that is down, nor a service that does not
   answer is answered or logged as a panic. A service has not
   answered where a call of the request got no status, refused or past
-  its time limit or the request's, and the panic's message holds that
-  failure as text, as `error("idp: $failure")` does: a later panic of
+  its time limit or the request's, and the panic is a text that holds
+  that failure, as `error("idp: $failure")` gives. One whose value is a
+  Go `error` stays a panic, whatever its message holds. A later panic of
   the program's own stays a panic, even one whose message holds the
-  bare `why`.
+  bare `why`, and so does Postgres's refusal of a statement, whatever
+  text it quotes. A call that was never sent, as for a header HTTP
+  cannot carry, says nothing of the service.
 
 **Nothing a caller can cause by what it sends is a panic.** A panic
 is a bug of Kogo's or of the program's: it is answered 500 and logged
@@ -443,8 +461,9 @@ states it, and the test named holds it, by its package:
 | A request's time | set no limit | The request's limit, on all it waits on; past it 503 | `rpc.TestDeadline`, `rpc.TestHandlesServeTheirRequest` |
 | A body's length | read any | The list's limit; past it 413 (15.4) | `rpc.TestLimits` |
 | A client that leaves | end the context once the body is read, which a Unit operation never reads; the driver gives an error | The body is read whole first: 499 at once, also during the check or a Unit operation, the served line alone | `rpc.TestDeadline` |
-| A database that is down, or ended the connection | give the driver's error | 503 with the request's id, one `database` line, no trace | `rpc.TestDeadline` |
-| A service that does not answer | panic as the program's `error` does: 500, with a trace | 503 with the request's id, one `service` line with its host and why, no trace | `rpc.TestDeadline` |
+| A database that is down, or ended the connection | give the driver's error | 503 with the request's id, one `database` line, no trace; the same error from an application's own Go is a panic | `rpc.TestDeadline` |
+| A name no operation has | log nothing | 404; the `served` line holds the name's first 64 bytes | `rpc.TestLimits` |
+| A service that does not answer | panic as the program's `error` does: 500, with a trace | 503 with the request's id, one `service` line with its host, why and the panic's message, no trace | `rpc.TestDeadline` |
 | A panic | log it in the server's own words and close the connection unanswered | 500 with the request's id, one `panic` line with its trace; the process lives | `rpc.TestHandler` |
 | A method | serve any | `POST` alone; another is 405, with `Allow: POST` | `rpc.TestHandler` |
 | An answer's type | guess it from the first bytes | `application/json` for `ok` and `refused`, `text/plain; charset=utf-8` for any other status | `rpc.TestHandler` |
@@ -591,9 +610,9 @@ a `SerializableTx`, or has one in a property or a type argument, at
 any depth. A nullable, a `List<DeskCall>`, a `Box<Tx>`, a variant of
 a sealed interface and a function's result each count. The type of
 the answer alone is read. A lambda that closes over a transaction,
-answered as a `() -> Int`, is not refused. A block handed a `Tx`
-assigns no `var` declared outside it (`var-in-tx`, 10.7), a
-transaction or any other.
+answered as a `() -> Int`, is not refused. The block assigns no `var`
+declared outside it (`var-captured`, section 7), a transaction or any
+other.
 
 ### 15.8 The printed table
 

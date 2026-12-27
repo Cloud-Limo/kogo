@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
@@ -42,7 +41,13 @@ func textual(t reflect.Type) bool { return t == uuidType || t == dateType || t =
 type reader struct {
 	enums map[reflect.Type][]string
 	extra func(at, class string)
+	depth int // the data classes around the value at hand
 }
+
+// maxDepth is the most data classes one in another that are read. Only
+// a class that holds itself nests further, and each level holds its
+// own path, so that 60 KB of them took 105 MB.
+const maxDepth = 64
 
 // newReader takes each enum's entries as the emitter writes them, a
 // slice of its constants.
@@ -92,56 +97,44 @@ func bad(at, why string, args ...any) error {
 	return fmt.Errorf("%s %s", at, fmt.Sprintf(why, args...))
 }
 
-// readBody reads one JSON value of type t from body, and nothing after
-// it, UTF-8 with each surrogate escape paired: encoding/json reads
-// anything else as U+FFFD, which would store another text than was
-// sent. Its error names the key, never the value, or is body's
-// *http.MaxBytesError, let through for the Handler's 413.
+// readBody reads one JSON value of type t from body. Its error names
+// the key, never the value, or is decode's.
 func (r reader) readBody(t reflect.Type, body io.Reader) (reflect.Value, error) {
+	j, err := decode(body, "the input")
+	if err != nil {
+		return reflect.Value{}, err
+	}
+	return r.read(t, j, "input")
+}
+
+// decode reads one JSON value from body, and nothing after it, UTF-8
+// with each surrogate escape paired: encoding/json reads anything else
+// as U+FFFD, which would store another text than was sent. Its error
+// names the value as what, or is body's *http.MaxBytesError, let
+// through for the Handler's 413.
+func decode(body io.Reader, what string) (any, error) {
 	var text bytes.Buffer
 	d := json.NewDecoder(io.TeeReader(body, &text))
 	d.UseNumber()
 	var j any
 	var tooLarge *http.MaxBytesError
 	if err := d.Decode(&j); errors.As(err, &tooLarge) {
-		return reflect.Value{}, err
+		return nil, err
 	} else if err != nil {
-		return reflect.Value{}, bad("the input", "is not JSON")
+		return nil, bad(what, "is not JSON")
 	}
 	if _, err := d.Token(); errors.As(err, &tooLarge) {
-		return reflect.Value{}, err
+		return nil, err
 	} else if err == nil {
-		return reflect.Value{}, bad("the input", "holds more than one JSON value")
+		return nil, bad(what, "holds more than one JSON value")
 	} else if err != io.EOF {
-		return reflect.Value{}, bad("the input", "is not JSON")
+		return nil, bad(what, "is not JSON")
 	} else if !utf8.Valid(text.Bytes()) {
-		return reflect.Value{}, bad("the input", "is not UTF-8: send its text as UTF-8")
-	} else if !paired(text.Bytes()) {
-		return reflect.Value{}, bad("the input", "holds half of a surrogate pair, which no String may: send both halves or neither")
+		return nil, bad(what, notUTF8)
+	} else if !kogo.Paired(text.Bytes()) {
+		return nil, bad(what, "holds half of a surrogate pair, which no String may: send both halves or neither")
 	}
-	return r.read(t, j, "input")
-}
-
-// paired says whether each \u escape of a surrogate in text, which is
-// JSON, is a high one followed by a low one.
-func paired(text []byte) bool {
-	unit := func(i int) rune {
-		n, _ := strconv.ParseUint(string(text[i:i+4]), 16, 16)
-		return rune(n)
-	}
-	for i := 0; i < len(text); i++ {
-		if text[i] != '\\' {
-			continue
-		}
-		i++ // the escaped character
-		if text[i] != 'u' || !utf16.IsSurrogate(unit(i+1)) {
-			continue
-		} else if !bytes.HasPrefix(text[i+5:], []byte(`\u`)) || utf16.DecodeRune(unit(i+1), unit(i+7)) == utf8.RuneError {
-			return false
-		}
-		i += 10 // the pair's last digit
-	}
-	return true
+	return j, nil
 }
 
 // ReadValue gives j, as encoding/json decodes it with UseNumber, as a
@@ -252,6 +245,9 @@ func (r reader) read(t reflect.Type, j any, at string) (reflect.Value, error) {
 // object reads a struct from the keys of m, one for each property.
 func (r reader) object(t reflect.Type, m map[string]any, at string) (reflect.Value, error) {
 	v := reflect.New(t).Elem()
+	if r.depth++; r.depth > maxDepth { // r is this call's own copy
+		return v, bad(at, "is nested past %d data classes: send fewer, one in another", maxDepth)
+	}
 	keys := map[string]bool{}
 	n := 0 // the keys of m read, so that only m with more is sorted
 	for i := range t.NumField() {
@@ -287,9 +283,12 @@ func (r reader) object(t reflect.Type, m map[string]any, at string) (reflect.Val
 // which Postgres's text cannot hold.
 const holdsNul = "holds U+0000, which no input or setting may: leave it out"
 
+// notUTF8 is how decode and valid refuse text that is not UTF-8.
+const notUTF8 = "is not UTF-8: send its text as UTF-8"
+
 // valid says whether each enum that v holds is one of its entries, and
-// each String holds no U+0000, as read does of JSON: v is Go's, where
-// an enum is any string.
+// each String is UTF-8 and holds no U+0000, as readBody does of JSON: v
+// is Go's, where an enum is any string and a string any bytes.
 func (r reader) valid(v reflect.Value, at string) error {
 	switch t := v.Type(); {
 	case t.Kind() == reflect.String && t != reflect.TypeFor[string]():
@@ -298,6 +297,8 @@ func (r reader) valid(v reflect.Value, at string) error {
 		}
 	case t.Kind() == reflect.String && strings.ContainsRune(v.String(), 0):
 		return bad(at, holdsNul)
+	case t.Kind() == reflect.String && !utf8.ValidString(v.String()):
+		return bad(at, notUTF8)
 	case t.Kind() == reflect.Pointer && !v.IsNil():
 		return r.valid(v.Elem(), at)
 	case t.Kind() == reflect.Slice:

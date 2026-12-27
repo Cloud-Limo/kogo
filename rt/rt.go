@@ -8,6 +8,10 @@ import (
 	"math"
 )
 
+// MaxLength is the longest text padStart, randomString and randomDigits
+// make (spec 8).
+const MaxLength = 65536
+
 // Unit is the type of the value Unit, which every fun that states no
 // result returns: (T) -> Unit and (T) -> R are then one Go type.
 type Unit struct{}

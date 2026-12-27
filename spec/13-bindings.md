@@ -180,9 +180,9 @@ stripe := khttp.Service{Headers: map[string]string{"Stripe-Version": app.StripeV
 
 - `@ForHost` goes on a top-level `val` that is neither private nor
   external, and on nothing else (`for-host`). The `val`'s type holds
-  no function, through a nullable, a type's arguments or a data
-  class's properties, since Go could call one with a `Db` of its own
-  (`for-host`). It is no marker (section 11): it demands nothing of a
+  no function, through a nullable, a type's arguments, a data
+  class's properties or a sealed interface's variants, since Go could
+  call one with a `Db` of its own (`for-host`). It is no marker (section 11): it demands nothing of a
   file that reads the `val`, and no marker is named `ForHost`
   (`marker`).
 - Two names that would meet in that package, as two packages'
@@ -191,5 +191,7 @@ stripe := khttp.Service{Headers: map[string]string{"Stripe-Version": app.StripeV
 - What it does not hold: the pool, which `main` opens and could query;
   a fun reached as a method of a value Go holds; an environment
   written as a struct literal with a property left out, where its
-  chain would not compile; Go placed inside `<out>` by hand. Those
-  stay a reviewer's.
+  chain would not compile; Go placed inside `<out>` by hand; the
+  test's call (16.5), `rpc.CallRow`, which is exported, so that Go
+  beside `main` can call a list's row with a request it made, with no
+  power that `main`'s pool does not hold. Those stay a reviewer's.

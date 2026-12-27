@@ -77,14 +77,10 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 		} else {
 			c.local(s, s.Name, t, s.Var)
 		}
-		for _, v := range c.info.Vars[s] {
-			if c.holdsEither(v.Type) && len(c.errs) == errs { // a val already refused says no more
-				c.unread[v] = true
-			}
-		}
+		c.unreadYet(s, errs)
 	case *syntax.FunDecl:
 		f := &Func{Kind: Fun, Name: s.Name, Decl: s, vis: vis{Pkg: c.pkg.name, file: c.file}}
-		c.info.Funcs[s], c.localFuns[s] = f, true
+		c.info.Funcs[s] = f
 		if s.Receiver != nil {
 			c.errorf(s, "unknown-name", "a local fun has no receiver: declare an extension at the top level")
 		}
@@ -99,6 +95,7 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 		c.assign(s)
 	case *syntax.For:
 		var elem Type = unknown
+		errs := len(c.errs)
 		if r := c.rangeOf(s.Iter); r != nil {
 			elem = r
 		} else {
@@ -128,6 +125,7 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 		} else {
 			c.local(s, s.Name, elem, false)
 		}
+		c.unreadYet(s, errs)
 		c.loop(s.Body, nil)
 		c.pop()
 	case *syntax.While:
@@ -158,6 +156,17 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 		return t
 	}
 	return tUnit
+}
+
+// unreadYet marks each name s declares that holds an Either, for the end
+// of the block to refuse if nothing reads it. A statement refused since
+// there were errs errors says no more.
+func (c *checker) unreadYet(s syntax.Stmt, errs int) {
+	for _, v := range c.info.Vars[s] {
+		if c.holdsEither(v.Type) && len(c.errs) == errs {
+			c.unread[v] = true
+		}
+	}
 }
 
 // holdsEither reports whether t is an Either or holds one in a type
@@ -197,8 +206,8 @@ func (c *checker) assign(s *syntax.Assign) {
 		return
 	case v == nil || v.Kind != Local || !v.Mutable:
 		c.errorf(id, "val-assigned", "%s is not a local var: declare it with var to give it another value", id.Name)
-	case c.inTx > 0 && !c.declaredInTx(id.Name, v):
-		c.errorf(id, "var-in-tx", "%s is a var declared outside this block, which holds a Tx: a transaction may roll back or run again and the assignment is not undone, so answer the value from the block and assign it after (spec.md 10.7)", id.Name)
+	case c.captured(id.Name, v):
+		c.errorf(id, "var-captured", "%s is a var declared outside this lambda or local fun, which may not assign it: write a for in place of the lambda, or answer the value and assign it after (spec.md 7)", id.Name)
 	}
 	if s.Op == "=" {
 		c.straight = s.Value
@@ -208,11 +217,11 @@ func (c *checker) assign(s *syntax.Assign) {
 	}
 }
 
-// declaredInTx reports whether v, named name, is declared in the
-// innermost lambda handed a Tx around this place.
-func (c *checker) declaredInTx(name string, v *Var) bool {
-	for s := c.scope; s != c.txScope.parent; s = s.parent {
-		if s.names[name] == v {
+// captured reports whether v, named name, is declared outside the
+// innermost lambda or fun around this place.
+func (c *checker) captured(name string, v *Var) bool {
+	for s := c.scope; s.names[name] != v; s = s.parent {
+		if s.closure {
 			return true
 		}
 	}

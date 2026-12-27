@@ -78,6 +78,7 @@ func (c *checker) queueVals(program []*syntax.File) {
 // names a queue by its name alone, which is unique across the
 // program, so a list may name a queue of another package.
 func (c *checker) works(program []*syntax.File) {
+	errs := len(c.errs)
 	queues, tables := map[string]*syntax.Queue{}, map[string]string{} // by name; and by table, the effect on it
 	for _, f := range program {
 		c.enter(f, c.pkgOf(f.Package.Name))
@@ -146,6 +147,9 @@ func (c *checker) works(program []*syntax.File) {
 			}
 			if l.Env != nil {
 				c.oneClock(d, l.Env)
+				if len(c.errs) == errs { // a queue's act-db says it first
+					c.envHolds(d, "work "+d.Name, l.Env)
+				}
 			}
 		}
 	}
@@ -581,8 +585,12 @@ func (c *checker) queue(d *syntax.Queue) *Queue {
 				c.errorf(parts["next"].Name, "step", "%s returns %s: a job's next returns its row or null, as Row?, with null where no row is owed", f.Name, f.Result)
 			}
 			q.Row, q.Serializable = nonNull(f.Result), c.serializable(f.Params[0].Type)
+			before := len(c.errs)
 			c.outlives(parts["next"].Name, "holds-tx", f.Name+" answers", q.Row,
 				"where run panics the runner rolls next's transaction back and hands the row to failed in another, so give the row's facts and not the transaction")
+			if name, held, ok := c.holdsHandle(q.Row); ok && len(c.errs) == before {
+				c.errorf(parts["next"].Name, "handle-text", "%s answers a %s, which has no text%s: where run panics the runner writes the row as text, so give the row's facts, and take the %s from the environment", f.Name, q.Row, held, name)
+			}
 		}
 		if f := fun("run", "a job's run", "tx: Tx, env: Env, row: Row)", "tx", "env", ""); f != nil {
 			row(parts["run"].Name, f.Params[2].Type)
@@ -723,6 +731,8 @@ func (c *checker) table(d *syntax.Queue, q *Queue, soonest *syntax.Part) {
 			// compares must hold a value, or its rows are never claimed.
 			if want != "" && (col.Type.Name != want || col.Type.List || col.Nullable != null) || want == "" && col.Nullable {
 				c.errorf(d.Table, "effect-table", "%s.%s is a %s, and the runner's %s is a %s: an effect's table declares it so, not null where there is no ?", table, col.Name, got, col.Name, cmp.Or(work.Columns[i][1], "column that is not null"))
+			} else if col.Name == "last_error" && col.Postgres != "text" { // a cause that does not fit could not fail its row
+				c.errorf(d.Table, "effect-table", "%s.last_error is a %s, and the runner writes a cause of any length there: declare it text, not a varchar(n), a char(n) or a domain", table, col.Postgres)
 			}
 		}
 		if !slices.ContainsFunc(st.Tables, func(t sqlpass.Table) bool { return slices.Contains(t.Unique, "id") }) {

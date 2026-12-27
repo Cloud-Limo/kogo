@@ -183,3 +183,82 @@ data class Thing(
 		t.Errorf("got %v, want %s", err, clash)
 	}
 }
+
+// The file says only what the catalog holds (DEV-2227, finding 6): a
+// name with a newline in it, a table's, a domain's, an enum's or that
+// of a type a reason names, puts no line of its own into the file, and
+// an enum whose name is not snake_case is left out.
+func TestNamesThatAreNoNames(t *testing.T) {
+	ctx := context.Background()
+	url := os.Getenv("KOGO_TEST_DATABASE_URL")
+	if url == "" {
+		url = "postgres://kogo:kogo@127.0.0.1/kogo_test"
+	}
+	s := "schema_n_" + strconv.Itoa(os.Getpid())
+	url += "?search_path=" + s
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatalf("no test database (create it with `mise run testdb`): %v", err)
+	}
+	defer conn.Close(ctx)
+	_, err = conn.Exec(ctx, `drop schema if exists `+s+` cascade; create schema `+s+`; set search_path = `+s+`;
+		create table "t
+fun byTable(): Int = 1
+// x" (id int);
+		create type "mood { happy }
+data class ByEnum(val id: Int)
+enum class q" as enum ('a', 'b');
+		create type "en$um" as enum ('a');
+		create domain "d
+fun byDomain(): Int = 2
+// y" as int;
+		create type "c
+fun byComposite(): Int = 3" as (x int);
+		create type "r
+fun byRange() = 4" as range (subtype = int);
+		create domain over_array as "mood { happy }
+data class ByEnum(val id: Int)
+enum class q"[];
+		create domain over_enum as "mood { happy }
+data class ByEnum(val id: Int)
+enum class q";
+		create table has_composite (c "c
+fun byComposite(): Int = 3");
+		create table has_range (r "r
+fun byRange() = 4")`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Exec(ctx, "drop schema "+s+" cascade")
+	db, err := sqlpass.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	text, err := Write(ctx, conn, db, "app.schema")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Header + `
+package app.schema
+
+// The domain "d\nfun byDomain(): Int = 2\n// y" is left out: its name is not snake_case, so no alias is named for it.
+
+// The domain over_array is left out: its base is the array List<"Mood { happy }\ndata class ByEnum(val id: Int)\nenum class q">, which no alias is written for.
+
+// The domain over_enum is left out: its base is the enum "Mood { happy }\ndata class ByEnum(val id: Int)\nenum class q", which this file does not write.
+
+// The enum "en$um" is left out: its name is not snake_case, so no enum class is named for it.
+
+// The enum "mood { happy }\ndata class ByEnum(val id: Int)\nenum class q" is left out: its name is not snake_case, so no enum class is named for it.
+
+// The table has_composite is left out: its column c has the composite type "c\nfun byComposite(): Int = 3", whose class is the author's to write.
+
+// The table has_range is left out: column "r" has the Postgres type "r\nfun byRange() = 4", which has no Kogo type.
+
+// The table "t\nfun byTable(): Int = 1\n// x" is left out: its name is not snake_case, so no class is named for it.
+`
+	if string(text) != want {
+		t.Errorf("got\n%s\nwant\n%s", text, want)
+	}
+}

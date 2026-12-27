@@ -125,9 +125,13 @@ func TestHandlesServeTheirRequest(t *testing.T) {
 	if body, _, _ := post(left, "performs"); !strings.Contains(body, "Either.Right({})") {
 		t.Errorf("an action whose client left answers %s, want the service's", body)
 	}
-	late := kogo.For(handle, kogo.Call{By: time.Now()})
+	unanswered := ""
+	late := kogo.For(handle, kogo.Call{By: time.Now(), NoAnswer: func(_, why string) { unanswered = why }})
 	if got := rt.ToString(khttp.Http_Perform(late, khttp.Action_String_String("POST", "/me"), nil)); !strings.Contains(got, "NotSent") {
 		t.Errorf("an action begun once its call's time is up gives %s", got)
+	}
+	if unanswered != "context deadline exceeded" {
+		t.Errorf("a call out begun once its call's time is up is told as %q, want its limit", unanswered)
 	}
 	// An environment a Go test leaves blank is served too.
 	kogo.For(reach{}, kogo.Call{Log: []any{"request", "x"}})

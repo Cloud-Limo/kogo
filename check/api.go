@@ -147,6 +147,7 @@ func (c *checker) apis(program []*syntax.File) {
 					c.wire(id, "answer", op.Answer, w)
 				}
 			}
+			c.envHolds(d, "api "+d.Name, a.Env)
 		}
 	}
 }
@@ -429,12 +430,8 @@ func (c *checker) wire(id *syntax.Ident, what string, whole Type, w *reach) {
 			bad(t, path, "and only an ungated operation answers with a Reply, its whole answer: answer the value, and set cookies from an ungated operation")
 		case len(d.Params) > 0:
 			bad(t, path, "and a type on the wire has no type parameters: declare one type for each use")
-		case what == "input" && d.Kind == "data class" && (len(d.Ctor.markers) > 0 || d.Ctor.visibility != ""):
-			wall := d.Ctor.visibility
-			if len(d.Ctor.markers) > 0 {
-				wall = "marked @" + d.Ctor.markers[0].Name
-			}
-			bad(t, path, fmt.Sprintf("whose constructor is %s, and no request makes one: take the id or the slug in the input and make the value with the function that checks it", wall))
+		case what == "input" && wall(d) != "":
+			bad(t, path, fmt.Sprintf("whose constructor is %s, and no request makes one: take the id or the slug in the input and make the value with the function that checks it", wall(d)))
 		case row(d):
 			c.rowOnWire(id, what, place(t, path), d)
 		case been[d], w.seen[d] && what != "input":

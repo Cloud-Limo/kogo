@@ -2695,7 +2695,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   `README.md`.** Not taken: editing the license's text to carry the name, or a `NOTICE`
   file, which Apache-2.0 asks for only when there are notices to pass on.
 - **`mise run leaks` is gitleaks with its default rules, over HEAD's tracked files (`git
-  archive HEAD` into a temporary directory, then `gitleaks dir`) and `origin/main..HEAD`.**
+  archive HEAD` into a temporary directory, then `gitleaks dir`) and `origin/main..HEAD`,
+  or on `main` what its last merge brought (DEV-2355).**
   Only what is committed is published, so a key in an ignored file such as
   `.mise.local.toml` does not block a merge. The commit scan fails when the range is empty
   or cannot be resolved, since gitleaks would scan nothing and pass. It needs
@@ -2704,14 +2705,16 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   our own, which nothing found so far needs; a git hook, which a fresh worktree or an
   async clone would not have.
 - **Nothing a branch carries quiets `mise run leaks`** (DEV-2266): the configuration is
-  `main`'s, or gitleaks's own while `main` has none; a `gitleaks:allow` comment counts;
-  and the commits are read from the git directory, where a `.gitleaksignore` or a `-diff`
-  in `.gitattributes` is not seen, with what a merge commit itself changed and binary
-  files in the diff. Until then a six-line `.gitleaks.toml` on the branch passed it. The
-  commits' messages are searched too (DEV-2282), being published as the code is. A
-  false finding is let through by a `.gitleaks.toml` merged to `main` first. Not covered:
-  the paths gitleaks's default rules skip, such as `go.sum` and images, and an edit to
-  `mise-tasks/leaks` itself, since the merge check runs the branch's own copy: the Code
+  `main`'s before the commits searched, or gitleaks's own while it has none; a
+  `gitleaks:allow` comment counts; and the commits are read from the git directory,
+  where a `.gitleaksignore` or a `-diff` in `.gitattributes` is not seen, with what a
+  merge commit itself changed and binary files in the diff. Until then a six-line
+  `.gitleaks.toml` on the branch passed it. The commits' messages are searched too
+  (DEV-2282), being published as the code is. A false finding is let through by a
+  `.gitleaks.toml` merged to `main` first. Not covered: the paths gitleaks's default
+  rules skip, such as `go.sum` and images, and an edit to `mise-tasks/leaks` itself or
+  to `mise-tasks/merge-base`, which says what commits are searched and whose
+  configuration is read, since the merge check runs the branch's own copies: the Code
   review holds that.
 - **The four tools install only against a checksum in `mise.lock`** (DEV-2266):
   `locked = true` refuses a platform the lock has not got, or a version changed without
@@ -9773,8 +9776,6 @@ conditions, so that a new check is a change here (DEV-1850, ruling 6).
   command fails before any check, naming test-kogo. Not taken: an
   argument, or a default path, which differs between the dev VM
   (`~/Dev/cusoon2-tasks`) and a run's VM (`~/cusoon2`).
-- The base is `origin/main`, as `mise run leaks` has it. Not taken: an
-  argument, which no caller needs.
 - Left to the caller, as fetching and merging `main` are: `mise
   install`, the `git pull --ff-only` of the cusoon2 checkout, and
   `mise run kotlin` run again on `main` to tell whether the PR is the
@@ -9788,7 +9789,7 @@ conditions, so that a new check is a change here (DEV-1850, ruling 6).
   test-kogo's last line.
 
 Reopens if the clerk's check changes again before it calls this one
-(DEV-1864), or if a caller needs another base.
+(DEV-1864).
 
 ## A run's box is set up by Kogo's own command (DEV-1866), 17 Dec 2026
 
@@ -11167,3 +11168,26 @@ Its size is a guess from the sketch: 250 / 90 added, 200 / 80 removed.
 one that narrows as PR 487's does, to dump what each name and call
 refers to, and compare the dumps (DEV-2312's `dump.go.txt`); or use
 DEV-2341's generator.
+
+## The merge check on the main line (DEV-2355), 28 Dec 2026
+
+The poller runs `mise run merge-check` on `main` too, at each merge's
+own commit (the pipeline's DEV-2350). This replaces DEV-1855's "The base
+is `origin/main`", from which that commit has nothing ahead: `leaks`
+refused it, and the diff chose no `x`, `kotlin` or `test-kogo`.
+
+- `mise-tasks/merge-base` says the base, for `leaks` and for the diff:
+  `origin/main`, or on the main line HEAD's first parent. Not taken: an
+  argument or a variable, which a caller could set to skip a check.
+- The main line is a HEAD that is detached, as the poller's is, or on
+  `main`, and is on `origin/main`'s first-parent line. A branch of
+  another name with nothing ahead is still refused, though it may be
+  the same commit. Not taken: HEAD the same commit as `origin/main`
+  alone, since a second merge before the first one's check begins would
+  redden the first.
+- A commit on `main` that is no merge is measured from its parent too,
+  which is right for a squash. Of several pushed at once only the last
+  is, though `leaks` reads all of HEAD's files. Not taken: refusing it,
+  which would hold every merge for a commit nobody can take back.
+
+Reopens if merges reach `main` by a rebase, several commits at a time.

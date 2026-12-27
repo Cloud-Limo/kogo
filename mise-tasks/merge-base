@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+#MISE description="Print the commit merge-check and leaks take HEAD's changes from"
+#MISE hide=true
+# On a branch, origin/main. On the main line's own commit, where
+# origin/main..HEAD is empty, that commit's first parent: what its merge
+# brought. That is HEAD detached, as the poller's check has it, or on
+# `main`, and on origin/main's first-parent line, whose tip may have moved
+# on since the merge. A branch of any other name that is nothing ahead
+# keeps origin/main, so that leaks still refuses it.
+set -euo pipefail
+base=origin/main
+if [ "$(git symbolic-ref -q --short HEAD || echo main)" = main ] &&
+    [[ $(git rev-list --first-parent origin/main) == *"$(git rev-parse HEAD)"* ]]; then
+    base=$(git rev-parse --verify HEAD^1)
+fi
+echo "$base"

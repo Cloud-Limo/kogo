@@ -99,14 +99,17 @@ test "issue applies the card discount and makes a card invoice due at once" { tx
 - The main names the template of committing tests in
   `test.Template`, before `test.Run`: a database with the schema, that
   no session is on (Postgres copies only such a database) and that the
-  pool's role may copy (`createdb`); the role needs nothing to signal
-  with. Each committing test runs on a
+  pool's role may copy: the role has `createdb`, and owns the template
+  or the template is marked (`alter database … is_template true`). It
+  needs nothing to signal with. Each committing test runs on a
   copy of it, made for the test with the template's own settings
   (`alter database … set`, `alter role … in database … set`) and
   dropped when the test ends, however it ends: the drop ends the
   test's own sessions, and waits up to 5 s for one the role may not
   end, an autovacuum worker's. A copy that a killed
-  run left is dropped by the next run that makes one. A committing
+  run left is dropped by the next run that makes one, which knows it
+  by its name and by the comment the runner puts on each copy, and
+  drops no other database. A committing
   test that runs with no template named fails, and says to name one.
 - Each `test` runs in a transaction of its own, which is rolled back
   when the test ends, however it ends. A test sees the rows the
@@ -430,7 +433,8 @@ committing "withdraw marks the parcel and queues its return" { db, env ->
   `"place.checked_at"`. It is for what no operation decides: a cache,
   a stamp a read leaves.
 - What a stand-in's `first` block writes while the call is out is the
-  test's, and in no line of the call's.
+  test's, and in no line of the call's. What the call wrote before it
+  asked is the call's, its transaction still open or not.
 - Where the test main sets `test.Unread = true` before `test.Run`, the
   run fails at its end, `unread-writes`, for each operation a call of
   which answered and wrote in some test of the run, and of whose calls

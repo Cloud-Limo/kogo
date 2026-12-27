@@ -82,7 +82,10 @@ func TestRecord(t *testing.T) {
 
 // What a call's answer says it wrote, and what refused() holds it to:
 // nothing, or what it names. A stand-in's first block, run while the
-// call is out, writes as the test. With Unread set, an operation that
+// call is out, writes as the test, and what the call wrote before it
+// stays the call's: desk.aside committed it, and writes again after;
+// desk.asks and desk.asksUnread have it in a transaction still open;
+// and desk.waits wrote nothing. With Unread set, an operation that
 // wrote and whose list no answered call's wrote() read fails the run
 // at the first test it wrote in; a refusal's list does not count, nor
 // a list with no line, and a refusal's write is not ledgered: desk.count
@@ -98,9 +101,19 @@ func TestCallWrote(t *testing.T) {
 	// operation.
 	call := func(db kogo.Db, op, sql string, refused bool) Called[int32] {
 		w := open(held{name: op})
-		exec(db, sql)
 		if op == "desk.aside" {
-			aside(func() { exec(db, "insert into shop values ('first.example')") })
+			exec(db, sql)
+			sql = "select 1"
+		}
+		kogo.Db_Tx(db, nil, func(tx kogo.Tx) int32 {
+			n := kogo.Tx_Execute(tx, sql)
+			if strings.HasPrefix(op, "desk.as") || op == "desk.waits" {
+				aside(func() { exec(db, "insert into depot values (gen_random_uuid()::text)") })
+			}
+			return n
+		})
+		if op == "desk.aside" {
+			exec(db, "insert into account values (1, 'al', 'pat')")
 		}
 		w.shut(!refused)
 		if refused {
@@ -127,7 +140,12 @@ func TestCallWrote(t *testing.T) {
 		Committing("says what calls wrote", "calls_test.kg", 3, 1, func(db kogo.Db, _ struct{}) rt.Unit {
 			got = append(got,
 				strings.Join(Called_Wrote[int32](call(db, "desk.add", "insert into shop values ('a.example')", false)), ", "),
-				strings.Join(Called_Wrote[int32](call(db, "desk.aside", "insert into shop values ('b.example')", false)), ", "),
+				strings.Join(Called_Wrote[int32](call(db, "desk.aside", "insert into shop values ('z.example')", false)), ", "),
+				strings.Join(Called_Wrote[int32](call(db, "desk.asks", "insert into shop values ('b.example')", false)), ", "),
+				strings.Join(Called_Wrote[int32](call(db, "desk.waits", "select 1", false)), ", "),
+				failed(func() {
+					Called_Refused_fun[int32](call(db, "desk.asks", "delete from shop where domain = 'b.example'", true), nil)
+				}),
 				strings.Join(Called_Wrote[int32](call(db, "desk.read", "select 1", false)), ", "),
 				failed(func() {
 					Called_Refused_fun[int32](call(db, "desk.count", "insert into shop values ('c.example')", true), nil)
@@ -147,6 +165,8 @@ func TestCallWrote(t *testing.T) {
 		Committing("writes again", "calls_test.kg", 9, 1, func(db kogo.Db, _ struct{}) rt.Unit {
 			call(db, "desk.unread", "insert into shop values ('f.example')", false)
 			Called_Wrote[int32](call(db, "desk.unread", "delete from shop where domain = 'f.example'", true))
+			call(db, "desk.waits", "select 1", false)
+			call(db, "desk.asksUnread", "insert into shop values ('j.example')", false)
 			pass(db, "queueParcel", "insert into shop values ('h.example')")
 			pass(db, "bookCourier", "insert into shop values ('i.example')")
 			return rt.Unit{}
@@ -157,7 +177,9 @@ func TestCallWrote(t *testing.T) {
 		Unread = unread
 		var out bytes.Buffer
 		n := Run(ctx, pool, &out, struct{}{})
-		want := []string{"+ shop", "+ shop", "", // the first block's shop is the test's
+		want := []string{"+ shop", "+ account, + shop", "+ shop", "", // the first block's depot is the test's
+			"the call was refused and wrote - shop: a refusal writes nothing, and where this one must, say what it writes: .refused(wrote = listOf(\"- shop\"))",
+			"",
 			"the call was refused and wrote + shop: a refusal writes nothing, and where this one must, say what it writes: .refused(wrote = listOf(\"+ shop\"))",
 			"<nil>",
 			"the call was refused and wrote [+ shop, - shop], not [+ shop]",
@@ -169,7 +191,8 @@ func TestCallWrote(t *testing.T) {
 		}
 		wantOut := "2 tests ran, and all passed\n"
 		if unread {
-			wantOut = `{"file":"calls_test.kg","line":9,"column":1,"code":"unread-writes","test":"writes again","message":"desk.unread wrote in 1 test, this one, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
+			wantOut = `{"file":"calls_test.kg","line":9,"column":1,"code":"unread-writes","test":"writes again","message":"desk.asksUnread wrote in 1 test, this one, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
+{"file":"calls_test.kg","line":9,"column":1,"code":"unread-writes","test":"writes again","message":"desk.unread wrote in 1 test, this one, and no test reads what a call of it wrote: give it a test that asserts on what .wrote() gives","at":""}
 {"file":"calls_test.kg","line":9,"column":1,"code":"unread-writes","test":"writes again","message":"queue queueParcel wrote in 1 test, this one, and no test reads what a pass of it wrote: give it a test that asserts on what served.wrote() of a pass of serve or serveEach gives","at":""}
 `
 		}

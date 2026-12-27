@@ -64,9 +64,7 @@ func (c *copies) open(ctx context.Context) (*pgxpool.Pool, func() error) {
 	if len(name) > 63 { // Postgres would cut it short, and the sweep would not know it
 		panic(fmt.Sprintf("the copies of template %s are named %s, longer than Postgres's 63 bytes: give the template a shorter name", c.template, name))
 	}
-	if _, err := c.pool.Exec(ctx, "create database "+quote(name)+" template "+quote(c.own)); err != nil {
-		panic(copyRefused(c.template, err))
-	}
+	c.create(ctx, name, c.own)
 	if err := c.copySettings(ctx, name); err != nil {
 		c.dropCopy(ctx, name)
 		panic(fmt.Sprintf("the copy of template %s did not take the template's setting: %v", c.template, err))
@@ -87,6 +85,22 @@ func (c *copies) open(ctx context.Context) (*pgxpool.Pool, func() error) {
 	return p, func() error {
 		p.Close()
 		return c.dropCopy(ctx, name)
+	}
+}
+
+// copyMark is the comment on each copy, by which a later run knows a
+// database for one a run made: a name of a copy's shape says it of an
+// archive too, <template>_2026_12.
+const copyMark = "a copy made by kogo test, which drops it"
+
+// create makes the copy name of the database from, and marks it.
+func (c *copies) create(ctx context.Context, name, from string) {
+	if _, err := c.pool.Exec(ctx, "create database "+quote(name)+" template "+quote(from)); err != nil {
+		panic(c.copyRefused(ctx, err))
+	}
+	if _, err := c.pool.Exec(ctx, "comment on database "+quote(name)+" is "+literal(copyMark)); err != nil {
+		c.dropCopy(ctx, name)
+		panic(fmt.Sprintf("the copy %s of template %s could not be marked as one: %v", name, c.template, err))
 	}
 }
 
@@ -155,10 +169,11 @@ func (c *copies) start(ctx context.Context) {
 	}
 	c.started = true // each test of a run with no template says so
 	// A copy's name is the template's, the pid of the run that made it
-	// and a count. A run whose process is gone from this machine left
-	// it, unless that run was on another machine with the same server:
-	// so the sweep ends no session, and keeps a copy that has one.
-	rows, err := c.pool.Query(ctx, "select datname from pg_database where starts_with(datname, $1)", c.template+"_")
+	// and a count, and it has the mark. A run whose process is gone from
+	// this machine left it, unless that run was on another machine with
+	// the same server: so the sweep ends no session, and keeps a copy
+	// that has one.
+	rows, err := c.pool.Query(ctx, "select datname from pg_database where starts_with(datname, $1) and shobj_description(oid, 'pg_database') = $2", c.template+"_", copyMark)
 	if err != nil {
 		panic(err)
 	}
@@ -203,14 +218,21 @@ func (c *copies) start(ctx context.Context) {
 }
 
 // copyRefused says what to change where Postgres would not copy the
-// template.
-func copyRefused(template string, err error) string {
+// template: a role with createdb copies its own database, and
+// another's only where that is marked a template.
+func (c *copies) copyRefused(ctx context.Context, err error) string {
+	template := c.template
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) {
 		switch pg.Code {
 		case "55006":
 			return fmt.Sprintf("template %s has a session connected to it, and Postgres copies a database no session is on: close it, and keep the template shut to connections (alter database %s allow_connections false)", template, template)
 		case "42501":
+			var may bool
+			c.pool.QueryRow(ctx, "select rolcreatedb from pg_roles where rolname = current_user").Scan(&may)
+			if may {
+				return fmt.Sprintf("the tests' role may create a database and may not copy template %s, which another role owns: alter database %s is_template true (%s)", template, quote(template), pg.Message)
+			}
 			return fmt.Sprintf("the tests' role may not create a database, which kogo test does for each committing test: alter role ... createdb (%s)", pg.Message)
 		}
 	}

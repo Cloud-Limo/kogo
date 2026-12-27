@@ -291,11 +291,12 @@ data class B(val c: Int?)
 data class A(val b: B?)
 
 fun deep(a: A): Int = if (a.b != null && a.b.c != null) a.b.c else 0
+fun A.bare(): Int = if (b != null && b.c != null) b.c else 0
 `
 	_, files, errs := emit(t, "x", src)
 	text := string(files["internal/t/kogo.go"])
-	if errs != nil || !strings.Contains(text, "(*a_.B.C)") || strings.Contains(text, "(*(*") {
-		t.Errorf("no (*a_.B.C) in:\n%s\n%v", text, errs)
+	if errs != nil || !strings.Contains(text, "(*a_.B.C)") || !strings.Contains(text, "(*this_.B.C)") || strings.Contains(text, "(*(*") {
+		t.Errorf("no (*a_.B.C) or no (*this_.B.C) in:\n%s\n%v", text, errs)
 	}
 	expect(t, [][2]string{
 		{"t.Deep(t.A{B: rt.Ptr(t.B{C: rt.Ptr[int32](3)})})", "3"},

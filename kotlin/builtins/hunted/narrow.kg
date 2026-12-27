@@ -1,0 +1,306 @@
+// Where Kotlin narrows a value, so does Kogo, and nowhere else
+// (DEV-2223's finding 1, DEV-2277). A name that narrows is given to
+// sure or customer, which refuse the wider type, or reads label, which
+// is the variant's own only where it narrows. One that does not is
+// given to show, which Kogo refuses to choose where it narrows and of
+// which Kotlin then calls the other. A package of its own for these.
+package narrow
+
+sealed interface Viewer {
+    data class Customer(val label: String) : Viewer
+    data class Two(val first: Long?) : Viewer
+    data object Anon : Viewer
+}
+
+val Viewer.label: String
+    get() = "any viewer"
+
+fun show(x: Long?): String = "maybe $x"
+fun show(x: Long): String = "sure $x"
+fun sure(x: Long): String = "sure $x"
+fun customer(v: Viewer.Customer): String = "customer ${v.label}"
+
+data class Box(val price: Long?, val who: Viewer)
+
+fun viewerOf(s: String, n: Int): Viewer = if (n > 0) Viewer.Customer(s) else Viewer.Anon
+fun maybe(x: Long, n: Int): Long? = if (n % 2 == 0) x else null
+fun boxed(x: Long, s: String, n: Int, m: Int): Box? = if (m % 3 != 0) Box(maybe(x, n), viewerOf(s, n)) else null
+
+fun narrows(f: String, s: String, n: Int, m: Int, x: Long, y: Long): String? = when (f) {
+    "nRequireNull" -> nRequireNull(maybe(x, n))
+    "nRequireIs" -> nRequireIs(viewerOf(s, n))
+    "nRequireIsMember" -> nRequireIsMember(viewerOf(s, n))
+    "nCheckNull" -> nCheckNull(maybe(x, n))
+    "nEnsureNull" -> "${nEnsureNull(maybe(x, n))}"
+    "nEnsureIs" -> "${nEnsureIs(viewerOf(s, n))}"
+    "nEnsureNotNull" -> "${nEnsureNotNull(maybe(x, n))}"
+    "nElvisVal" -> nElvisVal(maybe(x, n))
+    "nBareMember" -> Box(maybe(x, n), viewerOf(s, m)).bareMember()
+    "nBareMemberIs" -> Box(maybe(x, n), viewerOf(s, m)).bareMemberIs()
+    "nSafeLet" -> nSafeLet(maybe(x, n))
+    "nEqConst" -> nEqConst(maybe(x % 7L, n))
+    "nEqVal" -> nEqVal(maybe(x, n), if (m > 0) x else y)
+    "nWhenElseIs" -> nWhenElseIs(viewerOf(s, n))
+    "nWhenElseObject" -> nWhenElseObject(viewerOf(s, n))
+    "nIfElseIs" -> nIfElseIs(viewerOf(s, n))
+    "nIfEqObject" -> nIfEqObject(viewerOf(s, n))
+    "nPathIs" -> nPathIs(Box(x, viewerOf(s, n)))
+    "nWhile" -> nWhile(maybe(x, n))
+    "nNotIs" -> nNotIs(viewerOf(s, n))
+    "nIsAndIs" -> nIsAndIs(viewerOf(s, n), viewerOf(s, m))
+    "nIfNothingElse" -> nIfNothingElse(viewerOf(s, n))
+    "nWhenStmt" -> nWhenStmt(viewerOf(s, n))
+    "nInit" -> nInit(x)
+    "nInitIs" -> nInitIs(s)
+    "nBoolVal" -> nBoolVal(maybe(x, n))
+    "nValueIf" -> nValueIf(maybe(x, n))
+    "nValueWhen" -> nValueWhen(viewerOf(s, n))
+    "nWhileTrue" -> nWhileTrue(maybe(x, n))
+    "nAndRequire" -> nAndRequire(maybe(x, n), maybe(y, m))
+    "nNestedIf" -> nNestedIf(maybe(x, n), m > 0)
+    "nEqTrue" -> nEqTrue(maybe(x, n))
+    "nPairFirst" -> nPairFirst(viewerOf(s, n) to m)
+    "nRightValue" -> nRightValue(if (m > 0) viewerOf(s, n).right() else s.left())
+    "nRightWhen" -> nRightWhen(if (m > 0) viewerOf(s, n).right() else s.left())
+    "nThisBare" -> viewerOf(s, n).thisBare()
+    "nThisWritten" -> viewerOf(s, n).thisWritten()
+    "nForBreak" -> nForBreak(listOf(viewerOf(s, n), viewerOf(s, m), viewerOf(s, 1)))
+    "nSafePath" -> nSafePath(boxed(x, s, n, m))
+    "nSafeEq" -> nSafeEq(boxed(x, s, n, m), x)
+    "nSafeIs" -> nSafeIs(boxed(x, s, n, m))
+    "nSafeVal" -> nSafeVal(boxed(x, s, n, m))
+    "nSafeChain" -> nSafeChain(boxed(x, s, n, m))
+    "nSafeDeep" -> nSafeDeep(if (y > 0L) Trip(y, boxed(x, s, n, m)) else null)
+    "nStated" -> nStated(boxed(x, s, n, m))
+    "nOtherName" -> nOtherName(maybe(x, n), m > 0)
+    "nOtherStated" -> nOtherStated(maybe(x, n))
+    "nOtherPath" -> nOtherPath(Box(maybe(x, n), viewerOf(s, m)))
+    "nBothOr" -> nBothOr(maybe(x, n), m > 0, y)
+    "nOneOr" -> nOneOr(maybe(x, n), m > 0)
+    "nRightSide" -> nRightSide(maybe(x, n), m > 0)
+    "nArguments" -> nArguments(maybe(x, n))
+    "nArgumentsBack" -> nArgumentsBack(maybe(x, n))
+    "nDefault" -> nDefault(if (n > 0) m > 0 else null)
+    "nDefaultTrue" -> nDefaultTrue(if (n > 0) m > 0 else null)
+    "nBoolean" -> nBoolean(if (n > 0) m > 0 else null)
+    "nWhenConst" -> nWhenConst(maybe(x % 9L, n))
+    "nWhenOf" -> nWhenOf(maybe(x, n))
+    "nWhenSome" -> nWhenSome(maybe(x, n), m > 0)
+    "nOneBranch" -> nOneBranch(maybe(x, n), m > 0)
+    "nLoopLeft" -> nLoopLeft(maybe(x, n), m > 0)
+    "nLambdaLeft" -> nLambdaLeft(maybe(x, n), y)
+    "nBareTwice" -> (if (m > 0) Viewer.Two(maybe(x, n)) else viewerOf(s, n)).bareTwice()
+    else -> null
+}
+
+fun nRequireNull(x: Long?): String {
+    require(x != null) { "no" }
+    return sure(x)
+}
+fun nRequireIs(v: Viewer): String {
+    require(v is Viewer.Customer) { "no" }
+    return customer(v)
+}
+fun nRequireIsMember(v: Viewer): String {
+    require(v is Viewer.Customer) { "no" }
+    return v.label
+}
+fun nCheckNull(x: Long?): String {
+    check(x != null) { "no" }
+    return sure(x)
+}
+fun nEnsureNull(x: Long?): Either<String, String> = either {
+    ensure(x != null) { "no" }
+    sure(x)
+}
+fun nEnsureIs(v: Viewer): Either<String, String> = either {
+    ensure(v is Viewer.Customer) { "no" }
+    v.label
+}
+fun nEnsureNotNull(x: Long?): Either<String, String> = either {
+    val p = ensureNotNull(x) { "no" }
+    "${sure(x)} $p"
+}
+fun nElvisVal(x: Long?): String {
+    val p = x ?: return "none"
+    return "${sure(x)} $p"
+}
+fun Box.bareMember(): String = if (price != null) sure(price) else "none"
+fun Box.bareMemberIs(): String = if (who is Viewer.Customer) who.label else "none"
+fun nSafeLet(x: Long?): String = x?.let { sure(x) } ?: "none"
+fun nEqConst(x: Long?): String = if (x == 5L) sure(x) else "other"
+fun nEqVal(x: Long?, y: Long): String = if (x == y) sure(x) else "other"
+
+fun nWhenElseIs(v: Viewer): String = when (v) {
+    is Viewer.Anon -> "anon"
+    else -> v.label
+}
+fun nWhenElseObject(v: Viewer): String = when (v) {
+    Viewer.Anon -> "anon"
+    else -> v.label
+}
+fun nIfElseIs(v: Viewer): String = if (v is Viewer.Anon) "anon" else v.label
+fun nIfEqObject(v: Viewer): String = if (v == Viewer.Anon) "anon" else v.label
+fun nPathIs(b: Box): String = if (b.who is Viewer.Customer) b.who.label else "none"
+fun nWhile(a: Long?): String {
+    val x = a
+    while (x == null) { return "none" }
+    return sure(x)
+}
+fun nNotIs(v: Viewer): String {
+    if (v !is Viewer.Customer) return "anon"
+    return v.label
+}
+fun nIsAndIs(v: Viewer, w: Viewer): String = if (v is Viewer.Customer && w is Viewer.Customer) v.label + w.label else "no"
+fun nIfNothingElse(v: Viewer): String {
+    if (v is Viewer.Customer) { } else return "anon"
+    return v.label
+}
+fun nWhenStmt(v: Viewer): String {
+    when (v) {
+        is Viewer.Anon -> return "anon"
+        is Viewer.Customer -> {}
+        is Viewer.Two -> return "two"
+    }
+    return v.label
+}
+
+fun nInit(a: Long): String {
+    val x: Long? = a
+    return show(x)
+}
+fun nInitIs(s: String): String {
+    val v: Viewer = Viewer.Customer(s)
+    return v.label
+}
+fun nBoolVal(x: Long?): String {
+    val ok = x != null
+    return if (ok) sure(x) else "none"
+}
+fun nValueIf(x: Long?): String {
+    val p = if (x != null) x else return "none"
+    return "${sure(x)} $p"
+}
+fun nValueWhen(v: Viewer): String {
+    val k = when (v) {
+        is Viewer.Customer -> 1
+        else -> return "anon"
+    }
+    return "${v.label} $k"
+}
+fun nWhileTrue(x: Long?): String {
+    while (true) {
+        if (x != null) break else return "none"
+    }
+    return sure(x)
+}
+fun nAndRequire(x: Long?, y: Long?): String {
+    require(x != null && y != null) { "no" }
+    return "${sure(x)} ${sure(y)}"
+}
+fun nNestedIf(x: Long?, c: Boolean): String {
+    if (c) {
+        if (x == null) return "none"
+    } else {
+        if (x == null) return "none2"
+    }
+    return sure(x)
+}
+fun nEqTrue(x: Long?): String = if ((x != null) == true) sure(x) else "none"
+fun nPairFirst(p: Pair<Viewer, Int>): String = if (p.first is Viewer.Customer) p.first.label else "anon"
+fun Viewer.thisBare(): String = if (this is Viewer.Customer) label else "anon"
+fun Viewer.thisWritten(): String = if (this is Viewer.Customer) this.label else "anon"
+fun nForBreak(xs: List<Viewer>): String {
+    var out = ""
+    for (v in xs) {
+        if (v !is Viewer.Customer) break
+        out += v.label
+    }
+    return out
+}
+fun nRightValue(e: Either<String, Viewer>): String = if (e is Either.Right && e.value is Viewer.Customer) e.value.label else "none"
+fun nRightWhen(e: Either<String, Viewer>): String = when (e) {
+    is Either.Left -> "left ${e.value}"
+    is Either.Right -> if (e.value !is Viewer.Customer) "anon" else e.value.label
+}
+
+// What DEV-2223's cases did not ask, each as kotlinc has it.
+data class Trip(val fare: Long?, val box: Box?)
+fun held(b: Box): String = "a box"
+fun second(a: String, b: Long): String = "$a $b"
+fun first(b: Long, a: String): String = "$a $b"
+
+fun nSafePath(b: Box?): String = if (b?.price != null) "${held(b)} ${sure(b.price)} ${show(b?.price)}" else "none"
+fun nSafeEq(b: Box?, y: Long): String = if (b?.price == y) held(b) else "other"
+fun nSafeIs(b: Box?): String = if (b?.who is Viewer.Customer) "${held(b)} ${b.who.label}" else "none"
+fun nSafeVal(b: Box?): String {
+    val p = b?.price ?: return "none"
+    return "${held(b)} ${sure(b.price)} $p"
+}
+fun nSafeChain(b: Box?): String = b?.price?.let { "${held(b)} ${sure(b.price)} ${sure(it)}" } ?: "none"
+fun nSafeDeep(t: Trip?): String = if (t?.box?.price != null) "${held(t.box)} ${sure(t.box.price)}" else "none"
+fun nStated(b: Box?): String {
+    val p: Long? = b?.price
+    return if (p != null) "${held(b)} ${show(b.price)}" else "none"
+}
+fun nOtherName(x: Long?, c: Boolean): String {
+    val q = x
+    return if (c && q != null) sure(x) else if (x != null) sure(q) else "none"
+}
+fun nOtherStated(x: Long?): String {
+    val q: Long? = x
+    return if (q != null) show(x) else "none"
+}
+fun nOtherPath(b: Box): String {
+    val p = b.price
+    return if (p != null) sure(b.price) else "none"
+}
+fun nBothOr(x: Long?, c: Boolean, y: Long): String = if ((x != null && c) || (x != null && y > 0L)) sure(x) else "none"
+fun nOneOr(x: Long?, c: Boolean): String = if (x != null || c) show(x) else "none"
+fun nRightSide(x: Long?, c: Boolean): String = if (c && (x ?: error("no")) > 0L) sure(x) else show(x)
+fun nArguments(x: Long?): String = "${second(b = x ?: error("no"), a = sure(x))}"
+fun nArgumentsBack(x: Long?): String = "${first(a = show(x), b = x ?: error("no"))}"
+fun nDefault(b: Boolean?): String = if (b ?: false) on(b) else flag(b)
+fun nDefaultTrue(b: Boolean?): String = if (b ?: true) flag(b) else on(b)
+fun on(b: Boolean): String = "sure $b"
+fun flag(b: Boolean?): String = "maybe $b"
+fun flag(b: Boolean): String = "sure $b"
+fun nBoolean(b: Boolean?): String = if (b == true) on(b) else flag(b)
+fun nWhenConst(x: Long?): String = when (x) {
+    null, 7L -> "no"
+    5L -> sure(x)
+    else -> sure(x)
+}
+fun nWhenOf(x: Long?): String = when (x != null) {
+    true -> sure(x)
+    false -> "none"
+}
+fun nWhenSome(x: Long?, c: Boolean): String {
+    when {
+        x == null -> return "none"
+        c -> {}
+        else -> {}
+    }
+    return sure(x)
+}
+fun nOneBranch(x: Long?, c: Boolean): String {
+    if (c) {
+        require(x != null) { "no" }
+    }
+    return show(x)
+}
+fun nLoopLeft(x: Long?, c: Boolean): String {
+    while (c) {
+        if (x != null) break
+        return "none"
+    }
+    return show(x)
+}
+fun nLambdaLeft(x: Long?, y: Long): String {
+    val z = y.let {
+        require(x != null) { "no" }
+        it
+    }
+    return "${show(x)} $z"
+}
+fun Viewer.bareTwice(): String = if (this is Viewer.Two && first != null) "${sure(first)} ${sure(this.first)}" else "none"

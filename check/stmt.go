@@ -9,10 +9,13 @@ import (
 // block checks a block's statements in a scope of their own, where
 // known holds. When used, its last statement is its value, checked
 // against want. It gives the block's type: Nothing when a statement
-// of it cannot finish.
+// of it cannot finish, and leaves in c.left what is known at its end.
 func (c *checker) block(b *syntax.Block, want Type, used bool, known facts) Type {
 	c.push(known)
-	defer c.pop()
+	defer func() {
+		c.left = c.scope.known
+		c.pop()
+	}()
 	unit := used && is(want, tUnit) // its last statement may be any statement, or the value Unit
 	used = used && !unit
 	var last Type = tUnit
@@ -76,6 +79,9 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 			c.destructure(s, s.Destructure, t)
 		} else {
 			c.local(s, s.Name, t, s.Var)
+			if vs := c.info.Vars[s]; s.Value != nil && len(vs) > 0 {
+				c.given(vs[len(vs)-1], s.Value, s.Type != nil)
+			}
 		}
 		c.unreadYet(s, errs)
 	case *syntax.FunDecl:
@@ -119,6 +125,7 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 				c.errorf(s.Iter, "type-mismatch", "for goes over a List, a Set, a Map or a range, and this is a %s", t)
 			}
 		}
+		c.turns(s.Body)
 		c.push(nil)
 		if s.Destructure != nil {
 			c.destructure(s, s.Destructure, elem)
@@ -129,9 +136,17 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 		c.loop(s.Body, nil)
 		c.pop()
 	case *syntax.While:
+		c.turns(s.Body)
 		c.value(s.Cond, tBoolean)
-		holds, _ := c.test(s.Cond)
-		c.loop(s.Body, holds)
+		holds, not := c.test(s.Cond)
+		ways := c.loop(s.Body, holds)
+		if l, ok := s.Cond.(*syntax.Literal); !ok || l.Value != "true" {
+			if ways != nil {
+				not = nil // Kotlin drops it where the loop has a break
+			}
+			ways = append(ways, not)
+		}
+		c.meet(ways)
 	case *syntax.If:
 		return c.ifExpr(s, nil, false)
 	case *syntax.When:
@@ -142,10 +157,7 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 		b, _ := s.(*syntax.Binary)
 		switch {
 		case b != nil && b.Op == "?:" && is(c.info.Types[b.Y], tNothing):
-			// After the statement x ?: return y, x is not null.
-			if v := c.narrowable(b.X); v != nil {
-				c.assume(facts{v: nonNull(c.info.Types[b.X])})
-			}
+			// It is a statement for what it shows: after x ?: return y, x is not null.
 		case t != unknown && onlyValue(s) && !(unit && is(t, tUnit)):
 			c.errorf(first(s), "value-unused", "this statement is only a value, which nothing uses: assign it, return it or remove it")
 		case c.either(nonNull(t)) != nil:
@@ -177,13 +189,14 @@ func (c *checker) holdsEither(t Type) bool {
 }
 
 // loop checks the body of a for or a while, where break and continue
-// may stand.
-func (c *checker) loop(body *syntax.Block, known facts) {
-	defer func(b bool) { c.buriedLoop = b }(c.buriedLoop)
-	c.buriedLoop = false
+// may stand. It gives what is known at each break.
+func (c *checker) loop(body *syntax.Block, known facts) []facts {
+	defer func(b bool, s *scope, w []facts) { c.buriedLoop, c.around, c.breaks = b, s, w }(c.buriedLoop, c.around, c.breaks)
+	c.buriedLoop, c.around, c.breaks = false, c.scope, nil
 	c.loops++
 	c.block(body, nil, false, known)
 	c.loops--
+	return c.breaks
 }
 
 // onlyValue reports whether an expression does nothing but give a
@@ -198,8 +211,17 @@ func onlyValue(e syntax.Expr) bool {
 
 func (c *checker) assign(s *syntax.Assign) {
 	id := s.Target.(*syntax.Ident) // the parser takes only a name
-	t := c.expr(id, nil)
+	if s.Op == "=" {
+		c.target = id // it is not read, so what is known of it does not matter
+	}
+	c.expr(id, nil)
 	v, _ := c.info.Uses[id].(*Var)
+	t := c.info.Types[id]
+	if v != nil && t != unknown {
+		t = v.Type
+		c.info.Types[id] = t
+		delete(c.info.Narrowed, id)
+	}
 	switch {
 	case t == unknown:
 		c.expr(s.Value, nil)
@@ -211,9 +233,24 @@ func (c *checker) assign(s *syntax.Assign) {
 	}
 	if s.Op == "=" {
 		c.straight = s.Value
-		c.value(s.Value, t)
-	} else if got := c.operate(s, s.Op[:1], id, t, s.Value, t); !fits(got, t) {
+		got := c.value(s.Value, t)
+		if v == nil || !v.Mutable {
+			return
+		}
+		c.forget(v)
+		if tighter(got, t) && !is(nonNull(got), tNothing) {
+			c.learn(v, got)
+		}
+		if c.scope.names[id.Name] == v { // and not on one way of several
+			c.given(v, s.Value, false)
+		}
+		return
+	}
+	if got := c.operate(s, s.Op[:1], id, t, s.Value, t); !fits(got, t) {
 		c.mismatch(id, got, t)
+	}
+	if v != nil && v.Mutable {
+		c.forget(v)
 	}
 }
 

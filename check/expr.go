@@ -11,10 +11,6 @@ import (
 	"github.com/Cloud-Limo/kogo/syntax"
 )
 
-// facts are what is known of names at some place: the type each is
-// narrowed to (spec.md section 4).
-type facts map[*Var]Type
-
 // A scope is the names a block or a declaration brings in, and what
 // is known inside it.
 type scope struct {
@@ -25,8 +21,11 @@ type scope struct {
 	closure    bool // a lambda's or a fun's own, which assigns no var from outside it
 }
 
-func (c *checker) push(known facts) { c.scope = &scope{parent: c.scope, known: maps.Clone(known)} }
-func (c *checker) pop()             { c.scope = c.scope.parent }
+func (c *checker) push(known facts) {
+	c.scope = &scope{parent: c.scope}
+	c.assume(known)
+}
+func (c *checker) pop() { c.scope = c.scope.parent }
 
 // open begins a scope that holds a declaration's type parameters.
 func (c *checker) open(tps []*TypeParam) {
@@ -67,14 +66,6 @@ func (c *checker) local(at syntax.Node, name string, t Type, mutable bool) {
 	c.define(at, v)
 }
 
-// assume records facts that hold for the rest of the block.
-func (c *checker) assume(known facts) {
-	if c.scope.known == nil {
-		c.scope.known = facts{}
-	}
-	maps.Copy(c.scope.known, known)
-}
-
 func (s *scope) lookup(name string) Object {
 	for ; s != nil; s = s.parent {
 		if o := s.names[name]; o != nil {
@@ -91,17 +82,6 @@ func (s *scope) typeParam(name string) *TypeParam {
 		}
 	}
 	return nil
-}
-
-// typeOf gives a name's type where the checker is: narrowed, when a
-// test has shown more than its declaration says.
-func (c *checker) typeOf(v *Var) Type {
-	for s := c.scope; s != nil; s = s.parent {
-		if t := s.known[v]; t != nil {
-			return t
-		}
-	}
-	return v.Type
 }
 
 // this gives the type of this, or nil where there is none.
@@ -397,6 +377,8 @@ func (c *checker) expr1(e syntax.Expr, want Type) Type {
 		case e.Op != "return":
 			if c.loops == 0 {
 				c.errorf(e, "outside-loop", "%s is written in a for or a while, and not in a lambda there", e.Op)
+			} else if e.Op == "break" {
+				c.breaks = append(c.breaks, c.since(c.around))
 			}
 		case c.result == nil:
 			c.errorf(e, "outside-loop", "return is written in a fun")
@@ -433,6 +415,9 @@ func (c *checker) ident(e *syntax.Ident) Type {
 		c.info.Uses[e] = o
 		t := c.typeOf(o)
 		if t != o.Type {
+			if c.ofVar(e) && c.target != e {
+				return c.varRead(e, t)
+			}
 			c.info.Narrowed[e] = t
 		}
 		return t
@@ -457,7 +442,7 @@ func (c *checker) ident(e *syntax.Ident) Type {
 		if t, ok := c.member(e, nil, this, e.Name); ok {
 			c.narrowedThis(e)
 			c.scopeFirst(e, e.Name, true, -1, func(f *Func) bool { return f.Kind == Getter })
-			return t
+			return c.pathType(e, t)
 		}
 	}
 	for _, p := range c.homes(e.Name) {
@@ -562,7 +547,7 @@ func (c *checker) shadowed(name string) bool {
 // unwritten, where this is narrowed.
 func (c *checker) narrowedThis(id *syntax.Ident) {
 	if v, ok := c.scope.lookup("this").(*Var); ok && c.typeOf(v) != v.Type {
-		c.info.Narrowed[id] = c.typeOf(v)
+		c.info.This[id] = c.typeOf(v)
 	}
 }
 
@@ -731,10 +716,10 @@ func (c *checker) sel(e *syntax.Select) Type {
 	}
 	if t, ok := c.member(e, e.X, base, e.Name); ok {
 		c.scopeFirst(implicit(e), e.Name, true, -1, func(f *Func) bool { return f.Kind == Getter })
-		if e.Safe {
+		if t = c.pathType(e, t); e.Safe {
 			return nullable(t)
 		}
-		return c.pathType(e, t)
+		return t
 	}
 	if _, ok := base.(*Nullable); ok {
 		return c.errorf(e, "nullable", "this %s may be null: %s", rt, c.nullFix(e.X, "write ?."+e.Name+", or test it for null first"))
@@ -758,6 +743,7 @@ func (c *checker) binary(e *syntax.Binary, want Type) Type {
 		}
 		c.push(known)
 		c.value(e.Y, tBoolean)
+		c.right[e] = c.scope.known
 		c.pop()
 		return tBoolean
 	case "?:":
@@ -772,13 +758,20 @@ func (c *checker) binary(e *syntax.Binary, want Type) Type {
 				xt != unknown && !is(nonNull(xt), tNothing) {
 				hint = nonNull(xt)
 			}
+			c.push(nil)
 			yt = c.expr(e.Y, hint)
+			c.pop()
 		} else {
 			if xt = c.expr(e.X, nullable(want)); !fits(nonNull(xt), want) {
 				c.mismatch(e.X, nonNull(xt), want)
 			}
 			c.straight = e.Y
+			c.push(nil)
 			yt = c.value(e.Y, want)
+			c.pop()
+		}
+		if is(yt, tNothing) {
+			c.assume(c.present(e.X))
 		}
 		if y, ok := e.Y.(*syntax.Call); ok && IsError(c.info.Calls[y]) {
 			c.panicsOnInput(y.Fun, "?: error", e.X, "?: raise, which")
@@ -964,18 +957,30 @@ func (c *checker) variant1(t syntax.Type, subject Type) Type {
 }
 
 // narrowable gives the name that e is, when a test can narrow it: a
-// local val or a parameter, or a path of properties read from one,
-// which stands as a name of its own (spec.md section 4).
+// local or a parameter, or a path of properties read from one, which
+// stands as a name of its own (spec.md section 4). A var is one, and a
+// path from it, for varRead alone: a read of it narrowed is refused.
 func (c *checker) narrowable(e syntax.Expr) *Var {
-	switch e := e.(type) {
-	case *syntax.Ident:
-		if v, ok := c.info.Uses[e].(*Var); ok && (v.Kind == Local || v.Kind == Param) && !v.Mutable {
-			return v
+	for x := e; ; {
+		s, ok := x.(*syntax.Select)
+		if !ok {
+			return c.place(e)
+		} else if s.Safe {
+			return nil
 		}
-	case *syntax.Select:
-		return c.paths[c.pathKey(e)]
+		x = s.X
 	}
-	return nil
+}
+
+// place gives what narrowable does, and for b?.price what b.price is,
+// which is what its value was read from when it is not null.
+func (c *checker) place(e syntax.Expr) *Var {
+	if id, ok := e.(*syntax.Ident); ok {
+		if v, ok := c.info.Uses[id].(*Var); ok && (v.Kind == Local || v.Kind == Param) {
+			return c.real(v)
+		}
+	}
+	return c.paths[c.pathKey(e)]
 }
 
 // A path is a property read from a name that narrows, or from such a
@@ -983,18 +988,26 @@ func (c *checker) narrowable(e syntax.Expr) *Var {
 type path struct{ root, prop *Var }
 
 // pathKey gives the path e is, or the zero path when a test cannot
-// narrow it: a property is a data class's constructor val, read with
-// no ?. from a name or a path that narrows. An Either's value is not
-// one: it is Arrow's, and Kotlin narrows no other module's property.
-func (c *checker) pathKey(e *syntax.Select) path {
+// narrow it: a property is a data class's constructor val, read from a
+// name or a path that narrows, or from this, unwritten. An Either's
+// value is not one: it is Arrow's, and Kotlin narrows no other
+// module's property.
+func (c *checker) pathKey(e syntax.Expr) path {
 	p, ok := c.info.Uses[e].(*Var)
-	if !ok || e.Safe || p.Kind != Property || p.Owner == nil || p.Owner.Kind != "data class" {
+	if !ok || p.Kind != Property || p.Owner == nil || p.Owner.Kind != "data class" || c.ofEither(p.Owner) {
 		return path{}
 	}
-	if root := c.narrowable(e.X); root != nil && !c.ofEither(p.Owner) {
-		return path{root, p}
+	var root *Var
+	switch e := e.(type) {
+	case *syntax.Ident:
+		root, _ = c.scope.lookup("this").(*Var)
+	case *syntax.Select:
+		root = c.place(e.X)
 	}
-	return path{}
+	if root == nil {
+		return path{}
+	}
+	return path{c.real(root), p}
 }
 
 // ofEither reports whether d is Either.Left or Either.Right.
@@ -1003,25 +1016,26 @@ func (c *checker) ofEither(d *TypeDecl) bool {
 }
 
 // pathType gives the type of e, declared as t, where a test has
-// narrowed it as a path of properties.
-func (c *checker) pathType(e *syntax.Select, t Type) Type {
+// narrowed it as a path of properties. Kotlin does not narrow b?.price
+// itself, though a test of it narrows b and b.price.
+func (c *checker) pathType(e syntax.Expr, t Type) Type {
 	k := c.pathKey(e)
 	if k.root == nil {
 		return t
-	}
-	if c.paths == nil {
-		c.paths = map[path]*Var{}
 	}
 	v := c.paths[k]
 	if v == nil {
 		v = &Var{Kind: Local, Name: k.root.Name + "." + k.prop.Name, Type: t}
 		c.paths[k] = v
 	}
-	if n := c.typeOf(v); n != v.Type {
-		c.info.Narrowed[e] = n
-		return n
+	n := c.typeOf(v)
+	if n == v.Type || c.narrowable(e) == nil {
+		return t
+	} else if c.ofVar(e) {
+		return c.varRead(e, n)
 	}
-	return t
+	c.info.Narrowed[e] = n
+	return n
 }
 
 // pathText gives the text of a name, a path or a call on one, or ""
@@ -1090,13 +1104,13 @@ func (c *checker) unstable(e syntax.Expr) (why, fix string) {
 		case v.Kind != Property || v.Owner == nil:
 		case iface(v.Owner):
 			return text + " is an interface's val, which an override may give a getter", bind
-		case v.Owner.Kind == "data class":
-			return text + " is a member of this written bare", "write this." + text
+		case c.ofEither(v.Owner):
+			return text + " is an Either's value, which Kotlin does not narrow", bind
 		}
 	case *syntax.Call:
 		return text + " is a call's result, which may differ at each call", bind
 	case *syntax.Select:
-		if c.narrowable(e) != nil {
+		if c.narrowable(e) != nil && !c.ofVar(e) {
 			return "", ""
 		}
 		if e.Safe {
@@ -1130,76 +1144,31 @@ func null(e syntax.Expr) bool {
 	return ok && l.Kind == "Null"
 }
 
-// test gives what a condition, already checked, shows of names when
-// it holds and when it does not (spec.md section 4).
-func (c *checker) test(e syntax.Expr) (holds, not facts) {
-	merge := func(a, b facts) facts {
-		out := maps.Clone(a)
-		if out == nil {
-			return b
-		}
-		maps.Copy(out, b)
-		return out
-	}
-	switch e := e.(type) {
-	case *syntax.Unary:
-		if e.Op == "!" {
-			not, holds = c.test(e.X)
-		}
-	case *syntax.Is:
-		if v := c.narrowable(e.X); v != nil && c.info.Types[e.Type] != unknown {
-			holds = facts{v: c.info.Types[e.Type]}
-		}
-	case *syntax.Binary:
-		xh, xn := c.test(e.X)
-		yh, yn := c.test(e.Y)
-		switch e.Op {
-		case "&&":
-			holds = merge(xh, yh)
-		case "||":
-			not = merge(xn, yn)
-		case "==", "!=":
-			x := e.X
-			if null(x) {
-				x = e.Y
-			} else if !null(e.Y) {
-				break
-			}
-			v := c.narrowable(x)
-			if n, ok := c.info.Types[x].(*Nullable); ok && v != nil {
-				holds = facts{v: n.Elem}
-				if e.Op == "==" {
-					holds, not = nil, holds
-				}
-			}
-		}
-	}
-	return holds, not
-}
-
 func (c *checker) ifExpr(e *syntax.If, want Type, used bool) Type {
 	c.value(e.Cond, tBoolean)
 	holds, not := c.test(e.Cond)
 	then := c.block(e.Then, want, used, holds)
-	switch {
-	case e.Else == nil && used:
-		return c.errorf(e, "if-needs-else", "an if that is used as a value needs an else")
-	case e.Else == nil:
-		if is(then, tNothing) {
-			c.assume(not)
+	var ways []facts // what is known on each way out
+	if !is(then, tNothing) {
+		ways = append(ways, c.left)
+	}
+	if e.Else == nil {
+		if used {
+			return c.errorf(e, "if-needs-else", "an if that is used as a value needs an else")
 		}
+		c.meet(append(ways, not))
 		return tUnit
 	}
 	other := c.block(e.Else, want, used, not)
+	if !is(other, tNothing) {
+		ways = append(ways, c.left)
+	}
+	c.meet(ways)
 	switch {
 	case used:
 		return c.common(e, want, then, other)
 	case is(then, tNothing) && is(other, tNothing):
 		return tNothing
-	case is(then, tNothing):
-		c.assume(not)
-	case is(other, tNothing):
-		c.assume(holds)
 	}
 	return tUnit
 }
@@ -1233,26 +1202,32 @@ func cases(t Type) []string {
 
 func (c *checker) when(e *syntax.When, want Type, used bool) Type {
 	var st Type
-	var subject *Var
 	if e.Subject != nil {
-		st, subject = c.expr(e.Subject, nil), c.narrowable(e.Subject)
+		st = c.expr(e.Subject, nil)
 	}
+	outer := c.scope
 	c.push(nil) // holds what the branches passed have ruled out
-	defer c.pop()
 	covered, total := map[string]bool{}, false
+	var ways []facts // what is known on each way out
 	types := []Type{}
 	for _, b := range e.Branches {
-		var holds, not facts
+		var any []facts
+		var not facts
 		for _, cond := range b.Conds {
-			holds, not = c.cond(cond, st, subject, covered)
-		}
-		if len(b.Conds) != 1 {
-			holds, not = nil, nil
+			h, n := c.cond(cond, st, e.Subject, covered)
+			any, not = append(any, and(not, h)), and(not, n)
 		}
 		total = total || b.Conds == nil
-		types = append(types, c.block(b.Body, want, used, holds))
+		t := c.block(b.Body, want, used, c.or(any...))
+		if types = append(types, t); !is(t, tNothing) {
+			way := c.since(outer)
+			maps.Copy(way, c.left)
+			ways = append(ways, way)
+		}
 		c.assume(not)
 	}
+	rest := c.scope.known
+	c.pop()
 	need := cases(st)
 	need = slices.DeleteFunc(need, func(n string) bool { return covered[n] })
 	switch {
@@ -1270,6 +1245,10 @@ func (c *checker) when(e *syntax.When, want Type, used bool) Type {
 	default:
 		total = cases(st) != nil
 	}
+	if !total {
+		ways = append(ways, rest)
+	}
+	c.meet(ways)
 	if used {
 		return c.common(e, want, types...)
 	}
@@ -1280,8 +1259,8 @@ func (c *checker) when(e *syntax.When, want Type, used bool) Type {
 }
 
 // cond checks one condition of a when's branch, notes what it covers,
-// and gives what it shows of the subject when it is a name.
-func (c *checker) cond(cond *syntax.Cond, st Type, subject *Var, covered map[string]bool) (holds, not facts) {
+// and gives what it shows of names.
+func (c *checker) cond(cond *syntax.Cond, st Type, subject syntax.Expr, covered map[string]bool) (holds, not facts) {
 	switch {
 	case st == nil && cond.Op == "is":
 		c.errorf(cond, "when-branch", "is tests a when's subject, and this when has none: write when (x) { is ... }, or the test whole, x is ...")
@@ -1290,9 +1269,8 @@ func (c *checker) cond(cond *syntax.Cond, st Type, subject *Var, covered map[str
 		return c.test(cond.X)
 	case cond.Op == "is":
 		if n, ok := c.variant(cond.Type, st).(*Named); ok {
-			if covered[n.Decl.Name] = true; subject != nil {
-				holds = facts{subject: n}
-			}
+			covered[n.Decl.Name] = true
+			holds = c.isShows(subject, n)
 		}
 	case cond.Op == "in" || cond.Op == "!in":
 		if r := c.rangeOf(cond.X); r == nil {
@@ -1316,10 +1294,8 @@ func (c *checker) cond(cond *syntax.Cond, st Type, subject *Var, covered map[str
 		}
 		if l, ok := cond.X.(*syntax.Literal); ok {
 			covered[l.Value] = covered[l.Value] || l.Kind == "Boolean" || l.Kind == "Null"
-			if n, ok := st.(*Nullable); ok && l.Kind == "Null" && subject != nil {
-				not = facts{subject: n.Elem}
-			}
 		}
+		return c.equal(subject, cond.X)
 	}
 	return holds, not
 }

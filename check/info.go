@@ -31,11 +31,14 @@ type Info struct {
 	// the same in a += b and in a when's in condition.
 	Calls map[syntax.Node]*Call
 	// Narrowed holds each use of a name, an *syntax.Ident, or of a
-	// path of properties, a *syntax.Select, that is narrowed there,
+	// path of properties, a *syntax.Select or a member of this,
+	// unwritten, that is narrowed there,
 	// and the type it is narrowed to; its Var holds the declared type.
-	// A name that reads a member of this, unwritten, is here with the
-	// type this is narrowed to.
 	Narrowed map[syntax.Node]Type
+	// This holds each name that reads or calls a member of this,
+	// unwritten, where this is narrowed, and the type it is narrowed
+	// to.
+	This map[syntax.Node]Type
 	// Vars holds what a *syntax.ValDecl, *syntax.Param,
 	// *syntax.LambdaParam and *syntax.For declare: one Var, or one
 	// for each name of a destructuring. A *syntax.Lambda that names no

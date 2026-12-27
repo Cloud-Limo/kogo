@@ -440,31 +440,20 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   checking over this.
 - **A name or a path of properties narrows** (15 Nov 2026, reopened 14 Dec 2026; spec 4):
   a local `val`, a parameter or `this`, or a path of a data class's constructor `val`s read
-  from one, but an `Either`'s `value` (DEV-2260), by `!= null`, `== null` and `is`,
-  through `&&`, `||` and `!`, and for the rest of a block when the other branch cannot finish. Neither a name that narrows nor such a
-  path ever changes, so nothing learned is ever forgotten; Kotlin's version is large
-  because it follows `var`s and asks which properties are stable, and Kogo knows by the
-  declaration. In the checker a path is a name of its own in what a test shows, so every
+  from one, but an `Either`'s `value` (DEV-2260). What narrows them, and how far, is
+  "Kogo narrows where Kotlin does" (DEV-2277), below. Neither a name that narrows nor such a
+  path ever changes, so nothing learned is ever forgotten. In the checker a path is a name of its own in what a test shows, so every
   rule of a name holds for it. On 15 Nov only a name narrowed, to be reopened "if ports
   keep binding a path to a `val` only to test it": the port had 3 such `val`s on 27 Nov
   and 16 on 14 Dec, six of them in Kogo written new, 4 with a comment to explain them;
   others took `?:` with a default, wrong wherever the default fails the test. Greg said
   yes on 14 Dec (DEV-1279, DEV-1785). An interface's `val` does not narrow, against the
   Answer's lean: kotlinc refuses the smart cast, since an override may give it a getter
-  (principle 3; `kotlin/refused/interface-val-narrow.kg`). A member of `this` written
-  bare does not narrow, though Kotlin's does: one site in the port met it. Where a test
+  (principle 3; `kotlin/refused/interface-val-narrow.kg`). Where a test
   cannot narrow what it tested, the checker says which and why in place of "test it
   first". `when (val x = e)` stays refused: it fits 1 of the 16 sites, and the path rule
-  covers that one. Not taken: narrowing after `require`, `check` and `ensure`, which
-  Kotlin does. Reopen if ports keep binding a path that is not one of these, or a call's
+  covers that one. Reopen if ports keep binding a path that is not one of these, or a call's
   result, to a `val` only to test it.
-- **Only a statement narrows for the rest of its block** (15 Nov 2026; spec 4): an `if`
-  whose other branch cannot finish, and `x ?: return y`. An `if`, `?:` or `when` used as a
-  value narrows nothing after it, though Kotlin's does: `val p = x ?: return y` gives `p`,
-  and the examples use `p`. Narrowing from a value would have to cover all three forms at
-  once (about 15 lines of checker, 40 of tests) and track what is known after any
-  expression, which the entry above avoids. Reopen if ports keep splitting
-  `val y = if (...) return ... else ...` into two statements.
 - **`Int` or `Long` mixed with `Double` is refused** (15 Nov 2026; spec 3). The two stage-1
   ports wrote one sum both ways, `amount * percent` and `amount.toDouble() * percent`; the
   second shows where cents become a floating-point number. `==` between `Int` and `Long` is
@@ -1868,7 +1857,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   loop that is itself inside the larger expression is allowed. `break` and `continue`
   are written with their loop's label, because a `when` is a Go `switch`.
 - **The checker's facts gained three things**: a name that reads a member of a narrowed
-  `this` is in `Narrowed`, with the type `this` is narrowed to; `Info.Core` is the
+  `this` is in `This`, with the type `this` is narrowed to (in `Narrowed` until DEV-2277,
+  which narrows the member too); `Info.Core` is the
   checker's own file; and `check.Subst` gives a declaration's type as one use reads it.
 - **Refused as not yet emitted**, each with its position (`not-yet-emitted`):
   - a type argument that is nullable where the type parameter is used as `T?`
@@ -10837,3 +10827,41 @@ Reopens if a program needs a longer text of one of the three.
   or a template of its data class, as in Kotlin, and the spec says so
   (the lead's ruling). Not taken: refusing it, 8 lines, where Kotlin
   passes.
+
+## Kogo narrows where Kotlin does (DEV-2277), 27 Dec 2026
+
+Greg's, on DEV-2269's piece 3, from DEV-2223's finding 1.
+
+- **A `val`, a parameter and a path of properties narrow wherever
+  Kotlin narrows them.** It replaces "Only a statement narrows for the
+  rest of its block" (15 Nov), and of "A name or a path of properties
+  narrows" that `require`, `check`, `ensure` and a bare member of `this`
+  do not. Both took a narrower Kogo for a smaller one: but where the
+  wider type also fits the text, `v.label` after
+  `require(v is Viewer.Customer)`, Kogo passed it as another
+  declaration. Not taken: refusing a read where the two differ, which
+  refuses harmless reads as well.
+- **A read of a `var` is refused where Kotlin knows more of it**,
+  `var-narrowed`, by a test or by an assignment, and of a path from one.
+  None of the port's 41 `var`s has such a read. Not taken: narrowing a
+  `var`, which the checker could now do: Greg's ruling was the refusal.
+  The checker follows assignments only to know what to refuse.
+
+The agent's, each as kotlinc 2.4.21 has it:
+
+- **The forms the issue did not list narrow too**: what `b?.price`
+  shows of `b`, a `val` that is another's name or holds a test,
+  `x ?: false`, and `||` where both sides show it. A generator of 3,600
+  functions found no narrowing of Kotlin's that Kogo lacks. Not taken:
+  the listed forms alone, which left the same finding open in the rest.
+- **What the condition of a `while` shows is dropped where the loop has
+  a `break`**, and what a `let` block shows ends with it: Kotlin's own
+  limits, and passing more is text kotlinc refuses (principle 3).
+- **Where a name is known to be null, Kogo leaves its type.** Kotlin's
+  is then `Nothing?`, so a test that contradicts it, `x == 5L` after
+  `x == null`, narrows in Kogo and not in Kotlin. Such code never runs.
+- **`kogo.test`'s `assertNotNull` still does not narrow**: DEV-1471's
+  entry says what reopens it.
+
+Reopens if a port meets a `var-narrowed` whose `val` reads worse than
+the `var`, or if kotlinc's narrowing changes with its version.

@@ -40,11 +40,12 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 	c := &checker{
 		info: &Info{
 			Types: map[syntax.Node]Type{}, Uses: map[syntax.Node]Object{}, Calls: map[syntax.Node]*Call{},
-			Narrowed: map[syntax.Node]Type{}, Vars: map[syntax.Node][]*Var{}, Funcs: map[syntax.Node]*Func{},
+			Narrowed: map[syntax.Node]Type{}, This: map[syntax.Node]Type{}, Vars: map[syntax.Node][]*Var{}, Funcs: map[syntax.Node]*Func{},
 			Classes: map[*syntax.ClassDecl]*TypeDecl{}, Fails: map[syntax.Node]Type{}, SQL: map[*syntax.SQL]*Query{}, APIs: map[*syntax.API]*API{}, Queues: map[*syntax.Queue]*Queue{}, Works: map[*syntax.Work]*WorkList{}, Envs: map[*syntax.File]Type{}, Commands: map[*syntax.Commands]*CommandList{}, Core: core,
 		},
 		pkgs: map[string]*pkg{}, members: map[string][]*Func{}, imports: map[*syntax.File]map[string]*pkg{},
 		core: core, own: own, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, apiNames: map[string]*syntax.API{}, lists: map[*syntax.File]map[string]*syntax.API{},
+		paths: map[path]*Var{}, alias: map[*Var]*Var{}, origins: map[*Var]origin{}, right: map[*syntax.Binary]facts{},
 	}
 	order := map[string]int{}
 	for i, f := range files {
@@ -139,6 +140,13 @@ type checker struct {
 	lambdas    []*syntax.Lambda          // the lambdas around this place
 	acted      bool                      // the fun at hand has called an action
 	paths      map[path]*Var             // each path of properties a test may narrow, as a name of its own
+	alias      map[*Var]*Var             // each local that is another name of a name or a path
+	origins    map[*Var]origin           // what each local was last given
+	right      map[*syntax.Binary]facts  // what is known after the right side of each && and ||
+	left       facts                     // what is known at the end of the block last read
+	around     *scope                    // the scope the innermost loop is in
+	breaks     []facts                   // what is known at each break of that loop
+	target     syntax.Expr               // the name an = being read assigns
 	inTx       int                       // how many of lambdas are handed a Tx
 	acting     map[*syntax.Lambda]string // the lambdas that call an action, and not yet seen passed to the prelude: the action's name
 	raiseDepth int                       // how many of lambdas are outside the raise scope
@@ -914,7 +922,9 @@ func (c *checker) body(f *Func, d *syntax.FunDecl) {
 	for i, p := range d.Params {
 		if p.Default != nil {
 			c.unready = d.Params[i:]
+			c.push(nil) // it may not run, so it shows the body nothing
 			c.value(p.Default, f.Params[i].Type)
+			c.pop()
 			c.unready = nil
 		}
 		c.define(p, f.Params[i])
@@ -1073,7 +1083,9 @@ func (c *checker) conform(td *TypeDecl) {
 		v := c.info.Vars[p][0]
 		if p.Default != nil {
 			c.unready = td.Decl.Params[i:]
+			c.push(nil)
 			c.value(p.Default, v.Type)
+			c.pop()
 			c.unready = nil
 		}
 		arg := &Var{Kind: Param, Name: p.Name, Type: v.Type, Owner: td, Decl: p}

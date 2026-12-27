@@ -227,8 +227,12 @@ func (e *emitter) ident(x *syntax.Ident) string {
 	case *check.Var:
 		switch o.Kind {
 		case check.Property:
-			code, _ := e.thisAt(x)
-			return e.prop(code, o)
+			code, t := e.thisAt(x)
+			code = e.prop(code, o)
+			if n := e.info.Narrowed[x]; n != nil {
+				code = e.narrow(code, check.Subst(o.Type, o.Owner.Params, t.(*check.Named).Args), n)
+			}
+			return code
 		case check.Global:
 			if q, ok := o.Decl.(*syntax.Queue); ok { // a queue's name, as a value
 				return e.qualify(o.Pkg, e.names[q])
@@ -257,7 +261,7 @@ func (e *emitter) ident(x *syntax.Ident) string {
 // thisAt gives this, and its type, where the name id reads a member
 // of it unwritten.
 func (e *emitter) thisAt(id *syntax.Ident) (string, check.Type) {
-	if t := e.info.Narrowed[id]; t != nil {
+	if t := e.info.This[id]; t != nil {
 		return e.narrow("this_", e.this, t), t
 	}
 	return "this_", e.this

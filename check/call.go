@@ -123,6 +123,8 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 		}
 		if safe {
 			rt = nonNull(rt)
+			c.push(c.present(recv)) // the call is made only where recv is not null
+			defer c.pop()
 		}
 		cands = c.methods(rt, name)
 		// In Kotlin, this inside either { } is the Raise, and
@@ -191,6 +193,7 @@ func (c *checker) call(e *syntax.Call, want Type) Type {
 				}
 			}
 		}
+		c.shown(call)
 		if len(e.Args) == 1 {
 			c.setOperand(e.Fun, call, e.Args[0].Value)
 		}
@@ -799,6 +802,7 @@ func (c *checker) ranked(left []candidate, args []*syntax.Arg) (candidate, Type,
 			continue
 		}
 		errs, stmts, acted, tried := c.errs, c.stmts[c.owner], c.acted, len(c.tried)
+		known := maps.Clone(c.scope.known)
 		c.trials++
 		t := c.expr(args[0].Value, want)
 		c.trials--
@@ -808,7 +812,7 @@ func (c *checker) ranked(left []candidate, args []*syntax.Arg) (candidate, Type,
 			}
 			return k, t, true
 		}
-		c.errs, c.acted = errs, acted
+		c.errs, c.acted, c.scope.known = errs, acted, known
 		if len(stmts) < len(c.stmts[c.owner]) {
 			c.stmts[c.owner] = stmts
 		}
@@ -1074,18 +1078,22 @@ func (c *checker) apply(at, where syntax.Node, k candidate, recv syntax.Expr, ty
 			b[p] = c.typ(typeArgs[i])
 		}
 	}
-	// Rule 2: the arguments that are not lambdas.
+	// Rule 2: the arguments that are not lambdas, in the order they are
+	// written and run, since one may show what the next one reads.
+	fills := map[syntax.Expr]*Var{}
 	for i, p := range params {
 		for _, a := range k.placed[i] {
-			if _, read := typed[a]; read || lambdaParam(p, a) != nil {
-				continue
+			if _, read := typed[a]; !read && lambdaParam(p, a) == nil {
+				fills[a] = p
 			}
-			var w Type
-			if !open(p.Type, b) {
-				w = subst(p.Type, b)
-			}
-			typed[a] = c.expr(a, w)
 		}
+	}
+	for _, a := range slices.SortedFunc(maps.Keys(fills), func(a, b syntax.Expr) int { return a.At().Offset - b.At().Offset }) {
+		var w Type
+		if p := fills[a]; !open(p.Type, b) {
+			w = subst(p.Type, b)
+		}
+		typed[a] = c.expr(a, w)
 	}
 	if tp, ts := settle(k, typed); tp != nil {
 		fix := "there is no Any"

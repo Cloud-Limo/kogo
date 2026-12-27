@@ -356,34 +356,45 @@ either: write the type's own name.
 There is one absent value, `null`, and it only inhabits `T?`.
 
 - `x?.f()`, `x ?: y`, `x ?: return y`, `x ?: raise(e)`.
-- A test narrows a name (a smart cast): where `x != null` is known to
-  hold, `x` of type `T?` is a `T`, and where `x is V` is, `x` of a sealed
-  interface type is its variant `V`. So does a path of properties read
-  from a name, such as `input.id` or `booking.row.price`. A name is a
-  local `val` or a parameter, a lambda's included, or `this`;
-  a property is a `val` of a data class's constructor. What may differ
-  at its next read does not narrow: a `var`, an extension `val` (its
-  getter runs each time), an interface's `val` (an override may give it
-  a getter, and Kotlin does not narrow it), a call's result, and a path
-  with `?.` in it. Nor does the `value` of an `Either.Left` or an
+- A test narrows a name (a smart cast), wherever Kotlin's does: where
+  `x != null` is known to hold, `x` of type `T?` is a `T`, and where
+  `x is V` is, `x` of a sealed interface type is its variant `V`. So
+  does a path of properties read from a name, such as `input.id` or
+  `booking.row.price`. A name is a local `val` or a parameter, a
+  lambda's included, or `this`; a property is a `val` of a data class's
+  constructor, and a member of `this` written bare, `price`, is
+  `this.price`. After `val q = x`, with no type stated, `q` and `x` are
+  two names of one value, and a test of either narrows both.
+- What may differ at its next read does not narrow: an extension `val`
+  (its getter runs each time), an interface's `val` (an override may
+  give it a getter), a call's result, a top-level `val`, and a path with
+  `?.` in it. Nor does the `value` of an `Either.Left` or an
   `Either.Right`, which is Arrow's property: Kotlin narrows no other
-  module's. Nor does a member of `this` written bare, `price`
-  for `this.price`, though Kotlin narrows it: write `this.price`. The
-  checker names which of these a path is: bind it to a `val` first.
-- The tests are `x != null`, `x == null` and `x is T`, joined by `&&`,
-  `||` and `!`, and the `is` and `null` branches of `when (x)`. In
-  `a && b`, `b` is read knowing `a` holds; in `a || b`, knowing it does
-  not.
-- A narrowing holds in the branch where the test's outcome is known.
-  Two statements narrow for the rest of the block: an `if` whose other
-  branch cannot finish, and a `?:` whose right side cannot, as
-  `x ?: return y` and `x ?: error("why")`. After
-  `if (x == null) return y`, or either of those statements, `x` is a
-  `T`. Nothing used as a value narrows past itself, though Kotlin's
-  does: after `val p = x ?: return y` it is `p` that is a `T`, and `x`
-  is still a `T?`. Inside `x?.let { }` the lambda's parameter is a `T`.
-- `require`, `check` and `ensure` do not narrow, though Kotlin's do:
-  write `val y = x ?: error("why")`, or `?: raise(e)`.
+  module's. The checker names which of these a path is: bind it to a
+  `val` first.
+- A `var` does not narrow, though Kotlin's does: where Kotlin knows
+  more of a `var`, or of a path read from one, than its type says, from
+  a test or from an assignment, a read of it is refused,
+  `var-narrowed`, since the same text could name another declaration.
+  Bind the value to a `val`, and test and read that.
+- The tests are `x != null`, `x == null`, `x == y` where `y` is not
+  null, and `x is T`, joined by `&&`, `||` and `!`; the branches of a
+  `when (x)`; and `x ?: false`. A `val` that holds a test stands for
+  it: after `val ok = x != null`, `if (ok)` narrows `x`. What `b?.price`
+  shows by not being null, or by being a `V`, it shows of `b` and
+  `b.price` too, though `b?.price` itself stays a `T?`. In `a && b`, `b`
+  is read knowing `a` holds; in `a || b`, knowing it does not.
+- A narrowing holds wherever every way there has shown it: in the
+  branch where the test's outcome is known, and after an `if`, a `when`,
+  a `?:` or a `while`, a value or a statement, what each way that goes
+  on left known. So after `if (x == null) return y`, `x ?: return y` or
+  `val p = x ?: return y`, `x` is a `T`. After a `while` that holds a
+  `break`, only what each `break` knew counts, and only of
+  `while (true)`, as in Kotlin.
+- After `require(c)`, `check(c)` and `ensure(c)`, `c` holds, and after
+  `ensureNotNull(x)`, `x` is a `T`. Inside `x?.let { }` the lambda's
+  parameter is a `T`, and so is `x`. What a lambda's own block shows
+  ends with it.
 - `x ?: error("message")` gives a `T` or panics: null there is a bug
   (section 8). `!!`, `requireNotNull` and `checkNotNull` do not exist,
   and a test file has `assertNotNull(x)` (`prelude/test.kg`).

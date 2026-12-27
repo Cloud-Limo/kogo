@@ -11386,12 +11386,13 @@ things of the application, and either left the row owed or claimed: its
 row's reader, and a row that a foreign key names not to be locked.
 
 - **The last transaction marks the row by its id and does not read it**;
-  its alert's row is the whole row as Postgres writes it. Not taken: the
-  effect's own columns alone, by the statement that reads the data class,
-  which shows an alert no column the application did not name, but fails
-  where that statement is what failed, as after a column is dropped under
-  a running worker; the id alone, which tells the reader of the alert
-  less.
+  its alert's row is the data class's columns as Postgres writes them, by
+  the statement the checker checked. Not taken: the whole row, which
+  shows in an alert a column that the application left out of its class to
+  keep it from one, as a mail's bytes; the id alone, which tells the
+  reader of the alert less. Where a column is dropped under a running
+  worker that statement fails, and the row stays owed, for the worker of
+  the new schema: failing it would fail every row of the queue.
 - **Each failing transaction updates the row once**, for a second update
   has Postgres check its foreign keys again. So the claim is one update,
   the count with `claimed_at`, inside `prepare`'s savepoint: a refusal or
@@ -11410,4 +11411,4 @@ row's reader, and a row that a foreign key names not to be locked.
   statement's tables. Not taken: a primary key, which refuses a table
   whose `id` is unique by an index.
 
-Reopens if an application's alert must not show a whole row.
+Reopens if a row that Postgres cannot read by its class's columns must fail.

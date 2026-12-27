@@ -44,8 +44,8 @@ sealed interface Failure {
 // What the runner knows of a row that failed for good, for the work
 // list's alert function: table, id and reset, the statement that
 // offers the row again, are an effect's, and null for a job's; row is
-// the row as text, its data class's, or the whole row as Postgres
-// writes it where the runner failed it without reading it (spec 18.4);
+// the row as text, its data class's, or that class's columns as
+// Postgres writes them where the row could not be read (spec 18.4);
 // recovery is the queue's own words, or null.
 data class Alert(val queue: String, val table: String?, val id: String?, val row: String,
                  val cause: String, val recovery: String?, val reset: String?)

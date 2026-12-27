@@ -665,7 +665,6 @@ func (e Effect[Env, V, Row, P, R]) Queue() Queue[Env] {
 type claimed struct {
 	id       any
 	text     string
-	whole    string // the row as Postgres writes it, read in apart alone
 	attempts int32
 	at       time.Time
 }
@@ -717,10 +716,11 @@ func Reset(table, id string) string {
 // limit it panics with an untold, and apart fails the row without them.
 // A nil row, apart's, is read here once it is marked, but where neither
 // is called: the application's reader may be what failed, so that alert
-// holds the row as Postgres writes it.
+// holds the same columns as Postgres writes them, and no other, which
+// the application may keep from an alert.
 func (e Effect[Env, V, Row, P, R]) fail(r *Runner[Env], t kogo.Tx, c *claimed, attempts int, row *Row, why Failure, cause string, out Outcome) (Outcome, *Alert) {
 	cause = stored(cause)
-	kogo.Tx_Execute(t, "update "+e.Table+" set attempts = $3, failed = true, claimed_at = null, last_error = $2 where id = $1", c.id, cause, attempts)
+	kogo.Tx_Execute(t, "update "+e.Table+" set failed = true, attempts = $3, claimed_at = null, last_error = $2 where id = $1", c.id, cause, attempts)
 	var words *string
 	var panicked any
 	if !r.unmarked {
@@ -747,9 +747,11 @@ func (e Effect[Env, V, Row, P, R]) fail(r *Runner[Env], t kogo.Tx, c *claimed, a
 		return out, nil
 	}
 	reset := Reset(e.Table, c.text)
-	shown := c.whole
+	var shown string
 	if row != nil {
 		shown = rt.ToString(*row)
+	} else { // (t.*), since t alone is a column where the row has one so named
+		shown = kogo.Tx_Query(t, "select (t.*)::text from ("+e.Select+" where id = $1) t", func(scan kogo.Scan) (s string) { scan(&s); return s }, c.id)[0]
 	}
 	alert := &Alert{Queue: e.Name, Table: &e.Table, Id: &c.text, Row: shown, Cause: cause, Recovery: words, Reset: &reset}
 	r.tell(&t, alert)
@@ -799,13 +801,9 @@ func (e Effect[Env, V, Row, P, R]) apart(r *Runner[Env], v V, p any, c *claimed,
 	var served Served
 	fail := func(t kogo.Tx) Served {
 		e.enter(t, r.Env, v)
-		// Not t::text, which is a column's where the table has one named t.
-		found := kogo.Tx_Query(t, "select (t.*)::text from "+e.Table+" t where id = $1 and done_at is null and not failed and "+still+" for update",
-			func(scan kogo.Scan) (whole string) { scan(&whole); return whole }, append([]any{c.id}, args...)...)
-		if len(found) == 0 {
+		if !kogo.Tx_Exists(t, "select from "+e.Table+" where id = $1 and done_at is null and not failed and "+still+" for update", append([]any{c.id}, args...)...) {
 			return Served{Outcome: Outcome_Broken}
 		}
-		c.whole = found[0]
 		failed, alert := e.fail(r, t, c, int(c.attempts)+1, nil, why, cause, out)
 		return Served{Outcome: failed, Alert: alert}
 	}

@@ -287,8 +287,8 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   the cause says that they wrote nothing (DEV-2162). Nor does that one
   read the row as the steps' data class, which may be what failed, as
   where a `List<String>`'s array holds a NULL: it marks the row by its
-  `id`, and the alert's row is the whole row as Postgres writes it
-  (DEV-2255). The row is left as
+  `id`, and the alert's row is the data class's columns, and no other,
+  as Postgres writes them (DEV-2255). The row is left as
   it is, and that is logged, only where that one fails as well, where
   the connection ends, or where another worker has served the row since.
 - **A stop.** A runner whose context ends starts no further pass, and

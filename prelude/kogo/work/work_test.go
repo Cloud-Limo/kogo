@@ -110,7 +110,7 @@ func tagged(t *testing.T, attempts int) *stage {
 		return d
 	}
 	s := open(t, attempts, e.Queue())
-	s.exec("alter table parcel_dispatch add t text[] not null default '{}'") // t, the name the runner gives the table
+	s.exec("alter table parcel_dispatch add t text[] not null default '{}'") // t, the name the runner gives the row
 	s.parcel(1, "1 High St", true)
 	s.parcel(2, "2 High St", true)
 	return s
@@ -841,7 +841,7 @@ func TestEffect(t *testing.T) {
 				s.want("logged", s.logged.String(), "work: an effect's transaction failed outside its step, and its row is left as it is: another worker has served it since\n")
 			}
 		}},
-		{"a row its reader refuses: it is failed as not made, act is never called, its alert holds the row as Postgres writes it, and the row behind it is served", func(t *testing.T) {
+		{"a row its reader refuses: it is failed as not made, act is never called, its alert holds the columns of its data class as Postgres writes them and no other, and the row behind it is served", func(t *testing.T) {
 			s := tagged(t, 3)
 			s.exec(unreadable, id(1))
 			s.want("outcome", s.at(0, "bookCourier"), Outcome_NotMade)
@@ -850,7 +850,7 @@ func TestEffect(t *testing.T) {
 			if len(s.alerts) != 1 {
 				t.Fatalf("alerts: got %d, want 1", len(s.alerts))
 			}
-			s.want("the alert's row", s.alerts[0].Row, "("+id(1)+`,"2026-11-23 09:00:00+00",`+id(1)+`,,,0,,,f,,,,"{a,NULL}")`)
+			s.want("the alert's row", s.alerts[0].Row, "("+id(1)+","+id(1)+`,"{a,NULL}")`)
 			s.want("the row behind it", s.at(0, "bookCourier"), Outcome_Done)
 			s.want("calls", s.calls, []string{id(2)})
 		}},

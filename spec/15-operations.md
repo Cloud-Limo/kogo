@@ -136,10 +136,13 @@ an operation, a `Refused` that names the box it is about:
   row of a list.
 - Gated work takes no `Request`, `Tx` or `Db`: its gate has read the
   request, and the gate's answer is all it is handed. So a gate
-  answers none of the three either (`gate`). It answers a call
-  (15.7), a data class of the application's that holds the
-  transaction in a plain property beside what the gate found, or the
-  facts alone, as `data class Enrolling(val subject: String)`.
+  answers none of the three either, nor one that is nullable or in a
+  `Pair`, a `List` or another type of Kotlin's, as `Tx?` or
+  `List<Request>` (`gate`). It answers no `Either`, and none in any
+  type's argument (`gate`): the gate unwraps it, with `.bind()`. It
+  answers a call (15.7), a data class of the application's that holds
+  the transaction in a plain property beside what the gate found, or
+  the facts alone, as `data class Enrolling(val subject: String)`.
 - A row whose work is an `action fun` names a gate whose answer holds
   no transaction (`action-gate`, 15.7): the work runs after that
   transaction has ended (15.3), so its gate answers the facts the

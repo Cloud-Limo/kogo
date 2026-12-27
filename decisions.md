@@ -9767,14 +9767,14 @@ from `kogo.text` to `kogox.scan`, `x/scan`:
 ## Kogo's merge check is its own command (DEV-1855), 17 Dec 2026
 
 `mise run merge-check` runs what the pipeline's clerk ran for a Kogo
-PR (its `linear-merge-check` at e7578f3), in its order and on its
-conditions, so that a new check is a change here (DEV-1850, ruling 6).
+PR (its `linear-merge-check` at e7578f3), on its conditions, so that a
+new check is a change here (DEV-1850, ruling 6).
 `internal/mergecheck` tests it with a stub `mise`.
 
 - The cusoon2 checkout comes from the environment, `CUSOON2`, and only
-  a PR that changes more than `.md` files needs it; without it the
-  command fails before any check, naming test-kogo. Not taken: an
-  argument, or a default path, which differs between the dev VM
+  a PR that changes more than `.md` files needs it, or `main`; without
+  it the command fails before any check, naming test-kogo. Not taken:
+  an argument, or a default path, which differs between the dev VM
   (`~/Dev/cusoon2-tasks`) and a run's VM (`~/cusoon2`).
 - Left to the caller, as fetching and merging `main` are: `mise
   install`, the `git pull --ff-only` of the cusoon2 checkout, and
@@ -11191,3 +11191,28 @@ refused it, and the diff chose no `x`, `kotlin` or `test-kogo`.
   which would hold every merge for a commit nobody can take back.
 
 Reopens if merges reach `main` by a rebase, several commits at a time.
+
+## The merge check's parts run side by side (DEV-2359), 28 Dec 2026
+
+`mise run merge-check` starts its parts at once and waits for them all,
+since its length is added to each review. This replaces DEV-1855's "in
+its order", where the first failure stopped the rest.
+
+- `go test` waits for `testdb`, which drops and makes the database it
+  uses; nothing else shares one. Not taken: `x` after `go test`, since
+  `x/`'s tests open no database.
+- A failure does not stop the others: the last line names the first
+  check that failed in the script's order, not the first to end, so
+  that the same faults give the same line. Not taken: ending at the
+  first failure, sooner but by chance.
+- A part that passes prints when it started and how long it took, and
+  its output is dropped. Not taken: printing it, which would bury a
+  failed part's.
+- On `main`'s own commit every part runs, whatever the merge changed,
+  since the poller takes its pass as the whole commit's and lifts the
+  hold an earlier merge left. This replaces the diff's choice there
+  (DEV-2355), which still stands on a branch. Not taken: the diff from
+  the last green commit, which the poller knows and Kogo does not.
+
+Reopens if a part comes to share a database, a port or a file with
+another.

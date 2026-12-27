@@ -6,9 +6,11 @@
 #
 #     CUSOON2=<a cusoon2 checkout> mise run merge-check
 #
-# Each check runs in this order, and the first that fails stops it, with
-# `merge-check: fail: <check>: <why>` as the last line it prints (mise
-# adds its own after), and exit 1:
+# The checks run side by side, but go test after testdb, whose database it
+# uses. Each says when it starts and ends. Once all have ended, the output
+# of each that failed is printed whole, one after another, and the last
+# line (mise adds its own after) is `merge-check: fail: <check>: <why>`
+# for the first of them in this order, with exit 1:
 #
 # - mise run testdb, then go test -count=1 ./... (named `go test`): Go's
 #   test cache sees neither the Go a test builds nor the database
@@ -21,7 +23,8 @@
 #   which must end `test-kogo: ... pass`
 #
 # The last two run unless the diff changes only .md files, and only
-# they need CUSOON2. The diff is HEAD's from mise-tasks/merge-base:
+# test-kogo needs CUSOON2. On main's own commit every check runs, whatever
+# the diff: a pass there says the whole commit is good. The diff is HEAD's from mise-tasks/merge-base:
 # origin/main on a branch, the merge's first parent on main. Fetching,
 # merging main, pulling CUSOON2 and mise install are the caller's. On a pass
 # the last line is `merge-check: pass`, after kotlin's and test-kogo's
@@ -29,16 +32,16 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 tree=$PWD
-out=$(mktemp); trap 'rm -f "$out"' EXIT
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
-fail() { echo "merge-check: fail: $1: $2" >&2; exit 1; }
+fail() { echo "merge-check: fail: $1: $2" | tee "$out.fail" >&2; exit 1; }
 
-# check NAME COMMAND...: run it, its output shown and kept in $out.
+# check NAME COMMAND...: run it, its output kept in $out.
 check() {
-    local name=$1; shift
+    local name=$1 code=0 from=$SECONDS; shift
     echo "merge-check: $name: $*" >&2
-    "$@" 2>&1 | tee "$out"
-    local code=${PIPESTATUS[0]}
+    "$@" >"$out" 2>&1 || code=$?
+    echo "merge-check: $name: ended in $((SECONDS - from)) s" >&2
     [ "$code" -eq 0 ] || fail "$name" "exit $code"
 }
 
@@ -60,6 +63,7 @@ ends() {
     done <<<"$last"
 }
 
+out=$tmp/diff
 base=$(mise-tasks/merge-base) || fail "diff" "mise-tasks/merge-base"
 paths=$(git diff --name-only --no-renames "$base...HEAD") || fail "diff" "git diff $base...HEAD"
 md_only=yes kogox=
@@ -68,27 +72,56 @@ while IFS= read -r path; do
     [[ $path == *.md ]] || md_only=
     case $path in go.mod | x/* | syntax/* | check/* | emit/* | rt/* | prelude/* | cmd/kogo/*) kogox=yes ;; esac
 done <<<"$paths"
+[ "$base" = origin/main ] || { md_only=; kogox=yes; } # main's own commit
 [ -f x/go.mod ] || kogox=
 if [ -z "$md_only" ] && ! { [ -n "${CUSOON2:-}" ] && mise -C "$CUSOON2" tasks info test-kogo >/dev/null 2>&1; }; then
     fail "test-kogo" "set CUSOON2 to a cusoon2 checkout, whose mise has test-kogo; it is '${CUSOON2:-}'"
 fi
 
-check "mise run testdb" mise run testdb
-check "go test" mise exec -- go test -count=1 ./...
-[ -n "$kogox" ] && check "mise run x" mise run x
-check "mise run leaks" mise run leaks
-[ "$(grep -o 'no leaks found' "$out" | wc -l)" -eq 3 ] || fail "mise run leaks" "did not end \`no leaks found\` three times"
-summary=()
-if [ -n "$md_only" ]; then
-    summary+=("checks skipped: the PR changes only .md files")
-else
+# The parts, each run in a subshell of its own, where fail ends it alone;
+# what a part writes to $out.said is printed on a pass.
+tests() {
+    check "mise run testdb" mise run testdb
+    check "go test" mise exec -- go test -count=1 ./...
+}
+kogox() { check "mise run x" mise run x; }
+leaks() {
+    check "mise run leaks" mise run leaks
+    [ "$(grep -o 'no leaks found' "$out" | wc -l)" -eq 3 ] || fail "mise run leaks" "did not end \`no leaks found\` three times"
+}
+kotlin() {
     check "mise run kotlin" mise run kotlin
     ends "mise run kotlin" '([0-9]+) cases of [0-9]+ names, 0 differ' 'deviations: kotlinc refuses all [0-9]+' \
         'refused: kotlinc and kogo check refuse all [0-9]+'
-    summary+=("mise run kotlin: $(paste -sd '|' <<<"$last" | sed 's/|/ · /g')")
+    echo "mise run kotlin: $(paste -sd '|' <<<"$last" | sed 's/|/ · /g')" >"$out.said"
+}
+test_kogo() {
     check "test-kogo" env KOGO="$tree" mise -C "$CUSOON2" run test-kogo
     ends "test-kogo" 'test-kogo: .* pass'
-    summary+=("test-kogo: $last")
+    echo "test-kogo: $last" >"$out.said"
+}
+
+parts=(tests ${kogox:+kogox} leaks)
+[ -n "$md_only" ] || parts+=(kotlin test_kogo)
+pids=() first=
+for part in "${parts[@]}"; do
+    out=$tmp/$part
+    "$part" &
+    pids+=($!)
+done
+for i in "${!parts[@]}"; do
+    wait "${pids[i]}" && continue
+    out=$tmp/${parts[i]}
+    why=$(cat "$out.fail" 2>/dev/null) || why="merge-check: fail: ${parts[i]}: killed"
+    first=${first:-$why}
+    # The part's output from here to the next such line, or to the last.
+    printf '\n=== %s\n' "$why" >&2
+    cat "$out" >&2
+done
+[ -z "$first" ] || { printf '\n%s\n' "$first" >&2; exit 1; }
+if [ -n "$md_only" ]; then
+    echo "checks skipped: the PR changes only .md files"
+else
+    cat "$tmp/kotlin.said" "$tmp/test_kogo.said"
 fi
-printf '%s\n' "${summary[@]}"
 echo "merge-check: pass"

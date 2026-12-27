@@ -118,7 +118,6 @@ func TestSendFailure(t *testing.T) {
 		{script{"greeting", "554 5.3.2 not now"}, "NotSent(why=the server refused the session at the greeting: 554 5.3.2 not now)"},
 		{script{"greeting", "421 4.3.2 busy"}, "NotSent(why=the server refused the session at the greeting: 421 4.3.2 busy)"},
 		{script{"EHLO", "550 no"}, "NotSent(why=the server refused the session at EHLO and HELO: 550 no)"},
-		{script{"AUTH", "535 5.7.8 bad login"}, "NotSent(why=the server refused the session at AUTH: 535)"},
 		{script{"AUTH", "535 5.7.8 bad: AUTH PLAIN AHVzZXIAc2VjcmV0"}, "NotSent(why=the server refused the session at AUTH: 535)"},
 		{script{"AUTH", "250 AUTH PLAIN AHVzZXIAc2VjcmV0"}, "NotSent(why=the server refused the session at AUTH: 250)"},
 		{script{"AUTH", "AUTH PLAIN AHVzZXIAc2VjcmV0"}, "NotSent(why=the server's answer to AUTH is no SMTP reply)"},

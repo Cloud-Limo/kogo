@@ -3202,8 +3202,9 @@ The three entries of 18 Nov 2026 are built as they say. What they left open:
 - **A header's non-ASCII words are B-encoded, never Q**, 39 bytes a word so that one fits
   after `Reply-To: `. An ASCII name or subject is folded at spaces and not encoded (Ruling
   on PR 103), unless it holds `=?`, which a reader decodes even inside quotes, or a run of
-  over 60 characters with no space, which no fold fits: then it is encoded words. A header
-  is never folded before its first word. Not taken: Q-encoding as `net/mail` writes it.
+  over 60 characters with no space, which no fold fits, or folding would leave a line of
+  spaces alone (DEV-2262, below): then it is encoded words. A header is never folded before
+  its first word. Not taken: Q-encoding as `net/mail` writes it.
 - **A control character in a name or subject is written as a space**, CR and LF
   included, so that no reader gives one back to put in a header of its own. Not taken:
   refusing it, which a person could then cause.

@@ -130,3 +130,20 @@ func TestRandomDigits(t *testing.T) {
 	}()
 	RandomDigits(-1)
 }
+
+// A random text of 65,536 is made, and one longer panics (spec 8).
+func TestRandomPastCap(t *testing.T) {
+	for name, random := range map[string]func(int32) string{"randomString": RandomString, "randomDigits": RandomDigits} {
+		if n := len(random(65536)); n != 65536 {
+			t.Errorf("%s(65536) is %d long", name, n)
+		}
+		func() {
+			defer func() {
+				if r := recover(); r != name+"'s length 65537 is past 65536" {
+					t.Errorf("%s(65537) panics with %v", name, r)
+				}
+			}()
+			random(65537)
+		}()
+	}
+}

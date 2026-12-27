@@ -1029,10 +1029,13 @@ func String_Lines(this string) List[string] {
 }
 
 // String_PadStart counts in UTF-16 units and panics with Kotlin's
-// message for a negative length.
+// message for a negative length, and with Kogo's past rt.MaxLength.
 func String_PadStart(this string, length int32, padChar *rt.Char) string {
 	if length < 0 {
 		panic(fmt.Sprintf("Desired length %d is less than zero.", length))
+	}
+	if length > rt.MaxLength {
+		panic(fmt.Sprintf("Desired length %d is past %d.", length, rt.MaxLength))
 	}
 	pad := rt.Char(' ')
 	if padChar != nil {

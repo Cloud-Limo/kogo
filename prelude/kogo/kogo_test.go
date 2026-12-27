@@ -832,6 +832,7 @@ func TestCheckPool(t *testing.T) {
 		{func(c *pgxpool.Config) { c.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec }, "the pool's default_query_exec_mode is exec"},
 		{options("standard_conforming_strings=off"), "the pool's sessions have standard_conforming_strings off, not on"},
 		{options("client_encoding=LATIN1"), "the pool's sessions have client_encoding LATIN1, not UTF8"},
+		{options("transform_null_equals=on"), "the pool's sessions have transform_null_equals on, not off"},
 		{options("no_such_setting=1"), "the pool gave no connection to ask"},
 	} {
 		cfg := tested.Config()
@@ -844,7 +845,7 @@ func TestCheckPool(t *testing.T) {
 					t.Errorf("CheckPool says %s, want %s", p, c.want)
 				}
 			}()
-			CheckPool(pool)
+			CheckPool(pool, true)
 		}()
 		pool.Close()
 	}

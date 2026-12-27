@@ -1963,6 +1963,21 @@ func (s *stage) proxied(max int32, line func(client, server net.Conn)) *pgxpool.
 	return p
 }
 
+// Run refuses, before it serves a row, a pool that reads a statement
+// otherwise than kogo check did (spec/15-operations.md 15.5).
+func TestRunChecksDb(t *testing.T) {
+	s := open(t, 3)
+	s.parcel(1, "1 High St", true)
+	s.r.Db = kogo.NewDb(ctx, s.second(4, "standard_conforming_strings", "off"))
+	ctx, stop := context.WithTimeout(ctx, 2*time.Second) // a runner that starts is stopped
+	defer stop()
+	defer func() {
+		s.want("refused", strings.HasPrefix(fmt.Sprint(recover()), "the pool's sessions have standard_conforming_strings off"), true)
+		s.want("row", s.row(1), "attempts 0 next +0")
+	}()
+	s.r.Run(ctx)
+}
+
 // List.Alert runs the alert the list was made with, and gives its
 // Left as a failure.
 func TestListAlert(t *testing.T) {

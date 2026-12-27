@@ -305,6 +305,9 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   as Postgres writes them (DEV-2255). The row is left as
   it is, and that is logged, only where that one fails as well, where
   the connection ends, or where another worker has served the row since.
+- **The start.** `Run` checks its `Db`'s pool before it serves a row,
+  and panics on one that Kogo refuses, or that gives no connection
+  (15.5). A database that ends later is waited for, as above.
 - **A stop.** A runner whose context ends starts no further pass, and
   the pass in flight runs its rows to their record on a context the
   stop does not end, whatever `main` handed over (DEV-1563, DEV-1572).

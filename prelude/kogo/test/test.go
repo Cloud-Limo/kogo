@@ -118,9 +118,10 @@ type Failure struct {
 // for any. When kogo test names files in KOGO_TEST_ONLY, those alone
 // run, Unreached and Unread, which read the whole run, are not asked,
 // and the last line, whatever failed, says the run was partial. It panics on a pool the handler would refuse
-// (kogo.CheckPool), so that tests run as the program does.
+// (kogo.CheckPool), so that tests run as the program does, but for the
+// role it logs in as, which is not asked about.
 func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, envs ...any) (failed int) {
-	kogo.CheckPool(pool)
+	kogo.CheckPool(pool, false)
 	c := &copies{pool: pool, template: Template}
 	defer c.end(ctx)
 	writes.Lock()

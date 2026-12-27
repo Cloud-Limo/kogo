@@ -281,8 +281,8 @@ func (c *checker) thisMember(at syntax.Node, name string, val bool, args int, fo
 	// A variant's member, which Kotlin reads wherever it knows this is
 	// that variant, after a test Kogo does not narrow by (spec.md 4).
 	if n, ok := this.(*Named); ok {
-		if v := variantHas(n, name, val); v != "" {
-			c.errorf(at, "this-member", "in Kotlin %s here is %s's own wherever it knows this is one, after a test Kogo does not narrow by (spec.md 4), and Kogo reads the top-level %s: rename one, or write this.%s inside a test of this", name, v, name, name)
+		if v := variantHas(n, name, val, false); v != nil {
+			c.errorf(at, "this-member", "in Kotlin %s here is %s's own wherever it knows this is one, after a test Kogo does not narrow by (spec.md 4), and Kogo reads the top-level %s: rename one, or write this.%s inside a test of this", name, v.Name, name, name)
 			return true
 		}
 	}
@@ -341,14 +341,18 @@ func (c *checker) scopes(f *Func) bool {
 }
 
 // extends reports whether Kotlin finds the extension f on an implicit
-// this, the raise scope or the receiver around this place.
+// this, the raise scope or the receiver around this place, or on a
+// variant of it, which Kotlin may know this to be (spec.md 4).
 func (c *checker) extends(f *Func) bool {
 	this := c.this()
 	if c.scopes(f) || this == nil || f.Receiver == nil || f.Receiver == unknown || c.raised(f.Receiver) != nil || c.otherTx(f) {
 		return c.scopes(f)
 	}
 	_, ok := c.receives(f, this, true)
-	return ok
+	return ok || slices.ContainsFunc(variants(this), func(v *Named) bool {
+		_, ok := c.receives(f, v, true)
+		return ok
+	})
 }
 
 // called reports whether name(args) could call f, by the count and the
@@ -371,6 +375,8 @@ func (c *checker) extended(at syntax.Node, name string, fits func(*Func) bool) b
 			on := "this"
 			if c.scopes(f) {
 				on = "the raise scope, which this is inside either { } or db.tx { }"
+			} else if _, ok := c.receives(f, c.this(), true); !ok {
+				on = f.Receiver.String() + ", which this may be after a test Kogo does not narrow by (spec.md 4)"
 			}
 			c.errorf(at, "ambiguous-call", "in Kotlin %s here can be the extension of that name on %s, and Kogo reads the top-level %s: rename one", name, on, name)
 			return true

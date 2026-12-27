@@ -1,0 +1,59 @@
+// kotlinc accepts it, kogo check refuses lines 8, 21, 22, 37, 38, 43, 45, 52, 54
+// DEV-2326's five shapes. The fun under each means the first of its two
+// in Kotlin, which knows the narrower type, and in Kogo the other.
+package refused
+
+// A variant's property, and the prelude's extension on any type.
+sealed interface P {
+    data class C(val also: ((P) -> Unit) -> P) : P
+    data object No : P
+}
+fun property(v: P): P {
+    require(v is P.C) { "no" }
+    return v.also { }
+}
+
+// A variant's member, and the program's extension on any type.
+sealed interface V {
+    data class C(val label: () -> String, val n: Int) : V
+    data object No : V
+}
+fun <T> T.label(): String = "any"
+val <T> T.n: Int
+    get() = 0
+fun member(v: V): String {
+    require(v is V.C) { "no" }
+    return "${v.label()} ${v.n}"
+}
+
+// An extension on a variant, and the top level's.
+val tag: String = "top"
+fun act(): String = "top"
+val V.C.tag: String
+    get() = "variant"
+fun V.C.act(): String = "variant"
+fun V.bare(): String {
+    require(this is V.C) { "no" }
+    val t = tag
+    return t + act()
+}
+
+// A constructor and a fun, each the narrower once.
+data class G(val x: Long)
+fun G(x: Long?): String = "fun $x"
+data class H(val x: Long?)
+fun H(x: Long): String = "fun $x"
+fun built(x: Long?): String {
+    require(x != null) { "no" }
+    return "${G(x)} ${H(x)}"
+}
+
+// Two that meet by name, and two with a trailing lambda.
+fun named(b: String, a: Long): String = "sure $b $a"
+fun named(a: Long?, b: String): String = "maybe $b $a"
+fun trailing(x: Long, k: Int = 0, f: () -> String): String = "sure $x $k ${f()}"
+fun trailing(x: Long?, f: () -> String): String = "maybe $x ${f()}"
+fun called(x: Long?): String {
+    require(x != null) { "no" }
+    return named(a = x, b = "") + trailing(x) { "" }
+}

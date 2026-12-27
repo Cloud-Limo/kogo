@@ -27,6 +27,9 @@ fi
 # A directory under builtins is a package of its own (DEV-1780,
 # DEV-1793).
 for f in builtins/*.kg builtins/*/*.kg; do cp "$f" "_work/$(basename "$f" .kg).kt"; done
+# A typealias reaches no nested class, so either.kt, which names Either's
+# variants, imports Arrow's own Either, on its package line.
+sed -i 's/^package builtins$/&; import arrow.core.Either/' _work/either.kt
 kotlinc -nowarn -cp "$arrow" _work/*.kt main.kt kogo.kt text.kt time.kt math.kt round.kt arrow.kt wire.kt -d _work/kotlin.jar
 kotlin -cp "_work/kotlin.jar:$arrow" MainKt _work/cases > _work/kotlin
 

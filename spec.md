@@ -364,7 +364,9 @@ There is one absent value, `null`, and it only inhabits `T?`.
   at its next read does not narrow: a `var`, an extension `val` (its
   getter runs each time), an interface's `val` (an override may give it
   a getter, and Kotlin does not narrow it), a call's result, and a path
-  with `?.` in it. Nor does a member of `this` written bare, `price`
+  with `?.` in it. Nor does the `value` of an `Either.Left` or an
+  `Either.Right`, which is Arrow's property: Kotlin narrows no other
+  module's. Nor does a member of `this` written bare, `price`
   for `this.price`, though Kotlin narrows it: write `this.price`. The
   checker names which of these a path is: bind it to a `val` first.
 - The tests are `x != null`, `x == null` and `x is T`, joined by `&&`,
@@ -570,7 +572,13 @@ an element, which section 12 refuses.
 Where the receiver, the count and the names leave one candidate, each
 argument is read as that candidate's parameter wants it, so a whole-number literal
 is a `Long` for a `Long` parameter. Where they leave several, each
-argument is read on its own first. A name in a body is a local before
+argument is read on its own first. There `1 + 2` and `listOf(1, 2)`
+hold `Int`s, where Kotlin may give them the `Long`s that a parameter
+wants. So where one candidate is left, and another would fit too were
+`Int` and `Long` one type in each argument with a whole-number literal
+anywhere in it and an `Int` in its type, the call is `ambiguous-call`,
+unless both are the prelude's: bind the argument to a `val` first, or
+rename one. A name in a body is a local before
 it is anything declared outside, and a value's own property or
 interface `fun` before an extension of the same name. So, as in
 Kotlin, a call `name(x)` or `v.name(x)` of a property that holds a

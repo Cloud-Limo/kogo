@@ -212,7 +212,7 @@ func (c *checker) operation(row *syntax.Row, env func(*syntax.Ident, *Func, *rol
 }
 
 // bare reports whether t is a transaction, a Db or a Request, or holds
-// one as an argument of a type of Kotlin's, as List<Tx> does. The
+// one as an argument of a type of package kogo, as List<Tx> does. The
 // application's own Box<Tx> is a call, which may hold its transaction.
 func (c *checker) bare(t Type) bool {
 	n, ok := nonNull(t).(*Named)

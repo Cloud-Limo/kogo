@@ -137,7 +137,7 @@ an operation, a `Refused` that names the box it is about:
 - Gated work takes no `Request`, `Tx` or `Db`: its gate has read the
   request, and the gate's answer is all it is handed. So a gate
   answers none of the three either, nor one that is nullable or in a
-  `Pair`, a `List` or another type of Kotlin's, as `Tx?` or
+  `Pair`, a `Triple`, a `List`, a `Set` or a `Map`, as `Tx?` or
   `List<Request>` (`gate`). It answers no `Either`, and none in any
   type's argument (`gate`): the gate unwraps it, with `.bind()`. It
   answers a call (15.7), a data class of the application's that holds

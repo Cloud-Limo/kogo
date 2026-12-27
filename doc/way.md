@@ -357,7 +357,7 @@ split, so that each part leaves the tree whole.
 | Every operation of a list is called in its test, or named beside its table with its reason | the test, by `uncalled` |
 | Each operation has a row in its list's table for each kind of caller | the Code review |
 | A limit has a test | the Code review, by the flip script, `flips/flips.py` |
-| A new test fails with its fix taken out | its author, who says how; measured, not checked (`decisions.md`, DEV-1705) |
+| A new test fails with its fix taken out | its author, who says how; measured, not checked (DEV-1705) |
 | A constraint Postgres refuses is a panic | the language (spec 8) |
 | Every operation is called by some test | `kogo test`, with `test.Unreached` |
 | No column has a default, and no view reads Postgres's clock | the application's CI: a query of the catalog |

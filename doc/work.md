@@ -1320,7 +1320,7 @@ A timeout almost never happens, so it has no path of its own.
 
 A charge is not stamped with a `not_after`: agreed on 17 Nov 2026,
 withdrawn for the charge on 18 Nov because each of its consequences
-was a gotcha of its own ("simple", `decisions.md`). The charge is as
+was a gotcha of its own ("simple"). The charge is as
 the Kotlin's, so a payer told "Timed out" when the daemon is down or
 backed up may be charged later, as in production today. The order is
 kept: a waiting payer goes before an invoice run ("Soonest is each

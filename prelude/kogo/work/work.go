@@ -140,7 +140,7 @@ type Queue[Env any] struct {
 }
 
 // Lease is how long after its claim a row is taken for abandoned
-// (decisions.md, "A queue's lease is a constant of the runner").
+// (spec/18-workers.md 18.4), one constant for every queue.
 const Lease = 2 * time.Minute
 
 // toRecord is what of the lease is left when act's calls out end, for

@@ -26,3 +26,6 @@ scan.patch       a throwaway detector, never merged: applied to check/, it
                  scan-f2b is the rule finding 2's mend proposes, and
                  scan-f4 each use of an Either that binds, folds or
                  returns nothing.
+
+mend5.patch      finding 5's mend as tried, two lines in check/api.go:
+                 a gate whose call holds an Either is refused.

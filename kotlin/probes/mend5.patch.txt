@@ -1,0 +1,13 @@
+diff --git a/check/api.go b/check/api.go
+index 0a014b4..acd2e55 100644
+--- a/check/api.go
++++ b/check/api.go
+@@ -184,6 +184,8 @@ func (c *checker) operation(row *syntax.Row, env func(*syntax.Ident, *Func, *rol
+ 	op := &Op{Func: f, Gate: g, Serializable: c.serializable(g.Params[0].Type), Given: given, Input: f.Params[2].Type, Answer: answer}
+ 	if d := named(given); d != nil && (c.isTx(given) || d == c.prelude("Db") || d.Pkg == "kogo.rpc" && d.Name == "Request") {
+ 		c.errorf(row.Gate, "gate", "%s answers a %s: gated work is handed no bare transaction, Db or Request, so answer a call, a data class that holds the transaction and what the gate found, or the facts alone (spec/15-operations.md 15.2)", g.Name, given)
++	} else if c.holdsEither(given) {
++		c.errorf(row.Gate, "gate", "%s answers a %s, a refusal held as its call: bind it in the gate, with .bind() (spec/15-operations.md 15.2)", g.Name, given)
+ 	} else if f.Action {
+ 		c.outlives(row.Gate, "action-gate", fmt.Sprintf("%s is an action fun, and its gate %s answers", id.Name, g.Name), given,
+ 			fmt.Sprintf("the server ends the gate's transaction before work that is an action fun runs, so name a gate that answers the facts %s needs, or make %s a fun, which runs in the transaction (spec/15-operations.md 15.7)", id.Name, id.Name))

@@ -2704,6 +2704,23 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   over the working tree, which reads ignored and uncommitted files; a `.gitleaks.toml` of
   our own, which nothing found so far needs; a git hook, which a fresh worktree or an
   async clone would not have.
+- **Nothing a branch carries quiets `mise run leaks`** (DEV-2266): the configuration is
+  `main`'s, or gitleaks's own while `main` has none; a `gitleaks:allow` comment counts;
+  and the commits are read from the git directory, where a `.gitleaksignore` or a `-diff`
+  in `.gitattributes` is not seen, with what a merge commit itself changed and binary
+  files in the diff. Until then a six-line `.gitleaks.toml` on the branch passed it. A
+  false finding is let through by a `.gitleaks.toml` merged to `main` first. Not covered:
+  the paths gitleaks's default rules skip, such as `go.sum` and images; commit messages;
+  and an edit to `mise-tasks/leaks` itself, since the merge check runs the branch's own
+  copy: the Code review holds that.
+- **The four tools install only against a checksum in `mise.lock`** (DEV-2266):
+  `locked = true` refuses a platform the lock has not got, or a version changed without
+  `mise lock`. Without it mise installs what the download site serves and writes that into
+  the lock. It holds linux-x64, the runs' boxes, and linux-arm64, the dev VM. Not taken:
+  a Mac's platforms, since nobody builds Kogo on one.
+- **The `go` line stays at 1.27.4** (DEV-2266): it is only the floor an outside builder
+  may use, ours is pinned at 1.27.5 in `.mise.toml`, and raising it takes cusoon2's
+  first. Reopens if someone outside builds Kogo.
 - **The light rule extends rule 1 rather than becoming a rule of its own,** so the rules
   keep their numbers, which reviews cite.
 

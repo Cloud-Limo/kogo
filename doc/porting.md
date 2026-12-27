@@ -63,8 +63,8 @@ or list.
 port a form the side-by-side run cannot see (the list's rows, a gate, a
 step's signature, where a mark sits: cusoon2's `doc/plans/gates.md`),
 the port follows the design and the Kotlin is not reshaped first
-(`doc/roadmap.md`, "How it moves"). The file that departs says so in
-one line naming the design. The side-by-side run is unchanged.
+(cusoon2's `doc/roadmap.md`, "How it moves"). The file that departs
+says so in one line naming the design. The side-by-side run is unchanged.
 
 **Mend the Kotlin first, never the port.** Not assuming the Kotlin
 perfect bites before the port; porting it accurately, in it. Of an

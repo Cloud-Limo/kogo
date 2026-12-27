@@ -202,7 +202,9 @@ fun v(env: Env, p: P, input: Unit): Either<String, Unit> = either { }
 		return fun("x(tx: Tx, env: Env, request: Request): Either<String, "+p+">") + "fun y(env: Env, p: " + p + ", input: Unit): Either<String, Unit> = either { }\napi ops unchecked { y gatedBy ‸x }"
 	}
 	// What work must give itself, it is not handed.
-	passes(t, strings.Replace(answers("(Tx) -> Unit"), "‸", "", 1))
+	for _, p := range []string{"(Tx) -> Unit", "(() -> Tx) -> Unit", "(List<Tx>) -> Unit"} {
+		passes(t, strings.Replace(answers(p), "‸", "", 1))
+	}
 	refused(t, [][3]string{
 		// The head.
 		{head + "‸api ops { me ungated }", "no-check", "api ops names no check: write api ops checkedBy <check>, with the fun the server runs before every row, or api ops unchecked"},

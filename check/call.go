@@ -705,7 +705,8 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 		left = slices.DeleteFunc(left, func(k candidate) bool { return !c.accepts(k, typed, false) })
 		for _, k := range all {
 			if slices.ContainsFunc(left, func(l candidate) bool {
-				return !c.nearer(name, k.f, l.f) && (c.nearer(name, l.f, k.f) || c.beats(l, k))
+				short := k.f != l.f && slices.ContainsFunc(l.placed, func(as []syntax.Expr) bool { return as == nil })
+				return !c.nearer(name, k.f, l.f) && (c.nearer(name, l.f, k.f) || c.beats(l, k) && !(short && c.beats(k, l)))
 			}) {
 				continue
 			}
@@ -713,7 +714,7 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 				c.loose(args, typed)
 				does := "Kotlin calls the first of these and Kogo would call the second"
 				if !c.nearer(name, k.f, left[0].f) {
-					does = "both of these fit in Kotlin, which refuses the call where neither is the narrower"
+					does = "both of these fit in Kotlin, which calls the first or, where neither is the narrower, refuses the call"
 				}
 				return c.errorf(where, "ambiguous-call", "%s, for which Kotlin finds a common type and Kogo does not (spec.md 5.2), so %s: give them one type, or rename one of %s", why, does, describe(k.f, nil)+"; "+describe(left[0].f, nil))
 			}
@@ -1013,10 +1014,11 @@ func (c *checker) nearer(name string, f, g *Func) bool {
 	return rank(f) < rank(g)
 }
 
-// beats reports whether Kotlin calls l and not k where both fit and it
+// beats reports whether l is as narrow as k, where both fit and Kotlin
 // finds neither first: l has no type parameters, or l's own types would
-// each fit k, so that l is the narrower. The prelude's own always do:
-// ranked has Kotlin's order for them.
+// each fit k. Where each beats the other, Kotlin calls the one that
+// leaves no default out. The prelude's own always do: ranked has
+// Kotlin's order for them.
 func (c *checker) beats(l, k candidate) bool {
 	if len(l.f.TypeParams) == 0 || fromPrelude(l) {
 		return true

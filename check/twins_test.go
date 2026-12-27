@@ -151,9 +151,11 @@ func TestNarrowedTwins(t *testing.T) {
 		{"package a\nimport b.Box\nimport b.V\nimport b.g\nfun V.g(b: Box<V.C>): Int = 2\nfun f(v: V, c: V.C): Int = v.‸g(Box(c))" + b("data class Box<T>(val t: T)\nsealed interface V {\n    data class C(val n: Int) : V\n}\nfun <T> T.g(b: Box<T>): Int = 1"), "ambiguous-call", "settle T are V, V.C"},
 		// Of two generics Kotlin finds at once it calls the narrower, and
 		// refuses a call where neither is.
-		{in(two, "<A> g(a: A, b: List<String>)", lists), "ambiguous-call", "the arguments that settle T are Int, String, for which Kotlin finds a common type and Kogo does not (spec.md 5.2), so both of these fit in Kotlin, which refuses the call where neither is the narrower: give them one type, or rename one of fun <T> g(a: List<T>, b: List<T>): Int; fun <A> g(a: A, b: List<String>): Int"},
+		{in(two, "<A> g(a: A, b: List<String>)", lists), "ambiguous-call", "the arguments that settle T are Int, String, for which Kotlin finds a common type and Kogo does not (spec.md 5.2), so both of these fit in Kotlin, which calls the first or, where neither is the narrower, refuses the call: give them one type, or rename one of fun <T> g(a: List<T>, b: List<T>): Int; fun <A> g(a: A, b: List<String>): Int"},
 		{in("<T> g(a: T, b: T, c: (T) -> Int)", "<A> g(a: A, b: Long, c: (A) -> Int)", "f(n: Int, x: Long): Int = ‸g(n, x) { 1 }"), "ambiguous-call", "neither is the narrower"},
 		{in("<T> List<T>.g(b: T)", "<A> A.g(b: Long)", "f(n: Int, x: Long): Int = listOf(n).‸g(x)"), "ambiguous-call", "neither is the narrower"},
+		// Where each is as narrow, it calls the one that leaves no default out.
+		{in("<T> List<T>.g(b: T)", "<A> List<A>.g(b: A?, c: Int = 0)", "f(xs: List<Long>, x: Long?): Int = xs.‸g(x)"), "ambiguous-call", "which calls the first or"},
 	})
 	passes(t,
 		g(tt, il, "g(n.toLong(), x)"),
@@ -172,6 +174,9 @@ func TestNarrowedTwins(t *testing.T) {
 		"data class Box<T>(val t: T)\n"+in("<T, U> g(a: T, b: T, c: Box<U>)", "<A> g(a: Int, b: Long, c: Box<A>)", "f(n: Int, x: Long): Int = g(n, x, Box(n))"),
 		in("<T> g(a: T, b: T)", "<A> g(a: A, b: Long)", "f(n: Int, x: Long): Int = g(n, x)"),
 		in("<T> List<T>.g(b: T)", "<A> List<A>.g(b: Long)", "f(n: Int, x: Long): Int = listOf(n).g(x)"),
+		in("<T> List<T>.g(b: T, c: Int = 0)", "<A> List<A>.g(b: A?)", "f(xs: List<Long>, x: Long?): Int = xs.g(x)"),
+		in("<T> g(a: T, b: T)", "<A> g(a: A, b: Long, c: Int = 0)", "f(n: Int, x: Long): Int = g(n, x)"),
+		in("List<Long?>.g(b: String)", "<A> List<A>.g(b: A, c: Int = 0)", "f(xs: List<Long?>, x: Long): Int = xs.g(x)"),
 		in("<T> g(a: T, b: T, c: Int)", "g(a: Int, b: Long, c: Int?)", "f(n: Int, x: Long): Int = g(n, x, n)"),
 		"fun listOf(a: Int, b: Long): Int = 2\nfun f(n: Int, x: Long): Int = listOf(n, x)",
 	)

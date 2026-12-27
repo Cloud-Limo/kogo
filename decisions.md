@@ -11052,9 +11052,11 @@ DEV-2225's findings 1 (its mail part), 3, 5, 7 and 9.
   is refused where Kotlin calls the package's own; and so is a call that
   writes its type arguments, as `xs.g<Int>(1L, n)`.
 - **Of two generics Kotlin finds at once, the call is `ambiguous-call`
-  where the one Kogo keeps is not the narrower** (DEV-2333), as
+  where the one Kogo keeps is not the narrower**, or is only as narrow
+  and leaves a default out (DEV-2333), as
   `<T> g(a: List<T>, b: List<T>)` beside `<A> g(a: A, b: List<String>)`:
-  kotlinc refuses it. Two of the prelude's are left out, since `ranked`
+  kotlinc refuses that one, and calls the other where the other is the
+  narrower. Two of the prelude's are left out, since `ranked`
   has Kotlin's order for them. The invariant argument in a `val` is
   refused here too.
 - **A gate answers no function that answers a bare `Tx`, `Db` or

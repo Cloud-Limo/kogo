@@ -35,10 +35,20 @@ func (j Json) another(key, wanted, found string) {
 	}
 }
 
-// kind is a JSON value's type, by its first byte.
+// unheld is the kind of a JSON string that no read gives.
+const unheld = "string with U+0000 or half of a surrogate pair"
+
+// kind is a JSON value's type, by its first byte, and unheld for a
+// string that holds U+0000, which Postgres stores in no text, or half
+// of a surrogate pair, which Go would read as U+FFFD.
 func kind(raw json.RawMessage) string {
 	switch raw[0] {
 	case '"':
+		var s string
+		json.Unmarshal(raw, &s) // a JSON string always reads as one
+		if !kogo.Paired(raw) || strings.Contains(s, "\x00") {
+			return unheld
+		}
 		return "string"
 	case '{':
 		return "object"
@@ -96,41 +106,15 @@ func read[T any](j Json, key, wanted string) *T {
 		return nil
 	}
 	var v T
-	if json.Unmarshal(raw, &v) != nil {
+	if kind(raw) == unheld || json.Unmarshal(raw, &v) != nil {
 		j.another(key, wanted, kind(raw))
 		return nil
 	}
 	return &v
 }
 
-// unheld is what a log calls a JSON string that no read gives.
-const unheld = "string with U+0000 or half of a surrogate pair"
-
-// held is raw, a JSON string, as a String, and false where it holds
-// U+0000, which Postgres stores in no text, or half of a surrogate
-// pair, which Go would read as U+FFFD.
-func held(raw json.RawMessage) (s string, ok bool) {
-	json.Unmarshal(raw, &s) // a JSON string always reads as one
-	return s, kogo.Paired(raw) && !strings.Contains(s, "\x00")
-}
-
-func Json_StringOrNull(this Json, key string) *string {
-	raw := member(this, key)
-	if raw == nil {
-		return nil
-	}
-	if kind(raw) != "string" {
-		this.another(key, "String", kind(raw))
-		return nil
-	}
-	s, ok := held(raw)
-	if !ok {
-		this.another(key, "String", unheld)
-		return nil
-	}
-	return &s
-}
-func Json_BooleanOrNull(this Json, key string) *bool { return read[bool](this, key, "Boolean") }
+func Json_StringOrNull(this Json, key string) *string { return read[string](this, key, "String") }
+func Json_BooleanOrNull(this Json, key string) *bool  { return read[bool](this, key, "Boolean") }
 
 // number is a key's value as its digits, when it is a JSON number.
 func number(j Json, key, wanted string) (string, bool) {
@@ -215,7 +199,7 @@ func Json_ListOrNull(this Json, key string) *kogo.List[Json] {
 }
 
 // Json_StringsOrNull is an array of strings, and nil when any of its
-// elements is not one, or is one that no read gives (held).
+// elements is not one, or is unheld.
 func Json_StringsOrNull(this Json, key string) *kogo.List[string] {
 	raws := elements(this, key, "List<String>", "string")
 	if raws == nil {
@@ -223,11 +207,8 @@ func Json_StringsOrNull(this Json, key string) *kogo.List[string] {
 	}
 	list := kogo.List[string]{}
 	for _, raw := range *raws {
-		s, ok := held(raw)
-		if !ok {
-			this.another(key, "List<String>", unheld+" in an array")
-			return nil
-		}
+		var s string
+		json.Unmarshal(raw, &s) // a JSON string always reads as one
 		list = append(list, s)
 	}
 	return &list

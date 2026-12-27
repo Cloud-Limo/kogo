@@ -564,8 +564,8 @@ func TestAnswerThatIsNotHTTP(t *testing.T) {
 	for before, why := range map[string]string{
 		"":                    unread,
 		"HTTP/1.1 200 OK\r\n": unread,
-		"HTTP/1.1 302 Found\r\nContent-Length: 0\r\nLocation: %zz":              unread,
-		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n": "the answer broke off: " + unread,
+		"HTTP/1.1 302 Found\r\nConnection: close\r\nContent-Length: 0\r\nLocation: %zz": unread,
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n":         "the answer broke off: " + unread,
 	} {
 		h, log := serve(t, Service{Query: map[string]string{"key": "secret"}}, bytesOf(0, func(r *http.Request) string {
 			return before + "GET " + r.RequestURI + " HTTP/1.1\r\n\r\n"

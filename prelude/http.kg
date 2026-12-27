@@ -15,9 +15,10 @@
 // the command the call was made in, as kogo.log's do. An absent key,
 // JSON's null and every read of a Json.parse value log nothing. A
 // handle's own headers and query fields are never logged, nor are they
-// in a failure, though the service sends the request back: of an answer
-// that is not HTTP, why says that it "cannot be read as HTTP" and
-// quotes none of it. A failure's own why, and the one logged, is cut at
+// in a failure's why, though the service sends the request back: of an
+// answer that is not HTTP, why says that it "cannot be read as HTTP"
+// and quotes none of it. A Refused's body is the service's own, and may
+// hold what was sent. A failure's why, and the one logged, is cut at
 // 4 KiB as logRefusal's is.
 package kogo.http
 
@@ -120,9 +121,9 @@ external fun Http.logRefusal(endpoint: Action, why: String)
 // firstOrNull. The OrNull form gives null where the key is absent, is
 // JSON's null or holds another type, an array with one element of
 // another type among them: a string that holds digits is not a number.
-// Nor is one that holds U+0000, which Postgres stores in no text, or
-// half of a surrogate pair, which no String holds (spec.md 3): it reads
-// as another type does, and the type found is logged as "string with
+// A string that holds U+0000, which Postgres stores in no text, or half
+// of a surrogate pair, which no String holds (spec.md 3), reads as
+// another type does, and the type found is logged as "string with
 // U+0000 or half of a surrogate pair". The object's other keys read as
 // ever, and its raw() is untouched.
 // The plain form is for a key the service always sends: it gives the

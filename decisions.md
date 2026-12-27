@@ -2,6 +2,7 @@
 
 Greg is Kogo's author, whose word settles what the language is. cusoon2 is a private booking and
 invoicing application, the first ported to Kogo, from Kotlin: "the port" and "the Kotlin" are its.
+"The lead" is the agent session that directs the work and rules on what Greg does not.
 A `DEV-` key names an issue in a private tracker: it dates and groups work, and opens nothing here.
 
 Each entry: what was decided, why, and what would reopen it. Six papers, `doc/main.md`,
@@ -1447,8 +1448,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   `NewHandler` still panics on a nil `Check`. Why: rule 2 of the Q4 entry asks for "by
   construction", and this is the most Go gives for about 4 lines of `rpc`. Not taken: (a)
   exported fields.
-- **Not asked, and still not** (the lead, 18 Nov 2026): the request's `Content-Type`, left
-  "with the CSRF checks"; open in `doc/origin.md`.
+- **Not asked then, and settled since** (the lead, 18 Nov 2026): the request's
+  `Content-Type`. "A body that is not JSON is 415", below (DEV-1501; spec 15.5).
 
 - **Serving a gated row** (19 Nov 2026, DEV-961's run, not Greg; `doc/gates.md`, spec 15.3
   and 15.5). `rpc.Gated(name, gate, work)` is a gated row, and the handler runs the
@@ -10602,6 +10603,7 @@ what a checked statement meant, and the program started and served
 
 Reopens if a pooler that a program must run behind takes only another
 mode, or a program must start before its database.
+
 ## A $name is a parameter only at a parameter's own place (DEV-2254), 27 Dec 2026
 
 DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.

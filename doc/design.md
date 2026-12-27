@@ -28,8 +28,10 @@ a Go program, which Kogo does not aim to replace.
    ambient state.
 3. **Kotlin where it overlaps; Kogo's own forms where it doesn't.**
    1. Kogo is Kotlin in syntax and in names: text valid in both means
-      the same in both. Its own forms (spec 1: the `sql` literal,
-      bindings, the lists, `action fun`) are its deliberate
+      the same in both, but for one gap left open by name, between two
+      declarations of one name (`decisions.md`, DEV-2354). Its own forms
+      (spec 1: the `sql` literal, bindings, the lists, `action fun`) are
+      its deliberate
       deviations, and kotlinc refuses each, so no Kotlin habit applies
       to one unnoticed; within that, each is spelt to read as well as
       we can make it. (A binding file of bare `external fun`s passes

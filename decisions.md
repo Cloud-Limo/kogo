@@ -10989,11 +10989,7 @@ Greg's yes to DEV-2312's Answer.
   `fun V.C.k(x: String)` is refused, though both languages call the
   top-level `k`. Not taken: comparing the types, which the refusal beside
   a `val` does not do either.
-- **Left open**: a member of a type that is no variant, named for an
-  extension on any type, where the value may be null. With `d: D?` and
-  `data class D(val let: ...)`, after `require(d != null)` `d.let { }` is
-  D's property in Kotlin and the prelude's `let` in Kogo; so with a
-  program's own `fun <T> T.kind()` beside an interface's `kind`.
+- **Left open**: what DEV-2354's entry, below, lists under that name.
 
 Reopens if a program needs one of the three names, or if ports keep
 binding a value to a `val` only because `require` does not narrow it.
@@ -11072,3 +11068,101 @@ DEV-2225's findings 1 (its mail part), 3, 5, 7 and 9.
   refused though they lose nothing. Write `ps.filter { it.first > 1 }`,
   as the message says. Not taken: letting a lambda's `_` pass, which
   would pass `ps.forEach { (n, _) -> h(n) }`, a real loss.
+
+## Two declarations of one name, where Kotlin may call the other (DEV-2354), 28 Dec 2026
+
+- **Where two declarations of one name could both take a call, or a
+  read, Kogo may choose another than Kotlin does, with no error: a
+  departure from principle 3 of `doc/design.md`, known, and it stays**
+  (Greg, 28 Dec 2026). A member and an extension count as two such.
+  Kotlin may know more of a value than Kogo: a narrower type after a
+  test, as `x` is no longer null after `require(x != null)`
+  ("narrowing"); a common type for two arguments; or the type a
+  parameter wants. Greg ruled that nothing more is built for it, neither
+  shape by shape nor by the rule below. Four PRs refused 11 shapes in
+  two days and each one's final read found more, while no line of
+  cusoon2's port or of `examples/` was ever shown to mean something
+  else. What they built stays. One that bites calls one wrong function,
+  which a test of that code finds.
+- **It is no work until a line of a product's program (cusoon2's port,
+  an example, a later product) is shown to be read otherwise by
+  Kotlin**, which reopens this. Until then a new shape met in a Pickup,
+  a Code review or a final read is at most a line under "Left open", in
+  the PR at hand: no Fix, no Question, and nothing for the lead.
+- **Left open**: five shapes, each run in both languages, and none
+  called in the port or `examples/`. In the first three `x` and `d` may
+  be null and the call stands after `require(x != null)` or
+  `require(d != null)`; `V` is a sealed interface with variants `C` and
+  `D`, and `Box` a data class.
+  - `data class D(val let: ...)`, no variant, then `d.let { }`: Kotlin
+    calls D's property, Kogo the prelude's `let`. So with a program's
+    own `fun <T> T.kind()` beside an interface's `kind`.
+  - `fun k(x: Long?)` beside `fun W.k(x: Long)`, then `k(x)` in an
+    extension on `W`: Kotlin calls the extension, Kogo the other.
+  - `fun g(x: Long?, y: Long)` beside `fun g(x: Long, y: Int)`, then
+    `g(x, 1)`: Kotlin calls the second, Kogo the first.
+  - An imported `fun <T> Pair<T, T>.g()` beside the package's own
+    `fun Pair<Int, Long>.g()`, then `(n to x).g()`, `n` an `Int` and `x`
+    a `Long`: Kotlin calls the import, Kogo its own.
+  - An imported `fun <T> g(a: T, b: Box<T>)` beside the package's own
+    `fun g(a: V, b: Box<V.C>)`, then `g(V.D(1), Box(V.C(1)))`: Kotlin
+    calls the import, Kogo its own.
+  - The 23 kinds DEV-2341's generator found, these among them, by cause
+    and by how many of its 380 programs: a member beside an extension on
+    any type (218); a bare name past `this`'s own member or extension
+    (70); two overloads neither of which covers the other, and a
+    narrowed argument (63); the program's own declaration beside the
+    prelude's of its name (24); two overloads and nothing narrowed (5).
+
+**The trail**, 27 and 28 Dec 2026, for whoever looks again. Sizes are
+lines of code / of tests. The three branches named are on `origin`; the
+merged PRs' cases are in `check/twins_test.go`.
+
+1. DEV-2223, a hunt for Kogo that means other than it reads: 25 cases of
+   narrowing, in `kotlin/builtins/hunt3/narrow.kg` on
+   `dev-2223-hold-kogos-type-checker-to-kotlin-a-third-time`.
+2. DEV-2269, a design sitting, no PR: Greg took "narrow as Kotlin does"
+   at a guess of 60 / 45.
+3. DEV-2277, PR 487, not merged: that, built, at 529 lines added to the
+   checker, on `dev-2277-narrow-a-val-a-parameter-and-a-property-path`.
+4. DEV-2312, research, no PR: of the port's 34,258 lines the gap changes
+   the meaning of 0. Its call: leave PR 487 out and refuse three kinds
+   of declaration, sketched at 104 lines. In `hunt-dev-2312/` on
+   `dev-2312-judge-whether-narrowing-as-kotlin-does-is-worth-its`.
+5. DEV-2319, PR 493, merged: those three refused, at 178 / 100; five
+   shapes left. Cases also in `kotlin/refused/narrowed-twins.kg`.
+6. DEV-2303, PR 494, merged: four other holes, one of them a generic
+   Kogo drops; three left.
+7. DEV-2326, PR 495, merged: step 5's five; three left, the first three
+   above. Cases also in `kotlin/refused/narrowed-five.kg`.
+8. DEV-2333, PR 496, merged: step 6's three; two left, the last two
+   above. DEV-2335, which held all five, is cancelled.
+9. DEV-2341, a count, no PR: of 10,400 generated programs both languages
+   accept 2,171, and 380 of those call different declarations. That is a
+   floor: it made no operators, no `::name` and no `either { }`. Its
+   generator and the sketch of its rule are on no branch, only in the
+   run's private files,
+   `r2://cloud-limo-runs/runs/DEV-2341/20261227T201035Z/`, in `sketch/`.
+
+**To close it, start from DEV-2341's rule and not from cases.** It left
+0 of the 380, and refuses one pair in the port, two test helpers:
+
+- Two overloads one file sees are refused unless their counts of
+  arguments never meet or some place has two types no value fits both,
+  `Int` and `Long` counting as one. Its cost is ordinary Kotlin that
+  it refuses: `f(x: Int)` beside `f(x: Long)`, `f(x: Long?)` beside
+  `f(x: String?)`, and in two files `f(x: List<A>)` beside
+  `f(x: List<B>)`.
+- A member that can be called is not named for an extension on any type,
+  the prelude's (`let`, `also`, `to`) or the program's.
+- In an extension or a type's own `fun`, a bare call is not taken past a
+  member or an extension of `this` that takes as many arguments.
+
+Its size is a guess from the sketch: 250 / 90 added, 200 / 80 removed.
+Before believing that it closes the gap, try what the generator did not
+make: four such claims came before it, and each left more.
+
+**To learn whether a program is hit**: build both checkers, `main`'s and
+one that narrows as PR 487's does, to dump what each name and call
+refers to, and compare the dumps (DEV-2312's `dump.go.txt`); or use
+DEV-2341's generator.

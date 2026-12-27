@@ -7628,7 +7628,11 @@ comments.
 - **`verify` of a text in another form is false**, not a panic: an
   empty or disabled hash in a row then refuses sign-in rather than
   ending the request. Not taken: a panic, which would show a corrupt
-  row sooner but makes `''` a crash.
+  row sooner but makes `''` a crash. It spends a hash's cost first, at
+  `Memory` and `Passes` (DEV-2263, 27 Dec 2026): it answered in 41 ns
+  where a hash took 20 ms, which told a stranger which addresses have a
+  password. Not taken: a line telling each application to verify
+  against a hash of its own making, which one would forget.
 - **`verify` refuses a hash above 64 MiB or ten passes**, and one whose
   parameters carry any text but `m=…,t=…,p=…`: a row of `t=4294967295`
   would keep a core busy for good, and a few of 4 GiB would end the

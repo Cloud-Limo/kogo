@@ -1,5 +1,6 @@
 // Package kogo.id: making an id.
 package kogo.id
 
-// An id no other call gives (spec.md section 7).
+// An id no other call gives (spec.md section 7). It is not a secret: a
+// secret is a randomString, and its row keeps the sha256 (kogo.text).
 external fun newId(): Uuid

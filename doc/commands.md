@@ -80,9 +80,11 @@ its line and column, exit 1: those before it stay applied, and it and
 those after are not. So is, with no line, a file that holds a `begin`,
 `commit`, `rollback` or `savepoint` of its own (`migrate-transaction`),
 since it is applied whole in the one transaction; nor can it hold what
-Postgres runs only outside one, as `create index concurrently`. Two runs at once take turns, by an advisory lock.
-It makes no database: its table goes where the connection's
-`search_path` puts it, and is made when it is not there.
+Postgres runs only outside one, as `create index concurrently`. No
+`statement_timeout` bounds a file, the role's or one the file sets. Two
+runs at once take turns, by an advisory lock. It makes no database: its
+table goes where the connection's `search_path` puts it, and is made when
+it is not there.
 
 Before it applies anything, it refuses, each a JSON error, exit 1:
 an applied file that was edited (`migrate-edited`), a file numbered
@@ -96,10 +98,13 @@ than the one it runs as owns or may write, or put a trigger on
 
 That last role could have a file skipped or applied twice. When `kogo
 migrate` makes the table it takes back what the schema's default
-privileges give others on it, all but reading. A later `grant ... on all
-tables` gives it again, and the next run is refused: follow such a grant
-with a `revoke` on `kogo_migration`. The error gives the statement that
-mends it.
+privileges give others on it, all but reading. A `grant ... on all
+tables` in a file gives it again, so `kogo migrate` looks once more
+after the files: the run that applies such a grant fails with the same
+error, exit 1, its files staying applied, and each run after it is
+refused. Follow the grant, in the same file, with a `revoke` on
+`kogo_migration`; the error gives the statement, which is run by hand on
+a database that has applied the file.
 
 `kogo_migration` is three plain columns: `file`, the file's name;
 `checksum`, the SHA-256 of its bytes as `sha256sum` prints it; and

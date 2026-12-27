@@ -84,7 +84,8 @@ document.
   file numbered below one applied, and a database ahead of the release;
   a file that begins or ends a transaction, since each is applied whole
   in one, on a connection of its own; and to run while a role other than
-  its own may write its record (`doc/commands.md`).
+  its own may write its record, which fails too the run whose file
+  grants it (`doc/commands.md`).
   **Views are kept whole in one file, with the functions they call**,
   applied again after the numbered files whenever it changes, so that a
   change shows as the lines that changed. Removing one is a numbered

@@ -11,8 +11,9 @@
 // edited, a file numbered below one applied, and a database ahead of
 // the release: an applied file the directory lacks. It refuses too a
 // table that a role other than the one it runs as may write, since that
-// role could have a file skipped. It holds an advisory lock while it
-// works, so two deploys do not migrate at once.
+// role could have a file skipped, and looks again once the files are
+// applied, since one may have granted it. It holds an advisory lock
+// while it works, so two deploys do not migrate at once.
 // It makes no database: it makes its table where the connection's
 // search_path puts it, when the table is not there.
 //
@@ -164,24 +165,31 @@ func Run(ctx context.Context, conn *pgx.Conn, dir string, now func() time.Time) 
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, _ := conn.Query(ctx, writers)
-	others, err := pgx.CollectRows(rows, pgx.RowToStructByPos[writer])
-	if err != nil {
-		return nil, nil, err
+	others := func() ([]writer, error) {
+		rows, _ := conn.Query(ctx, writers)
+		return pgx.CollectRows(rows, pgx.RowToStructByPos[writer])
 	}
-	for _, other := range others {
-		if fresh { // the schema's default grants reached it
+	exposed := func() (faults []Error, err error) {
+		found, err := others()
+		for _, other := range found {
+			faults = append(faults, Error{File: dir, Code: "migrate-record", Message: fmt.Sprintf("%s may write %s, the record of what is applied, and so have a file skipped or applied twice: see that its rows are true, then run %s", other.Role, Table, other.Mend)})
+		}
+		return faults, err
+	}
+	if fresh { // the schema's default grants may have reached it
+		found, err := others()
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, other := range found {
 			if _, err := conn.Exec(ctx, other.Mend); err != nil {
 				return nil, nil, err
 			}
-			continue
 		}
-		faults = append(faults, Error{File: dir, Code: "migrate-record", Message: fmt.Sprintf("%s may write %s, the record of what is applied, and so have a file skipped or applied twice: see that its rows are true, then run %s", other.Role, Table, other.Mend)})
+	} else if found, err := exposed(); found != nil || err != nil { // what it holds is not to be read
+		return nil, found, err
 	}
-	if len(others) > 0 && !fresh { // what it holds is not to be read
-		return nil, faults, nil
-	}
-	rows, _ = conn.Query(ctx, "select file, checksum from "+Table)
+	rows, _ := conn.Query(ctx, "select file, checksum from "+Table)
 	done := map[string]string{}
 	var name, sum string
 	if _, err := pgx.ForEachRow(rows, []any{&name, &sum}, func() error { done[name] = sum; return nil }); err != nil {
@@ -236,6 +244,16 @@ func Run(ctx context.Context, conn *pgx.Conn, dir string, now func() time.Time) 
 		if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock($1)", fileKey); err != nil {
 			return nil, err
 		}
+		// The record goes in first, while the role and search_path are the
+		// connection's own: the file may end with others set.
+		if _, err := tx.Exec(ctx, record, f.name, f.sum, now()); err != nil {
+			return nil, err
+		}
+		// The file is one statement to Postgres, so a limit on a statement
+		// would count it whole, and the file could not lift it.
+		if _, err := tx.Exec(ctx, "set local statement_timeout = 0"); err != nil {
+			return nil, err
+		}
 		// PL/pgSQL's execute runs every statement of the file, and refuses
 		// one that would end the transaction before it does. It refuses too
 		// a text whose last statement is a select into, so that is never
@@ -250,22 +268,23 @@ func Run(ctx context.Context, conn *pgx.Conn, dir string, now func() time.Time) 
 			if !errors.As(err, &pg) {
 				return nil, err
 			}
-			// Postgres's words for it may be in another language, but COPY,
-			// which the same routine refuses, is COPY in each.
-			if pg.Routine == "exec_stmt_dynexecute" && pg.Code == "0A000" && !strings.Contains(pg.Message, "COPY") {
+			// Postgres's words for it may be in another language, but COPY
+			// and SELECT ... INTO, which the same routine refuses, are
+			// themselves in each.
+			if pg.Routine == "exec_stmt_dynexecute" && pg.Code == "0A000" && !strings.Contains(pg.Message, "COPY") && !strings.Contains(pg.Message, "INTO") {
 				return []Error{{File: filepath.Join(dir, f.name), Code: "migrate-transaction", Message: fmt.Sprintf("%s begins or ends a transaction, and it is applied whole in one with its record, so neither it nor any file after it is applied, and those before it are: take out its begin, commit, rollback or savepoint and migrate again", f.name)}}, nil
 			}
 			fault := Error{File: filepath.Join(dir, f.name), Code: "migrate-sql", Message: fmt.Sprintf("Postgres refused %s, so neither it nor any file after it is applied, and those before it are: mend it and migrate again: %s", f.name, pg.Message)}
-			if pg.InternalQuery == text { // the position is in it, in characters, from 1
+			// The position is in the file or in a body it holds, in
+			// characters, from 1. A body it holds twice could be either.
+			if pg.InternalPosition > 0 && strings.Count(text, pg.InternalQuery) == 1 {
+				above, _, _ := strings.Cut(text, pg.InternalQuery)
 				runes := []rune(string(f.text))
-				head := string(runes[:min(int(pg.InternalPosition)-1, len(runes))])
+				head := string(runes[:min(len([]rune(above))+int(pg.InternalPosition)-1, len(runes))])
 				fault.Line = strings.Count(head, "\n") + 1
 				fault.Column = len([]rune(head[strings.LastIndex(head, "\n")+1:])) + 1
 			}
 			return []Error{fault}, nil
-		}
-		if _, err := tx.Exec(ctx, record, f.name, f.sum, now()); err != nil {
-			return nil, err
 		}
 		return nil, tx.Commit(ctx)
 	}
@@ -287,5 +306,6 @@ func Run(ctx context.Context, conn *pgx.Conn, dir string, now func() time.Time) 
 		}
 		applied = append(applied, Views)
 	}
-	return applied, nil, nil
+	faults, err = exposed() // a file may have granted it
+	return applied, faults, err
 }

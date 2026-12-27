@@ -11392,8 +11392,12 @@ served program's role could write (DEV-2227, findings 1 to 3 and 7).
   `commit` once it has kept half the file, and does not find one that a
   failure follows; reading the file for the words, which is parsing SQL.
   The cost is that a `begin` or a `savepoint` in a file, harmless before,
-  is refused too. Reopens with a migration that needs a savepoint, or a
-  statement Postgres runs only outside a transaction.
+  is refused too, and that Postgres times the file as one statement, so
+  no `statement_timeout` bounds one. The record is written before the
+  file, in its transaction, since a file may end with a role or a
+  `search_path` set that cannot write it. Reopens with a migration that
+  needs a savepoint, or a statement Postgres runs only outside a
+  transaction.
 - **Each file has a connection of its own**, made as the caller's was;
   the caller's keeps the lock. Not taken: `reset all` and `reset role`
   between files, which leaves what they do not name. Killed, a run lets
@@ -11409,5 +11413,8 @@ served program's role could write (DEV-2227, findings 1 to 3 and 7).
   an owner the migrating role is a member of, or outranks as a
   superuser, since a superuser would then take a record another role
   planted. A grant on single columns is not looked for: no default and no
-  grant on all tables makes one. Reopens if deploys log in as several
-  roles that share an owner.
+  grant on all tables makes one. The grants are looked at again
+  after the files, so that the run whose file makes one fails, on a test
+  database before a deploy. Not taken: leaving that to the next run,
+  which finds it with the program stopped. Reopens if deploys log in as
+  several roles that share an owner.

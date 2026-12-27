@@ -195,6 +195,22 @@ func TestRefusedSQL(t *testing.T) {
 	}
 }
 
+// An error in a body the file holds is at its place in the file, counted
+// in characters.
+func TestRefusedInABody(t *testing.T) {
+	for text, at := range map[string][2]int{
+		"do $$ begin execute 'selec 1'; end $$;": {1, 22},
+		"-- é\nselect 1;\ncreate function f() returns void language plpgsql as $$ begin\n  selec 1;\nend $$;": {4, 3},
+		"create table a1 (n int);\ncreate function f() returns int language sql as $$ select m from a1 $$;":   {2, 59},
+	} {
+		conn, dir := connect(t), t.TempDir()
+		write(t, dir, map[string]string{"001_a.sql": text})
+		if _, faults := run(t, conn, dir); len(faults) != 1 || faults[0].Code != "migrate-sql" || [2]int{faults[0].Line, faults[0].Column} != at {
+			t.Errorf("%s: faults %v; want one migrate-sql at %v", text, faults, at)
+		}
+	}
+}
+
 // While another session holds the lock, or a killed run's file is still
 // at work, a run waits.
 func TestLock(t *testing.T) {
@@ -277,6 +293,26 @@ func TestFileIsRunWhole(t *testing.T) {
 	}
 }
 
+// No statement_timeout bounds a file, and one may end with a session in
+// which the record is not found, or not its role's to write.
+func TestFileEndsAsItLikes(t *testing.T) {
+	conn, dir := connect(t), t.TempDir()
+	cfg := conn.Config()
+	cfg.RuntimeParams["statement_timeout"] = "1s"
+	limited, err := pgx.ConnectConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer limited.Close(context.Background())
+	write(t, dir, map[string]string{
+		"001_a.sql": "select pg_sleep(1.2);",
+		"002_b.sql": "create table a1 (n int);\nset search_path = '';",
+	})
+	if applied, faults := run(t, limited, dir); len(applied) != 2 || faults != nil {
+		t.Errorf("applied %v, faults %v; want two applied", applied, faults)
+	}
+}
+
 // A refusal near to that of a file's own commit is not called one, and
 // has no line where Postgres gives none in the file.
 func TestRefusedOtherwise(t *testing.T) {
@@ -284,7 +320,8 @@ func TestRefusedOtherwise(t *testing.T) {
 		"copy":          "create table a1 (n int);\ncopy a1 from stdin;",
 		"execute null":  "do $$ begin execute null; end $$;",
 		"not supported": "create table a1 (n int);\ncreate view v as select n from a1;\nalter table a1 alter n type bigint;",
-		"within a do":   "do $$ begin execute 'selec 1'; end $$;",
+		"select into":   "do $$ begin execute 'select 1 as n into a1'; end $$;",
+		"body twice":    "do $$ begin execute 'selec 1'; end $$; -- selec 1",
 	} {
 		t.Run(name, func(t *testing.T) {
 			conn, dir := connect(t), t.TempDir()
@@ -358,6 +395,17 @@ func TestRecordIsTheOwnersAlone(t *testing.T) {
 	}
 	if applied, faults := run(t, conn, dir); len(applied) != 1 || faults != nil {
 		t.Fatalf("once mended: applied %v, faults %v", applied, faults)
+	}
+
+	// The run that makes such a grant says so, unless the file takes it back.
+	grant := "grant insert on all tables in schema " + schemaOf(t, conn) + " to kogo_other;"
+	write(t, dir, map[string]string{"003_c.sql": grant + "\nrevoke insert on " + Table + " from kogo_other;"})
+	if applied, faults := run(t, conn, dir); len(applied) != 1 || faults != nil {
+		t.Fatalf("granted and revoked: applied %v, faults %v", applied, faults)
+	}
+	write(t, dir, map[string]string{"004_d.sql": grant})
+	if applied, faults := run(t, conn, dir); len(applied) != 1 || len(faults) != 1 || faults[0].Code != "migrate-record" || len(records(t, conn)) != 4 {
+		t.Fatalf("granted: applied %v, faults %v; want it applied and one migrate-record", applied, faults)
 	}
 }
 

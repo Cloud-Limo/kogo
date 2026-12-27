@@ -3,6 +3,7 @@ package kogo
 import (
 	"context"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"regexp"
@@ -848,6 +849,14 @@ func TestCheckPool(t *testing.T) {
 			CheckPool(pool, true)
 		}()
 		pool.Close()
+	}
+}
+
+// The stream's end is the connection's where the driver gave it. Asked
+// of Ended itself, since pgx gives a read's as io.ErrUnexpectedEOF.
+func TestEndedByEOF(t *testing.T) {
+	if !Ended(fromDriver{io.EOF}) || Ended(io.EOF) {
+		t.Error("io.EOF is to count as ended from the driver, and from nothing else")
 	}
 }
 

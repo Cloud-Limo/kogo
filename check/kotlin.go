@@ -278,6 +278,14 @@ func componentN(name string) int {
 // count, or -1 where nothing is called. It reports whether it refused.
 func (c *checker) thisMember(at syntax.Node, name string, val bool, args int, found vis) bool {
 	this := c.this()
+	// A variant's member, which Kotlin reads wherever it knows this is
+	// that variant, after a test Kogo does not narrow by (spec.md 4).
+	if n, ok := this.(*Named); ok {
+		if v := variantHas(n, name, val); v != "" {
+			c.errorf(at, "this-member", "in Kotlin %s here is %s's own wherever it knows this is one, after a test Kogo does not narrow by (spec.md 4), and Kogo reads the top-level %s: rename one, or write this.%s inside a test of this", name, v, name, name)
+			return true
+		}
+	}
 	if this == unknown || !c.own[found.file] {
 		return false
 	}

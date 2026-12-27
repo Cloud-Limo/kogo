@@ -1056,7 +1056,7 @@ func TestCalls(t *testing.T) {
 		{"fun f(n: Long?): Long {\n    val x = n ‸?: 0\n    return x\n}", "no-common-type", "the values here are Long, Int, which have no common type: write the whole number as a Long, 0L"},
 		// Both errors of 5.2.
 		{"fun g(a: Int): Int = a\nfun g(a: String): Int = 0\nfun f(): Int = ‸g(1L)", "no-overload", "no g fits this call with (Long): the candidates are fun g(a: Int): Int; fun g(a: String): Int"},
-		{"fun g(a: Int): Int = a\nfun g(a: Int?): Int = 0\nfun f(): Int = ‸g(1)", "ambiguous-call", "2 declarations of g fit this call and nothing ranks them: rename one of fun g(a: Int): Int; fun g(a: Int?): Int"},
+		{"fun g(a: Int, b: Int?): Int = a\nfun g(a: Int?, b: Int): Int = b\nfun f(): Int = ‸g(1, 2)", "ambiguous-call", "2 declarations of g fit this call and nothing ranks them: rename one of fun g(a: Int, b: Int?): Int; fun g(a: Int?, b: Int): Int"},
 		// Two declarations no call could choose between are refused where declared.
 		{"fun g(a: Int): Int = a\n‸fun g(b: Int): Long = 0", "duplicate", "fun g(a: Int): Int is already declared in package t with this receiver and these parameter types: rename one"},
 		{"fun <T> h(xs: List<T>): Int = 1\n‸fun <U> h(ys: List<U>): Int = 2", "duplicate", "fun <T> h(xs: List<T>): Int is already declared"},
@@ -1912,7 +1912,7 @@ func TestKotlinRefuses(t *testing.T) {
 	passes(t,
 		"fun f(x: Int, y: Int): Boolean = x < (y + 1)",
 		"fun f(x: Int, y: Int): Boolean = x < (if (y >= 115) 1 else 2)",
-		"fun g(x: Int): Int = 1\nfun g(x: Int?): Int = 2",
+		"fun g(x: Int, y: Int?): Int = 1\nfun g(x: Int?, y: Int): Int = 2",
 		"const val a: Int = 1\nconst val b: Int = -a + 1\nconst val s: String = \"x$b\"",
 		"private data class H(val n: Int)\nprivate fun f(h: H): Int = h.n",
 		"val <T> List<T>.two: Int\n    get() = 2",

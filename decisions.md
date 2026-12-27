@@ -4061,10 +4061,8 @@ The lead ruled finding 11; the agent's, for the rest.
 - **Each `$name` is checked where it is written**, by the byte offset of each `PARAM`
   in Postgres's tree against where the rewrite put it, and no SQL text is read. Not taken:
   a scan of the literal for quotes, which re-implements Postgres's lexer. A cast moves an
-  untyped `PARAM`'s location to the cast's start (`cast(` or `text(`), so each location
-  claims the first unclaimed `$name` of its number at or after it, and one left over is
-  refused. Not taken: matching offsets exactly, which refused `cast($x as int)`. A `$x`
-  in a comment inside a cast, `cast(/* $x */ $x as int)`, is refused at the real `$x`.
+  untyped `PARAM`'s location to the cast's start (`cast(` or `text(`), so a `$name` with no
+  `PARAM` at its place is asked of Postgres (DEV-2254, below).
 - **A syntax error at a parameter gets the hint for a `$` as text**, since a dollar
   quote's tag, `$q$`, reads as one: told by the error's offset being a parameter's. Not
   taken: telling a dollar quote from the text, which is more reading of SQL text. A real
@@ -4292,7 +4290,7 @@ for the two tables in spec 15.5; the new rows were the agent's to choose.
   is reported and the script goes on. Not taken: `with (force)`; keeping each database
   `git worktree list` shows, wherever it lives (about 2 lines), which nothing needs yet.
 - **The pools that never connect keep `kogo_test` in their URL** (`TestPool`,
-  `TestCheckPool`, `TestRunChecksPool`): they are refused before connecting, so the name
+  `TestRunChecksPool`): they are refused before connecting, so the name
   is not read. Reopens if one of them comes to connect.
 
 ## == compares what a prelude value holds (DEV-1205), 24 Nov 2026
@@ -6307,7 +6305,7 @@ printed", are the design; these are the choices they left open.
   as a write.
 - **`asks` is a call of `kogo.http`'s `Http.ask`, and `acts` a call
   of any `action external fun`**, each printed as the program's fun
-  that makes it, `<package's last name>.<name>` (DEV-1437). A binding
+  that makes it (DEV-1437; how it is named is DEV-2229's). A binding
   no longer says `lookup`, so `ask` is the one call the checker can
   tell as a lookup. A call reached from a fun that takes a `Tx` is
   marked `(in transaction)`, for any queue, not a job's alone. Not
@@ -6864,7 +6862,8 @@ and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
   words of bytes that are no UTF-8, the message's own among them;
   U+0000 stays, since a `String` may hold it (10.4).
 - **The queue's lock's connection sets `statement_timeout`,
-  `lock_timeout` and `idle_session_timeout` to 0** (the Ruling, 3),
+  `lock_timeout`, `idle_session_timeout` and, since DEV-2253,
+  `transaction_timeout` to 0** (the Ruling, 3),
   so that a second worker's wait is no error at each timeout, and a
   lock idle between pings is not ended by a role's setting.
 - **An answer of `act` that is no `Act`**, nil or another Go value,
@@ -9243,32 +9242,10 @@ What the issue left open:
 
 Reopens if Kogo reads any of the four as Kotlin does instead.
 
-## A $name Postgres dropped as an equal, and two messages (DEV-1796), 15 Dec 2026
+## Two messages for a $ as text (DEV-1796), 15 Dec 2026
 
-The agent's, on DEV-1781's findings 3, 5 and 6.
+The agent's, on DEV-1781's findings 5 and 6.
 
-- **A `$name` left unclaimed by the tree is asked of Postgres again.**
-  Where `group by`, `order by`, `distinct on`, a window or an
-  aggregate's `order by` holds an expression equal to one Postgres
-  already has, it drops the second from its tree, and its `PARAM` with
-  it. Where any `$name` of a number is unclaimed, each of that
-  number's is prepared again alone under a number of its own and the
-  type Postgres gave the first: a comment between a cast and its
-  parameter takes the cast's claim, so the one left unclaimed may be
-  the real one. The statement prepared once already, so the probe
-  refused (42803 in `group by`, where the two now differ) or holding a
-  `PARAM` of the new number is a parameter read; one taken with no
-  such `PARAM` is not read. Given the type, one Postgres could not type
-  alone (`order by $x is null`) still reads as read, and gets the
-  untyped refusal. One round trip per `$name` asked, so a statement
-  with every one claimed pays nothing. Not taken: the probe untyped,
-  read as unseen on 42P18, which takes such a `$x` for one in a
-  comment; probing only the unclaimed `$name`, which lets the comment
-  in a cast through; reading the raw parse tree, which Postgres 18
-  does not print (`debug_print_raw_parse` is gone); matching the
-  dropped expression to the kept one in the analysed tree, which must
-  know every place Postgres matches and every spelling it takes as
-  one, `$x::int` beside `cast($x as integer)`.
 - **A `$` in a quoted name is refused with how to write it**, not taken
   as text. Told from Postgres's refusal, whose message quotes the name
   with the `$1` Kogo put there (`relation "my$1" does not exist`), and
@@ -9276,8 +9253,7 @@ The agent's, on DEV-1781's findings 3, 5 and 6.
   as text, which needs the Kogo parser to read SQL's quoted names and
   the pass to scan the literal, the reading of SQL text DEV-1154
   declined. A quoted alias, `as "x$y"`, which Postgres takes, is
-  refused as a parameter it does not see, whose message now names a
-  quoted name too.
+  refused as a parameter it does not see.
 - **A syntax error at a `$` just after a parameter gets the hint as
   one at it.** `$q$ hello $q$` is sent as `$1$ hello $1$`, and
   Postgres's error lies at the `$` after `$1`; one at any other byte
@@ -9285,8 +9261,7 @@ The agent's, on DEV-1781's findings 3, 5 and 6.
   quote from the text. The hint for a `$1` Postgres quotes back says
   "inside quotes", since a string's text is quoted back the same way.
 
-Reopens if Postgres prints its raw tree again, or a quoted name with a
-`$` is met in a schema Kogo must read.
+Reopens if a quoted name with a `$` is met in a schema Kogo must read.
 
 ## A column typed by its type, not its name or a cast (DEV-1797), 15 Dec 2026
 
@@ -10525,3 +10500,140 @@ was, since `act` was then called again at each lease.
 
 Reopens if an application must have its own record of a failure whatever
 its `failed` meets.
+
+## A migration keeps its transaction and its session (DEV-2258), 27 Dec 2026
+
+`kogo migrate` recorded as applied a file that held its own `rollback`,
+let one file's `set role` reach the next, and trusted a record the
+served program's role could write (DEV-2227, findings 1 to 3 and 7).
+
+- **A file runs through PL/pgSQL's `execute`**, which refuses a
+  `commit` or `rollback` before it acts, so nothing of a file so refused
+  is in the database (`migrate-transaction`). Not taken: comparing the
+  transaction's id after the file with the one begun, which finds a
+  `commit` once it has kept half the file, and does not find one that a
+  failure follows; reading the file for the words, which is parsing SQL.
+  The cost is that a `begin` or a `savepoint` in a file, harmless before,
+  is refused too, and that Postgres times the file as one statement, so
+  no `statement_timeout` bounds one. The record is written after the
+  file, in its transaction, once the role and `search_path` are reset,
+  since a file may end with others set. Not taken: writing it before the
+  file, which keeps a file that drops the table, its record gone with it.
+  Reopens with a migration that needs a savepoint, or a statement
+  Postgres runs only outside a transaction.
+- **Each file has a connection of its own**, made as the caller's was;
+  the caller's keeps the lock. Not taken: `reset all` and `reset role`
+  between files, which leaves what they do not name. Killed, a run lets
+  go of its lock while Postgres is still at its file, so the file's
+  transaction holds a second key, which the next run waits for.
+- **The record is the migrating role's alone to write**
+  (`migrate-record`): any other that owns it, or holds a write or
+  `trigger` on it, stops the run. Where `kogo migrate` makes the table it
+  revokes what default privileges gave, since a fresh database whose
+  defaults grant the writes, as cusoon2's do until a migration of its
+  own, would otherwise be refused at its second run. Not taken: the
+  revoke alone, which a later `grant ... on all tables` undoes; admitting
+  an owner the migrating role is a member of, or outranks as a
+  superuser, since a superuser would then take a record another role
+  planted. A grant on single columns is not looked for: no default and no
+  grant on all tables makes one. The grants are looked at again
+  after the files, so that the run whose file makes one fails, on a test
+  database before a deploy. Not taken: leaving that to the next run,
+  which finds it with the program stopped. Reopens if deploys log in as
+  several roles that share an owner.
+## The printed table names every fun with its package (DEV-2229), 27 Dec 2026
+
+DEV-2212 and DEV-2221 showed that `import` lines alone could put a gate
+that admits anyone, or any other fun the table holds, in the place of one
+of the same name in another package, with the table the same bytes (spec
+15.8).
+
+- **The whole package, `app.strict.desk.markPaid`, for every fun**: a
+  check, a gate, an operation, a command, and what asks or acts. It
+  replaces DEV-1437's `<package's last name>.<name>`, which two packages
+  that share a last name both print. Not taken: the last name where it is
+  unique in the program, which moves lines nobody touched when a second
+  package arrives.
+- **An operation and a command carry it in the first column**, so a
+  list's column is as wide as its longest package and name, and moving a
+  list's longest fun indents its other rows anew; `git diff -w` hides
+  that. Not taken: the bare name there and a `work` line under it, a line
+  more for each row.
+- **A queue's funs are a line each, by their part's word**, above `runs`,
+  so a swap is a diff of one line. Not taken: one line of them all, up to
+  ten names long.
+- **A work list's alert is an `alert` line of each of its queues**, whether
+  or not it takes a `Tx`, since each queue stands in one work list. Not
+  taken: a block for the work list, which would hold that name alone.
+- **A check or a gate imported `as` another name is not refused**: the
+  table prints its declared name and package, which says whose it is. Not
+  taken: refusing `as` there, as for an operation, whose own name is the
+  page's name for it.
+
+Two funs of one name in one package, extensions, methods or overloads,
+print alike where they ask or act, so a swap of them is no diff. Reopens
+if an application has two such that ask or act.
+
+## A pool that reads a statement as `kogo check` did (DEV-2253), 27 Dec 2026
+
+One word in `DATABASE_URL`, or a role's or a database's setting, changed
+what a checked statement meant, and the program started and served
+(DEV-2220, F-A and F-F). `kogo.CheckPool` now refuses such a pool.
+
+- **Every `default_query_exec_mode` but the driver's default is refused**,
+  `exec` too (the lead's ruling): one rule is simpler to say than a list
+  of the modes that happen to agree.
+- **`standard_conforming_strings` and `client_encoding` are asked of one
+  connection at the start**, where the time zone is read from the pool's
+  config (DEV-1155), since a requirement on the config would put two
+  lines in every `main`. It tells nothing of a setting changed while the
+  program runs. Not taken: both keys required in `RuntimeParams`.
+- **A database that gives no connection in 10 seconds stops the start**:
+  what cannot be asked is not served. A program that did not ping its
+  database at start now fails there, where each request was a 503. Not
+  taken: starting unasked, which serves a wrong reading once the database
+  is back; no time of its own, since pgx has none for a host that never
+  answers.
+- **The pass refuses its session for `standard_conforming_strings`, and
+  does not set it**, so a database's own setting is met at `kogo check`
+  and not at the first start. Not taken: setting it on its connection,
+  under which the check passes and the start then refuses. That is so of
+  `client_encoding`, which the pass sets (DEV-2254, below).
+
+Reopens if a pooler that a program must run behind takes only another
+mode, or a program must start before its database.
+## A $name is a parameter only at a parameter's own place (DEV-2254), 27 Dec 2026
+
+DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
+
+- **A `$name` with no `PARAM` of its number at exactly its place in the
+  tree is asked of Postgres**, by preparing the statement with the letter
+  `a` put after it, and is a parameter only if that is a syntax error
+  (42601) at the name's own place. The tree has none there for one under
+  `cast($x as t)`, which takes the cast's place, and for one in an
+  expression that a `group by`, `order by`, `distinct on` or window
+  repeats, which Postgres drops. In a string, a name or a comment the
+  letter is more text. One round trip per `$name` asked. This replaced
+  two rules, each of which let text through as `$1`: a place in the tree
+  claimed the next `$name` of its number (DEV-1154), and `cast($n as int)
+  between` gives one `$n` two places; and one unclaimed was prepared
+  under a number of its own, any refusal read as seen (DEV-1796), and a
+  string or a name written twice is refused so too.
+- **Not taken**: the old probe held to 42803 and 42P10, which a string
+  repeated in `group by` gives too; the probe `$1$1`, which reads
+  `U&'$$1' uescape '$'` as a parameter; a letter that is no hex digit,
+  which breaks an escape that began at the name; matching the dropped
+  expression to the kept one in the tree, which must know every place
+  Postgres matches; reading the raw parse tree, which Postgres 18 does
+  not print.
+- **The pass sets `client_encoding` to UTF8 on its own connection**, over
+  the connection string's: in LATIN1 Postgres counts an accented letter
+  as two, and a true parameter after one was refused.
+- **A database whose own encoding is not UTF8 is refused in `Connect`.**
+  Postgres converts the statement to it, so the tree's places count
+  other bytes than Kogo's: after an accented letter in LATIN1 a quoted
+  `$x` passed, and `id = 12;` was emitted as `id = 1`. Not taken: the
+  session's encoding left alone, which refuses a true parameter;
+  leaving it, a wrong statement in silence.
+
+Reopens if Postgres prints its raw tree again.

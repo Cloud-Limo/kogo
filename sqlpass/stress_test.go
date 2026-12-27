@@ -86,10 +86,9 @@ func TestStressNameInsideAString(t *testing.T) {
 }
 
 // A cast moves an untyped PARAM's location to the cast's own, the
-// keyword of cast($x as t) or the name of text($x), so each location
-// claims the first unclaimed $name of its number at or after it: a
-// real parameter passes however it is cast, and a $x in a string is
-// still left over.
+// keyword of cast($x as t) or the name of text($x), so the $name there
+// is asked of Postgres: a real parameter passes however it is cast,
+// and a $x in a string is still refused.
 func TestCastParameterIsSeen(t *testing.T) {
 	c := stressed(t, `create table t (id integer primary key, name text not null);`)
 	wantSignature(t, c, `select id from t where id = cast($x as integer)`, "(x: Int) -> id: Int")

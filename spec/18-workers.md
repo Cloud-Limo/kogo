@@ -42,8 +42,9 @@ effect bookCourier on parcel_dispatch {
 ```
 
 `examples/34_work.kg` is the whole program; `prelude/work.kg` holds
-`kogo.work`'s names. What each queue reads, writes, locks, asks and
-acts on is printed into a file that is checked in (15.8).
+`kogo.work`'s names. The funs each queue names, and what it reads,
+writes, locks, asks and acts on, are printed into a file that is
+checked in (15.8).
 
 ### 18.1 The forms
 
@@ -299,9 +300,10 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   work list's alert an `Alert`: the queue, the effect's table and the
   row's id (null for a job), the row as text, the cause, the queue's
   `recovery` words or null, and for an effect the statement that offers
-  the row again, `reset`, which names no time. An alert that takes a
-  `Tx` first, `fun note(tx: Tx, env: Env, alert: Alert): Either<E,
-  Unit>`, writes a row of the application's in the transaction that
+  the row again, `reset`, which names no time and which every session
+  reads alike, whatever its `standard_conforming_strings`. An alert
+  that takes a `Tx` first, `fun note(tx: Tx, env: Env, alert: Alert):
+  Either<E, Unit>`, writes a row of the application's in the transaction that
   fails the row, a job's `failed`'s, last and with the queue's value
   entered: the two commit together (DEV-1583). One that takes none is
   called after that commit, and may send at once. A `Left` or a panic

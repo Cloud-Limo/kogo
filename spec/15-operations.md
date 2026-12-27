@@ -455,8 +455,13 @@ Where the driver, pgx, or its pool would decide, the database handle
 (`prelude/kogo/db.go`) states it, or requires it of the pool, which
 the application makes and hands over. `NewHandler`, `NewCalls` and
 `test.Run` check the pool, and one that fails a requirement stops
-the start with a panic that names the setting. The test named holds
-each row.
+the start with a panic that names the setting. The last two of its
+requirements are asked of one connection of the pool, since a role's or
+a database's setting changes them with no word in the application: so a
+database that gives none in 10 seconds stops the start too, with "the
+pool gave no connection to ask how it reads a statement". `kogo check`
+refuses its own session for the first of the two, as `sql-connect`,
+and sets the second itself. The test named holds each row.
 
 | What | pgx would | Kogo states | Test |
 | --- | --- | --- | --- |
@@ -468,6 +473,9 @@ each row.
 | A value Postgres sends | read what it can | The subset of 10.4; outside it a refusal or a panic that names the limit | `emit.TestShapes`, `emit.TestLimits` |
 | The session's time zone | leave the role's or the database's, which `now()::date`, `date_trunc` or a cast to text reads | UTC, required: the pool sets the run-time parameter `timezone`, in any case, to `UTC` | `kogo.TestCheckPool`, `rpc.TestPool`, `test.TestRunChecksPool` |
 | A connection's longest life | close it after an hour, or never for 0 | Required above 0: a connection keeps the types it was told of (10.4) until it closes | `kogo.TestCheckPool` |
+| How a statement is sent | as `default_query_exec_mode` in the connection string says, which can write each value into the text | The driver's default, required, as `kogo check` prepared it: any other is refused, "the pool's default_query_exec_mode is simple protocol, not the driver's default" | `kogo.TestCheckPool` |
+| A backslash in a statement's string | leave the session's `standard_conforming_strings`, which when off has it escape the quote after it | `on`, required: "the pool's sessions have standard_conforming_strings off, not on" | `kogo.TestCheckPool`, `sqlpass.TestConnectRefusesAnotherReading` |
+| The letters of a statement and its values | leave the session's `client_encoding`, and send UTF-8 whatever it is | `UTF8`, required: "the pool's sessions have client_encoding LATIN1, not UTF8" | `kogo.TestCheckPool` |
 | A connection's idle time, the health check | close one idle 30 minutes, check each minute, and ping one idle over a second before handing it out | Kept, nothing required: a connection the pool closes costs a new one; one the database ended is a 503 | `rpc.TestDeadline` |
 
 ### 15.6 TypeScript
@@ -571,43 +579,50 @@ transaction or any other.
 
 `kogo table <dir> <file>` checks the program as `kogo check` does and,
 when it passes, writes into `<file>` the table a reviewer reads: who
-may call each operation and what it touches, and what each queue
-(section 18) and each command (section 17) touches, so that a change
-of who may do what, or of what an operation, a queue or a command
-reads or writes, is a diff of a file that is checked in. An
-application's checks run it and fail when `git diff` shows a change.
+may call each operation and what it touches, the funs each queue
+(section 18) names, and what each queue and each command (section 17)
+touches, so that a change of who may do what, or of what an
+operation, a queue or a command runs, reads or writes, is a diff of a
+file that is checked in. An application's checks run it and fail when
+`git diff` shows a change.
 A program with errors writes nothing, and one with no list, no queue
 and no command an empty file. `examples/24_gates.kg` prints, among
 its rows:
 
 ```
-api desk   checked by fromOurPage
-markPaid      atDesk
-              runs         serializable
-              gate reads   look
-              reads        invoice
-              writes       invoice
-testPrinter   mayPrint   action
-              runs         serializable
-              gate reads   look
-              acts         gates.testPrinter
-looks         ungated
-              runs         plain
-              reads        look
+api desk   checked by example.gates.fromOurPage
+example.gates.markPaid      example.gates.atDesk
+                            runs         serializable
+                            gate reads   look
+                            reads        invoice
+                            writes       invoice
+example.gates.testPrinter   example.gates.mayPrint   action
+                            runs         serializable
+                            gate reads   look
+                            acts         example.gates.testPrinter
+example.gates.looks         ungated
+                            runs         plain
+                            reads        look
 api hooks   unchecked: not served to a browser
-forgetLooks   ungated
-              runs         plain
-              reads        look
-              writes       look
+example.gates.forgetLooks   ungated
+                            runs         plain
+                            reads        look
+                            writes       look
 ```
 
+- **Every fun is printed as its whole package and its declared name**,
+  `example.gates.atDesk`: a check, a gate, an operation, a command, a
+  fun a queue or its work list names, and one that asks or acts. So a
+  fun put in the place of another package's of the same name changes
+  the file, and a check or a gate imported `as` another name shows
+  whose it is.
 - **Lists first, in the order of their names**, each its head and
   then its rows in the list's order. The head names the list's check
   and the tables it reads, `check reads`, or says `unchecked: not
   served to a browser`. A list's names make a column apart from
   another list's and the queues', so a long name moves no other
   block.
-- **A row's first line** is its operation's name, its gate's or
+- **A row's first line** is its operation's fun, its gate or
   `ungated`, and `action` where its fun is an `action fun`.
 - **`runs`** is how the server opens the row's transaction (15.3),
   `serializable` or `plain`: a gated row's, which is its gate's, and
@@ -639,12 +654,24 @@ Then the queues, each with its kind, its table and its attempts:
 ```
 bookCourier   effect   parcel_dispatch   attempts 3
               soonest  express_since
+              prepare  example.parcels.prepareBooking
+              act      example.parcels.book
+              record   example.parcels.recordBooking
+              failed   example.parcels.bookingFailed
+              recovery example.parcels.bookingRecovery
+              alert    example.parcels.tellTheDesk
               runs     plain
               reads    parcel, parcel_dispatch
               writes   parcel, parcel_dispatch
               locks    parcel
-              acts     parcels.book
+              acts     example.parcels.book
 loadPallet    job
+              over     example.parcels.depots
+              enter    example.parcels.enterDepot
+              next     example.parcels.nextPallet
+              run      example.parcels.loadPalletOn
+              failed   example.parcels.palletFailed
+              alert    example.parcels.tellTheDesk
               runs     plain
               reads    depot, pallet
               writes   pallet
@@ -657,6 +684,9 @@ loadPallet    job
 - **`soonest`** is the column an effect states for its rows' order
   (18.4): rows with a time there go first, the soonest first.
   An effect without it, and a job, have no such line.
+- **The funs the queue names**, each on a line that begins with its
+  part's word, in the order they stand in the queue, and then
+  **`alert`**, its work list's (18.4).
 - **`runs`** is how the runner opens the queue's transactions:
   `serializable` for a job whose `next` takes a `SerializableTx`,
   `plain` for any other.
@@ -676,25 +706,24 @@ loadPallet    job
 - **`asks`** names each fun of the program, reached so, that calls
   `Http.ask`, marked `(in transaction)` where it is reached from a fun
   that takes a `Tx`; **`acts`** each that calls an `action external
-  fun`, which only `act` reaches. `act` adds no table. A fun is named
-  by its package's last name and its own: `parcels.book`.
+  fun`, which only `act` reaches. `act` adds no table.
 
 Last the `commands` lists (section 17), each its head and then its
 commands in the list's order. `examples/32_commands.kg` prints:
 
 ```
 commands admin   ungated: run on the server
-setTotal    command
-            reads        invoice
-            writes       invoice
-showTotal   command
-            reads        invoice
+example.admin.setTotal    command
+                          reads        invoice
+                          writes       invoice
+example.admin.showTotal   command
+                          reads        invoice
 ```
 
 - **Lists in the order of their names**, each headed `commands
   <name>   ungated: run on the server`: a command has no gate, since
   whoever runs the binary on the server is trusted (17).
-- **A command's first line** is its fun's name, `command`, where an
+- **A command's first line** is its fun, `command`, where an
   operation names its gate, and `action` where its fun is an `action
   fun`.
 - **`reads`, `writes`, `locks`, `asks` and `acts`** are the fun's, as

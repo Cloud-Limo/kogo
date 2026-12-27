@@ -8,7 +8,7 @@ cusoon2 would have it and read against the Kotlin at `691aa93cf`
 questions were answered on 18 Nov 2026, Q1, Q3 and Q5 to Q8 by Greg
 and the rest by the lead, and DEV-915 wrote the answers into this
 document, the designs and `decisions.md`: "What changes" lists what
-is left, which is code, `spec.md` and cusoon2's Kotlin. Invented here: `rpc.Unserved`,
+they change: code, `spec.md` and cusoon2's Kotlin. Invented here: `rpc.Unserved`,
 `rpc.NewUnserved`, `Table.Check`, `kogo.ReadOnlyTx`, the code
 `check-shape`, and the name of every Kogo function
 but `sameSite` and `liveSession`. `fromOurPage` and `tokenMatches` are
@@ -250,9 +250,9 @@ check` or Go's compiler), at **start**, at **use**, or **never**.
 | --- | --- | --- |
 | The lists | `checkedBy` left off a list `main` mounts | build: `NewHandler` takes no `Unserved` |
 | | a check of another shape or `Env` | build: `check-shape` |
-| | a login listed in `api routes` and called by a route | never: no Origin check, so another site's page can post as the visitor; the printed table is the only trace (Q4) |
+| | a login listed in `api routes` and called by a route | never: no Origin check, so another site's page can log the visitor's browser in to an account of its own; the printed table is the only trace (Q4) |
 | `sameSite` | `same-site` let through | never: a page on another of our own hosts in the site, another tenant's or the ops site's, posts as the visitor; Origin still refuses a host not ours |
-| | a line added that passes `null` | never: another site's page posts as the visitor, on a Safari from 16.4 to about 17.x, which sends `none` with no referrer (Q5) |
+| | a line added that passes `null` | never: another site's page can log the visitor's browser in to an account of its own, on a Safari from 16.4 to about 17.x, which sends `none` with no referrer (Q5) |
 | | a request with no Origin refused | use: curl and every test that is no browser get the refusal |
 | | Origin not looked at when the site is `same-origin` | never |
 | | the table left out, or `opsOrigin` | use: every tenant's page, or the ops site, is refused |
@@ -307,8 +307,8 @@ what reopens it.
 
 ## What changes
 
-The designs and `decisions.md` hold the answers (DEV-915). What is
-left:
+The designs and `decisions.md` hold the answers (DEV-915). What they
+change:
 
 - **`spec.md`, with the check's code** (DEV-914): **15.1**, `checkedBy
   f` after a list's name, the check's shape with a `Tx` first and

@@ -1,8 +1,8 @@
 # Kogo decisions
 
-Each entry: what was decided, why, and what would reopen it. Six papers that entries cite,
-`doc/main.md`, `doc/charge.md`, `doc/origin.md`, `doc/remains.md`, `doc/measured.md` and
-`doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MVP steps" of
+Each entry: what was decided, why, and what would reopen it. Six papers, `doc/main.md`,
+`doc/charge.md`, `doc/origin.md` and `doc/remains.md`, which entries cite, and `doc/measured.md`
+and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MVP steps" of
 `doc/design.md`, and can be read in the history at commit
 6be0dc51a85a78d005d5259f20fd3bc673a9ae0d.
 

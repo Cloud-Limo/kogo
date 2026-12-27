@@ -250,9 +250,9 @@ check` or Go's compiler), at **start**, at **use**, or **never**.
 | --- | --- | --- |
 | The lists | `checkedBy` left off a list `main` mounts | build: `NewHandler` takes no `Unserved` |
 | | a check of another shape or `Env` | build: `check-shape` |
-| | a login listed in `api routes` and called by a route | never: no Origin check, the hole of PR 1473; the printed table is the only trace (Q4) |
+| | a login listed in `api routes` and called by a route | never: no Origin check, so another site's page can post as the visitor; the printed table is the only trace (Q4) |
 | `sameSite` | `same-site` let through | never: a page on another of our own hosts in the site, another tenant's or the ops site's, posts as the visitor; Origin still refuses a host not ours |
-| | a line added that passes `null` | never: PR 1473's hole, on a Safari from 16.4 to about 17.x, which sends `none` with no referrer (Q5) |
+| | a line added that passes `null` | never: another site's page posts as the visitor, on a Safari from 16.4 to about 17.x, which sends `none` with no referrer (Q5) |
 | | a request with no Origin refused | use: curl and every test that is no browser get the refusal |
 | | Origin not looked at when the site is `same-origin` | never |
 | | the table left out, or `opsOrigin` | use: every tenant's page, or the ops site, is refused |
@@ -320,12 +320,7 @@ left:
   `rpc`, `kogo.ReadOnlyTx` (a guess, 10 / 10, inside the 18 Nov
   estimate), `rpc.NewUnserved` (about 4 lines), the 403, and the
   printed table's line (Q4).
-- **cusoon2's Kotlin**, first and under its tests, in one PR of its
-  own: Q3 b, the two throws of `HttpClientException` (`CusoonApp.kt:368`,
-  `:407`) state 403 (a guess, 2 / 2); Q5 b, `verifyOrigin` loses its
-  `null` branch (`:411` to `:416`) and `OriginCheckTest`'s
-  `verify("null", "same-origin")` becomes a refusal (about 4 lines
-  fewer, 1 test changed); Q11 a, a cookie that is no UUID reads as no
-  session (a guess, 2 / 1). Q5's fix closes a hole in production
-  today, if the research is right, and need not wait for Kogo: when it
-  is made is not decided.
+- **cusoon2's Kotlin** was changed first, under its tests, on 18 Nov
+  2026: a refused check states 403 (Q3 b), an Origin of `null` is
+  refused always (Q5 b), and a cookie that is no UUID reads as no
+  session (Q11 a).

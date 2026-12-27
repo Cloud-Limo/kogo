@@ -1725,7 +1725,7 @@ Each entry: what was decided, why, and what would reopen it.
   - **Why.** Passing `null` on the browser's `same-origin` or `none` has a hole on Safari
     16.4 to about 17.x, which sent `none` for any request with no referrer (WebKit bug
     256472): another site's `no-referrer` frame posts as `null` with `none`, the request
-    PR 1473 was written to refuse. Refusing `null` always closes it, is one line fewer with
+    the check is there to refuse. Refusing `null` always closes it, is one line fewer with
     no line to get wrong, and breaks nothing cusoon2 ships: its calls are `fetch()` POSTs
     in the default mode, and such a POST sends the real Origin whatever the referrer
     policy. (Corrected in place, DEV-964, from DEV-914's Lead comment of 18 Nov 2026 and
@@ -1735,13 +1735,8 @@ Each entry: what was decided, why, and what would reopen it.
     Answered after research Greg ran, which moved the session's recommendation from a to b.
   - **Accepted cost.** A form post, or a `no-cors` fetch, from a page of our own would
     get the 403, since each is served with `Referrer-Policy: no-referrer`; cusoon2 has
-    neither. It differs from the Kotlin, so
-    cusoon2's Kotlin changes first, under its tests: `verifyOrigin` loses its `null` branch
-    (`CusoonApp.kt:411` to `:416`) and `OriginCheckTest`'s `verify("null", "same-origin")`
-    becomes a refusal. About 4 lines fewer, 1 test changed. When cusoon2 makes that fix is
-    not decided: it is a hole in production today if the research is right, and need not
-    wait for Kogo.
-  - Not taken: (a) as the Kotlin, `null` passes when `Sec-Fetch-Site` is there, and the
+    neither. Its Kotlin was changed first, under its tests, on 18 Nov 2026.
+  - Not taken: (a) `null` passes when `Sec-Fetch-Site` is there, and the
     hole stays; (c, the session's) `null` passes only with `same-origin`, never `none`,
     which also closes the hole and keeps a line that must be right for a form cusoon2 does
     not have.
@@ -7749,9 +7744,8 @@ DEV-1542 and DEV-1545, whose entries were deleted (DEV-2128).
   it. Two other mended rules gained a clause where none said them: the
   lock's wait has no time limit (finding 7), and the second write's
   first may be made more than once (the stress run's, in 18.3).
-- **cusoon2's invoice run** (charged again for a saved card when
-  Stripe gives no intent), a row of DEV-1575 but of neither table, is
-  the application's and stays out of the spec.
+- **cusoon2's invoice run**, a row of DEV-1575 but of neither table,
+  is the application's and stays out of the spec.
 - **Reopens** with a finding that shows a reason recorded in 18.3,
   18.4 or 18.7 gone.
 

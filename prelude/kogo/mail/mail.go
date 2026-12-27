@@ -73,11 +73,7 @@ func Eml(m Mail) kogo.ByteArray {
 	addresses(&b, "To", m.To)
 	addresses(&b, "Cc", m.Cc)
 	addresses(&b, "Bcc", m.Bcc)
-	subject := words(m.Subject)
-	if plain(m.Subject) {
-		subject = clean(m.Subject)
-	}
-	b.WriteString(fold("Subject: "+subject) + "\r\n")
+	b.WriteString(header("Subject: ", m.Subject, clean(m.Subject), ""))
 	b.WriteString("MIME-Version: 1.0\r\n")
 	body := func() {
 		if m.Html == nil {
@@ -171,25 +167,38 @@ func text(b *bytes.Buffer, kind, s string) {
 }
 
 // addresses writes a header of addresses, one to a line, and nothing
-// for none. A name that plain allows is quoted; any other is written
-// as encoded words.
-func addresses(b *bytes.Buffer, header string, as []Address) {
+// for none. A name is quoted, or encoded words (header).
+func addresses(b *bytes.Buffer, name string, as []Address) {
 	for i, a := range as {
-		name := `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(clean(a.Name)) + `" `
-		if a.Name == "" {
-			name = ""
-		} else if !plain(a.Name) {
-			name = words(a.Name) + " "
+		before, quoted, after := " ", "", "<"+addrSpec("address", a.Address)+">"
+		if i == 0 {
+			before = name + ": "
 		}
-		line := map[bool]string{true: header + ": ", false: " "}[i == 0] + name + "<" + addrSpec("address", a.Address) + ">"
+		if a.Name != "" {
+			quoted, after = `"`+strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(clean(a.Name))+`"`, " "+after
+		}
 		if i < len(as)-1 {
-			line += ","
+			after += ","
 		}
-		b.WriteString(fold(line) + "\r\n")
+		b.WriteString(header(before, a.Name, quoted, after))
 	}
 }
 
-// plain reports whether a name or subject is written as it is: of
+// header writes a header's line, folded, with s between before and
+// after: as asIs where plain allows s and no line it folds into is
+// spaces alone, which RFC 5322 forbids writing (4.2), or else as
+// encoded words.
+func header(before, s, asIs, after string) string {
+	line := fold(before + asIs + after)
+	if !plain(s) || blankLine.MatchString(line) {
+		line = fold(before + words(s) + after)
+	}
+	return line + "\r\n"
+}
+
+var blankLine = regexp.MustCompile("\n +(\r|$)")
+
+// plain reports whether a name or subject may be written as it is: of
 // printable ASCII, holding no "=?" that a reader would decode, and with
 // no run of 60 characters without a space, so that folding fits it.
 func plain(s string) bool {

@@ -49,8 +49,8 @@ data class Mail(val messageId: String, val date: Instant, val from: Address, val
 // - An address: "name" <address>, or <address> with no name; a list
 //   has one address to a line, each but the last ending in ",". A name
 //   is quoted, with \ before a " or a \, when it is printable ASCII,
-//   holds no =? and has no run of over 60 characters without a space;
-//   any other is encoded words.
+//   holds no =?, has no run of over 60 characters without a space and
+//   folds into no line of spaces alone; any other is encoded words.
 // - The subject: as it is by the same rule as a name, unquoted; if
 //   not, encoded words.
 // - A control character in a name or a subject, CR and LF included, is
@@ -110,6 +110,10 @@ external fun eml(mail: Mail): ByteArray
 //                 net/smtp takes none, or what its request or its act
 //                 has left where that is less; past it a send is NotSent or
 //                 Unknown by the rule at SmtpFailure.
+//   A size limit  64 KiB, of all the server says in one send, a TLS
+//                 handshake included; past it a send is NotSent or
+//                 Unknown by the same rule, why "the server said more
+//                 than 64 KiB".
 //   A second send None: a send is one conversation, and a failure is
 //                 the caller's to act on.
 //   QUIT          Sent once the message is taken; a failure then
@@ -121,7 +125,9 @@ external class Smtp
 // included, left out of the DATA it sends; every other byte goes as it
 // is. Bytes that are no message, or name no recipient, are NotSent,
 // "the bytes are no message to send: ...", and reach no server. Bytes
-// eml did not write are read too, by RFC 5322.
+// eml did not write are read too, by RFC 5322, but a second To, Cc or
+// Bcc header, or one with a space before its colon ("Bcc :"), is
+// NotSent likewise, since its recipients would be missed.
 action external fun Smtp.send(eml: ByteArray): Either<SmtpFailure, Unit>
 
 // Why a send failed, by how far it got: mail's own, not HTTP's.
@@ -132,15 +138,18 @@ action external fun Smtp.send(eml: ByteArray): Either<SmtpFailure, Unit>
 // to do is the application's to say. A 4xx or 5xx reply that refuses
 // the session before the envelope, to the greeting, to EHLO and its
 // HELO, to STARTTLS or to AUTH (a wrong password, say), is
-// NotSent(why), why "the server refused the session at AUTH: 535 ...",
-// with the code and the reply's text. Any other failure is
+// NotSent(why), why "the server refused the session at the greeting:
+// 554 ...", with the code and the reply's text, but at AUTH the code
+// alone, "... at AUTH: 535", since a server may say the login back in
+// its text. Any other failure is
 // NotSent(why) until the message's end is written, since no server
 // delivers a message whose end it has not read: a server that cannot
 // be reached, hangs up, never answers, stops reading the message, or
 // offers no STARTTLS to SMTP_TLS. After it, the failure is
 // Unknown(why): the server may have read the message's end and taken
 // it. why and reply are text: a server's bytes that are no UTF-8 are
-// U+FFFD there.
+// U+FFFD there, and one of over 4 KiB is its first 4 KiB and " [cut:
+// the first 4096 of N bytes]".
 sealed interface SmtpFailure {
     data class NotSent(val why: String) : SmtpFailure                // the message's end was not written: no server took it
     data class Unknown(val why: String) : SmtpFailure                // its end was written and no reply came: it may have been taken

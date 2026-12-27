@@ -6387,7 +6387,7 @@ choices it left open.
   `STARTTLS and the EHLO after it` (Go's `StartTLS` sends EHLO again
   once TLS is up) or `AUTH`, and `<text>` the reply without its code,
   a multi-line reply's lines joined by `\n`, as `Refused`'s `reply`
-  is.
+  is; at `AUTH` there is no `<text>` (DEV-2262, below).
   Not taken: Go's own error text, `535 5.7.8 ...`, which does not say
   that the session, not the message, was refused.
 - **A 5xx to EHLO and then a 5xx to HELO is `NotSent`, with HELO's
@@ -10882,3 +10882,29 @@ Reopens if a program needs a longer text of one of the three.
 Reopens if a line of Go's own is needed. Greg: "I am just wary of turning
 the Go logging off. We do not need it now, but may need it later. I agree
 to this but put my reservation as a comment for our future selves."
+## What a mail server's reply may cost and say (DEV-2262), 27 Dec 2026
+
+DEV-2225's findings 1 (its mail part), 3, 5, 7 and 9.
+
+- **One send reads 64 KiB of the server at most**, counted on the
+  connection under the TLS, so the greeting, a handshake and every reply
+  share it. It is fixed, and no field of `Server`. Not taken: a limit for
+  each reply, which a server that sends many gets round; a second limit
+  inside the TLS, which only repeats the first. Reopens when a server's
+  honest replies pass it: at 60 bytes a reply, a message of about a
+  thousand recipients.
+- **At `AUTH` a failure holds the reply's code and none of its text**,
+  and of a line that is no SMTP reply nothing, which replaces the text
+  DEV-1462 gave there: a server that says the command back puts the name
+  and password, in base64, in what the program stores. Not taken: the
+  text with the login's base64 taken out, which misses a server that
+  decodes it or breaks the line.
+- **`why` and `reply` are cut at 4 KiB**, with the mark `kogo.http`
+  writes.
+- **A name or a subject is encoded words where folding would leave a
+  line of spaces alone**, and only there. Not taken: wherever two spaces
+  meet or one is at an end, which changes the bytes of ordinary names.
+- **A second `To`, `Cc` or `Bcc`, or a space before its colon, is
+  `NotSent`**: the envelope is read from one header of each name, and the
+  rest were dropped unsaid. Not taken: reading them all, more code for
+  bytes no known writer makes.

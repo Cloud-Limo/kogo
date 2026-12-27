@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"mime/quotedprintable"
 	netmail "net/mail"
+	"slices"
 	"strings"
 	"testing"
 	gotime "time"
@@ -188,6 +189,28 @@ func TestReadBack(t *testing.T) {
 	for _, line := range strings.Split(string(Eml(m)), "\r\n") {
 		if len(line) > 78 || strings.ContainsAny(line, "\r\n") || !printable(line) || strings.HasSuffix(line, ":") {
 			t.Errorf("a line of %d characters, or not of printable ASCII: %q", len(line), line)
+		}
+	}
+}
+
+// No header has a line of spaces alone: a name or a subject that would
+// fold into one is encoded words, and reads back with its spaces.
+func TestNoLineOfSpaces(t *testing.T) {
+	for _, s := range []string{
+		"Ann" + strings.Repeat(" ", 200) + "x",
+		strings.Repeat("a ", 34) + "b ", // as a subject 78 characters, then the space
+	} {
+		m := full()
+		m.Subject, m.To[0].Name = s, s
+		msg, err := netmail.ReadMessage(bytes.NewReader(Eml(m)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		to, _ := msg.Header.AddressList("To")
+		subject, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
+		head, _, _ := strings.Cut(string(Eml(m)), "\r\n\r\n")
+		if to[0].Name != s || subject != s || slices.ContainsFunc(strings.Split(head, "\r\n"), func(l string) bool { return strings.TrimSpace(l) == "" }) {
+			t.Errorf("%q is written\n%q", s, head)
 		}
 	}
 }

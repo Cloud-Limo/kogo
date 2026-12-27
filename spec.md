@@ -392,10 +392,13 @@ There is one absent value, `null`, and it only inhabits `T?`.
   type, a bare `T`, named for a member of a variant, a `val` for a
   property, and a `fun` for a `fun`, `copy` and `componentN` among them,
   or for a property that holds a function. Where that extension is the
-  prelude's, as `also` is, the variant is refused. The third is a bare
-  name, in an extension on a sealed interface, that reaches the top
-  level: `this-member` where a variant has such a member, and
-  `ambiguous-call` where an extension on a variant has the name.
+  prelude's, as `also` is, the variant is refused, and where a file's
+  `import ... as` gives an extension the member's name, the import. The
+  third is a bare name, in an extension on a sealed interface, that
+  reaches the top level: `this-member` where a variant has such a
+  member, and `ambiguous-call` where an extension on a variant has the
+  name, an extension `fun` where it takes the call's arguments by their
+  count and names.
 - `x ?: error("message")` gives a `T` or panics: null there is a bug
   (section 8). `!!`, `requireNotNull` and `checkNotNull` do not exist,
   and a test file has `assertNotNull(x)` (`prelude/test.kg`).

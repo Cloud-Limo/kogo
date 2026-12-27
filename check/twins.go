@@ -34,7 +34,7 @@ func (c *checker) twins(files []*syntax.File) {
 				names[name] = true
 			}
 		}
-		for name := range names {
+		for _, name := range slices.Sorted(maps.Keys(names)) {
 			fs := c.funcs(name)
 			if k := c.ctor(name); k != nil {
 				fs = append(fs, k)
@@ -47,12 +47,16 @@ func (c *checker) twins(files []*syntax.File) {
 				} else if !onBare(g) {
 					continue
 				}
+				at, in, fix := syntax.Node(g.Decl), g.file, "name the extension otherwise"
+				if g.Name != name { // brought by an import with as
+					at, in, fix = imports[name], f, "import it as another name"
+				}
 				for _, n := range on {
 					v := variantHas(n, name, g.Kind == Getter, true)
 					switch {
 					case v == nil:
-					case g.file == f && !c.told(f, g.Decl):
-						c.errorf(g.Decl, "narrowed-twin", "%s has a member %s, which Kotlin reads over this extension wherever it knows the value is one, and Kogo only where its own test narrows it (spec.md 4): name the extension otherwise", v.Name, name)
+					case in == f && !c.told(f, at):
+						c.errorf(at, "narrowed-twin", "%s has a member %s, which Kotlin reads over this extension wherever it knows the value is one, and Kogo only where its own test narrows it (spec.md 4): %s", v.Name, name, fix)
 					case !c.own[g.file] && c.own[v.file] && !c.told(v.file, v.Decl):
 						c.file = v.file
 						c.errorf(v.Decl, "narrowed-twin", "%s has a member %s, which Kotlin calls over package %s's extension %s on any type wherever it knows the value is one, and Kogo only where its own test narrows it (spec.md 4): name the member otherwise", v.Name, name, g.Pkg, name)
@@ -230,13 +234,14 @@ func variants(t Type) []*Named {
 // variantHas gives the variant of n, a sealed interface, that has a
 // member name, or nil: for a val any property, and for a fun a fun,
 // Kotlin's copy and componentN among them, or a property that holds a
-// function, or that could where filled says a type parameter may be one.
+// function or null, or that could where filled says a type parameter may
+// be one.
 func variantHas(n *Named, name string, val, filled bool) *TypeDecl {
 	j := componentN(name)
 	for _, t := range variants(n) {
 		v := t.Decl
 		if slices.ContainsFunc(v.Props, func(p *Var) bool {
-			held := subst(p.Type, bind(v.Params, t.Args))
+			held := nonNull(subst(p.Type, bind(v.Params, t.Args)))
 			_, called := held.(*FuncType)
 			_, open := held.(*TypeParam)
 			return p.Name == name && (val || called || filled && open)

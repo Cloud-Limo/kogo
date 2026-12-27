@@ -3,8 +3,8 @@
 `mise run kotlin` tests the subset of `doc/design.md`, principle 3, in
 each direction. Where both languages accept a program, `builtins/`
 checks that it means the same in both; where kotlinc refuses one,
-`refused/` checks that `kogo check` refuses it too, and one file there
-that Kogo refuses what Kotlin would read otherwise. `deviations/`
+`refused/` checks that `kogo check` refuses it too, and two files
+there that Kogo refuses what Kotlin would read otherwise. `deviations/`
 checks the one way out of the subset, Kogo's own forms, which kotlinc
 must refuse. It needs a JVM and is not part of `go test ./...`.
 

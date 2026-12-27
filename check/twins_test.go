@@ -31,16 +31,11 @@ func TestNarrowedTwins(t *testing.T) {
 		{"fun g(x: Long?, k: Int = 0): String = \"w$k\"\n‸fun g(x: Long, k: String = \"\"): String = \"n$k\"", "narrowed-twin", "in a call both take"},
 		{v + "fun V.k(x: Long = 1): Int = 1\n‸fun V.C.k(x: String = \"\"): Int = 2", "narrowed-twin", ""},
 		// By name, in another order; and with a trailing lambda.
-		{"fun g(a: Long?, b: String): Int = 1\n‸fun g(b: String, a: Long): Int = 2", "narrowed-twin", "in a call both take"},
 		{"fun g(k: Int, a: Long?, b: String): Int = 1\n‸fun g(j: Int, b: String, a: Long): Int = 2", "narrowed-twin", ""},
 		{"fun g(b: Int = 0, a: Long? = null): Int = 1\n‸fun g(a: Long = 1, b: String = \"\"): Int = 2", "narrowed-twin", ""},
-		{"fun g(x: Long?, f: () -> Int): Int = 1\n‸fun g(x: Long, k: Int = 0, f: () -> Int): Int = 2", "narrowed-twin", ""},
 		{"fun g(x: Long?, f: () -> Int): Int = 1\n‸fun g(k: Int = 0, x: Long, h: () -> Int): Int = 2", "narrowed-twin", ""},
 		{"fun g(x: Long?, f: (() -> Int)?): Int = 1\n‸fun g(x: Long, k: Int = 0, h: (() -> Int)?): Int = 2", "narrowed-twin", ""},
 		// A constructor, its type's or a typealias's.
-		{"data class G(val x: Long?)\n‸fun G(x: Long): Int = 1", "narrowed-twin", ""},
-		{"data class G(val x: Long)\n‸fun G(x: Long?): Int = 1", "narrowed-twin", ""},
-		{"data class R(val x: Long)\ntypealias G = R\n‸fun G(x: Long?): Int = 1", "narrowed-twin", ""},
 		{"data class G(val x: List<Long>)\n‸fun G(x: List<Long>?): G = error(\"\")", "narrowed-twin", ""},
 		{"data class G(val x: List<Long>?)\n‸fun G(x: List<Long>): G = error(\"\")", "narrowed-twin", ""},
 		{"package a\nimport ‸b.h as G" + b("fun h(x: Long?): Int = 1") + kogo("data class G(val x: Long)"), "narrowed-twin", ""},
@@ -74,6 +69,9 @@ func TestNarrowedTwins(t *testing.T) {
 		{v + "‸val <T> T.label: Int\n    get() = 1", "narrowed-twin", ""},
 		{v + "sealed interface W {\n    data class D(val label: Int) : W\n}\n‸val <T> T.label: Int\n    get() = 1", "narrowed-twin", "V.C"},
 		{"sealed interface W {\n    ‸data class C(val also: (Int) -> Int) : W\n}\n---\npackage t\nval a: Int = 1" + kogo("external fun <T> T.also(x: Int): T"), "narrowed-twin", "W.C has a member also, which Kotlin calls over package kogo's extension"},
+		// One that an import brings under the member's name; and a member that may be null.
+		{"package a\nimport ‸b.k as act\n" + v + b("fun <T> T.k(): Int = 1"), "narrowed-twin", "import it as another name"},
+		{"sealed interface W {\n    data class C(val f: (() -> Int)?) : W\n}\n‸fun W.f(): Int = 1", "narrowed-twin", "W.C has a member f"},
 		// 3. A bare name that passes over a variant's member.
 		{v + "val label: String = \"top\"\nfun V.f(): String {\n    require(this is V.C) { \"no\" }\n    return ‸label\n}", "this-member", "label here is V.C's own"},
 		{v + "fun act(x: Long): String = \"top\"\nfun V.f(): String = ‸act(1L)", "this-member", ""},

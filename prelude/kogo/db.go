@@ -118,11 +118,13 @@ func Outlasted(panicked any) bool {
 // requires of the pool an application makes and hands over
 // (spec/15-operations.md 15.5, the database handle): every connection in UTC, and each
 // closed past a longest life; a statement sent as kogo check prepared
-// it, and its text read as there. The last is asked of a connection,
-// since a role's or a database's setting changes it too, so a database
-// that gives none in 10 seconds is refused. The handler and the test
-// runner check it at start.
-func CheckPool(pool *pgxpool.Pool) {
+// it, and its text read as there; and no table's row security passing
+// over the role a session acts as, nor, where served, the one it logged
+// in as. The last two are asked of a connection, since a role's or a
+// database's setting changes them too, so a database that gives none
+// in 10 seconds is refused. The handler, which is served, and the test
+// runner, whose main may log in as the owner, check it at start.
+func CheckPool(pool *pgxpool.Pool, served bool) {
 	c := pool.Config()
 	utc := false // Postgres reads the key in any case, pgx keeps it as written
 	for k, v := range c.ConnConfig.RuntimeParams {
@@ -151,6 +153,22 @@ func CheckPool(pool *pgxpool.Pool) {
 		if got := conn.Conn().PgConn().ParameterStatus(s[0]); got != s[1] {
 			panic(fmt.Sprintf("the pool's sessions have %s %s, not %s, so Postgres reads a statement's text otherwise than kogo check did: take the setting out of the connection string, the role and the database, or set ConnConfig.RuntimeParams[%[1]q] = %[3]q (spec/15-operations.md 15.5)", s[0], got, s[1]))
 		}
+	}
+	tx := must(conn.Begin(ctx)) // its end gives the session its role back
+	defer tx.Rollback(ctx)
+	unbound := func(as string) {
+		var role string
+		var tables int
+		must(0, tx.QueryRow(ctx, `select current_user::text, count(*) from pg_class c
+			where c.relkind in ('r', 'p') and c.relrowsecurity and not row_security_active(c.oid)`).Scan(&role, &tables))
+		if tables > 0 {
+			panic(fmt.Sprintf("the pool's sessions %s %s, and the row security of %d of the database's tables does not apply to that role: %[1]s a role that is no superuser, has no bypassrls, and neither owns them nor inherits from their owner; or, where owning them is the only cause, have each table force row level security (spec/15-operations.md 15.5)", as, role, tables))
+		}
+	}
+	unbound("act as")
+	if served {
+		must(tx.Exec(ctx, "set local role none"))
+		unbound("log in as")
 	}
 }
 

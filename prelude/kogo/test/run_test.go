@@ -5,10 +5,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/Cloud-Limo/kogo/prelude/kogo/rpc"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -26,6 +28,54 @@ func TestRunChecksPool(t *testing.T) {
 		}
 	}()
 	Run(context.Background(), pool, io.Discard)
+}
+
+// A served program starts only where every table's row security applies
+// to the role it acts as and the one it logged in as, and a test run
+// where it does to the first (spec/15-operations.md 15.5). kogo_other owns
+// two tables that do not force their policies, and may act as kogo.
+func TestRowSecurityApplies(t *testing.T) {
+	ctx := context.Background()
+	kogo, _ := recordPool(t)
+	as := func(options string) *pgxpool.Pool {
+		cfg := kogo.Config()
+		cfg.ConnConfig.User, cfg.ConnConfig.Password = "kogo_other", "kogo_other"
+		cfg.ConnConfig.RuntimeParams["options"] = options
+		pool, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(pool.Close)
+		return pool
+	}
+	owner, stepped := as(""), as("-c role=kogo")
+	says := func(who string, pool *pgxpool.Pool, served, run string) {
+		for want, start := range map[*string]func(){
+			&served: func() { rpc.NewCalls(rpc.Unserved[struct{}]{}, pool, struct{}{}, slog.New(slog.DiscardHandler)) },
+			&run:    func() { Run(ctx, pool, io.Discard) },
+		} {
+			func() {
+				defer func() {
+					if p := fmt.Sprint(recover()); !strings.HasPrefix(p, *want) {
+						t.Errorf("%s: %s, want %s", who, p, *want)
+					}
+				}()
+				start()
+			}()
+		}
+	}
+	says("no table unbound", owner, "<nil>", "<nil>")
+	defer kogo.Exec(ctx, "drop schema if exists unforced cascade")
+	if _, err := kogo.Exec(ctx, "drop schema if exists unforced cascade; create schema unforced; grant all on schema unforced to kogo_other"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Exec(ctx, "create table unforced.t (); alter table unforced.t enable row level security; create table unforced.p (n int) partition by list (n); alter table unforced.p enable row level security"); err != nil {
+		t.Fatal(err)
+	}
+	refused := " kogo_other, and the row security of 2 of the database's tables"
+	says("the owner", owner, "the pool's sessions act as"+refused, "the pool's sessions act as"+refused)
+	says("the owner stepped down", stepped, "the pool's sessions log in as"+refused, "<nil>")
+	says("another role", kogo, "<nil>", "<nil>")
 }
 
 // A run that asks for Unreached and was handed no rows, as one not

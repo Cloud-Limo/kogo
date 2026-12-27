@@ -135,15 +135,17 @@ names without a schema: of two of one name, the one the
 `kogo_migration`, which is `kogo migrate`'s. A view and a
 partition have no class, and nor has a table with a column of no Kogo
 type, of a composite type or of an enum the file does not write, or a
-name that is not snake_case. An enum whose label no constant can have
-is left out, and so is a domain over an array, a composite type, a
+name that is not snake_case. An enum or a domain of such a name is
+left out too, and so is an enum whose label no constant can have, and
+a domain over an array, a composite type, a
 type of no Kogo type or an enum the file leaves out, whose columns are
 written with its base's type, and a table, an enum or a domain whose
 class or alias would take a name the file already gives a type (a
 written enum's, or one a property or an alias writes, such as `Duration` or
 `List`): a comment in the
 class's place says why, and a line on stderr, `left-out`, gives the
-comment's line and words, while the exit stays 0. Its first line is
+comment's line and words, while the exit stays 0. A name in it that is
+no identifier is in quotes, its newlines escaped. Its first line is
 its header, and two runs over one schema write the same bytes, so an
 application's checks run it again after its migrations and fail when
 `git diff` shows a change. Put the file in the program's directory, as

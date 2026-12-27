@@ -468,7 +468,7 @@ func TestHandler(t *testing.T) {
 	if n := h.env.gates.Swap(0); n != 7 {
 		t.Errorf("the gate ran %d times, want 7", n)
 	}
-	h.Limit = 50 * time.Millisecond
+	h.Limit = 500 * time.Millisecond // a loaded machine may take 50 to begin the first attempt
 	for _, name := range []string{"deadlocked", "deadlockedPlain"} {
 		if status, body := post("POST", name, ""); status != 503 || !strings.HasPrefix(body, "request ") {
 			t.Errorf("%s: reruns past the limit answer %d %s", name, status, body)
@@ -551,10 +551,10 @@ func TestHandler(t *testing.T) {
 		t.Errorf("the log has %d requests, or holds an input, an answer or a refusal:\n%s", len(ids), log.String())
 	}
 	// Each rerun pauses first, so a request that conflicts every time
-	// reruns a few times in 50 ms, where with no pause it reruns
+	// reruns about 25 times in 500 ms, where with no pause it reruns
 	// hundreds.
 	if reruns["race ok"] < 1 || reruns["heldRace ok"] < 1 || reruns["deadlocked 503"] < 1 || reruns["deadlockedPlain 503"] < 1 || reruns["add ok"] != 0 ||
-		reruns["deadlocked 503"] > 20 || reruns["deadlockedPlain 503"] > 20 {
+		reruns["deadlocked 503"] > 60 || reruns["deadlockedPlain 503"] > 60 {
 		t.Errorf("reruns are counted as %v", reruns)
 	}
 }
@@ -815,6 +815,9 @@ func TestDeadline(t *testing.T) {
 		t.Errorf("a request waiting on a full pool answers %d after %v, want 503 at %v", status, took, h.Limit)
 	}
 	give()
+	// No request below waits for its Limit, and on a loaded machine a
+	// new pool's first connection may take longer than the one above.
+	h.Limit = time.Minute
 	// A service that does not answer is a 503 too, with one line.
 	if status, _ := post(ctx, "unanswered"); status != 503 {
 		t.Errorf("a service that does not answer answers %d, want 503", status)

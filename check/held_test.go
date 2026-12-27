@@ -77,7 +77,7 @@ func TestEnvironmentHolds(t *testing.T) {
 		"data class Box<T>(val v: T)\ninterface Regime {\n    fun rate(n: Int): Int\n}\n" +
 		op("Unit", "Unit") + "‸api ops unchecked { f ungated }\n"
 	function := "a function, at Env.%: kogo check cannot see what it does, a write in a gate among it, so take it out, and call a fun by its name (spec/15-operations.md 15.2)"
-	handle := ": what it writes is outside the transaction the server or the runner opened, so take it out, and use the one the fun is handed"
+	handle := ": what it writes is outside the transaction of the fun that uses it, so take it out, and use the Tx or Db the fun is handed, or the one its call holds"
 	made := ", and the application's Go or its configuration file would make one unchecked, so hold what it is made from, and make it with the function that checks it"
 	for _, c := range [][2]string{
 		{"data class Env(val hook: (Tx) -> Int)", strings.Replace(function, "%", "hook", 1)},

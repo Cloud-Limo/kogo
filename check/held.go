@@ -103,7 +103,7 @@ func (c *checker) envHolds(at syntax.Node, list string, env Type) {
 		}
 		d := n.Decl
 		if d == c.prelude("Db") || c.isTx(n) {
-			return bad("a "+d.Name, path, "what it writes is outside the transaction the server or the runner opened, so take it out, and use the one the fun is handed")
+			return bad("a "+d.Name, path, "what it writes is outside the transaction of the fun that uses it, so take it out, and use the Tx or Db the fun is handed, or the one its call holds")
 		} else if by := wall(d); by != "" && d != own {
 			return bad("a "+d.Name, path, "its constructor is "+by+", and the application's Go or its configuration file would make one unchecked, so hold what it is made from, and make it with the function that checks it")
 		}

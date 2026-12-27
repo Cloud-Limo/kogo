@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"log/slog"
 	"maps"
 	"math"
@@ -17,6 +18,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,7 +47,7 @@ type Service struct {
 	Timeout   time.Duration     // of one call, from its start to the end of its answer
 	Headers   map[string]string // sent with every call
 	Query     map[string]string // added to every call's query
-	Log       *slog.Logger      // where each failed call is written; nil is slog.Default()
+	Log       *slog.Logger      // where each failed call is written; nil is slog.Default(), and Go's own default is text on standard error
 }
 
 // An Http is a handle for one service.
@@ -67,8 +69,24 @@ func (h Http) For(c kogo.Call) any {
 	return h
 }
 
+// dropped is where Go's standard logger writes once a handle is made:
+// nowhere, with a line on the handle's log that something was dropped.
+type dropped struct{ log *slog.Logger }
+
+func (d dropped) Write(line []byte) (int, error) {
+	d.log.Warn("kogo.http: dropped a line of Go's standard logger")
+	return len(line), nil
+}
+
 // New makes a handle. It checks what it is given and touches no
-// network.
+// network. It sends Go's standard logger nowhere, for the whole
+// process, and the last handle made has the log that says so: a main
+// that calls slog.SetDefault, which moves that logger too, does it
+// before it makes a handle. From then on what main itself writes with
+// package log is dropped too, and with slog while its default is Go's
+// own: main writes with a logger it made. Log's handler never writes
+// through Go's standard logger: New replaces Go's own default, but one
+// that wraps it hangs at its first line.
 func New(s Service) (Http, error) {
 	base, err := url.Parse(s.Address)
 	switch {
@@ -85,6 +103,19 @@ func New(s Service) (Http, error) {
 	if s.Log == nil {
 		s.Log = slog.Default()
 	}
+	// Go's own default handler writes through the standard logger, so
+	// dropped would wait for ever on the lock its caller holds.
+	if fmt.Sprintf("%T", s.Log.Handler()) == "*slog.defaultHandler" {
+		s.Log = slog.New(slog.NewTextHandler(os.Stderr, nil))
+	}
+	// Go's transport writes there what a service sends unasked on a kept
+	// connection, up to 4 KiB: when that is the request sent back, the
+	// handle's credentials. Greg, 27 Dec 2026: "I am just wary of turning
+	// the Go logging off. We do not need it now, but may need it later. I
+	// agree to this but put my reservation as a comment for our future
+	// selves." Needing a line of Go's own reopens it (decisions.md,
+	// DEV-2279).
+	log.SetOutput(dropped{s.Log})
 	headers := http.Header{}
 	for name, value := range s.Headers {
 		headers.Set(name, value)

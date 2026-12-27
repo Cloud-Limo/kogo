@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	stdlog "log"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -581,6 +582,38 @@ func TestAnswerThatIsNotHTTP(t *testing.T) {
 	h, _ := serve(t, Service{}, bytesOf(0, func(*http.Request) string { return "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n{}" }))
 	want(t, "a body cut short", rt.ToString(Http_Ask(h, look, nil)), "Either.Left(Unknown(why=the answer broke off: unexpected EOF))")
 	want(t, "a kept connection closed", h.reason(errors.New("http: server closed idle connection"), true), "http: server closed idle connection")
+}
+
+// A service that answers, then sends the request back on the kept
+// connection, has Go write it to its standard logger: that goes
+// nowhere, and the handle's log says a line was dropped, and no more.
+// The handle is left to slog's default, which writes through that
+// logger: a dropped line would wait on itself if New let it.
+func TestUnaskedBytes(t *testing.T) {
+	server := httptest.NewServer(bytesOf(0, func(r *http.Request) string {
+		return "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}GET " + r.RequestURI + " HTTP/1.1\r\nAuthorization: " + r.Header.Get("Authorization") + "\r\n\r\n"
+	}))
+	defer server.Close()
+	r, w, _ := os.Pipe()
+	defer func(was *os.File) { os.Stderr = was }(os.Stderr)
+	os.Stderr = w
+	stdlog.SetOutput(w) // standard error, where it goes at first
+	h, err := New(Service{Address: server.URL, Encoding: Form, MaxAnswer: 1 << 10, Timeout: 5 * time.Second,
+		Headers: map[string]string{"Authorization": "secret"}, Query: map[string]string{"key": "secret"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, "the call", rt.ToString(Http_Ask(h, look, nil)), "Either.Right({})")
+	r.SetReadDeadline(time.Now().Add(5 * time.Second)) // Go writes from a goroutine of its own
+	got := make([]byte, 8<<10)
+	n, err := r.Read(got)
+	if line := string(got[:n]); err != nil || !strings.HasSuffix(line, ` level=WARN msg="kogo.http: dropped a line of Go's standard logger"`+"\n") || strings.Count(line, "\n") != 1 {
+		t.Errorf("standard error: %q, %v", line, err)
+	}
+	_, log := serve(t, Service{}, answer(200, "{}")) // a handle with a log of its own
+	if stdlog.Print("secret"); strings.Count(log.String(), "dropped a line") != 1 || strings.Contains(log.String(), "secret") {
+		t.Errorf("the handle's log: %q", log)
+	}
 }
 
 // A 101 hands the connection over, and the call still ends at its limit.

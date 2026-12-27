@@ -132,4 +132,5 @@ A panic is not recovered: what is printed for it and the exit code 2
 are Go's runtime's own, and `main`'s deferred calls still run.
 
 A flag or a name that is refused (17.3) is exit code 1, and the
-command does not run.
+command does not run. Nor does it on a pool that Kogo refuses (15.5),
+which is a panic.

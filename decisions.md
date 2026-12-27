@@ -2711,19 +2711,21 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   `main`'s, or gitleaks's own while `main` has none; a `gitleaks:allow` comment counts;
   and the commits are read from the git directory, where a `.gitleaksignore` or a `-diff`
   in `.gitattributes` is not seen, with what a merge commit itself changed and binary
-  files in the diff. Until then a six-line `.gitleaks.toml` on the branch passed it. A
+  files in the diff. Until then a six-line `.gitleaks.toml` on the branch passed it. The
+  commits' messages are searched too (DEV-2282), being published as the code is. A
   false finding is let through by a `.gitleaks.toml` merged to `main` first. Not covered:
-  the paths gitleaks's default rules skip, such as `go.sum` and images; commit messages;
-  and an edit to `mise-tasks/leaks` itself, since the merge check runs the branch's own
-  copy: the Code review holds that.
+  the paths gitleaks's default rules skip, such as `go.sum` and images, and an edit to
+  `mise-tasks/leaks` itself, since the merge check runs the branch's own copy: the Code
+  review holds that.
 - **The four tools install only against a checksum in `mise.lock`** (DEV-2266):
   `locked = true` refuses a platform the lock has not got, or a version changed without
   `mise lock`. Without it mise installs what the download site serves and writes that into
   the lock. It holds linux-x64, the runs' boxes, and linux-arm64, the dev VM. Not taken:
   a Mac's platforms, since nobody builds Kogo on one.
-- **The `go` line stays at 1.27.4** (DEV-2266): it is only the floor an outside builder
-  may use, ours is pinned at 1.27.5 in `.mise.toml`, and raising it takes cusoon2's
-  first. Reopens if someone outside builds Kogo.
+- **Both `go` lines say 1.27.5, the Go `.mise.toml` pins** (DEV-2282), in place of
+  DEV-2266's 1.27.4, under which Kogo's code reaches four known holes; cusoon2's moved
+  first. **A Go dependency has no cool-down**: it is pinned exactly, fetching it runs no
+  code, and a published version cannot be swapped.
 - **The light rule extends rule 1 rather than becoming a rule of its own,** so the rules
   keep their numbers, which reviews cite.
 
@@ -4262,8 +4264,10 @@ for the two tables in spec 15.5; the new rows were the agent's to choose.
 - **Kogo requires of the pool, and sets nothing on it**: the lead's ruling on DEV-1138
   (24 Nov 2026) that the pool is the application's to make. `kogo.CheckPool` panics,
   naming the setting, and `NewHandler`, `NewCalls` and `test.Run` call it at start, so
-  a test runs on a pool the server would take. Not taken: the prelude setting what it
-  requires on the pool it is handed, which changes what the application made.
+  a test runs on a pool the server would take, but for its login (DEV-2273, below); a
+  worker and a command ask its settings alone (DEV-2287, below). Not
+  taken: the prelude setting what it requires on the pool it is handed, which changes
+  what the application made.
 - **The session's time zone is required to be UTC, read from the pool's config**: every
   key that is `timezone` in any case, as Postgres reads it, must be `UTC`, so a role's
   or a database's default does not meet it. Not taken: any zone, so long as one is
@@ -5258,6 +5262,7 @@ twice.
   panic and so it was never live. Not taken: reading the call's
   result, `Either<E, A>`, which says the same and changed the
   messages of the cases already tested.
+
 ## A forgotten `bind` in a list or an unread val (DEV-1390), 1 Dec 2026
 
 - **A statement whose type holds an `Either` in a type argument is
@@ -5623,6 +5628,7 @@ to 3.7).
   makes a stand-in answer, calls none (16.1). Not taken: a check of
   its own, `action-kept` for `first`, of about 10 lines, for a block
   no test can reach. Reopens with `serve`, whose act a test calls.
+
 ## The runner's rulings, first sitting (DEV-1141), 1 Dec 2026
 
 Greg's, in the guide's sitting on the sketch's twelve gaps (DEV-1141's
@@ -5951,6 +5957,7 @@ unbuilt (gaps 6 and 7).
   guard would otherwise turn every record away. Not taken: requiring
   `timestamptz` of full precision, which the checker would have to
   hold every effect's table to.
+
 ## The SMTP binding, `Smtp` and `send` (DEV-1439), 1 Dec 2026
 
 - **`NotSent` lasts until the message's end is written**, and any
@@ -5998,6 +6005,7 @@ unbuilt (gaps 6 and 7).
 - **`examples/30_mail.kg` sends**, an action fun that sorts each
   `SmtpFailure`, so the emitted Go is built against `Smtp_Send`; its
   two imports move the lines `cmd/kogo-sql`'s test names by two.
+
 ## `call`, the test of an operation through its row (DEV-1433), 1 Dec 2026
 
 The form is Greg's ruling of 1 Dec 2026 on DEV-1141 and `doc/tests.md`
@@ -7146,10 +7154,13 @@ DEV-1542 and DEV-1545, whose entries were deleted (DEV-2128).
   and is about 100 lines more on the same record; and a test held to
   say all it left (form 2), which makes every test of something else
   fail when an operation writes one more column.
-- **A call is marked by two reads of the log's newest row**, and
-  nothing outside `kogo.test` changes. What a `first` block committed
-  is left out row by row, by number (DEV-2264): a span of numbers also
-  held what the call had written and not yet committed. Not taken: a tag
+- **A call is marked by two reads of the log**, its newest row at the
+  start and the numbers of the rows past it at the end, and nothing
+  outside `kogo.test` changes. What a `first` block committed is left
+  out row by row, by number (DEV-2264), and the list is of the rows
+  seen at the end alone (DEV-2311): a span of numbers also held what
+  the call, or one it was made inside, had written and not yet
+  committed. Not taken: a tag
   on each of the call's transactions, `set local kogo_test.call`, which
   costs less (0.08 s a run of the port to 0.3 to 0.8 s) but puts a
   test's hook in `kogo.Db`'s begin and a setting the program's SQL could
@@ -7823,6 +7834,7 @@ on the defaults; the rest stand until he reopens them.
   its place, and overrides the naming rule of DEV-830 when it is
   built); a README in the spec in place of the prelude's; pgcrypto as
   sketched.
+
 ## kogo migrate (DEV-1659), 10 Dec 2026
 
 Greg's ruling of 11 Dec 2026 on DEV-1641 (section 1, 7; section 3,
@@ -9070,6 +9082,7 @@ one. The default now sees each property before it as a parameter.
 
 Reopens if Kotlin's order of a call's defaults is found to differ from
 the one written here.
+
 ## A bare name Kotlin finds on an implicit this (DEV-1794)
 
 DEV-1780's finding 2: `val zone: ZoneId` read as `zone` in a
@@ -9116,6 +9129,7 @@ prelude, which mends only the names added.
 Reopens when the prelude gains a type with members (the list is made
 again), or if a port's name is refused that Kotlin's metadata would
 show is no extension on the receiver.
+
 ## A property that holds a function, and ::name of a local fun (DEV-1793), 15 Dec 2026
 
 DEV-1780's findings 1 and 4: `deal.test(x)` called an extension
@@ -10506,6 +10520,7 @@ From DEV-2222's attack on the server, and the lead's rulings on it.
 
 Reopens if a service must be told apart by what it answered in place of
 HTTP.
+
 ## A row failed by its id, and updated once (DEV-2255), 27 Dec 2026
 
 The last transaction that fails an effect's row (DEV-2162) needed two
@@ -10600,6 +10615,7 @@ served program's role could write (DEV-2227, findings 1 to 3 and 7).
   database before a deploy. Not taken: leaving that to the next run,
   which finds it with the program stopped. Reopens if deploys log in as
   several roles that share an owner.
+
 ## The printed table names every fun with its package (DEV-2229), 27 Dec 2026
 
 DEV-2212 and DEV-2221 showed that `import` lines alone could put a gate
@@ -10698,6 +10714,54 @@ DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
 
 Reopens if Postgres prints its raw tree again.
 
+## A served program whose tables' policies bind it (DEV-2273), 27 Dec 2026
+
+A program served as the tables' owner, a superuser or a role with
+`bypassrls` passed every test and applied no policy. Greg's ruling
+(DEV-2269, piece 7): it guards a slip in the configuration, not against
+an attacker, and asks nothing of a program with no policy.
+
+- **`kogo.CheckPool` counts the tables whose row security is on and does
+  not apply**, by Postgres's `row_security_active`, and refuses any. Not
+  taken: refusing a superuser, `bypassrls` and an owner each by name,
+  which refuses programs with no policy; "owns no table", which refuses
+  every test main that logs in as the owner.
+- **A served program is asked as the role it acts as and as the one it
+  logged in as**, by `set local role none`, since a session can take its
+  login back. `test.Run` is asked the first alone, by `CheckPool`'s
+  `served`: a test main logs in as the owner and steps down, so that a
+  command's test can step back up.
+- **A command is not asked**, since one may act as the owner by design;
+  nor a worker (DEV-2287, below).
+
+Reopens if a served program must log in as a role its policies do not
+bind, or shares a database with tables whose policies are another's.
+
+## A worker and a command check their pool's settings (DEV-2287), 27 Dec 2026
+
+With `standard_conforming_strings` off in the database a handler
+refused to start, and a worker and a command ran on with the wrong
+reading (DEV-2253's final read).
+
+- **`work.Runner.Run` and `command.Run` call `kogo.CheckDb`**, the part of
+  `CheckPool` that asks the settings, on the `Db` they are handed. Not
+  taken: a pool in place of the `Db`, which changes every `main`; the
+  check in `NewDb`, which each request calls.
+- **Neither is asked of row security**: a command may act as the owner by
+  design, and a worker's `main` may log in as the owner to take another
+  role. Open: a worker asked as the role it acts as, as `test.Run` is.
+- **A worker whose database gives no connection at the start panics**, as
+  a handler does, where it waited and tried again; one lost later is
+  still waited for. A command is checked once its flags have read, so a
+  refused flag needs no database.
+- **A `Db` with no pool passes**, since it can run no statement: a command
+  that uses no database is handed one.
+- **`transform_null_equals` on is refused too**, by the pool's check and by
+  the pass: it reads `a = null` as `a is null`. Postgres does not report
+  it to the driver, so the pool's check asks for all three by a query.
+
+Reopens if a worker must start before its database.
+
 ## No lambda assigns a `var` from outside it (DEV-2276), 27 Dec 2026
 
 Greg, 27 Dec 2026, in the sitting on DEV-2269, from DEV-2252's four
@@ -10729,6 +10793,7 @@ could end the process, since a race in Go tears a value.
 
 Reopens if a port needs a lambda to assign a `var` where neither a `for`
 nor an answered value will do.
+
 ## A list's environment holds no function, Db, Tx or walled class (DEV-2272), 27 Dec 2026
 
 Greg, 27 Dec 2026, in the sitting on DEV-2269. Every request reaches
@@ -10755,6 +10820,7 @@ whose constructor is marked or private (DEV-2221's D).
 
 Reopens if a program needs one of these in an environment, or a gate is
 found to write through an interface the environment holds.
+
 ## A name Kotlin or the emitted Go reads as another (DEV-2260), 27 Dec 2026
 
 DEV-2223's findings 2 and 3, and DEV-2224's 2 and 3.
@@ -10788,6 +10854,7 @@ DEV-2223's findings 2 and 3, and DEV-2224's 2 and 3.
 
 Reopens if a literal comes to follow the type wanted inside an
 expression, or if ports keep meeting the first rule where the two agree.
+
 ## A catalog's name is never kogo schema's source (DEV-2265), 27 Dec 2026
 
 DEV-2227's finding 6: a newline in a table's or a type's name put its
@@ -10806,6 +10873,7 @@ second line into `schema.kg` as Kogo, which `kogo check` took.
   comment an application has committed.
 
 Reopens when an application has an enum it cannot rename.
+
 ## Three functions' lengths are capped (DEV-2274), 27 Dec 2026
 
 DEV-2224's finding 4, and Greg's ruling on it in DEV-2269, piece 9.
@@ -10823,6 +10891,7 @@ DEV-2224's finding 4, and Greg's ruling on it in DEV-2269, piece 9.
   passing it ends the process too.
 
 Reopens if a program needs a longer text of one of the three.
+
 ## A list, a marker and a gate, held to their rules (DEV-2259), 27 Dec 2026
 
 - **An `api` and a `commands` list use each marked fun they name**, as a
@@ -10841,3 +10910,25 @@ Reopens if a program needs a longer text of one of the three.
   or a template of its data class, as in Kotlin, and the spec says so
   (the lead's ruling). Not taken: refusing it, 8 lines, where Kotlin
   passes.
+## Go's standard logger is sent nowhere (DEV-2279), 27 Dec 2026
+
+- **Making a `kogo.http` handle sends Go's standard logger nowhere, for
+  the whole process**, and each line dropped is one line of the handle's
+  log, without its text. After a call that succeeded, a service that
+  sends the request back on the kept connection had Go's transport write
+  it there, up to 4 KiB, with the handle's query and headers (DEV-2225,
+  1). Greg's ruling. Not taken: a new connection for every call, about
+  45 ms to `api.stripe.com` and 120 ms to `maps.googleapis.com` before a
+  request can go; each `main` doing it for itself, which one can forget.
+- **It is done where a handle is made, and not when the package loads**:
+  the handle has the log that says so, and only its transport writes
+  there what holds a credential. A `main` that calls `slog.SetDefault`
+  after it moves Go's logger back to a log of its own.
+- **A handle whose log is Go's own default writes text on standard
+  error**: that default writes through the standard logger, and a dropped
+  line would wait for ever on its lock. Not taken: refusing it, where
+  `Log` may be left out.
+
+Reopens if a line of Go's own is needed. Greg: "I am just wary of turning
+the Go logging off. We do not need it now, but may need it later. I agree
+to this but put my reservation as a comment for our future selves."

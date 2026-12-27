@@ -1,6 +1,6 @@
 module github.com/Cloud-Limo/kogo/x
 
-go 1.27.4
+go 1.27.5
 
 // x is required at Kogo's own commit (doc/plans/kogox.md, section 3):
 // this is the commit before the one that made x/. Its own tests build

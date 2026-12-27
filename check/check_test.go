@@ -417,6 +417,8 @@ func TestLiteralInArgument(t *testing.T) {
 		{src("fun g(x: Long, k: String): String = k", "fun g(x: Int, k: String): String = k", "‸g(1 + 2, s)"), "ambiguous-call", ""},
 		{src("fun g(x: Long, k: () -> Int): String = \"\"", "fun g(x: Int, k: () -> Int): String = \"\"", "‸g(1 + 2) { 3 }"), "ambiguous-call", ""},
 		{src("fun <T> g(x: Long, k: T): String = \"\"", "fun g(x: Int, k: () -> Int): String = \"\"", "‸g(1 + 2) { 3 }"), "ambiguous-call", ""},
+		// An Int that both take, beside the one they differ by.
+		{src("fun g(p: Pair<Int, Long>): String = \"far\"", "fun g(p: Pair<Int, Int>): String = \"own\"", "‸g(n to 1)"), "ambiguous-call", ""},
 		// A literal that a lambda in the argument returns.
 		{src("fun g(xs: List<() -> Long>): String = \"far\"", "fun g(xs: List<() -> Int>): String = \"own\"", "‸g(listOf({ 1 }))"), "ambiguous-call", ""},
 		{src("fun g(k: () -> Long): String = \"far\"", "fun g(k: () -> Int): String = \"own\"", "‸g(same({ 1 }))"), "ambiguous-call", ""},

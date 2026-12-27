@@ -38,8 +38,8 @@ type Queue struct {
 	// "The list of work"): the tables, by Postgres's answer, of each
 	// statement reached from a fun that takes a Tx, act left out; and
 	// each fun of the program that calls Http.ask, true where a Tx is
-	// open, or an action binding. Each fun is named <package's last
-	// name>.<name>. Set once the program has no error.
+	// open, or an action binding, named by its Full. Set once the
+	// program has no error.
 	Reads, Writes, Locks []string
 	Asks                 map[string]bool
 	Acts                 []string
@@ -178,7 +178,7 @@ func (c *checker) alert(id *syntax.Ident) *Func {
 // A Reached is what funs reach, for the printed table (spec/15-operations.md
 // 15.8): the tables, by Postgres's answer, of each statement reached;
 // and each fun of the program that calls Http.ask, true where a Tx is
-// open, or an action binding, named <package's last name>.<name>.
+// open, or an action binding, named by its Full.
 // PerRow holds those of the tables that are read, written or locked
 // from inside a loop (again).
 type Reached struct {
@@ -294,7 +294,7 @@ func (c *checker) collect(r *Reached, f *Func, inTx, tables bool, mine map[*synt
 		if f == nil || !mine[f.file] {
 			return
 		}
-		name := f.Pkg[strings.LastIndexByte(f.Pkg, '.')+1:] + "." + f.Name
+		name := f.Full()
 		for _, g := range c.reads[o] {
 			switch g, _ := g.(*Func); {
 			case g == nil || !g.External:
@@ -684,9 +684,9 @@ func (c *checker) reachesDb(t Type, seen map[*TypeDecl]bool) string {
 }
 
 // table checks an effect's table by Postgres's answer: it has the
-// runner's columns, work.Columns, soonest names a timestamptz of it,
-// and the row's properties are its columns. Each is a statement the
-// SQL pass prepares and never runs.
+// runner's columns, work.Columns, and one row an id, soonest names a
+// timestamptz of it, and the row's properties are its columns. Each is
+// a statement the SQL pass prepares and never runs.
 func (c *checker) table(d *syntax.Queue, q *Queue, soonest *syntax.Part) {
 	table := d.Table.Name
 	// asked gives the signature of a select of cols from the table, or
@@ -724,6 +724,9 @@ func (c *checker) table(d *syntax.Queue, q *Queue, soonest *syntax.Part) {
 			if want != "" && (col.Type.Name != want || col.Type.List || col.Nullable != null) || want == "" && col.Nullable {
 				c.errorf(d.Table, "effect-table", "%s.%s is a %s, and the runner's %s is a %s: an effect's table declares it so, not null where there is no ?", table, col.Name, got, col.Name, cmp.Or(work.Columns[i][1], "column that is not null"))
 			}
+		}
+		if !slices.ContainsFunc(st.Tables, func(t sqlpass.Table) bool { return slices.Contains(t.Unique, "id") }) {
+			c.errorf(d.Table, "effect-table", "%s has no unique index on id alone, and the runner claims, records and fails a row by its id: make id its primary key, or create unique index on %s (id), with no where", table, table)
 		}
 	}
 	if soonest != nil {

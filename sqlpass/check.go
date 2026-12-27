@@ -60,9 +60,10 @@ type Column struct {
 // A Table is a table or a view that Postgres's tree lists for a
 // statement, and what the statement needs of it beyond select.
 type Table struct {
-	Name  string   // as Postgres writes it on the connection's search path
-	Needs []string // of insert, update, delete and lock, in that order; none where the statement only reads it
-	Reads bool     // the statement reads its rows, as Postgres asks select of it: a where, a returning, a select
+	Name   string   // as Postgres writes it on the connection's search path
+	Needs  []string // of insert, update, delete and lock, in that order; none where the statement only reads it
+	Reads  bool     // the statement reads its rows, as Postgres asks select of it: a where, a returning, a select
+	Unique []string // its columns that a unique index holds each alone, over every row, by name
 }
 
 // A Statement is a checked literal: the SQL to send, its signature
@@ -121,6 +122,10 @@ func Connect(ctx context.Context, connString string) (*Checker, error) {
 		err = fmt.Errorf("Postgres 18 or later is needed, this is %d", version)
 	} else if err == nil && encoding != "UTF8" { // Postgres would count a parse tree's places in bytes of another text
 		err = fmt.Errorf("a database whose encoding is UTF8 is needed, this one's is %s: create one with create database <name> encoding 'UTF8' template template0", encoding)
+	}
+	// What the program's pool must have too (kogo.CheckPool).
+	if got := c.conn.PgConn().ParameterStatus("standard_conforming_strings"); err == nil && got != "on" {
+		err = fmt.Errorf("the session has standard_conforming_strings %s, not on, so Postgres would read a statement's text otherwise than the program's sessions do: take the setting out of DATABASE_URL, the role and the database, or add standard_conforming_strings=on to DATABASE_URL", got)
 	}
 	if err == nil { // initdb's casts, below FirstNormalObjectId
 		var funcs []int32
@@ -394,7 +399,9 @@ func (c *Checker) tables(ctx context.Context, query *node) ([]Table, error) {
 	query.perms(seen)
 	for oid, perms := range seen {
 		t := Table{Reads: perms&2 != 0}
-		if err := c.conn.QueryRow(ctx, "select $1::oid::regclass::text", uint32(oid)).Scan(&t.Name); err != nil {
+		if err := c.conn.QueryRow(ctx, `select $1::oid::regclass::text, array(select distinct a.attname::text from pg_index i
+			join pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0]
+			where i.indrelid = $1 and i.indisunique and i.indisvalid and i.indpred is null and i.indnkeyatts = 1 order by 1)`, uint32(oid)).Scan(&t.Name, &t.Unique); err != nil {
 			return nil, err
 		}
 		for _, n := range needs {

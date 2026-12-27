@@ -38,14 +38,7 @@ func (c *checker) twins(files []*syntax.File) {
 			}
 		}
 		for _, d := range c.pkg.types {
-			if d.file != f {
-				continue
-			}
-			methods := slices.Clone(d.Methods)
-			for _, s := range d.Supers {
-				methods = append(methods, s.Decl.Methods...)
-			}
-			for name := range byName(methods) {
+			for name := range byName(d.Methods) {
 				c.pairs(c.methods(self(d), name), "", nil)
 			}
 		}
@@ -84,8 +77,8 @@ func (c *checker) pairs(fs []*Func, name string, imp *syntax.Import) {
 			case !c.own[n.file]:
 				at, on = w.Decl, w.file
 			}
-			if pos := at.At(); slices.ContainsFunc(c.errs, func(e *syntax.Error) bool {
-				return e.File == on.Name && e.Line == pos.Line && e.Column == pos.Column
+			if slices.ContainsFunc(c.errs, func(e *syntax.Error) bool {
+				return e.File == on.Name && e.Line == at.At().Line
 			}) {
 				continue // told, by another file or for another reason
 			}
@@ -99,7 +92,7 @@ func (c *checker) pairs(fs []*Func, name string, imp *syntax.Import) {
 // both take, and the two differ there. Two that overloads refuses are
 // not told again.
 func covers(w, n *Func) bool {
-	if w == n || (w.Kind == Getter) != (n.Kind == Getter) || (w.Receiver == nil) != (n.Receiver == nil) {
+	if (w.Kind == Getter) != (n.Kind == Getter) || (w.Receiver == nil) != (n.Receiver == nil) {
 		return false
 	}
 	if w.Owner != nil { // two members of one value, of two interfaces maybe
@@ -110,7 +103,7 @@ func covers(w, n *Func) bool {
 	k := min(len(w.Params), len(n.Params))
 	for _, f := range []*Func{w, n} {
 		for _, p := range f.Params[k:] {
-			if d, _ := p.Decl.(*syntax.Param); d == nil || d.Default == nil {
+			if p.Decl.(*syntax.Param).Default == nil {
 				return false
 			}
 		}
@@ -134,7 +127,7 @@ func covers(w, n *Func) bool {
 		b[p] = nil
 	}
 	over := func(wt, nt Type) bool {
-		if _, bare := nonNull(wt).(*TypeParam); bare {
+		if _, bare := wt.(*TypeParam); bare {
 			return true
 		}
 		unify(wt, nt, b, func(p *TypeParam, t Type) { b[p] = t })

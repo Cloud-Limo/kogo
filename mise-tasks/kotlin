@@ -27,9 +27,6 @@ fi
 # A directory under builtins is a package of its own (DEV-1780,
 # DEV-1793).
 for f in builtins/*.kg builtins/*/*.kg; do cp "$f" "_work/$(basename "$f" .kg).kt"; done
-# A typealias reaches no nested class, so either.kt, which names Either's
-# variants, imports Arrow's own Either, on its package line.
-sed -i 's/^package builtins$/&; import arrow.core.Either/' _work/either.kt
 kotlinc -nowarn -cp "$arrow" _work/*.kt main.kt kogo.kt text.kt time.kt math.kt round.kt arrow.kt wire.kt -d _work/kotlin.jar
 kotlin -cp "_work/kotlin.jar:$arrow" MainKt _work/cases > _work/kotlin
 
@@ -58,7 +55,7 @@ refuses() {
     ours=$(sed -n 's|^// kotlinc refuses line [0-9]*, kogo check line \([0-9][0-9]*\)$|\1|p' <<<"$head")
     out=$(grep -E "^_work/one/$dir/[^:]*:${line:-x}:[0-9]+: error:" _work/all || true)
     if [[ -z $out ]]; then
-        if out=$(kotlinc -nowarn "$dir"/*.kt time.kt -d "$dir" 2>&1); then
+        if out=$(kotlinc -nowarn -cp "$arrow" "$dir"/*.kt time.kt -d "$dir" 2>&1); then
             echo "$f: kotlinc accepts it, and it must be refused" >&2
             return 1
         fi
@@ -89,8 +86,13 @@ for f in deviations/*.kg refused/*.kg; do
     p=$(sed -n 's/^package //p' "$f") id=p_$(tr -c '[:alnum:]\n' _ <<<"$dir")
     sub="1s/^/package $id /" && [[ -z $p ]] || sub="s/\<$p\./$p.$id./g; s/^package $p$/package $p.$id/"
     sed "$sub" "$f" > "_work/one/$dir/$(basename "$f" .kg).kt"
+    # A file that names Either gets Arrow's, on its package line: a
+    # typealias, as arrow.kt's, reaches no nested class.
+    if grep -q '\<Either\>' "$f"; then
+        sed -i 's/^package .*/&; import arrow.core.Either; import arrow.core.raise.*/' {,_work/one/}"$dir/$(basename "$f" .kg).kt"
+    fi
 done
-kotlinc -nowarn _work/one/_work/*/*/*.kt time.kt -d _work/all.jar > _work/all 2>&1 || true
+kotlinc -nowarn -cp "$arrow" _work/one/_work/*/*/*.kt time.kt -d _work/all.jar > _work/all 2>&1 || true
 
 # Each deliberate deviation is refused by kotlinc on the line its
 # file's first line names, so no Kotlin habit applies to one unnoticed.
@@ -100,15 +102,13 @@ echo "deviations: kotlinc refuses all $(ls deviations/*.kg | wc -l)"
 # What kotlinc refuses, kogo check refuses (spec.md 1).
 go build -o _work/kogoc ../cmd/kogo
 # A file whose first line is "// kotlinc accepts it, kogo check refuses
-# lines N, M" is Kotlin, with Arrow's names imported on its package
-# line, and kogo check refuses those lines and no other.
+# lines N, M" is Kotlin, and kogo check refuses those lines and no other.
 accepts='// kotlinc accepts it, kogo check refuses lines '
 for f in $(grep -l "^$accepts" refused/*.kg); do
     dir=_work/refused/$(basename "$f" .kg)
-    sed -i 's/^package .*/&; import arrow.core.Either; import arrow.core.raise.*/' "$dir"/*.kt
     kotlinc -nowarn -cp "$arrow" "$dir"/*.kt -d "$dir"
     cp "$f" "$dir/"
-    lines=$(_work/kogoc check "$dir" 2>&1 | sed -n 's/.*"line":\([0-9]*\),.*/\1/p' | paste -sd , | sed 's/,/, /g')
+    lines=$({ _work/kogoc check "$dir" 2>&1 || true; } | sed -n 's/.*"line":\([0-9]*\),.*/\1/p' | paste -sd , | sed 's/,/, /g')
     if [[ $(head -1 "$f") != "$accepts$lines" ]]; then
         echo "$f: kogo check refuses lines ${lines:-none}, and its first line names others" >&2
         exit 1

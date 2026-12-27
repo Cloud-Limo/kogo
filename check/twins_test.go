@@ -1,6 +1,12 @@
 package check
 
-import "testing"
+import (
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/Cloud-Limo/kogo/syntax"
+)
 
 // The three declarations by which a value Kotlin narrows and Kogo does
 // not could name another (spec.md 4), each refused where it stands.
@@ -17,6 +23,9 @@ func TestNarrowedTwins(t *testing.T) {
 		{v + "val V.k: Int\n    get() = 1\n‸val V.C.k: Int\n    get() = 2", "narrowed-twin", "val V.k: Int"},
 		{v + "fun V.k(x: Long): Int = 1\n‸fun V.C.k(x: Long): Int = 2", "narrowed-twin", ""},
 		{"fun <T> g(x: T): Int = 1\n‸" + thin, "narrowed-twin", ""},
+		{"fun <T> g(x: T, y: T): Int = 1\n‸fun g(x: Long, y: Long?): Int = 2", "narrowed-twin", ""},
+		{wide + "\n---\npackage t\n\n\n‸" + thin, "narrowed-twin", ""},
+		{v + "fun g(x: V?): Int = 1\n---\npackage t\n‸fun g(x: V): Int = 2", "narrowed-twin", ""},
 		{"fun <T> g(x: List<T>?): Int = 1\n‸fun g(x: List<Long>): String = \"\"", "narrowed-twin", ""},
 		{wide + "\n‸fun g(x: Long, k: Int = 0): Int = k", "narrowed-twin", ""},
 		{"interface I {\n    fun g(x: Long?): Int\n    ‸fun g(x: Long): Int\n}", "narrowed-twin", ""},
@@ -24,12 +33,15 @@ func TestNarrowedTwins(t *testing.T) {
 		// Two that one file sees, by its import; and once where others do too.
 		{"package a\nimport ‸b.g\n" + wide + b(thin), "narrowed-twin", "import it as another name"},
 		{"package a\nimport ‸b.h as g\n" + thin + b("fun h(x: Long?): Int = 1"), "narrowed-twin", ""},
-		{"package a\nimport ‸b.h as cut" + b("fun String.h(n: Int?): String = this") + kogo("external fun String.cut(n: Int): String"), "narrowed-twin", ""},
+		{"package a\nimport ‸b.g\n" + thin + b(wide), "narrowed-twin", ""},
+		{"package a\nimport ‸b.h as g" + b("fun h(x: Long?): Int = 1") + kogo("external fun g(x: Long): Int"), "narrowed-twin", ""},
+		{"package a\nimport b.g as k" + b(wide+"\n‸"+thin), "narrowed-twin", ""},
 		{"package a\nimport b.cut" + b("‸fun String.cut(n: Int?): String = this") + kogo("external fun String.cut(n: Int): String"), "narrowed-twin", ""},
 		{"package a\nimport b.g" + b(wide+"\n‸"+thin), "narrowed-twin", ""},
 		// A pair refused already, or a type that failed to read.
 		{v + "fun g(x: V): Int = 1\n‸fun g(x: V?): Int = 2", "duplicate", ""},
 		{thin + "\nfun g(x: ‸Nope): Int = 1", "unknown-name", ""},
+		{"typealias N = ‸Nope\n" + thin + "\nfun g(x: N): Int = 1", "unknown-name", ""},
 		// 2. An extension named for a variant's member.
 		{v + "‸val V.label: String\n    get() = \"\"", "narrowed-twin", "V.C has a member label"},
 		{v + "‸val V.act: Int\n    get() = 1", "narrowed-twin", ""},
@@ -38,6 +50,7 @@ func TestNarrowedTwins(t *testing.T) {
 		{v + "‸fun V.component2(): Int = 1", "narrowed-twin", ""},
 		{two[:len("interface A {\n    fun g(x: Long?): Int\n}\n")] + "sealed interface W {\n    data class C(val n: Int) : W, A {\n        override fun g(x: Long?): Int = 1\n    }\n}\n‸fun W.g(x: Long?): Int = 2", "narrowed-twin", ""},
 		{"sealed interface W<T> {\n    data class C<T>(val f: T) : W<T>\n}\n‸fun W<() -> Int>.f(): Int = 1", "narrowed-twin", ""},
+		{v + "val a: Int = 1\n---\npackage t\n‸val V.label: String\n    get() = \"\"", "narrowed-twin", ""},
 		// 3. A bare name that passes over a variant's member.
 		{v + "val label: String = \"top\"\nfun V.f(): String {\n    require(this is V.C) { \"no\" }\n    return ‸label\n}", "this-member", "label here is V.C's own"},
 		{v + "fun act(x: Long): String = \"top\"\nfun V.f(): String = ‸act(1L)", "this-member", ""},
@@ -55,6 +68,28 @@ func TestNarrowedTwins(t *testing.T) {
 		v+"fun V.label(): Int = 1\nfun V.component3(): Int = 1\nfun V.No.act(x: Long): Int = 1",
 		"interface A {\n    fun g(): Int\n}\nsealed interface W {\n    data class C(val n: Int) : W, A {\n        override fun g(): Int = 1\n    }\n}\nval W.g: Int\n    get() = 2",
 		"sealed interface W<T> {\n    data class C<T>(val f: T) : W<T>\n}\nfun W<Int>.f(): Int = 1",
+		"sealed interface W {\n    data object A : W\n}\nfun W.copy(): Int = 1",
 		v+"val label: String = \"top\"\nfun V.f(): String = if (this is V.C) label else if (this is V.No) label else \"\"\nfun V.C.g(): String = label",
 	)
+	// Each is told in its own file, whichever the other is in.
+	_, errs := run(t, v+"fun V.act(x: Long): Int = 1\n"+wide+"\nfun k(x: Long?): Int = 1\nfun k(x: Long): Int = 2\n---\npackage t\n\n\n\n\n\n\nfun V.C.act(x: Long): Int = 2\n"+thin)
+	var at []string
+	for _, e := range errs {
+		at = append(at, fmt.Sprint(e.File, ":", e.Line, " ", e.Code))
+	}
+	if want := []string{"f1.kg:6 narrowed-twin", "f1.kg:9 narrowed-twin", "f2.kg:8 narrowed-twin", "f2.kg:9 narrowed-twin"}; !slices.Equal(at, want) {
+		t.Errorf("got %v, want %v", errs, want)
+	}
+	// A binding is in scope everywhere, so no name of the file's leads to it.
+	var fs []*syntax.File
+	for _, src := range []string{"package kogo\nexternal fun String.cut(n: Int): String", "package app\n@RequiresOptIn\nannotation class Go\n@Go external fun String.cut(n: Int?): String"} {
+		f, err := syntax.Parse("b.kg", []byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fs = append(fs, f)
+	}
+	if _, errs := CheckWith(fs[:1], fs[1:], nil, nil); len(errs) != 1 || errs[0].Code != "narrowed-twin" {
+		t.Errorf("a binding file's twin of the prelude's: got %v", errs)
+	}
 }

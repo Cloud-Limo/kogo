@@ -1,0 +1,12 @@
+// kotlinc refuses line 12
+// Kotlin narrows no property of another module's, as an Either's value
+// is Arrow's: label is not in reach (DEV-2260).
+package refused
+
+sealed interface Viewer {
+    data class Customer(val label: String) : Viewer
+    data object Anon : Viewer
+}
+
+fun f(e: Either<String, Viewer>): String =
+    if (e is Either.Right && e.value is Viewer.Customer) e.value.label else "none"

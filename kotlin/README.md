@@ -3,7 +3,8 @@
 `mise run kotlin` tests the subset of `doc/design.md`, principle 3, in
 each direction. Where both languages accept a program, `builtins/`
 checks that it means the same in both; where kotlinc refuses one,
-`refused/` checks that `kogo check` refuses it too. `deviations/`
+`refused/` checks that `kogo check` refuses it too, and one file there
+that Kogo refuses what Kotlin would read otherwise. `deviations/`
 checks the one way out of the subset, Kogo's own forms, which kotlinc
 must refuse. It needs a JVM and is not part of `go test ./...`.
 
@@ -64,6 +65,9 @@ must refuse. It needs a JVM and is not part of `go test ./...`.
   refuse it on the line its first line names, `// kotlinc refuses
   line N`, or, where the two place the fault apart, `// kotlinc
   refuses line N, kogo check line M`. A form found later adds a file.
+  `narrowed-twins.kg` is the other way: kotlinc accepts it and
+  `kogo check` refuses it (spec 4), on the lines its first line names,
+  `// kotlinc accepts it, kogo check refuses lines N, M`.
 
 To cover a function, add a branch: the generator reads the names from
 the source. Everything written is under `kotlin/_work`.

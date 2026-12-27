@@ -99,5 +99,21 @@ echo "deviations: kotlinc refuses all $(ls deviations/*.kg | wc -l)"
 
 # What kotlinc refuses, kogo check refuses (spec.md 1).
 go build -o _work/kogoc ../cmd/kogo
-for f in refused/*.kg; do refuses "$f" kogo; done
-echo "refused: kotlinc and kogo check refuse all $(ls refused/*.kg | wc -l)"
+# A file whose first line is "// kotlinc accepts it, kogo check refuses
+# lines N, M" is Kotlin, with Arrow's names imported on its package
+# line, and kogo check refuses those lines and no other.
+accepts='// kotlinc accepts it, kogo check refuses lines '
+for f in $(grep -l "^$accepts" refused/*.kg); do
+    dir=_work/refused/$(basename "$f" .kg)
+    sed -i 's/^package .*/&; import arrow.core.Either; import arrow.core.raise.*/' "$dir"/*.kt
+    kotlinc -nowarn -cp "$arrow" "$dir"/*.kt -d "$dir"
+    cp "$f" "$dir/"
+    lines=$(_work/kogoc check "$dir" 2>&1 | sed -n 's/.*"line":\([0-9]*\),.*/\1/p' | paste -sd , | sed 's/,/, /g')
+    if [[ $(head -1 "$f") != "$accepts$lines" ]]; then
+        echo "$f: kogo check refuses lines ${lines:-none}, and its first line names others" >&2
+        exit 1
+    fi
+done
+both=$(grep -L "^$accepts" refused/*.kg)
+for f in $both; do refuses "$f" kogo; done
+echo "refused: kotlinc and kogo check refuse all $(wc -l <<<"$both")"

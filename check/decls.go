@@ -84,6 +84,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 	}
 	c.extensions(ext)
 	c.overloads()
+	c.twins(append(slices.Clone(ext), program...))
 	c.internals()
 	c.apis(program)
 	c.commandLists(program)

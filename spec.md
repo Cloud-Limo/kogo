@@ -384,6 +384,15 @@ There is one absent value, `null`, and it only inhabits `T?`.
   is still a `T?`. Inside `x?.let { }` the lambda's parameter is a `T`.
 - `require`, `check` and `ensure` do not narrow, though Kotlin's do:
   write `val y = x ?: error("why")`, or `?: raise(e)`.
+- Where Kotlin narrows and Kogo does not, a line both accept could name
+  another declaration in each, so the declarations that allow it are
+  refused where they stand. Two are `narrowed-twin`: a `fun` or an
+  extension `val` that another fits wherever it does (5.2), and an
+  extension on a sealed interface named for a member of one of its
+  variants, a `val` for a property, and a `fun` for a `fun`, `copy` and
+  `componentN` among them, or for a property that holds a function. The
+  third is `this-member`: in an extension on a sealed interface, a bare
+  name that reaches the top level where a variant has such a member.
 - `x ?: error("message")` gives a `T` or panics: null there is a bug
   (section 8). `!!`, `requireNotNull` and `checkNotNull` do not exist,
   and a test file has `assertNotNull(x)` (`prelude/test.kg`).
@@ -524,9 +533,13 @@ that are not lambdas fit: their count, their names and their types. A
 lambda fits any parameter of a function type and takes no part in the
 choice. Exactly one candidate must be left. None left is an error that
 lists the candidates; several left is an error that names them and says
-to rename one. Nothing is ranked as more specific, so `f(x: Int)`
-beside `f(x: Int?)` cannot be called with an `Int`, though Kotlin picks
-the first.
+to rename one. Nothing is ranked as more specific, so with `f(x: Int)`
+beside `f(x: Int?)` no call could choose the first, though Kotlin picks
+it for an `Int`. The first is refused where it is declared,
+`narrowed-twin`: so is any `fun`, or extension `val`, whose receiver and
+parameters each fit another's of its name, among those one file can see,
+in a call of as many arguments as both take. Where a file's import
+brings the two together, the import is refused.
 
 Two `fun`s, or two extension `val`s, of one name in one package whose
 receiver and parameter types are the same are an error at the second,

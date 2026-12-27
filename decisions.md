@@ -456,7 +456,7 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   cannot narrow what it tested, the checker says which and why in place of "test it
   first". `when (val x = e)` stays refused: it fits 1 of the 16 sites, and the path rule
   covers that one. Not taken: narrowing after `require`, `check` and `ensure`, which
-  Kotlin does. Reopen if ports keep binding a path that is not one of these, or a call's
+  Kotlin does (DEV-2319, below, says what it cost when built). Reopen if ports keep binding a path that is not one of these, or a call's
   result, to a `val` only to test it.
 - **Only a statement narrows for the rest of its block** (15 Nov 2026; spec 4): an `if`
   whose other branch cannot finish, and `x ?: return y`. An `if`, `?:` or `when` used as a
@@ -10949,3 +10949,34 @@ Reopens if a database is so slow that 5 seconds is no sign of a lost path.
 Reopens if a line of Go's own is needed. Greg: "I am just wary of turning
 the Go logging off. We do not need it now, but may need it later. I agree
 to this but put my reservation as a comment for our future selves."
+
+## The declarations a missing narrowing could turn on are refused (DEV-2319), 27 Dec 2026
+
+Greg's yes to DEV-2312's Answer.
+
+- **Narrowing "wherever Kotlin does" was built (DEV-2277, PR 487) and not
+  taken.** It was 529 lines in the checker and the emitter, and bought no
+  line of cusoon2's port: of 54,625 names there it narrowed four more,
+  each with the same meaning. It was wrong in two places, a `var` given a
+  value read from itself, which overflowed the stack, and a loop whose
+  condition assigns, which emitted a nil read; and three forms still
+  meant something else. It asks each later form of the language what is
+  known after it, where forgetting is a nil in the Go, and Kotlin's own
+  rule moved in two of its last five releases. Without it a form Kogo
+  does not narrow is a refusal, which the author sees.
+- **The three declarations beside which such a form is no refusal are
+  refused instead** (spec 4): the narrower of two overloads, which no
+  call of Kogo's could choose; an extension on a sealed interface named
+  for a variant's member; a bare name in such an extension that passes
+  over one. The rule follows nothing through a function, so it holds
+  whatever Kotlin comes to narrow. The port and `examples/` declare none.
+  It costs `val Viewer.label` beside a variant's `label`, which is
+  ordinary Kotlin: rename it, or declare `label` on the interface. Not
+  taken: refusing each read where Kotlin knows more, about 540 lines by
+  guess and the port's four reads; a sentence in the spec alone.
+- **Two overloads that an import brings together are refused at the
+  import**, since each may stand well in its own package and `import b.g
+  as Other` ends it.
+
+Reopens if a program needs one of the three names, or if ports keep
+binding a value to a `val` only because `require` does not narrow it.

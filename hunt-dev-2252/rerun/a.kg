@@ -1,0 +1,21 @@
+package hunt.h
+import kogo.rpc.Request
+data class Call(val tx: Tx, val name: String)
+fun f(db: Db): Either<String, Int> {
+    var kept: List<Call> = emptyList()
+    val keep = { c: Call -> kept = kept + c }
+    val keep2 = keep
+    val r: Either<String, Int> = db.tx { tx -> keep2(Call(tx, "a")); 1 }
+    return r.map { n -> kept.size + n }
+}
+fun byParam(db: Db): Int {
+    var runs = 0
+    fun go(ran: () -> Unit) { db.tx { tx -> ran() } }
+    go { runs += 1 }
+    return runs
+}
+fun atomic(tx: Tx): Int {
+    var n = 0
+    tx.atomically { n = 1 }
+    return n
+}

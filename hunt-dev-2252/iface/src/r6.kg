@@ -1,0 +1,33 @@
+package hunt.r6
+
+import kogo.rpc.Request
+
+api notes checkedBy anyone {
+    remember ungated
+    measure  ungated
+}
+
+data class Env(val name: String)
+data class Note(val text: String)
+
+fun anyone(tx: Tx, env: Env, request: Request): Either<String, Unit> = either { Unit }
+
+fun cell(): (String) -> String {
+    var last = ""
+    return { s ->
+        val old = last
+        last = s
+        old
+    }
+}
+fun measure(tx: Tx, env: Env, request: Request, input: Note): Either<String, Int> = either { input.text.length }
+
+interface Keeper {
+    fun next(s: String): String
+}
+data class Cell(val f: (String) -> String) : Keeper {
+    override fun next(s: String): String = f(s)
+}
+val keeper: Keeper = Cell(cell())
+
+fun remember(tx: Tx, env: Env, request: Request, input: Note): Either<String, String> = either { keeper.next(input.text) }

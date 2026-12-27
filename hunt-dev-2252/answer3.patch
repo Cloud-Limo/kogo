@@ -1,0 +1,65 @@
+diff --git a/check/decls.go b/check/decls.go
+index 4c7e316..64744d2 100644
+--- a/check/decls.go
++++ b/check/decls.go
+@@ -574,7 +574,9 @@ func (c *checker) declare(d syntax.Decl, outer string) {
+ 				g.Type = c.declared(d)
+ 				c.exposed(d, g.vis, g.Type)
+ 				c.later(&c.bodies, func() {
+-					c.hostsNoFun(d, g.Type)
++					if where := holdsFunc(g.Type, nil, map[*TypeDecl]bool{}); where != "" && !d.Mods.External {
++						c.errorf(d, "val-fun", "%s is a top-level val that holds a function, in %s, which every request would share: declare a fun, or make the value in the fun that uses it (spec.md 7)", d.Name, where)
++					}
+ 					c.owner = g
+ 					if d.Value != nil {
+ 						c.value(d.Value, g.Type)
+diff --git a/check/marker.go b/check/marker.go
+index 0f00b4e..abc05b9 100644
+--- a/check/marker.go
++++ b/check/marker.go
+@@ -1,8 +1,6 @@
+ package check
+ 
+ import (
+-	"slices"
+-
+ 	"github.com/Cloud-Limo/kogo/syntax"
+ )
+ 
+@@ -121,36 +119,3 @@ func (c *checker) hosts(d *syntax.ValDecl) syntax.Modifiers {
+ 	}
+ 	return m
+ }
+-
+-// hostsNoFun refuses @ForHost on a val whose type holds a function,
+-// through a nullable, a type's arguments and a data class's
+-// properties: Go could call it with a Db of its own, around a list's
+-// check. It stops at an interface, whose methods stay a reviewer's
+-// (spec/13-bindings.md 13.2). It runs once every class is read.
+-func (c *checker) hostsNoFun(d *syntax.ValDecl, t Type) {
+-	i := slices.IndexFunc(d.Mods.Annotations, func(a *syntax.Annotation) bool { return a.Name == ForHost })
+-	if i < 0 || d.Mods.Visibility == "private" || d.Mods.External {
+-		return
+-	}
+-	seen := map[*TypeDecl]bool{}
+-	var fun func(t Type) bool
+-	fun = func(t Type) bool {
+-		switch t := nonNull(t).(type) {
+-		case *FuncType:
+-			return true
+-		case *Named:
+-			if slices.ContainsFunc(t.Args, fun) {
+-				return true
+-			}
+-			if t.Decl.Kind != "data class" || t.Decl.Ctor == nil || seen[t.Decl] {
+-				return false
+-			}
+-			seen[t.Decl] = true
+-			return slices.ContainsFunc(t.Decl.Ctor.Params, func(p *Var) bool { return fun(p.Type) })
+-		}
+-		return false
+-	}
+-	if fun(t) {
+-		c.errorf(d.Mods.Annotations[i], "for-host", "@ForHost hands %s to the application's Go, and its type holds a function, which Go could call with a Db of its own: hand Go a value, not a fun, or take @ForHost off", d.Name)
+-	}
+-}

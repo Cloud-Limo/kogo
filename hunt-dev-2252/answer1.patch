@@ -1,0 +1,502 @@
+diff --git a/check/decls.go b/check/decls.go
+index 4c7e316..bb11084 100644
+--- a/check/decls.go
++++ b/check/decls.go
+@@ -44,7 +44,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
+ 			Classes: map[*syntax.ClassDecl]*TypeDecl{}, Fails: map[syntax.Node]Type{}, SQL: map[*syntax.SQL]*Query{}, APIs: map[*syntax.API]*API{}, Queues: map[*syntax.Queue]*Queue{}, Works: map[*syntax.Work]*WorkList{}, Envs: map[*syntax.File]Type{}, Commands: map[*syntax.Commands]*CommandList{}, Core: core,
+ 		},
+ 		pkgs: map[string]*pkg{}, members: map[string][]*Func{}, imports: map[*syntax.File]map[string]*pkg{},
+-		core: core, own: own, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, localFuns: map[*syntax.FunDecl]bool{}, txCalled: map[*syntax.Call]bool{}, apiNames: map[string]*syntax.API{}, lists: map[*syntax.File]map[string]*syntax.API{},
++		core: core, own: own, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, apiNames: map[string]*syntax.API{}, lists: map[*syntax.File]map[string]*syntax.API{},
+ 	}
+ 	order := map[string]int{}
+ 	for i, f := range files {
+@@ -140,9 +140,6 @@ type checker struct {
+ 	acted      bool                      // the fun at hand has called an action
+ 	paths      map[path]*Var             // each path of properties a test may narrow, as a name of its own
+ 	inTx       int                       // how many of lambdas are handed a Tx
+-	localFuns  map[*syntax.FunDecl]bool  // each local fun, for txCalls
+-	txCalled   map[*syntax.Call]bool     // each call txCalls refused outside a trial, refused once in nested blocks
+-	txScope    *scope                    // the scope of the innermost lambda handed a Tx
+ 	acting     map[*syntax.Lambda]string // the lambdas that call an action, and not yet seen passed to the prelude: the action's name
+ 	raiseDepth int                       // how many of lambdas are outside the raise scope
+ 
+diff --git a/check/expr.go b/check/expr.go
+index c4d1744..254650c 100644
+--- a/check/expr.go
++++ b/check/expr.go
+@@ -57,8 +57,8 @@ func (c *checker) define(at syntax.Node, o Object) {
+ }
+ 
+ // local declares a name of a body: info.Vars lists it under at.
+-func (c *checker) local(at syntax.Node, name string, t Type, mutable bool) {
+-	v := &Var{Kind: Local, Name: name, Type: t, Mutable: mutable, Decl: at}
++func (c *checker) local(at syntax.Node, name string, t Type) {
++	v := &Var{Kind: Local, Name: name, Type: t, Decl: at}
+ 	c.info.Vars[at] = append(c.info.Vars[at], v)
+ 	if c.trials > 0 {
+ 		c.tried = append(c.tried, at)
+@@ -968,7 +968,7 @@ func (c *checker) variant1(t syntax.Type, subject Type) Type {
+ func (c *checker) narrowable(e syntax.Expr) *Var {
+ 	switch e := e.(type) {
+ 	case *syntax.Ident:
+-		if v, ok := c.info.Uses[e].(*Var); ok && (v.Kind == Local || v.Kind == Param) && !v.Mutable {
++		if v, ok := c.info.Uses[e].(*Var); ok && (v.Kind == Local || v.Kind == Param) {
+ 			return v
+ 		}
+ 	case *syntax.Select:
+@@ -1076,8 +1076,6 @@ func (c *checker) unstable(e syntax.Expr) (why, fix string) {
+ 	case *syntax.Ident:
+ 		switch v, _ := c.info.Uses[e].(*Var); {
+ 		case v == nil:
+-		case v.Mutable:
+-			return text + " is a var, which may change", bind
+ 		case v.Kind == Global:
+ 			return text + " is a top-level val, and only a local val or a parameter narrows", bind
+ 		case v.Kind != Property || v.Owner == nil:
+@@ -1331,7 +1329,7 @@ func (c *checker) lambda(l *syntax.Lambda, params []Type, want Type) *FuncType {
+ 		if params[0] == nil {
+ 			ft.Params[0] = unsettled(l, "it")
+ 		}
+-		c.local(l, "it", ft.Params[0], false)
++		c.local(l, "it", ft.Params[0])
+ 	case !given:
+ 		c.errorf(l, "lambda-parameters", "this lambda names %d parameters where %d are passed to it", len(l.Params), len(params))
+ 		params = make([]Type, len(l.Params))
+@@ -1361,7 +1359,7 @@ func (c *checker) lambda(l *syntax.Lambda, params []Type, want Type) *FuncType {
+ 		if p.Destructure != nil {
+ 			c.destructure(p, p.Destructure, t)
+ 		} else {
+-			c.local(p, p.Name, t, false)
++			c.local(p, p.Name, t)
+ 		}
+ 	}
+ 	defer func(n int, b, bl, il bool) { c.loops, c.buried, c.buriedLoop, c.inLambda = n, b, bl, il }(c.loops, c.buried, c.buriedLoop, c.inLambda)
+@@ -1369,15 +1367,11 @@ func (c *checker) lambda(l *syntax.Lambda, params []Type, want Type) *FuncType {
+ 	tx := slices.ContainsFunc(ft.Params, func(t Type) bool { return t != nil && c.isTx(nonNull(t)) })
+ 	if tx {
+ 		c.inTx++
+-		defer func(s *scope) { c.inTx, c.txScope = c.inTx-1, s }(c.txScope)
+-		c.txScope = c.scope
++		defer func() { c.inTx-- }()
+ 	}
+ 	if ft.Result = c.block(l.Body, want, true, nil); want != nil {
+ 		ft.Result = want
+ 	}
+-	if tx {
+-		c.txCalls(l.Body)
+-	}
+ 	c.info.Types[l] = ft
+ 	return ft
+ }
+diff --git a/check/info.go b/check/info.go
+index e1f8f1b..29cebff 100644
+--- a/check/info.go
++++ b/check/info.go
+@@ -122,7 +122,6 @@ type Var struct {
+ 	Kind    VarKind
+ 	Name    string
+ 	Type    Type
+-	Mutable bool        // a var
+ 	Owner   *TypeDecl   // of a Property, an Entry, or a data class constructor's Param (its second Var)
+ 	Decl    syntax.Node // nil for an enum's name, entries and valueOf's value, and for this
+ 	vis
+diff --git a/check/stmt.go b/check/stmt.go
+index 459fca5..6878653 100644
+--- a/check/stmt.go
++++ b/check/stmt.go
+@@ -75,7 +75,7 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
+ 		if s.Destructure != nil {
+ 			c.destructure(s, s.Destructure, t)
+ 		} else {
+-			c.local(s, s.Name, t, s.Var)
++			c.local(s, s.Name, t)
+ 		}
+ 		for _, v := range c.info.Vars[s] {
+ 			if c.holdsEither(v.Type) && len(c.errs) == errs { // a val already refused says no more
+@@ -84,7 +84,7 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
+ 		}
+ 	case *syntax.FunDecl:
+ 		f := &Func{Kind: Fun, Name: s.Name, Decl: s, vis: vis{Pkg: c.pkg.name, file: c.file}}
+-		c.info.Funcs[s], c.localFuns[s] = f, true
++		c.info.Funcs[s] = f
+ 		if s.Receiver != nil {
+ 			c.errorf(s, "unknown-name", "a local fun has no receiver: declare an extension at the top level")
+ 		}
+@@ -95,8 +95,6 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
+ 		c.define(s, f)
+ 		c.body(f, s)
+ 		c.read(f) // what its body refers to, the fun around it does, as in Go
+-	case *syntax.Assign:
+-		c.assign(s)
+ 	case *syntax.For:
+ 		var elem Type = unknown
+ 		if r := c.rangeOf(s.Iter); r != nil {
+@@ -126,7 +124,7 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
+ 		if s.Destructure != nil {
+ 			c.destructure(s, s.Destructure, elem)
+ 		} else {
+-			c.local(s, s.Name, elem, false)
++			c.local(s, s.Name, elem)
+ 		}
+ 		c.loop(s.Body, nil)
+ 		c.pop()
+@@ -187,38 +185,6 @@ func onlyValue(e syntax.Expr) bool {
+ 	return true
+ }
+ 
+-func (c *checker) assign(s *syntax.Assign) {
+-	id := s.Target.(*syntax.Ident) // the parser takes only a name
+-	t := c.expr(id, nil)
+-	v, _ := c.info.Uses[id].(*Var)
+-	switch {
+-	case t == unknown:
+-		c.expr(s.Value, nil)
+-		return
+-	case v == nil || v.Kind != Local || !v.Mutable:
+-		c.errorf(id, "val-assigned", "%s is not a local var: declare it with var to give it another value", id.Name)
+-	case c.inTx > 0 && !c.declaredInTx(id.Name, v):
+-		c.errorf(id, "var-in-tx", "%s is a var declared outside this block, which holds a Tx: a transaction may roll back or run again and the assignment is not undone, so answer the value from the block and assign it after (spec.md 10.7)", id.Name)
+-	}
+-	if s.Op == "=" {
+-		c.straight = s.Value
+-		c.value(s.Value, t)
+-	} else if got := c.operate(s, s.Op[:1], id, t, s.Value, t); !fits(got, t) {
+-		c.mismatch(id, got, t)
+-	}
+-}
+-
+-// declaredInTx reports whether v, named name, is declared in the
+-// innermost lambda handed a Tx around this place.
+-func (c *checker) declaredInTx(name string, v *Var) bool {
+-	for s := c.scope; s != c.txScope.parent; s = s.parent {
+-		if s.names[name] == v {
+-			return true
+-		}
+-	}
+-	return false
+-}
+-
+ // destructure declares names for the parts of a value of type t: a
+ // data class's properties in order, a Pair's two or a Triple's three.
+ func (c *checker) destructure(at syntax.Node, names []string, t Type) {
+@@ -241,6 +207,6 @@ func (c *checker) destructure(at syntax.Node, names []string, t Type) {
+ 		if i < len(parts) {
+ 			part = parts[i]
+ 		}
+-		c.local(at, name, part, false)
++		c.local(at, name, part)
+ 	}
+ }
+diff --git a/check/tx.go b/check/tx.go
+deleted file mode 100644
+index 3ef7585..0000000
+--- a/check/tx.go
++++ /dev/null
+@@ -1,97 +0,0 @@
+-package check
+-
+-import (
+-	"maps"
+-	"slices"
+-
+-	"github.com/Cloud-Limo/kogo/syntax"
+-)
+-
+-// The rule var-in-tx for a local fun or a kept lambda called in a
+-// block handed a Tx (spec.md 10.7).
+-
+-// txCalls refuses a call, in body, a block handed a Tx, of a local fun
+-// or a lambda kept in a val made outside the block, whose body, or that
+-// of one it calls so, does what var-in-tx refuses written in the block.
+-// A function handed in as a parameter is not seen into.
+-func (c *checker) txCalls(body *syntax.Block) {
+-	block := nodes(body)
+-	syntax.Walk(body, func(n syntax.Node) {
+-		if cl, isCall := n.(*syntax.Call); isCall && !c.txCalled[cl] {
+-			if name, d := c.callee(cl, block); d != nil {
+-				if code, what := c.txBreach(d, block, nil, nil); code != "" {
+-					if c.trials == 0 { // a trial that errs is undone, and its reading again must err too
+-						c.txCalled[cl] = true
+-					}
+-					c.errorf(cl.Fun, code, "%s %s, which holds a Tx: a transaction may roll back or run again and the assignment is not undone, so answer the value from the block and assign it after (spec.md 10.7)", name, what)
+-				}
+-			}
+-		}
+-	})
+-}
+-
+-// callee gives the name and declaration of the local fun, or the lambda
+-// kept in a val and made outside block, that cl calls; or nil.
+-func (c *checker) callee(cl *syntax.Call, block map[syntax.Node]bool) (string, syntax.Node) {
+-	if call := c.info.Calls[cl]; call != nil && call.Func != nil {
+-		if d, ok := call.Func.Decl.(*syntax.FunDecl); ok && c.localFuns[d] {
+-			return d.Name, d
+-		}
+-		return "", nil
+-	}
+-	id, _ := cl.Fun.(*syntax.Ident)
+-	if v, ok := c.info.Uses[id].(*Var); ok && id != nil && v.Kind == Local {
+-		if d, ok := v.Decl.(*syntax.ValDecl); ok && !d.Var {
+-			if l, ok := d.Value.(*syntax.Lambda); ok && !block[l] {
+-				return id.Name, l
+-			}
+-		}
+-	}
+-	return "", nil
+-}
+-
+-// txBreach gives the code and what for the error when d, a local fun or
+-// a kept lambda called in block, or one it calls, assigns a var
+-// declared outside block and outside each of them. chain holds those
+-// that call d, and own their nodes. A local fun nested in d is read
+-// only where it is called.
+-func (c *checker) txBreach(d syntax.Node, block map[syntax.Node]bool, chain []syntax.Node, own map[syntax.Node]bool) (code, what string) {
+-	if slices.Contains(chain, d) {
+-		return "", "" // recursion: d is read already
+-	}
+-	chain, own = append(chain, d), maps.Clone(own)
+-	if own == nil {
+-		own = map[syntax.Node]bool{}
+-	}
+-	maps.Copy(own, nodes(d))
+-	outside := func(decl syntax.Node) bool { return !block[decl] && !own[decl] }
+-	skip := map[syntax.Node]bool{}
+-	syntax.Walk(d, func(n syntax.Node) {
+-		if f, ok := n.(*syntax.FunDecl); ok && f != d {
+-			maps.Copy(skip, nodes(f))
+-		}
+-		if code != "" || skip[n] {
+-			return
+-		}
+-		switch n := n.(type) {
+-		case *syntax.Assign:
+-			if v, ok := c.info.Uses[n.Target].(*Var); ok && v.Kind == Local && v.Mutable && outside(v.Decl) {
+-				code, what = "var-in-tx", "assigns "+v.Name+", a var declared outside this block"
+-			}
+-		case *syntax.Call:
+-			if name, inner := c.callee(n, block); inner != nil {
+-				if code, what = c.txBreach(inner, block, chain, own); code != "" {
+-					what = "calls " + name + ", which " + what
+-				}
+-			}
+-		}
+-	})
+-	return code, what
+-}
+-
+-// nodes gives the set of the nodes in n, n with them.
+-func nodes(n syntax.Node) map[syntax.Node]bool {
+-	set := map[syntax.Node]bool{}
+-	syntax.Walk(n, func(n syntax.Node) { set[n] = true })
+-	return set
+-}
+diff --git a/emit/expr.go b/emit/expr.go
+index 6752fbe..d7d6adb 100644
+--- a/emit/expr.go
++++ b/emit/expr.go
+@@ -239,11 +239,6 @@ func (e *emitter) ident(x *syntax.Ident) string {
+ 		if code == "" {
+ 			code = "this_"
+ 		}
+-		if o.Mutable {
+-			// Go orders calls left to right, and not the read of a
+-			// variable beside a call that changes it.
+-			code = e.rt() + ".Val(" + code + ")"
+-		}
+ 		if t := e.info.Narrowed[x]; t != nil {
+ 			code = e.narrow(code, o.Type, t)
+ 		}
+diff --git a/emit/stmt.go b/emit/stmt.go
+index efaf61b..33cecb5 100644
+--- a/emit/stmt.go
++++ b/emit/stmt.go
+@@ -116,17 +116,6 @@ func (e *emitter) stmt(s syntax.Stmt) {
+ 		e.hold(name)
+ 		e.open("%s = func(%s) %s {", name, params, e.typ(f.Result))
+ 		e.body(s, f, defaults)
+-	case *syntax.Assign:
+-		v := e.info.Uses[s.Target].(*check.Var)
+-		name := e.fn.names[v]
+-		if s.Op == "=" {
+-			e.into(s.Value, dest{set, name, v.Type})
+-		} else if c := e.info.Calls[s]; c != nil { // n += x is n = n.plus(x)
+-			code, t := e.call(s, c, nil, nil)
+-			e.put(dest{set, name, v.Type}, code, t)
+-		} else {
+-			e.w("%s = %s", name, e.arith(s.Op[:1], e.expr(s.Target), v.Type, e.expr(s.Value), e.info.Types[s.Value]))
+-		}
+ 	case *syntax.For:
+ 		vars := e.info.Vars[s]
+ 		elem, item := vars[0].Type, e.temp()
+diff --git a/examples/20_interface_loop_time.kg b/examples/20_interface_loop_time.kg
+index f2d2625..0bfd247 100644
+--- a/examples/20_interface_loop_time.kg
++++ b/examples/20_interface_loop_time.kg
+@@ -1,5 +1,4 @@
+-// An interface, a generic function, loops with a local var, over a Map
+-// and a Set too, and time with a named zone, written as words.
++// An interface, a generic function, a walk of a Map and a Set, and time with a named zone, written as words.
+ package example
+ 
+ import kogo.time.Clock
+@@ -24,28 +23,20 @@ fun <T> firstFree(candidates: List<T>, taken: (T) -> Boolean): T? {
+     return null
+ }
+ 
+-// Kotlin's generateSequence(1) { it + 1 }.first { ... } as a loop.
++// Kotlin's generateSequence(1) { it + 1 }.first { ... } as a fun that calls itself.
+ fun freeSlug(base: String, taken: (String) -> Boolean): String {
+-    var n = 1
+-    var slug = base
+-    while (taken(slug)) {
+-        n += 1
+-        slug = "$base-$n"
++    fun from(n: Int): String {
++        val slug = if (n == 1) base else "$base-$n"
++        return if (taken(slug)) from(n + 1) else slug
+     }
+-    return slug
++    return from(1)
+ }
+ 
+-// A for walks a Map's entries and a Set's keys in insertion order.
++// A Map's entries and a Set's keys come in insertion order.
+ fun feeSummary(fees: Map<String, Long>, waived: Set<String>): String {
+-    var out = ""
+-    var total = 0L
+-    for ((label, cents) in fees) {
+-        if (label in waived) continue
+-        out += "$label $cents, "
+-        total += cents
+-    }
+-    for (label in waived) out += "$label waived, "
+-    return "${out}total $total"
++    val charged = fees.keys.filter { it !in waived }.map { it to (fees[it] ?: 0L) }
++    val lines = charged.map { (label, cents) -> "$label $cents, " } + waived.toList().map { "$it waived, " }
++    return "${lines.joinToString("")}total ${charged.sumOf { it.second }}"
+ }
+ 
+ fun todayIn(clock: Clock, zoneName: String): LocalDate =
+diff --git a/prelude/kogo.kg b/prelude/kogo.kg
+index 565a72a..fac3c49 100644
+--- a/prelude/kogo.kg
++++ b/prelude/kogo.kg
+@@ -79,6 +79,7 @@ external fun <T> List<T>.toSet(): Set<T>
+ external fun <T> List<T>.filter(predicate: (T) -> Boolean): List<T>
+ external fun <T> List<T>.filterNot(predicate: (T) -> Boolean): List<T>
+ external fun <T, R> List<T>.map(transform: (T) -> R): List<R>
++external fun <T, R> List<T>.fold(initial: R, operation: (R, T) -> R): R
+ external fun <T, R> List<T>.mapIndexed(transform: (Int, T) -> R): List<R>
+ // withIndex is only the subject of a for, taken apart as
+ // for ((i, x) in xs.withIndex()), and is refused anywhere else
+diff --git a/prelude/kogo/kogo.go b/prelude/kogo/kogo.go
+index d9aa5b5..c97eb74 100644
+--- a/prelude/kogo/kogo.go
++++ b/prelude/kogo/kogo.go
+@@ -288,6 +288,13 @@ func List_Map[T, R any](this List[T], transform func(T) R) List[R] {
+ 	return List_widen(this, transform)
+ }
+ 
++func List_Fold[T, R any](this List[T], initial R, operation func(R, T) R) R {
++	for _, x := range this {
++		initial = operation(initial, x)
++	}
++	return initial
++}
++
+ func List_MapIndexed[T, R any](this List[T], transform func(int32, T) R) List[R] {
+ 	out := make(List[R], len(this))
+ 	for i, x := range this {
+diff --git a/syntax/parse.go b/syntax/parse.go
+index 8629460..c969847 100644
+--- a/syntax/parse.go
++++ b/syntax/parse.go
+@@ -727,7 +727,7 @@ func (p *parser) params(ctor, external bool) []*Param {
+ }
+ 
+ func (p *parser) valDecl(m Modifiers, abstract bool) *ValDecl {
+-	d := &ValDecl{Pos: p.tok.pos, Mods: m, Var: p.at("var")}
++	d := &ValDecl{Pos: p.tok.pos, Mods: m}
+ 	p.next()
+ 	if p.at("<") {
+ 		d.TypeParams = p.typeParams(false)
+@@ -947,13 +947,13 @@ func (p *parser) body() *Block {
+ 	return &Block{pos, []Stmt{p.stmt()}}
+ }
+ 
+-var assignOps = []string{"=", "+=", "-=", "*=", "/=", "%="}
+-
+ func (p *parser) stmt() Stmt {
+ 	pos := p.tok.pos
+ 	switch {
+-	case p.at("val") || p.at("var"):
++	case p.at("val"):
+ 		return p.valDecl(Modifiers{}, false)
++	case p.at("var"):
++		p.notKogo(pos, "var", "var", "name each value with a val; for a value built up over a list, use map, sumOf or fold, or a fun that calls itself")
+ 	case p.at("fun"):
+ 		return p.funDecl(Modifiers{}, false)
+ 	case p.at("action") && p.peek(1).text == "fun" && !p.peek(1).nl:
+@@ -978,17 +978,7 @@ func (p *parser) stmt() Stmt {
+ 	case p.contextAhead():
+ 		p.notKogo(pos, "context", "a context parameter", contextFix)
+ 	}
+-	x := p.expr()
+-	if p.tok.kind == tOp && slices.Contains(assignOps, p.tok.text) && !p.nl() {
+-		a := &Assign{Pos: p.tok.pos, Op: p.tok.text, Target: x}
+-		if _, ok := x.(*Ident); !ok {
+-			p.fail(a.Pos, "syntax", "only a local var is assigned; a collection is changed by building a new one")
+-		}
+-		p.next()
+-		a.Value = p.expr()
+-		return a
+-	}
+-	return x
++	return p.expr()
+ }
+ 
+ const contextFix = "take the value as a parameter, or for Raise<E> return an Either and bind it"
+diff --git a/syntax/tree.go b/syntax/tree.go
+index 053f797..8123aac 100644
+--- a/syntax/tree.go
++++ b/syntax/tree.go
+@@ -17,7 +17,7 @@ func (p Pos) At() Pos { return p }
+ // A Node is any part of the tree.
+ type Node interface{ At() Pos }
+ 
+-// A Stmt is an Expr, a *ValDecl, a *FunDecl, an *Assign, a *For or a
++// A Stmt is an Expr, a *ValDecl, a *FunDecl, a *For or a
+ // *While.
+ type Stmt = Node
+ 
+@@ -208,13 +208,12 @@ type TypeParam struct {
+ 	Name string
+ }
+ 
+-// A ValDecl is a val or a var. One of the form val (a, b) = x has
++// A ValDecl is a val. One of the form val (a, b) = x has
+ // Destructure set and no Name. An extension val has a Receiver and a
+ // Getter, the expression of its get() = ...; a binding's has neither.
+ type ValDecl struct {
+ 	Pos
+ 	Mods        Modifiers
+-	Var         bool
+ 	TypeParams  []*TypeParam
+ 	Receiver    Type
+ 	Name        string
+@@ -273,14 +272,6 @@ type Block struct {
+ 	Stmts []Stmt
+ }
+ 
+-// An Assign is target = value, or with Op "+=" and the like.
+-type Assign struct {
+-	Pos
+-	Op     string
+-	Target Expr
+-	Value  Expr
+-}
+-
+ // A For is for (x in iter) or for ((a, b) in iter).
+ type For struct {
+ 	Pos

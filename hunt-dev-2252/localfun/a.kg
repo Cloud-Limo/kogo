@@ -1,0 +1,21 @@
+package hunt.lf
+fun cell(): (String) -> String {
+    var last = ""
+    fun step(s: String): String {
+        val old = last
+        last = s
+        return old
+    }
+    return ::step
+}
+fun cell2(): (String) -> String {
+    var last = ""
+    fun step(s: String): String {
+        val old = last
+        last = s
+        return old
+    }
+    return { s -> step(s) }
+}
+val a: (String) -> String = cell()
+val b: (String) -> String = cell2()

@@ -755,9 +755,9 @@ as, and a call cannot change anything its caller holds. Two things
 change: a local `var`, assigned only by the fun or the lambda that
 declares it; and the world outside the program, which a fun reaches
 only through a handle among its parameters, or a test through a
-stand-in it makes (16.4). State that must change and be
-shared between funs is the database's, reached through a `Tx` (section
-10). What the prelude keeps in memory is Go's, behind its own bindings.
+stand-in it makes (16.4). State that must change and be shared between
+funs is the database's, reached through a `Tx` (section 10). What the
+prelude keeps in memory is Go's, behind its own bindings.
 
 **Requests run at the same time, and meet only in the database.** The
 server runs each request by itself, many at once. Nothing a program

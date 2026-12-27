@@ -1239,6 +1239,8 @@ func TestFailures(t *testing.T) {
 		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(n: Int): Int {\n    ‸var r = g(n)\n    return n\n}", "either-unread", "r is never read, and a failure in its Either<String, Int> is lost with it"},
 		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>): Int {\n    ‸val (a, b) = ns.map { g(it) } to 1\n    return b\n}", "either-unread", "a is never read, and a failure in its List<Either<String, Int>> is lost"},
 		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>, c: Boolean) {\n    if (c) ‸for (r in ns.map { g(it) }) {}\n}", "either-unread", "r is never read, and a failure in its Either<String, Int> is lost with it"},
+		// A for already refused says no more.
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>) {\n    ‸for (r in ns.map { g(it) }.withIndex()) {}\n}", "with-index", "takes each element apart"},
 		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>): Int {\n    var all = 0\n    ‸for ((n, _) in ns.map { it to g(it) }) all += n\n    return all\n}", "either-unread", "this _ holds an Either<String, Int> that is dropped"},
 		// Nothing settles what either's block raises: spec.md 5.1's first row.
 		{"fun f(): Int {\n    val r = ‸either { 1 }\n    return 1\n}", "type-arguments", "nothing settles either's type parameter E before its block is read: write its type arguments, either<...> { ... }"},

@@ -382,6 +382,54 @@ func TestImportAs(t *testing.T) {
 	})
 }
 
+// A whole-number literal inside an argument is what the parameter wants
+// in Kotlin, which tries an import before the file's own fun and that
+// before the prelude's, so another candidate that differs by Int and
+// Long may be the one it calls (spec.md 5.2). The first ten rows are
+// DEV-2223's cases, a call of each.
+func TestLiteralInArgument(t *testing.T) {
+	src := func(far, own, call string) string {
+		return "package a\nimport b.g\n" + own + "\nfun <T> same(v: T): T = v\nfun f(n: Int, x: Long, s: String): String = " + call + "\n---\npackage b\ntypealias Cents = Long\n" + far
+	}
+	const long, int = "fun g(x: Long): String = \"far\"", "fun g(x: Int): String = \"own\""
+	const either = "bind that argument to a val first, or rename one of fun g(x: Int): String; fun g(x: Long): String"
+	passes(t,
+		src(long, int, "g(n) + g(x) + g(1L + 2L) + g(n + n) + g(x + 1)"),
+		src(long, int, "\"${max(n + 1, 2)} ${max(x + 1, 2)}\"")+"\n---\npackage kogo\nexternal fun max(a: Int, b: Int): Int\nexternal fun max(a: Long, b: Long): Long", // the prelude's own pair
+		src("fun g(x: List<Long>, k: String): String = k", "fun g(x: List<Int>, k: Int): String = \"\"", "g(listOf(1), n)"),
+		src(long, int, "g(if (s == \"\") n else n)"),
+		src("fun g(x: Long, k: Long): String = \"\"", int+"\nfun g(x: Int, k: () -> Int): String = \"\"", "g(1 + 2) { 3 }"),
+	)
+	refused(t, [][3]string{
+		{src("fun g(xs: List<Long>): String = \"far\"", "fun g(xs: List<Int>): String = \"own\"", "‸g(listOf(1, 2))"), "ambiguous-call", "bind that argument to a val first, or rename one of fun g(xs: List<Int>): String; fun g(xs: List<Long>): String"},
+		{src(long, int, "‸g(1 + 2)"), "ambiguous-call", either},
+		{src(long, int, "‸g(same(1))"), "ambiguous-call", either},
+		{src("fun g(xs: Map<String, Long>): String = \"far\"", "fun g(xs: Map<String, Int>): String = \"own\"", "‸g(mapOf(\"a\" to 1))"), "ambiguous-call", ""},
+		{src("fun g(xs: List<Long?>): String = \"far\"", "fun g(xs: List<Int?>): String = \"own\"", "‸g(listOf(1, null))"), "ambiguous-call", ""},
+		{src("data class g(val xs: List<Long>)", "fun g(xs: List<Int>): String = \"own\"", "\"${‸g(listOf(1, 2))}\""), "ambiguous-call", ""},
+		{src(long, "fun String.take(n: Long): String = \"own\"", "s.‸take(if (n > 0) 1 else 2)") + "\n---\npackage kogo\nexternal fun String.take(n: Int): String", "ambiguous-call", ""},
+		{src("fun g(c: Cents): String = \"far\"", int, "‸g(100 * 5)"), "ambiguous-call", ""},
+		{src(long, int, "‸g(x = 1 + 2)"), "ambiguous-call", either},
+		{src("fun g(x: Long, k: Int = 0): String = \"far\"", int, "‸g(1 + 2)"), "ambiguous-call", ""},
+		// A parameter that takes more than the other's.
+		{src("fun g(x: Long?): String = \"far\"", int, "‸g(1 + 2)"), "ambiguous-call", ""},
+		// Beside an argument that fits both, and a lambda, still read.
+		{src("fun g(x: Long, k: String): String = k", "fun g(x: Int, k: String): String = k", "‸g(1 + 2, s)"), "ambiguous-call", ""},
+		{src("fun g(x: Long, k: () -> Int): String = \"\"", "fun g(x: Int, k: () -> Int): String = \"\"", "‸g(1 + 2) { 3 }"), "ambiguous-call", ""},
+		{src("fun <T> g(x: Long, k: T): String = \"\"", "fun g(x: Int, k: () -> Int): String = \"\"", "‸g(1 + 2) { 3 }"), "ambiguous-call", ""},
+		// An Int that both take, beside the one they differ by.
+		{src("fun g(p: Pair<Int, Long>): String = \"far\"", "fun g(p: Pair<Int, Int>): String = \"own\"", "‸g(n to 1)"), "ambiguous-call", ""},
+		// A literal that a lambda in the argument returns.
+		{src("fun g(xs: List<() -> Long>): String = \"far\"", "fun g(xs: List<() -> Int>): String = \"own\"", "‸g(listOf({ 1 }))"), "ambiguous-call", ""},
+		{src("fun g(k: () -> Long): String = \"far\"", "fun g(k: () -> Int): String = \"own\"", "‸g(same({ 1 }))"), "ambiguous-call", ""},
+		// A function whose parameter the literal settles.
+		{src("fun g(k: (Long) -> String): String = \"far\"", "fun g(k: (Int) -> String): String = \"own\"\nfun <T> eater(v: T): (T) -> String = { \"e\" }", "‸g(eater(1))"), "ambiguous-call", ""},
+	})
+	if _, errs := run(t, src("fun g(x: Long, k: () -> Int): String = \"\"", "fun g(x: Int, k: () -> Int): String = \"\"", "g(1 + 2) { none }")); len(errs) != 2 {
+		t.Errorf("the lambda's own error is not told: %v", errs)
+	}
+}
+
 // An imported val that holds a function is called before the file's
 // own fun; an import that also has a receiver-less fun of its name is
 // refused, since Kotlin calls that fun only where it fits (spec.md
@@ -919,6 +967,8 @@ func TestNarrowing(t *testing.T) {
 		{"interface I {\n    val n: Int?\n}\nfun f(i: I): Int = if (i.n != null) ‸i.n else 0", "type-mismatch", "i.n is an interface's val, which an override may give a getter, so no test narrows it"},
 		{"data class P(val n: Int?)\nfun P.f(): Int = if (n != null) ‸n else 0", "type-mismatch", "this is an Int? where an Int is wanted: n is a member of this written bare, so no test narrows it (spec.md 4): write this.n, or give the value to use instead with ?:"},
 		{"interface I {\n    val n: Int?\n}\nfun I.f(): Int = if (n != null) ‸n else 0", "type-mismatch", "this is an Int? where an Int is wanted: n is an interface's val, which an override may give a getter, so no test narrows it (spec.md 4): bind it to a val and test that"},
+		// Nor does an Either's value, Arrow's property.
+		{"fun f(e: Either<String, Int?>): Int = if (e is Either.Right && e.value != null) ‸e.value else 0", "type-mismatch", "this is an Int? where an Int is wanted: e.value is an Either's value, which Kotlin does not narrow, so no test narrows it (spec.md 4): bind it to a val and test that"},
 		{"val top: Int? = null\nfun f(): Int = if (top != null) ‸top else 0", "type-mismatch", "this is an Int? where an Int is wanted: top is a top-level val, and only a local val or a parameter narrows, so no test narrows it (spec.md 4): bind it to a val and test that"},
 		{"data class P(val n: Int?)\nval top: P = P(1)\nfun f(): Int = if (top.n != null) ‸top.n else 0", "type-mismatch", "this is an Int? where an Int is wanted: in top.n, top is a top-level val, and only a local val or a parameter narrows, so no test narrows it"},
 		{"sealed interface S {\n    data class A(val n: Int) : S\n    data object B : S\n}\nfun g(): S = S.B\nfun h(a: S.A): Int = a.n\nfun f(): Int = if (g() is S.A) h(‸g()) else 0", "type-mismatch", "this is a S where a S.A is wanted: g() is a call's result, which may differ at each call, so no test narrows it (spec.md 4): bind it to a val and test that"},
@@ -1512,7 +1562,16 @@ func TestTransactions(t *testing.T) {
 // that opts in to its marker.
 func TestMarkers(t *testing.T) {
 	marked := "package a\n@RequiresOptIn\nannotation class M\n@M\nfun f(): Int = 1\n@M\nval limit: Int = 2\ndata class H @M constructor(val n: Int)\n---\n"
+	lists := "import kogo.rpc.Request\n@RequiresOptIn\nannotation class M\ndata class E(val n: Int)\n" +
+		"@M fun c(tx: Tx, env: E, request: Request): Either<String, Unit> = either { }\n" +
+		"@M fun g(tx: Tx, env: E, request: Request): Either<String, Int> = either { 1 }\n" +
+		"@M fun o(db: Db, env: E, request: Request, input: Unit): Either<String, Unit> = either { }\n" +
+		"@M fun k(db: Db, env: E, input: Unit): Either<String, String> = either { \"\" }\n" +
+		"fun u(db: Db, env: E, request: Request, input: Unit): Either<String, Unit> = either { }\n" +
+		"fun w(env: E, n: Int, input: Unit): Either<String, Unit> = either { }\n"
+	list := func(l string) string { return "package kogo.rpc\nexternal class Request\n---\n" + lists + l }
 	passes(t,
+		"package kogo.rpc\nexternal class Request\n---\n@file:OptIn(M::class)\npackage t\n"+lists+"api l checkedBy c { o ungated, w gatedBy g }\ncommands m { k }",
 		marked+"@file:OptIn(M::class)\npackage b\nimport a.M\nimport a.f\nimport a.limit\nfun g(): Int = f() + limit",
 		marked+"package b\nimport a.H\nfun g(h: H): Int = h.n",
 	)
@@ -1520,6 +1579,11 @@ func TestMarkers(t *testing.T) {
 		{marked + "package b\nimport a.f\nfun g(): Int = ‸f()", "opt-in", "f is marked @M: begin this file with @file:OptIn(M::class)"},
 		{marked + "package b\nimport a.limit\nfun g(): Int = ‸limit", "opt-in", "limit is marked @M"},
 		{marked + "package a\nfun g(): Int = ‸f()", "opt-in", "f is marked @M"},
+		// Naming a marked fun in a list is a use of it.
+		{list("api l checkedBy ‸c { u ungated }"), "opt-in", "c is marked @M"},
+		{list("api l unchecked { ‸o ungated }"), "opt-in", "o is marked @M"},
+		{list("api l unchecked { w gatedBy ‸g }"), "opt-in", "g is marked @M"},
+		{list("commands l { ‸k }"), "opt-in", "k is marked @M"},
 		{"data class X(val n: Int)\n‸@X\nfun f() {}", "marker", "X is not a marker: a marker is declared @RequiresOptIn annotation class X"},
 		{"@file:OptIn(‸X::class)\npackage t\ndata class X(val n: Int)", "marker", "X is not a marker"},
 		{"‸@Marker\nfun f() {}", "unknown-name", "nothing named Marker"},
@@ -1556,10 +1620,12 @@ func TestForHost(t *testing.T) {
 		{"‸@ForHost\nval fs: List<(Int) -> Int> = listOf()", "for-host", fun},
 		{"data class Box(val n: Int, val inner: Inner?)\ndata class Inner(val f: (Int) -> Int)\n‸@ForHost\nval b: Box = Box(1, null)", "for-host", fun},
 		{"data class Box<T>(val t: T)\n‸@ForHost\nval b: Box<(Int) -> Int> = Box { n: Int -> n }", "for-host", fun},
+		{"sealed interface Way {\n    data object None : Way\n    data class By(val f: (Int) -> Int) : Way\n}\n‸@ForHost\nval w: Way = Way.None", "for-host", fun},
 	})
 	passes(t,
 		"data class Tree(val n: Int, val kids: List<Tree>)\n@ForHost\nval t: Tree = Tree(1, listOf())",
 		"interface Regime {\n    fun rate(n: Int): Int\n}\ndata class R(val r: Regime?)\n@ForHost\nval r: R = R(null)",
+		"sealed interface Way {\n    data object None : Way\n    data class Then(val next: Way) : Way\n}\n@ForHost\nval w: Way = Way.None",
 	)
 }
 

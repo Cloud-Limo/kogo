@@ -123,9 +123,9 @@ func (c *checker) hosts(d *syntax.ValDecl) syntax.Modifiers {
 }
 
 // hostsNoFun refuses @ForHost on a val whose type holds a function,
-// through a nullable, a type's arguments and a data class's
-// properties: Go could call it with a Db of its own, around a list's
-// check. It stops at an interface, whose methods stay a reviewer's
+// through a nullable, a type's arguments, a data class's properties
+// and a sealed interface's variants: Go could call it with a Db of its
+// own, around a list's check. An interface's methods stay a reviewer's
 // (spec/13-bindings.md 13.2). It runs once every class is read.
 func (c *checker) hostsNoFun(d *syntax.ValDecl, t Type) {
 	i := slices.IndexFunc(d.Mods.Annotations, func(a *syntax.Annotation) bool { return a.Name == ForHost })
@@ -142,11 +142,14 @@ func (c *checker) hostsNoFun(d *syntax.ValDecl, t Type) {
 			if slices.ContainsFunc(t.Args, fun) {
 				return true
 			}
-			if t.Decl.Kind != "data class" || t.Decl.Ctor == nil || seen[t.Decl] {
+			if seen[t.Decl] {
 				return false
 			}
 			seen[t.Decl] = true
-			return slices.ContainsFunc(t.Decl.Ctor.Params, func(p *Var) bool { return fun(p.Type) })
+			if slices.ContainsFunc(t.Decl.Variants, func(v *TypeDecl) bool { return fun(&Named{Decl: v}) }) {
+				return true
+			}
+			return t.Decl.Ctor != nil && slices.ContainsFunc(t.Decl.Ctor.Params, func(p *Var) bool { return fun(p.Type) })
 		}
 		return false
 	}

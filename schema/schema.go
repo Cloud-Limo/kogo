@@ -15,6 +15,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Cloud-Limo/kogo/migrate"
@@ -52,7 +53,9 @@ select a.attname::text, a.atttypid from pg_attribute a join pg_type t on t.oid =
 where a.attrelid = $1 and a.attnum > 0 and not a.attisdropped and t.typtype = 'd'`
 
 // A name is one that 10.3's snake_case to camelCase turns into a
-// property and back: each word begins with a letter.
+// property and back: each word begins with a letter. It is the one rule
+// for a table's, an enum's, a domain's and a column's name; a composite
+// type's is only ever written in a comment.
 var name = regexp.MustCompile(`\A[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*\z`)
 
 // label is a name an enum's constant can have (spec.md 10.4).
@@ -125,6 +128,8 @@ func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string)
 			e.typ = st.Columns[0].Type
 			if bad := slices.DeleteFunc(slices.Clone(e.typ.Labels), named); len(bad) > 0 {
 				e.why = fmt.Sprintf("its label %q is no name a constant can have (spec.md 10.4)", bad[0])
+			} else if !name.MatchString(r.Name) {
+				e.why = "its name is not snake_case, so no enum class is named for it"
 			}
 		} else {
 			cols, why, err := columns(ctx, db, r.Quoted)
@@ -171,7 +176,7 @@ func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string)
 		class := pascal(e.r.Name)
 		switch {
 		case e.typ.Enum && !slices.Equal(written[e.typ.Name], e.typ.Labels):
-			entries[i].why = fmt.Sprintf("its base is the enum %s, which this file does not write", e.typ.Name)
+			entries[i].why = fmt.Sprintf("its base is the enum %s, which this file does not write", quoted(e.typ.Name))
 		case uses[class]:
 			entries[i].why = fmt.Sprintf("its name %s is a type this file's properties write", class)
 		default:
@@ -181,11 +186,15 @@ func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string)
 	var body strings.Builder
 	imports := map[string]bool{}
 	// kogo schema reads each "// The <kind> <name> is left out: <why>."
-	// line below back for stderr: both forms stay one line in this shape.
+	// line back for stderr, and a line more would be Kogo's source: it
+	// stays one line, in this shape, whatever a type why names is called.
+	leave := func(r relation, why string) {
+		fmt.Fprintf(&body, "\n// The %s %s is left out: %s.\n", r.Kind, quoted(r.Name), strings.ReplaceAll(why, "\n", `\n`))
+	}
 	for _, e := range entries {
 		if e.r.Kind == "domain" {
 			if e.why != "" {
-				fmt.Fprintf(&body, "\n// The domain %s is left out: %s.\n", e.r.Name, e.why)
+				leave(e.r, e.why)
 				continue
 			}
 			if home := homes[e.typ.Name]; home != "" {
@@ -196,7 +205,7 @@ func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string)
 		}
 		if e.r.Kind == "enum" {
 			if e.why != "" {
-				fmt.Fprintf(&body, "\n// The enum %s is left out: %s.\n", e.r.Name, e.why)
+				leave(e.r, e.why)
 				continue
 			}
 			fmt.Fprintf(&body, "\nenum class %s { %s }\n", e.typ.Name, strings.Join(e.typ.Labels, ", "))
@@ -212,7 +221,7 @@ func Write(ctx context.Context, conn *pgx.Conn, db *sqlpass.Checker, pkg string)
 			why = fmt.Sprintf("its class would be named %s, which this file names already", class)
 		}
 		if why != "" {
-			fmt.Fprintf(&body, "\n// The table %s is left out: %s.\n", e.r.Name, why)
+			leave(e.r, why)
 			continue
 		}
 		fmt.Fprintf(&body, "\ndata class %s(\n", pascal(e.r.Name))
@@ -286,7 +295,7 @@ func domain(ctx context.Context, db *sqlpass.Checker, r relation) (sqlpass.Type,
 	t := st.Columns[0].Type
 	switch {
 	case t.List:
-		return t, fmt.Sprintf("its base is the array %s, which no alias is written for", t), nil
+		return t, fmt.Sprintf("its base is the array List<%s>, which no alias is written for", quoted(t.Name)), nil
 	case t.Fields != nil:
 		return t, fmt.Sprintf("its base is the composite type %s, whose class is the author's to write", t.Name), nil
 	}
@@ -296,6 +305,15 @@ func domain(ctx context.Context, db *sqlpass.Checker, r relation) (sqlpass.Type,
 // named says whether an enum's label is a name a constant can have.
 func named(l string) bool {
 	return label.MatchString(l) && !syntax.Keyword(l) && strings.Trim(l, "_") != ""
+}
+
+// quoted gives a catalog's name as a comment writes it: as it is where
+// it is an identifier, and in quotes, its newlines escaped, where not.
+func quoted(s string) string {
+	if label.MatchString(s) {
+		return s
+	}
+	return strconv.Quote(s)
 }
 
 // homes gives the package of each type of 10.4 that is imported.

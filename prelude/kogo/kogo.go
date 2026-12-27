@@ -12,6 +12,7 @@
 package kogo
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/rand"
 	"encoding/binary"
@@ -29,6 +30,7 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	ktime "github.com/Cloud-Limo/kogo/prelude/kogo/time"
 	"github.com/Cloud-Limo/kogo/rt"
@@ -1343,4 +1345,27 @@ func ownId() Uuid {
 	lastId.Unlock()
 	u[8] = u[8]&0x3F | 0x80
 	return u
+}
+
+// Paired says whether each \u escape of a surrogate in text, which is
+// JSON, is a high one followed by a low one. encoding/json reads half of
+// a pair as U+FFFD, another text than was sent.
+func Paired(text []byte) bool {
+	unit := func(i int) rune {
+		n, _ := strconv.ParseUint(string(text[i:i+4]), 16, 16)
+		return rune(n)
+	}
+	for i := 0; i < len(text); i++ {
+		if text[i] != '\\' {
+			continue
+		}
+		i++ // the escaped character
+		if text[i] != 'u' || !utf16.IsSurrogate(unit(i+1)) {
+			continue
+		} else if !bytes.HasPrefix(text[i+5:], []byte(`\u`)) || utf16.DecodeRune(unit(i+1), unit(i+7)) == utf8.RuneError {
+			return false
+		}
+		i += 10 // the pair's last digit
+	}
+	return true
 }

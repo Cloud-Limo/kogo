@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"strconv"
+	"strings"
 
 	"github.com/Cloud-Limo/kogo/prelude/kogo"
 )
@@ -102,8 +103,34 @@ func read[T any](j Json, key, wanted string) *T {
 	return &v
 }
 
-func Json_StringOrNull(this Json, key string) *string { return read[string](this, key, "String") }
-func Json_BooleanOrNull(this Json, key string) *bool  { return read[bool](this, key, "Boolean") }
+// unheld is what a log calls a JSON string that no read gives.
+const unheld = "string with U+0000 or half of a surrogate pair"
+
+// held is raw, a JSON string, as a String, and false where it holds
+// U+0000, which Postgres stores in no text, or half of a surrogate
+// pair, which Go would read as U+FFFD.
+func held(raw json.RawMessage) (s string, ok bool) {
+	json.Unmarshal(raw, &s) // a JSON string always reads as one
+	return s, kogo.Paired(raw) && !strings.Contains(s, "\x00")
+}
+
+func Json_StringOrNull(this Json, key string) *string {
+	raw := member(this, key)
+	if raw == nil {
+		return nil
+	}
+	if kind(raw) != "string" {
+		this.another(key, "String", kind(raw))
+		return nil
+	}
+	s, ok := held(raw)
+	if !ok {
+		this.another(key, "String", unheld)
+		return nil
+	}
+	return &s
+}
+func Json_BooleanOrNull(this Json, key string) *bool { return read[bool](this, key, "Boolean") }
 
 // number is a key's value as its digits, when it is a JSON number.
 func number(j Json, key, wanted string) (string, bool) {
@@ -188,7 +215,7 @@ func Json_ListOrNull(this Json, key string) *kogo.List[Json] {
 }
 
 // Json_StringsOrNull is an array of strings, and nil when any of its
-// elements is not one.
+// elements is not one, or is one that no read gives (held).
 func Json_StringsOrNull(this Json, key string) *kogo.List[string] {
 	raws := elements(this, key, "List<String>", "string")
 	if raws == nil {
@@ -196,8 +223,11 @@ func Json_StringsOrNull(this Json, key string) *kogo.List[string] {
 	}
 	list := kogo.List[string]{}
 	for _, raw := range *raws {
-		var s string
-		json.Unmarshal(raw, &s) // a JSON string always reads as one
+		s, ok := held(raw)
+		if !ok {
+			this.another(key, "List<String>", unheld+" in an array")
+			return nil
+		}
 		list = append(list, s)
 	}
 	return &list

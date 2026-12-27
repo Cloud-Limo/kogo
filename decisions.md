@@ -11378,3 +11378,25 @@ was, since `act` was then called again at each lease.
 
 Reopens if an application must have its own record of a failure whatever
 its `failed` meets.
+
+## What an outside call's failure says, and a string `Json` will not read (DEV-2257), 27 Dec 2026
+
+- **Once a call has left, Go's error text is kept only where it is known
+  to quote nothing**: the time's end, the connection's, an answer cut
+  short, headers past the limit, a kept connection closed. Any other is
+  "what came cannot be read as HTTP". Go quotes the line it could not
+  read, and a service that sends the request back put the handle's query
+  in the log and in `last_error` so (DEV-2225, 1). A trailer and a
+  `Location` that do not parse are quoted too, and are covered. Not
+  taken: a list of the errors that quote, which a release of Go can
+  outgrow in silence; Go's words up to its first quotation mark, which
+  rest on how Go writes each one.
+- **`Json` refuses half of a surrogate pair and U+0000 at the read of the
+  string, not at the parse**: the key reads as another type does, null or
+  `Unreadable`, with the line DEV-1423 logs. Not taken: `Json.parse`
+  giving null and a 2xx being `Unreadable` for half a pair anywhere in
+  it, which turns a charge that was made into a failure for a key no one
+  reads.
+
+Reopens if a service must be told apart by what it answered in place of
+HTTP.

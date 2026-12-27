@@ -475,15 +475,16 @@ states it, and the test named holds it, by its package:
 
 Where the driver, pgx, or its pool would decide, the database handle
 (`prelude/kogo/db.go`) states it, or requires it of the pool, which the
-application makes and hands over. `NewHandler`, `NewCalls` and
-`test.Run` check the pool, and one that fails a requirement stops the
-start with a panic that names the setting. The last two of the settings
-it requires are asked of one connection of the pool, since a role's or
-a database's setting changes them with no word in the application: so a
+application makes and hands over. `NewHandler`, `NewCalls`, `test.Run`,
+a worker's `Run` and `command.Run` check the pool, and one that fails a
+requirement stops the start with a panic that names the setting. The
+last three of the settings it requires are asked of one connection of
+the pool, since a role's or a database's setting changes them with no
+word in the application: so a
 database that gives none in 10 seconds stops the start too, with "the
 pool gave no connection to ask how it reads a statement". `kogo check`
-refuses its own session for the first of the two, as `sql-connect`, and
-sets the second itself. The test named holds each row.
+refuses its own session for the first and the last of them, as
+`sql-connect`, and sets the other itself. The test named holds each row.
 
 | What | pgx would | Kogo states | Test |
 | --- | --- | --- | --- |
@@ -496,11 +497,12 @@ sets the second itself. The test named holds each row.
 | The session's time zone | leave the role's or the database's, which `now()::date`, `date_trunc` or a cast to text reads | UTC, required: the pool sets the run-time parameter `timezone`, in any case, to `UTC` | `kogo.TestCheckPool`, `rpc.TestPool`, `test.TestRunChecksPool` |
 | A connection's longest life | close it after an hour, or never for 0 | Required above 0: a connection keeps the types it was told of (10.4) until it closes | `kogo.TestCheckPool` |
 | How a statement is sent | as `default_query_exec_mode` in the connection string says, which can write each value into the text | The driver's default, required, as `kogo check` prepared it: any other is refused, "the pool's default_query_exec_mode is simple protocol, not the driver's default" | `kogo.TestCheckPool` |
-| A backslash in a statement's string | leave the session's `standard_conforming_strings`, which when off has it escape the quote after it | `on`, required: "the pool's sessions have standard_conforming_strings off, not on" | `kogo.TestCheckPool`, `sqlpass.TestConnectRefusesAnotherReading` |
+| A backslash in a statement's string | leave the session's `standard_conforming_strings`, which when off has it escape the quote after it | `on`, required: "the pool's sessions have standard_conforming_strings off, not on" | `kogo.TestCheckPool`, `work.TestRunChecksDb`, `command.TestRunChecksDb`, `sqlpass.TestConnectRefusesAnotherReading` |
 | The letters of a statement and its values | leave the session's `client_encoding`, and send UTF-8 whatever it is | `UTF8`, required: "the pool's sessions have client_encoding LATIN1, not UTF8" | `kogo.TestCheckPool` |
+| A comparison with a literal `null` | leave the session's `transform_null_equals`, which when on reads `a = null` as `a is null` | `off`, required: "the pool's sessions have transform_null_equals on, not off" | `kogo.TestCheckPool`, `sqlpass.TestConnectRefusesAnotherReading` |
 | A connection's idle time, the health check | close one idle 30 minutes, check each minute, and ping one idle over a second before handing it out | Kept, nothing required: a connection the pool closes costs a new one; one the database ended is a 503 | `rpc.TestDeadline` |
 
-The same connection is asked how many of the database's tables have row
+A connection is then asked how many of the database's tables have row
 security on that does not apply to the program: Postgres passes over a
 table's policies for a superuser, a role with `bypassrls` and, unless
 the table forces them, its owner and any role that inherits from it, and
@@ -512,7 +514,7 @@ does not apply to that role" (`test.TestRowSecurityApplies`).
 
 `test.Run` asks as the acting role alone, so a test main may log in as
 the owner and step down, for a command's test that takes the owner's
-role back. A command and a worker are not asked. A program whose
+role back. A command and a worker are not asked this. A program whose
 database has no table with row security on starts under any login. The
 check is for a slip in the configuration, and is no wall against an
 attacker.

@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Cloud-Limo/kogo/syntax"
 )
 
 const narrowDecls = `
@@ -41,7 +43,12 @@ func TestNarrowingAfter(t *testing.T) {
 		"return when (x) {\n    5 -> x\n    else -> 0\n}",
 		"return if ((x != null && c) || (x != null && y == 1)) x else 0",
 		"return if (c && (x ?: error(\"no\")) > 0) x else 0",
-		"return x?.let { x } ?: 0",
+		"return x?.let { need(x) } ?: 0",
+		"return if (x?.let { 1 } != null) x else 0",
+		"return if (5 == x) x else 0",
+		"return if (c || (x ?: error(\"no\")) > 0) 0 else x",
+		"if ((x == null || c) && (x == null || y == 1)) return 0\nreturn x",
+		"when (x) {\n    null -> return 0\n}\nreturn x",
 		"return if (p?.n != null) some(p) + p.n else 0",
 		"return if (p?.s is S.A) p.s.n else 0",
 		"val n = p?.n ?: return 0\nreturn some(p) + p.n + n",
@@ -56,6 +63,10 @@ func TestNarrowingAfter(t *testing.T) {
 		"fun f(x: Int?): Either<String, Int> = either {\n    ensure(x != null) { \"no\" }\n    x\n}",
 		"fun f(x: Int?): Either<String, Int> = either {\n    val p = ensureNotNull(x) { \"no\" }\n    x + p\n}",
 		"fun P.f(): Int = if (n != null) n else 0"+narrowDecls,
+		"fun on(b: Boolean): Int = 0\nfun f(b: Boolean?, d: Boolean?): Int = if (b == true) on(b) else if (d ?: true) 0 else on(d)",
+		"fun f(b: Boolean?): Int = if (b ?: false) on(b) else 0\nfun on(b: Boolean): Int = 0",
+		// What is known already is not lost to a test that shows less.
+		"fun f(s: S?): Int {\n    val ok = s != null\n    if (s is S.A && ok) return s.n\n    return if (s is S.A) (if (ok) s.n else 0) else 0\n}"+narrowDecls,
 		"fun P.f(): Int = if (s is S.A) s.n + (if (this.n != null) n else 0) else 0"+narrowDecls,
 	)...)
 
@@ -77,11 +88,18 @@ func TestNarrowingAfter(t *testing.T) {
 		"return two(wide(x), x ?: error(\"no\"))",
 		"fun g(a: Int = x ?: error(\"no\")): Int = wide(x) + a\nreturn g()",
 		"return if (p?.n != null) wide(p?.n) else 0",
+		"when (x) {\n    5 -> require(y != null) { \"no\" }\n}\nreturn wide(y)",
+		"var ok = x != null\nreturn if (ok) wide(x) else 0",
 	} {
 		passes(t, "fun f(x: Int?, y: Int?, s: S, c: Boolean, p: P?): Int {\n"+body+"\n}\n"+narrowDecls)
 	}
-	// An operand read twice (spec.md 5.2) shows nothing by the reading refused.
-	passes(t, "fun f(xs: List<Int?>, x: Int?): List<Int?> = xs + (x ?: error(\"no\"))")
+	passes(t,
+		// An operand read twice (spec.md 5.2) shows nothing by the reading refused.
+		"fun f(xs: List<Int>, x: Int?): List<Int> = xs + two(wide(x), x ?: error(\"no\"))"+narrowDecls+"\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>",
+		"data class D(val a: Int?, val b: Int = a ?: error(\"no\"), val c: Int = wide(a))"+narrowDecls,
+		// A fun of the program's that has a form's name shows nothing.
+		"fun f(x: Int?): Int {\n    ensureNotNull(x)\n    return wide(x)\n}\nfun ensureNotNull(x: Int?): Unit {\n}"+narrowDecls,
+	)
 }
 
 // A read of a var is refused where Kotlin knows more of it than its
@@ -109,8 +127,13 @@ func TestVarNarrowed(t *testing.T) {
 		"var x = a\nif (x == null) return 0\nvar n = 0\nfor (i in 0 until 3) {\n    n += wide(x)\n    x = b\n}\nreturn n",
 		"var x = a\nval ok = x != null\nx = b\nreturn if (ok) wide(x) else 0",
 		"var x = a\nval q = x\nx = b\nreturn if (x != null) wide(q) else 0",
+		"var x: Int? = a\nval q = x\nx = b\nreturn if (x != null) wide(q) else 0",
+		"var x: Int? = a\nval q = x\nif (x == null) return 0\nx = b\nreturn need(q)",
+		"var x = a\nx = null\nreturn wide(x)",
 		"var x = a\nif (c) x = b\nreturn if (x != null) wide(a) + wide(b) else 0",
 		"var q = p\nif (q.n == null) return 0\nq = P(b, s)\nreturn wide(q.n)",
+		"var q = P(a, s)\nif (q.n == null) return 0\nq = P(b, s)\nreturn wide(q.n)",
+		"var q = P(a, s)\nval n = q.n\nq = P(b, s)\nreturn if (q.n != null) wide(n) else 0",
 		"var q = p\nval n = q.n\nq = P(b, s)\nreturn if (q.n != null) wide(n) else 0",
 		"var x = a\nif (x != null) x = null\nreturn wide(x)",
 		"var x = a\nval y = x\nreturn if (y != null) need(y) else 0",
@@ -118,6 +141,19 @@ func TestVarNarrowed(t *testing.T) {
 		free = append(free, head+body+"\n}\n"+narrowDecls)
 	}
 	passes(t, free...)
+}
+
+// b?.n is a T? where a test narrows b.n, and is not in Narrowed.
+func TestNarrowedSafe(t *testing.T) {
+	info, errs := run(t, "fun f(p: P?): Int? = if (p?.n != null) p?.n else 0"+narrowDecls)
+	if errs != nil {
+		t.Fatal(errs)
+	}
+	for n, ty := range info.Narrowed {
+		if _, ok := n.(*syntax.Select); ok {
+			t.Errorf("p?.n is in Narrowed as %s", ty)
+		}
+	}
 }
 
 // Narrowed and This tell a member of this that is narrowed from one

@@ -246,11 +246,10 @@ func (c *checker) assign(s *syntax.Assign) {
 		}
 		return
 	}
+	// What += takes is never null nor of a sealed interface, so nothing
+	// is known of v to forget.
 	if got := c.operate(s, s.Op[:1], id, t, s.Value, t); !fits(got, t) {
 		c.mismatch(id, got, t)
-	}
-	if v != nil && v.Mutable {
-		c.forget(v)
 	}
 }
 

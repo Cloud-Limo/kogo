@@ -68,12 +68,10 @@ func (c *checker) real(v *Var) *Var {
 	return v
 }
 
-// assume records what a test shows here, for the rest of the scope.
+// assume records what is known from here, for the rest of the scope.
 func (c *checker) assume(known facts) {
 	for v, t := range known {
-		if tighter(t, c.fact(v)) {
-			c.learn(v, t)
-		}
+		c.learn(v, t)
 	}
 }
 
@@ -110,9 +108,7 @@ func (c *checker) or(ways ...facts) facts {
 // meet records what holds after a place that each of ways leaves,
 // each with what is known on it: a var assigned there is known anew.
 func (c *checker) meet(ways []facts) {
-	for v, t := range c.or(ways...) {
-		c.learn(v, t)
-	}
+	c.assume(c.or(ways...))
 }
 
 // since gives what was learned in the scopes inside outer.

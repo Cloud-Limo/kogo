@@ -161,7 +161,7 @@ func CheckPool(pool *pgxpool.Pool, served bool) {
 		must(0, tx.QueryRow(ctx, `select current_user::text, count(*) from pg_class c
 			where c.relkind in ('r', 'p') and c.relrowsecurity and not row_security_active(c.oid)`).Scan(&role, &tables))
 		if tables > 0 {
-			panic(fmt.Sprintf("the pool's sessions %s %s, and the row security of %d of the database's tables does not apply to that role: %[1]s a role that is no superuser, has no bypassrls and does not own them, or have each table force row level security on its owner (spec/15-operations.md 15.5)", as, role, tables))
+			panic(fmt.Sprintf("the pool's sessions %s %s, and the row security of %d of the database's tables does not apply to that role: %[1]s a role that is no superuser, has no bypassrls, and neither owns them nor inherits from their owner; or, where owning them is the only cause, have each table force row level security (spec/15-operations.md 15.5)", as, role, tables))
 		}
 	}
 	unbound("act as")

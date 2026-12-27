@@ -481,12 +481,12 @@ sets the second itself. The test named holds each row.
 The same connection is asked how many of the database's tables have row
 security on that does not apply to the program: Postgres passes over a
 table's policies for a superuser, a role with `bypassrls` and, unless
-the table forces them, its owner, and says nothing. `NewHandler` and
-`NewCalls` ask as the role the pool's sessions act as and again as the
-one they logged in as, which a session can take back, and any table
-stops the start: "the pool's sessions log in as shop_owner, and the row
-security of 3 of the database's tables does not apply to that role"
-(`test.TestRowSecurityApplies`).
+the table forces them, its owner and any role that inherits from it, and
+says nothing. `NewHandler` and `NewCalls` ask as the role the pool's
+sessions act as and again as the one they logged in as, which a session
+can take back, and any table stops the start: "the pool's sessions log
+in as shop_owner, and the row security of 3 of the database's tables
+does not apply to that role" (`test.TestRowSecurityApplies`).
 
 `test.Run` asks as the acting role alone, so a test main may log in as
 the owner and step down, for a command's test that takes the owner's

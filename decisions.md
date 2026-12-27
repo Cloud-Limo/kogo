@@ -10670,3 +10670,22 @@ DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
   leaving it, a wrong statement in silence.
 
 Reopens if Postgres prints its raw tree again.
+
+## A list, a marker and a gate, held to their rules (DEV-2259), 27 Dec 2026
+
+- **An `api` and a `commands` list use each marked fun they name**, as a
+  queue does (DEV-1436): the list's file opts in, `opt-in`. A list has
+  the server or the binary call the fun, so the file that writes it is
+  where the permission is asked.
+- **A gate answers no `Tx`, `Db` or `Request` in a nullable or in a type
+  of package `kogo`**: `Tx?`, `Pair<Tx, Request>`, `Map<String, Db>`. An
+  application's own `Box<Tx>` passes, as a data class with such a
+  property does, since a call holds its transaction in one (DEV-1040).
+  Not taken: `Pair` and `List` by name, which leaves `Map` and `Set`.
+- **A gate answers no `Either`, nor one in a type's argument** (`gate`):
+  a `.bind()` forgotten on its last line made the refusal the call, and
+  the work ran. Reopens if a gate has a use for handing one on.
+- **A marked property is read as text with no opt-in**, by `toString()`
+  or a template of its data class, as in Kotlin, and the spec says so
+  (the lead's ruling). Not taken: refusing it, 8 lines, where Kotlin
+  passes.

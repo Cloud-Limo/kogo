@@ -19,7 +19,10 @@
 // answer that is not HTTP, why says that it "cannot be read as HTTP"
 // and quotes none of it. A Refused's body is the service's own, and may
 // hold what was sent. A failure's why, and the one logged, is cut at
-// 4 KiB as logRefusal's is.
+// 4 KiB as logRefusal's is. Go's standard logger, where Go writes what
+// a service sends unasked after an answer, is sent nowhere once main has
+// made a handle: each line of it is logged as "kogo.http: dropped a line
+// of Go's standard logger", with none of its text and no request named.
 package kogo.http
 
 // A handle for one service, made in main with its address, the headers

@@ -317,7 +317,7 @@ func NewTable[Env any](check func(kogo.Tx, Env, Request) kogo.Either[string, rt.
 
 // An Unserved is what the emitter writes for an unchecked list. No
 // handler takes one and its fields are unexported, so it cannot be
-// mounted for a browser (doc/origin.md).
+// mounted for a browser (spec/15-operations.md 15.1).
 type Unserved[Env any] struct {
 	operations []Operation[Env]
 	enums      []any

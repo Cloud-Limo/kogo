@@ -38,8 +38,8 @@ type Queue struct {
 	// "The list of work"): the tables, by Postgres's answer, of each
 	// statement reached from a fun that takes a Tx, act left out; and
 	// each fun of the program that calls Http.ask, true where a Tx is
-	// open, or an action binding. Each fun is named <package's last
-	// name>.<name>. Set once the program has no error.
+	// open, or an action binding, named by its Full. Set once the
+	// program has no error.
 	Reads, Writes, Locks []string
 	Asks                 map[string]bool
 	Acts                 []string
@@ -178,7 +178,7 @@ func (c *checker) alert(id *syntax.Ident) *Func {
 // A Reached is what funs reach, for the printed table (spec/15-operations.md
 // 15.8): the tables, by Postgres's answer, of each statement reached;
 // and each fun of the program that calls Http.ask, true where a Tx is
-// open, or an action binding, named <package's last name>.<name>.
+// open, or an action binding, named by its Full.
 // PerRow holds those of the tables that are read, written or locked
 // from inside a loop (again).
 type Reached struct {
@@ -294,7 +294,7 @@ func (c *checker) collect(r *Reached, f *Func, inTx, tables bool, mine map[*synt
 		if f == nil || !mine[f.file] {
 			return
 		}
-		name := f.Pkg[strings.LastIndexByte(f.Pkg, '.')+1:] + "." + f.Name
+		name := f.Full()
 		for _, g := range c.reads[o] {
 			switch g, _ := g.(*Func); {
 			case g == nil || !g.External:

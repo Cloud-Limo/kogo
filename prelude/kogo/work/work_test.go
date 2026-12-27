@@ -958,6 +958,32 @@ func TestEffect(t *testing.T) {
 	})
 }
 
+// A reset offers its one row again, whatever its id holds, in a session
+// that reads a backslash either way: with standard_conforming_strings
+// off, a backslash escapes the quote after it.
+func TestResetOfAnIdWithABackslash(t *testing.T) {
+	s := open(t, 3)
+	s.exec("create table note (id text primary key, failed boolean not null, attempts integer, claimed_at timestamptz, last_error text)")
+	id := `x\'; delete from note; --`
+	for _, setting := range []string{"on", "off"} {
+		s.exec("delete from note")
+		s.exec("insert into note (id, failed) values ($1, true), ('other', true)", id)
+		conn, err := s.second(1, "standard_conforming_strings", setting).Acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = conn.Conn().PgConn().Exec(ctx, Reset("note", id)).ReadAll() // as psql sends a pasted line
+		conn.Release()
+		var reset, rows int
+		if e := s.pool.QueryRow(ctx, "select count(*) filter (where not failed and id = $1), count(*) from note", id).Scan(&reset, &rows); err != nil || e != nil || reset != 1 || rows != 2 {
+			t.Errorf("with the setting %s: %v, %v, %d reset of %d rows, want 1 of 2", setting, err, e, reset, rows)
+		}
+	}
+	if got := Reset("note", "o'7"); !strings.HasSuffix(got, " where id = 'o''7'") {
+		t.Errorf("an id with no backslash is reset by %s", got)
+	}
+}
+
 // The runner's cases for a job.
 func TestJob(t *testing.T) {
 	cases(t, []rule{
@@ -1257,6 +1283,19 @@ func TestLoop(t *testing.T) {
 			waitSecond()
 			s.want("the most runs at once", most, 1)
 			s.want("logged", s.logged.String(), "work: the queue's lock ended with its session, and is taken again before a row is served\n")
+		}},
+		{"a second runner's wait for a queue's lock past the session's transaction_timeout is no error", func(t *testing.T) {
+			s := open(t, 3, queueParcel(base).Queue())
+			s.r.Db = kogo.NewDb(ctx, s.second(4, "transaction_timeout", "200"))
+			second := *s.r
+			stopFirst, waitFirst := run(s.r)
+			stopSecond, waitSecond := run(&second)
+			time.Sleep(600 * time.Millisecond)
+			stopFirst()
+			stopSecond()
+			waitFirst()
+			waitSecond()
+			s.want("logged", s.logged.String(), "")
 		}},
 		{"each queue is served in a loop of its own and holds at most one connection of the pool, and none while its act is out or its alert is sent: two queues are served through a pool of one, the job feeding the effect, and act is called once a parcel", func(t *testing.T) {
 			s := open(t, 3)

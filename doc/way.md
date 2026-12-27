@@ -81,7 +81,11 @@ document.
   a deploy is accepted, so a migration need not work with the program
   before it. There is no migration back: a bad one is mended by the
   next, or by restoring. It refuses an applied file that was edited, a
-  file numbered below one applied, and a database ahead of the release.
+  file numbered below one applied, and a database ahead of the release;
+  a file that begins or ends a transaction, since each is applied whole
+  in one, on a connection of its own; and to run while a role other than
+  its own may write its record, which fails too the run whose file
+  grants it (`doc/commands.md`).
   **Views are kept whole in one file, with the functions they call**,
   applied again after the numbered files whenever it changes, so that a
   change shows as the lines that changed. Removing one is a numbered
@@ -323,7 +327,7 @@ When you reach for Go, it is one of these:
 | You need | How |
 | --- | --- |
 | A pure computation, of your own or a Go library's | An extension with its binding file (spec 13.1) |
-| A new outside service | A handle made in `main`, with its address, credential and timeout; the call is Kogo's (`doc/main.md`, [2]) |
+| A new outside service | A handle made in `main`, with its address, credential and timeout; the call is Kogo's (`prelude/http.kg`) |
 | A request that is no browser's call: a webhook, a redirect | A route in `main` that translates, then calls an operation of an `unchecked` list through `rpc.Call` (`doc/gates.md`, "Routes that are not operations") |
 | A value of configuration | A setting, Kogo's, unless it is a secret or makes a handle, which is a key of Go's |
 | A tool that knows no rule of the application: a migration runner, a stand-in | Plain Go that imports no emitted package |
@@ -357,13 +361,14 @@ split, so that each part leaves the tree whole.
 | Every operation of a list is called in its test, or named beside its table with its reason | the test, by `uncalled` |
 | Each operation has a row in its list's table for each kind of caller | the Code review |
 | A limit has a test | the Code review, by the flip script, `flips/flips.py` |
-| A new test fails with its fix taken out | its author, who says how; measured, not checked (`decisions.md`, DEV-1705) |
+| A new test fails with its fix taken out | its author, who says how; measured, not checked (DEV-1705) |
 | A constraint Postgres refuses is a panic | the language (spec 8) |
 | Every operation is called by some test | `kogo test`, with `test.Unreached` |
 | No column has a default, and no view reads Postgres's clock | the application's CI: a query of the catalog |
 | A package is on the recorded list | the application's CI |
 | Only the calling layer calls the server | the application's CI |
 | An applied migration is never edited | `kogo migrate` |
+| A migration is applied whole, and only the migrating role writes the record of it | `kogo migrate` |
 | Everything else here | the Code review |
 
 ## Not yet decided

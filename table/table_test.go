@@ -52,47 +52,52 @@ sendMail   effect   mail_job   attempts unlimited
 // Db; the gate's lines apart from the work's; and the queues after,
 // their column their own.
 func TestPrintOperations(t *testing.T) {
-	op := func(name string, gate *check.Func, tx, serializable, action bool, gr, r check.Reached) *check.Op {
-		return &check.Op{Func: &check.Func{Name: name, Action: action}, Gate: gate, Tx: tx, Serializable: serializable, GateReached: gr, Reached: r}
+	fun := func(pkg, name string, action bool) *check.Func {
+		f := &check.Func{Name: name, Action: action}
+		f.Pkg = pkg
+		return f
 	}
-	viewer := &check.Func{Name: "viewer"}
+	op := func(name string, gate *check.Func, tx, serializable, action bool, gr, r check.Reached) *check.Op {
+		return &check.Op{Func: fun("app.desk", name, action), Gate: gate, Tx: tx, Serializable: serializable, GateReached: gr, Reached: r}
+	}
+	viewer := fun("app.gates", "viewer", false)
 	info := &check.Info{
 		APIs: map[*syntax.API]*check.API{
 			{Name: "hooks"}: {Ops: []*check.Op{op("recordBounce", nil, true, false, false, check.Reached{}, check.Reached{Reads: []string{"mail"}, Writes: []string{"mail"}})}},
-			{Name: "booker"}: {Check: &check.Func{Name: "fromOurPage"}, CheckReads: []string{"session", "tenant"}, Ops: []*check.Op{
+			{Name: "booker"}: {Check: fun("app.gates", "fromOurPage", false), CheckReads: []string{"session", "tenant"}, Ops: []*check.Op{
 				op("submitBooking", viewer, false, true, false,
 					check.Reached{Reads: []string{"session"}, Locks: []string{"session"}, Asks: map[string]bool{"geo.place": true}},
 					check.Reached{Reads: []string{"area", "booking"}, Writes: []string{"booking"}, Locks: []string{"booking"}, Asks: map[string]bool{"geo.distance": true, "geo.zone": false}}),
 				op("printTicket", viewer, false, false, true, check.Reached{Reads: []string{"session"}}, check.Reached{Acts: []string{"printer.print"}}),
 				op("completeLogin", nil, false, false, true, check.Reached{}, check.Reached{Reads: []string{"session"}, Writes: []string{"session"}, Acts: []string{"idp.redeem"}}),
 			}},
-			{Name: "desk"}: {Check: &check.Func{Name: "atDesk"}},
+			{Name: "desk"}: {Check: fun("app.gates", "atDesk", false)},
 		},
 		Queues: map[*syntax.Queue]*check.Queue{{Name: "remind"}: {Reads: []string{"booking"}}},
 	}
-	want := `api booker   checked by fromOurPage   check reads session, tenant
-submitBooking   viewer
-                runs         serializable
-                gate reads   session
-                gate asks    geo.place (in transaction)
-                reads        area, booking
-                writes       booking
-                locks        booking
-                asks         geo.distance (in transaction), geo.zone
-printTicket     viewer   action
-                runs         plain
-                gate reads   session
-                acts         printer.print
-completeLogin   ungated   action
-                reads        session
-                writes       session
-                acts         idp.redeem
-api desk   checked by atDesk
+	want := `api booker   checked by app.gates.fromOurPage   check reads session, tenant
+app.desk.submitBooking   app.gates.viewer
+                         runs         serializable
+                         gate reads   session
+                         gate asks    geo.place (in transaction)
+                         reads        area, booking
+                         writes       booking
+                         locks        booking
+                         asks         geo.distance (in transaction), geo.zone
+app.desk.printTicket     app.gates.viewer   action
+                         runs         plain
+                         gate reads   session
+                         acts         printer.print
+app.desk.completeLogin   ungated   action
+                         reads        session
+                         writes       session
+                         acts         idp.redeem
+api desk   checked by app.gates.atDesk
 api hooks   unchecked: not served to a browser
-recordBounce   ungated
-               runs         plain
-               reads        mail
-               writes       mail
+app.desk.recordBounce   ungated
+                        runs         plain
+                        reads        mail
+                        writes       mail
 remind   job
          runs     plain
          reads    booking

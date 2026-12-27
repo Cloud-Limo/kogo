@@ -1849,8 +1849,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   argument. A type parameter with no Go name where it is written stops the emitter: it is
   the emitter's mistake, never Go with a name missing.
 - **Evaluation order.** Go orders calls left to right and nothing else, so what must be
-  ordered is a call: a read of a local `var` (`rt.Val`), since a lambda called later in
-  the expression may assign it, and `/` and `%` (`rt.Div`, `rt.Rem`), which panic. A
+  ordered is a call: a read of a local `var` (`rt.Val`), since an `if` or a `when` later
+  in the expression may assign it, and `/` and `%` (`rt.Div`, `rt.Rem`), which panic. A
   call's operands written out of the order of their slots (named arguments, a
   constructor's defaults) are read into temporaries first, as Kotlin reads them.
   `x in c` and `x in a..b` read the right side first, as Kotlin's `c.contains(x)` does
@@ -3390,14 +3390,10 @@ The three entries of 18 Nov 2026 are built as they say. What they left open:
   Clerk(val f: () -> Tx)` would pass.
 - **Not held: a transaction that leaves a block another way than in
   its answer's type.** A lambda that closes over one, answered as a
-  `() -> Int`, passes, and so does one assigned to a `var` declared
-  outside the block. Spec 15.7 says so. Not taken: following a
+  `() -> Int`, passes. Spec 15.7 says so. Not taken: following a
   transaction through lambdas and assignments, a walk of where each
   value goes that the ruling just took out.
   *Agreed with Greg 24 Nov 2026 (DEV-1198), kept as written.*
-  *Changed 1 Dec 2026 (DEV-1404): a block assigns no `var` declared
-  outside it, a transaction or any other (`var-in-tx`); the lambda
-  that closes over one stays not held.*
 - **`action-proof` goes, and `action-tx` is not widened.** The rule
   said an `action fun` takes a proof only as a row's gated work;
   there is no proof to name. An `action fun` may declare a parameter
@@ -5352,37 +5348,6 @@ From DEV-1383's answer (B1), ruled by Greg on 1 Dec 2026.
   own error first and the refusal on the next check. Not taken: refusing
   at the type argument before the statement is signed, with a property
   name that does not fill.
-
-## An outer `var` assigned in a transaction block (DEV-1404), 1 Dec 2026
-
-From the Roc stream (DEV-1384), ruled by Greg on 1 Dec 2026.
-
-- **A block handed a `Tx` assigns no `var` declared outside it**
-  (`var-in-tx`, at the name assigned, spec 10.7). A rerun starts from
-  what the last run left, so a sum counted twice, and a rollback
-  leaves the value of a transaction that never was. The message says
-  to answer the value from the block and assign it after. Not taken:
-  leaving it, as `action-in-tx` alone held 10.7's "no effect outside
-  the transaction".
-- **The rule is for every lambda handed a `Tx`, as `action-in-tx` is**,
-  the innermost one around the assignment: it reuses the count
-  `action-in-tx` keeps, and a lambda a fun hands a `Tx` may be run in
-  a transaction that reruns as well. A test's block runs once and has
-  no outer `var` to assign, as a top-level `var` is refused. Not
-  taken: a `db.tx` block alone, which needs the call told apart from
-  the lambda and lets a fun of the program's own that takes a
-  `(Tx) -> A` through.
-- **Not held: a `var` of the block assigned in
-  `tx.atomically { }`**, which runs once and is not handed a `Tx`, so
-  the value outlives a savepoint rolled back. Spec 10.7 says so. Not
-  taken: telling `atomically`'s lambda apart by its callee, outside
-  the Scope and for a case no program has. Reopen with a port that
-  meets one.
-- **No row in spec 14**: its table is Kotlin habits with what Kogo
-  writes instead, and `action-in-tx`, the rule beside this one, has
-  none either. Not taken: a row, which would put one 10.7 rule there
-  and not its sibling.
-
 
 ## A Kogo PR's merge check stops short of the Kotlin (DEV-1408), 1 Dec 2026
 
@@ -8864,45 +8829,6 @@ alphabet, random numbers or bytes, or a test that needs fixed digits.
 
 Reopens when the JVM or Go is moved to another Unicode.
 
-## A local fun a Tx block calls is held to its rules (DEV-1754), 12 Dec 2026
-
-Reversed for the tables by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below; its `var-in-tx` half stands.
-
-`var-in-tx` and `table-in-tx` read only the block's text, so a local
-fun or a kept lambda the block called could assign a `var` or write a
-table from outside it. The checker now reads, at each call in the
-block, the body of a local fun, or of a lambda written as a `val`'s
-value outside the block, and of each such one that body calls. This
-reverses the "Not held" of DEV-1404's entry (an outer `var` assigned
-in a transaction block) and of DEV-1746's (a local `fun` that writes
-a handle), both of which left such a call unrefused.
-
-- **The two codes are reused**, the error at the call naming the fun,
-  the chain of calls and the `var` or table. Not taken: a code of its
-  own, since the fix is the one the rule already says.
-- **A local fun made in the block is read too**: its body is checked
-  outside the block's rules today, as one made outside it is. Not
-  taken: reading only funs made outside the block, as the issue's
-  words have it, which would leave the same hole one line lower.
-- **A fun's body is read whole but for a local fun nested in it**: a
-  lambda in it is read whether or not it runs, as one in the block
-  is; a nested local fun is read only where the body calls it, as
-  the block's own local funs are checked apart from its rules. Not
-  taken: reading the nested fun too, which refuses at the call what
-  written inline passes (Review item 1).
-- **A kept lambda is a `val` whose value is a lambda written there**.
-  A `val` given a function by a call, like a parameter, is not seen
-  into. Not taken: following a function through calls, which wants
-  an effect system the issue rules out.
-- **Two holes stay open and named in spec 10.7 and 7.2**: a function
-  handed in as a parameter, and a kept lambda the block hands to a
-  fun or a binding (`forEach(count)`). Not taken: refusing the
-  second, about 5 code / 1 test; Greg's Ruling of 13 Dec 2026 keeps
-  it open, to be filed if a port meets one.
-
-Reopens if a port needs to count a block's reruns, as a test of
-cusoon2's does, and the parameter's hole is not the way it should.
-
 ## Utf8, a text read by byte offset (DEV-1758), 13 Dec 2026
 
 Greg's three calls on DEV-1749, 13 Dec 2026, copied here:
@@ -9365,18 +9291,11 @@ The lead's and the agent's, on DEV-1799's cuts A and B.
 Reopens if a parallel test is seen to fail for another's database
 copies, or if flips' default cache breaks where no test now runs it.
 
-## A trial leaves no txCalled behind (DEV-1817), 16 Dec 2026
+## What a trial reading leaves behind (DEV-1817), 16 Dec 2026
 
-- **`txCalls` marks a call in `txCalled` only outside a trial**, rather
-  than `ranked`'s undo taking the marks a failed trial made back. A
-  trial that errs is undone whole, and one that is kept raised no
-  error, so a mark made in a trial is never one a later reading may
-  lean on; inside a failed trial a call in nested blocks is refused
-  twice, and both errors are dropped with it. Not taken: a list of the
-  trial's marks undone beside `tried`, more code for the same result.
-- **The other state a trial can set was read for the same fault**: a
-  guard that a second reading reads and does not overwrite, so that
-  an error is lost. None other loses one. `unread`'s deletes are made
+- **The state a trial can set was read for one fault**: a guard set
+  in a trial that a second reading reads and does not overwrite, so
+  that an error is lost. None loses one. `unread`'s deletes are made
   again by the second reading of the same names; `acting` is set and
   deleted again the same way; `reads` and `paths` are facts and a
   cache, put the same by either reading; `stmts`, `acted`, the errors
@@ -9639,8 +9558,7 @@ and "the simplicity of the Kogo calling model seems central to me".
   changes taken for them: the Kogo parser (DEV-1669) and checker
   (DEV-1825 to DEV-1836), `Table`, `Pile`, `Cell`, the word `change`,
   and the rules `table-kept`, `table-key`, `table-in-tx` and
-  `change-word`. Their sections were deleted (DEV-2128). `var-in-tx`
-  stands whole.
+  `change-word`. Their sections were deleted (DEV-2128).
 - **The archive** is the branch `selfhost-archive`, `main` at f40917f,
   the last commit with the self-host and the tables.
 - **What stays** is what any program may use: the data classes' `==`,
@@ -9654,12 +9572,6 @@ and "the simplicity of the Kogo calling model seems central to me".
   13.1 letting an extension keep state of its own in Go, about 3 lines
   of spec, which brings a counter in Go called inside a transaction
   that runs again, with nothing to catch it.
-- **A lambda that keeps a `var`** is a value that changes, and spec 7
-  names it rather than refuse it (Greg, 17 Dec 2026): no program is
-  known to write one. Not taken: a rule refusing such a lambda anywhere
-  but straight in a parameter of function type, about 40 / 15, which
-  would still need a sentence for a fun that takes the lambda and keeps
-  it. A program found writing one reopens this.
 
 Reopens if a program of the request shape needs changing state in
 memory, as a cache or a limiter, which neither Postgres nor a binding
@@ -10713,6 +10625,37 @@ DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
 
 Reopens if Postgres prints its raw tree again.
 
+## No lambda assigns a `var` from outside it (DEV-2276), 27 Dec 2026
+
+Greg, 27 Dec 2026, in the sitting on DEV-2269, from DEV-2252's four
+answers to DEV-2224's finding 1: a lambda that assigned a captured
+`var`, kept in a top-level `val`, was memory every request shared with
+no lock. One caller was answered with another's text, and a caller
+could end the process, since a race in Go tears a value.
+
+- **A lambda or a local fun assigns no `var` declared outside it**
+  (`var-captured`), read at the assignment. It follows no value, so
+  nothing a kept lambda is put in hides it. A local fun is held too: a
+  kept `::step` or a lambda that calls it is the same shared state.
+- **It replaced three entries**: a lambda that keeps a `var`, named in
+  spec 7 and not refused (Greg, 17 Dec 2026), since a program was found
+  that does harm by it; and `var-in-tx`, on a transaction's block
+  (DEV-1404) and on a local fun it calls (DEV-1754), a case of this
+  rule. What those left open is closed with them: a function handed in,
+  a kept lambda handed on, and a `var` assigned in `tx.atomically { }`.
+- **What it costs**: `xs.forEach { total += it }` is Kotlin and is
+  refused, and a `for` says the same. A test that counts its block's
+  runs takes a number from a sequence, which no rollback takes back.
+- **Not taken**: no `var` at all, for which `fold` and recursion read
+  worse in a fifth of cusoon2's; no function in a top-level `val`,
+  which a data class behind an ordinary interface passes; the spec
+  alone saying so, which an author who has not read it never meets.
+- **A `for`'s name that holds an `Either` and that nothing reads is
+  `either-unread`**, as an unread `val` is. A `var` given another value
+  still counts as read.
+
+Reopens if a port needs a lambda to assign a `var` where neither a `for`
+nor an answered value will do.
 ## A list's environment holds no function, Db, Tx or walled class (DEV-2272), 27 Dec 2026
 
 Greg, 27 Dec 2026, in the sitting on DEV-2269. Every request reaches

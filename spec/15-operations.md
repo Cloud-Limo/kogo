@@ -581,9 +581,9 @@ a `SerializableTx`, or has one in a property or a type argument, at
 any depth. A nullable, a `List<DeskCall>`, a `Box<Tx>`, a variant of
 a sealed interface and a function's result each count. The type of
 the answer alone is read. A lambda that closes over a transaction,
-answered as a `() -> Int`, is not refused. A block handed a `Tx`
-assigns no `var` declared outside it (`var-in-tx`, 10.7), a
-transaction or any other.
+answered as a `() -> Int`, is not refused. The block assigns no `var`
+declared outside it (`var-captured`, section 7), a transaction or any
+other.
 
 ### 15.8 The printed table
 

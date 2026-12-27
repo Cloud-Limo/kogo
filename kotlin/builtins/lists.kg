@@ -3,7 +3,7 @@
 // two compilers must agree on, written as a template writes it.
 package builtins
 
-fun lists(f: String, xs: List<Long>, ys: List<Long>, n: Int, m: Int): String? = when (f) {
+fun lists(f: String, xs: List<Long>, ys: List<Long>, n: Int, m: Int, note: (String) -> Unit): String? = when (f) {
     "listOf" -> "${listOf(xs.size, n, m)} ${listOf<Long>()} ${emptyList<Long>()}"
     "listOfNotNull" -> "${listOfNotNull(xs.firstOrNull(), ys.lastOrNull(), xs.singleOrNull())}"
     "size" -> "${xs.size} ${xs.isNotEmpty()}"
@@ -21,7 +21,7 @@ fun lists(f: String, xs: List<Long>, ys: List<Long>, n: Int, m: Int): String? = 
     "take" -> "${xs.take(n)}"
     "drop" -> "${xs.drop(n)}"
     "dropLast" -> "${xs.dropLast(n)} ${xs.dropLast(m)}"
-    "forEach" -> forEach(xs)
+    "forEach" -> forEach(xs, note)
     "toSet" -> "${xs.toSet()} ${xs.toSet() == ys.toSet()}"
     "setOf" -> "${setOf(n, m, n)} ${setOf(n, m).contains(xs.size)} ${n in setOf(m)}"
     "filter" -> "${xs.filter { it > n }}"
@@ -50,7 +50,7 @@ fun lists(f: String, xs: List<Long>, ys: List<Long>, n: Int, m: Int): String? = 
     "isEmpty" -> "${xs.isEmpty()} ${ys.isEmpty()} ${listOf<Long>().isEmpty()}"
     "mapNotNull" -> "${xs.mapNotNull { if (it > n) it * m else null }} ${(xs + ys).toSet().mapNotNull { x -> x.takeIf { it % 2L == 0L } }}"
     "sortedBy" -> "${xs.sortedBy { it % 3L }} ${ys.sortedBy { "$it" }} ${(xs + ys).sortedBy { if (it > n) null else -it }} ${xs.sortedBy { it > m }}"
-    "hSortCalls" -> sortCalls(xs + ys) // kept: spec 12, the selector's calls
+    "hSortCalls" -> sortCalls(xs + ys, note) // kept: spec 12, the selector's calls
     "sortedByDouble" -> "${(xs + ys).sortedBy { it.toDouble() / n.toLong().toDouble() }} ${(xs + ys).map { it.toDouble() / m.toLong().toDouble() }.sortedBy { -it }}"
     "distinctBy" -> "${xs.distinctBy { it % 3L }} ${(xs + ys).distinctBy { it > n }} ${ys.distinctBy { if (it > m) null else it / 2L }}"
     "reversed" -> "${xs.reversed()} ${xs.take(1).reversed()} ${xs.reversed() + ys} $xs"
@@ -108,11 +108,10 @@ fun List<Long>.indexed(): String {
     return seen
 }
 
-fun forEach(xs: List<Long>): String {
-    var seen = ""
-    xs.forEach { seen = "$seen<$it>" }
-    (xs + xs).toSet().forEach { seen = "$seen{$it}" }
-    return seen
+fun forEach(xs: List<Long>, note: (String) -> Unit): String {
+    xs.forEach { note("<$it>") }
+    (xs + xs).toSet().forEach { note("{$it}") }
+    return ""
 }
 
 // A take shares its list's storage in Kogo: a plus on one must leave
@@ -151,11 +150,10 @@ fun grow(xs: List<Long>, ys: List<Long>, n: Int): String {
     return "$stages"
 }
 
-fun sortCalls(xs: List<Long>): String {
-    var log = ""
+fun sortCalls(xs: List<Long>, note: (String) -> Unit): String {
     val sorted = xs.sortedBy {
-        log += "$it "
+        note("$it ")
         it % 3L
     }
-    return "$sorted $log"
+    return "$sorted "
 }

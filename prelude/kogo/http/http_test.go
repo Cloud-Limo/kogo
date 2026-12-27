@@ -2,6 +2,7 @@ package http
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -542,4 +543,88 @@ func TestEqual(t *testing.T) {
 	}
 	h, _ := serve(t, Service{}, answer(200, "{}"))
 	panics(t, "a Http cannot be compared: Kotlin compares it by identity, not by what it holds", func() { rt.Equal(h, h) })
+}
+
+// bytesOf is a service that answers each request with bytes of its
+// own, HTTP or not, then holds the connection for as long as hold.
+func bytesOf(hold time.Duration, answer func(r *http.Request) string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		conn, _, _ := w.(http.Hijacker).Hijack()
+		defer conn.Close()
+		io.WriteString(conn, answer(r))
+		time.Sleep(hold)
+	}
+}
+
+// A service that sends the request back in place of an answer, or in
+// a part of one that Go reads, has none of it in the failure or the
+// log: the request line holds the handle's query.
+func TestAnswerThatIsNotHTTP(t *testing.T) {
+	const unread = "what came cannot be read as HTTP"
+	for before, why := range map[string]string{
+		"":                    unread,
+		"HTTP/1.1 200 OK\r\n": unread,
+		"HTTP/1.1 302 Found\r\nConnection: close\r\nContent-Length: 0\r\nLocation: %zz": unread,
+		"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n":         "the answer broke off: " + unread,
+	} {
+		h, log := serve(t, Service{Query: map[string]string{"key": "secret"}}, bytesOf(0, func(r *http.Request) string {
+			return before + "GET " + r.RequestURI + " HTTP/1.1\r\n\r\n"
+		}))
+		asked, performed := both(h)
+		want(t, "ask, "+before, asked, "Either.Left(Unknown(why="+why+"))")
+		want(t, "perform, "+before, performed, "Either.Left(Unknown(why="+why+"))")
+		if strings.Contains(log.String(), "secret") || strings.Count(log.String(), `why="`+why+`"`) != 2 {
+			t.Errorf("%q, then the request: logged\n%s", before, log)
+		}
+	}
+	// What quotes nothing keeps Go's words.
+	h, _ := serve(t, Service{}, bytesOf(0, func(*http.Request) string { return "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n{}" }))
+	want(t, "a body cut short", rt.ToString(Http_Ask(h, look, nil)), "Either.Left(Unknown(why=the answer broke off: unexpected EOF))")
+	want(t, "a kept connection closed", h.reason(errors.New("http: server closed idle connection"), true), "http: server closed idle connection")
+}
+
+// A 101 hands the connection over, and the call still ends at its limit.
+func TestSwitchingProtocols(t *testing.T) {
+	h, _ := serve(t, Service{Timeout: 100 * time.Millisecond}, bytesOf(2*time.Second, func(*http.Request) string {
+		return "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n"
+	}))
+	start := time.Now()
+	asked, performed := both(h)
+	want(t, "ask", asked, "Either.Left(Unknown(why=the answer broke off: context deadline exceeded))")
+	want(t, "perform", performed, "Either.Left(Unknown(why=the answer broke off: context deadline exceeded))")
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("two calls of 100 ms took %v", took)
+	}
+}
+
+// A failed call's why is cut at 4 KiB, in the failure and in the log,
+// and never inside a character.
+func TestLongWhy(t *testing.T) {
+	h, log := serve(t, Service{}, answer(200, "{}"))
+	why := `net/http: invalid header field name "` + strings.Repeat("é", 2029) + " [cut: the first 4096 of 10038 bytes]"
+	want(t, "a long why", rt.ToString(Http_Perform(Http_WithHeader(h, strings.Repeat("é", 5000), "v"), post, nil)), "Either.Left(NotSent(why="+why+"))")
+	if !strings.HasSuffix(log.String(), " why="+strconv.Quote(why)+"\n") {
+		t.Errorf("logged %d bytes: %.200s", log.Len(), log)
+	}
+}
+
+// A string with U+0000 or half of a surrogate pair is read as another
+// type is; a pair, and a backslash before a u, are text.
+func TestStringNoReadGives(t *testing.T) {
+	h, log := serve(t, Service{}, answer(200, `{"nul": "a\u0000b", "half": "a\ud800b", "nuls": ["a", "\u0000"], "halves": ["\udc00"], "pair": "\ud83d\ude00\\ud800", "pairs": ["\ud83d\ude00"]}`))
+	j := Http_Ask(h, look, nil).(kogo.Either_Right[Json]).Value
+	log.Reset()
+	for _, key := range []string{"nul", "half"} {
+		want(t, key, rt.ToString(Json_StringOrNull(j, key)), "null")
+	}
+	for _, key := range []string{"nuls", "halves"} {
+		want(t, key, rt.ToString(Json_StringsOrNull(j, key)), "null")
+	}
+	want(t, "pair", rt.ToString(Json_StringOrNull(j, "pair")), `😀\ud800`)
+	want(t, "pairs", rt.ToString(Json_StringsOrNull(j, "pairs")), "[😀]")
+	for _, line := range []string{`key=nul wanted=String found="string with U+0000 or half of a surrogate pair"`, `key=halves wanted=List<String> found="string with U+0000 or half of a surrogate pair in an array"`} {
+		if !strings.Contains(log.String(), line+"\n") {
+			t.Errorf("not logged: %s\n%s", line, log)
+		}
+	}
 }

@@ -11053,7 +11053,7 @@ DEV-2225's findings 1 (its mail part), 3, 5, 7 and 9.
   writes its type arguments, as `xs.g<Int>(1L, n)`.
 - **Of two generics Kotlin finds at once, the call is `ambiguous-call`
   where the one Kogo keeps is not the narrower**, or is only as narrow
-  and leaves a default out (DEV-2333), as
+  and leaves out no fewer defaults (DEV-2333), as
   `<T> g(a: List<T>, b: List<T>)` beside `<A> g(a: A, b: List<String>)`:
   kotlinc refuses that one, and calls the other where the other is the
   narrower. Two of the prelude's are left out, since `ranked`

@@ -154,8 +154,10 @@ func TestNarrowedTwins(t *testing.T) {
 		{in(two, "<A> g(a: A, b: List<String>)", lists), "ambiguous-call", "the arguments that settle T are Int, String, for which Kotlin finds a common type and Kogo does not (spec.md 5.2), so both of these fit in Kotlin, which calls the first or, where neither is the narrower, refuses the call: give them one type, or rename one of fun <T> g(a: List<T>, b: List<T>): Int; fun <A> g(a: A, b: List<String>): Int"},
 		{in("<T> g(a: T, b: T, c: (T) -> Int)", "<A> g(a: A, b: Long, c: (A) -> Int)", "f(n: Int, x: Long): Int = ‸g(n, x) { 1 }"), "ambiguous-call", "neither is the narrower"},
 		{in("<T> List<T>.g(b: T)", "<A> A.g(b: Long)", "f(n: Int, x: Long): Int = listOf(n).‸g(x)"), "ambiguous-call", "neither is the narrower"},
-		// Where each is as narrow, it calls the one that leaves no default out.
+		// Where each is as narrow, it calls the one that leaves fewer defaults
+		// out, and refuses a call where they leave out as many.
 		{in("<T> List<T>.g(b: T)", "<A> List<A>.g(b: A?, c: Int = 0)", "f(xs: List<Long>, x: Long?): Int = xs.‸g(x)"), "ambiguous-call", "which calls the first or"},
+		{in("<T> List<T>.g(b: T, c: Int)", "<A> List<A>.g(c: Int, b: A?)", "f(xs: List<Long>, x: Long?): Int = xs.‸g(b = x, c = 1)"), "ambiguous-call", "neither is the narrower"},
 	})
 	passes(t,
 		g(tt, il, "g(n.toLong(), x)"),
@@ -175,6 +177,7 @@ func TestNarrowedTwins(t *testing.T) {
 		in("<T> g(a: T, b: T)", "<A> g(a: A, b: Long)", "f(n: Int, x: Long): Int = g(n, x)"),
 		in("<T> List<T>.g(b: T)", "<A> List<A>.g(b: Long)", "f(n: Int, x: Long): Int = listOf(n).g(x)"),
 		in("<T> List<T>.g(b: T, c: Int = 0)", "<A> List<A>.g(b: A?)", "f(xs: List<Long>, x: Long?): Int = xs.g(x)"),
+		in("<T> List<T>.g(b: T, c: Int = 0, d: Int = 0)", "<A> List<A>.g(b: A?, c: String = \"\")", "f(xs: List<Long>, x: Long?): Int = xs.g(x)"),
 		in("<T> g(a: T, b: T)", "<A> g(a: A, b: Long, c: Int = 0)", "f(n: Int, x: Long): Int = g(n, x)"),
 		in("List<Long?>.g(b: String)", "<A> List<A>.g(b: A, c: Int = 0)", "f(xs: List<Long?>, x: Long): Int = xs.g(x)"),
 		in("<T> g(a: T, b: T, c: Int)", "g(a: Int, b: Long, c: Int?)", "f(n: Int, x: Long): Int = g(n, x, n)"),

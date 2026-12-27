@@ -703,10 +703,12 @@ func (c *checker) resolve(at, where syntax.Node, name string, cands []*Func, rec
 		}
 		all := slices.Clone(left)
 		left = slices.DeleteFunc(left, func(k candidate) bool { return !c.accepts(k, typed, false) })
+		omits := func(k candidate) int { // the defaults it leaves out
+			return len(slices.DeleteFunc(slices.Clone(k.placed), func(as []syntax.Expr) bool { return as != nil }))
+		}
 		for _, k := range all {
 			if slices.ContainsFunc(left, func(l candidate) bool {
-				short := k.f != l.f && slices.ContainsFunc(l.placed, func(as []syntax.Expr) bool { return as == nil })
-				return !c.nearer(name, k.f, l.f) && (c.nearer(name, l.f, k.f) || c.beats(l, k) && !(short && c.beats(k, l)))
+				return !c.nearer(name, k.f, l.f) && (c.nearer(name, l.f, k.f) || c.beats(l, k) && (k.f == l.f || fromPrelude(l) || omits(l) < omits(k) || !c.beats(k, l)))
 			}) {
 				continue
 			}
@@ -1017,8 +1019,9 @@ func (c *checker) nearer(name string, f, g *Func) bool {
 // beats reports whether l is as narrow as k, where both fit and Kotlin
 // finds neither first: l has no type parameters, or l's own types would
 // each fit k. Where each beats the other, Kotlin calls the one that
-// leaves no default out. The prelude's own always do: ranked has
-// Kotlin's order for them.
+// leaves fewer defaults out, and refuses the call where they leave out
+// as many. The prelude's own always do: ranked has Kotlin's order for
+// them.
 func (c *checker) beats(l, k candidate) bool {
 	if len(l.f.TypeParams) == 0 || fromPrelude(l) {
 		return true

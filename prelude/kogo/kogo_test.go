@@ -440,8 +440,9 @@ func TestEither(t *testing.T) {
 	}
 }
 
-// What the stage-1 ports call, each giving what Kotlin 2.4 gives.
-func TestPortCalls(t *testing.T) {
+// Calls on text, lists, sets, maps and a Decimal, each giving what
+// Kotlin 2.4 gives.
+func TestCollectionCalls(t *testing.T) {
 	ws := func(c rt.Char) bool { return Char_IsWhitespace(c) }
 	for _, c := range [][2]string{
 		{String_Trim_Char("--a-b--", '-'), "a-b"},
@@ -850,7 +851,7 @@ func TestTxRerunsUniqueOnce(t *testing.T) {
 // of Doubles, coerceIn's empty range, minOf's NaN and -0.0, lines'
 // three line breaks and last "", split's empty ends, and a Uuid's
 // lower case.
-func TestDaemonPdfStripeNames(t *testing.T) {
+func TestNumberLinesUuidCorners(t *testing.T) {
 	half := func(x int32) float64 { return float64(x) / 2 }
 	id := Uuid_ParseOrNull("01934F2A-BCDE-7F01-89AB-CDEF01234567")
 	for _, c := range [][2]string{

@@ -1,6 +1,6 @@
 # Kogo v0 specification
 
-Draft of 2026-11-15, fitted to cusoon2. Kogo is a small language in Kotlin's
+Draft of 2026-11-15. Kogo is a small language in Kotlin's
 syntax that compiles to Go. This document and the files under `spec/` are the
 whole language: a construct that is not described in them does not exist, even
 when Kotlin has it. Section 14 lists the Kotlin habits that are most often
@@ -58,9 +58,9 @@ check` once passed, and `mise run kotlin` checks that both refuse each.
 ## 2. Files, packages, visibility
 
 ```kotlin
-package cusoon.model
+package example.model
 
-import cusoon.pricing.Cents
+import example.pricing.Cents
 import kogo.time.Instant
 ```
 
@@ -83,11 +83,11 @@ import kogo.time.Instant
   no parameter, which would be Go's `String` method, so a template would
   write what it returns instead of its data class's text.
 - A name is written as it is declared or imported, never with its
-  package: `cusoon.model.Booking` in code is an error. An import names a
+  package: `example.model.Booking` in code is an error. An import names a
   top-level name and brings every declaration of it; a nested type comes
   with its outer one, `import shop.Outcome` and then `Outcome.Ok`. An
   extension is imported by its own name.
-- `import cusoon.schema.Area as AreaRow` gives the declaration another
+- `import example.schema.Area as AreaRow` gives the declaration another
   name in this file, as in Kotlin: the file writes `AreaRow`, also for its
   constructor, constants and variants. Any import may take one, a `kogo.`
   one included. The name is the file's alone: `kogo emit` and `kogo ts`

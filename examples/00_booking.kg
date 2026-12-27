@@ -1,8 +1,8 @@
 // What example 01 reads of a booking: its price, its extra charges, and
 // what was agreed with the supplier when the job was given.
-package cusoon.model
+package example.model
 
-import cusoon.pricing.Cents
+import example.pricing.Cents
 
 data class Price(val amount: Cents)
 

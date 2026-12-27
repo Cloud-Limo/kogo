@@ -6,6 +6,7 @@ For whoever takes up the designs of `doc/gates.md` and `doc/work.md`.
 Read those two first, then `doc/measured.md` for the counts they rest
 on. All three record a discussion with Greg on 17 Nov 2026: agreed as
 the design to work from, not built, not in `spec.md`, no example run.
+`doc/roadmap.md` below is cusoon2's.
 
 ## Deferred
 

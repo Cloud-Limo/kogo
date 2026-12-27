@@ -801,7 +801,7 @@ Each entry: what was decided, why, and what would reopen it.
     merge, and "changes the form" alone would be read as every port.
   - A choice about the language is put to Greg from its use: the plain code, the Kotlin
     today, then what each option's author writes.
-  - `doc/roadmap.md` loses its State column, a day stale within a day of its writing
+  - cusoon2's `doc/roadmap.md` loses its State column, a day stale within a day of its writing
     (rows 6a, 6b, 9, 11 and 12 merged and blank). Not taken: the clerk marking a row at
     each merge, which needs a commit of the clerk's to `main`.
   - How a cusoon2 run gets Kogo's documents and tool is in `doc/clerk.md`, "Launching a
@@ -1725,7 +1725,7 @@ Each entry: what was decided, why, and what would reopen it.
   - **Why.** Passing `null` on the browser's `same-origin` or `none` has a hole on Safari
     16.4 to about 17.x, which sent `none` for any request with no referrer (WebKit bug
     256472): another site's `no-referrer` frame posts as `null` with `none`, the request
-    PR 1473 was written to refuse. Refusing `null` always closes it, is one line fewer with
+    the check is there to refuse. Refusing `null` always closes it, is one line fewer with
     no line to get wrong, and breaks nothing cusoon2 ships: its calls are `fetch()` POSTs
     in the default mode, and such a POST sends the real Origin whatever the referrer
     policy. (Corrected in place, DEV-964, from DEV-914's Lead comment of 18 Nov 2026 and
@@ -1735,13 +1735,8 @@ Each entry: what was decided, why, and what would reopen it.
     Answered after research Greg ran, which moved the session's recommendation from a to b.
   - **Accepted cost.** A form post, or a `no-cors` fetch, from a page of our own would
     get the 403, since each is served with `Referrer-Policy: no-referrer`; cusoon2 has
-    neither. It differs from the Kotlin, so
-    cusoon2's Kotlin changes first, under its tests: `verifyOrigin` loses its `null` branch
-    (`CusoonApp.kt:411` to `:416`) and `OriginCheckTest`'s `verify("null", "same-origin")`
-    becomes a refusal. About 4 lines fewer, 1 test changed. When cusoon2 makes that fix is
-    not decided: it is a hole in production today if the research is right, and need not
-    wait for Kogo.
-  - Not taken: (a) as the Kotlin, `null` passes when `Sec-Fetch-Site` is there, and the
+    neither. Its Kotlin was changed first, under its tests, on 18 Nov 2026.
+  - Not taken: (a) `null` passes when `Sec-Fetch-Site` is there, and the
     hole stays; (c, the session's) `null` passes only with `same-origin`, never `none`,
     which also closes the hole and keeps a line that must be right for a form cusoon2 does
     not have.
@@ -3713,7 +3708,7 @@ The three entries of 18 Nov 2026 are built as they say. What they left open:
 ## Where a port leaves the Kotlin (DEV-1041), 21 Nov 2026
 
 - **What the side-by-side run can see goes Kotlin first; what it cannot
-  is written from the design** (Greg, 21 Nov 2026), in `doc/roadmap.md`'s
+  is written from the design** (Greg, 21 Nov 2026), in cusoon2's `doc/roadmap.md`'s
   "How it moves" and `doc/porting.md`. An answer, a row, or what
   Postgres is asked or holds changes in the Kotlin first, under its
   tests, and the port matches it. The form (the list's rows, a gate,
@@ -3809,7 +3804,7 @@ The three entries of 18 Nov 2026 are built as they say. What they left open:
   port starts from, stay in cusoon2's `doc/plans/gates.md`. The other
   documents that speak of proofs (`doc/charge.md`, `doc/lists.md`,
   `doc/lists-assessment.md`, `doc/remains.md`, `doc/work.md`) are
-  dated designs and are not rewritten here; `doc/roadmap.md` is
+  dated designs and are not rewritten here; cusoon2's `doc/roadmap.md` is
   DEV-1041's.
 
 ## `Json.strings`, four string names, every failed call logged (DEV-1050), 21 Nov 2026
@@ -3841,7 +3836,7 @@ From Greg's rulings of 21 Nov 2026 on DEV-1049; these are the calls they left op
   The sketch of `timeZone` above it still raises `Unreadable` for a status that is not
   `OK`, which spec 12 now rules out; it is left for the Google client's port, whose
   failure type it needs.
-- **Rows 13i to 13k are new in `doc/roadmap.md`**, and the six job operations become
+- **Rows 13i to 13k are new in cusoon2's `doc/roadmap.md`**, and the six job operations become
   13l, as rows 13 to 18 became 13a to 13i (DEV-1041). Row 6a is marked built, PR 119.
 
 ## A body's limit and a header that is not text (DEV-1056), 21 Nov 2026
@@ -5116,7 +5111,7 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   staging is stood up once the whole port is done, and staging and
   production get the finished system once** (Greg, 26 Nov 2026),
   restating DEV-930's "piece by piece, never one switch" in
-  `doc/roadmap.md`. DEV-930 was written for a site with users, where a
+  cusoon2's `doc/roadmap.md`. DEV-930 was written for a site with users, where a
   list moves in its own release and a rollback is a deploy; nobody uses
   the site before the port is done, so that was robustness nobody
   needs. Fallen away: nginx's route from the release (cusoon2 PR 1646,
@@ -7216,7 +7211,7 @@ list by name and calls its rows (spec/16-tests.md 16.5).
   `ListT_SingleOrNull_fun`, by the naming rule (DEV-830) once an
   overload joins them, as `firstOrNull`'s did. Every emitted program
   that calls `single()` or `singleOrNull()` moves, cusoon2's committed
-  Go included, for good. This is an exception to `doc/roadmap.md`'s
+  Go included, for good. This is an exception to cusoon2's `doc/roadmap.md`'s
   rule of 27 Nov 2026 that a change to Go cusoon2 has emitted waits
   for the batch after the port (Greg, 2 Dec 2026): the rename is the
   same whenever it lands, `firstOrNull` already emits under its long
@@ -7749,9 +7744,8 @@ DEV-1542 and DEV-1545, whose entries were deleted (DEV-2128).
   it. Two other mended rules gained a clause where none said them: the
   lock's wait has no time limit (finding 7), and the second write's
   first may be made more than once (the stress run's, in 18.3).
-- **cusoon2's invoice run** (charged again for a saved card when
-  Stripe gives no intent), a row of DEV-1575 but of neither table, is
-  the application's and stays out of the spec.
+- **cusoon2's invoice run**, a row of DEV-1575 but of neither table,
+  is the application's and stays out of the spec.
 - **Reopens** with a finding that shows a reason recorded in 18.3,
   18.4 or 18.7 gone.
 
@@ -7809,7 +7803,7 @@ DEV-1542 and DEV-1545, whose entries were deleted (DEV-2128).
   catch, with no comparison running, is read before the deletion
   (DEV-1504). A low count is mended by tests, not by replay. DEV-1454,
   filed to build the recording, is cancelled on it, and
-  `doc/roadmap.md` drops "the recorded answers before an area's
+  cusoon2's `doc/roadmap.md` drops "the recorded answers before an area's
   Kotlin is deleted". Not taken: the recording as filed, the
   Kotlin's answers stored before an area's deletion and replayed
   against the Go after it.

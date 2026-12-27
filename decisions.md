@@ -10105,8 +10105,7 @@ The agent's, on DEV-1781's findings 5 and 6.
   as text, which needs the Kogo parser to read SQL's quoted names and
   the pass to scan the literal, the reading of SQL text DEV-1154
   declined. A quoted alias, `as "x$y"`, which Postgres takes, is
-  refused as a parameter it does not see, whose message now names a
-  quoted name too.
+  refused as a parameter it does not see.
 - **A syntax error at a `$` just after a parameter gets the hint as
   one at it.** `$q$ hello $q$` is sent as `$1$ hello $1$`, and
   Postgres's error lies at the `$` after `$1`; one at any other byte
@@ -11381,5 +11380,11 @@ DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
 - **The pass sets `client_encoding` to UTF8 on its own connection**, over
   the connection string's: in LATIN1 Postgres counts an accented letter
   as two, and a true parameter after one was refused.
+- **A database whose own encoding is not UTF8 is refused in `Connect`.**
+  Postgres converts the statement to it, so the tree's places count
+  other bytes than Kogo's: after an accented letter in LATIN1 a quoted
+  `$x` passed, and `id = 12;` was emitted as `id = 1`. Not taken: the
+  session's encoding left alone, which refuses a true parameter;
+  leaving it, a wrong statement in silence.
 
 Reopens if Postgres prints its raw tree again.

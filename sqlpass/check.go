@@ -115,9 +115,12 @@ func Connect(ctx context.Context, connString string) (*Checker, error) {
 		return nil, err
 	}
 	var version int
-	err = c.conn.QueryRow(ctx, "select current_setting('server_version_num')::int").Scan(&version)
+	var encoding string
+	err = c.conn.QueryRow(ctx, "select current_setting('server_version_num')::int, current_setting('server_encoding')").Scan(&version, &encoding)
 	if err == nil && version < 180000 {
 		err = fmt.Errorf("Postgres 18 or later is needed, this is %d", version)
+	} else if err == nil && encoding != "UTF8" { // Postgres would count a parse tree's places in bytes of another text
+		err = fmt.Errorf("a database whose encoding is UTF8 is needed, this one's is %s: create one with create database <name> encoding 'UTF8' template template0", encoding)
 	}
 	if err == nil { // initdb's casts, below FirstNormalObjectId
 		var funcs []int32

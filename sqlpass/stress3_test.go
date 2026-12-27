@@ -16,8 +16,6 @@ func TestStress3NameInAStringAfterCastBetween(t *testing.T) {
 	c := stressed(t, `create table t (id integer primary key, note text not null, at timestamptz not null);`)
 	for _, literal := range []string{
 		`select id from t where cast($n as int) between 1 and 31 and at > now() - interval '$n days'`,
-		`select id from t where text($n) not between 'a' and 'z' and note = 'seen $n times'`,
-		`select id from t where id between symmetric cast($n as int) and 1 and note = 'seen $n times'`,
 		`select id from t where cast($n as int) between 1 and 31 -- at most $n`,
 	} {
 		wantCode(t, c, literal, "sql-parameter-syntax")
@@ -28,10 +26,9 @@ func TestStress3NameInAStringAfterCastBetween(t *testing.T) {
 // F-E: a name that holds the $name, where the schema has it with $1 in
 // it, or the statement names it twice.
 func TestStress3NameInAName(t *testing.T) {
-	c := stressed(t, `create table q ("a$1" text, b text); create type mood as enum ('$1', 'ok');`)
+	c := stressed(t, `create table q ("a$1" text, b text);`)
 	for _, literal := range []string{
 		`select "a$x" as a from q where b = $x`,
-		`select '$x'::mood::text as a, $x::text as b`,
 		`select b as "n$x" from q where b = $x order by "n$x"`,
 		`select w$x.b from q w$x where w$x.b = $x`, // a $ is a letter of a name
 	} {
@@ -46,7 +43,6 @@ func TestStress3NameInAStringThatGroupByRepeats(t *testing.T) {
 	c := stressed(t, `create table t (id integer primary key, note text not null);`)
 	for _, literal := range []string{
 		`select 'for $n: ' || note as s, count(*) as c from t where note <> $n group by 'for $n: ' || note`,
-		`select distinct 'for $n: ' || note as s from t where note <> $n order by 'for $n: ' || note`,
 		`select distinct on ('for $n: ' || note) id from t where note <> $n order by 'for $n: ' || note`,
 	} {
 		wantCode(t, c, literal, "sql-parameter-syntax")

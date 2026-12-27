@@ -735,7 +735,8 @@ run: a cascade, a trigger and `for no key update`.
 - **Whether a gate on a `Tx` locks enough**, or calls a function of
   the database that writes.
 - **A lock inside a view or a policy.** Either with a `for update` of its
-  own is listed as only read; Postgres refuses it in the gate at run.
+  own is listed as only read; Postgres refuses it at run in a gate on a
+  `SerializableTx`.
 - **Which functions are marked**, and whether a model function takes
   the held value it should.
 - **Anything in the files that make a call or a held value.** There

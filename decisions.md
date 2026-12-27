@@ -11386,9 +11386,10 @@ of the same name in another package, with the table the same bytes (spec
   taken: refusing `as` there, as for an operation, whose own name is the
   page's name for it.
 
-Two funs of one name in one package, extensions or overloads, print alike
-where they ask or act, so a swap of them is no diff. Reopens if an
-application has two such that ask or act.
+Two funs of one name in one package, extensions, methods or overloads,
+print alike where they ask or act, so a swap of them is no diff. Reopens
+if an application has two such that ask or act.
+
 ## A $name is a parameter only at a parameter's own place (DEV-2254), 27 Dec 2026
 
 DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.

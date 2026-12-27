@@ -1,28 +1,30 @@
 #!/usr/bin/env bash
-#MISE description="Look for secrets in HEAD's tracked files and in this branch's commits"
-# The poller's merge check runs this before every merge
-# (mise-tasks/merge-check): Kogo is public and has no CI. gitleaks is
-# pinned in .mise.toml.
+#MISE description="Look for secrets in HEAD's tracked files and in the commits of this branch, or of main's last merge"
+# The poller's merge check runs this before every merge, and on main
+# after it (mise-tasks/merge-check): Kogo is public and has no CI.
+# gitleaks is pinned in .mise.toml.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+base=$(mise-tasks/merge-base)
 # Only what git tracks at HEAD is published: ignored local settings are not.
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 git archive HEAD | tar -x -C "$t"
-# What the branch carries must not quiet the search: the configuration is
-# main's, or gitleaks's own while main has none, and an allow comment counts.
+# What the commits carry must not quiet the search: the configuration is
+# main's before them, or gitleaks's own while it has none, and an allow
+# comment counts.
 c=$(mktemp); trap 'rm -rf "$t" "$c"' EXIT
-git show origin/main:.gitleaks.toml >"$c" 2>/dev/null || printf '[extend]\nuseDefault = true\n' >"$c"
+git show "$base:.gitleaks.toml" >"$c" 2>/dev/null || printf '[extend]\nuseDefault = true\n' >"$c"
 scan=(--no-banner --redact --config "$c" --ignore-gitleaks-allow)
 gitleaks dir "${scan[@]}" "$t"
 # An empty or unresolvable range would scan nothing and still pass.
-n=$(git rev-list --count origin/main..HEAD)
-[ "$n" -gt 0 ] || { echo "leaks: no commits in origin/main..HEAD; run it on the PR's branch" >&2; exit 1; }
+n=$(git rev-list --count "$base..HEAD")
+[ "$n" -gt 0 ] || { echo "leaks: no commits in $base..HEAD; run it on the PR's branch" >&2; exit 1; }
 # From the git directory, where a branch's .gitleaksignore and
 # .gitattributes are not read, and with the diff git leaves out of a
 # binary file and of a merge.
 cd "$(git rev-parse --absolute-git-dir)"
-gitleaks git "${scan[@]}" --log-opts="--text --diff-merges=first-parent origin/main..HEAD" .
+gitleaks git "${scan[@]}" --log-opts="--text --diff-merges=first-parent $base..HEAD" .
 # A commit's message is published as its diff is. gitleaks skips an input
 # whose first read, of up to 100,000 bytes, looks like a binary file: that
 # read is blank lines, so no message can look like one.
-{ head -c 100000 /dev/zero | tr '\0' '\n'; git log --format=%B origin/main..HEAD; } | gitleaks stdin "${scan[@]}"
+{ head -c 100000 /dev/zero | tr '\0' '\n'; git log --format=%B "$base..HEAD"; } | gitleaks stdin "${scan[@]}"

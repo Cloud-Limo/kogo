@@ -235,7 +235,8 @@ handling? Maybe you'd like Kogo.
 ## What else it gives
 
 - **Kotlin's syntax and names.** Each means what it means in Kotlin,
-  or Kogo refuses it.
+  or Kogo refuses it, but for one known gap, between two declarations
+  of one name (`decisions.md`, DEV-2354).
 - **A table a reviewer reads.** `kogo table` prints each operation
   with its gate and what it reads, writes and calls.
 - **No outside write inside a transaction.** An `action fun` runs with

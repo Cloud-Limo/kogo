@@ -1,5 +1,5 @@
 // Package mergecheck tests mise-tasks/merge-check, the poller's check
-// before a merge (DEV-1855): its order, the conditions that skip a
+// before a merge and on main after it (DEV-1855, DEV-2355): its order, the conditions that skip a
 // check, and that the first check to fail stops it, named. A stub mise
 // stands in for every check, so none of them runs here.
 package mergecheck
@@ -54,11 +54,13 @@ func setup(t *testing.T, x bool, paths ...string) *run {
 		}
 	}
 	write(t, filepath.Join(r.stub, "mise"), stub, 0o755)
-	script, err := os.ReadFile("../../mise-tasks/merge-check")
-	if err != nil {
-		t.Fatal(err)
+	for _, task := range []string{"merge-check", "merge-base", "leaks"} {
+		script, err := os.ReadFile("../../mise-tasks/" + task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(r.tree, "mise-tasks", task), string(script), 0o755)
 	}
-	write(t, filepath.Join(r.tree, "mise-tasks", "merge-check"), string(script), 0o755)
 	write(t, filepath.Join(r.tree, "go.mod"), "module k\n", 0o644)
 	if x {
 		write(t, filepath.Join(r.tree, "x", "go.mod"), "module x\n", 0o644)
@@ -211,5 +213,54 @@ func TestNeedsCusoon2(t *testing.T) {
 	r = setup(t, true, "doc/a.md")
 	if code, out, _ := r.check(t, "CUSOON2="); code != 0 || last(out) != "merge-check: pass" {
 		t.Fatalf("md only without CUSOON2: exit %d, last %q", code, last(out))
+	}
+}
+
+// On main's own commit both the diff and leaks start at its first parent;
+// a branch with nothing ahead is refused by leaks, at the same commit too.
+func TestMainLine(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		at   []string // the checkout after the merge
+		main bool
+	}{
+		{"the poller's, detached", []string{"--detach", "main"}, true},
+		{"main", []string{"main"}, true},
+		{"main has moved on", []string{"--detach", "main~1"}, true},
+		{"a branch at main's commit", []string{"-b", "empty", "main"}, false},
+		{"a branch's commit, merged", []string{"--detach", "pr"}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := setup(t, true, "emit/a.go", ".gitleaks.toml")
+			r.git(t, "checkout", "-q", "main")
+			r.git(t, "merge", "-q", "--no-ff", "-m", "merge", "pr")
+			if c.at[len(c.at)-1] == "main~1" {
+				r.git(t, "commit", "-qm", "next", "--allow-empty")
+			}
+			r.git(t, "update-ref", "refs/remotes/origin/main", "main")
+			r.git(t, append([]string{"checkout", "-q"}, c.at...)...)
+			want := []string{"testdb", "gotest", "leaks"}
+			if c.main {
+				want = []string{"testdb", "gotest", "x", "leaks", "kotlin", "test-kogo@" + r.tree}
+			}
+			if code, out, ran := r.check(t); code != 0 || !same(ran, want) {
+				t.Fatalf("exit %d, last %q, ran %v; want 0, %v", code, last(out), ran, want)
+			}
+			// A gitleaks that counts the commits and messages it is given,
+			// and says when its configuration is the merge's own.
+			write(t, filepath.Join(r.stub, "gitleaks"), `#!/usr/bin/env bash
+grep -q changed "$5" && echo "the merge's configuration"
+case $1 in
+git) echo "commits $(git rev-list --count "$(grep -o '[^ ]*\.\.HEAD' <<<"$*")")" ;;
+stdin) echo "messages $(grep -c .)" ;;
+esac
+`, 0o755)
+			cmd := exec.Command(filepath.Join(r.tree, "mise-tasks", "leaks"))
+			cmd.Env = r.env
+			out, err := cmd.CombinedOutput()
+			if c.main && (err != nil || string(out) != "commits 2\nmessages 2\n") || !c.main && (err == nil || !strings.Contains(string(out), "leaks: no commits in origin/main..HEAD")) {
+				t.Fatalf("leaks: %v, %q", err, out)
+			}
+		})
 	}
 }

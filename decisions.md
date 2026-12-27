@@ -11044,8 +11044,23 @@ DEV-2225's findings 1 (its mail part), 3, 5, 7 and 9.
   refused where Kotlin calls the package's own; for `Box(1)` and
   `Box("a")` written in the call it calls the generic. Reopens if a
   program needs such a pair.
+- **So is such a call where the receiver is what settles the generic's
+  type parameter** (DEV-2333), as `xs.g(1L)` on a `List<Int>` beside an
+  imported `fun <T> List<T>.g(b: T)`: Kogo settles `T` by the receiver
+  alone, and Kotlin widens it, but for a receiver of an invariant type.
+  Accepted, as above: a `Box<Long>` or a `(Long) -> Unit` held in a `val`
+  is refused where Kotlin calls the package's own; and so is a call that
+  writes its type arguments, as `xs.g<Int>(1L, n)`.
+- **Of two generics Kotlin finds at once, the call is `ambiguous-call`
+  where the one Kogo keeps is not the narrower** (DEV-2333), as
+  `<T> g(a: List<T>, b: List<T>)` beside `<A> g(a: A, b: List<String>)`:
+  kotlinc refuses it. Two of the prelude's are left out, since `ranked`
+  has Kotlin's order for them. The invariant argument in a `val` is
+  refused here too.
 - **A gate answers no function that answers a bare `Tx`, `Db` or
-  `Request`**, since work has the thing by calling it.
+  `Request`**, since work has the thing by calling it, **nor one that
+  calls back with it** (DEV-2333). `(Tx) -> Unit` passes: work would have
+  to give the `Tx` itself, and has none.
 - **A lambda's parameter that holds an `Either` and that nothing reads is
   `either-unread`**, `it` and `_` included, as a `for`'s name is
   (DEV-2276). cusoon2's port has none. A `_` stays refused as in

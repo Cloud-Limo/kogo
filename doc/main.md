@@ -399,7 +399,7 @@ days after a deploy). **Never** means no test sees it.
 | [2] the environment | 3 | a handle: a step | a step left out, misplaced or misnamed | build (Q13) |
 | | | | `app.Env{}` in place of the chain | never: it compiles. A reviewer holds `main` to the chain; nothing checks it |
 | [3] the pool | 14 | nothing | a URL pgx cannot read; a database that is down | start (`Ping`) |
-| | | | no `timezone` of `UTC`, or a `MaxConnLifetime` of 0 | start: `rpc.NewHandler` names the setting (spec 15.5) |
+| | | | no `timezone` of `UTC`, a `MaxConnLifetime` of 0, a `default_query_exec_mode`, or sessions without `standard_conforming_strings` on and a `client_encoding` of UTF8 | start: `rpc.NewHandler` names the setting (spec 15.5) |
 | [4] the lists at their paths | 10 | a list: ⅓ | a path that does not match nginx's or the TypeScript client's | use: 404 |
 | | | | a list left out | use: 404; nothing else, since a list's TypeScript still compiles |
 | [4] Origin and CSRF | 0 | nothing: the check is the list's, in Kogo | a list that names no check mounted | build (Q4) |

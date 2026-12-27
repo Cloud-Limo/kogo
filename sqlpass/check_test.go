@@ -25,6 +25,21 @@ func connect(t *testing.T) *Checker {
 	return c
 }
 
+// A session that would read a statement's text otherwise than the
+// program's must is refused, naming the setting.
+func TestConnectRefusesAnotherReading(t *testing.T) {
+	cfg := connect(t).conn.Config()
+	for _, setting := range []string{"standard_conforming_strings=off", "client_encoding=LATIN1"} {
+		c, err := Connect(context.Background(), fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s options='-c %s'", cfg.Host, cfg.Port, cfg.User, cfg.Password, cfg.Database, setting))
+		if name, _, _ := strings.Cut(setting, "="); err == nil || !strings.HasPrefix(err.Error(), "the session has "+name) {
+			t.Errorf("%s: got %v", setting, err)
+		}
+		if c != nil {
+			c.Close(context.Background())
+		}
+	}
+}
+
 // spans finds the parameters of a literal as the parser would: $name,
 // and ${expr} up to the brace that closes it.
 func spans(literal string) []Span {

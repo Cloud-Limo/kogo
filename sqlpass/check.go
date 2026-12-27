@@ -118,6 +118,12 @@ func Connect(ctx context.Context, connString string) (*Checker, error) {
 	if err == nil && version < 180000 {
 		err = fmt.Errorf("Postgres 18 or later is needed, this is %d", version)
 	}
+	// What the program's pool must have too (kogo.CheckPool).
+	for _, s := range [][2]string{{"standard_conforming_strings", "on"}, {"client_encoding", "UTF8"}} {
+		if got := c.conn.PgConn().ParameterStatus(s[0]); err == nil && got != s[1] {
+			err = fmt.Errorf("the session has %s %s, not %s, so Postgres would read a statement's text otherwise than the program's sessions do: take the setting out of DATABASE_URL, the role and the database, or add %[1]s=%[3]s to DATABASE_URL", s[0], got, s[1])
+		}
+	}
 	if err == nil { // initdb's casts, below FirstNormalObjectId
 		var funcs []int32
 		err = c.conn.QueryRow(ctx, "select coalesce(array_agg(distinct castfunc::int), '{}') from pg_cast where oid < 16384 and castfunc <> 0").Scan(&funcs)

@@ -78,6 +78,7 @@ func (c *checker) queueVals(program []*syntax.File) {
 // names a queue by its name alone, which is unique across the
 // program, so a list may name a queue of another package.
 func (c *checker) works(program []*syntax.File) {
+	errs := len(c.errs)
 	queues, tables := map[string]*syntax.Queue{}, map[string]string{} // by name; and by table, the effect on it
 	for _, f := range program {
 		c.enter(f, c.pkgOf(f.Package.Name))
@@ -146,6 +147,9 @@ func (c *checker) works(program []*syntax.File) {
 			}
 			if l.Env != nil {
 				c.oneClock(d, l.Env)
+				if len(c.errs) == errs { // a queue's act-db says it first
+					c.envHolds(d, "work "+d.Name, l.Env)
+				}
 			}
 		}
 	}

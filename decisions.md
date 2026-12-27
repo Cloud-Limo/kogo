@@ -1011,8 +1011,9 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
     taken: test mains inside `<out>`, which then may name any fun. The lead kept it
     when the Review asked, 12 Dec 2026.
   - **A `@ForHost` val's type holds no function** (DEV-1733's Review): the walk goes
-    through a nullable, a type's arguments and a data class's properties, and stops at
-    an interface, whose methods are among what the wall still lets through. Not taken:
+    through a nullable, a type's arguments, a data class's properties and a sealed
+    interface's variants (DEV-2272: DEV-2221's C handed Go one in a variant), and stops at
+    any other interface, whose methods are among what the wall still lets through. Not taken:
     walking an interface's implementations too, which a value's type does not name.
   - **Two names that would meet in the facade are refused** (`go-name`), as two
     packages' environments both called `Env`. Not taken: the facade's names prefixed
@@ -10712,6 +10713,32 @@ DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
 
 Reopens if Postgres prints its raw tree again.
 
+## A list's environment holds no function, Db, Tx or walled class (DEV-2272), 27 Dec 2026
+
+Greg, 27 Dec 2026, in the sitting on DEV-2269. Every request reaches
+what a list's environment holds, and three findings were that one hole:
+a gate called a function kept there and wrote, unseen by `gate-writes`
+(DEV-2220's F-C); a check wrote through a `Db` there and committed
+(DEV-2221's F); and the facade's builder and `ReadSettings` made a class
+whose constructor is marked or private (DEV-2221's D).
+
+- **The type is refused, `env-holds`, and no value is followed**, for
+  `api`, `work` and `commands` lists alike, at the list, with the path
+  to the property. Not taken: refusing the read of a function-typed
+  property in a gate's reach, which mends F-C alone.
+- **An interface's `val`s are read too**, since its type states them:
+  `interface Base { val hook: (Tx) -> Int }` is F-C again.
+- **The environment's own constructor may be walled**: a list needs one
+  environment, and its maker is `main`.
+- **A work list is asked once its queues pass**, so that a `Db` an
+  effect's `act` could reach is told once, as `act-db`.
+- **What it leaves**: a function, or a `Db`, that a Kogo class holds
+  behind an interface the environment holds, and an interface that
+  `main`'s Go implements. No type says either; both stay a reviewer's.
+- A test file's own `environment` is not asked, only a list's.
+
+Reopens if a program needs one of these in an environment, or a gate is
+found to write through an interface the environment holds.
 ## A name Kotlin or the emitted Go reads as another (DEV-2260), 27 Dec 2026
 
 DEV-2223's findings 2 and 3, and DEV-2224's 2 and 3.

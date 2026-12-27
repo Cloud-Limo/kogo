@@ -1620,10 +1620,12 @@ func TestForHost(t *testing.T) {
 		{"‸@ForHost\nval fs: List<(Int) -> Int> = listOf()", "for-host", fun},
 		{"data class Box(val n: Int, val inner: Inner?)\ndata class Inner(val f: (Int) -> Int)\n‸@ForHost\nval b: Box = Box(1, null)", "for-host", fun},
 		{"data class Box<T>(val t: T)\n‸@ForHost\nval b: Box<(Int) -> Int> = Box { n: Int -> n }", "for-host", fun},
+		{"sealed interface Way {\n    data object None : Way\n    data class By(val f: (Int) -> Int) : Way\n}\n‸@ForHost\nval w: Way = Way.None", "for-host", fun},
 	})
 	passes(t,
 		"data class Tree(val n: Int, val kids: List<Tree>)\n@ForHost\nval t: Tree = Tree(1, listOf())",
 		"interface Regime {\n    fun rate(n: Int): Int\n}\ndata class R(val r: Regime?)\n@ForHost\nval r: R = R(null)",
+		"sealed interface Way {\n    data object None : Way\n    data class Then(val next: Way) : Way\n}\n@ForHost\nval w: Way = Way.None",
 	)
 }
 

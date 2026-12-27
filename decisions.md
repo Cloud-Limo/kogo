@@ -579,7 +579,7 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   principle 6. With `Either` only, every place a body can fail is marked in it, at a call by
   `.bind()`, so it reads without opening the callee, and a forgotten `bind` is caught as an
   `Either` mistyped, dropped or held unread where the check looks: a statement's value, a
-  type argument of it, or a local (DEV-1390); a data class's property is not looked at.
+  type argument of it, a local (DEV-1390) or a lambda's parameter (DEV-2303); a data class's property is not looked at.
   `withError` served calling receiver code of another error type; without that, it was a
   second way to write `either<E2, A> { ... }.mapLeft { ... }.bind()`. `Raise<E>` stays
   inside `check/core.kg`, the receiver of `raise`, `ensure` and `ensureNotNull` and of
@@ -1011,9 +1011,9 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
     taken: test mains inside `<out>`, which then may name any fun. The lead kept it
     when the Review asked, 12 Dec 2026.
   - **A `@ForHost` val's type holds no function** (DEV-1733's Review): the walk goes
-    through a nullable, a type's arguments, a data class's properties and a sealed
-    interface's variants (DEV-2272: DEV-2221's C handed Go one in a variant), and stops at
-    any other interface, whose methods are among what the wall still lets through. Not taken:
+    through a nullable, a type's arguments, a data class's or an interface's properties
+    (DEV-2303) and a sealed interface's variants (DEV-2272: DEV-2221's C handed Go one in a
+    variant), and stops at an interface's methods, which are among what the wall still lets through. Not taken:
     walking an interface's implementations too, which a value's type does not name.
   - **Two names that would meet in the facade are refused** (`go-name`), as two
     packages' environments both called `Env`. Not taken: the facade's names prefixed
@@ -11016,3 +11016,22 @@ DEV-2225's findings 1 (its mail part), 3, 5, 7 and 9.
   `NotSent`**: the envelope is read from one header of each name, and the
   rest were dropped unsaid. Not taken: reading them all, more code for
   bytes no known writer makes.
+
+## A generic Kogo drops and Kotlin may call, and three more holes (DEV-2303), 27 Dec 2026
+
+- **A call that a generic would fit had its arguments a common type, and
+  that another declaration would take, is `ambiguous-call`** (the lead,
+  27 Dec 2026; spec 5.2). Kotlin joins an `Int` and a `Long` at `Any`,
+  so with the generic imported it calls that one, and Kogo called the
+  package's own with no word. Not taken: finding the common type as
+  Kotlin does. It costs the pair in one package, where Kotlin too calls
+  the one that is no generic: beside `<T> g(x: List<T>, y: T)`,
+  `g(x: List<Long>, y: String)` takes no call. Nor is it asked whether
+  Kotlin's common type would fit an invariant argument, a `Box<Int>` and
+  a `Box<String>`: that call is refused too. Reopens if a program needs
+  such a pair.
+- **A gate answers no function that answers a bare `Tx`, `Db` or
+  `Request`**, since work has the thing by calling it.
+- **A lambda's parameter that holds an `Either` and that nothing reads is
+  `either-unread`**, `it` and `_` included, as a `for`'s name is
+  (DEV-2276). cusoon2's port has none.

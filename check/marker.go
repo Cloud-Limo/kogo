@@ -123,8 +123,8 @@ func (c *checker) hosts(d *syntax.ValDecl) syntax.Modifiers {
 }
 
 // hostsNoFun refuses @ForHost on a val whose type holds a function,
-// through a nullable, a type's arguments, a data class's properties
-// and a sealed interface's variants: Go could call it with a Db of its
+// through a nullable, a type's arguments, a data class's or an
+// interface's properties and a sealed interface's variants: Go could call it with a Db of its
 // own, around a list's check. An interface's methods stay a reviewer's
 // (spec/13-bindings.md 13.2). It runs once every class is read.
 func (c *checker) hostsNoFun(d *syntax.ValDecl, t Type) {
@@ -149,7 +149,7 @@ func (c *checker) hostsNoFun(d *syntax.ValDecl, t Type) {
 			if slices.ContainsFunc(t.Decl.Variants, func(v *TypeDecl) bool { return fun(&Named{Decl: v}) }) {
 				return true
 			}
-			return t.Decl.Ctor != nil && slices.ContainsFunc(t.Decl.Ctor.Params, func(p *Var) bool { return fun(p.Type) })
+			return slices.ContainsFunc(t.Decl.Props, func(p *Var) bool { return fun(p.Type) })
 		}
 		return false
 	}

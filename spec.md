@@ -593,7 +593,10 @@ wants. So where one candidate is left, and another would fit too were
 `Int` and `Long` one type in each argument with a whole-number literal
 anywhere in it and an `Int` in its type, the call is `ambiguous-call`,
 unless both are the prelude's: bind the argument to a `val` first, or
-rename one. A name in a body is a local before
+rename one. Kotlin finds a common type for any two, `Any` at the last,
+where Kogo has only 5.1's: a call that one candidate would take, and a
+generic one would fit had its arguments a common type, is
+`ambiguous-call` too: give them one type, or rename one. A name in a body is a local before
 it is anything declared outside, and a value's own property or
 interface `fun` before an extension of the same name. So, as in
 Kotlin, a call `name(x)` or `v.name(x)` of a property that holds a
@@ -955,8 +958,8 @@ Outside a raise scope these forms are errors: wrap the code in
   forgotten `bind` leaves an `Either` of the wrong type, or one that
   is dropped or unread, and that is an error where the check looks:
   the `Either` is a statement's value, a type argument of that value,
-  or what a local holds and nothing reads, where a `var` given another
-  value counts as read. A data class's property is not looked at.
+  or what a local or a lambda's parameter holds and nothing reads,
+  where a `var` given another value counts as read. A data class's property is not looked at.
 - Each form fails with a type that fits the scope's `E`: `raise(e)`
   needs an `e` that is an `E`, and `bind` an `Either<E2, A>` whose `E2`
   fits `E`. Convert any other failure with `mapLeft`, of one call,
@@ -1014,8 +1017,9 @@ An `Either` value that is computed and then dropped is a compile error:
 bind it, fold it, return it or assign it.
 So are a statement whose value holds one in a type argument, as the
 `List` that `ns.map { save(it) }` gives where a `forEach` was meant,
-and a local `val` or `var`, or a `for`'s name, that holds one and that
-nothing reads (`either-unread`), as Kotlin warns of an unused variable.
+and a local `val` or `var`, a `for`'s name, or a lambda's parameter,
+`it` included, that holds one and that nothing reads (`either-unread`),
+as Kotlin warns of an unused variable.
 
 `Either.Left` and `Either.Right` are the variants of the sealed
 interface `Either`, each with a `value`. An `Either` is built only with

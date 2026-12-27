@@ -213,9 +213,13 @@ func (c *checker) operation(row *syntax.Row, env func(*syntax.Ident, *Func, *rol
 }
 
 // bare reports whether t is a transaction, a Db or a Request, or holds
-// one as an argument of a type of package kogo, as List<Tx> does. The
-// application's own Box<Tx> is a call, which may hold its transaction.
+// one as an argument of a type of package kogo, as List<Tx> does, or
+// as a function's result, as () -> Tx does. The application's own
+// Box<Tx> is a call, which may hold its transaction.
 func (c *checker) bare(t Type) bool {
+	if f, ok := nonNull(t).(*FuncType); ok {
+		return c.bare(f.Result)
+	}
 	n, ok := nonNull(t).(*Named)
 	return ok && (c.isTx(n) || n.Decl == c.prelude("Db") || n.Decl.Pkg == "kogo.rpc" && n.Decl.Name == "Request" || n.Decl.Pkg == "kogo" && slices.ContainsFunc(n.Args, c.bare))
 }

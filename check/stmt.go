@@ -31,14 +31,7 @@ func (c *checker) block(b *syntax.Block, want Type, used bool, known facts) Type
 		dead = dead || is(last, tNothing)
 	}
 	for _, s := range b.Stmts {
-		for _, v := range c.info.Vars[s] {
-			switch {
-			case c.unread[v] && v.Name == "_":
-				c.errorf(s, "either-unread", "this _ holds an %s that is dropped, and a failure with it: bind it where it is made, with .bind(), or name it and read it", v.Type)
-			case c.unread[v]:
-				c.errorf(s, "either-unread", "%s is never read, and a failure in its %s is lost with it: bind it where it is made, with .bind(), or read it", v.Name, v.Type)
-			}
-		}
+		c.stillUnread(s)
 	}
 	switch {
 	case dead:
@@ -158,13 +151,27 @@ func (c *checker) stmt(s syntax.Stmt, unit bool) Type {
 	return tUnit
 }
 
-// unreadYet marks each name s declares that holds an Either, for the end
-// of the block to refuse if nothing reads it. A statement refused since
-// there were errs errors says no more.
-func (c *checker) unreadYet(s syntax.Stmt, errs int) {
+// unreadYet marks each name that s, a statement, a lambda or its
+// parameter, declares and that holds an Either, for stillUnread to
+// refuse at the end of the block if nothing reads it. One refused
+// since there were errs errors says no more.
+func (c *checker) unreadYet(s syntax.Node, errs int) {
 	for _, v := range c.info.Vars[s] {
 		if c.holdsEither(v.Type) && len(c.errs) == errs {
 			c.unread[v] = true
+		}
+	}
+}
+
+// stillUnread refuses each name s declares that unreadYet marked and
+// nothing has read.
+func (c *checker) stillUnread(s syntax.Node) {
+	for _, v := range c.info.Vars[s] {
+		switch {
+		case c.unread[v] && v.Name == "_":
+			c.errorf(s, "either-unread", "this _ holds an %s that is dropped, and a failure with it: bind it where it is made, with .bind(), or name it and read it", v.Type)
+		case c.unread[v]:
+			c.errorf(s, "either-unread", "%s is never read, and a failure in its %s is lost with it: bind it where it is made, with .bind(), or read it", v.Name, v.Type)
 		}
 	}
 }

@@ -225,6 +225,10 @@ fun v(env: Env, p: P, input: Unit): Either<String, Unit> = either { }
 		{answers("Tx?"), "gate", "x answers a Tx?: gated work is handed no bare transaction, Db or Request"},
 		{answers("Pair<Int, Request>"), "gate", "x answers a Pair<Int, Request>: gated work is handed no bare"},
 		{answers("List<Db?>"), "gate", "x answers a List<Db?>: gated work is handed no bare"},
+		// Nor a function that answers one.
+		{answers("() -> Tx"), "gate", "x answers a () -> Tx: gated work is handed no bare"},
+		{answers("(() -> List<Db>)?"), "gate", "gated work is handed no bare"},
+		{answers("List<() -> Request>"), "gate", "gated work is handed no bare"},
 		// A .bind() forgotten in the gate.
 		{answers("Either<String, P>"), "gate", "x answers an Either<String, P>, and work is handed no Either, which may be a refusal: unwrap it in the gate, with .bind()"},
 		{answers("List<Either<String, P>>"), "gate", "x answers a List<Either<String, P>>, and work is handed no Either"},

@@ -97,10 +97,10 @@ func TestNarrowedTwins(t *testing.T) {
 		{g("<T> g(a: T, b: T, c: () -> Int?)", "g(a: Int, b: Long, c: () -> Int?)", "either<String, Int> {\n    val e = either<String, Int> { n }\n    ‸g(n, x) { e.getOrNull() }\n}.getOrElse { 0 }"), "ambiguous-call", ""},
 		// No other takes it.
 		{g(tt, il, "‸g(n, \"a\")"), "no-overload", ""},
-		// An extension on this comes before an import, and a member first.
+		// An extension on this comes before an import, and the prelude's last.
 		{in("<T> String.g(a: T, b: T)", il, bare), "ambiguous-call", "settle T"},
 		{"package a\nimport b.g\n" + in("<T> String.g(a: T, b: T)", "h()", bare) + b("fun "+il+": Int = 2"), "ambiguous-call", "settle T"},
-		{in("String."+il, "h()", "f(n: Int, x: Long): Int = \"\".‸g(n, x)") + kogo("external fun <T> String.g(a: T, b: T): Int"), "ambiguous-call", "settle T"},
+		{in("<T> String.g(a: T, b: T)", "h()", "f(n: Int, x: Long): Int = \"\".‸g(n, x)") + kogo("external fun String."+il+": Int"), "ambiguous-call", "settle T"},
 	})
 	passes(t,
 		g(tt, il, "g(n.toLong(), x)"),

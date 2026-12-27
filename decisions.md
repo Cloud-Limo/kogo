@@ -11028,9 +11028,9 @@ DEV-2225's findings 1 (its mail part), 3, 5, 7 and 9.
   wherever the two are declared, since with both in one package, the
   generic the package's own beside an import, or a program's own
   `listOf(a: Int, b: Long)`, both languages call the one that is no
-  generic. The order is kotlinc 2.4.21's: a member, an extension on
-  `this`, a fun with no receiver, and of two of a kind the import's, the
-  package's own, the prelude's. So a generic extension on `this` is
+  generic. The order is kotlinc 2.4.21's: an extension on `this`, a fun
+  with no receiver, and of two of a kind the import's, the package's
+  own, the prelude's. So a generic extension on `this` is
   refused in one package too. Accepted: Kogo does not ask whether the
   common type would fit an invariant argument, or a function's
   parameter, so two `val`s, a `Box<Int>` and a `Box<String>`, are

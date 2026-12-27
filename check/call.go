@@ -981,17 +981,14 @@ func (c *checker) accepts(k candidate, typed map[syntax.Expr]Type, long bool) bo
 }
 
 // nearer reports whether Kotlin finds f, called name, before g, and so
-// calls it where both fit, however narrow g is: a member, then an
-// extension, then a fun with no receiver, and of two of a kind the
-// import's, then the package's own, then the prelude's.
+// calls it where both fit, however narrow g is: an extension, then a
+// fun with no receiver, and of two of a kind the import's, then the
+// package's own, then the prelude's.
 func (c *checker) nearer(name string, f, g *Func) bool {
 	rank := func(f *Func) int {
 		home := slices.IndexFunc(c.homes(name), func(p *pkg) bool { return p.name == f.Pkg })
-		switch {
-		case f.Receiver == nil:
+		if f.Receiver == nil {
 			return home + 3 // after each of homes' three
-		case f.External:
-			return -1
 		}
 		return home
 	}

@@ -1,14 +1,18 @@
 // Package migrate applies an application's migrations, a directory of
 // SQL files, to a database (doc/way.md, Migrations). Each numbered
 // file, 001_tables.sql, is applied once, in the order of its number,
-// in a transaction with its record in the table kogo_migration. Then
+// in a transaction with its record in the table kogo_migration, on a
+// connection of its own, so that what it sets for its session does not
+// reach the next. A file may not end that transaction itself. Then
 // views.sql, the views kept whole with the functions they call, is
 // applied whole when it is new or its checksum changed.
 //
 // It refuses, before applying anything, an applied file that was
 // edited, a file numbered below one applied, and a database ahead of
-// the release: an applied file the directory lacks. It holds an
-// advisory lock while it works, so two deploys do not migrate at once.
+// the release: an applied file the directory lacks. It refuses too a
+// table that a role other than the one it runs as may write, since that
+// role could have a file skipped. It holds an advisory lock while it
+// works, so two deploys do not migrate at once.
 // It makes no database: it makes its table where the connection's
 // search_path puts it, when the table is not there.
 //
@@ -47,6 +51,26 @@ const Table = "kogo_migration"
 // lockKey is the advisory lock's key: "kogo" in ASCII.
 const lockKey = 0x6b6f676f
 
+// fileKey is the key each file's own transaction holds. When a run is
+// killed its lock goes at once, but Postgres may still be at work on
+// its file: the next run waits for that by this key.
+const fileKey = lockKey + 1
+
+// writers gives each role but the one connected that may write Table, or
+// put a trigger on it, and the statement that ends it.
+const writers = `with record as (
+		select relacl, pg_get_userbyid(relowner) as owner, format('%s.%I', relnamespace::regnamespace, relname) as name
+		from pg_class where oid = '` + Table + `'::regclass)
+	select quote_ident(owner), format('alter table %s owner to %I', name, current_user)
+	from record where owner <> current_user
+	union all
+	select role, format('revoke %s on %s from %s', string_agg(distinct privilege_type, ', '), name, role)
+	from record, aclexplode(relacl),
+		lateral (select case grantee when 0 then 'public' else quote_ident(pg_get_userbyid(grantee)) end as role)
+	where privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'TRIGGER')
+		and role not in (quote_ident(owner), quote_ident(current_user))
+	group by name, role order by 1`
+
 var numbered = regexp.MustCompile(`^([0-9]+)_[^/]*\.sql$`)
 
 // Error is a refusal, or a file Postgres refused, in Kogo's form.
@@ -68,11 +92,17 @@ type file struct {
 	text      []byte
 }
 
+// writer is a row of writers.
+type writer struct{ Role, Mend string }
+
 // before orders two numbers written without leading zeros.
 func before(a, b string) bool { return len(a) < len(b) || len(a) == len(b) && a < b }
 
-// Run applies what dir holds and the database lacks, on conn, which is
-// in no transaction, and gives the files it applied in order. now
+// Run applies what dir holds and the database lacks, and gives the
+// files it applied in order. It holds its lock and reads its record on
+// conn, which is in no transaction, and applies each file on another
+// connection made with conn's configuration: what was set on conn since
+// it was made does not reach a file. now
 // gives the time each is recorded as applied. A refusal or a file that
 // Postgres refused is a fault; err is a failure to run at all.
 func Run(ctx context.Context, conn *pgx.Conn, dir string, now func() time.Time) (applied []string, faults []Error, err error) {
@@ -84,7 +114,7 @@ func Run(ctx context.Context, conn *pgx.Conn, dir string, now func() time.Time) 
 	var views *file
 	for _, e := range entries {
 		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".sql") {
+		if e.IsDir() || !strings.EqualFold(filepath.Ext(name), ".sql") {
 			continue
 		}
 		m := numbered.FindStringSubmatch(name)
@@ -119,6 +149,13 @@ func Run(ctx context.Context, conn *pgx.Conn, dir string, now func() time.Time) 
 		return nil, nil, err
 	}
 	defer conn.Exec(context.WithoutCancel(ctx), "select pg_advisory_unlock($1)", lockKey)
+	if _, err := conn.Exec(ctx, "select pg_advisory_xact_lock($1)", fileKey); err != nil {
+		return nil, nil, err
+	}
+	var fresh bool
+	if err := conn.QueryRow(ctx, "select to_regclass(quote_ident(current_schema()) || '."+Table+"') is null").Scan(&fresh); err != nil {
+		return nil, nil, err
+	}
 	_, err = conn.Exec(ctx, `create table if not exists `+Table+` (
 		file text primary key,
 		checksum text not null,
@@ -127,7 +164,24 @@ func Run(ctx context.Context, conn *pgx.Conn, dir string, now func() time.Time) 
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, _ := conn.Query(ctx, "select file, checksum from "+Table)
+	rows, _ := conn.Query(ctx, writers)
+	others, err := pgx.CollectRows(rows, pgx.RowToStructByPos[writer])
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, other := range others {
+		if fresh { // the schema's default grants reached it
+			if _, err := conn.Exec(ctx, other.Mend); err != nil {
+				return nil, nil, err
+			}
+			continue
+		}
+		faults = append(faults, Error{File: dir, Code: "migrate-record", Message: fmt.Sprintf("%s may write %s, the record of what is applied, and so have a file skipped or applied twice: see that its rows are true, then run %s", other.Role, Table, other.Mend)})
+	}
+	if len(others) > 0 && !fresh { // what it holds is not to be read
+		return nil, faults, nil
+	}
+	rows, _ = conn.Query(ctx, "select file, checksum from "+Table)
 	done := map[string]string{}
 	var name, sum string
 	if _, err := pgx.ForEachRow(rows, []any{&name, &sum}, func() error { done[name] = sum; return nil }); err != nil {
@@ -169,20 +223,42 @@ func Run(ctx context.Context, conn *pgx.Conn, dir string, now func() time.Time) 
 	}
 
 	apply := func(f file, record string) ([]Error, error) {
-		tx, err := conn.Begin(ctx)
+		own, err := pgx.ConnectConfig(ctx, conn.Config())
+		if err != nil {
+			return nil, err
+		}
+		defer own.Close(context.WithoutCancel(ctx))
+		tx, err := own.Begin(ctx)
 		if err != nil {
 			return nil, err
 		}
 		defer tx.Rollback(context.WithoutCancel(ctx))
-		if _, err := tx.Exec(ctx, string(f.text)); err != nil { // no arguments: every statement of the file
+		if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock($1)", fileKey); err != nil {
+			return nil, err
+		}
+		// PL/pgSQL's execute runs every statement of the file, and refuses
+		// one that would end the transaction before it does. It refuses too
+		// a text whose last statement is a select into, so that is never
+		// the last.
+		text := string(f.text) + "\n;select 1"
+		_, err = tx.Exec(ctx, "select set_config('kogo.file', $1, true)", text)
+		if err == nil {
+			_, err = tx.Exec(ctx, "do $$ begin execute current_setting('kogo.file'); end $$")
+		}
+		if err != nil {
 			var pg *pgconn.PgError
 			if !errors.As(err, &pg) {
 				return nil, err
 			}
+			// Postgres's words for it may be in another language, but COPY,
+			// which the same routine refuses, is COPY in each.
+			if pg.Routine == "exec_stmt_dynexecute" && pg.Code == "0A000" && !strings.Contains(pg.Message, "COPY") {
+				return []Error{{File: filepath.Join(dir, f.name), Code: "migrate-transaction", Message: fmt.Sprintf("%s begins or ends a transaction, and it is applied whole in one with its record, so neither it nor any file after it is applied, and those before it are: take out its begin, commit, rollback or savepoint and migrate again", f.name)}}, nil
+			}
 			fault := Error{File: filepath.Join(dir, f.name), Code: "migrate-sql", Message: fmt.Sprintf("Postgres refused %s, so neither it nor any file after it is applied, and those before it are: mend it and migrate again: %s", f.name, pg.Message)}
-			if pg.Position > 0 { // in characters, from 1
+			if pg.InternalQuery == text { // the position is in it, in characters, from 1
 				runes := []rune(string(f.text))
-				head := string(runes[:min(int(pg.Position)-1, len(runes))])
+				head := string(runes[:min(int(pg.InternalPosition)-1, len(runes))])
 				fault.Line = strings.Count(head, "\n") + 1
 				fault.Column = len([]rune(head[strings.LastIndex(head, "\n")+1:])) + 1
 			}

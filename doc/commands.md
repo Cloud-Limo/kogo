@@ -73,9 +73,14 @@ not the server's: the Go there holds the tests.
 program that would rather call it. Each numbered file, `001_what.sql`,
 is applied once, in the order of its number, in a transaction with its
 row in the table `kogo_migration`; then `views.sql`, whole, when it is
-new or its checksum changed. A file Postgres refuses is a JSON error at
+new or its checksum changed. Each file has a connection of its own, so
+a `set role` or a `set search_path` in one does not reach the next, in
+one run as in two. A file Postgres refuses is a JSON error at
 its line and column, exit 1: those before it stay applied, and it and
-those after are not. Two runs at once take turns, by an advisory lock.
+those after are not. So is, with no line, a file that holds a `begin`,
+`commit`, `rollback` or `savepoint` of its own (`migrate-transaction`),
+since it is applied whole in the one transaction; nor can it hold what
+Postgres runs only outside one, as `create index concurrently`. Two runs at once take turns, by an advisory lock.
 It makes no database: its table goes where the connection's
 `search_path` puts it, and is made when it is not there.
 
@@ -83,14 +88,26 @@ Before it applies anything, it refuses, each a JSON error, exit 1:
 an applied file that was edited (`migrate-edited`), a file numbered
 below one applied, or of its number with a name that sorts before it
 (`migrate-order`), a database ahead of the release,
-which has applied a file `<dir>` lacks (`migrate-ahead`), and a `.sql`
-file that is neither numbered nor `views.sql` (`migrate-name`).
+which has applied a file `<dir>` lacks (`migrate-ahead`), a `.sql`
+file, its suffix in capitals or not, that is neither numbered nor
+`views.sql` (`migrate-name`), and a `kogo_migration` that a role other
+than the one it runs as owns or may write, or put a trigger on
+(`migrate-record`).
+
+That last role could have a file skipped or applied twice. When `kogo
+migrate` makes the table it takes back what the schema's default
+privileges give others on it, all but reading. A later `grant ... on all
+tables` gives it again, and the next run is refused: follow such a grant
+with a `revoke` on `kogo_migration`. The error gives the statement that
+mends it.
 
 `kogo_migration` is three plain columns: `file`, the file's name;
 `checksum`, the SHA-256 of its bytes as `sha256sum` prints it; and
 `applied`, the time the program applied it. A database migrated by
 another tool adopts `kogo migrate` by one SQL file of its own: make the
-table and insert a row for each file it has applied.
+table, as the role that migrates, and insert a row for each file it has
+applied. Where the schema's default privileges let another role write a
+new table, that file revokes them on this one.
 
 ```sql
 create table kogo_migration (

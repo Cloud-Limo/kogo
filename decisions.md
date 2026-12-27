@@ -11378,3 +11378,36 @@ was, since `act` was then called again at each lease.
 
 Reopens if an application must have its own record of a failure whatever
 its `failed` meets.
+
+## A migration keeps its transaction and its session (DEV-2258), 27 Dec 2026
+
+`kogo migrate` recorded as applied a file that held its own `rollback`,
+let one file's `set role` reach the next, and trusted a record the
+served program's role could write (DEV-2227, findings 1 to 3 and 7).
+
+- **A file runs through PL/pgSQL's `execute`**, which refuses a
+  `commit` or `rollback` before it acts, so nothing of a file so refused
+  is in the database (`migrate-transaction`). Not taken: comparing the
+  transaction's id after the file with the one begun, which finds a
+  `commit` once it has kept half the file, and does not find one that a
+  failure follows; reading the file for the words, which is parsing SQL.
+  The cost is that a `begin` or a `savepoint` in a file, harmless before,
+  is refused too. Reopens with a migration that needs a savepoint, or a
+  statement Postgres runs only outside a transaction.
+- **Each file has a connection of its own**, made as the caller's was;
+  the caller's keeps the lock. Not taken: `reset all` and `reset role`
+  between files, which leaves what they do not name. Killed, a run lets
+  go of its lock while Postgres is still at its file, so the file's
+  transaction holds a second key, which the next run waits for.
+- **The record is the migrating role's alone to write**
+  (`migrate-record`): any other that owns it, or holds a write or
+  `trigger` on it, stops the run. Where `kogo migrate` makes the table it
+  revokes what default privileges gave, since a fresh database whose
+  defaults grant the writes, as cusoon2's do until a migration of its
+  own, would otherwise be refused at its second run. Not taken: the
+  revoke alone, which a later `grant ... on all tables` undoes; admitting
+  an owner the migrating role is a member of, or outranks as a
+  superuser, since a superuser would then take a record another role
+  planted. A grant on single columns is not looked for: no default and no
+  grant on all tables makes one. Reopens if deploys log in as several
+  roles that share an owner.

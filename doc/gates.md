@@ -680,8 +680,9 @@ Run on Postgres 18.7 on 17 Nov 2026, in a scratch database made from
 a table named only in an `exists`, a `select ... for update`, a
 `select` from a view, a `select` of a function that writes (nothing is
 listed), and a `delete`; and, for the gate's check, `for share` and
-`for key share`, which Postgres marks as it does `for update`. Not
-run: a cascade, a trigger and `for no key update`.
+`for key share`, which Postgres marks as it does `for update`. Run on
+27 Dec 2026: `for no key update`, which `kogo check` refuses in a gate
+on a `SerializableTx` as `gate-writes`. Not run: a cascade and a trigger.
 
 ## What holds what
 

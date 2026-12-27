@@ -7154,10 +7154,13 @@ DEV-1542 and DEV-1545, whose entries were deleted (DEV-2128).
   and is about 100 lines more on the same record; and a test held to
   say all it left (form 2), which makes every test of something else
   fail when an operation writes one more column.
-- **A call is marked by two reads of the log's newest row**, and
-  nothing outside `kogo.test` changes. What a `first` block committed
-  is left out row by row, by number (DEV-2264): a span of numbers also
-  held what the call had written and not yet committed. Not taken: a tag
+- **A call is marked by two reads of the log**, its newest row at the
+  start and the numbers of the rows past it at the end, and nothing
+  outside `kogo.test` changes. What a `first` block committed is left
+  out row by row, by number (DEV-2264), and the list is of the rows
+  seen at the end alone (DEV-2311): a span of numbers also held what
+  the call, or one it was made inside, had written and not yet
+  committed. Not taken: a tag
   on each of the call's transactions, `set local kogo_test.call`, which
   costs less (0.08 s a run of the port to 0.3 to 0.8 s) but puts a
   test's hook in `kogo.Db`'s begin and a setting the program's SQL could

@@ -32,7 +32,8 @@ declarations and the comments beside them. Read `kogo`'s files,
 
 ## 1. The one rule
 
-Where a construct is valid in both Kotlin and Kogo it means the same thing.
+Where a construct is valid in both Kotlin and Kogo it means the same thing,
+but for the one gap 5.2 names.
 A Kogo file need not compile as Kotlin. A Kogo file imports only from
 its own application, from `kogo.` packages and from the `kogox.`
 packages its application requires (section 12), whose names keep
@@ -386,19 +387,19 @@ There is one absent value, `null`, and it only inhabits `T?`.
   write `val y = x ?: error("why")`, or `?: raise(e)`.
 - Where Kotlin narrows and Kogo does not, a line both accept could name
   another declaration in each, so what allows it is refused where it
-  stands. Two declarations are `narrowed-twin`: a `fun` or an extension
-  `val` that another fits wherever it does, or a `fun` that so meets a
-  constructor (5.2); and an extension on a sealed interface, or on any
-  type, a bare `T`, named for a member of a variant, a `val` for a
-  property, and a `fun` for a `fun`, `copy` and `componentN` among them,
-  or for a property that holds a function. Where that extension is the
-  prelude's, as `also` is, the variant is refused, and where a file's
-  `import ... as` gives an extension the member's name, the import. The
-  third is a bare name, in an extension on a sealed interface, that
-  reaches the top level: `this-member` where a variant has such a
-  member, and `ambiguous-call` where an extension on a variant has the
-  name, an extension `fun` where it takes the call's arguments by their
-  count and names.
+  stands, but for the gap 5.2 names. Two declarations are
+  `narrowed-twin`: a `fun` or an extension `val` that another fits
+  wherever it does, or a `fun` that so meets a constructor (5.2); and an
+  extension on a sealed interface, or on any type, a bare `T`, named for
+  a member of a variant, a `val` for a property, and a `fun` for a
+  `fun`, `copy` and `componentN` among them, or for a property that
+  holds a function. Where that extension is the prelude's, as `also` is,
+  the variant is refused, and where a file's `import ... as` gives an
+  extension the member's name, the import. The third is a bare name, in
+  an extension on a sealed interface, that reaches the top level:
+  `this-member` where a variant has such a member, and `ambiguous-call`
+  where an extension on a variant has the name, an extension `fun` where
+  it takes the call's arguments by their count and names.
 - `x ?: error("message")` gives a `T` or panics: null there is a bug
   (section 8). `!!`, `requireNotNull` and `checkNotNull` do not exist,
   and a test file has `assertNotNull(x)` (`prelude/test.kg`).
@@ -550,7 +551,11 @@ the rest by name, and the last a trailing lambda or not. So
 `f(a = x, b = "")`. A constructor counts as a `fun` of its type's name,
 or of a typealias's that builds by it, and the `fun` beside it is the
 one refused, or the type where that `fun` is the prelude's. Where a
-file's import brings the two together, the import is refused.
+file's import brings the two together, the import is refused. Neither
+these refusals nor those below reach every pair: where two declarations
+of one name, a member and an extension included, could both take a call
+or a read, Kogo may choose another than Kotlin does, a gap known and
+left open (`decisions.md`, DEV-2354).
 
 Two `fun`s, or two extension `val`s, of one name in one package whose
 receiver and parameter types are the same are an error at the second,

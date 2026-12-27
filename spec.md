@@ -800,7 +800,8 @@ A function can only do what its parameters let it do.
   when they were made and increase within a process. An application's
   `main` may hand the runtime a maker of its own, in Go, before any id
   is made (`kogo.MakeIdsWith`); keeping that promise, and that order,
-  is then its maker's.
+  is then its maker's. An id is not a secret: a secret is a
+  `randomString`, and its row keeps the `sha256` of it (`kogo.text`).
 
 ### 7.1 Actions
 

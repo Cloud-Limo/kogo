@@ -851,6 +851,9 @@ func TestResetOfAnIdWithABackslash(t *testing.T) {
 			t.Errorf("with the setting %s: %v, %v, %d reset of %d rows, want 1 of 2", setting, err, e, reset, rows)
 		}
 	}
+	if got := Reset("note", "o'7"); !strings.HasSuffix(got, " where id = 'o''7'") {
+		t.Errorf("an id with no backslash is reset by %s", got)
+	}
 }
 
 // The runner's cases for a job.

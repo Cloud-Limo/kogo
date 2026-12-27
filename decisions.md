@@ -1847,8 +1847,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   argument. A type parameter with no Go name where it is written stops the emitter: it is
   the emitter's mistake, never Go with a name missing.
 - **Evaluation order.** Go orders calls left to right and nothing else, so what must be
-  ordered is a call: a read of a local `var` (`rt.Val`), since a lambda called later in
-  the expression may assign it, and `/` and `%` (`rt.Div`, `rt.Rem`), which panic. A
+  ordered is a call: a read of a local `var` (`rt.Val`), since an `if` or a `when` later
+  in the expression may assign it, and `/` and `%` (`rt.Div`, `rt.Rem`), which panic. A
   call's operands written out of the order of their slots (named arguments, a
   constructor's defaults) are read into temporaries first, as Kotlin reads them.
   `x in c` and `x in a..b` read the right side first, as Kotlin's `c.contains(x)` does
@@ -3370,14 +3370,10 @@ The three entries of 18 Nov 2026 are built as they say. What they left open:
   Clerk(val f: () -> Tx)` would pass.
 - **Not held: a transaction that leaves a block another way than in
   its answer's type.** A lambda that closes over one, answered as a
-  `() -> Int`, passes, and so does one assigned to a `var` declared
-  outside the block. Spec 15.7 says so. Not taken: following a
+  `() -> Int`, passes. Spec 15.7 says so. Not taken: following a
   transaction through lambdas and assignments, a walk of where each
   value goes that the ruling just took out.
   *Agreed with Greg 24 Nov 2026 (DEV-1198), kept as written.*
-  *Changed 1 Dec 2026 (DEV-1404): a block assigns no `var` declared
-  outside it, a transaction or any other (`var-in-tx`); the lambda
-  that closes over one stays not held.*
 - **`action-proof` goes, and `action-tx` is not widened.** The rule
   said an `action fun` takes a proof only as a row's gated work;
   there is no proof to name. An `action fun` may declare a parameter
@@ -9275,18 +9271,11 @@ The lead's and the agent's, on DEV-1799's cuts A and B.
 Reopens if a parallel test is seen to fail for another's database
 copies, or if flips' default cache breaks where no test now runs it.
 
-## A trial leaves no txCalled behind (DEV-1817), 16 Dec 2026
+## What a trial reading leaves behind (DEV-1817), 16 Dec 2026
 
-- **`txCalls` marks a call in `txCalled` only outside a trial**, rather
-  than `ranked`'s undo taking the marks a failed trial made back. A
-  trial that errs is undone whole, and one that is kept raised no
-  error, so a mark made in a trial is never one a later reading may
-  lean on; inside a failed trial a call in nested blocks is refused
-  twice, and both errors are dropped with it. Not taken: a list of the
-  trial's marks undone beside `tried`, more code for the same result.
-- **The other state a trial can set was read for the same fault**: a
-  guard that a second reading reads and does not overwrite, so that
-  an error is lost. None other loses one. `unread`'s deletes are made
+- **The state a trial can set was read for one fault**: a guard set
+  in a trial that a second reading reads and does not overwrite, so
+  that an error is lost. None loses one. `unread`'s deletes are made
   again by the second reading of the same names; `acting` is set and
   deleted again the same way; `reads` and `paths` are facts and a
   cache, put the same by either reading; `stmts`, `acted`, the errors

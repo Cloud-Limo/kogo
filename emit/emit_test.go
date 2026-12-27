@@ -418,8 +418,8 @@ fun units(): String {
 `)
 }
 
-// A for, and a Set's forEach, walk a Map's entries and a Set's keys in
-// insertion order (spec.md section 6, prelude/kogo.kg).
+// A for walks a Map's entries and a Set's keys in insertion order
+// (spec.md section 6, prelude/kogo.kg).
 func TestForMapSet(t *testing.T) {
 	t.Parallel()
 	expect(t, [][2]string{{`t.Walk([]string{"pear", "fig", "apple", "fig"})`, "pear4 fig3 apple5 3 1 2 0 pear fig apple"}}, `package t

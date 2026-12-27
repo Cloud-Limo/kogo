@@ -2,7 +2,6 @@ package kogo
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -275,7 +274,6 @@ func InTx[A any](db Db, serializable bool, again func(conflict *pgconn.PgError) 
 func ReadOnlyTx[A any](db Db, block func(Tx) A) A {
 	tx := must(db.pool.BeginTx(db.ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}))
 	defer tx.Rollback(db.ctx)
-	decimals(tx.Conn().TypeMap())
 	return block(Tx{db.ctx, tx})
 }
 
@@ -283,7 +281,6 @@ func ReadOnlyTx[A any](db Db, block func(Tx) A) A {
 // ended the transaction where it is to be run again.
 func attempt[A any](db Db, opts pgx.TxOptions, block func(Tx) A) (a A, conflict *pgconn.PgError) {
 	tx := must(db.pool.BeginTx(db.ctx, opts))
-	decimals(tx.Conn().TypeMap())
 	done := false
 	defer func() {
 		if done {
@@ -338,7 +335,6 @@ func Tx_Atomically[A any](this Tx, block func() A) A {
 // whose block is handed a SerializableTx (spec/16-tests.md 16.1).
 func RolledBack(db Db, block func(Tx)) {
 	tx := must(db.pool.BeginTx(db.ctx, pgx.TxOptions{IsoLevel: pgx.Serializable}))
-	decimals(tx.Conn().TypeMap())
 	defer tx.Rollback(db.ctx)
 	block(Tx{db.ctx, tx})
 }
@@ -624,46 +620,4 @@ func (d *Decimal) ScanNumeric(v pgtype.Numeric) error {
 func (d Decimal) NumericValue() (pgtype.Numeric, error) {
 	var n pgtype.Numeric
 	return n, n.Scan(string(d))
-}
-
-// decimals has the driver read a numeric into a Decimal by a codec of
-// its own, alone and in an array, once for each connection. Before pgx
-// v5.14 the driver's own read a zero, which Postgres sends with no
-// digits, as 0 whatever its scale; this one reads 0.00 for a zero of
-// scale 2. From v5.14 the driver's does too, and this is not needed.
-func decimals(types *pgtype.Map) {
-	if t, ok := types.TypeForOID(pgtype.NumericOID); ok {
-		if _, ours := t.Codec.(numericCodec); ours {
-			return
-		}
-	}
-	numeric := &pgtype.Type{Name: "numeric", OID: pgtype.NumericOID, Codec: numericCodec{}}
-	types.RegisterType(numeric)
-	types.RegisterType(&pgtype.Type{Name: "_numeric", OID: pgtype.NumericArrayOID, Codec: &pgtype.ArrayCodec{ElementType: numeric}})
-}
-
-type numericCodec struct{ pgtype.NumericCodec }
-
-func (c numericCodec) PlanScan(m *pgtype.Map, oid uint32, format int16, target any) pgtype.ScanPlan {
-	plan := c.NumericCodec.PlanScan(m, oid, format, target)
-	if _, ok := target.(*Decimal); ok && format == pgtype.BinaryFormatCode {
-		return zeroScan{plan}
-	}
-	return plan
-}
-
-// A zeroScan reads a numeric into a Decimal, a zero by its header:
-// no digits, a sign of 0 and the scale.
-type zeroScan struct{ pgtype.ScanPlan }
-
-func (p zeroScan) Scan(src []byte, dst any) error {
-	if len(src) == 8 && binary.BigEndian.Uint16(src) == 0 && binary.BigEndian.Uint16(src[4:]) == 0 {
-		text := "0"
-		if scale := int(binary.BigEndian.Uint16(src[6:])); scale > 0 {
-			text += "." + strings.Repeat("0", scale)
-		}
-		*dst.(*Decimal) = Decimal(text)
-		return nil
-	}
-	return p.ScanPlan.Scan(src, dst)
 }

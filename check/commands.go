@@ -76,6 +76,7 @@ func (c *checker) commandLists(program []*syntax.File) {
 					l.Commands = append(l.Commands, &Command{Func: fn, Input: input})
 				}
 			}
+			c.envHolds(d, "commands "+d.Name, l.Env)
 		}
 	}
 }
@@ -95,12 +96,8 @@ func (c *checker) flags(id *syntax.Ident, input Type, l *CommandList, seen map[*
 	case len(d.Params) > 0:
 		c.errorf(id, "command-input", "%s's input %s has type parameters: declare its types, a flag for each property (spec/17-commands.md)", id.Name, input)
 		return
-	case len(d.Ctor.markers) > 0 || d.Ctor.visibility != "":
-		wall := d.Ctor.visibility
-		if len(d.Ctor.markers) > 0 {
-			wall = "marked @" + d.Ctor.markers[0].Name
-		}
-		c.errorf(id, "command-input", "%s's input %s has a constructor that is %s, and no flag makes one: take the id in the input and make the value with the function that checks it (spec/17-commands.md)", id.Name, d.Name, wall)
+	case wall(d) != "":
+		c.errorf(id, "command-input", "%s's input %s has a constructor that is %s, and no flag makes one: take the id in the input and make the value with the function that checks it (spec/17-commands.md)", id.Name, d.Name, wall(d))
 		return
 	}
 	for i, p := range d.Ctor.Params {

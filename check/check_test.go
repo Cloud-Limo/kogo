@@ -1110,16 +1110,18 @@ func TestValOnCycleReadsBelow(t *testing.T) {
 
 func TestStatements(t *testing.T) {
 	passes(t,
-		"fun f(xs: List<Int>): Int {\n    var n = 0\n    for ((i, x) in xs.map { y ->\n        for ((j, z) in xs.withIndex()) n += j + z\n        y + n\n    }.withIndex()) n += i + x\n    for ((_, x) in xs.withIndex()) n += x\n    return n\n}",
+		"fun f(xs: List<Int>): Int {\n    var n = 0\n    for ((i, x) in xs.map { y ->\n        var m = y\n        for ((j, z) in xs.withIndex()) m += j + z\n        m\n    }.withIndex()) n += i + x\n    for ((_, x) in xs.withIndex()) n += x\n    return n\n}",
 		"enum class E { a, b }\nfun f(e: E, c: Boolean, n: Int): Int = when (e) {\n    E.a -> when (c) {\n        true -> 1\n        false -> 2\n    }\n    E.b -> when (n) {\n        0, 1 -> 3\n        in 2..9 -> 4\n        else -> 5\n    }\n}",
 		"enum class E { a, b }\nfun f(e: E?): Int {\n    when (e) {\n        E.a -> return 1\n        E.b -> return 2\n        null -> return 3\n    }\n}",
 		"fun f(n: Int, s: String) {\n    when (n) {\n        1 -> require(n > 0) { s }\n    }\n    if (n > 0) require(n > 1) { s }\n}",
 		"fun f(xs: List<Int>, m: Map<String, Int>, n: Long): Long {\n    var total = 0L\n    for (x in xs) total += x\n    for (i in 0 until n) total += i\n    for ((k, v) in m) total += k.length + v\n    for (i in 1..3) {\n        if (i in 2..3 || i in xs) break\n    }\n    while (total > 100) total -= 1\n    return total\n}",
 		"fun f(xs: List<Int>, m: Map<String, Int>): Int? {\n    var all = xs + 1\n    all += 2\n    val p = \"a\" to all[0]\n    val (name, n) = p\n    return m[name]\n}",
 		"fun f(c: Boolean, s: String?): String {\n    val t = s ?: return \"\"\n    xs(c)\n    return if (c) t else \"no\"\n}\nfun xs(c: Boolean): Int = if (c) 1 else if (!c) 2 else 3",
-		"fun f(xs: List<Int>) {\n    var n = 0\n    xs.forEach { n += it }\n    xs.forEach { g(it) }\n    xs.forEach { if (it > 0) n += 1 }\n}\nfun g(n: Int): Int = n",
+		"fun f(xs: List<Int>) {\n    xs.forEach { g(it) }\n    xs.forEach { if (it > 0) g(it) }\n}\nfun g(n: Int): Int = n",
 		// A lambda whose value is a wanted Unit may end with Unit.
 		"fun f(xs: List<Int>) {\n    xs.forEach {\n        g(it)\n        Unit\n    }\n}\nfun g(n: Int): Int = n",
+		// A for's name that holds an Either and is read.
+		"fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>): Either<String, Unit> = either { for (r in ns.map { g(it) }) r.bind() }",
 		"fun f(a: String, b: String): Boolean = a < b && a >= b",
 		"fun f(): Int {\n    fun g(x: Int): Int = x\n    return g(1)\n}",
 		// A val reads one above it, one in another file, or a fun.
@@ -1286,6 +1288,10 @@ func TestFailures(t *testing.T) {
 		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(n: Int): Int {\n    ‸val (_, m) = g(n) to n\n    return m\n}", "either-unread", "this _ holds an Either<String, Int> that is dropped, and a failure with it: bind it where it is made, with .bind(), or name it and read it"},
 		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(n: Int): Int {\n    ‸var r = g(n)\n    return n\n}", "either-unread", "r is never read, and a failure in its Either<String, Int> is lost with it"},
 		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>): Int {\n    ‸val (a, b) = ns.map { g(it) } to 1\n    return b\n}", "either-unread", "a is never read, and a failure in its List<Either<String, Int>> is lost"},
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>, c: Boolean) {\n    if (c) ‸for (r in ns.map { g(it) }) {}\n}", "either-unread", "r is never read, and a failure in its Either<String, Int> is lost with it"},
+		// A for already refused says no more.
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>) {\n    ‸for (r in ns.map { g(it) }.withIndex()) {}\n}", "with-index", "takes each element apart"},
+		{"fun g(n: Int): Either<String, Int> = either { n }\nfun f(ns: List<Int>): Int {\n    var all = 0\n    ‸for ((n, _) in ns.map { it to g(it) }) all += n\n    return all\n}", "either-unread", "this _ holds an Either<String, Int> that is dropped"},
 		// Nothing settles what either's block raises: spec.md 5.1's first row.
 		{"fun f(): Int {\n    val r = ‸either { 1 }\n    return 1\n}", "type-arguments", "nothing settles either's type parameter E before its block is read: write its type arguments, either<...> { ... }"},
 		// A program writes no Raise<E>, and a fun with that receiver
@@ -1620,10 +1626,12 @@ func TestForHost(t *testing.T) {
 		{"‸@ForHost\nval fs: List<(Int) -> Int> = listOf()", "for-host", fun},
 		{"data class Box(val n: Int, val inner: Inner?)\ndata class Inner(val f: (Int) -> Int)\n‸@ForHost\nval b: Box = Box(1, null)", "for-host", fun},
 		{"data class Box<T>(val t: T)\n‸@ForHost\nval b: Box<(Int) -> Int> = Box { n: Int -> n }", "for-host", fun},
+		{"sealed interface Way {\n    data object None : Way\n    data class By(val f: (Int) -> Int) : Way\n}\n‸@ForHost\nval w: Way = Way.None", "for-host", fun},
 	})
 	passes(t,
 		"data class Tree(val n: Int, val kids: List<Tree>)\n@ForHost\nval t: Tree = Tree(1, listOf())",
 		"interface Regime {\n    fun rate(n: Int): Int\n}\ndata class R(val r: Regime?)\n@ForHost\nval r: R = R(null)",
+		"sealed interface Way {\n    data object None : Way\n    data class Then(val next: Way) : Way\n}\n@ForHost\nval w: Way = Way.None",
 	)
 }
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
 	"reflect"
@@ -609,35 +610,46 @@ func TestEffect(t *testing.T) {
 			s.want("calls", s.calls, []string{id(1), id(2), id(3)})
 		}},
 		{"record deadlocks with another transaction: its transaction is run again, act is not, and the row is done", func(t *testing.T) {
-			e := bookCourier(3)
-			record, locked := e.Record, make(chan struct{}, 1)
-			e.Record = func(t kogo.Tx, v env, row dispatch, tracking string) kogo.Either[string, rt.Unit] {
-				kogo.Tx_Execute(t, "select 1 from parcel where id = $1 for update", id(1))
-				select {
-				case locked <- struct{}{}:
-				default:
-				}
-				kogo.Tx_Execute(t, "select 1 from parcel where id = $1 for update", id(2))
-				return record(t, v, row, tracking)
-			}
-			s := open(t, 3, e.Queue())
+			// Both share parcel and then each wants it alone, the other
+			// first. Postgres refuses the second to ask at once, with no
+			// deadlock_timeout to race, and hands the first the table as it
+			// ends the second, so record's rerun waits for the other's commit.
+			const share, alone = "lock table parcel in share mode", "lock table parcel in exclusive mode"
+			s := open(t, 3)
 			s.parcel(1, "1 High St", true)
-			s.parcel(2, "2 High St", false)
 			other, err := s.pool.Begin(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
-			other.Exec(ctx, "select 1 from parcel where id = $1 for update", id(2))
-			done := make(chan error)
-			go func() { // once record waits on parcel 2, wait on parcel 1: record's wait began first, so it is the one Postgres ends
-				<-locked
-				time.Sleep(300 * time.Millisecond)
-				_, err := other.Exec(ctx, "select 1 from parcel where id = $1 for update", id(1))
+			defer other.Rollback(ctx)
+			if _, err := other.Exec(ctx, share); err != nil {
+				t.Fatal(err)
+			}
+			shared, done := make(chan struct{}), make(chan error, 1)
+			go func() {
+				<-shared
+				_, err := other.Exec(ctx, alone)
 				if err == nil {
 					err = other.Commit(ctx)
 				}
 				done <- err
 			}()
+			e, pid, runs := bookCourier(3), other.Conn().PgConn().PID(), 0
+			record := e.Record
+			e.Record = func(t kogo.Tx, v env, row dispatch, tracking string) kogo.Either[string, rt.Unit] {
+				kogo.Tx_Execute(t, share)
+				if runs++; runs == 1 {
+					close(shared)
+					for waits := false; !waits; time.Sleep(5 * time.Millisecond) {
+						if err := s.pool.QueryRow(ctx, "select cardinality(pg_blocking_pids($1)) > 0", int32(pid)).Scan(&waits); err != nil {
+							panic(err)
+						}
+					}
+				}
+				kogo.Tx_Execute(t, alone)
+				return record(t, v, row, tracking)
+			}
+			s.r.List.Queues = []Queue[env]{e.Queue()}
 			s.want("outcome", s.at(0, "bookCourier"), Outcome_Done)
 			s.want("the other transaction", <-done, nil)
 			s.want("row", s.row(1), "attempts 0 done next +0 tracking T-1")
@@ -1251,7 +1263,7 @@ func TestLoop(t *testing.T) {
 			s := open(t, 3, j.Queue())
 			// The sessions of this test alone, by a name of its own.
 			name := fmt.Sprintf("lock lost %d", os.Getpid())
-			s.r.Db = kogo.NewDb(ctx, s.second(4, "application_name", name, "statement_timeout", "200", "lock_timeout", "200"))
+			s.r.Db = s.lockLimits("application_name", name, "statement_timeout", "200", "lock_timeout", "200")
 			until := func(what string, sql string, want int) {
 				t.Helper()
 				for waited, got := 0, -1; got != want; waited++ {
@@ -1270,7 +1282,9 @@ func TestLoop(t *testing.T) {
 			stopSecond, waitSecond := run(&second)
 			until("the second waits on it", locks, 11)
 			time.Sleep(300 * time.Millisecond) // past the statement and lock timeouts
-			s.exec(`select pg_terminate_backend(l.pid) from pg_locks l join pg_stat_activity a using (pid)
+			// Until that session has gone, the locks read as they did before it
+			// ends, and the first may still serve: so wait for its end.
+			s.exec(`select pg_terminate_backend(l.pid, 60000) from pg_locks l join pg_stat_activity a using (pid)
 				where l.locktype = 'advisory' and l.granted and a.application_name = $1`, name)
 			until("the second holds the lock, and the first waits on it", locks, 11)
 			for n := 1; n <= 8; n++ {
@@ -1286,7 +1300,7 @@ func TestLoop(t *testing.T) {
 		}},
 		{"a second runner's wait for a queue's lock past the session's transaction_timeout is no error", func(t *testing.T) {
 			s := open(t, 3, queueParcel(base).Queue())
-			s.r.Db = kogo.NewDb(ctx, s.second(4, "transaction_timeout", "200"))
+			s.r.Db = s.lockLimits("transaction_timeout", "200")
 			second := *s.r
 			stopFirst, waitFirst := run(s.r)
 			stopSecond, waitSecond := run(&second)
@@ -1740,6 +1754,23 @@ func (s *stage) second(max int32, set ...string) *pgxpool.Pool {
 	}
 	s.t.Cleanup(p.Close)
 	return p
+}
+
+// lockLimits gives a Db on a pool with set's settings, from which a
+// queue's lock makes its session. The pool's own connections drop its
+// timeouts: a job may outlast them on a loaded machine.
+func (s *stage) lockLimits(set ...string) kogo.Db {
+	cfg := s.second(4, set...).Config()
+	cfg.BeforeConnect = func(_ context.Context, c *pgx.ConnConfig) error {
+		maps.DeleteFunc(c.RuntimeParams, func(name, _ string) bool { return strings.HasSuffix(name, "_timeout") })
+		return nil
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.t.Cleanup(pool.Close)
+	return kogo.NewDb(ctx, pool)
 }
 
 // lossy gives a pool of one connection on the test's schema, through a

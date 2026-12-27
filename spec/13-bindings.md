@@ -180,9 +180,9 @@ stripe := khttp.Service{Headers: map[string]string{"Stripe-Version": app.StripeV
 
 - `@ForHost` goes on a top-level `val` that is neither private nor
   external, and on nothing else (`for-host`). The `val`'s type holds
-  no function, through a nullable, a type's arguments or a data
-  class's properties, since Go could call one with a `Db` of its own
-  (`for-host`). It is no marker (section 11): it demands nothing of a
+  no function, through a nullable, a type's arguments, a data
+  class's properties or a sealed interface's variants, since Go could
+  call one with a `Db` of its own (`for-host`). It is no marker (section 11): it demands nothing of a
   file that reads the `val`, and no marker is named `ForHost`
   (`marker`).
 - Two names that would meet in that package, as two packages'

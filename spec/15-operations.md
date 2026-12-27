@@ -108,7 +108,14 @@ an operation, a `Refused` that names the box it is about:
 - The environment is one type of the application's, the same for
   every fun of a list, its check and gates included: a data
   class of what lives as long as the server, the clock, the log and
-  the handles of outbound calls (sections 7, 12 and 13).
+  the handles of outbound calls (sections 7, 12 and 13). Every
+  request reaches what it holds, so it holds, anywhere in its type,
+  no function, no `Db` or `Tx`, and no data class but itself whose
+  constructor is marked, private or internal; else the list is a
+  compile error, `env-holds`, that names the property. The type is
+  read through a nullable, type arguments, a data class's and an
+  interface's properties and a sealed interface's variants. What a
+  value holds behind an interface is not seen.
 - A `Request` is `kogo.rpc.Request` (`prelude/rpc.kg`): the caller's
   cookies, headers and address.
 - The input is a wire type (15.4), or `Unit` for none, and `A` is a
@@ -586,9 +593,9 @@ a `SerializableTx`, or has one in a property or a type argument, at
 any depth. A nullable, a `List<DeskCall>`, a `Box<Tx>`, a variant of
 a sealed interface and a function's result each count. The type of
 the answer alone is read. A lambda that closes over a transaction,
-answered as a `() -> Int`, is not refused. A block handed a `Tx`
-assigns no `var` declared outside it (`var-in-tx`, 10.7), a
-transaction or any other.
+answered as a `() -> Int`, is not refused. The block assigns no `var`
+declared outside it (`var-captured`, section 7), a transaction or any
+other.
 
 ### 15.8 The printed table
 

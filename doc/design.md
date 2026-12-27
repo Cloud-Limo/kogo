@@ -449,8 +449,8 @@ configuration, open the pool, build the environment's handles, mount
 each list's handler at its path, write its routes, listen, and drain
 on a stop; or start the runner, or run a command. For cusoon2 it is
 about 315 lines, 230 of them code, of which about 95 grow with its
-services, its own keys and its routes (`doc/main.md`). Ports, paths
-and other routes, a webhook say, stay out of the language: a route is
+services, its own keys and its routes. Ports, paths and other routes,
+a webhook say, stay out of the language: a route is
 Go in `main` that calls an ungated operation of a list `main` does
 not serve to the browser (`doc/gates.md`, "Routes that are not
 operations"). There is no `fun main` and no `kogo serve`. A Go test
@@ -492,9 +492,10 @@ as `kogo emit` does its Go. The client
 that calls `fetch` is the application's: it depends on its cookies and
 its UI framework.
 
-**Origin and CSRF** are designed in `doc/origin.md` and not built. A
-list names its check, which the handler runs first for every request
-of the list, before the name's 404, the method's 405 and the body,
+**Origin and CSRF** are a list's check (spec 15.1, 15.3;
+`examples/27_origin.kg`, `examples/28_session.kg`). A list names its
+check, which the handler runs first for every request of the list,
+before the name's 404, the method's 405 and the body,
 in a read-only transaction of its own that it rolls back; the check
 compares the Origin, then the CSRF token. A list that names none is a
 type of its own (`rpc.Unserved`, its fields unexported) that only
@@ -505,38 +506,6 @@ that could not be read (`decisions.md`, 18 Nov 2026). Cookies are
 designed in `doc/gates.md` ("Ungated: logins and logout"), and
 the time limits of outbound calls in `doc/work.md`. Workers are
 designed there too, and built: `spec/18-workers.md`.
-
-## MVP steps
-
-The MVP is a real cusoon2 module, with SQL, that matches its Kotlin
-original exactly when run side by side and is served over typed RPC.
-It is done when all five steps are.
-
-1. The SQL pass, as a Go library and a command.
-2. Parser and checker for what the first ported module uses.
-3. Go emitter.
-4. Differential runs of ported modules against their Kotlin originals:
-   the invoice ledger, then suppliers and businesses with SQL.
-5. The server, as "The server" above has it: the `api` list, the Go of
-   `kogo.rpc`, the emitted table and `kogo ts`.
-
-The run is side by side: one file of cases, hand-picked edges and a few
-thousand random ones from a fixed seed, feeds both the Kotlin and the
-emitted Go. Every result is compared exactly: whole numbers digit for
-digit, a `Double` bit for bit, text character for character, `null`,
-lists in order, data classes field by field; a case that throws in
-Kotlin must panic in Kogo with the same message. There is no tolerance,
-and passing is zero differences beyond those accepted and owed, since
-the MVP stops at the comparison and replaces nothing. Each difference
-is a mistake in the port, a fault in the emitter or the prelude, one
-Greg accepts or one owed, both recorded (Ports). The first module is
-cusoon2's invoice ledger and pay arithmetic, which needs only the
-emitter's first slice; the second, once SQL runs, is suppliers and
-businesses, where the same result also means the same rows changed from
-identical copies of a database, with the clock and new ids supplied
-alike. The port, the drivers and the cases live in cusoon2, since
-nothing specific to it enters this repo, and the port names the cusoon2
-commit it matches.
 
 ## Keeping the general language open
 
@@ -553,6 +522,6 @@ commit it matches.
   over, as its pool, is a requirement, checked at start with a
   message that names it. The tables are in `prelude/http.kg`,
   `prelude/mail.kg` and spec 15.5 (the handler, the database handle); an
-  application's `main` is its own (`doc/main.md`).
+  application's `main` is its own (`doc/way.md`, "Go").
 - Bindings wrap Go libraries; they are declarations and compile to
   nothing.

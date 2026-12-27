@@ -361,11 +361,14 @@ func (h Http) call(e Endpoint, fields kogo.List[Field], again bool) (*Json, *fai
 	}
 	u.RawQuery = string(query)
 
-	sends := 0
+	sends, tried := 0, false
 	ctx, cancel := context.WithDeadline(context.Background(), h.serves.Within(h.s.Timeout))
 	defer cancel()
 	// A send has left once it has a connection to write on.
-	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { sends++ }})
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GetConn: func(string) { tried = true },
+		GotConn: func(httptrace.GotConnInfo) { sends++ },
+	})
 	req, err := http.NewRequestWithContext(ctx, e.Method, u.String(), bytes.NewReader(body))
 	if err != nil {
 		return nil, &failed{why: "the request could not be made: " + err.Error()}
@@ -404,7 +407,9 @@ func (h Http) call(e Endpoint, fields kogo.List[Field], again bool) (*Json, *fai
 	}
 	if err != nil {
 		f := &failed{left: sends > 0, why: h.reason(err, sends > 0)}
-		if h.serves.NoAnswer != nil {
+		// A request Go refuses to send, as for a header it cannot
+		// carry, says nothing of the service.
+		if h.serves.NoAnswer != nil && (tried || ctx.Err() != nil) {
 			h.serves.NoAnswer(h.base.Host, f.why)
 		}
 		return nil, f

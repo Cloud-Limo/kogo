@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"bytes"
+	"fmt"
 	"math"
 	"reflect"
 	"strings"
@@ -135,6 +136,15 @@ func TestStrict(t *testing.T) {
 	text := strings.Replace(job, `"a \"b\""`, `"\\ud800 \ud83d\ude00 \ufffd \\\ud83d\ude00"`, 1)
 	if j, err := read(text); err != nil || j.Notes != "\\ud800 😀 \ufffd \\😀" {
 		t.Errorf("%s reads as %q (%v)", text, j.Notes, err)
+	}
+	// Of data classes one in another 64 read, and one more does not:
+	// job is the first of them.
+	for levels, want := range map[int]string{63: "", 64: "is nested past 64 data classes: send fewer, one in another"} {
+		stops := strings.Repeat(`{"name":"z","back":`, levels) + "null" + strings.Repeat("}", levels)
+		_, err := read(strings.Replace(job, `{"name":"x","back":null}`, stops, 1))
+		if got := fmt.Sprint(err); want == "" && err != nil || !strings.HasSuffix(got, want) {
+			t.Errorf("%d stops in one another give %v, want %q", levels, err, want)
+		}
 	}
 	// A key given twice is read, the last counting (15.5).
 	text = strings.Replace(job, `"tip":7`, `"tip":7,"tip":9`, 1)

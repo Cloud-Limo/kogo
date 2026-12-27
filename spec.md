@@ -887,12 +887,13 @@ Partner`), whether it is a value or a statement.
 The server catches it at the request boundary, rolls the transaction back,
 logs it and answers 500 (section 15).
 
-A stack too deep or memory run out is no panic: Go ends the process,
-and everything in flight with it, where Kotlin fails the one request.
-So an operation bounds a number its caller sent, with `ensure`, before
-it drives a recursion or a loop that builds a text or a list. `padStart`,
-`randomString` and `randomDigits` panic on a length past 65,536, but
-nothing else is capped. An input's own size is bounded (15.4).
+A stack too deep or memory run out is no panic: the process ends, and
+everything in flight with it, where Kotlin fails the one request. So an
+operation bounds a number its caller sent, with `ensure`, before it
+drives a recursion, a loop that builds a text or a list, or the length
+of a `padStart`, `randomString` or `randomDigits`. Those three panic on
+a length past 65,536; nothing else that builds is capped. A text doubled
+30 times is enough, so a short list can drive a loop too far as well.
 
 There is no `try`, `catch`, `finally`, `throw`, `runCatching` or
 `Either.catch`, and no exception types.

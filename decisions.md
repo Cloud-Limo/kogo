@@ -4279,8 +4279,9 @@ for the two tables in spec 15.5; the new rows were the agent's to choose.
   pgxpool's own `ShouldPing`, since without it a dead connection is a 503, not a wrong
   answer.
 - **The pause before a rerun is held by a ceiling on reruns**: a request that conflicts
-  every time reruns at most 20 times in 50 ms (575 with no pause, tried). Not taken:
-  a clock handed to `InTx`, which `doc/remains.md` still lists.
+  every time reruns at most 60 times in 500 ms (165 or more with no pause, tried on a
+  loaded machine). It was 20 in 50 ms, in which a loaded machine might not rerun once.
+  Not taken: a clock handed to `InTx`, which `doc/remains.md` still lists.
 - **`doc/remains.md` keeps the half of its line on the clock**: the handler still reads
   the system clock for its limit and the pause, and nothing here changes that.
 - **The test database's default zone is `Pacific/Chatham`, not UTC** (`mise run testdb`;

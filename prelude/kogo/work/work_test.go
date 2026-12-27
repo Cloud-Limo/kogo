@@ -741,10 +741,13 @@ func TestEffect(t *testing.T) {
 				kogo.Tx_Execute(t, "update parcel_dispatch set tracking = 'no depot' where id = $1 and id = $2", row.Id, id(1))
 				return prepare(t, v, row)
 			}
+			var read, given string // the runner's columns of the row last read, and of the one failed is handed
+			e.Select = "select id, parcel_id, concat_ws(' ', failed, claimed_at is null, attempts) from parcel_dispatch"
+			e.Read = func(scan kogo.Scan) (d dispatch) { scan(&d.Id, &d.ParcelId, &read); return d }
 			var names []any // the row's, on a line that failed logs
 			failed := e.Failed
 			e.Failed = func(t kogo.Tx, v env, row dispatch, why Failure) rt.Unit {
-				names = v.Courier.Log
+				names, given = v.Courier.Log, read
 				return failed(t, v, row, why)
 			}
 			s := open(t, 3, e.Queue())
@@ -755,6 +758,7 @@ func TestEffect(t *testing.T) {
 			row, _, _ := strings.Cut(s.row(1), ": ERROR")
 			s.want("row", row, "attempts 1 failed next +0 Failure_NotMade (prepare's transaction failed")
 			s.want("failed's names", names, []any{"queue", "bookCourier", "id", id(1)})
+			s.want("failed's row, as it stands once failed: failed, unclaimed, attempts", given, "t t 1")
 			s.want("the row behind it", s.at(0, "bookCourier"), Outcome_Done)
 			s.want("calls", s.calls, []string{id(2)})
 			s.want("alerts", len(s.alerts), 1)

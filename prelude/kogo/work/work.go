@@ -836,7 +836,7 @@ const stopped = "the worker stopped between the claim and the record: act may ha
 
 func (e Effect[Env, V, Row, P, R]) serve(r *Runner[Env], v V) Served {
 	began, now := time.Now(), r.now()
-	// The first transaction: claim, prepare, and mark the row claimed.
+	// The first transaction: claim, mark the row claimed, and prepare.
 	var c *claimed
 	var h *held[Row, P]
 	var out Outcome

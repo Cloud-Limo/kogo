@@ -279,8 +279,11 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   transaction with the outcome that step's panic has: before `act` as
   `Failure.NotMade`, after it as `Failure.Unrecorded`, and a claim
   abandoned at its last attempt as `Failure.Exhausted`, each with its
-  alert (DEV-1563, DEV-1572). A living runner never leaves a row
-  claimed, and never leaves first in line a row it cannot serve. Where
+  alert (DEV-1563, DEV-1572). There `failed` and `recovery` are handed
+  the row as it stands once failed, its `failed` true and its
+  `claimed_at` null where the data class names them; elsewhere, as it was
+  read before, the row its step had (DEV-2255). A living runner never
+  leaves a row claimed, nor first in line a row it cannot serve. Where
   that fresh transaction fails too, as where a deferred constraint
   refuses at the commit what `failed` wrote, the row is failed in one
   more that calls neither `failed` nor `recovery`, with its alert, and

@@ -18,6 +18,7 @@ gitleaks dir "${scan[@]}" "$t"
 n=$(git rev-list --count origin/main..HEAD)
 [ "$n" -gt 0 ] || { echo "leaks: no commits in origin/main..HEAD; run it on the PR's branch" >&2; exit 1; }
 # From the git directory, where a branch's .gitleaksignore and
-# .gitattributes are not read.
+# .gitattributes are not read, and with the diff git leaves out of a
+# binary file and of a merge.
 cd "$(git rev-parse --absolute-git-dir)"
-gitleaks git "${scan[@]}" --log-opts="origin/main..HEAD" .
+gitleaks git "${scan[@]}" --log-opts="--text --remerge-diff origin/main..HEAD" .

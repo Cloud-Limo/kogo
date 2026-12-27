@@ -21,4 +21,4 @@ n=$(git rev-list --count origin/main..HEAD)
 # .gitattributes are not read, and with the diff git leaves out of a
 # binary file and of a merge.
 cd "$(git rev-parse --absolute-git-dir)"
-gitleaks git "${scan[@]}" --log-opts="--text --remerge-diff origin/main..HEAD" .
+gitleaks git "${scan[@]}" --log-opts="--text --diff-merges=first-parent origin/main..HEAD" .

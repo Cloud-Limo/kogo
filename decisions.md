@@ -6998,9 +6998,7 @@ DEV-1542 and DEV-1545, whose entries were deleted (DEV-2128).
 - **A claim abandoned at its last attempt, whose failing transaction
   fails outside its step**, is failed in one of its own as
   `Failure.Exhausted`, not as `NotMade`: that transaction's step is no
-  `prepare`, and `act` may have been called. Its `attempts` then reads
-  one more than the claims, since that transaction counts as the
-  others do. Not taken: a second statement for the count.
+  `prepare`, and `act` may have been called.
 - **18.7's bullet for a write that must be made once** is turned round
   for `Act.More`: two writes of one effect, the first answering `More`
   with the id of a thing acted on at most once. It no longer says such a
@@ -10911,6 +10909,28 @@ Reopens if a program needs a longer text of one of the three.
   or a template of its data class, as in Kotlin, and the spec says so
   (the lead's ruling). Not taken: refusing it, 8 lines, where Kotlin
   passes.
+
+## A reset pasted twice, and a lock's session that stops answering (DEV-2278), 27 Dec 2026
+
+DEV-2226's findings 4 and 5, both ruled by Greg on DEV-2269.
+
+- **The reset statement ends `and failed`**: pasted again while its row
+  was being served, it cleared the claim, and `act` was called a third
+  time at `attempts 1`. A paste repeated is not the person's word twice.
+- **A lock's session that stops answering is mended, not a limit of
+  18.7**, since the queue was then served by nobody and nothing said so,
+  for up to 2 hours. The runner gives the session 5 seconds to answer,
+  logs, and waits for the lock on a new one. It does not serve meanwhile,
+  so the queue still has one worker.
+- **The lock's session sets `tcp_user_timeout` beside its keepalives.**
+  TCP sends no keepalive while a segment is unacknowledged, so a path
+  lost with Postgres's answer to a ping on it would leave the session to
+  the kernel's retransmissions, about 15 minutes. On Linux it also
+  replaces the keepalives' count, so none is set. Not taken: the
+  keepalives alone.
+
+Reopens if a database is so slow that 5 seconds is no sign of a lost path.
+
 ## Go's standard logger is sent nowhere (DEV-2279), 27 Dec 2026
 
 - **Making a `kogo.http` handle sends Go's standard logger nowhere, for

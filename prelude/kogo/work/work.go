@@ -298,10 +298,11 @@ func (r *Runner[Env]) Pass(queue string) []Served {
 // made it on. A loop holds its queue's lock, which a second runner's
 // loop waits on, so that a queue has one worker. Before each pass it
 // asks whether the lock's session still lives, and where it does not,
-// as after the database's restart, takes the lock again and serves
-// nothing of its queue until it holds it. It sends each alert that
-// takes no Tx once the row's serving is over. It panics before it
-// serves a row on a pool kogo.CheckDb refuses.
+// as after the database's restart, or gives no answer in 5 seconds,
+// takes the lock again and serves nothing of its queue until it holds
+// it. It sends each alert that takes no Tx once the row's serving is
+// over. It panics before it serves a row on a pool kogo.CheckDb
+// refuses.
 func (r *Runner[Env]) Run(ctx context.Context) {
 	if r.Wait == nil {
 		panic("the runner has no Wait: hand it work.Sleep")
@@ -319,9 +320,13 @@ func (r *Runner[Env]) Run(ctx context.Context) {
 			defer func() { lock.Release() }()
 			idle := 10 * time.Millisecond
 			for ctx.Err() == nil {
-				if !lock.Held(ctx) {
+				if err := lock.Held(ctx); err != nil {
 					if lock != nil && ctx.Err() == nil {
-						r.Log.Error("work: the queue's lock ended with its session, and is taken again before a row is served", "queue", q.Name)
+						why := "ended with its session"
+						if errors.Is(err, context.DeadlineExceeded) {
+							why = "is in doubt, its session giving no answer in 5 seconds"
+						}
+						r.Log.Error("work: the queue's lock "+why+", and is taken again before a row is served", "queue", q.Name, "error", err.Error())
 					}
 					lock.Release()
 					if lock = r.hold(ctx, q.Name); lock == nil {
@@ -709,13 +714,14 @@ func (e Effect[Env, V, Row, P, R]) row(t kogo.Tx, id any) Row {
 // Reset is the statement that offers a failed row of table again. It
 // says no time: the row was due when it failed, so it is due still. An
 // id with a backslash is an E'...', which every session reads alike,
-// whatever its standard_conforming_strings.
+// whatever its standard_conforming_strings. Pasted again once the row
+// is offered, it changes nothing: the row may be a worker's by then.
 func Reset(table, id string) string {
 	quoted := "'" + strings.ReplaceAll(id, "'", "''") + "'"
 	if strings.Contains(id, `\`) {
 		quoted = "E" + strings.ReplaceAll(quoted, `\`, `\\`)
 	}
-	return fmt.Sprintf("update %s set failed = false, attempts = 0, claimed_at = null, last_error = null where id = %s", table, quoted)
+	return fmt.Sprintf("update %s set failed = false, attempts = 0, claimed_at = null, last_error = null where id = %s and failed", table, quoted)
 }
 
 // fail marks the row failed at the count attempts, in one update: a
@@ -804,11 +810,13 @@ func (e Effect[Env, V, Row, P, R]) apart(r *Runner[Env], v V, p any, c *claimed,
 	}
 	r = r.after(p).serving(time.Time{}, "queue", e.Name, "id", c.text)
 	cause = fmt.Sprintf("%s: %v", cause, p)
+	attempts := int(c.attempts) + 1 // the claim's own, rolled back or not
 	var why Failure = Failure_Unrecorded{Why: cause}
 	if out == Outcome_NotMade {
 		why = Failure_NotMade{Why: cause}
 	} else if out == Outcome_Exhausted {
 		why = Failure_Exhausted{Why: cause}
+		attempts-- // a claim abandoned at its last attempt, which was counted
 	}
 	var served Served
 	fail := func(t kogo.Tx) Served {
@@ -816,7 +824,7 @@ func (e Effect[Env, V, Row, P, R]) apart(r *Runner[Env], v V, p any, c *claimed,
 		if !kogo.Tx_Exists(t, "select from "+e.Table+" where id = $1 and done_at is null and not failed and "+still+" for update", append([]any{c.id}, args...)...) {
 			return Served{Outcome: Outcome_Broken}
 		}
-		failed, alert := e.fail(r, t, c, int(c.attempts)+1, nil, why, cause, out)
+		failed, alert := e.fail(r, t, c, attempts, nil, why, cause, out)
 		return Served{Outcome: failed, Alert: alert}
 	}
 	for {

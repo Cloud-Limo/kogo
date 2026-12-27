@@ -1176,9 +1176,9 @@ action fun opsAlert(env: Env, alert: Alert): Either<SmtpFailure, Unit> =
   that resets an effect's row, which the runner knows; the sentence
   round them is the application's. It names no time, so a reset row
   is due at once: `update <table> set failed = false, attempts = 0,
-  claimed_at = null, last_error = null where id = '<id>'` (as the
-  sketch built it; not taken: `next_attempt_at = now()`, the
-  database's clock). The statement has `act` called again, so a
+  claimed_at = null, last_error = null where id = '<id>' and failed`
+  (as the sketch built it, and `and failed` since DEV-2278; not taken:
+  `next_attempt_at = now()`, the database's clock). The statement has `act` called again, so a
   queue's recovery words say when it is safe to run.
 - **The words and the statement meet in the alert function.** A
   queue's recovery words refer to "the reset statement below", and

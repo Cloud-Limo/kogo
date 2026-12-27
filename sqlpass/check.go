@@ -52,7 +52,7 @@ func (t Type) String() string {
 type Column struct {
 	Name     string
 	Type     Type
-	Postgres string // Postgres's name for its type, as "character varying", and a domain's own for a column read as it is
+	Postgres string // Postgres's name for its type, as "character varying", and a domain's own for a column read as it is; empty for a composite type's field
 	Nullable bool
 	Joined   bool
 	Joins    []string

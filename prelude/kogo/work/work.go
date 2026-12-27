@@ -92,7 +92,7 @@ type Alert struct {
 	Queue    string   `kogo:"queue"`
 	Table    *string  `kogo:"table"` // null for a job
 	Id       *string  `kogo:"id"`    // null for a job
-	Row      string   `kogo:"row"`   // the row's data class as text
+	Row      string   `kogo:"row"`   // the row as text, or what prelude/work.kg says stands for it
 	Cause    string   `kogo:"cause"`
 	Recovery *string  `kogo:"recovery"`
 	Reset    *string  `kogo:"reset"` // null for a job

@@ -1101,7 +1101,8 @@ func TestJob(t *testing.T) {
 }
 
 // textless serves a job whose row is what, which has no text, where
-// its run panics, and then where its failed does too.
+// its run panics and its failed does too, and then where its run alone
+// does.
 func textless[Row any](t *testing.T, what Row, says string) {
 	t.Helper()
 	j, broken := queueParcel(base), false
@@ -1121,6 +1122,8 @@ func textless[Row any](t *testing.T, what Row, says string) {
 			return j.Failed(t, e, *j.Next(t, e), why)
 		},
 	}.Queue())
+	var log strings.Builder
+	s.r.Log = slog.New(slog.NewTextHandler(&log, nil))
 	s.parcel(1, "nowhere", false)
 	broken = true
 	s.want("outcome where failed panics too", s.at(0, j.Name), Outcome_Broken)
@@ -1129,6 +1132,7 @@ func textless[Row any](t *testing.T, what Row, says string) {
 	s.want("alerts", len(s.alerts), 1)
 	s.want("the alert's row: "+s.alerts[0].Row, strings.HasPrefix(s.alerts[0].Row, says), true)
 	s.want("its cause", s.alerts[0].Cause, "no depot serves nowhere")
+	s.want("the log lines that say why", strings.Count(log.String(), says), 3)
 	s.want("again", s.at(0, j.Name), Outcome_Idle)
 }
 

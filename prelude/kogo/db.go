@@ -23,8 +23,8 @@ import (
 // Db, Tx and the Go behind spec.md section 10: the five calls, db.tx
 // and tx.atomically, over the Postgres driver. Each handle holds the
 // request's context (doc/design.md, "The emitter"). What Postgres or
-// the driver refuses is a bug (section 8): a panic whose value is the
-// driver's error.
+// the driver refuses is a bug (section 8): a panic whose value wraps the
+// driver's error (fromDriver).
 
 // A Db is a connection pool, as one request sees it.
 type Db struct {
@@ -86,8 +86,8 @@ func (l *Lock) Release() {
 // of the program's: Postgres shutting down or ending the session
 // (SQLSTATE 57P01 to 57P05), a connection failure (class 08), the
 // driver's word that the connection is closed or could not be made,
-// and the network's error or the stream's end where an answer was
-// awaited. A commit that ends so may have been made. It is the
+// and the network's error or the stream's end where the driver gave
+// it, and not an application's own Go. A commit that ends so may have been made. It is the
 // server's test for a 503 (spec/15-operations.md 15.5) and the
 // runner's for a row left owed (spec/18-workers.md 18.4). A statement
 // that Postgres cancels (57014) leaves the connection alive, and is
@@ -101,7 +101,8 @@ func Ended(panicked any) bool {
 		code = pg.Code
 	}
 	return strings.HasPrefix(code, "57P") || strings.HasPrefix(code, "08") || errors.Is(err, pgconn.ErrConnClosed) ||
-		errors.As(err, new(*pgconn.ConnectError)) || errors.As(err, new(net.Error)) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF)
+		errors.As(err, new(*pgconn.ConnectError)) ||
+		errors.As(err, new(fromDriver)) && (errors.As(err, new(net.Error)) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF))
 }
 
 // Outlasted says whether panicked is a session's time limit
@@ -161,10 +162,17 @@ type Tx struct {
 
 func must[T any](v T, err error) T {
 	if err != nil {
-		panic(err)
+		panic(fromDriver{err})
 	}
 	return v
 }
+
+// fromDriver marks an error as the driver's: it gives the network's
+// error and the stream's end bare, as an application's own Go may
+// panic with for a file cut short, and Ended tells the two apart.
+type fromDriver struct{ error }
+
+func (e fromDriver) Unwrap() error { return e.error }
 
 // Db_Tx is db.tx { } where the enclosing fun returns no
 // Either: it commits when block returns and rolls back when block
@@ -500,9 +508,9 @@ func NotNull[T any](p *T, column string) T {
 // type only when it has been told of the type, and is told once for
 // each connection. citext is an extension's, so the driver is told of
 // that too. A name is as Postgres writes it, quoted where it must be,
-// and is found on the connection's search path; the driver is told of
-// the type by its schema and its name in the catalog, and then by the
-// name as written, so that it is not told again.
+// and is found on the connection's search path; the driver looks it up
+// the same way, but keeps the type by its name in the catalog, so it is
+// told of it by the name as written too, and is not told again.
 func Tx_Known(this Tx, names ...string) Tx {
 	conn := this.tx.Conn()
 	types := conn.TypeMap()
@@ -514,18 +522,16 @@ func Tx_Known(this Tx, names ...string) Tx {
 	if !known("citext") && conn.QueryRow(this.ctx, "select oid from pg_type where typname = 'citext'").Scan(&citext) == nil {
 		types.RegisterType(&pgtype.Type{Name: "citext", OID: citext, Codec: pgtype.TextCodec{}})
 	}
-	var found []string
-	must(0, conn.QueryRow(this.ctx, `select array_agg(coalesce(n.nspname || '.' || t.typname, '') order by u.i)
-		from unnest($1::text[]) with ordinality u(name, i)
-		left join pg_type t on t.oid = to_regtype(u.name)
-		left join pg_namespace n on n.oid = t.typnamespace`, names).Scan(&found))
-	if i := slices.Index(found, ""); i >= 0 {
+	var found []uint32
+	must(0, conn.QueryRow(this.ctx, `select array_agg(coalesce(to_regtype(u.name)::oid, 0) order by u.i)
+		from unnest($1::text[]) with ordinality u(name, i)`, names).Scan(&found))
+	if i := slices.Index(found, 0); i >= 0 {
 		panic("Postgres has no type " + names[i] + " on this connection's search path")
 	}
-	must(conn.LoadTypes(this.ctx, found)) // which tells the driver of each
-	for i, name := range found {
-		t, _ := types.TypeForName(name)
-		types.RegisterType(&pgtype.Type{Name: names[i], OID: t.OID, Codec: t.Codec})
+	must(conn.LoadTypes(this.ctx, names)) // which tells the driver of each
+	for i, oid := range found {
+		t, _ := types.TypeForOID(oid)
+		types.RegisterType(&pgtype.Type{Name: names[i], OID: oid, Codec: t.Codec})
 	}
 	return this
 }
@@ -574,9 +580,10 @@ func (d Decimal) NumericValue() (pgtype.Numeric, error) {
 }
 
 // decimals has the driver read a numeric into a Decimal by a codec of
-// its own, alone and in an array, once for each connection. The
-// driver's own reads a zero, which Postgres sends with no digits, as
-// 0 whatever its scale; this one reads 0.00 for a zero of scale 2.
+// its own, alone and in an array, once for each connection. Before pgx
+// v5.14 the driver's own read a zero, which Postgres sends with no
+// digits, as 0 whatever its scale; this one reads 0.00 for a zero of
+// scale 2. From v5.14 the driver's does too, and this is not needed.
 func decimals(types *pgtype.Map) {
 	if t, ok := types.TypeForOID(pgtype.NumericOID); ok {
 		if _, ours := t.Codec.(numericCodec); ours {

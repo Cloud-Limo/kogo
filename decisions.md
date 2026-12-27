@@ -1,5 +1,10 @@
 # Kogo decisions
 
+Greg is Kogo's author, whose word settles what the language is. cusoon2 is a private booking and
+invoicing application, the first ported to Kogo, from Kotlin: "the port" and "the Kotlin" are its.
+"The lead" is the agent session that directs the work and rules on what Greg does not.
+A `DEV-` key names an issue in a private tracker: it dates and groups work, and opens nothing here.
+
 Each entry: what was decided, why, and what would reopen it. Six papers, `doc/main.md`,
 `doc/charge.md`, `doc/origin.md` and `doc/remains.md`, which entries cite, and `doc/measured.md`
 and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MVP steps" of
@@ -152,23 +157,12 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   UTF-16 units stays: it was about 60 lines, so never required to differ. Signs this is
   going wrong: unsafe code or cgo; a Go workaround for each new feature and not only at
   the edges; the list in spec 12 outgrowing a page.
-- **The first module run side by side is cusoon2's invoice ledger and pay arithmetic; the
-  second, suppliers and businesses** (15 Nov 2026; `doc/design.md` "MVP steps"). The ledger
-  is pure, so it needs only the emitter's first slice; it is where a silent difference in
-  rounding costs money; one of cusoon2's 127 test files names any of its functions; and
-  stage 1 ported it, so redoing the port measures what the decisions since cost. Not
-  taken first: the pricing engine, pure but built on `object`s and a generic bounded by
-  `Enum`, which would test porting more than the emitter.
 - **"Same result" is exact, with no tolerance, over one shared file of cases**
   (15 Nov 2026). A ledger one cent out is wrong, and a tolerance hides what the run is
   for. Checking that a `Double` can match bit for bit already found two places where Go
   differs: it may fuse a multiply and an add, and its conversion of an out-of-range
   `Double` to a whole number depends on the processor. Not taken: a handful of cases by
   eye; cents within one.
-- **The comparison lives in cusoon2, pinned to a commit of it** (15 Nov 2026). The Kotlin
-  half must, since it calls cusoon2's code, and the port is cusoon2's code in another
-  language; `poc-rs` is the precedent. Not taken: a third repo, which spreads one
-  experiment over three; the stage-1 directory, which is not a repository.
 - **The MVP is served over typed RPC** (15 Nov 2026; `doc/design.md` "MVP steps"). It
   is a real cusoon2 module, with SQL, that matches its Kotlin original exactly side by
   side and answers HTTP requests through an `api` list; the server is its fifth step.
@@ -446,8 +440,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   checking over this.
 - **A name or a path of properties narrows** (15 Nov 2026, reopened 14 Dec 2026; spec 4):
   a local `val`, a parameter or `this`, or a path of a data class's constructor `val`s read
-  from one, by `!= null`, `== null` and `is`, through `&&`, `||` and `!`, and for the rest
-  of a block when the other branch cannot finish. Neither a name that narrows nor such a
+  from one, but an `Either`'s `value` (DEV-2260), by `!= null`, `== null` and `is`,
+  through `&&`, `||` and `!`, and for the rest of a block when the other branch cannot finish. Neither a name that narrows nor such a
   path ever changes, so nothing learned is ever forgotten; Kotlin's version is large
   because it follows `var`s and asks which properties are stable, and Kogo knows by the
   declaration. In the checker a path is a name of its own in what a test shows, so every
@@ -599,29 +593,6 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   named `Outcome` is. Not taken: a list of TypeScript's global names to refuse, which is
   long, changes with TypeScript, and only `Record` was ever written. Reopen if the file
   must name another built-in.
-- **Kogo's async runs are `opus medium 40m`, `fable high 40m` for heavy design** (16 Nov
-  2026). Greg set these for Kogo, reviews included at 40m; cusoon2's `pr opus high 40m` is
-  cusoon2's default, not Kogo's. The pipeline's `doc/lead.md` has the table.
-- **The Linear tasks run from `~/Dev/pipeline`** (17 Dec 2026, DEV-1854), the pipeline's
-  checkout on `main`: the tasks, the steps and the lead's, clerk's and guide's pages moved
-  to `Cloud-Limo/pipeline`, and `AGENTS.md` sends a session to `../pipeline/steps.md`.
-  Before it, from 16 Nov 2026, they ran from `~/Dev/cusoon2-tasks`, a cusoon2 checkout on
-  `renew`, which stays for `test-kogo` and cusoon2's gates. Not taken: a copy of the steps
-  in each `AGENTS.md`, held by a check. Reopen if a product needs a step the other does
-  not.
-- **The lead merges** (16 Nov 2026). The step after a Review is Fix, which pushes and ends
-  with a `Fixed:` comment, the issue still In Review; the lead reads the fix commits, runs
-  the tests and merges. A Review covers the original diff, and the lead answers for what
-  merges, so the one step that cannot be undone is the lead's; a fixing session that meets
-  a choice it should not make has somewhere to stop, and an async fix run ends In Review
-  like every other run. Not taken: the fixing session merges, as first written (DEV-858),
-  which merges commits nobody else has read. Reopen if waiting for a lead session holds
-  merges up. Reopened 20 Nov 2026: the poller merges, below, and "the lead" of the next two
-  entries is now the poller.
-- **The lead merges a PR with nothing left to change** (16 Nov 2026, lead's ruling on
-  DEV-861). On a `Review:` or `Ruling:` that leaves nothing to change and that it agrees
-  with, the lead runs the tests and merges at the reviewed sha, without a `Fixed:`. Not
-  taken: a Fix session that changes nothing, which adds a step and no reader.
 - **The lead approves a prelude name Kotlin has, with Kotlin's meaning** (16 Nov 2026,
   Greg; DEV-889). A name a port needs that the spec does not list, from Kotlin's standard
   library or `java.time`, wanted with exactly Kotlin's meaning, is the lead's to approve and
@@ -632,186 +603,6 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   every unlisted name to Greg, which makes him the bottleneck for names with nothing to
   choose; any name at the port's own word, which lets the prelude grow unseen. Reopen if
   an approved name turns out to differ from Kotlin's.
-- **The lead hands over through the issues** (16 Nov 2026, Greg and the lead). Each agreed
-  next step is on its issue before a lead session ends, as a launch comment, a `Ruling:` or
-  a `Lead:` comment, so a new lead needs only the board. Not taken: a handover note or
-  document, which is a second copy of the board. Reopen if an agreed step has no issue to
-  go on.
-- **cusoon2 and Kogo follow one set of steps** (18 Nov 2026, Greg; DEV-917). The Workflow
-  of each repository's `AGENTS.md` is one text between markers, the same in both but for
-  where a step works (a worktree per issue here, a clone with its stack in cusoon2) and who
-  merges (the lead here; in cusoon2 Greg, after the lead says it is ready). Every step's
-  comment goes in full on the PR and its first line on the issue, and an agent files into
-  Todo in the project of the repository the work lands in, cusoon2's in Cloud Limo
-  Relaunch. A Zed session on cusoon2 had loaded cusoon2's steps, which posted a handoff on
-  the issue alone and had no Code review or Fix, whatever a `Lead:` comment said. Taken by
-  the lead where Greg's table was silent: cusoon2's `linear-file` now defaults to Todo and
-  requires `--project`, since its docstring called Triage the rule and an issue in no
-  project shows on no board; cusoon2's `launch` keyword goes, as launching is the lead's
-  (`doc/lead.md`); cusoon2 work with no stack to run, docs and scripts, may take a worktree.
-  A session loads the `AGENTS.md` of the branch its folder is on, so until no open cusoon2
-  branch predates this, a `Lead:` comment for one sends the session to `renew`'s Workflow
-  first (the lead's ruling on the review, 18 Nov 2026). Not taken: one file both repositories link, which a session on either would have to
-  find outside its own repository; Triage as the default, which files a forgotten
-  `--state` where only Greg looks. Reopen if the two repositories' steps need to differ
-  in more than the two rows.
-- **The lead labels runs, and a run's comment lands in full once** (18 Nov 2026, Greg;
-  DEV-919). `lin launch` posts the launch comment, then adds `agent`; the lead lists every
-  labelled issue, running or queued, after the boxes of each reply. The lead labels the
-  speculative runs too, up to three a night (Ruling on DEV-919's Review); `--no-label`
-  is for a brief posted before it is ready. Not taken: Greg picking them, a manual gate
-  he dropped. A run's comment goes whole on its PR and its first line on the issue; the
-  wrapper's rule and the run VM's setup are recorded in cusoon2's
-  `doc/plans/async-agent-runs.md`. A `Lead:` comment that nothing has followed is changed
-  with `commentUpdate`, not restated. Not taken: a `lin comment --edit`, until a lead
-  still reposts. Reopen if the labelled list grows past what Greg can check.
-- **Todo is soon, Backlog is parked** (18 Nov 2026, Greg; DEV-919). Todo holds only what
-  is meant to start within days; anything else is in Backlog, with a `Lead:` comment whose
-  first line says what brings it back, and the lead moves it when that happens or Greg
-  says so. An agent files to Todo what is ready and to Backlog what waits. Not yet holds
-  at most three rows, moves that wait on running work or a question just asked; a step
-  of the lead's own after a run is not a row, since the labelled line already says the
-  run is out (Ruling on DEV-919's Review). Not taken: letting the cap give way to running
-  work, or showing three of more rows. `lin list backlog` prints the parked issues as the
-  board prints the open ones, which the lead took so that what brings each back is read,
-  not remembered. Not taken: due dates, a milestone per day. Since 3 Dec 2026 (Greg;
-  DEV-1508) a label of the group `Waits on`, a `Parked:` line or both say it, not a `Lead:`
-  comment: cusoon2's `doc/plans/linear-workflow.md`, "The Backlog", has the reasons.
-- **The poller runs the pipeline and merges; the lead decides** (20 Nov 2026, Greg;
-  DEV-999; without a clerk since 26 Dec 2026, DEV-2159).
-  The lead of 19 Nov made 283 calls in 3.5 hours and its context grew from 29k to 640k
-  tokens, each call reading all of it again; 55% of the calls were pipeline work set off
-  by background waits. So that work goes to the poller (`lin clerk`, DEV-1000), which is
-  code (the pipeline's `doc/pipeline.md`, The poller); the lead lasts one sitting, is
-  woken only by Greg and never waits. Until 26 Dec 2026 the poller started a clerk for
-  each event, one `claude -p` on Opus at medium effort: the points below, and the other
-  entries that name the clerk, were chosen for that session and are kept as its record;
-  what the poller still does of them is in the pipeline's `doc/pipeline.md`.
-  Greg's: the poller merges a Kogo PR when its check and final read pass and nothing is
-  Open, and otherwise hands it on; a cusoon2 PR stays his to merge, after the poller says
-  it is ready; what the poller hands on carries the label `lead` and waits for his next
-  "Lead", with no notification. Taken here, where the issue was silent or said otherwise:
-  - `Ruling:` starts a clerk too, with `Handoff:`, `Review:` and `Fixed:`: the table's
-    rows after a Ruling are a Fix or a merge, both the clerk's. Not taken: the lead
-    launching the Fix, which leaves a Ruling with nothing to change no one to merge it.
-  - The clerk leaves alone an issue labelled `lead`, but for its PR merging, and takes it
-    up from its newest comment when the label goes. So the label has a rule: the lead can
-    post a Ruling and then a `Lead:` comment keeping the Fix in Zed with no clerk starting
-    between the two, and can hold a whole issue. Not taken: the newest comment alone,
-    which the poll can read between two posts.
-  - The clerk starts in `~/Dev/kogo`, not in the issue's worktree as the issue said: a
-    run's handoff has no worktree in this VM, a cusoon2 worktree has no `doc/clerk.md`,
-    and a branch's copy may be stale. It makes the worktree when it merges.
-  - One clerk at a time: two merges would share `kogo_test`. Not taken: a lock for each
-    issue, as DEV-1000 first said. Reopened 26 Nov 2026 (DEV-1234): a `Handoff:`'s
-    clerk, and a `Review:`'s that counts a fix or a question, run beside the others,
-    since neither reaches Merging; every other clerk still runs alone, and an issue
-    never has two.
-  - What is handed on takes the place of the step, and is raised once, on the Review: the
-    review is always launched, and a Budget outgrown, a `spec.md` change and new work are
-    all in one `Clerk:` comment with the Questions, which one Ruling answers. Not taken:
-    raising them on the Handoff, which holds the review until Greg next says "Lead".
-  - A `Clerk:` comment is on the issue in full, where the lead reads it without the PR.
-  - A merge is its own event: the clerk that merges posts `Merged:` and exits, and the
-    clerk the merge starts tidies and moves to Todo what waited on it, the same for a PR
-    Greg merged. Not taken: tidying when a lead starts, which no longer happens daily.
-  - The cap is `--max-budget-usd 5`, a guess at several times a merge step; set it from
-    the first days' log.
-  - The clerk hands on a Fix it doubts as well as a Won't fix, where the issue named only
-    the second: a wrong Fix is made by the next run, a wrong Won't fix only left.
-  - No statusline, which the issue left optional: nothing here could show that Zed's
-    agent panel draws one, and the poller's log can give each clerk's cost.
-  - A step's comment counts only from an owner, member or collaborator, and only when its
-    first line is the one on the issue (the Review, 20 Nov): Kogo is public, anyone may
-    comment on its PRs, and the clerk quotes a Ruling into a brief and merges unattended.
-    Any other is handed on. Not taken: trusting the PR's comments as a lead reading them
-    did. A run reading its PR has the same hole, which is cusoon2's launcher's.
-  - An issue that fits no row of the clerk's table is handed on, so none is nobody's
-    (the Review): the table's last row had taken anything else and exited.
-  - The poller pulls `~/Dev/kogo` before it starts a clerk, and its first poll records
-    what is there and starts none (Greg's Ruling 10): else a change to `doc/clerk.md` is
-    read one event late, and starting the poller starts a clerk for every open issue.
-  - The sizes stand (Ruling 8): `doc/lead.md` 246 lines for about 170, `doc/clerk.md`
-    221 for about 120, Rulings 11 to 18 included. What is over is written once and repeats nothing. Not taken:
-    cutting the cusoon2 paragraph of Merging or Talking to Greg.
-  - This PR waits for DEV-1000 and the two merge on one day (Ruling 9), since
-    `doc/clerk.md` describes a poller not yet built: DEV-1000 is built to this branch,
-    what the build proves wrong comes back here as a second Ruling and Fix, and the
-    clerk's own command line, run once by hand, merges this PR. Not taken: merging now
-    and saying "Clerk DEV-NNN" by hand, with `main` naming three things that do not
-    exist.
-  - Building the poller (cusoon2 PR 1543) changed six things, Greg's Rulings 11 to 16 of
-    20 Nov. The clerk runs with `--permission-mode auto` and one allowed command, `gh pr
-    merge` of a Kogo PR URL with `--merge --match-head-commit`: auto mode refuses a merge
-    no person approved, and the rule lets through Kogo's PRs alone. Not taken: `Bash(gh pr
-    merge *)`, which would merge a cusoon2 PR; the alias `opus` for the model, which
-    changes it with nobody deciding. The merge names the sha its checks ran on, since a
-    run's wrapper may push after its `Fixed:`, and a head that moved is handed on. The
-    poller sees a merge as the issue turning Done, so a PR without "Fixes DEV-NNN" starts
-    no clerk and a Done set by hand is handed on. For a clerk that fails the poller posts
-    its own `Clerk:` comment, the exit and the last lines, which the lead reads as a
-    failed step and Greg restarts by hand, as the poller starts no step twice. A
-    speculative run is labelled with `lin label`. A merge that changes the poller's own
-    file is handed to Greg to restart it: a clerk that did would stop itself.
-  - The merge takes the full sha, from `git rev-parse HEAD` in the worktree after the
-    checks (Greg's Ruling 17, 20 Nov): `gh` matches the head against the whole one, and a
-    short sha from a step's comment would be refused and handed on as a head that moved.
-  - The clerk writes its comment and brief files under `/tmp`, in a `mktemp -d`
-    directory, never in a checkout (Ruling 18): one left in the worktree makes it not
-    clean, and the clerk that tidies after the merge would leave it and hand on.
-  It changes five entries besides "The lead merges": in "Kogo's async runs" the table is
-  now in `doc/clerk.md`; in "The side-by-side run" the clerk runs the comparison, under
-  `doc/clerk.md`, "Merging"; in "The lead lists Greg's next moves in two lists" nobody
-  says when a Not yet move is ready, a fresh "Lead" shows it; in "The lead does not run
-  other sessions' steps" Greg starts only the steps kept in Zed, and the clerk launches
-  the review and the fix; in "Greg answers the lead with numbers and letters" `884 back`
-  is gone, the clerk seeing a Zed session's comment.
-  Reopen if what is handed on waits too long for a "Lead", or the poller merges what a
-  lead would have stopped.
-- **The poller merges `main` into a Kogo PR behind it** (20 Nov 2026, Greg; DEV-1013).
-  When the head does not hold `origin/main`, the poller merges it in the worktree, pushes,
-  runs the checks on the merged tree and merges on the new head, fetching just before the
-  merge and doing the same once more if `main` moved; only a conflict launches a Fix. A
-  clean merge of the base changes nothing the Review read, so it is the one commit the
-  poller makes. Not taken: a Fix run for each base merge (DEV-1005), which cost Kogo PR 111
-  two runs, and whose cost grows with the square of the PRs open. A third tip of `main`
-  is handed on, not chased. `lin merge-check` merges `renew` clean into a cusoon2 PR too
-  (DEV-1202), Cloud CI running on the pushed head; a Fix is kept for a conflict, and for
-  a port's PR when `renew` brings more than `doc/`, `infra/`, `frontend/` or `site/`,
-  since its pin may then move. Reopen if a clean merge breaks what a Review passed.
-- **The lead's and the clerk's instructions, revised from a day's use** (20 Nov 2026,
-  Greg, item by item; DEV-1023). Each cost a round trip on 20 Nov.
-  - A Budget outgrown is handed on only when a Fix or a Question of the Review cuts
-    something or doubts a thing added; otherwise its sizes go in `Merged:` or `ready`.
-    Six hand-ons asked "accept the size?" and each answer was yes. The Review brief asks
-    it to answer each thing that could go as a Fix, a Won't fix or a Question. It
-    changes "what is handed on" in the entry on the clerk above. Not taken: handing on
-    every overrun.
-  - A cusoon2 `ready` line says which of two reviewed PRs merges first when exactly one
-    is a port and the other could put it behind `renew`. Not taken: the lead holding small
-    cusoon2 launches while a port is in its Fix, which idles work for as long as a Zed
-    step waits on Greg.
-  - A run's step comment is under its marker line: the rule on a comment's first line was
-    false for every run's as written, and one clerk reported a Handoff missing. It
-    changes "a step's comment counts only when its first line is the one on the issue"
-    in the entry on the clerk above.
-  - A run that cannot start is tried again by the launcher, not the clerk: cusoon2's
-    wrapper already retries once after a preemption, and a setup failure joins that
-    (DEV-1027). Not taken: the poller starting a clerk to relaunch, a new event and a new
-    rule for the same retry.
-  - A change of a port's form that later pieces will copy goes on paper first, and a
-    brief that proposes a rule asks for its count over every instance. The limit to a
-    form others copy was taken here: a paper costs a run, a review, a fix and Greg's
-    merge, and "changes the form" alone would be read as every port.
-  - A choice about the language is put to Greg from its use: the plain code, the Kotlin
-    today, then what each option's author writes.
-  - cusoon2's `doc/roadmap.md` loses its State column, a day stale within a day of its writing
-    (rows 6a, 6b, 9, 11 and 12 merged and blank). Not taken: the clerk marking a row at
-    each merge, which needs a commit of the clerk's to `main`.
-  - How a cusoon2 run gets Kogo's documents and tool is in `doc/clerk.md`, "Launching a
-    run", where a brief's writer reads; the issue had it in cusoon2's
-    `doc/plans/async-agent-runs.md`, under a heading that section does not send to.
-  - Not taken: a notice to Greg when an issue is labelled `lead`. "Bump" stays.
 - **The emitted Go names its source inline, by a relative path** (15 Nov 2026). Each line of
   Go begins with its own position, `/*line ../../src/a.kg:26*/`, padded so that a file's
   code starts at one column, then indented a tab for each block or closure it is in. Every
@@ -877,12 +668,6 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   74 random bits or a finer fraction of the clock, which hold as much but read less plainly
   in hex. Reopen (b) when a second function an application needs reads the clock,
   randomness or a remembered value.
-- **cusoon2's databases are transient, not forbidden** (16 Nov 2026, Greg). `cusoon` and
-  `cusoon_b` are the stacks' own and re-created all the time, so a session uses a database of
-  its own for writes and reports a mistake in its step's comment rather than stopping. Not
-  taken: "read-only to you, never write or migrate them", whose weight turned one wiped
-  database (DEV-853) into a halt, an incident report and a guard, when nothing in it was
-  needed. Reopen if a stack's database comes to hold data that is not re-created.
 - **The spec's prelude lists are the target, built as ports need them** (16 Nov 2026;
   DEV-875). About fifty listed names are not declared; building all is some 600 lines no
   program needs yet. Not taken: building them all now; cutting the spec to what exists,
@@ -908,21 +693,6 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   statement or every handle, which says nothing; running each read once, which misses the
   found-nothing branch where ports differ most. Reopen if a tool counts statements run, or a
   port's comparison misses a departure a mark would have shown.
-- **The lead lists Greg's next moves in two lists** (16 Nov 2026, Greg; `doc/lead.md`,
-  "Talking to Greg"). You can do now, each with its exact phrase or label, and Not yet, each
-  with what it waits on and who will say when it is ready; a move changes list only when the
-  lead says so, and every reply opens with what waits on Greg, in bold. Not taken: one list
-  mixing the two, in which a move not ready sits among ready ones and can be started too
-  soon. Reopen if Greg finds the split hides what matters most.
-- **The lead does not run other sessions' steps** (16 Nov 2026, Greg; `doc/lead.md`, "What
-  you own"). A Pickup, a Code review or a Fix runs in Zed or as an async run, chosen by the
-  lead and started by Greg; the Zed session already open on an issue is the first choice for
-  its next step while its context is warm, except a Code review of what that session wrote:
-  a session cannot review its own code, though it can fix it, and the session that reviewed
-  can fix too. Not taken: the lead's own subagents, whose output fills the lead's session
-  and whose review would be the lead's, not the reviewing model's. The mistakes behind it
-  were made in DEV-880 and DEV-881 on 16 Nov 2026. Reopen if Greg asks the lead to make a
-  step itself.
 - **A port's difference may be owed, not only fixed or accepted** (16 Nov 2026, Greg;
   DEV-884; `doc/design.md`, "Ports"). Three outcomes. Fixed: the port or Kogo was wrong.
   Accepted: a corner where matching costs too much; Greg decides, it stays for good and
@@ -937,21 +707,6 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   which lets a gap be forgiven before Greg has seen it; the porting session deciding
   alone. Reopen if owed differences are left open after their piece is otherwise ready to
   replace its Kotlin.
-- **Each step's comment is posted once** (16 Nov 2026, Greg; `AGENTS.md`, "Workflow").
-  A Handoff, Review, Fixed, Ruling or Merged goes in full on the PR and its first line alone
-  on the issue, which carries the PR, the sha and the counts and is all the board and the
-  lead's polling read. An async run is the exception: its `answer.md` is the full comment,
-  which the wrapper posts whole, and it holds an interrupted run's handoff. A comment with
-  no PR, a launch or `Lead:` comment, stays on the issue in full. Not taken: both copies in
-  full, as before, one more post a step and two texts that can differ; the issue alone,
-  which a run cannot read; a one-line `answer.md`, which costs a cusoon2 PR and loses an
-  interrupted run's handoff. Reopen if a reader needs the issue to tell the whole story.
-- **Greg answers the lead with numbers and letters** (16 Nov 2026, Greg; `doc/lead.md`,
-  "Talking to Greg"). Each move in You can do now is numbered and a question's options are
-  lettered, so `1 3 b` says two moves done and option b; a Zed session back is `884 back`.
-  Numbers are those of the lead's latest list, restated each reply. Not taken: letters for
-  moves, which a question's options already use; a "Done:" prefix, which numbers make
-  needless. Reopen if a renumbered move gets answered by its old number.
 - **A type with fields is a data class, and its body holds only overrides** (16 Nov 2026,
   Greg; spec 3.1, 3.4, 14). Every property is a `val` of its constructor, the body holds
   only the `override fun`s of its interfaces, and everything else is a top-level or
@@ -984,12 +739,6 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   keep reaching for a method in the body; reopen the restating if a port meets a base with
   many fields and many implementers, or a wall needs an interface, which would then have to
   carry a marker that binds its implementers.
-- **The two boxes end each reply that reports or changes the state of work** (16 Nov 2026,
-  Greg; DEV-897; `doc/lead.md`, "Talking to Greg"). They exist so that Greg never starts a
-  move too soon, so they are restated whole, each row standing on its own, and a reply that
-  only carries on a discussion leaves them out whole. Not taken: boxes in every reply, a
-  discussion's included, which pushes the open question off his screen. Reopen if Greg
-  starts a move too soon.
 - **An application has no bindings with an effect; it may add pure functions in Go, as
   extensions** (17 Nov 2026, Greg; spec 13; `doc/work.md`, "An application's own
   extensions"). It narrows "An application may have binding files of its own" (15 Nov),
@@ -1040,8 +789,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
     name the column of times its rows go first by, and mail names none.
   - Not taken: the one order, with the change to mail recorded as a change of behaviour.
   - The charge's half of "An effect someone is watching" (`doc/work.md`, agreed 17 Nov), a
-    hosted-page charge stamped with a `not_after`, is withdrawn: see "A hosted-page charge
-    has no `not_after`" below.
+    hosted-page charge stamped with a `not_after`, is withdrawn: a hosted-page charge
+    has no `not_after`.
   - A choice the runner makes for every queue is recorded here by name. Its two lanes are
     gone, and where an alert goes is the application's (both below).
   - Reopen if a queue needs an order that one column of times cannot give.
@@ -1262,8 +1011,9 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
     taken: test mains inside `<out>`, which then may name any fun. The lead kept it
     when the Review asked, 12 Dec 2026.
   - **A `@ForHost` val's type holds no function** (DEV-1733's Review): the walk goes
-    through a nullable, a type's arguments and a data class's properties, and stops at
-    an interface, whose methods are among what the wall still lets through. Not taken:
+    through a nullable, a type's arguments, a data class's properties and a sealed
+    interface's variants (DEV-2272: DEV-2221's C handed Go one in a variant), and stops at
+    any other interface, whose methods are among what the wall still lets through. Not taken:
     walking an interface's implementations too, which a value's type does not name.
   - **Two names that would meet in the facade are refused** (`go-name`), as two
     packages' environments both called `Env`. Not taken: the facade's names prefixed
@@ -1288,38 +1038,6 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   - Reopen if a reviewer finds `main` querying the pool or calling a service in practice:
     the rule would then need the checker or the handler to hold it, not a reviewer.
 
-- **A hosted-page charge has no `not_after`** ("simple"; 18 Nov 2026, Greg; `doc/work.md`,
-  "An effect someone is watching"; `doc/charge.md`). It is not stamped with a time after
-  which it is not made: "An effect someone is watching" (`doc/work.md`, agreed 17 Nov) is
-  withdrawn for the charge. The charge behaves as the Kotlin's does today: owed until
-  recorded, open while not failed and with no charge id (`hasOpenStripeChargeJob`
-  unchanged), the poll's three
-  fields as they are, the reset statement as the Kotlin prints it. `not_after` stays a
-  runner's column with its one meaning, used by mail as in the Kotlin. It replaces
-  `doc/charge.md`'s Q1, Q2, Q4 and Q5, which it closes.
-  - **Why.** Greg, on Q5: the code had become "a nest of gotchas", from handling the
-    0.99% and the 0.999% cases; he leans to simple code even where a rare, probably
-    immaterial event falls through. Every gotcha of Q1 to Q5 came from this one rule:
-    where the 40 seconds comes from, a crashed row stranded past its time, which clock, a
-    "never tried" answer, application SQL over the runner's columns, a `tried_at` column,
-    and a reset that must not revive a late row. The Kotlin's main cause of a late claim,
-    one daemon thread shared with mail, is already gone: each queue has its own loop.
-  - **Accepted cost.** When the daemon is down or the charge queue is backed up past the
-    page's 40 seconds, the payer is told "Timed out" and the card is charged later:
-    minutes, or hours after a long outage. One charge, recorded and emailed; the open row
-    refuses a second attempt meanwhile. It is production's behaviour today.
-  - **Kept: a waiting payer goes before an invoice run's charges.** `soonest` names a
-    column of cusoon2's own, a `timestamptz` that the hosted page's request stamps with the
-    handed clock's time and the invoice run leaves null (`payer_waiting_since` in the
-    sketches; the name is cusoon2's to choose). The view `find` names carries it
-    (*`find` superseded 23 Nov 2026 by "A worker keeps the loop over tenants" below*). The
-    runner orders by it, nulls last, then `next_attempt_at`. It replaces the Kotlin's
-    `order by stripe_customer_id is null desc`, and goes into the Kotlin first.
-  - **Direction, unchanged.** The request makes the charge itself in an outside step, with
-    the daemon as the net, which ends the polling: after the port.
-  - Not taken: keeping `not_after` on the charge, with an answer to each of Q1 to Q5 and a
-    guarded reset.
-  - Reopen if a payer is in fact charged long after "Timed out" and it matters.
 - **A row's `not_after` is stamped and judged by the handed clock** (17 Nov 2026, Greg;
   `doc/charge.md`, Q3). What inserts the row binds a time from it, and the runner's claim
   binds its own. No statement that reads or writes `not_after` says `now()`. It is spec
@@ -1529,25 +1247,6 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
     calls a Kogo function, which `main`'s author sets for each list; one declaration of
     the check for the whole program, a new top-level form to save two words.
   - No reopen condition was given.
-- **The ops site names the storefront it administers in a header, which a shared gate
-  reads** (18 Nov 2026, Greg; `doc/main.md`, Q5). The header (`X-Storefront`, the
-  session's name) is read with `request.header` by one shared gate of `api storefront`,
-  which checks the grant and binds the tenant, as cusoon2's `requireStorefront` does with
-  the path's value. The storefront is where a request happens, as the tenant is, which a
-  gate already reads from `Host` or `X-Dev-Tenant`; it is no part of an operation's
-  input. `Request`, the inputs, the handler and `main` stay as they are, and the list is
-  mounted at one fixed path. 0 / 0 in Kogo.
-  - **Why.** The Kotlin's route runs the whole tenant schema as an admin (36 queries and
-    37 mutations), so the name is stated once and not in each operation.
-  - **Accepted cost.** The header's name is a string in the ops site's fetch wrapper and
-    in the gate, checked by nobody at compile time: a mismatch refuses every call at the
-    first try. The storefront no longer shows in nginx's access log. cusoon2's path
-    `/backend/ops/s/{storefront}/graphql` goes; only two service tests call it.
-  - Not taken: the storefront in each input, up to 73 inputs and a gate for each, and the
-    tenant site's inputs carrying a storefront that means nothing there; `Request`
-    gaining the path, a member of `Request`, the spec and a wrapper in `main` for what a
-    header already carries.
-  - No reopen condition was given.
 - **Kogo declares an application's settings and the runtime fills them** (18 Nov 2026,
   Greg; `doc/main.md`, Q7 and Q11; `doc/design.md`, "The server"). A setting is a value
   of the configuration file that Kogo code reads. The application declares its settings
@@ -1593,28 +1292,6 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
     mirroring the file's present sections, which mix the two owners; defaults for a
     setting left out, as the Kotlin has for five.
   - No reopen condition was given.
-- **The rest of cusoon2's `main`, answered by the lead** (18 Nov 2026, the lead, not
-  Greg; `doc/main.md`, Q2, Q3 and Q6 to Q12).
-  - **A handle states its query fields beside its headers** (Q2), so Google's key is
-    given to the handle in `main` and no Kogo code holds it; `khttp.New` requires
-    `MaxAnswer`. It amends the handle agreed on 17 Nov by the query fields alone. Not
-    taken: Google's client adding the key, a secret in Kogo.
-  - **`Stripe-Version` is a `val` in `stripe.kg`** that `main` reads from the emitted Go
-    (Q3), so the version and the keys read under it change in one file. Not taken: the
-    version in `main`.
-  - **A queue's lease is a constant of the runner** (Q6). Not taken: the effect's form; a
-    map passed to `work.Run`. Reopen when a queue needs a lease of its own.
-  - **Go's own keys are read by `main`'s struct, with a list in `main` of those that must
-    be present** (Q7). Not taken: the strict reader for them too, since some are optional
-    and nothing is optional there.
-  - **The clock goes in twice**, in `Env` and to the handler and runner (Q8).
-  - **The handler and the runner read Postgres's idle limit from the pool** (Q9).
-  - **For Google's answers in CI, `main` points the handle at a local server that
-    replays** (Q10). Nothing in Kogo.
-  - **cusoon2 moves its keys into `settings` in the issue that writes its `main`**, and
-    not before (Q11): the Kotlin's reader, the deploy script's `jq` and each file first.
-  - **Waiting for a connection is left at the request's limit** (Q12). Reopen if a full
-    pool is ever seen to hold requests.
 - **The list's check makes the token's compare too; the session reader compares nothing**
   (18 Nov 2026, Greg; `doc/origin.md`, Q6 c). The function a list names with `checkedBy`
   makes both checks: the Origin's, then the token's. The token's compare reads the
@@ -1658,25 +1335,6 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
     session". A gate that needs a person would answer "not logged in", `whoAmI` would make
     a new session and log the person out, and cusoon2's Kotlin would change first.
   - No reopen condition was given.
-- **One reader of a session; every login reads its session in a serializable
-  transaction** (18 Nov 2026, Greg; `doc/origin.md`, Q8 b; `doc/gates.md`, "Two kinds of
-  transaction"). `liveSession` takes a `SerializableTx` and is the only reader of a
-  session. A login, which opens its own transactions, reads its session in
-  `db.tx(serializable = true) { }`; one that holds a plain `Tx` there is refused by
-  `needs-serializable`.
-  - **Why.** It is what the Kotlin does for every login that stays (`ensureSession` and
-    `ensureOpsSession`, no lock, in the request's one SERIALIZABLE transaction,
-    `CusoonAppState.kt:252`, `:277`, `:299`; the one locked read is the Google callback's,
-    `CusoonApp.kt:243`, which goes with the Google login), so a port sends the Kotlin's
-    statements. A rerun is safe: no `action fun` runs in a transaction. It was
-    first also that the token's compare stays in one function; **after Q6 c** (Greg was
-    told) that reason weakens, since the compare is no longer in the reader. What remains
-    is one reader, the Kotlin's statements, and no reader without a caller.
-  - Not taken: (a) two readers, `liveSession` and `lockedSession(tx: Tx, ...)` with `for
-    update`, over one private function: about 6 lines of cusoon2's port for a reader with
-    no caller today.
-  - Reopen (put to Greg with the recommendation, and not objected to): (a) is taken at the
-    first login that cannot read its session in a serializable transaction. None is known.
 - **A list's check takes a `Tx`, which the server opens** (18 Nov 2026, Greg;
   `doc/origin.md`, Q1 a). A list's check takes a `Tx` as its first parameter. The server
   opens that transaction for every request of the list, holds it to reading, and rolls it
@@ -1791,8 +1449,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   `NewHandler` still panics on a nil `Check`. Why: rule 2 of the Q4 entry asks for "by
   construction", and this is the most Go gives for about 4 lines of `rpc`. Not taken: (a)
   exported fields.
-- **Not asked, and still not** (the lead, 18 Nov 2026): the request's `Content-Type`, left
-  "with the CSRF checks"; open in `doc/origin.md`.
+- **Not asked then, and settled since** (the lead, 18 Nov 2026): the request's
+  `Content-Type`. "A body that is not JSON is 415", below (DEV-1501; spec 15.5).
 
 - **Serving a gated row** (19 Nov 2026, DEV-961's run, not Greg; `doc/gates.md`, spec 15.3
   and 15.5). `rpc.Gated(name, gate, work)` is a gated row, and the handler runs the
@@ -2191,8 +1849,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   argument. A type parameter with no Go name where it is written stops the emitter: it is
   the emitter's mistake, never Go with a name missing.
 - **Evaluation order.** Go orders calls left to right and nothing else, so what must be
-  ordered is a call: a read of a local `var` (`rt.Val`), since a lambda called later in
-  the expression may assign it, and `/` and `%` (`rt.Div`, `rt.Rem`), which panic. A
+  ordered is a call: a read of a local `var` (`rt.Val`), since an `if` or a `when` later
+  in the expression may assign it, and `/` and `%` (`rt.Div`, `rt.Rem`), which panic. A
   call's operands written out of the order of their slots (named arguments, a
   constructor's defaults) are read into temporaries first, as Kotlin reads them.
   `x in c` and `x in a..b` read the right side first, as Kotlin's `c.contains(x)` does
@@ -2390,9 +2048,10 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   `pgxpool`, which brings pgx's own `puddle` and `x/sync` into `go.mod`.
 - **`Decimal` is the text Postgres writes**, `12.50`, `NaN`, `Infinity`: a Go string. Two
   are equal when their text is, so `1.5` is not `1.50`, as with Java's `BigDecimal.equals`.
-  The driver reads a zero, which Postgres sends with no digits, as `0` whatever its scale,
-  so the prelude registers a numeric codec of its own on each connection as a transaction
-  begins: it reads a zero's scale from the header and leaves every other value to pgx's.
+  Before pgx v5.14 the driver read a zero, which Postgres sends with no digits, as `0`
+  whatever its scale, so the prelude registers a numeric codec of its own on each
+  connection as a transaction begins: it reads a zero's scale from the header and leaves
+  every other value to pgx's.
   `LocalTime` is the nanoseconds since midnight and `Duration` seconds and nanoseconds, as
   java.time holds them, each writing itself as java.time does. They are declared with no
   members yet: nothing uses one, and the test of every type reads them from a row.
@@ -2404,8 +2063,9 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   would. `infinity` in a `timestamptz` or a `date` is a panic. Sub-microsecond digits are
   cut, not rounded, as the driver does. Reopen if a port stores calendar intervals.
   *Agreed with Greg 24 Nov 2026 (DEV-1198), kept as written.*
-- **A panic from the database carries the driver's error unchanged**, so `db.tx` can tell
-  a serialization failure by its code and a server can log Postgres's own message. A
+- **A panic from the database wraps the driver's error**, marked as the driver's
+  (DEV-2256), with its message unchanged, so `db.tx` can tell a serialization failure by
+  its code, with `errors.As`, and a server can log Postgres's own message. A
   wrong row count panics with a text that holds the statement. `queryOne` and
   `querySingle` stop at a second row, so the text says "more than one row", not how many.
 - **`24:00` in a `time` is a panic, as is sending a `Duration` past an int64 of
@@ -2669,21 +2329,6 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   held one. It counts only looks for an invoice there is not, as spec 15.3 counts
   failed logins, so an address that knows its numbers is never refused. The example is package `example.ops`, so that its `InvoiceStatus`, whose
   constants are the Postgres labels, is not example 05's.
-
-## Taken writing the workflow (DEV-858), not yet discussed
-
-- **A branch has the name Linear gives its issue.** An async run checks out the issue's pushed
-  branch by that name and starts from `main` when it finds none, so a branch an agent named
-  itself (`dev-852-kogo-ts`) would be missed by a run sent to review or fix it. Not taken:
-  short names with the wrapper searching for `dev-NNN-*`, which is more code in cusoon2 for
-  shorter names nobody types. Reopen if the long names get in the way.
-- **A Question without a Ruling stops the merge, not the fixes.** Fix makes the fixes,
-  pushes, and lists the Question under Open in its `Fixed:` comment; the lead does not merge
-  while anything is Open. Not taken: refusing to start, which loses the fixes for one open
-  point; merging and filing the Question, which merges what the review doubted.
-- **The lead does not commit.** Its decisions reach the repository through the issue or the
-  PR they belong to, so every change has had a Code review; the merge it makes is of such a
-  PR. Reopen if that makes small corrections slow.
 
 ## Taken writing line directives inline (DEV-857), not yet discussed
 
@@ -3000,21 +2645,6 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   which stays in force for the rest of the test when the statement is accepted. Reopen
   when a schema under test has a deferred constraint.
 
-## Taken writing cusoon2's `main` on paper (DEV-903), not yet discussed
-
-- **`check-config` reads the file and builds every handle, and opens nothing**, as the
-  Kotlin's parses only. So a handle's constructor checks its values (an address, an
-  encoding, SMTP's security) without the network, and a bad one fails the deploy's check.
-- **`main`'s own flag comes before the mode or command**: `cusoon2 --config f recordAbn
-  --business acme`. Go's `flag` stops at the first word that is not one, so the command's
-  reader is handed only its own flags. Not taken: the Kotlin's `--op <name>`, which mixes
-  the two.
-- **The webhook answers as `Bounces.kt` does**: 200 and a log line of the keys present
-  for a body missing a field, 200 for an event other than `bounce` or `reject` before
-  any other field is read, and 500 for a body that is not a JSON object, on purpose, so
-  SMTP2GO keeps form-encoded events for 48 hours rather than dropping them. Not taken:
-  `doc/gates.md`'s sketch, 400 for both.
-
 ## A list's entries (DEV-947, DEV-948), agreed with Greg 19 Nov 2026
 
 - **A list's entries are separated by a comma, a new line or both, with a comma allowed
@@ -3077,6 +2707,23 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   over the working tree, which reads ignored and uncommitted files; a `.gitleaks.toml` of
   our own, which nothing found so far needs; a git hook, which a fresh worktree or an
   async clone would not have.
+- **Nothing a branch carries quiets `mise run leaks`** (DEV-2266): the configuration is
+  `main`'s, or gitleaks's own while `main` has none; a `gitleaks:allow` comment counts;
+  and the commits are read from the git directory, where a `.gitleaksignore` or a `-diff`
+  in `.gitattributes` is not seen, with what a merge commit itself changed and binary
+  files in the diff. Until then a six-line `.gitleaks.toml` on the branch passed it. A
+  false finding is let through by a `.gitleaks.toml` merged to `main` first. Not covered:
+  the paths gitleaks's default rules skip, such as `go.sum` and images; commit messages;
+  and an edit to `mise-tasks/leaks` itself, since the merge check runs the branch's own
+  copy: the Code review holds that.
+- **The four tools install only against a checksum in `mise.lock`** (DEV-2266):
+  `locked = true` refuses a platform the lock has not got, or a version changed without
+  `mise lock`. Without it mise installs what the download site serves and writes that into
+  the lock. It holds linux-x64, the runs' boxes, and linux-arm64, the dev VM. Not taken:
+  a Mac's platforms, since nobody builds Kogo on one.
+- **The `go` line stays at 1.27.4** (DEV-2266): it is only the floor an outside builder
+  may use, ours is pinned at 1.27.5 in `.mise.toml`, and raising it takes cusoon2's
+  first. Reopens if someone outside builds Kogo.
 - **The light rule extends rule 1 rather than becoming a rule of its own,** so the rules
   keep their numbers, which reviews cite.
 
@@ -3666,21 +3313,6 @@ The three entries of 18 Nov 2026 are built as they say. What they left open:
   fixed inputs per case, which the edges and random cases would not
   vary.
 
-## The guide (DEV-1036), 21 Nov 2026
-
-- **"Guide DEV-NNN" is said in the repository the design is about**
-  (the lead, 21 Nov 2026), as the draft and the Workflow line have it:
-  a guide checks the design against that repository's code and commits
-  the short document to its PR's branch. Not taken: always in
-  `~/Dev/kogo`, as the lead and the clerk are.
-- **The lead's form for a choice is the guide's**: a piece of code,
-  the likely mistake, what catches it and one proposal, with lettered
-  options kept for two answers that are truly close. A guide's last
-  comment reaches the lead by the board's row for a comment that is no
-  step's, on an issue In Review; in any other state Greg, who ends the
-  sitting, brings it to his next "Lead". No row or word is added for
-  it. Not taken: keeping the lead's lettered options as its default.
-
 ## A row has no step (DEV-1039), 21 Nov 2026
 
 - **The `after` form of a row leaves the language** (Greg, 21 Nov
@@ -3759,14 +3391,10 @@ The three entries of 18 Nov 2026 are built as they say. What they left open:
   Clerk(val f: () -> Tx)` would pass.
 - **Not held: a transaction that leaves a block another way than in
   its answer's type.** A lambda that closes over one, answered as a
-  `() -> Int`, passes, and so does one assigned to a `var` declared
-  outside the block. Spec 15.7 says so. Not taken: following a
+  `() -> Int`, passes. Spec 15.7 says so. Not taken: following a
   transaction through lambdas and assignments, a walk of where each
   value goes that the ruling just took out.
   *Agreed with Greg 24 Nov 2026 (DEV-1198), kept as written.*
-  *Changed 1 Dec 2026 (DEV-1404): a block assigns no `var` declared
-  outside it, a transaction or any other (`var-in-tx`); the lambda
-  that closes over one stays not held.*
 - **`action-proof` goes, and `action-tx` is not widened.** The rule
   said an `action fun` takes a proof only as a row's gated work;
   there is no proof to name. An `action fun` may declare a parameter
@@ -3880,19 +3508,6 @@ From Greg's rulings of 21 Nov 2026 on DEV-1053, and the calls they left open.
   would refuse headers no program reads. A panic that is a real fault stays a 500.
 - **The header is named as Go canonicalises it**, `X-Check` for `header("x-check")`,
   so one header reads one way in every 400 whatever case the program wrote.
-
-## Local runs on the dev VM (DEV-1057), 21 Nov 2026
-
-- **A step that needs the dev VM runs there headless** (Greg, 21 Nov). The lead starts an
-  issue's first step and the clerk each later one with `lin local DEV-NNN <where>
-  "<phrase>"`, in place of a phrase Greg said in Zed; a stack's clone is one issue's from
-  Pickup to merge, no time limit stops a session, one that ends without its step's
-  comment is handed to the lead as a failed clerk is, a walkthrough holds a clone, a guide
-  is still Greg's to start, and cusoon2's PRs are still his to merge. What the issue left
-  open, chiefly that a hold is read from `Taken`, `Held` and `Released` comments and the
-  $25 cap, is decided in cusoon2's `doc/plans/linear-workflow.md`, "The 21 Nov 2026 local
-  runs". It changes "The lead does not run other sessions' steps": Greg starts only a
-  step he wants to watch, and a guide. Reopen if two issues contend for a clone often.
 
 ## `toString` on numbers (DEV-1061), 21 Nov 2026
 
@@ -4009,28 +3624,6 @@ From Greg's rulings of 21 Nov 2026 on DEV-1053, and the calls they left open.
 - **`if`/`else` and `when` branches do not settle one another**: `if (c) xs else
   emptyList()` with no wanted type is still `type-arguments`, though Kotlin accepts it.
   The issue scoped `?:` alone. Reopen when a port writes one.
-
-## The guide settles each piece (DEV-1075), 22 Nov 2026
-
-- **A guide's sitting settles each piece of a design as it is shown** (Greg, 22 Nov 2026,
-  at the end of DEV-1068's sitting): a piece ends in one proposal, his "next" is
-  agreement to it, and the end is the tally and only what is left: what was postponed,
-  two rulings that pull against each other, and anything the document asks that no
-  piece showed, which catches a question once the choices pass is gone. The first form
-  built the whole design and then took its choices one a message; in DEV-1064 and
-  DEV-1068 he had judged each piece as it landed, and the second pass asked again what
-  was settled. Not taken: the two passes kept for a design whose pieces lean on each
-  other. Postponing a piece that cannot be judged yet, and reopening a ruling a later
-  piece disturbs, stand in for them. Reopen if a sitting on such a design commits him
-  before he has seen the whole.
-- **A piece carries what he asked for in DEV-1068**: what Kotlin does, from a run, the
-  slip or "I cannot build one", the size, and what was not taken in a clause. A test he
-  gives in the sitting is held against every later piece. Not taken: leaving these to
-  his questions, which asked for Kotlin's rule four times; holding a test only to the
-  piece it was said on.
-- **The guide is revised with Greg at the end of a sitting that chafed**, in place of
-  "when it has been used twice more", which this revision met. Not taken: a count of
-  uses, which would hold a fix back or force one that nobody wants.
 
 ## `import ... as`, and an import that hides the package's own (DEV-1076), 21 Nov 2026
 
@@ -4228,26 +3821,6 @@ table stand.
   `not-callable`. Spec 6 states it as a limit of the subset; Kogo's behaviour is
   unchanged.
 
-## The clerk's merge checks are one command (DEV-1108), 23 Nov 2026
-
-- **`doc/clerk.md`'s Merging and After a merge call `lin merge-check DEV-NNN`, and
-  `--tidy`, and spell out none of its checks** (Greg, 23 Nov 2026: DEV-1090's way A;
-  the command is cusoon2's DEV-1107). The prose keeps what is a model's: reading the
-  fix commits against the Review, the Open, the order on a `Checked:` line, and the
-  Backlog's `Parked:` issues. The command fetches once more after its checks, and the
-  clerk merges within seconds of its `pass`, so the second fetch DEV-1013 put just
-  before `gh pr merge` goes; `--match-head-commit` still holds the head. Not taken:
-  way B, the poller running the checks and putting their result in the clerk's prompt.
-  A Handoff that names two PRs gives the one to check after `DEV-NNN`, as the command
-  takes it. Reopen if a clerk merges on a `pass` the base had passed by.
-
-## The merge check's `fix:` bullet (DEV-1106), 23 Nov 2026
-
-- **The `fix:` bullet points to How the next step starts** (the lead's Ruling,
-  23 Nov 2026), so it stays true whether the command prints a `lin local` line or,
-  after cusoon2's DEV-1116, the phrase alone. Not taken: the Review's wording,
-  false once DEV-1116 lands.
-
 ## A port's Budget, and the local that hides a fun (DEV-1117), 23 Nov 2026
 
 - **A port's Budget counts code and imports, not comments** (lead, 23 Nov 2026:
@@ -4262,20 +3835,6 @@ table stand.
   fun it calls, which names a form `kogo check` accepts. Not taken either:
   resolving a call past a local that cannot be called, as Kotlin does. Reopen if
   a port meets the row often enough that renaming costs more than the resolution.
-
-## Go's port key, and the settings move as its own PR (DEV-1126), 23 Nov 2026
-
-- **Go listens on `deployment.goPort`, a key of its own** (the lead's name, 23 Nov
-  2026; DEV-930's port key). The JVM keeps `deployment.backendPort` while both
-  serve, so the two run side by side from one file; Go's `Config` holds
-  `backendPort` as a key it ignores. Not taken: `backendPort` shared, which lets
-  only one of the two listen. Reopen when the JVM no longer serves: Go may then
-  take `backendPort` back.
-- **The ten keys' move into `settings`, with `goPort`, is its own cusoon2 PR,
-  DEV-1124, before the `main`'s, DEV-1125** (the lead, 23 Nov 2026). The Kotlin
-  goes first under its tests, and the `main` then reads a file that already has
-  the shape it wants. Not taken: one PR for both, as `doc/main.md` of 18 Nov had
-  it. Reopen if the move cannot land without the `main`.
 
 ## A worker keeps the loop over tenants (DEV-1129), 23 Nov 2026
 
@@ -4317,9 +3876,9 @@ The agent's, on DEV-1133's stress run; the issue gave the three mends and left t
   or Postgres's `57014` while the request's context is done is the client's leaving where
   the context was cancelled, and the limit where its deadline passed (503, no line beyond
   the served one, as a rerun past the limit was). Otherwise `57014`, class `57P`, class `08`,
-  `pgconn.ConnectError`, `pgconn.ErrConnClosed`, a `net.Error` or an EOF is a database
-  that is down: 503 with the request's id, and one ERROR line, `database`, with the
-  driver's error and no trace. Anything else is the panic it is. Not taken: a WARN for the
+  `pgconn.ConnectError`, `pgconn.ErrConnClosed`, a `net.Error` or an EOF from the
+  driver (DEV-2256) is a database that is down: 503 with the request's id, and one ERROR
+  line, `database`, with the driver's error and no trace. Anything else is the panic it is. Not taken: a WARN for the
   database (it is an operator's to act on); a trace for it (it names no Kogo line worth
   reading). Class `57P` is the whole of it, not `57P01` alone: `57P02` is the crash
   restart every session sees after one backend crashes, and `57P04` a dropped database
@@ -4751,13 +4310,6 @@ for the two tables in spec 15.5; the new rows were the agent's to choose.
   `TestRunChecksPool`): they are refused before connecting, so the name
   is not read. Reopens if one of them comes to connect.
 
-## The clerk goes on past a spec.md change the Scope asked for (DEV-1203), 24 Nov 2026
-
-- **A `spec.md` change is handed on only where the Scope did not ask for it** (Greg, on
-  DEV-1201: eight such hand-ons, all ruled as the clerk recommended, waited 111 min).
-  Not taken: hand on every one. Reopens on a `spec.md` change that the lead or Greg
-  would have stopped, merged with no hand-on.
-
 ## == compares what a prelude value holds (DEV-1205), 24 Nov 2026
 
 - **A prelude type is compared by its exported fields, as before, and so `Json`'s text,
@@ -4790,7 +4342,7 @@ for the two tables in spec 15.5; the new rows were the agent's to choose.
   turns up in a bug's own message): a program that met the failure, dealt with it and
   later panicked on a bug of its own still gets its 500 and trace. Not taken: any panic after a call that got no
   answer. A program whose panic drops the failure's text stays a 500 (cusoon2's
-  `orThrow` is changed in its own issue).
+  `orThrow` is changed in its own issue). DEV-2256 narrows the panic to a string.
 - **A 5xx, an answer that broke off and one past the limit are not "no answer"**: the
   service answered, as a 4xx does. Not taken: every `Unknown`.
 - **The log line is `service`, with the service's host and why**, never its address's
@@ -5090,15 +4642,6 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   principle in `doc/design.md`, whose principles settle questions of the language,
   where Kogo checks nothing of this seam. Reopens if Kogo comes to check that seam.
 
-## The clerk starts the merge check before it reads (DEV-1236), 25 Nov 2026
-
-- **The head whose fix commits the clerk reads is `origin/<branch>` taken before the
-  check starts**, and the read is `git log -p <the Review's sha>..<that head>`: the
-  check may push a merge of the base while the clerk reads, and a read of
-  `..origin/<branch>` fetched after it would take in the base's commits and leave no
-  head to hold `pass <sha>` against. Not taken: fetching after the check ends, which
-  waits for the check before the read and so saves nothing.
-
 ## emit's tests run in parallel (DEV-1241), 25 Nov 2026
 
 - **`DATABASE_URL` is set once, in emit's `TestMain`**, and `emit()` reads it from
@@ -5106,26 +4649,6 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   literal did, and none reads it unless it opens a database. `t.Setenv` panics in a
   parallel test. Not taken: setting it on the program's `exec.Cmd` in `build()`, which
   needs the URL worked out there as well as in `emit()`, so a line or two more.
-
-## Side by side in dev and CI only (DEV-1252), 26 Nov 2026
-
-- **Go and the JVM serve side by side in dev, CI and agent runs only;
-  staging is stood up once the whole port is done, and staging and
-  production get the finished system once** (Greg, 26 Nov 2026),
-  restating DEV-930's "piece by piece, never one switch" in
-  cusoon2's `doc/roadmap.md`. DEV-930 was written for a site with users, where a
-  list moves in its own release and a rollback is a deploy; nobody uses
-  the site before the port is done, so that was robustness nobody
-  needs. Fallen away: nginx's route from the release (cusoon2 PR 1646,
-  closed; DEV-1219 cancelled), a queue moved on a box, Go dark beside
-  the JVM on staging, an area's weeks in production before its Kotlin
-  goes. Kept: the comparison, Kotlin first, and the recorded answers
-  (DEV-894), now the only guard against a wrong Go answer at launch;
-  the recorded answers since reversed (7 Dec 2026, DEV-1543, at the end).
-  Not taken: DEV-930 as it stood. Left open for Greg, in the roadmap's
-  Open: the frozen formats, the per-queue lock, and what row 20 now
-  means. Reopens if users come onto the site before the port is
-  complete.
 
 ## Rerun once on a unique violation (DEV-1278), 26 Nov 2026
 
@@ -5327,30 +4850,6 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   and `atZone`, the same moment in range, and `long overflow` where
   java.time names the day.
 
-## A ready PR left behind by a merge is caught up (DEV-1310), 28 Nov 2026
-
-- **A `Checked:` is covered as well as a `Ready to merge:`**. `lin
-  clerk`'s CI watch reads only the issue's newest event (`ready` in
-  cusoon2's `mise-tasks/linear-clerk`). So once the catch-up's
-  `Start:` is newest, the watch stops: no `Ready to merge:`, no
-  `Failed:`, and no review request for the old sha. The Fix's
-  `Fixed:` goes to Merging, whose `Checked:` starts a new watch. Not
-  taken: `Ready to merge:` alone, which would leave a PR checked
-  just before the merge to reach Greg's inbox unable to merge.
-- **When GitHub's `mergeable` is `UNKNOWN`, git answers**, with
-  `git merge-tree --write-tree origin/renew origin/<branch>`, which
-  exits 1 on a conflict and needs no wait. Not taken: waiting for
-  GitHub, which costs the clerk a loop for something git knows
-  already. Also not taken: running `lin merge-check` on an unknown
-  PR, which merges `renew` into a PR that is only behind and pushes
-  it, giving it a new sha, a second Cloud CI and a second review
-  request.
-- **Two clerks after one merge start one catch-up.** The poller
-  can start the clerk twice for one merge: once for the `Ready to
-  merge:` whose PR merged and once for the issue turning Done. The
-  second clerk finds the caught-up issue's newest event is now the
-  `Start:`, so it takes nothing.
-
 ## The names the pricing's port wrote around (DEV-1314), 27 Nov 2026
 
 - **A `List`'s `plus` of one element stays unbound** (the lead's
@@ -5378,22 +4877,6 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   answers. Its `< <= > >=` go in spec 12's Time line, as section 14
   has no row for `Instant`. Not taken: -1, 0 or 1, which only the
   operators would hide.
-
-## A cusoon2 Fix merges `renew` before it pushes (DEV-1320), 27 Nov 2026
-
-- **Every cusoon2 Fix brief carries the line, not only a port's.**
-  The merge and the `Fixed:` naming the `renew` it merged go in every
-  one. Not taken: the line for ports alone, since the merge check
-  merges `renew` itself into a PR that is no port only when the merge
-  is clean, and a Fix that merges first meets any conflict while it
-  can still settle it.
-- **A local Fix does not get the rule.** Its phrase is "Fix DEV-NNN" and
-  nothing after it, so there is no brief to carry it; the session reads
-  the Fix step of the shared Workflow, which this issue does not change.
-  A port's cusoon2 PR it leaves behind can get the merge check's `fix:`,
-  a second run. Not taken: a line in the shared Fix step, which changes
-  `CLAUDE.md` and cusoon2's `AGENTS.md` the same day and is outside this
-  Scope; it is the follow-up if local cusoon2 Fixes go behind often.
 
 ## The `java.time` names of Google's routes (DEV-1329), 28 Nov 2026
 
@@ -5812,75 +5295,6 @@ twice.
   a port's tidy (DEV-1333) still leaves panics that name no row, or a
   `String` helper that carries a service's text.
 
-## The lead's memories, moved into the docs (DEV-1378), 30 Nov 2026
-
-- **A rule the lead follows is in `doc/lead.md`, not in Claude Code's
-  memory**: memory passes no Code review, loads into every session
-  started in `~/Dev/kogo`, the clerk's too, and reaches no run. Each
-  of the 61 memories was checked against the docs, the code and
-  Linear; the handoff lists each with its verdict. What stays in
-  memory is a fact about this VM, a pointer, or a preference of Greg's
-  that tunes a recommendation and binds nobody; three such stay,
-  trimmed to his words and the case, though the docs say them too:
-  easy to write over footgun-proofing, a line drawn on small findings,
-  and ceremony counted in a choice's cost. Not taken: one list of
-  rules appended to `doc/lead.md`; a file of Greg's preferences, one
-  more read at every start. Reopen if memory is again mostly rules.
-- **The audit is repeated on a count** (Greg, 1 Dec 2026): when the
-  lead's memory passes about 25 files again, the lead proposes it to
-  Greg, as one local run and one read of his. Not taken: a calendar,
-  which would run it whether or not rules have piled up. Reopen if
-  memory fills with rules well before that count.
-- **Each rule sits where its mistake is made**, in the section's own
-  voice, and one the docs already said is not said again. Already
-  said means said in a file the session that needs it reads: for the
-  lead, `AGENTS.md` and `doc/lead.md`. A rule for another reader went
-  to that reader's file: the explicit form first to `doc/guide.md`, no
-  git hooks to `AGENTS.md`. An issue's key stays in a rule only where
-  it is the place to act; where it is only the rule's origin, the
-  reason in words is enough.
-- **The memories go in two stages** (Ruling, 30 Nov 2026): at the
-  merge, the stale and the already said; about a week of sittings
-  later, the promoted. A lead that reaches for one that is gone writes
-  "missed: <what>" on DEV-1378, and that is the measure. Not taken:
-  deleting all at once. Reopen if the misses show a rule the docs lost.
-- **Not yet goes; You can do now stays a table, shown only when it
-  has a row** (Greg, 30 Nov and 1 Dec 2026). Not yet had restated the
-  same rows reply after reply, and became one sentence, Coming up. You
-  can do now stays a table, its rows numbered, one move a row too:
-  "I'd still like to have the table for 'what I can do next' so it
-  stands out from the wall of text." With nothing for him, the reply's
-  first line says so and no table follows. Not taken: the heading kept
-  over "nothing", as before; no table, his moves named in the first
-  line alone. Reopen if a move of his is missed or started too soon,
-  or the table goes unread again.
-- **The rare procedures have a section of their own** in `doc/lead.md`,
-  so that Answering the clerk, read for every `Clerk:` comment, keeps
-  to the usual path.
-- **The poller's restart is the lead's**, as any chore that reaches no
-  further than this VM: a clerk that ran it would stop itself, and a
-  lead does not. cusoon2's DEV-1380 made it a task, `lin
-  restart-clerk`, which the merge check's `hand on:` line names.
-  Reopen if Greg wants the restart his.
-- **`doc/lead.md`'s line for a cusoon2 branch older than DEV-917 is
-  deleted**, as it asked: both open cusoon2 PRs carry the shared
-  Workflow.
-- **Every run is on Opus** (Greg, 24 Nov 2026, written into the docs
-  on 1 Dec 2026), at the effort of its step in `doc/clerk.md`'s table,
-  and high for a design or a research run; Fable only when he names it
-  for that run. The clerk's row "Code, heavy design" on `fable high`
-  goes. Not taken: Fable for a heavy design, which had let his Fable
-  use creep up through briefs copied from older ones. Reopen if he
-  names Fable for a kind of step rather than a run.
-- **Zed leaves `doc/lead.md` but for one sentence** (Greg, 1 Dec
-  2026): he no longer runs steps in Zed sessions, so the lead places
-  each step as async, on paper first or local, and holds a step from
-  the clerk with the label and `lin local`. The sentence left says
-  what follows a phrase he says in a session of his own. `AGENTS.md`
-  keeps its Zed line, being shared with cusoon2 and still true. Not
-  taken: dropping Zed from the page entirely. Reopen if steps run in
-  Zed again.
-
 ## A test calls no action (DEV-1395), 1 Dec 2026
 
 - **A test calls no action, and what an action fun decides lives in
@@ -5936,37 +5350,6 @@ From DEV-1383's answer (B1), ruled by Greg on 1 Dec 2026.
   at the type argument before the statement is signed, with a property
   name that does not fill.
 
-## An outer `var` assigned in a transaction block (DEV-1404), 1 Dec 2026
-
-From the Roc stream (DEV-1384), ruled by Greg on 1 Dec 2026.
-
-- **A block handed a `Tx` assigns no `var` declared outside it**
-  (`var-in-tx`, at the name assigned, spec 10.7). A rerun starts from
-  what the last run left, so a sum counted twice, and a rollback
-  leaves the value of a transaction that never was. The message says
-  to answer the value from the block and assign it after. Not taken:
-  leaving it, as `action-in-tx` alone held 10.7's "no effect outside
-  the transaction".
-- **The rule is for every lambda handed a `Tx`, as `action-in-tx` is**,
-  the innermost one around the assignment: it reuses the count
-  `action-in-tx` keeps, and a lambda a fun hands a `Tx` may be run in
-  a transaction that reruns as well. A test's block runs once and has
-  no outer `var` to assign, as a top-level `var` is refused. Not
-  taken: a `db.tx` block alone, which needs the call told apart from
-  the lambda and lets a fun of the program's own that takes a
-  `(Tx) -> A` through.
-- **Not held: a `var` of the block assigned in
-  `tx.atomically { }`**, which runs once and is not handed a `Tx`, so
-  the value outlives a savepoint rolled back. Spec 10.7 says so. Not
-  taken: telling `atomically`'s lambda apart by its callee, outside
-  the Scope and for a case no program has. Reopen with a port that
-  meets one.
-- **No row in spec 14**: its table is Kotlin habits with what Kogo
-  writes instead, and `action-in-tx`, the rule beside this one, has
-  none either. Not taken: a row, which would put one 10.7 rule there
-  and not its sibling.
-
-
 ## A Kogo PR's merge check stops short of the Kotlin (DEV-1408), 1 Dec 2026
 
 From DEV-1399's and DEV-1402's answers; Greg's yes, 1 Dec 2026, having
@@ -5989,28 +5372,6 @@ asked where the backstop is.
   per file, which does not isolate them. Reopen if two files' paths
   map to one `<id>` (`a-b.kg` and `a_b.kg`), or a file with no package
   needs `@file:` annotations.
-
-## The clerk goes ahead on three hand-ons (DEV-1398), 1 Dec 2026
-
-From DEV-1240's measurement of 26 to 30 Nov 2026; Greg's yes, 1 Dec 2026.
-
-- **The clerk goes ahead, with a `Went ahead:` note and the label
-  `ahead`, where a Review's Fix cuts what an over-Budget PR added, an
-  item keeps or cuts an addition beyond the Scope, or a Review with no
-  Question leaves only the Handoff's findings, or new work its Next
-  step names, for the lead**, those on a money path included. They
-  were 30 of 85 `Clerk:` comments, each ruled as the clerk leaned, and
-  held a PR a median of 5 to 8 minutes by day and up to 540 by night.
-  The lead reads each note and backtracks a wrong choice. A choice the
-  Handoff leaves open is still handed on. Not taken: the hand-on as it
-  was. Reopen when a lead backtracks more than rarely, counted from
-  the `ahead` notes at the next measurement.
-- **The third case holds with Fixes or none.** The Scope asked for a
-  Review with Fixes; the lead's Ruling on PR #250 widened it, since
-  Greg's words were about the finding, not whether its Review had a
-  Fix, and a port whose Review is all Won't fix would otherwise still
-  wait on the lead. Not taken: Fixes required, with `doc/porting.md`
-  narrowed to say so.
 
 ## A `require` on an operation's own input (DEV-1391), 1 Dec 2026
 
@@ -7010,24 +6371,6 @@ choices it left open.
   program builds a value of. 15.2 said the call was not followed, and
   now says it is.
 
-## Reading with Greg on the board (DEV-1458), 2 Dec 2026
-
-- **The bullet sits after Guide in both `AGENTS.md`**, as the issue
-  asked, its three cases as nested bullets, the first such in the
-  Workflow. Not taken: prose paragraphs, which would hide the two
-  phrases Greg says.
-- **`doc/lead.md` gets two rows, `Found:` and `Guide:`, above "any,
-  labelled `lead`"**, so a labelled issue whose newest note is one of
-  them is not read as a clerk's hand-on. The `Guide:` row is beyond
-  the Scope's words: with the guide now labelling, its note would
-  otherwise fall to "Answering the clerk", which reads `Clerk:`
-  comments. Not taken: one row for both, whose moves differ.
-- **The brief line sits under "Choosing how a step runs", before a
-  port's brief**, beside the other rules on what a brief holds.
-- **`doc/clerk.md` is unchanged**: its table already exits on any
-  issue labelled `lead`, and a note is no step. Reopens if a label of
-  its own for these notes is added (the Scope's "Not here").
-
 ## A refused session is `NotSent` (DEV-1462), 2 Dec 2026
 
 - **A 4xx or 5xx reply to the greeting, to EHLO and its HELO, to
@@ -7298,19 +6641,6 @@ said yes to refusing it (spec/15-operations.md 15.5).
   415 in a test's call too, which tests the handler's order again in
   every program's tests.
 
-## The lead's watcher (DEV-1529), 3 Dec 2026
-
-- **The lead runs one background wait, `lin watch`** (Greg, 3 Dec 2026,
-  after six sittings' trial; `doc/lead.md`, "Keeping it short"), which
-  wakes it when an issue is newly labelled `lead`. It takes the place of
-  "Only Greg wakes you", which made Greg the doorbell.
-- **A key is taken by `lin watch --read`**, not by the ring: one that
-  rang and was never read rings at the next start. Not taken: reading
-  the background command's output file, whose path Zed shows Greg as the
-  call's title.
-- **"Wrap up" ends a sitting** (Greg, 3 Dec 2026; `doc/lead.md`,
-  "Ending").
-
 ## The README around locality and checks (DEV-1532), 3 Dec 2026
 
 - **The README is the text Greg agreed on 3 Dec 2026**, and its
@@ -7471,7 +6801,8 @@ and DEV-1566 and Greg's of 5 Dec 2026. What building them chose:
 - **The errors that end the connection are the server's list, as it
   stood**, moved to `kogo.Ended` for both: SQLSTATE 57P01 to 57P05
   and class 08, the driver's `ErrConnClosed` and `ConnectError`, a
-  `net.Error`, `io.EOF` and `io.ErrUnexpectedEOF`. The server adds
+  `net.Error`, `io.EOF` and `io.ErrUnexpectedEOF`, the last three
+  only from the driver since DEV-2256. The server adds
   57014 for its 503; the runner does not, since a cancelled statement
   fails the row (the ruling). Not taken: Postgres's `FATAL` as the
   test, which would add the two session timeouts, 25P03 and 25P04.
@@ -7780,64 +7111,6 @@ DEV-1542 and DEV-1545, whose entries were deleted (DEV-2128).
   has row security already; no table was added.
 - **Reopens** if a test needs what a refused statement would have
   answered beside its refusal, or a count no command tag carries.
-
-## The agents' files split by reader, PR questions cut (DEV-1602), 7 Dec 2026
-
-- **The split is DEV-1600's patch as made**: `doc/pipeline.md` for what
-  only the lead, the clerk, a guide or a reading session acts on, and
-  `doc/clerk.md`'s parts in `doc/clerk/`. Its names and its places are
-  the research run's; no rule was reworded but where the cut and the
-  next two lines needed it. Not taken: rewording while moving.
-- **PR questions is cut whole** (Greg, 7 Dec 2026), over the patch's
-  four lines left in each `AGENTS.md`: the route was never used. A
-  comment of Greg's on a PR now holds nothing, said under the reading
-  session's "Comment that" in `doc/pipeline.md`, where a doubt is
-  raised. Not taken: keeping the merge check's refusal alone.
-- **The clerk's parts table names Launching a run for each run a row
-  or a part starts**: the Handoff row's "start a Code review" and On a
-  Review's "launch a Fix" name no part, and a clerk reading only its
-  part would not find the launch comment. On a Review's "as this page
-  says" now names `doc/clerk.md`. Not taken: editing each row.
-- **Reopens** if a clerk acts on a part it did not read, or Greg asks
-  for a question on a PR's line answered in Linear again.
-
-## The Kotlin goes with no recorded answers (DEV-1543), 7 Dec 2026
-
-- **Record and replay is not built: the decision of 18 Nov 2026 that
-  a deleted original's comparison is kept by recorded answers
-  ("Kotlin compatibility", DEV-894) is reversed** (Greg, 7 Dec 2026,
-  at the sitting on the Backlog's sort, DEV-1593). Every real test of
-  cusoon2's is translated into Kogo's test form (Greg, 2 Dec 2026:
-  every test that is not spurious), the real-data comparison runs
-  twice over a production dump while the Kotlin stands (DEV-1505),
-  and DEV-1601's count of DEV-1381's planted bugs that the Kogo tests
-  catch, with no comparison running, is read before the deletion
-  (DEV-1504). A low count is mended by tests, not by replay. DEV-1454,
-  filed to build the recording, is cancelled on it, and
-  cusoon2's `doc/roadmap.md` drops "the recorded answers before an area's
-  Kotlin is deleted". Not taken: the recording as filed, the
-  Kotlin's answers stored before an area's deletion and replayed
-  against the Go after it.
-- **Reopens** if DEV-1601's count is low and tests cannot raise it,
-  or if a wrong Go answer reaches production that a recorded answer
-  would have caught.
-
-## Five rules move from the lead's memory (DEV-1603), 7 Dec 2026
-
-- **The rule on outside reports is a bullet of the shared Workflow,
-  after Search**, in both repositories' `AGENTS.md`, since any session
-  of either may find a fault to report. Not taken: a line under
-  Rules, which is Kogo's alone.
-- **The limit on `infra/` holds for any setting a rebuilt VM would
-  lose, not for one-off cleaning**, the memory's own reading of
-  Greg's word on DEV-1412. Not taken: every hand change to the VM.
-- **The guide carries the shorter half of each rule it shares with
-  the lead**: drawing a line as a bullet of its pieces, and the
-  proposal standing alone under The form of a choice; the lead's
-  copies add the audit issues and the parts of a proposal. Not taken:
-  one copy with a pointer, since each session reads only its file.
-- **Reopens** if a session misses a rule because it is in the other
-  file, or a report goes out that no person sent.
 
 ## A cast on a parameter is its type: the message says so (DEV-1607), 7 Dec 2026
 
@@ -8635,34 +7908,6 @@ answer, whose Decided this is.
   Kogo writes instead**, the one place that lists `kogo.text`'s names,
   beside `plain`.
 
-## cusoon2's emitted Go leaves git (DEV-1588), 11 Dec 2026
-
-From Greg's rulings in the sitting on DEV-1587, 6 Dec 2026; built in
-cusoon2 PR 1840.
-
-- **cusoon2 does not commit `kogo/go/out`.** Every step that compiles
-  it emits it first, with the Kogo `kogo/go/go.mod` pins: the stack,
-  the Go servers, the Go tests, CI's browser job and the release
-  builder. It was committed (19 Nov 2026) only because the release
-  builder had no Postgres to emit on. Not taken: the Go committed but
-  never reviewed; a hash of it committed in its place.
-- **CI keeps its emit and the release builder must match it.** CI sums
-  each file of the emit into one file and keeps both as the artifact
-  `kogo-emit-<tree sha>` for 90 days; the builder emits on a Postgres
-  of its own, migrated by Go's migrate, and stops on another sum or
-  none. The release carries the Go as a tarball in its manifest.
-- **An emitter change is one Kogo PR.** Its handoff gives the count and
-  kinds of line moved in cusoon2's port, from `mise run
-  kogo-emit-diff`; a pin move is two lines of `go.mod` and `go.sum`
-  and runs the comparison whole. This overrides "A Kogo PR's merge
-  check stops short of the Kotlin" (DEV-1408) where it names "the emit
-  against the committed `kogo/go/out`": the short run emits, and
-  nothing compares the emit with a copy.
-- **Given up**: an emitter change's diff is made by a run, not shown by
-  a PR; an old commit's Go needs that commit's schema to emit again,
-  a release's tarball and CI's artifacts aside; a release of a sha
-  whose CI run is older than 90 days waits for CI to run on it again.
-
 ## An author's lambda keeps its lines (DEV-1595), 11 Dec 2026
 
 From Greg's reading of Kogo PR 305 (DEV-1568), 7 Dec 2026.
@@ -9062,54 +8307,6 @@ proposal, is no one's word. The prelude already pairs `first` with
   where it fails. A value changed before the failure
   (`long(key)?.toInt()`) is `long(key).bind().toInt()`.
 
-## The clerk merges and tidies kogo-examples' PRs (DEV-1687), 12 Dec 2026
-
-- **The clerk that merges an example's PR goes on itself**: to
-  Merging for the Kogo PR the Handoff names with it, or, with none,
-  to After a merge, whose tidy moves the issue to Done. A merge in
-  Cloud-Limo/kogo-examples moves no issue and the poller sees no PR
-  there, so nothing else would start either. Not taken: teaching the
-  poller to watch that repository's PRs, a second watch in
-  `linear-clerk` for what the clerk at hand already knows.
-- **The example's tidy moves the issue to Done once every PR the
-  Handoff names has merged**, with a Kogo PR or without: Linear's
-  link to the example's PR never learns it merged, so Kogo's merge
-  moved DEV-1662 to In Progress, not Done. The clerk that merged
-  Kogo's goes on to After a merge, which tidies both. Not taken:
-  deleting the example PR's Linear attachment at its merge so that
-  Kogo's merge closes the issue, a new mutation that races Linear's
-  own move.
-- **The merge check runs each example's own `ci/check`**, with
-  `kogo` built at the commit the example's `go.mod` pins and one
-  database, `kogo_examples_check`, made again by `db/fresh` each
-  run; every example, not only those the PR changes, as each takes
-  seconds. Not taken: CI for the repository, which the issue left
-  alone.
-- **The tidy deletes the example's branch on origin**, as it does a
-  Kogo branch, since the repository does not delete one at a merge,
-  and removes the clone only when it is clean and holds no commit no
-  remote has. Not taken: leaving the branches for GitHub's setting,
-  which is off.
-
-## The Kotlin and the comparison out of the docs (DEV-1681), 12 Dec 2026
-
-- **The clerk's and lead's files name `mise run test-kogo` already**,
-  as cusoon2 PR 1853 (DEV-1680) leaves the merge check, though that
-  PR was still open: the clerk reads the check's verdicts, which the
-  task's name does not change. Not taken: `kogo/run.sh` until it
-  merges, and a second PR after.
-- **A cusoon2 Fix brief asks no test run** after merging `renew`:
-  the merge check runs none for cusoon2 and Cloud CI tests the pushed
-  head before Greg merges (DEV-1504). Not taken: `mise run test-kogo`
-  at the merged head, which repeats CI's.
-- **`doc/porting.md` keeps the side-by-side run as the gate**, for a
-  port to come, and loses cusoon2's tools (`go/gen`, `go/compare`,
-  `KOGO_OPS`, `kogo/run.sh`). Not taken: cutting the comparison's
-  rules, which `doc/design.md`'s "Ports" still promises.
-- **The local Pickup's reasons drop DEV-1684's**: cusoon2 PR 1852 had
-  merged, so only DEV-1685's stands beside the four. Not taken: both,
-  as the lead's note of 11 Dec 2026 wrote them.
-
 ## kogo migrate's table out of kogo schema's file (DEV-1691), 11 Dec 2026
 
 - **The name is `migrate.Table`, and `schema` imports it**: `migrate`
@@ -9233,18 +8430,6 @@ proposal for `doc/way.md`, which changes only on Greg's word:
   table out. Not taken: teaching 10.3's rule to read `_1` as well,
   which would map `addressLine1` to two columns.
 
-## Nine rules move from the lead's memory (DEV-1699), 12 Dec 2026
-
-- **The tests for a rule of the Kogo way go in `doc/way.md`'s
-  opening**, where any session that changes it reads them. Not taken:
-  `doc/guide.md`, which only a sitting with Greg reads.
-- **The permission check's refusal of cleaning amends `doc/lead.md`'s
-  chores paragraph**, which said one-off cleaning needs no word of
-  Greg's. Not taken: leaving the paragraph, which sends a lead into
-  the refusal each time.
-- **Reopens** if a session misses one of these rules, or Greg finds
-  one does not earn its lines.
-
 ## The flip script moves into Kogo (DEV-1636), 12 Dec 2026
 
 - **It stays Python, at `flips/flips.py`**, cusoon2's
@@ -9283,61 +8468,6 @@ proposal for `doc/way.md`, which changes only on Greg's word:
   cache. Not taken: an example of `examples/`, whose tests need the
   schema and this module's `internal/testdb`, which a copy outside the
   module cannot import.
-
-## Who writes a change's tests is not where defects come from (DEV-1705), 12 Dec 2026
-
-The session that writes a change writes its tests, and another
-session of the same kind reads both at the Code review. Whether
-defects come from that was asked three times in three weeks, each
-time with a run, and each time the answer was no:
-
-- **A test held back from the author** (DEV-1189, 9 Dec 2026). Of 49
-  defects that got past their author and their review in cusoon2 and
-  Kogo from 17 Nov to 9 Dec, a test written apart, from the issue
-  alone, would have caught 3. Most of the rest failed in a way no
-  issue named: a time zone, an outside service, a killed connection.
-  Research runs that attack merged code found 29 of the 49.
-- **cusoon2's tests beside best practice** (DEV-1609, 7 Dec 2026).
-  The gap was in what a test checks, not in who writes or reads it:
-  64 of the port's 101 comparisons could move by one with every test
-  passing. DEV-1610 lists what each of its 20 matters became: a test
-  on each limit, what a write leaves, builders, a fixed clock, which
-  are `doc/way.md`'s Tests. Counted again on 11 Dec, before the Kotlin
-  went, the planted bugs were 46 of 46 caught, from 23 of 46 on 7 Dec.
-- **Kogo's tests run without their code** (DEV-1698, 12 Dec 2026). Of
-  174 tests in 30 merged PRs, none written to show its change misses
-  it; the 30 that pass without their code do so for sound reasons, as
-  a test that follows a count of examples. One assertion in 202 PRs
-  was loosened without leave (PR 89; mended by DEV-1702). 27 of 30
-  Handoffs say the tests were seen to fail first; one, PR 100's, ran
-  the old test against the new code.
-
-Greg's rulings:
-
-- **No test held back from the author** (12 Dec 2026). Parked on
-  10 Dec until the Kotlin went, since its comparison was the port's
-  one held-back check; weighed again with it gone, 46 of 46 caught
-  and DEV-1698 in, and closed. Not taken:
-  DEV-1189's four forms, a run that writes acceptance tests from the
-  issue, a test of the Code review's own, a set kept out of the
-  author's brief, and more comparisons like the Kotlin's. The Kotlin's
-  comparison, the port's one held-back check, went with DEV-1504; the
-  practice of `doc/way.md`'s Tests stands in its place.
-- **No second model's Code review, for now** (12 Dec 2026).
-- **No standing replay of a PR's tests without its code** (12 Dec
-  2026). It would stop about one PR in three for a hand to sort tests
-  that pass for sound reasons.
-- **What came of it is the practice, written down**: `doc/way.md`'s
-  Tests, and rule 6's "with its fix taken out", which PR 100 got
-  wrong. Kept here, with the pipeline's other reasons, so that a
-  session asking the question finds the answer. Not taken: cusoon2's
-  `doc/plans/linear-workflow.md`, which only cusoon2's sessions read.
-  *Superseded in part 17 Dec 2026 by DEV-1857: the sentence is in the pipeline's `steps.md`.*
-- **Reopens** on evidence of a new kind, not on the question asked
-  again: a defect that reached a main line because its tests and its
-  review shared one misreading of the issue; a test written to show
-  its change that passes with the change taken out; or a loosened
-  assertion that let a defect through.
 
 ## TestHandler holds each panic to its message and trace (DEV-1702), 12 Dec 2026
 
@@ -9711,45 +8841,6 @@ alphabet, random numbers or bytes, or a test that needs fixed digits.
   default makes needless.
 
 Reopens when the JVM or Go is moved to another Unicode.
-
-## A local fun a Tx block calls is held to its rules (DEV-1754), 12 Dec 2026
-
-Reversed for the tables by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below; its `var-in-tx` half stands.
-
-`var-in-tx` and `table-in-tx` read only the block's text, so a local
-fun or a kept lambda the block called could assign a `var` or write a
-table from outside it. The checker now reads, at each call in the
-block, the body of a local fun, or of a lambda written as a `val`'s
-value outside the block, and of each such one that body calls. This
-reverses the "Not held" of DEV-1404's entry (an outer `var` assigned
-in a transaction block) and of DEV-1746's (a local `fun` that writes
-a handle), both of which left such a call unrefused.
-
-- **The two codes are reused**, the error at the call naming the fun,
-  the chain of calls and the `var` or table. Not taken: a code of its
-  own, since the fix is the one the rule already says.
-- **A local fun made in the block is read too**: its body is checked
-  outside the block's rules today, as one made outside it is. Not
-  taken: reading only funs made outside the block, as the issue's
-  words have it, which would leave the same hole one line lower.
-- **A fun's body is read whole but for a local fun nested in it**: a
-  lambda in it is read whether or not it runs, as one in the block
-  is; a nested local fun is read only where the body calls it, as
-  the block's own local funs are checked apart from its rules. Not
-  taken: reading the nested fun too, which refuses at the call what
-  written inline passes (Review item 1).
-- **A kept lambda is a `val` whose value is a lambda written there**.
-  A `val` given a function by a call, like a parameter, is not seen
-  into. Not taken: following a function through calls, which wants
-  an effect system the issue rules out.
-- **Two holes stay open and named in spec 10.7 and 7.2**: a function
-  handed in as a parameter, and a kept lambda the block hands to a
-  fun or a binding (`forEach(count)`). Not taken: refusing the
-  second, about 5 code / 1 test; Greg's Ruling of 13 Dec 2026 keeps
-  it open, to be filed if a port meets one.
-
-Reopens if a port needs to count a block's reruns, as a test of
-cusoon2's does, and the parameter's hole is not the way it should.
 
 ## Utf8, a text read by byte offset (DEV-1758), 13 Dec 2026
 
@@ -10213,18 +9304,11 @@ The lead's and the agent's, on DEV-1799's cuts A and B.
 Reopens if a parallel test is seen to fail for another's database
 copies, or if flips' default cache breaks where no test now runs it.
 
-## A trial leaves no txCalled behind (DEV-1817), 16 Dec 2026
+## What a trial reading leaves behind (DEV-1817), 16 Dec 2026
 
-- **`txCalls` marks a call in `txCalled` only outside a trial**, rather
-  than `ranked`'s undo taking the marks a failed trial made back. A
-  trial that errs is undone whole, and one that is kept raised no
-  error, so a mark made in a trial is never one a later reading may
-  lean on; inside a failed trial a call in nested blocks is refused
-  twice, and both errors are dropped with it. Not taken: a list of the
-  trial's marks undone beside `tried`, more code for the same result.
-- **The other state a trial can set was read for the same fault**: a
-  guard that a second reading reads and does not overwrite, so that
-  an error is lost. None other loses one. `unread`'s deletes are made
+- **The state a trial can set was read for one fault**: a guard set
+  in a trial that a second reading reads and does not overwrite, so
+  that an error is lost. None loses one. `unread`'s deletes are made
   again by the second reading of the same names; `acting` is set and
   deleted again the same way; `reads` and `paths` are facts and a
   cache, put the same by either reading; `stmts`, `acted`, the errors
@@ -10487,8 +9571,7 @@ and "the simplicity of the Kogo calling model seems central to me".
   changes taken for them: the Kogo parser (DEV-1669) and checker
   (DEV-1825 to DEV-1836), `Table`, `Pile`, `Cell`, the word `change`,
   and the rules `table-kept`, `table-key`, `table-in-tx` and
-  `change-word`. Their sections were deleted (DEV-2128). `var-in-tx`
-  stands whole.
+  `change-word`. Their sections were deleted (DEV-2128).
 - **The archive** is the branch `selfhost-archive`, `main` at f40917f,
   the last commit with the self-host and the tables.
 - **What stays** is what any program may use: the data classes' `==`,
@@ -10502,12 +9585,6 @@ and "the simplicity of the Kogo calling model seems central to me".
   13.1 letting an extension keep state of its own in Go, about 3 lines
   of spec, which brings a counter in Go called inside a transaction
   that runs again, with nothing to catch it.
-- **A lambda that keeps a `var`** is a value that changes, and spec 7
-  names it rather than refuse it (Greg, 17 Dec 2026): no program is
-  known to write one. Not taken: a rule refusing such a lambda anywhere
-  but straight in a parameter of function type, about 40 / 15, which
-  would still need a sentence for a fun that takes the lambda and keeps
-  it. A program found writing one reopens this.
 
 Reopens if a program of the request shape needs changing state in
 memory, as a cache or a limiter, which neither Postgres nor a binding
@@ -11369,6 +10446,116 @@ was, since `act` was then called again at each lease.
 Reopens if an application must have its own record of a failure whatever
 its `failed` meets.
 
+## What the readers refuse, and whose silence a panic is (DEV-2256), 27 Dec 2026
+
+From DEV-2222's attack on the server, and the lead's rulings on it.
+
+- **An input nests to 64 data classes**, and past that is a 400 (the
+  lead's ruling). The reader names each value by its path, so 60 KB of a
+  class that holds itself took 105 MB. Not taken: `kogo check` refusing
+  an input that holds itself, which takes a tree off the wire; the path
+  kept in pieces and written only for an error. Reopens when a program
+  must take a deeper tree.
+- **The settings refuse a key given twice**, where an input reads the
+  last as `JSON.parse` does (DEV-850): no browser reads the settings, and
+  in a file put together from parts the value read first is not the one
+  that counts.
+- **A service's 503 needs a panic that is a string**, as `error(...)`
+  gives: Postgres's error quotes the text it refuses, which a caller may
+  have written as `(why=...)`, and the bug's message and trace were then
+  lost. The `service` line holds the panic's message all the same, since
+  other panics are strings too. Not taken: a type of `error`'s own, which
+  every Go test and binding that reads a panic would have to know.
+- **A call that Go refused to send is no service's silence**
+  (`kogo.Call.NoAnswer` is not told of it), unless the call's time was up.
+- **The driver's errors are marked where the database handle panics with
+  them** (`fromDriver`), since pgx gives a lost connection as a bare
+  `io.ErrUnexpectedEOF` or `net.Error`, which an application's own Go may
+  panic with too. `kogo.Ended` takes those only so marked, for the server
+  and the runner alike: a step whose own Go panics so now fails its row
+  with an alert, where it was left owed and served again without end. Not
+  taken: a test of the server's alone, which 18.4 says is the same one.
+- **The request's limit does not end the wait for its body** (DEV-1196
+  stands): spec 15.5 says so, and `main` sets `ReadTimeout`. Not taken:
+  the Handler setting the read's deadline.
+- **The test's call stays exported from `rpc`**: 13.2 leaves it to a
+  reviewer. Not taken: a build tag that only `kogo test` sets.
+
+## What an outside call's failure says, and a string `Json` will not read (DEV-2257), 27 Dec 2026
+
+- **Once a call has left, Go's error text is kept only where it is known
+  to quote nothing**: the time's end, the connection's, an answer cut
+  short, headers past the limit, a kept connection closed. Any other is
+  "what came cannot be read as HTTP". Go quotes the line it could not
+  read, and a service that sends the request back put the handle's query
+  in the log and in `last_error` so (DEV-2225, 1). A trailer and a
+  `Location` that do not parse are quoted too, and are covered. Not
+  taken: a list of the errors that quote, which a release of Go can
+  outgrow in silence; Go's words up to its first quotation mark, which
+  rest on how Go writes each one.
+- **`Json` refuses half of a surrogate pair and U+0000 at the read of the
+  string, not at the parse**: the key reads as another type does, null or
+  `Unreadable`, with the line DEV-1423 logs. Not taken: `Json.parse`
+  giving null and a 2xx being `Unreadable` for half a pair anywhere in
+  it, which turns a charge that was made into a failure for a key no one
+  reads.
+
+Reopens if a service must be told apart by what it answered in place of
+HTTP.
+## A row failed by its id, and updated once (DEV-2255), 27 Dec 2026
+
+The last transaction that fails an effect's row (DEV-2162) needed two
+things of the application, and either left the row owed or claimed: its
+row's reader, and a row that a foreign key names not to be locked.
+
+- **The last transaction marks the row by its id and does not read it**;
+  its alert's row is the data class's columns as Postgres writes them, by
+  the statement the checker checked. Not taken: the whole row, which
+  shows in an alert a column that the application left out of its class to
+  keep it from one, as a mail's bytes; the id alone, which tells the
+  reader of the alert less. Where a column is dropped under a running
+  worker that statement fails, and the row stays owed, for the worker of
+  the new schema: failing it would fail every row of the queue.
+- **Each failing transaction updates the row once**, for a second update
+  has Postgres check its foreign keys again. So the claim is one update,
+  the count with `claimed_at`, inside `prepare`'s savepoint: a refusal or
+  a panic rolls it back, and the failing is then the row's one update.
+  `prepare` now sees its row claimed. Not taken: the claim's update after
+  `prepare`, where a `prepare` that reads `attempts` would see one fewer
+  than 18.4 says.
+- **In a fresh transaction `failed` and `recovery` are handed the row as
+  it stands once marked**, `failed` true in it. Not taken: the row as it
+  stood before, whose `attempts` would be one short.
+- **A `record` that writes its row and is then recorded done is still two
+  updates**, and may meet the limit: its row then fails `Unrecorded`,
+  `act` called once. Not taken: marking the row done before `record`,
+  which moves the wait into `record`'s own write.
+- **`effect-table` asks for a unique index on `id` alone**, read with the
+  statement's tables. Not taken: a primary key, which refuses a table
+  whose `id` is unique by an index.
+
+Reopens if a row that Postgres cannot read by its class's columns must fail.
+
+## `last_error` is `text`, and a job's row may have none (DEV-2261), 27 Dec 2026
+
+DEV-2226's findings 2 and 6: a cause that did not fit a `varchar(n)` left
+its row claimed, and a job's row with no text ended the daemon.
+
+- **`effect-table` holds `last_error` to `text` by Postgres's name for the
+  type**, which the SQL pass now gives with each column, a domain's its
+  own. So a `varchar` with no length, `citext` and a domain with no check
+  are refused too, though a cause fits. Not taken: reading the length and
+  a domain's checks, more to say for a column that `text` serves; cutting
+  the cause to fit, which loses it. A check constraint of the table's on
+  the column is not looked for.
+- **A handle in a job's row is `handle-text`**, at `next`. An effect's row
+  needs no such rule: its properties are columns, which no handle is.
+- **A `Char` in a job's row passes**, and the runner says in the row's
+  place why it has no text. Not taken: refusing it as `char-text`, which
+  refuses every row that holds one for the half of an emoji that few do.
+
+Reopens if Postgres's name for `text` changes, or a row must be told whole.
+
 ## A migration keeps its transaction and its session (DEV-2258), 27 Dec 2026
 
 `kogo migrate` recorded as applied a file that held its own `rollback`,
@@ -11470,6 +10657,7 @@ what a checked statement meant, and the program started and served
 
 Reopens if a pooler that a program must run behind takes only another
 mode, or a program must start before its database.
+
 ## A $name is a parameter only at a parameter's own place (DEV-2254), 27 Dec 2026
 
 DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
@@ -11505,3 +10693,147 @@ DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
   leaving it, a wrong statement in silence.
 
 Reopens if Postgres prints its raw tree again.
+
+## No lambda assigns a `var` from outside it (DEV-2276), 27 Dec 2026
+
+Greg, 27 Dec 2026, in the sitting on DEV-2269, from DEV-2252's four
+answers to DEV-2224's finding 1: a lambda that assigned a captured
+`var`, kept in a top-level `val`, was memory every request shared with
+no lock. One caller was answered with another's text, and a caller
+could end the process, since a race in Go tears a value.
+
+- **A lambda or a local fun assigns no `var` declared outside it**
+  (`var-captured`), read at the assignment. It follows no value, so
+  nothing a kept lambda is put in hides it. A local fun is held too: a
+  kept `::step` or a lambda that calls it is the same shared state.
+- **It replaced three entries**: a lambda that keeps a `var`, named in
+  spec 7 and not refused (Greg, 17 Dec 2026), since a program was found
+  that does harm by it; and `var-in-tx`, on a transaction's block
+  (DEV-1404) and on a local fun it calls (DEV-1754), a case of this
+  rule. What those left open is closed with them: a function handed in,
+  a kept lambda handed on, and a `var` assigned in `tx.atomically { }`.
+- **What it costs**: `xs.forEach { total += it }` is Kotlin and is
+  refused, and a `for` says the same. A test that counts its block's
+  runs takes a number from a sequence, which no rollback takes back.
+- **Not taken**: no `var` at all, for which `fold` and recursion read
+  worse in a fifth of cusoon2's; no function in a top-level `val`,
+  which a data class behind an ordinary interface passes; the spec
+  alone saying so, which an author who has not read it never meets.
+- **A `for`'s name that holds an `Either` and that nothing reads is
+  `either-unread`**, as an unread `val` is. A `var` given another value
+  still counts as read.
+
+Reopens if a port needs a lambda to assign a `var` where neither a `for`
+nor an answered value will do.
+## A list's environment holds no function, Db, Tx or walled class (DEV-2272), 27 Dec 2026
+
+Greg, 27 Dec 2026, in the sitting on DEV-2269. Every request reaches
+what a list's environment holds, and three findings were that one hole:
+a gate called a function kept there and wrote, unseen by `gate-writes`
+(DEV-2220's F-C); a check wrote through a `Db` there and committed
+(DEV-2221's F); and the facade's builder and `ReadSettings` made a class
+whose constructor is marked or private (DEV-2221's D).
+
+- **The type is refused, `env-holds`, and no value is followed**, for
+  `api`, `work` and `commands` lists alike, at the list, with the path
+  to the property. Not taken: refusing the read of a function-typed
+  property in a gate's reach, which mends F-C alone.
+- **An interface's `val`s are read too**, since its type states them:
+  `interface Base { val hook: (Tx) -> Int }` is F-C again.
+- **The environment's own constructor may be walled**: a list needs one
+  environment, and its maker is `main`.
+- **A work list is asked once its queues pass**, so that a `Db` an
+  effect's `act` could reach is told once, as `act-db`.
+- **What it leaves**: a function, or a `Db`, that a Kogo class holds
+  behind an interface the environment holds, and an interface that
+  `main`'s Go implements. No type says either; both stay a reviewer's.
+- A test file's own `environment` is not asked, only a list's.
+
+Reopens if a program needs one of these in an environment, or a gate is
+found to write through an interface the environment holds.
+## A name Kotlin or the emitted Go reads as another (DEV-2260), 27 Dec 2026
+
+DEV-2223's findings 2 and 3, and DEV-2224's 2 and 3.
+
+- **A call left with one candidate is `ambiguous-call` where another
+  would fit were `Int` and `Long` one type in each argument that holds a
+  whole-number literal and has an `Int` in its type.** Kotlin tries the
+  import, then the package, then its library, and gives a literal the
+  type that parameter wants, so an imported `total(List<Long>)` takes
+  `total(listOf(1, 2))` before the package's `total(List<Int>)`, which
+  Kogo called. It completes "An overload is chosen by fit" (15 Nov),
+  which held only for a bare literal. The rule is about the text, so it
+  refuses calls on which the two agree, `rate(n + 1)` with an `n: Int`.
+  A `val` for the argument ends it, since both languages type that
+  alone. `rate(x + 1)` with an `x: Long` passes: what Kogo reads as a
+  `Long` is one in Kotlin too. Not taken: refusing that as well, which
+  protects nothing and falls on arithmetic with an amount; reading the
+  argument again as the dropped parameter wants, since Kogo refuses
+  `listOf(1, 2)` as a `List<Long>`; `own-import` for a fun, which leaves
+  an extension beside the prelude's.
+- **Two candidates of the prelude's are left out of it**, or
+  `max(n + 1, 2)` is refused: they are one scope in Kotlin, which takes
+  the `Int` one as Kogo does.
+- **An `Either`'s `value` does not narrow**, against "a path of a data
+  class's constructor `val`s" (15 Nov): it is Arrow's, and Kotlin
+  narrows no other module's property, so `e.value.label` was the
+  variant's own where Kotlin calls the extension.
+- **A Go package's alias never ends in `_`, and is never `a` or `b`.** A
+  local is its name with `_` after it, and `a` and `b` are an `Equal`'s
+  two values: Go took the package for the value and called its member.
+
+Reopens if a literal comes to follow the type wanted inside an
+expression, or if ports keep meeting the first rule where the two agree.
+## A catalog's name is never kogo schema's source (DEV-2265), 27 Dec 2026
+
+DEV-2227's finding 6: a newline in a table's or a type's name put its
+second line into `schema.kg` as Kogo, which `kogo check` took.
+
+- **An enum's name is snake_case or the enum is left out**, the one rule
+  a table's and a domain's name already kept. It was checked by nothing,
+  so `"OrderState"`, `iso_4217` and `"en$um"` were written, the last as
+  a syntax error; all three are now left out with a comment, and so is
+  a table with a column of one. The author writes such an enum by hand.
+  Not taken: any name whose PascalCase is an identifier, a second rule,
+  by which `"OrderState"` and `order_state` are both `OrderState`.
+- **A name in a comment is quoted where it is no identifier**, and a
+  newline anywhere in the reason is escaped, a type's in `sqlpass`'s
+  words among them. Not taken: quoting every name, which changes each
+  comment an application has committed.
+
+Reopens when an application has an enum it cannot rename.
+## Three functions' lengths are capped (DEV-2274), 27 Dec 2026
+
+DEV-2224's finding 4, and Greg's ruling on it in DEV-2269, piece 9.
+
+- **`padStart`, `randomString` and `randomDigits` panic on a length past
+  65,536**, the default of the server's `MaxBody`: a caller's number
+  handed to one could run the process out of memory, which Go cannot
+  recover, where a panic fails the one request. The cap is on the length
+  asked for, so `padStart` past it panics even on a text already longer,
+  which Kotlin gives back: whether a length is let through does not hang
+  on the text. It is fixed, and does not follow a `MaxBody` that `main`
+  sets.
+- **A recursion or a loop that builds is the author's to bound**, and
+  spec 8 says so. Not taken: a smaller stack (`debug.SetMaxStack`), since
+  passing it ends the process too.
+
+Reopens if a program needs a longer text of one of the three.
+## A list, a marker and a gate, held to their rules (DEV-2259), 27 Dec 2026
+
+- **An `api` and a `commands` list use each marked fun they name**, as a
+  queue does (DEV-1436): the list's file opts in, `opt-in`. A list has
+  the server or the binary call the fun, so the file that writes it is
+  where the permission is asked.
+- **A gate answers no `Tx`, `Db` or `Request` in a nullable or in a type
+  of package `kogo`**: `Tx?`, `Pair<Tx, Request>`, `Map<String, Db>`. An
+  application's own `Box<Tx>` passes, as a data class with such a
+  property does, since a call holds its transaction in one (DEV-1040).
+  Not taken: `Pair` and `List` by name, which leaves `Map` and `Set`.
+- **A gate answers no `Either`, nor one in a type's argument** (`gate`):
+  a `.bind()` forgotten on its last line made the refusal the call, and
+  the work ran. Reopens if a gate has a use for handing one on.
+- **A marked property is read as text with no opt-in**, by `toString()`
+  or a template of its data class, as in Kotlin, and the spec says so
+  (the lead's ruling). Not taken: refusing it, 8 lines, where Kotlin
+  passes.

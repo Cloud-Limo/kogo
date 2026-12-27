@@ -86,7 +86,8 @@ checked in (15.8).
 - The funs of one queue take one environment type, and so do a work
   list's queues and its alert (`step`, `work`). That environment holds
   exactly one property of type `Clock`, which the runner reads the time
-  from; none, or two, is a compile error, `clock`.
+  from; none, or two, is a compile error, `clock`. It holds what an
+  operation's may (15.2, `env-holds`).
 - A queue's name is a value of type `Queue<E>` of its environment, which
   a test hands to `serve` (16.6). No `val` of its package has its name,
   and a file of another package imports it as it does a `val`, `import
@@ -133,6 +134,8 @@ which.
   row, which goes from `next`'s transaction to `failed`'s, and what
   `prepare` gives, which `act` takes once `prepare`'s transaction has
   committed.
+- A job's row holds no handle, since the runner writes a row that fails
+  as text, and a handle has none (`handle-text`, section 3).
 - `act` reaches no database: it takes no transaction (7.1), and its
   environment holds no `Db`, in a property or in a value it holds
   (`act-db`). So `prepare` and `record` are an effect's only writes
@@ -216,7 +219,8 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   with its transaction. Nothing holds `over` to a table with no
   row-level security: one that reads a table under a policy sees no
   rows, and its queue is never served.
-- **An attempt** is counted at each claim of a row, before `prepare`.
+- **An attempt** is counted at each claim of a row, before `prepare`,
+  in the one update that also sets `claimed_at`.
   So `act` is called at most `attempts` times for a row, whoever dies,
   and a refused `prepare` uses an attempt with no call. A write that
   `act` makes in one call, which nothing tells the service is a
@@ -260,7 +264,9 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   commits. A queue's loop waits after a job's row fails, as it does
   when idle, so a `failed` that does not stop `next` finding the row
   does not alert as fast as the loop turns. Where `failed` itself
-  panics, the row is still owed: that is logged.
+  panics, the row is still owed: that is logged. A row with no text, as
+  one whose `Char` is half of a surrogate pair, fails as any other, and
+  the log and the alert say in its place why it has none (DEV-2261).
 - **The database's failure.** A failure that ends the connection is
   the database's and not the step's, but for a session's time limit
   (`idle_in_transaction_session_timeout`, `transaction_timeout`),
@@ -279,12 +285,19 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   transaction with the outcome that step's panic has: before `act` as
   `Failure.NotMade`, after it as `Failure.Unrecorded`, and a claim
   abandoned at its last attempt as `Failure.Exhausted`, each with its
-  alert (DEV-1563, DEV-1572). A living runner never leaves a row
-  claimed, and never leaves first in line a row it cannot serve. Where
+  alert (DEV-1563, DEV-1572). There `failed` and `recovery` are handed
+  the row as it stands once failed, its `failed` true and its
+  `claimed_at` null where the data class names them; elsewhere, as it was
+  read before, the row its step had (DEV-2255). A living runner never
+  leaves a row claimed, nor first in line a row it cannot serve. Where
   that fresh transaction fails too, as where a deferred constraint
   refuses at the commit what `failed` wrote, the row is failed in one
   more that calls neither `failed` nor `recovery`, with its alert, and
-  the cause says that they wrote nothing (DEV-2162). The row is left as
+  the cause says that they wrote nothing (DEV-2162). Nor does that one
+  read the row as the steps' data class, which may be what failed, as
+  where a `List<String>`'s array holds a NULL: it marks the row by its
+  `id`, and the alert's row is the data class's columns, and no other,
+  as Postgres writes them (DEV-2255). The row is left as
   it is, and that is logged, only where that one fails as well, where
   the connection ends, or where another worker has served the row since.
 - **A stop.** A runner whose context ends starts no further pass, and
@@ -332,7 +345,12 @@ Postgres for (`effect-table`):
 | `not_after` | `timestamptz` | yes |
 
 A row whose `next_attempt_at` is null would never be due, so the
-column is `not null`. What inserts a row sets `next_attempt_at`, and
+column is `not null`. The runner claims, records and fails a row by
+its `id`, so a unique index holds `id`, alone and with no `where`, as a
+primary key does (`effect-table`, DEV-2255). The runner writes a cause
+of any length in `last_error`, so its type is `text` itself, and a
+`varchar(n)`, a `char(n)` or a domain is refused (`effect-table`,
+DEV-2261). What inserts a row sets `next_attempt_at`, and
 `not_after` where the write is no use after a time; the runner sets
 the rest. The claim needs a partial index on each effect's table,
 `where done_at is null`, so that it does not read every done row. A
@@ -343,8 +361,9 @@ queue's own columns, as `tracking`, are the application's, written by
 
 `queue-part`, `part-order`, `step`, `tx-kind`, `holds-tx`, `act-db`,
 `soonest`, `effect-table`, `effect-row`, `duplicate`, `work`,
-`unserved`, `alert`, `clock`, and `opt-in` (section 11); in a test,
-`plain-serve` (16.6).
+`unserved`, `alert`, `clock`, `env-holds` (15.2), `handle-text`
+(section 3), and `opt-in` (section 11); in a test, `plain-serve`
+(16.6).
 
 ### 18.7 What the runner cannot know
 
@@ -421,10 +440,14 @@ that a recorded reason no longer holds, or it is no finding.
   written: a program learns of it from `last_error` and the alert's
   cause, which say that the limit `ended the queue's failed or recovery
   of:` the cause, and its report reads the runner's `failed`, not a
-  column that its own `failed` sets.
-  Each is called no more once it has outlasted the limit, so a step,
-  `failed` and the alert may all do so and the row is failed, `act`
-  called once. A job's `failed` that outlasts it leaves the row owed, as
+  column that its own `failed` sets. The runner's own update that fails
+  a row waits on no row that its foreign keys name: it is the one update
+  of the row in its transaction, where Postgres would check the keys
+  again at a second (DEV-2255).
+  A step, `failed` and the alert are each called no more once it has
+  outlasted the limit, so all three may do so and the row is failed,
+  `act` called once. A job's `failed` that outlasts it leaves the row
+  owed, as
   its panic does (18.4): the runner has no column there to mark. Not
   taken: leaving a cancelled row owed, which lets one whose
   statement always runs past the limit block its queue in silence; the

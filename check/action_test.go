@@ -77,45 +77,26 @@ func TestLog(t *testing.T) {
 	}
 }
 
-// Section 10.7: a block that holds a Tx may rerun or roll back, and
-// assigns no var declared outside it.
-func TestVarInTx(t *testing.T) {
+// Section 7: a lambda or a local fun assigns no var declared outside it.
+func TestVarCaptured(t *testing.T) {
 	passes(t,
-		"fun count(db: Db, ids: List<Long>): Either<String, Int> = either {\n    val seen = db.tx(serializable = true) { tx -> ids.size }.bind()\n    seen\n}",
-		// A var of the block's own is assigned freely, in a loop and a lambda of it too.
-		"fun count(db: Db, ids: List<Long>): Int = db.tx { tx ->\n    var n = 0\n    for (id in ids) {\n        n += 1\n    }\n    ids.forEach { n = n + 1 }\n    n\n}",
-		// The outer block's scope comes back after an inner Tx lambda.
-		"fun count(db: Db): Int = db.tx { tx ->\n    var n = 0\n    db.tx { t -> 1 }\n    n += 1\n    n\n}",
+		// Its own var, in the body of a loop or a branch too; and it reads another's.
+		"fun f(db: Db, ids: List<Long>, c: Boolean): Int {\n    var seen = 0\n    fun own(): Int {\n        var n = seen\n        for (id in ids) n += 1\n        while (n > 9) n -= 1\n        if (c) n += 1\n        when (n) {\n            1 -> n = 2\n            else -> n = 3\n        }\n        return n\n    }\n    seen = db.tx { tx ->\n        var n = seen + own()\n        for (id in ids) n += 1\n        db.tx { t -> 1 }\n        n += 1\n        n\n    }\n    return seen\n}",
+		// A name of its own hides the var outside.
+		"fun f(xs: List<Int>): Int {\n    var n = 0\n    xs.forEach {\n        var n = it\n        n += 1\n    }\n    n += 1\n    return n\n}",
 	)
 	refused(t, [][3]string{
-		{"fun count(db: Db, ids: List<Long>): Either<String, Int> = either {\n    var seen = 0\n    db.tx(serializable = true) { tx ->\n        ‸seen = seen + ids.size\n        seen\n    }.bind()\n    seen\n}", "var-in-tx", "seen is a var declared outside this block, which holds a Tx: a transaction may roll back or run again and the assignment is not undone, so answer the value from the block and assign it after"},
-		{"fun count(db: Db, ids: List<Long>): Int {\n    var n = 0\n    db.tx { tx -> ids.forEach { ‸n += 1 } }\n    return n\n}", "var-in-tx", "n is a var declared outside this block"},
-		// The innermost lambda handed a Tx counts, not the outermost.
-		{"fun count(db: Db): Int = db.tx { tx ->\n    var n = 0\n    db.tx { t -> ‸n += 1 }\n    n\n}", "var-in-tx", "n is a var declared outside this block"},
-	})
-}
-
-// Section 10.7: a local fun or a kept lambda that a block holding a Tx
-// calls is held to the block's rules, and one that such a fun calls.
-func TestVarInTxCalled(t *testing.T) {
-	passes(t,
-		// A fun that only reads the var, or assigns its own, is free.
-		"fun f(db: Db): Int {\n    var sent = 0\n    fun read(): Int = sent + 1\n    fun own(): Int {\n        var n = sent\n        n += 1\n        return n\n    }\n    val keep = { m: Int -> var k = m\n        k += 1\n        k }\n    return db.tx { tx -> read() + own() + keep(1) }\n}",
-		// A function handed in is not seen into.
-		"fun f(db: Db, g: () -> Unit) { db.tx { tx -> g() } }",
-		// A local fun nested in the called one and not called is not
-		// read, as one made in the block is not; a recursive one ends.
-		"fun f(db: Db): Int {\n    var sent = 0\n    fun g(): Int {\n        fun h() { sent += 1 }\n        return 1\n    }\n    fun r(n: Int): Int = if (n == 0) 0 else r(n - 1)\n    return db.tx { tx -> g() + r(2) }\n}",
-	)
-	refused(t, [][3]string{
-		{"fun f(db: Db): Int {\n    var sent = 0\n    fun count() { sent = sent + 1 }\n    db.tx { tx -> ‸count() }\n    return sent\n}", "var-in-tx", "count assigns sent, a var declared outside this block, which holds a Tx: a transaction may roll back or run again and the assignment is not undone, so answer the value from the block and assign it after (spec.md 10.7)"},
-		{"fun f(db: Db): Int {\n    var sent = 0\n    val count = { sent += 1 }\n    db.tx { tx -> ‸count() }\n    return sent\n}", "var-in-tx", "count assigns sent"},
-		{"fun f(db: Db): Int {\n    var sent = 0\n    fun count() { sent = sent + 1 }\n    fun twice() {\n        count()\n        count()\n    }\n    db.tx { tx -> listOf(1).forEach { ‸twice() } }\n    return sent\n}", "var-in-tx", "twice calls count, which assigns sent"},
-		// Blocks nested: the call is refused once.
-		{"fun f(db: Db): Int {\n    var sent = 0\n    fun count() { sent = sent + 1 }\n    db.tx { tx -> db.tx { t -> ‸count() } }\n    return sent\n}", "var-in-tx", "count assigns sent"},
-		// Read on trial, as the argument of List's plus, and bound to a val first.
-		{"fun f(db: Db, xs: List<Int>): List<Int> {\n    var sent = 0\n    fun count() { sent = sent + 1 }\n    return xs + db.tx { tx ->\n        ‸count()\n        listOf(1)\n    }\n}\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>", "var-in-tx", "count assigns sent"},
-		{"fun f(db: Db, xs: List<Int>): List<Int> {\n    var sent = 0\n    fun count() { sent = sent + 1 }\n    val ys = db.tx { tx ->\n        ‸count()\n        listOf(1)\n    }\n    return xs + ys\n}\n---\npackage kogo\nexternal fun <T> List<T>.plus(elements: List<T>): List<T>", "var-in-tx", "count assigns sent"},
+		{"fun f(xs: List<Int>): Int {\n    var n = 0\n    xs.forEach { ‸n += it }\n    return n\n}", "var-captured", "n is a var declared outside this lambda or local fun, which may not assign it: write a for in place of the lambda, or answer the value and assign it after (spec.md 7)"},
+		{"fun f(xs: List<Int>) {\n    var n = 0\n    xs.forEach { for (x in xs) if (x > it) ‸n = x }\n}", "var-captured", "n is a var"},
+		{"fun f(x: Int): Either<String, Int> {\n    var seen = 0\n    return either {\n        ‸seen = x\n        seen\n    }\n}", "var-captured", "seen is a var"},
+		{"fun f(x: Int?) {\n    var seen = 0\n    x?.let { ‸seen = it }\n}", "var-captured", "seen is a var"},
+		{"fun f(db: Db): Int = db.tx { tx ->\n    var n = 0\n    db.tx { t -> ‸n += 1 }\n    n\n}", "var-captured", "n is a var"},
+		{"fun cell(): (String) -> String {\n    var last = \"\"\n    fun step(s: String): String {\n        val old = last\n        ‸last = s\n        return old\n    }\n    return { s -> step(s) }\n}", "var-captured", "last is a var"},
+		// DEV-2224's r6 and r7: a kept lambda every request calls, whose
+		// var tore, a String's into another caller's text and a sealed
+		// value's into the end of the process.
+		{"fun cell(): (String) -> String {\n    var last = \"\"\n    return { s ->\n        val old = last\n        ‸last = s\n        old\n    }\n}\nval previous: (String) -> String = cell()\nfun remember(text: String): Either<String, String> = either { previous(text) }", "var-captured", "last is a var"},
+		{"sealed interface Kept {\n    data class Words(val text: String) : Kept\n    data class Amount(val cents: Long, val more: Long) : Kept\n}\nfun cell(): (Kept) -> Kept {\n    var last: Kept = Kept.Amount(0L, 0L)\n    return { k ->\n        val old = last\n        ‸last = k\n        old\n    }\n}\nval previous: (Kept) -> Kept = cell()", "var-captured", "last is a var"},
 	})
 }
 

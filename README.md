@@ -271,6 +271,7 @@ It needs Postgres 18 or later and a UTF8 database: a program with a
 - `doc/design.md`: principles and how it compiles.
 - `decisions.md`: what was decided and why.
 - `kotlin/README.md`: the check against kotlinc.
+- [`SECURITY.md`](SECURITY.md): how to report a hole, in private.
 
 Copyright 2026 Gregory Tod. Licensed under the Apache License,
 Version 2.0, as Kotlin is: see `LICENSE`.

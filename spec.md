@@ -177,7 +177,8 @@ or on a value whose type holds one, is an error where check sees it
 (`handle-equality`, `regex-equality`, `function-equality`), as for a
 `ByteArray` below, and panics where it does not (section 14). A
 handle has no text: in a template or `toString()`, a handle or a value
-whose type holds one is an error (`handle-text`), and panics where
+whose type holds one is an error (`handle-text`), as is a job's row
+that holds one (18.2), and panics where
 check does not see it, behind a type parameter: write what the handle
 answers, or the other properties. The prelude's other types with no
 text of their own (`MatchResult`, `TemporalAdjuster`, `rpc.Row`, and
@@ -364,7 +365,9 @@ There is one absent value, `null`, and it only inhabits `T?`.
   at its next read does not narrow: a `var`, an extension `val` (its
   getter runs each time), an interface's `val` (an override may give it
   a getter, and Kotlin does not narrow it), a call's result, and a path
-  with `?.` in it. Nor does a member of `this` written bare, `price`
+  with `?.` in it. Nor does the `value` of an `Either.Left` or an
+  `Either.Right`, which is Arrow's property: Kotlin narrows no other
+  module's. Nor does a member of `this` written bare, `price`
   for `this.price`, though Kotlin narrows it: write `this.price`. The
   checker names which of these a path is: bind it to a `val` first.
 - The tests are `x != null`, `x == null` and `x is T`, joined by `&&`,
@@ -570,7 +573,13 @@ an element, which section 12 refuses.
 Where the receiver, the count and the names leave one candidate, each
 argument is read as that candidate's parameter wants it, so a whole-number literal
 is a `Long` for a `Long` parameter. Where they leave several, each
-argument is read on its own first. A name in a body is a local before
+argument is read on its own first. There `1 + 2` and `listOf(1, 2)`
+hold `Int`s, where Kotlin may give them the `Long`s that a parameter
+wants. So where one candidate is left, and another would fit too were
+`Int` and `Long` one type in each argument with a whole-number literal
+anywhere in it and an `Int` in its type, the call is `ambiguous-call`,
+unless both are the prelude's: bind the argument to a `val` first, or
+rename one. A name in a body is a local before
 it is anything declared outside, and a value's own property or
 interface `fun` before an extension of the same name. So, as in
 Kotlin, a call `name(x)` or `v.name(x)` of a property that holds a
@@ -751,14 +760,13 @@ the parser.
 ## 7. Effects
 
 **Nothing a Kogo program holds changes.** A value is what it was made
-as, and a call cannot change anything its caller holds, but by running
-a lambda the caller wrote. Two things change: a local `var`, assigned
-only by code written inside the fun that declares it, a local fun or
-a lambda of its own included; and the world outside the program,
-which a fun reaches only through a handle among its parameters, or a
-test through a stand-in it makes (16.4). State that must change and be
-shared between funs is the database's, reached through a `Tx` (section
-10). What the prelude keeps in memory is Go's, behind its own bindings.
+as, and a call cannot change anything its caller holds. Two things
+change: a local `var`, assigned only by the fun or the lambda that
+declares it; and the world outside the program, which a fun reaches
+only through a handle among its parameters, or a test through a
+stand-in it makes (16.4). State that must change and be shared between
+funs is the database's, reached through a `Tx` (section 10). What the
+prelude keeps in memory is Go's, behind its own bindings.
 
 **Requests run at the same time, and meet only in the database.** The
 server runs each request by itself, many at once. Nothing a program
@@ -769,9 +777,13 @@ the same rows, the transaction's kind settles it (10.7): a
 what it needs. Either may run more than once, which is why a
 transaction's block has no effect outside it (7.1).
 
-A lambda that assigns a `var` and is kept in a value carries the `var`
-with it, and so is a value that changes. Nothing refuses it; a program
-that wants such state keeps it in the database.
+**A lambda or a local fun assigns no `var` declared outside it**
+(`var-captured`), though it may read one. Kept in a top-level `val`, it
+would be memory that every request changes at once, with no lock. The
+block of an `either { }` or a `db.tx { }` is a lambda; the body of a
+`for`, a `while`, an `if` or a `when` is not. So write a `for` where a
+`forEach` would add up, and elsewhere answer the value and assign it
+after.
 
 A function can only do what its parameters let it do.
 
@@ -887,6 +899,14 @@ Partner`), whether it is a value or a statement.
 The server catches it at the request boundary, rolls the transaction back,
 logs it and answers 500 (section 15).
 
+A stack too deep or memory run out is no panic: the process ends, and
+everything in flight with it, where Kotlin fails the one request. So an
+operation bounds a number its caller sent, with `ensure`, before it
+drives a recursion, a loop that builds a text or a list, or the length
+of a `padStart`, `randomString` or `randomDigits`. Those three panic on
+a length past 65,536; nothing else that builds is capped. A text doubled
+30 times is enough, so a short list can drive a loop too far as well.
+
 There is no `try`, `catch`, `finally`, `throw`, `runCatching` or
 `Either.catch`, and no exception types.
 
@@ -979,8 +999,8 @@ An `Either` value that is computed and then dropped is a compile error:
 bind it, fold it, return it or assign it.
 So are a statement whose value holds one in a type argument, as the
 `List` that `ns.map { save(it) }` gives where a `forEach` was meant,
-and a local `val` or `var` that holds one and that nothing reads
-(`either-unread`), as Kotlin warns of an unused variable.
+and a local `val` or `var`, or a `for`'s name, that holds one and that
+nothing reads (`either-unread`), as Kotlin warns of an unused variable.
 
 `Either.Left` and `Either.Right` are the variants of the sealed
 interface `Either`, each with a `value`. An `Either` is built only with
@@ -1374,19 +1394,11 @@ fun checkout(db: Db, cart: Cart): Either<OrderError, Order> =
 - A rerun comes after a short random pause, and either form may rerun,
   so the block must have no effect outside the transaction
   (`action-in-tx`, section 7).
-- For the same reason a block handed a `Tx` assigns no `var` declared
-  outside it (`var-in-tx`), in a lambda of the block too, since a
-  rerun starts from what the last run left and a rollback leaves the
-  `var` as assigned: the block answers the value and the line after
-  it assigns it. A `var` of the block's own is assigned freely. A
-  local `fun`, or a lambda kept in a `val`, that the block calls is
-  held to the same rule, as is one that such a fun calls: the call
-  is refused where the fun's body does what the block may not. A
-  function the checker cannot see into is not: one handed in as a
-  parameter, or a kept lambda the block hands to a fun or a binding
-  that calls it. Nor is a `var` of the block assigned in
-  `tx.atomically { }`, whose block is not handed a `Tx`: it keeps its
-  value when the savepoint rolls back.
+- The block is a lambda, so it assigns no `var` declared outside it
+  (`var-captured`, section 7), nor does that of `tx.atomically { }`: a
+  rerun would start from what the last run left, and a rollback would
+  leave the `var` as assigned. It answers the value, and the line after
+  it assigns it.
 - The transaction ends with the block, so the block answers or raises
   nothing that holds one (`tx-escapes`, 15.7): not the `Tx`, and not a
   value with one in a property. It answers the facts the lines after
@@ -1502,9 +1514,14 @@ and overridden, as is a marked `fun` of an interface, only in such a
 file. A value of a data class is made four ways, each held to
 a marked constructor: a call of it; a `copy` and a row read into one
 (10.3), which use it; and an operation's input, which is refused even
-where the file opts in (15.4). Only the file's opt-in counts: marking the function
+where the file opts in (15.4). A list's environment, which Go and a
+configuration file fill, holds no such class (15.2). Only the file's opt-in counts: marking the function
 that makes the use does not stand in for it, as it does in Kotlin, and
-the file that declares a marked function opts in to use it too. A type
+the file that declares a marked function opts in to use it too. An
+`api`, `commands` or `work` list, a `job` and an `effect` use each
+function they name. A marked property's value is still read as text, by
+`toString()` or a template of the value that holds it, in a file with no
+opt-in, as in Kotlin. A type
 carries no marker; mark its constructor. Markers do nothing at run time.
 No other annotation exists but `@ForHost`, which is no marker: it
 hands a top-level `val` to the application's Go (13.2).
@@ -1649,6 +1666,8 @@ all listed here:
   a `Set<Any>`. Write `setOf(x)` to add or remove `x` whole. So is a
   `List`'s `+` of one such element, with `list-operand`: write
   `listOf(x)`.
+- `padStart` panics on a length past 65,536 (section 8), which Kotlin
+  pads to while memory lasts.
 - `trim(char)` takes one `Char`, where Kotlin's takes any number.
 - `split(delimiter)` takes one `String`, where Kotlin's also takes
   several, a `Char`, `ignoreCase` and `limit`; an `Re2`'s
@@ -1689,6 +1708,7 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `lateinit`, top-level `var` | pass the value as a parameter |
 | `apply { }`, `run { }`, `with(x) { }` | name the value and call it |
 | `return@label` | `if`/`else` or a local function |
+| a lambda that assigns a `var` from outside it, as `xs.forEach { total += it }` (`var-captured`) | `for (x in xs) total += x`, or answer the value (section 7) |
 | `return` inside a lambda, as `xs.forEach { if (it < 0) return false }` | end the lambda with its value; return after the call |
 | `suspend`, coroutines, `Flow`, threads | plain blocking code |
 | `Sequence`, `generateSequence`, `MutableList`, arrays | a `while` loop with a local `var`, or the list functions |

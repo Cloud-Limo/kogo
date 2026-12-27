@@ -52,6 +52,7 @@ func (t Type) String() string {
 type Column struct {
 	Name     string
 	Type     Type
+	Postgres string // Postgres's name for its type, as "character varying", and a domain's own for a column read as it is; empty for a composite type's field
 	Nullable bool
 	Joined   bool
 	Joins    []string
@@ -60,9 +61,10 @@ type Column struct {
 // A Table is a table or a view that Postgres's tree lists for a
 // statement, and what the statement needs of it beyond select.
 type Table struct {
-	Name  string   // as Postgres writes it on the connection's search path
-	Needs []string // of insert, update, delete and lock, in that order; none where the statement only reads it
-	Reads bool     // the statement reads its rows, as Postgres asks select of it: a where, a returning, a select
+	Name   string   // as Postgres writes it on the connection's search path
+	Needs  []string // of insert, update, delete and lock, in that order; none where the statement only reads it
+	Reads  bool     // the statement reads its rows, as Postgres asks select of it: a where, a returning, a select
+	Unique []string // its columns that a unique index holds each alone, over every row, by name
 }
 
 // A Statement is a checked literal: the SQL to send, its signature
@@ -82,6 +84,7 @@ type Checker struct {
 	conn    *pgx.Conn
 	tree    string // the parse tree of the statement last prepared
 	types   map[uint32]Type
+	names   map[uint32]string  // Postgres's, of the types typeOf was asked
 	columns map[columnKey]bool // whether a column is NOT NULL
 	writes  map[writeKey][]required
 	casts   map[int]bool // the functions of the casts Postgres ships
@@ -99,7 +102,7 @@ func Connect(ctx context.Context, connString string) (*Checker, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Checker{types: map[uint32]Type{}, columns: map[columnKey]bool{}, writes: map[writeKey][]required{}}
+	c := &Checker{types: map[uint32]Type{}, names: map[uint32]string{}, columns: map[columnKey]bool{}, writes: map[writeKey][]required{}}
 	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) {
 		if n.Message == "parse tree:" {
 			c.tree = n.Detail
@@ -255,6 +258,14 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 		if col.Type, err = c.typeOf(ctx, f.DataTypeOID); err != nil {
 			return nil, unmapped(err, 0, fmt.Sprintf("column %q", f.Name))
 		}
+		oid := f.DataTypeOID // a domain's is its base type's, where the tree names the domain
+		if len(exprs) == len(sd.Fields) && exprs[i].tag == "VAR" {
+			oid = uint32(exprs[i].num("vartype"))
+			if _, err = c.typeOf(ctx, oid); err != nil {
+				return nil, err
+			}
+		}
+		col.Postgres = c.names[oid]
 		whole := false // a table's whole row, whose fields are NOT NULL as its columns are
 		if len(exprs) == len(sd.Fields) {
 			var notNull, inner bool
@@ -398,7 +409,9 @@ func (c *Checker) tables(ctx context.Context, query *node) ([]Table, error) {
 	query.perms(seen)
 	for oid, perms := range seen {
 		t := Table{Reads: perms&2 != 0}
-		if err := c.conn.QueryRow(ctx, "select $1::oid::regclass::text", uint32(oid)).Scan(&t.Name); err != nil {
+		if err := c.conn.QueryRow(ctx, `select $1::oid::regclass::text, array(select distinct a.attname::text from pg_index i
+			join pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0]
+			where i.indrelid = $1 and i.indisunique and i.indisvalid and i.indpred is null and i.indnkeyatts = 1 order by 1)`, uint32(oid)).Scan(&t.Name, &t.Unique); err != nil {
 			return nil, err
 		}
 		for _, n := range needs {
@@ -611,7 +624,7 @@ func (c *Checker) typeOf(ctx context.Context, oid uint32) (Type, error) {
 	if t.Array = ""; t.List && !shipped {
 		t.Array = display
 	}
-	c.types[oid] = t
+	c.types[oid], c.names[oid] = t, display
 	return t, nil
 }
 

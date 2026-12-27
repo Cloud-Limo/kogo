@@ -46,7 +46,8 @@ test "issue applies the card discount and makes a card invoice due at once" { tx
   imports and before any declaration; a file with a test and no
   `environment`, or one with `environment` and no test, is a compile
   error, `environment`, as is a second. `environment` is a name like
-  any other elsewhere.
+  any other elsewhere. A test file's may hold what a list's may not:
+  `env-holds` is asked of lists alone.
 - A test's block takes the `SerializableTx` of the test's transaction
   (16.2) and the environment, and gives nothing. So a test calls a fun
   that takes a `SerializableTx` as readily as one that takes a `Tx`.

@@ -16,7 +16,7 @@ sealed interface Shape {
 
 data class Box(val a: Long, val b: String = "b", val c: Int = 0)
 
-fun constructs(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double): String? = when (f) {
+fun constructs(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, n: Int, m: Int, x: Long, y: Long, d: Double, note: (String) -> Unit): String? = when (f) {
     "whenConst" -> "${band(n)} ${band(m)} ${band(n * 3)} ${band(m * 3 - 1)} ${bandLong(x)} ${bandLong(y)}"
     "whenString" -> "${word(s)} ${word(t)} ${word(s.take(1))}"
     "whenEnum" -> "${light(lightOf(n))} ${light(lightOf(m))}"
@@ -25,11 +25,11 @@ fun constructs(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, 
     "whenIs" -> "${shape(shapeOf(n))} ${shape(shapeOf(m))}"
     "whenNullable" -> "${nullable(n.takeIf { it % 3 != 0 })} ${nullable(m.takeIf { it > 0 })}"
     "whenDouble" -> "${dbl(d)} ${dbl(-d)} ${dbl(d * 0.0)} ${dblN(d.takeIf { n > 0 })} ${dblN(-d)}"
-    "whenOrder" -> "${order(n)} ${order(m)} ${order(n % 5)}"
+    "whenOrder" -> "${order(n, note)} ${order(m, note)} ${order(n % 5, note)} "
     "whenNotIn" -> "${outside(n)} ${outside(m)} ${outside(n % 12)} ${outsideLong(x)} ${outsideLong(y % 12L)}"
-    "whenSubject" -> "${subjectOnce(n)} ${subjectOnce(m)}"
-    "whenCondOrder" -> "${condOrder(n)} ${condOrder(m)}"
-    "hInOrder" -> inOrder(n)
+    "whenSubject" -> "${subjectOnce(n, note)} ${subjectOnce(m, note)} "
+    "whenCondOrder" -> "${condOrder(n, note)} ${condOrder(m, note)} "
+    "hInOrder" -> inOrder(n, note)
     "whenJumps" -> "${jumps(xs)} ${jumps(ys)} ${jumps(xs + ys)}"
     "whenStatement" -> "${stmt(n)} ${stmt(m)} ${stmt(n % 12)}"
     "whenBlocks" -> "${blocks(n)} ${blocks(m)}"
@@ -40,7 +40,7 @@ fun constructs(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, 
     "elvisValue" -> "${xs.firstOrNull() ?: y} ${s.takeIf { it.length > n } ?: t} ${ys.lastOrNull() ?: xs.firstOrNull() ?: x}"
     "elvisJump" -> "${elvisReturn(s, t, n)} ${elvisLoop(xs, ys)}"
     "safeCall" -> "${s.takeIf { it.isNotEmpty() }?.length} ${xs.firstOrNull()?.coerceAtLeast(y)?.coerceAtMost(x)} ${shapeOrNull(n)?.let { shape(it) }?.length}"
-    "scope" -> scopes(xs, s, n, x)
+    "scope" -> scopes(xs, s, n, x, note)
     "forLoops" -> forLoops(xs, ys, n, m)
     "whileLoop" -> whiles(n, m, xs)
     "breakContinue" -> breaks(xs, n)
@@ -51,7 +51,7 @@ fun constructs(f: String, xs: List<Long>, ys: List<Long>, s: String, t: String, 
     "smartPath" -> smartPath(Hold(Hold(null, shapeOf(m), x.takeIf { it > y }), shapeOf(n), y.takeIf { n > 0 }))
     "templates" -> "${"<${s.length}${if (n > 0) "+${n}${"!${t}"}" else "${"-"}$m"}>"} $s$t\$n ${'$'}x ${x}y ${xs}${ys.size} ${"""<$s\n\t${n + 1}>"""} ${"\t\b\n\r\'\"\\é😀\u00e9\uD83D\uDE00${'\''}"}"
     "precedence" -> "${x + y * 2 - x % 3} ${n - m - 1} ${n / 2 * 2} ${-n % 3} ${x > y == n > m} ${n > 0 || m > 0 && n < m} ${!(n > m) && s == "" || t == ""} ${x - y + 1 in 0L..10L} ${n + 1 in 0 until m}"
-    "evalOrder" -> evalOrder(n, m)
+    "evalOrder" -> evalOrder(n, m, note)
     "genericNull" -> genericNull(xs, x.takeIf { it > y }, s.takeIf { it.length > n })
     else -> null
 }
@@ -126,10 +126,9 @@ fun dblN(x: Double?): String = when (x) {
     else -> "other"
 }
 
-fun order(n: Int): String {
-    var log = ""
+fun order(n: Int, note: (String) -> Unit): String {
     fun hit(tag: String, v: Boolean): Boolean {
-        log += tag
+        note(tag)
         return v
     }
     val r = when {
@@ -138,34 +137,28 @@ fun order(n: Int): String {
         hit("d", n == 4) && hit("e", true) -> "four"
         else -> "else"
     }
-    return "$r $log"
+    return r
 }
 
 // x in c is c.contains(x), and x in a..b reads a and b first too.
-fun inOrder(n: Int): String {
+fun inOrder(n: Int, note: (String) -> Unit): String {
     var i = n % 5
-    var log = ""
     fun at(tag: String, k: Int): Int {
-        log += tag
+        note(tag)
         return k
-    }
-    fun bump(): Int {
-        i += 1
-        return i
     }
     val a = at("x", 1) in listOf(at("c", 1))
     val b = at("y", 1) in at("lo", 0)..at("hi", 2)
-    val c = i in listOf(bump())
-    val e = i in bump()..bump()
+    val c = i in listOf(if (n > -9) { i += 1; i } else 0)
+    val e = i in (if (n > -9) { i += 1; i } else 0)..(if (n > -9) { i += 1; i } else 0)
     val g = at("z", 1) !in listOf(at("d", 2))
     val h = at("w", 1) !in at("l", 0) until at("u", 2)
-    return "$a $b $c $e $g $h $log"
+    return "$a $b $c $e $g $h "
 }
 
-fun subjectOnce(n: Int): String {
-    var count = 0
+fun subjectOnce(n: Int, note: (String) -> Unit): String {
     fun next(): Int {
-        count += 1
+        note("s")
         return n
     }
     val r = when (next()) {
@@ -174,13 +167,12 @@ fun subjectOnce(n: Int): String {
         in 4..6 -> "mid"
         else -> "else"
     }
-    return "$r $count"
+    return r
 }
 
-fun condOrder(n: Int): String {
-    var log = ""
+fun condOrder(n: Int, note: (String) -> Unit): String {
     fun v(tag: String, k: Int): Int {
-        log += tag
+        note(tag)
         return k
     }
     val r = when (n) {
@@ -189,7 +181,7 @@ fun condOrder(n: Int): String {
         in v("d", 4)..v("e", 6) -> "mid"
         else -> "else"
     }
-    return "$r $log"
+    return r
 }
 
 fun jumps(xs: List<Long>): String {
@@ -277,12 +269,11 @@ fun elvisLoop(xs: List<Long>, ys: List<Long>): String {
     return out
 }
 
-fun scopes(xs: List<Long>, s: String, n: Int, x: Long): String {
-    var log = ""
-    val a = xs.also { log += "also ${it.size} " }.let { it.size + n }
-    val b = s.takeIf { it.length > n }?.let { it + "!" }?.also { log += "kept " }
+fun scopes(xs: List<Long>, s: String, n: Int, x: Long, note: (String) -> Unit): String {
+    val a = xs.also { note("also ${it.size} ") }.let { it.size + n }
+    val b = s.takeIf { it.length > n }?.let { it + "!" }?.also { note("kept ") }
     val c = x.takeIf { it > 0L }.let { it ?: -1L }
-    return "$a $b $c $log"
+    return "$a $b $c "
 }
 
 fun forLoops(xs: List<Long>, ys: List<Long>, n: Int, m: Int): String {
@@ -364,10 +355,9 @@ fun smartPath(h: Hold): String {
     return "$out line${h.inner.shape.length}"
 }
 
-fun evalOrder(n: Int, m: Int): String {
-    var log = ""
+fun evalOrder(n: Int, m: Int, note: (String) -> Unit): String {
     fun at(tag: String, k: Int): Int {
-        log += tag
+        note(tag)
         return k
     }
     fun three(a: Int, b: Int, c: Int): Int = a * 100 + b * 10 + c
@@ -380,7 +370,7 @@ fun evalOrder(n: Int, m: Int): String {
         at("p", 1), at("q", 2) -> "one-two"
         else -> "else"
     }
-    return "$sum $args $named $cmp $r $log"
+    return "$sum $args $named $cmp $r "
 }
 
 data class Wrap<T>(val value: T)

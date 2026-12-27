@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -224,6 +226,7 @@ var table = Table[env]{check: ours, operations: []Operation[env]{
 	Gated("straysPlain", false, strays, bound),
 	Tx("waits", false, waits), Tx("cut", false, cut), Tx("crashed", false, crashed),
 	Db("unanswered", unanswered(true)), Db("unansweredThenBug", unanswered(false)),
+	Db("unsent", unsent), Tx("quotes", false, quotes), Db("breaks", breaks), Tx("hangs", false, hangs),
 	Tx("named", true, named), Gated("heldNamed", true, gate, namedWork),
 }}
 
@@ -244,10 +247,52 @@ func unanswered(named bool) func(kogo.Db, env, Request, rt.Unit) kogo.Either[str
 	return func(_ kogo.Db, e env, _ Request, _ rt.Unit) kogo.Either[string, bool] {
 		l := khttp.Http_Ask(e.Idp, khttp.Lookup_String_String("GET", "/me"), nil).(kogo.Either_Left[khttp.HttpFailure])
 		if named {
-			kogo.Error("idp: " + rt.ToString(l.Value))
+			kogo.Error("idp: " + rt.ToString(l.Value) + strings.Repeat("x", 5000))
 		}
 		panic("a bug after " + l.Value.(khttp.HttpFailure_NotSent).Why)
 	}
+}
+
+// unsent panics with the failure of a call that Go refuses to send.
+func unsent(_ kogo.Db, e env, _ Request, _ rt.Unit) kogo.Either[string, bool] {
+	idp := khttp.Http_WithHeader(e.Idp, "X-Account", "a\nb")
+	panic("idp: " + rt.ToString(khttp.Http_Ask(idp, khttp.Lookup_String_String("GET", "/me"), nil)))
+}
+
+// quotes goes on without a service that is not there, and then has a
+// bug whose error, Postgres's, quotes the failure, as a caller's text
+// may.
+func quotes(tx kogo.Tx, e env, _ Request, _ rt.Unit) kogo.Either[string, bool] {
+	failure := rt.ToString(khttp.Http_Ask(e.Idp, khttp.Lookup_String_String("GET", "/me"), nil))
+	return kogo.Either_Right[bool]{Value: kogo.Tx_Exists(tx, "select ($1::text)::int", failure)}
+}
+
+// breaks is a bug of an application's own Go, which read a file cut
+// short.
+func breaks(kogo.Db, env, Request, rt.Unit) kogo.Either[string, bool] {
+	panic(fmt.Errorf("reading the logo: %w", io.ErrUnexpectedEOF))
+}
+
+// A hangUp is a connection that ends with the error end once gone is
+// set, as hangs sets it in its transaction.
+type hangUp struct {
+	net.Conn
+	end error
+}
+
+var gone atomic.Bool
+
+func hangs(tx kogo.Tx, _ env, _ Request, _ rt.Unit) kogo.Either[string, int32] {
+	gone.Store(true)
+	return kogo.Either_Right[int32]{Value: count(tx)}
+}
+
+func (c hangUp) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if gone.Load() {
+		return 0, c.end
+	}
+	return n, err
 }
 
 // waits locks the row "locked", which a test holds from a connection
@@ -530,7 +575,8 @@ func feel(_ kogo.Db, _ env, _ Request, f Felt) kogo.Either[string, int32] {
 // Call runs an operation of an unchecked list by its typed value, as
 // a browser's call runs: an id, a served line, the reruns and the
 // rollback of a refusal. It gives the answer as its Go type, a
-// refusal as a Refused, and refuses an enum that is not an entry.
+// refusal as a Refused, and refuses an enum that is not an entry and
+// a String that is no text of Postgres's.
 func TestCall(t *testing.T) {
 	t.Setenv("DATABASE_URL", cmp.Or(os.Getenv("KOGO_TEST_DATABASE_URL"), "postgres://kogo:kogo@127.0.0.1/kogo_test"))
 	ctx := context.Background()
@@ -567,6 +613,7 @@ func TestCall(t *testing.T) {
 		{show(Call(calls, r, addOp, Person{Name: "panics call"}))[:12], " 500 request"},
 		{show(Call(calls, r, NewOp[env, Person, string]("named"), Person{Name: "named call"})), "refused at name: secret named"},
 		{show(Call(calls, r, addOp, Person{Name: "a\x00called"})), " 400 add: input.name holds U+0000, which no input or setting may: leave it out"},
+		{show(Call(calls, r, addOp, Person{Name: "caf\xe9"})), " 400 add: input.name is not UTF-8: send its text as UTF-8"},
 		{show(Call(calls, r, NewOp[env, rt.Unit, int32]("nothing"), rt.Unit{})), "0 404 "},
 		{show(Call(calls, r, NewOp[env, Felt, int32]("feel"), Felt{Moods: []*Mood{&cross, nil}})), "2"},
 		{show(Call(calls, r, NewOp[env, Felt, int32]("feel"), Felt{Moods: []*Mood{&cross, &wild}})), "0 400 feel: input.moods[1] is not one of Calm, Cross"},
@@ -598,7 +645,7 @@ func TestCall(t *testing.T) {
 	if f, _ := err.(Failed); f.Status != 503 {
 		t.Errorf("deadlocked fails with %#v, want a Failed of 503", err)
 	}
-	if got, want := strings.Join(served, ","), "who ok,signIn ok,who ok,add ok,add refused,add 500,named refused,add 400,nothing 404,feel ok,feel 400,deadlocked 503"; got != want {
+	if got, want := strings.Join(served, ","), "who ok,signIn ok,who ok,add ok,add refused,add 500,named refused,add 400,add 400,nothing 404,feel ok,feel 400,deadlocked 503"; got != want {
 		t.Errorf("served %s, want %s", got, want)
 	}
 	// SetCookies writes what a browser's call would have set.
@@ -612,7 +659,8 @@ func TestCall(t *testing.T) {
 // A body past the Handler's MaxBody is a 413, at the default and
 // where main sets it. A header read that is not UTF-8 is a 400 that
 // names it, from the check as from an operation, and logs nothing
-// but the served line; one no program reads is left alone.
+// but the served line; one no program reads is left alone. A name no
+// operation has is logged to its first 64 bytes.
 func TestLimits(t *testing.T) {
 	t.Setenv("DATABASE_URL", cmp.Or(os.Getenv("KOGO_TEST_DATABASE_URL"), "postgres://kogo:kogo@127.0.0.1/kogo_test"))
 	pool, drop := testdb.Open(context.Background(), "../../../testdata/schema.sql")
@@ -663,13 +711,14 @@ func TestLimits(t *testing.T) {
 			t.Errorf("%s of %d bytes with %q, %q and MaxBody %d answers %.80s, want %s", name, len(c.body), c.x, c.check, c.max, got, c.want)
 		}
 	}
+	post(strings.Repeat("a", 6000), "")
 	var served []string
 	for _, l := range strings.Split(strings.TrimSpace(log.String()), "\n") {
 		var m map[string]any
 		json.Unmarshal([]byte(l), &m)
 		served = append(served, fmt.Sprint(m["msg"], " ", m["operation"], " ", m["outcome"]))
 	}
-	if got, want := strings.Join(served, ","), "served add ok,served add 413,served add ok,served add 413,served add 413,served add 400,served add ok,served who 400,served who ok"; got != want || strings.Contains(log.String(), "secret") {
+	if got, want := strings.Join(served, ","), "served add ok,served add 413,served add ok,served add 413,served add 413,served add 400,served add ok,served who 400,served who ok,served "+strings.Repeat("a", 64)+" 404"; got != want || strings.Contains(log.String(), "secret") {
 		t.Errorf("the log is %s, want %s, with no value:\n%s", got, want, log.String())
 	}
 }
@@ -770,8 +819,10 @@ func TestDeadline(t *testing.T) {
 	if status, _ := post(ctx, "unanswered"); status != 503 {
 		t.Errorf("a service that does not answer answers %d, want 503", status)
 	}
-	if status, _ := post(ctx, "unansweredThenBug"); status != 500 {
-		t.Errorf("a bug after a service did not answer answers %d, want 500", status)
+	for _, bug := range []string{"unansweredThenBug", "quotes", "unsent", "breaks"} {
+		if status, _ := post(ctx, bug); status != 500 {
+			t.Errorf("%s, a bug of the program's, answers %d, want 500", bug, status)
+		}
 	}
 	// The database ends the connection, or there is none to reach.
 	if status, _ := post(ctx, "cut"); status != 503 {
@@ -779,6 +830,20 @@ func TestDeadline(t *testing.T) {
 	}
 	if status, _ := post(ctx, "crashed"); status != 503 {
 		t.Errorf("a database restarting after a crash answers %d, want 503", status)
+	}
+	for _, end := range []error{io.EOF, &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}} {
+		cfg := pool.Config()
+		cfg.ConnConfig.DialFunc = func(ctx context.Context, network, address string) (net.Conn, error) {
+			c, err := (&net.Dialer{}).DialContext(ctx, network, address)
+			return hangUp{c, end}, err
+		}
+		gone.Store(false)
+		hung, _ := pgxpool.NewWithConfig(ctx, cfg)
+		defer hung.Close()
+		h.db = kogo.NewDb(ctx, hung)
+		if status, _ := post(ctx, "hangs"); status != 503 {
+			t.Errorf("a database that hangs up with %v answers %d, want 503", end, status)
+		}
 	}
 	down, _ := pgxpool.New(ctx, "postgres://kogo:kogo@127.0.0.1:1/kogo_test")
 	defer down.Close()
@@ -800,8 +865,13 @@ func TestDeadline(t *testing.T) {
 			got = append(got, fmt.Sprint(m["msg"], " ", m["operation"], " ", m["outcome"]))
 		}
 	}
-	if got, want := strings.Join(got, ","), "served waits 499,served waits 499,ERROR service unanswered false,ERROR panic unansweredThenBug true,served unansweredThenBug 500,ERROR database cut false,ERROR database crashed false,ERROR database who false"; got != want {
+	if got, want := strings.Join(got, ","), "served waits 499,served waits 499,ERROR service unanswered false,ERROR panic unansweredThenBug true,served unansweredThenBug 500,"+
+		"ERROR panic quotes true,served quotes 500,ERROR panic unsent true,served unsent 500,ERROR panic breaks true,served breaks 500,"+
+		"ERROR database cut false,ERROR database crashed false,ERROR database hangs false,ERROR database hangs false,ERROR database who false"; got != want {
 		t.Errorf("the log is %s, want %s:\n%s", got, want, log.String())
+	}
+	if !strings.Contains(log.String(), `"message":"idp: NotSent(why=dial`) || strings.Contains(log.String(), strings.Repeat("x", 4096)) {
+		t.Errorf("the service line does not hold the panic's message, cut:\n%s", log.String())
 	}
 	if strings.Contains(log.String(), "limit ended the call") {
 		t.Errorf("a service that refused in time is not blamed:\n%s", log.String())

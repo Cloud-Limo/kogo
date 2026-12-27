@@ -680,8 +680,9 @@ Run on Postgres 18.7 on 17 Nov 2026, in a scratch database made from
 a table named only in an `exists`, a `select ... for update`, a
 `select` from a view, a `select` of a function that writes (nothing is
 listed), and a `delete`; and, for the gate's check, `for share` and
-`for key share`, which Postgres marks as it does `for update`. Not
-run: a cascade, a trigger and `for no key update`.
+`for key share`, which Postgres marks as it does `for update`. Run on
+27 Dec 2026: `for no key update`, which `kogo check` refuses in a gate
+on a `SerializableTx` as `gate-writes`. Not run: a cascade and a trigger.
 
 ## What holds what
 
@@ -707,7 +708,8 @@ run: a cascade, a trigger and `for no key update`.
   work's second parameter. A gate that reads an input takes the
   work's input type, and stands in one row.
 - Gated work takes no `Request`, `Tx` or `Db`, and a gate answers
-  none of the three bare.
+  none of the three bare, nullable or in a `Pair` or a `List`, and no
+  `Either`.
 - A gate reaches no statement that writes, by Postgres's answer, nor
   one that locks where its transaction is a `SerializableTx`.
 - A function that takes a `SerializableTx` is not handed a `Tx`.
@@ -733,8 +735,7 @@ run: a cascade, a trigger and `for no key update`.
   $number or status = 'sent'` compiles.
 - **A transaction that leaves a block another way than as its
   answer's type.** A lambda that closes over one, answered as a `()
-  -> Int`, is not refused, nor one assigned to a `var` declared
-  outside the block.
+  -> Int`, is not refused.
 - **Whether a gate on a `Tx` locks enough**, or calls a function of
   the database that writes.
 - **A lock inside a view or a policy.** Either with a `for update` of its

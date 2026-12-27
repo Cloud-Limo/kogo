@@ -22,6 +22,11 @@ var tables = map[string]string{
 		"done_at: Instant?, not_after: Instant?, parcel_id: Uuid",
 }
 
+func init() {
+	tables["twice"] = tables["q"] // q with no unique index on id
+	tables["short"] = tables["q"] // q whose last_error is a varchar(n)
+}
+
 var selectFrom = regexp.MustCompile(`^select (.*) from (\w+)$`)
 
 // tableSelect answers for a statement of the checker's own, select
@@ -32,7 +37,10 @@ func tableSelect(lit *syntax.SQL) (*sqlpass.Statement, error, bool) {
 	if m == nil || tables[m[2]] == "" {
 		return nil, nil, false
 	}
-	st := &sqlpass.Statement{SQL: lit.Text}
+	st := &sqlpass.Statement{SQL: lit.Text, Tables: []sqlpass.Table{{Name: m[2], Unique: []string{"id"}}}}
+	if m[2] == "twice" {
+		st.Tables[0].Unique = []string{"parcel_id"}
+	}
 	for _, name := range strings.Split(m[1], ", ") {
 		_, rest, found := strings.Cut(", "+tables[m[2]]+",", ", "+name+": ")
 		if !found {
@@ -40,7 +48,10 @@ func tableSelect(lit *syntax.SQL) (*sqlpass.Statement, error, bool) {
 		}
 		t, _, _ := strings.Cut(rest, ",")
 		base, null := strings.CutSuffix(t, "?")
-		st.Columns = append(st.Columns, sqlpass.Column{Name: name, Type: sqlpass.Type{Name: base}, Nullable: null})
+		st.Columns = append(st.Columns, sqlpass.Column{Name: name, Type: sqlpass.Type{Name: base}, Nullable: null, Postgres: "text"})
+		if m[2] == "short" {
+			st.Columns[len(st.Columns)-1].Postgres = "character varying"
+		}
 	}
 	return st, nil, true
 }
@@ -188,6 +199,9 @@ func TestWork(t *testing.T) {
 		// A job's row goes from next's transaction into failed's.
 		{with("data class HeldRow(val tx: Tx, val id: Uuid)\nfun nextH(tx: Tx, env: Env): HeldRow? = null\nfun goH(tx: Tx, env: Env, row: HeldRow) { }\nfun goneH(tx: Tx, env: Env, row: HeldRow, why: String) { }\n") +
 			plain + "job j {\n    next ‸nextH\n    run goH\n    failed goneH\n}\n" + list, "holds-tx", "nextH answers HeldRow, which holds a transaction, tx, a property of HeldRow: where run panics"},
+		// A job's row that fails is written as text, and a handle has none.
+		{with("data class Dialled(val clock: Clock, val id: Uuid)\nfun nextD(tx: Tx, env: Env): Dialled? = null\nfun goD(tx: Tx, env: Env, row: Dialled) { }\nfun goneD(tx: Tx, env: Env, row: Dialled, why: String) { }\n") +
+			plain + "job j {\n    next ‸nextD\n    run goD\n    failed goneD\n}\n" + list, "handle-text", "nextD answers a Dialled, which has no text, and Dialled's property clock holds a Clock: where run panics"},
 		// Nor does prepare hand act its transaction.
 		{with("data class Held(val tx: Tx, val n: Int)\nfun prepH(tx: Tx, env: Env, row: Row): Either<String, Held> = either { Held(tx, 1) }\naction fun sendH(env: Env, h: Held): Act<String> {\n    ring()\n    return Act.Success(\"x\")\n}\n") +
 			effect("attempts 1", "prepare ‸prepH", "act sendH", "record rec") + job + list, "holds-tx", "prepH answers Held, which holds a transaction, tx, a property of Held: the runner commits prepare's transaction"},
@@ -200,6 +214,10 @@ func TestWork(t *testing.T) {
 		{head + strings.Replace(plain, "on q", "on ‸odd", 1) + job + list, "effect-table", "odd.attempts is a String, and the runner's attempts is an Int"},
 		// A due time that may be null is never due: its row would wait unseen.
 		{head + strings.Replace(plain, "on q", "on ‸loose", 1) + job + list, "effect-table", "loose.next_attempt_at is an Instant?, and the runner's next_attempt_at is an Instant"},
+		// A cause that does not fit would leave its row claimed, and act called again.
+		{head + strings.Replace(plain, "on q", "on ‸short", 1) + job + list, "effect-table", "short.last_error is a character varying, and the runner writes a cause of any length there: declare it text"},
+		// Two rows of one id are one to the runner.
+		{head + strings.Replace(plain, "on q", "on ‸twice", 1) + job + list, "effect-table", "twice has no unique index on id alone"},
 		{with("data class Wide(val id: Uuid, val weight: Int)\nfun prepW(tx: Tx, env: Env, row: Wide): Either<String, Int> = either { 1 }\nfun recW(tx: Tx, env: Env, row: Wide, s: String): Either<String, Unit> = either { }\n") +
 			"effect e on ‸q {\n    attempts 1\n    prepare prepW\n    act send\n    record recW\n}\n" + job + list, "effect-row", `column "weight" does not exist`},
 		{with("fun prepS(tx: Tx, env: Env, row: String): Either<String, Int> = either { 1 }\nfun recS(tx: Tx, env: Env, row: String, s: String): Either<String, Unit> = either { }\n") +

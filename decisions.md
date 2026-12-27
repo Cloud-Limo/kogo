@@ -10966,15 +10966,16 @@ Greg's yes to DEV-2312's Answer.
   rule moved in two of its last five releases. Without it a form Kogo
   does not narrow is a refusal, which the author sees.
 - **Three declarations beside which such a form is no refusal are
-  refused instead** (spec 4): the narrower of two overloads, which no
-  call of Kogo's could choose; an extension on a sealed interface named
-  for a variant's member; a bare name in such an extension that passes
-  over one. The rule follows nothing through a function, so it holds
-  whatever Kotlin comes to narrow. The port and `examples/` declare none.
-  It costs `val Viewer.label` beside a variant's `label`, which is
-  ordinary Kotlin: rename it, or declare `label` on the interface. Not
-  taken: refusing each read where Kotlin knows more, about 540 lines by
-  guess and the port's four reads; a sentence in the spec alone.
+  refused instead** (spec 4): the narrower of two overloads, since a
+  call that fits both is ambiguous in Kogo; an extension on a sealed
+  interface named for a variant's member; a bare name in such an
+  extension that passes over one. The rule follows nothing through a
+  function, so it holds whatever Kotlin comes to narrow. The port and
+  `examples/` declare none. It costs `val Viewer.label` beside a
+  variant's `label`, which is ordinary Kotlin: rename it, or declare
+  `label` on the interface. Not taken: refusing each read where Kotlin
+  knows more, about 540 lines by guess and the port's four reads; a
+  sentence in the spec alone.
 - **Two overloads that an import brings together are refused at the
   import**, since each may stand well in its own package and `import b.g
   as Other` ends it.
@@ -10983,8 +10984,9 @@ Greg's yes to DEV-2312's Answer.
   is named for a prelude extension on any type (`also`); a program's own
   extension on any type, named for a variant's member; an extension on a
   variant, beside a top-level declaration of its name read bare; a fun
-  beside a constructor it covers; two funs whose parameters stand in
-  another order, called by name.
+  beside a constructor it covers; two funs that meet only in a call by
+  name or with a trailing lambda: parameters in another order, or a
+  default between them passed over.
 
 Reopens if a program needs one of the three names, or if ports keep
 binding a value to a `val` only because `require` does not narrow it.

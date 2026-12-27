@@ -538,8 +538,9 @@ beside `f(x: Int?)` no call could choose the first, though Kotlin picks
 it for an `Int`. The first is refused where it is declared,
 `narrowed-twin`: so is any top-level `fun`, or extension `val`, whose
 receiver and parameters each fit another's of its name, among those one
-file can see, in a call of any one count of arguments both take. Where a
-file's import brings the two together, the import is refused.
+file can see, in a call that gives only the first so many parameters of
+each, at any one count both take. Where a file's import brings the two
+together, the import is refused.
 
 Two `fun`s, or two extension `val`s, of one name in one package whose
 receiver and parameter types are the same are an error at the second,

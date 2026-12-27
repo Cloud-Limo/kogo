@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
 	"reflect"
@@ -1262,21 +1263,7 @@ func TestLoop(t *testing.T) {
 			s := open(t, 3, j.Queue())
 			// The sessions of this test alone, by a name of its own.
 			name := fmt.Sprintf("lock lost %d", os.Getpid())
-			cfg := s.second(4, "application_name", name, "statement_timeout", "200", "lock_timeout", "200").Config()
-			// The lock's session is made with cfg's settings. The pool's own
-			// connections drop the timeouts: a job's statement may outlast
-			// them on a loaded machine.
-			cfg.BeforeConnect = func(_ context.Context, c *pgx.ConnConfig) error {
-				delete(c.RuntimeParams, "statement_timeout")
-				delete(c.RuntimeParams, "lock_timeout")
-				return nil
-			}
-			pool, err := pgxpool.NewWithConfig(ctx, cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(pool.Close)
-			s.r.Db = kogo.NewDb(ctx, pool)
+			s.r.Db = s.lockLimits("application_name", name, "statement_timeout", "200", "lock_timeout", "200")
 			until := func(what string, sql string, want int) {
 				t.Helper()
 				for waited, got := 0, -1; got != want; waited++ {
@@ -1313,7 +1300,7 @@ func TestLoop(t *testing.T) {
 		}},
 		{"a second runner's wait for a queue's lock past the session's transaction_timeout is no error", func(t *testing.T) {
 			s := open(t, 3, queueParcel(base).Queue())
-			s.r.Db = kogo.NewDb(ctx, s.second(4, "transaction_timeout", "200"))
+			s.r.Db = s.lockLimits("transaction_timeout", "200")
 			second := *s.r
 			stopFirst, waitFirst := run(s.r)
 			stopSecond, waitSecond := run(&second)
@@ -1767,6 +1754,23 @@ func (s *stage) second(max int32, set ...string) *pgxpool.Pool {
 	}
 	s.t.Cleanup(p.Close)
 	return p
+}
+
+// lockLimits gives a Db on a pool with set's settings, from which a
+// queue's lock makes its session. The pool's own connections drop its
+// timeouts: a job may outlast them on a loaded machine.
+func (s *stage) lockLimits(set ...string) kogo.Db {
+	cfg := s.second(4, set...).Config()
+	cfg.BeforeConnect = func(_ context.Context, c *pgx.ConnConfig) error {
+		maps.DeleteFunc(c.RuntimeParams, func(name, _ string) bool { return strings.HasSuffix(name, "_timeout") })
+		return nil
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.t.Cleanup(pool.Close)
+	return kogo.NewDb(ctx, pool)
 }
 
 // lossy gives a pool of one connection on the test's schema, through a

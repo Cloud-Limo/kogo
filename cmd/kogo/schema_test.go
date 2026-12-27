@@ -44,6 +44,7 @@ func TestSchemaReads(t *testing.T) {
 	}
 	want := ""
 	for _, left := range []string{
+		"The domain Rate is left out: its name is not snake_case, so no alias is named for it.",
 		"The domain d_amount is left out: its base is the composite type amount, whose class is the author's to write.",
 		"The domain d_tags is left out: its base is the array List<String>, which no alias is written for.",
 		"The table quote is left out: its column total has the composite type amount, whose class is the author's to write.",

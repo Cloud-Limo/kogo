@@ -2,6 +2,7 @@
 
 Greg is Kogo's author, whose word settles what the language is. cusoon2 is a private booking and
 invoicing application, the first ported to Kogo, from Kotlin: "the port" and "the Kotlin" are its.
+"The lead" is the agent session that directs the work and rules on what Greg does not.
 A `DEV-` key names an issue in a private tracker: it dates and groups work, and opens nothing here.
 
 Each entry: what was decided, why, and what would reopen it. Six papers, `doc/main.md`,
@@ -439,8 +440,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   checking over this.
 - **A name or a path of properties narrows** (15 Nov 2026, reopened 14 Dec 2026; spec 4):
   a local `val`, a parameter or `this`, or a path of a data class's constructor `val`s read
-  from one, by `!= null`, `== null` and `is`, through `&&`, `||` and `!`, and for the rest
-  of a block when the other branch cannot finish. Neither a name that narrows nor such a
+  from one, but an `Either`'s `value` (DEV-2260), by `!= null`, `== null` and `is`,
+  through `&&`, `||` and `!`, and for the rest of a block when the other branch cannot finish. Neither a name that narrows nor such a
   path ever changes, so nothing learned is ever forgotten; Kotlin's version is large
   because it follows `var`s and asks which properties are stable, and Kogo knows by the
   declaration. In the checker a path is a name of its own in what a test shows, so every
@@ -1010,8 +1011,9 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
     taken: test mains inside `<out>`, which then may name any fun. The lead kept it
     when the Review asked, 12 Dec 2026.
   - **A `@ForHost` val's type holds no function** (DEV-1733's Review): the walk goes
-    through a nullable, a type's arguments and a data class's properties, and stops at
-    an interface, whose methods are among what the wall still lets through. Not taken:
+    through a nullable, a type's arguments, a data class's properties and a sealed
+    interface's variants (DEV-2272: DEV-2221's C handed Go one in a variant), and stops at
+    any other interface, whose methods are among what the wall still lets through. Not taken:
     walking an interface's implementations too, which a value's type does not name.
   - **Two names that would meet in the facade are refused** (`go-name`), as two
     packages' environments both called `Env`. Not taken: the facade's names prefixed
@@ -1447,8 +1449,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   `NewHandler` still panics on a nil `Check`. Why: rule 2 of the Q4 entry asks for "by
   construction", and this is the most Go gives for about 4 lines of `rpc`. Not taken: (a)
   exported fields.
-- **Not asked, and still not** (the lead, 18 Nov 2026): the request's `Content-Type`, left
-  "with the CSRF checks"; open in `doc/origin.md`.
+- **Not asked then, and settled since** (the lead, 18 Nov 2026): the request's
+  `Content-Type`. "A body that is not JSON is 415", below (DEV-1501; spec 15.5).
 
 - **Serving a gated row** (19 Nov 2026, DEV-961's run, not Greg; `doc/gates.md`, spec 15.3
   and 15.5). `rpc.Gated(name, gate, work)` is a gated row, and the handler runs the
@@ -1847,8 +1849,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   argument. A type parameter with no Go name where it is written stops the emitter: it is
   the emitter's mistake, never Go with a name missing.
 - **Evaluation order.** Go orders calls left to right and nothing else, so what must be
-  ordered is a call: a read of a local `var` (`rt.Val`), since a lambda called later in
-  the expression may assign it, and `/` and `%` (`rt.Div`, `rt.Rem`), which panic. A
+  ordered is a call: a read of a local `var` (`rt.Val`), since an `if` or a `when` later
+  in the expression may assign it, and `/` and `%` (`rt.Div`, `rt.Rem`), which panic. A
   call's operands written out of the order of their slots (named arguments, a
   constructor's defaults) are read into temporaries first, as Kotlin reads them.
   `x in c` and `x in a..b` read the right side first, as Kotlin's `c.contains(x)` does
@@ -2046,9 +2048,10 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   `pgxpool`, which brings pgx's own `puddle` and `x/sync` into `go.mod`.
 - **`Decimal` is the text Postgres writes**, `12.50`, `NaN`, `Infinity`: a Go string. Two
   are equal when their text is, so `1.5` is not `1.50`, as with Java's `BigDecimal.equals`.
-  The driver reads a zero, which Postgres sends with no digits, as `0` whatever its scale,
-  so the prelude registers a numeric codec of its own on each connection as a transaction
-  begins: it reads a zero's scale from the header and leaves every other value to pgx's.
+  Before pgx v5.14 the driver read a zero, which Postgres sends with no digits, as `0`
+  whatever its scale, so the prelude registers a numeric codec of its own on each
+  connection as a transaction begins: it reads a zero's scale from the header and leaves
+  every other value to pgx's.
   `LocalTime` is the nanoseconds since midnight and `Duration` seconds and nanoseconds, as
   java.time holds them, each writing itself as java.time does. They are declared with no
   members yet: nothing uses one, and the test of every type reads them from a row.
@@ -2703,6 +2706,23 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   over the working tree, which reads ignored and uncommitted files; a `.gitleaks.toml` of
   our own, which nothing found so far needs; a git hook, which a fresh worktree or an
   async clone would not have.
+- **Nothing a branch carries quiets `mise run leaks`** (DEV-2266): the configuration is
+  `main`'s, or gitleaks's own while `main` has none; a `gitleaks:allow` comment counts;
+  and the commits are read from the git directory, where a `.gitleaksignore` or a `-diff`
+  in `.gitattributes` is not seen, with what a merge commit itself changed and binary
+  files in the diff. Until then a six-line `.gitleaks.toml` on the branch passed it. A
+  false finding is let through by a `.gitleaks.toml` merged to `main` first. Not covered:
+  the paths gitleaks's default rules skip, such as `go.sum` and images; commit messages;
+  and an edit to `mise-tasks/leaks` itself, since the merge check runs the branch's own
+  copy: the Code review holds that.
+- **The four tools install only against a checksum in `mise.lock`** (DEV-2266):
+  `locked = true` refuses a platform the lock has not got, or a version changed without
+  `mise lock`. Without it mise installs what the download site serves and writes that into
+  the lock. It holds linux-x64, the runs' boxes, and linux-arm64, the dev VM. Not taken:
+  a Mac's platforms, since nobody builds Kogo on one.
+- **The `go` line stays at 1.27.4** (DEV-2266): it is only the floor an outside builder
+  may use, ours is pinned at 1.27.5 in `.mise.toml`, and raising it takes cusoon2's
+  first. Reopens if someone outside builds Kogo.
 - **The light rule extends rule 1 rather than becoming a rule of its own,** so the rules
   keep their numbers, which reviews cite.
 
@@ -3370,14 +3390,10 @@ The three entries of 18 Nov 2026 are built as they say. What they left open:
   Clerk(val f: () -> Tx)` would pass.
 - **Not held: a transaction that leaves a block another way than in
   its answer's type.** A lambda that closes over one, answered as a
-  `() -> Int`, passes, and so does one assigned to a `var` declared
-  outside the block. Spec 15.7 says so. Not taken: following a
+  `() -> Int`, passes. Spec 15.7 says so. Not taken: following a
   transaction through lambdas and assignments, a walk of where each
   value goes that the ruling just took out.
   *Agreed with Greg 24 Nov 2026 (DEV-1198), kept as written.*
-  *Changed 1 Dec 2026 (DEV-1404): a block assigns no `var` declared
-  outside it, a transaction or any other (`var-in-tx`); the lambda
-  that closes over one stays not held.*
 - **`action-proof` goes, and `action-tx` is not widened.** The rule
   said an `action fun` takes a proof only as a row's gated work;
   there is no proof to name. An `action fun` may declare a parameter
@@ -5332,37 +5348,6 @@ From DEV-1383's answer (B1), ruled by Greg on 1 Dec 2026.
   own error first and the refusal on the next check. Not taken: refusing
   at the type argument before the statement is signed, with a property
   name that does not fill.
-
-## An outer `var` assigned in a transaction block (DEV-1404), 1 Dec 2026
-
-From the Roc stream (DEV-1384), ruled by Greg on 1 Dec 2026.
-
-- **A block handed a `Tx` assigns no `var` declared outside it**
-  (`var-in-tx`, at the name assigned, spec 10.7). A rerun starts from
-  what the last run left, so a sum counted twice, and a rollback
-  leaves the value of a transaction that never was. The message says
-  to answer the value from the block and assign it after. Not taken:
-  leaving it, as `action-in-tx` alone held 10.7's "no effect outside
-  the transaction".
-- **The rule is for every lambda handed a `Tx`, as `action-in-tx` is**,
-  the innermost one around the assignment: it reuses the count
-  `action-in-tx` keeps, and a lambda a fun hands a `Tx` may be run in
-  a transaction that reruns as well. A test's block runs once and has
-  no outer `var` to assign, as a top-level `var` is refused. Not
-  taken: a `db.tx` block alone, which needs the call told apart from
-  the lambda and lets a fun of the program's own that takes a
-  `(Tx) -> A` through.
-- **Not held: a `var` of the block assigned in
-  `tx.atomically { }`**, which runs once and is not handed a `Tx`, so
-  the value outlives a savepoint rolled back. Spec 10.7 says so. Not
-  taken: telling `atomically`'s lambda apart by its callee, outside
-  the Scope and for a case no program has. Reopen with a port that
-  meets one.
-- **No row in spec 14**: its table is Kotlin habits with what Kogo
-  writes instead, and `action-in-tx`, the rule beside this one, has
-  none either. Not taken: a row, which would put one 10.7 rule there
-  and not its sibling.
-
 
 ## A Kogo PR's merge check stops short of the Kotlin (DEV-1408), 1 Dec 2026
 
@@ -8844,45 +8829,6 @@ alphabet, random numbers or bytes, or a test that needs fixed digits.
 
 Reopens when the JVM or Go is moved to another Unicode.
 
-## A local fun a Tx block calls is held to its rules (DEV-1754), 12 Dec 2026
-
-Reversed for the tables by "The self-host and the tables are cut" (DEV-1841), 16 Dec 2026, below; its `var-in-tx` half stands.
-
-`var-in-tx` and `table-in-tx` read only the block's text, so a local
-fun or a kept lambda the block called could assign a `var` or write a
-table from outside it. The checker now reads, at each call in the
-block, the body of a local fun, or of a lambda written as a `val`'s
-value outside the block, and of each such one that body calls. This
-reverses the "Not held" of DEV-1404's entry (an outer `var` assigned
-in a transaction block) and of DEV-1746's (a local `fun` that writes
-a handle), both of which left such a call unrefused.
-
-- **The two codes are reused**, the error at the call naming the fun,
-  the chain of calls and the `var` or table. Not taken: a code of its
-  own, since the fix is the one the rule already says.
-- **A local fun made in the block is read too**: its body is checked
-  outside the block's rules today, as one made outside it is. Not
-  taken: reading only funs made outside the block, as the issue's
-  words have it, which would leave the same hole one line lower.
-- **A fun's body is read whole but for a local fun nested in it**: a
-  lambda in it is read whether or not it runs, as one in the block
-  is; a nested local fun is read only where the body calls it, as
-  the block's own local funs are checked apart from its rules. Not
-  taken: reading the nested fun too, which refuses at the call what
-  written inline passes (Review item 1).
-- **A kept lambda is a `val` whose value is a lambda written there**.
-  A `val` given a function by a call, like a parameter, is not seen
-  into. Not taken: following a function through calls, which wants
-  an effect system the issue rules out.
-- **Two holes stay open and named in spec 10.7 and 7.2**: a function
-  handed in as a parameter, and a kept lambda the block hands to a
-  fun or a binding (`forEach(count)`). Not taken: refusing the
-  second, about 5 code / 1 test; Greg's Ruling of 13 Dec 2026 keeps
-  it open, to be filed if a port meets one.
-
-Reopens if a port needs to count a block's reruns, as a test of
-cusoon2's does, and the parameter's hole is not the way it should.
-
 ## Utf8, a text read by byte offset (DEV-1758), 13 Dec 2026
 
 Greg's three calls on DEV-1749, 13 Dec 2026, copied here:
@@ -9345,18 +9291,11 @@ The lead's and the agent's, on DEV-1799's cuts A and B.
 Reopens if a parallel test is seen to fail for another's database
 copies, or if flips' default cache breaks where no test now runs it.
 
-## A trial leaves no txCalled behind (DEV-1817), 16 Dec 2026
+## What a trial reading leaves behind (DEV-1817), 16 Dec 2026
 
-- **`txCalls` marks a call in `txCalled` only outside a trial**, rather
-  than `ranked`'s undo taking the marks a failed trial made back. A
-  trial that errs is undone whole, and one that is kept raised no
-  error, so a mark made in a trial is never one a later reading may
-  lean on; inside a failed trial a call in nested blocks is refused
-  twice, and both errors are dropped with it. Not taken: a list of the
-  trial's marks undone beside `tried`, more code for the same result.
-- **The other state a trial can set was read for the same fault**: a
-  guard that a second reading reads and does not overwrite, so that
-  an error is lost. None other loses one. `unread`'s deletes are made
+- **The state a trial can set was read for one fault**: a guard set
+  in a trial that a second reading reads and does not overwrite, so
+  that an error is lost. None loses one. `unread`'s deletes are made
   again by the second reading of the same names; `acting` is set and
   deleted again the same way; `reads` and `paths` are facts and a
   cache, put the same by either reading; `stmts`, `acted`, the errors
@@ -9619,8 +9558,7 @@ and "the simplicity of the Kogo calling model seems central to me".
   changes taken for them: the Kogo parser (DEV-1669) and checker
   (DEV-1825 to DEV-1836), `Table`, `Pile`, `Cell`, the word `change`,
   and the rules `table-kept`, `table-key`, `table-in-tx` and
-  `change-word`. Their sections were deleted (DEV-2128). `var-in-tx`
-  stands whole.
+  `change-word`. Their sections were deleted (DEV-2128).
 - **The archive** is the branch `selfhost-archive`, `main` at f40917f,
   the last commit with the self-host and the tables.
 - **What stays** is what any program may use: the data classes' `==`,
@@ -9634,12 +9572,6 @@ and "the simplicity of the Kogo calling model seems central to me".
   13.1 letting an extension keep state of its own in Go, about 3 lines
   of spec, which brings a counter in Go called inside a transaction
   that runs again, with nothing to catch it.
-- **A lambda that keeps a `var`** is a value that changes, and spec 7
-  names it rather than refuse it (Greg, 17 Dec 2026): no program is
-  known to write one. Not taken: a rule refusing such a lambda anywhere
-  but straight in a parameter of function type, about 40 / 15, which
-  would still need a sentence for a fun that takes the lambda and keeps
-  it. A program found writing one reopens this.
 
 Reopens if a program of the request shape needs changing state in
 memory, as a cache or a limiter, which neither Postgres nor a binding
@@ -10501,6 +10433,27 @@ was, since `act` was then called again at each lease.
 Reopens if an application must have its own record of a failure whatever
 its `failed` meets.
 
+## What an outside call's failure says, and a string `Json` will not read (DEV-2257), 27 Dec 2026
+
+- **Once a call has left, Go's error text is kept only where it is known
+  to quote nothing**: the time's end, the connection's, an answer cut
+  short, headers past the limit, a kept connection closed. Any other is
+  "what came cannot be read as HTTP". Go quotes the line it could not
+  read, and a service that sends the request back put the handle's query
+  in the log and in `last_error` so (DEV-2225, 1). A trailer and a
+  `Location` that do not parse are quoted too, and are covered. Not
+  taken: a list of the errors that quote, which a release of Go can
+  outgrow in silence; Go's words up to its first quotation mark, which
+  rest on how Go writes each one.
+- **`Json` refuses half of a surrogate pair and U+0000 at the read of the
+  string, not at the parse**: the key reads as another type does, null or
+  `Unreadable`, with the line DEV-1423 logs. Not taken: `Json.parse`
+  giving null and a 2xx being `Unreadable` for half a pair anywhere in
+  it, which turns a charge that was made into a failure for a key no one
+  reads.
+
+Reopens if a service must be told apart by what it answered in place of
+HTTP.
 ## A row failed by its id, and updated once (DEV-2255), 27 Dec 2026
 
 The last transaction that fails an effect's row (DEV-2162) needed two
@@ -10635,6 +10588,7 @@ what a checked statement meant, and the program started and served
 
 Reopens if a pooler that a program must run behind takes only another
 mode, or a program must start before its database.
+
 ## A $name is a parameter only at a parameter's own place (DEV-2254), 27 Dec 2026
 
 DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
@@ -10670,3 +10624,147 @@ DEV-2220's findings F-B, F-E and F-G, and the mend its run tried.
   leaving it, a wrong statement in silence.
 
 Reopens if Postgres prints its raw tree again.
+
+## No lambda assigns a `var` from outside it (DEV-2276), 27 Dec 2026
+
+Greg, 27 Dec 2026, in the sitting on DEV-2269, from DEV-2252's four
+answers to DEV-2224's finding 1: a lambda that assigned a captured
+`var`, kept in a top-level `val`, was memory every request shared with
+no lock. One caller was answered with another's text, and a caller
+could end the process, since a race in Go tears a value.
+
+- **A lambda or a local fun assigns no `var` declared outside it**
+  (`var-captured`), read at the assignment. It follows no value, so
+  nothing a kept lambda is put in hides it. A local fun is held too: a
+  kept `::step` or a lambda that calls it is the same shared state.
+- **It replaced three entries**: a lambda that keeps a `var`, named in
+  spec 7 and not refused (Greg, 17 Dec 2026), since a program was found
+  that does harm by it; and `var-in-tx`, on a transaction's block
+  (DEV-1404) and on a local fun it calls (DEV-1754), a case of this
+  rule. What those left open is closed with them: a function handed in,
+  a kept lambda handed on, and a `var` assigned in `tx.atomically { }`.
+- **What it costs**: `xs.forEach { total += it }` is Kotlin and is
+  refused, and a `for` says the same. A test that counts its block's
+  runs takes a number from a sequence, which no rollback takes back.
+- **Not taken**: no `var` at all, for which `fold` and recursion read
+  worse in a fifth of cusoon2's; no function in a top-level `val`,
+  which a data class behind an ordinary interface passes; the spec
+  alone saying so, which an author who has not read it never meets.
+- **A `for`'s name that holds an `Either` and that nothing reads is
+  `either-unread`**, as an unread `val` is. A `var` given another value
+  still counts as read.
+
+Reopens if a port needs a lambda to assign a `var` where neither a `for`
+nor an answered value will do.
+## A list's environment holds no function, Db, Tx or walled class (DEV-2272), 27 Dec 2026
+
+Greg, 27 Dec 2026, in the sitting on DEV-2269. Every request reaches
+what a list's environment holds, and three findings were that one hole:
+a gate called a function kept there and wrote, unseen by `gate-writes`
+(DEV-2220's F-C); a check wrote through a `Db` there and committed
+(DEV-2221's F); and the facade's builder and `ReadSettings` made a class
+whose constructor is marked or private (DEV-2221's D).
+
+- **The type is refused, `env-holds`, and no value is followed**, for
+  `api`, `work` and `commands` lists alike, at the list, with the path
+  to the property. Not taken: refusing the read of a function-typed
+  property in a gate's reach, which mends F-C alone.
+- **An interface's `val`s are read too**, since its type states them:
+  `interface Base { val hook: (Tx) -> Int }` is F-C again.
+- **The environment's own constructor may be walled**: a list needs one
+  environment, and its maker is `main`.
+- **A work list is asked once its queues pass**, so that a `Db` an
+  effect's `act` could reach is told once, as `act-db`.
+- **What it leaves**: a function, or a `Db`, that a Kogo class holds
+  behind an interface the environment holds, and an interface that
+  `main`'s Go implements. No type says either; both stay a reviewer's.
+- A test file's own `environment` is not asked, only a list's.
+
+Reopens if a program needs one of these in an environment, or a gate is
+found to write through an interface the environment holds.
+## A name Kotlin or the emitted Go reads as another (DEV-2260), 27 Dec 2026
+
+DEV-2223's findings 2 and 3, and DEV-2224's 2 and 3.
+
+- **A call left with one candidate is `ambiguous-call` where another
+  would fit were `Int` and `Long` one type in each argument that holds a
+  whole-number literal and has an `Int` in its type.** Kotlin tries the
+  import, then the package, then its library, and gives a literal the
+  type that parameter wants, so an imported `total(List<Long>)` takes
+  `total(listOf(1, 2))` before the package's `total(List<Int>)`, which
+  Kogo called. It completes "An overload is chosen by fit" (15 Nov),
+  which held only for a bare literal. The rule is about the text, so it
+  refuses calls on which the two agree, `rate(n + 1)` with an `n: Int`.
+  A `val` for the argument ends it, since both languages type that
+  alone. `rate(x + 1)` with an `x: Long` passes: what Kogo reads as a
+  `Long` is one in Kotlin too. Not taken: refusing that as well, which
+  protects nothing and falls on arithmetic with an amount; reading the
+  argument again as the dropped parameter wants, since Kogo refuses
+  `listOf(1, 2)` as a `List<Long>`; `own-import` for a fun, which leaves
+  an extension beside the prelude's.
+- **Two candidates of the prelude's are left out of it**, or
+  `max(n + 1, 2)` is refused: they are one scope in Kotlin, which takes
+  the `Int` one as Kogo does.
+- **An `Either`'s `value` does not narrow**, against "a path of a data
+  class's constructor `val`s" (15 Nov): it is Arrow's, and Kotlin
+  narrows no other module's property, so `e.value.label` was the
+  variant's own where Kotlin calls the extension.
+- **A Go package's alias never ends in `_`, and is never `a` or `b`.** A
+  local is its name with `_` after it, and `a` and `b` are an `Equal`'s
+  two values: Go took the package for the value and called its member.
+
+Reopens if a literal comes to follow the type wanted inside an
+expression, or if ports keep meeting the first rule where the two agree.
+## A catalog's name is never kogo schema's source (DEV-2265), 27 Dec 2026
+
+DEV-2227's finding 6: a newline in a table's or a type's name put its
+second line into `schema.kg` as Kogo, which `kogo check` took.
+
+- **An enum's name is snake_case or the enum is left out**, the one rule
+  a table's and a domain's name already kept. It was checked by nothing,
+  so `"OrderState"`, `iso_4217` and `"en$um"` were written, the last as
+  a syntax error; all three are now left out with a comment, and so is
+  a table with a column of one. The author writes such an enum by hand.
+  Not taken: any name whose PascalCase is an identifier, a second rule,
+  by which `"OrderState"` and `order_state` are both `OrderState`.
+- **A name in a comment is quoted where it is no identifier**, and a
+  newline anywhere in the reason is escaped, a type's in `sqlpass`'s
+  words among them. Not taken: quoting every name, which changes each
+  comment an application has committed.
+
+Reopens when an application has an enum it cannot rename.
+## Three functions' lengths are capped (DEV-2274), 27 Dec 2026
+
+DEV-2224's finding 4, and Greg's ruling on it in DEV-2269, piece 9.
+
+- **`padStart`, `randomString` and `randomDigits` panic on a length past
+  65,536**, the default of the server's `MaxBody`: a caller's number
+  handed to one could run the process out of memory, which Go cannot
+  recover, where a panic fails the one request. The cap is on the length
+  asked for, so `padStart` past it panics even on a text already longer,
+  which Kotlin gives back: whether a length is let through does not hang
+  on the text. It is fixed, and does not follow a `MaxBody` that `main`
+  sets.
+- **A recursion or a loop that builds is the author's to bound**, and
+  spec 8 says so. Not taken: a smaller stack (`debug.SetMaxStack`), since
+  passing it ends the process too.
+
+Reopens if a program needs a longer text of one of the three.
+## A list, a marker and a gate, held to their rules (DEV-2259), 27 Dec 2026
+
+- **An `api` and a `commands` list use each marked fun they name**, as a
+  queue does (DEV-1436): the list's file opts in, `opt-in`. A list has
+  the server or the binary call the fun, so the file that writes it is
+  where the permission is asked.
+- **A gate answers no `Tx`, `Db` or `Request` in a nullable or in a type
+  of package `kogo`**: `Tx?`, `Pair<Tx, Request>`, `Map<String, Db>`. An
+  application's own `Box<Tx>` passes, as a data class with such a
+  property does, since a call holds its transaction in one (DEV-1040).
+  Not taken: `Pair` and `List` by name, which leaves `Map` and `Set`.
+- **A gate answers no `Either`, nor one in a type's argument** (`gate`):
+  a `.bind()` forgotten on its last line made the refusal the call, and
+  the work ran. Reopens if a gate has a use for handing one on.
+- **A marked property is read as text with no opt-in**, by `toString()`
+  or a template of its data class, as in Kotlin, and the spec says so
+  (the lead's ruling). Not taken: refusing it, 8 lines, where Kotlin
+  passes.

@@ -147,6 +147,7 @@ func (c *checker) apis(program []*syntax.File) {
 					c.wire(id, "answer", op.Answer, w)
 				}
 			}
+			c.envHolds(d, "api "+d.Name, a.Env)
 		}
 	}
 }
@@ -182,8 +183,10 @@ func (c *checker) operation(row *syntax.Row, env func(*syntax.Ident, *Func, *rol
 	env(id, f, workRole)
 	c.inputs[f] = f.Params[2]
 	op := &Op{Func: f, Gate: g, Serializable: c.serializable(g.Params[0].Type), Given: given, Input: f.Params[2].Type, Answer: answer}
-	if d := named(given); d != nil && (c.isTx(given) || d == c.prelude("Db") || d.Pkg == "kogo.rpc" && d.Name == "Request") {
+	if c.bare(given) {
 		c.errorf(row.Gate, "gate", "%s answers a %s: gated work is handed no bare transaction, Db or Request, so answer a call, a data class that holds the transaction and what the gate found, or the facts alone (spec/15-operations.md 15.2)", g.Name, given)
+	} else if c.holdsEither(given) {
+		c.errorf(row.Gate, "gate", "%s answers a %s, and work is handed no Either, which may be a refusal: unwrap it in the gate, with .bind(), and answer what it holds (spec/15-operations.md 15.2)", g.Name, given)
 	} else if f.Action {
 		c.outlives(row.Gate, "action-gate", fmt.Sprintf("%s is an action fun, and its gate %s answers", id.Name, g.Name), given,
 			fmt.Sprintf("the server ends the gate's transaction before work that is an action fun runs, so name a gate that answers the facts %s needs, or make %s a fun, which runs in the transaction (spec/15-operations.md 15.7)", id.Name, id.Name))
@@ -207,6 +210,14 @@ func (c *checker) operation(row *syntax.Row, env func(*syntax.Ident, *Func, *rol
 		return nil
 	}
 	return op
+}
+
+// bare reports whether t is a transaction, a Db or a Request, or holds
+// one as an argument of a type of package kogo, as List<Tx> does. The
+// application's own Box<Tx> is a call, which may hold its transaction.
+func (c *checker) bare(t Type) bool {
+	n, ok := nonNull(t).(*Named)
+	return ok && (c.isTx(n) || n.Decl == c.prelude("Db") || n.Decl.Pkg == "kogo.rpc" && n.Decl.Name == "Request" || n.Decl.Pkg == "kogo" && slices.ContainsFunc(n.Args, c.bare))
 }
 
 // named gives the declaration of a named type, or nil.
@@ -235,6 +246,7 @@ func (c *checker) shaped(id *syntax.Ident, r *role) (*Func, Type) {
 	}
 	f, errs := fs[0], len(c.errs)
 	c.info.Uses[id] = f
+	c.demand(id, f.Name, f.vis)
 	if f.Name != id.Name && r == commandRole {
 		c.errorf(id, "command", "%s is imported as %s: a list names a command by its fun's own name, the name it is run by, so write %s in a file that imports it by that name (spec/17-commands.md)", f.Name, id.Name, f.Name)
 		return nil, nil
@@ -418,12 +430,8 @@ func (c *checker) wire(id *syntax.Ident, what string, whole Type, w *reach) {
 			bad(t, path, "and only an ungated operation answers with a Reply, its whole answer: answer the value, and set cookies from an ungated operation")
 		case len(d.Params) > 0:
 			bad(t, path, "and a type on the wire has no type parameters: declare one type for each use")
-		case what == "input" && d.Kind == "data class" && (len(d.Ctor.markers) > 0 || d.Ctor.visibility != ""):
-			wall := d.Ctor.visibility
-			if len(d.Ctor.markers) > 0 {
-				wall = "marked @" + d.Ctor.markers[0].Name
-			}
-			bad(t, path, fmt.Sprintf("whose constructor is %s, and no request makes one: take the id or the slug in the input and make the value with the function that checks it", wall))
+		case what == "input" && wall(d) != "":
+			bad(t, path, fmt.Sprintf("whose constructor is %s, and no request makes one: take the id or the slug in the input and make the value with the function that checks it", wall(d)))
 		case row(d):
 			c.rowOnWire(id, what, place(t, path), d)
 		case been[d], w.seen[d] && what != "input":

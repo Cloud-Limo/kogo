@@ -362,12 +362,13 @@ func (e *emitter) use(path string) string {
 }
 
 // aliases names each Go package by the last element of its path, in
-// lower case, or by its last two joined by _, or more, where another
-// package shares the name or it is reserved: a Go keyword, a name Go
-// predeclares, or one the emitter writes bare, scan, s, x, v, f, a
-// widener's a0, a1, ... or a temporary. So a package has one name in every file of a program,
-// which no top-level name, written in upper case, and no local, with _
-// after it, can meet.
+// lower case and without any _ at its end, or by its last two joined
+// by _, or more, where another package shares the name or it is
+// reserved: a Go keyword, a name Go predeclares, or one the emitter
+// writes bare, scan, s, x, v, f, an Equal's a and b, a widener's a0,
+// a1, ... or a temporary. So a package has one name in every file of a
+// program, which no top-level name, written in upper case, and no
+// local, with _ after it, can meet.
 func aliases(paths []string) map[string]string {
 	out, taken := map[string]string{}, map[string]bool{}
 	paths = slices.Compact(slices.Sorted(slices.Values(paths)))
@@ -379,17 +380,17 @@ func aliases(paths []string) map[string]string {
 			if k > len(parts) { // two paths spelled alike, a_b/c and a/b_c, or reserved whole
 				a += fmt.Sprintf("%d_%d", k, i)
 			}
-			a = strings.Map(func(r rune) rune {
+			a = strings.TrimRight(strings.Map(func(r rune) rune {
 				if unicode.IsLetter(r) || unicode.IsDigit(r) {
 					return r
 				}
 				return '_'
-			}, a)
+			}, a), "_")
 			named[a] = append(named[a], p)
 		}
 		paths = nil
 		for a, ps := range named {
-			reserved := token.IsKeyword(a) || types.Universe.Lookup(a) != nil || slices.Contains([]string{"scan", "s", "x", "v", "f"}, a) ||
+			reserved := a == "" || token.IsKeyword(a) || types.Universe.Lookup(a) != nil || slices.Contains([]string{"scan", "s", "x", "v", "f", "a", "b"}, a) ||
 				regexp.MustCompile(`^(t\d+|a\d+|\d.*)$`).MatchString(a)
 			if len(ps) == 1 && !reserved && !taken[a] {
 				out[ps[0]], taken[a] = a, true

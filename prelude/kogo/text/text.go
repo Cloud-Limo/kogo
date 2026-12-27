@@ -45,6 +45,9 @@ func RandomString(length int32) string {
 	if length < 0 {
 		panic("randomString's length " + strconv.Itoa(int(length)) + " is negative")
 	}
+	if length > rt.MaxLength {
+		panic("randomString's length " + strconv.Itoa(int(length)) + " is past " + strconv.Itoa(rt.MaxLength))
+	}
 	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 	out, b := make([]byte, 0, length), make([]byte, 1)
 	for len(out) < int(length) {
@@ -61,6 +64,9 @@ func RandomString(length int32) string {
 func RandomDigits(length int32) string {
 	if length < 0 {
 		panic("randomDigits's length " + strconv.Itoa(int(length)) + " is negative")
+	}
+	if length > rt.MaxLength {
+		panic("randomDigits's length " + strconv.Itoa(int(length)) + " is past " + strconv.Itoa(rt.MaxLength))
 	}
 	out, b := make([]byte, 0, length), make([]byte, 1)
 	for len(out) < int(length) {

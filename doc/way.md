@@ -329,7 +329,7 @@ When you reach for Go, it is one of these:
 | A pure computation, of your own or a Go library's | An extension with its binding file (spec 13.1) |
 | A new outside service | A handle made in `main`, with its address, credential and timeout; the call is Kogo's (`prelude/http.kg`) |
 | A request that is no browser's call: a webhook, a redirect | A route in `main` that translates, then calls an operation of an `unchecked` list through `rpc.Call` (`doc/gates.md`, "Routes that are not operations") |
-| A value of configuration | A setting, Kogo's, unless it is a secret or makes a handle, which is a key of Go's |
+| A value of configuration | A setting, Kogo's, unless it is a secret or makes a handle, which is a key of Go's. Go reads a missing key as zero, so `main` lists the keys of Go's own that must be present, and refuses to start without one |
 | A tool that knows no rule of the application: a migration runner, a stand-in | Plain Go that imports no emitted package |
 | Anything else | Stop: it is a question of the language, named in the handoff's Next step |
 

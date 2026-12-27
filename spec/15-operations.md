@@ -460,8 +460,8 @@ requirements are asked of one connection of the pool, since a role's or
 a database's setting changes them with no word in the application: so a
 database that gives none in 10 seconds stops the start too, with "the
 pool gave no connection to ask how it reads a statement". `kogo check`
-refuses its own session for the same two, as `sql-connect`. The test
-named holds each row.
+refuses its own session for the first of the two, as `sql-connect`,
+and sets the second itself. The test named holds each row.
 
 | What | pgx would | Kogo states | Test |
 | --- | --- | --- | --- |
@@ -475,7 +475,7 @@ named holds each row.
 | A connection's longest life | close it after an hour, or never for 0 | Required above 0: a connection keeps the types it was told of (10.4) until it closes | `kogo.TestCheckPool` |
 | How a statement is sent | as `default_query_exec_mode` in the connection string says, which can write each value into the text | The driver's default, required, as `kogo check` prepared it: any other is refused, "the pool's default_query_exec_mode is simple protocol, not the driver's default" | `kogo.TestCheckPool` |
 | A backslash in a statement's string | leave the session's `standard_conforming_strings`, which when off has it escape the quote after it | `on`, required: "the pool's sessions have standard_conforming_strings off, not on" | `kogo.TestCheckPool`, `sqlpass.TestConnectRefusesAnotherReading` |
-| The letters of a statement and its values | leave the session's `client_encoding`, and send UTF-8 whatever it is | `UTF8`, required: "the pool's sessions have client_encoding LATIN1, not UTF8" | `kogo.TestCheckPool`, `sqlpass.TestConnectRefusesAnotherReading` |
+| The letters of a statement and its values | leave the session's `client_encoding`, and send UTF-8 whatever it is | `UTF8`, required: "the pool's sessions have client_encoding LATIN1, not UTF8" | `kogo.TestCheckPool` |
 | A connection's idle time, the health check | close one idle 30 minutes, check each minute, and ping one idle over a second before handing it out | Kept, nothing required: a connection the pool closes costs a new one; one the database ended is a 503 | `rpc.TestDeadline` |
 
 ### 15.6 TypeScript

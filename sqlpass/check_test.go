@@ -29,14 +29,12 @@ func connect(t *testing.T) *Checker {
 // program's must is refused, naming the setting.
 func TestConnectRefusesAnotherReading(t *testing.T) {
 	cfg := connect(t).conn.Config()
-	for _, setting := range []string{"standard_conforming_strings=off", "client_encoding=LATIN1"} {
-		c, err := Connect(context.Background(), fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s options='-c %s'", cfg.Host, cfg.Port, cfg.User, cfg.Password, cfg.Database, setting))
-		if name, _, _ := strings.Cut(setting, "="); err == nil || !strings.HasPrefix(err.Error(), "the session has "+name) {
-			t.Errorf("%s: got %v", setting, err)
-		}
-		if c != nil {
-			c.Close(context.Background())
-		}
+	c, err := Connect(context.Background(), fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s options='-c standard_conforming_strings=off'", cfg.Host, cfg.Port, cfg.User, cfg.Password, cfg.Database))
+	if err == nil || !strings.HasPrefix(err.Error(), "the session has standard_conforming_strings off") {
+		t.Errorf("got %v", err)
+	}
+	if c != nil {
+		c.Close(context.Background())
 	}
 }
 

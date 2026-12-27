@@ -1030,8 +1030,8 @@ while its card was charged, and it alerts. A `Left` from `prepare`
 stays a refusal; a broken invariant there, as a tenant with no
 Stripe account, is a panic, which fails the row as not made. A panic
 in any step is a bug the runner survives, never a way to report an
-outcome (agreed with Greg on 18 Nov 2026; `decisions.md`). Both
-functions run in the transaction that fails the row,
+outcome (agreed with Greg on 18 Nov 2026; `decisions.md`, "`record`
+gives"). Both functions run in the transaction that fails the row,
 after the runner has marked it, and their statements count in the
 queue's printed lines. A decline alerts nobody.
 

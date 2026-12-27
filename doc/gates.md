@@ -55,8 +55,9 @@ api hooks unchecked {
 - `checkedBy` names the list's check, which the server runs once for
   a request, before any row, ungated ones included: the Origin's
   check, then the CSRF token's (`examples/27_origin.kg`;
-  `decisions.md`, 18 Nov 2026). It runs in a read-only transaction of its own that the
-  server rolls back, and its refusal is a 403 with its words.
+  `decisions.md`, 18 Nov 2026). It runs in a read-only transaction of
+  its own that the server rolls back, and its refusal is a 403 with
+  its words.
 - A list with no check says so, `api hooks unchecked { ... }`, as a
   row says `ungated`, and its Go type cannot be mounted for a
   browser.

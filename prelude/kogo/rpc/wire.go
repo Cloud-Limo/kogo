@@ -124,53 +124,51 @@ func (r reader) readBody(t reflect.Type, text []byte, end error) (reflect.Value,
 	if err := checkText(text, end, "the input"); err != nil {
 		return reflect.Value{}, err
 	}
-	return r.read(t, tokens(bytes.NewBuffer(text)), &path{key: "input"})
+	return r.read(t, tokens(text), &path{key: "input"})
 }
 
-// tokens reads the JSON of text. It takes a key given twice, and bytes
-// that are not UTF-8, which checkText refuses in words of its own.
-func tokens(text io.Reader) *jsontext.Decoder {
-	return jsontext.NewDecoder(text, jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+// tokens reads the JSON of text, in place. It takes a key given twice, and
+// bytes that are not UTF-8, which checkText refuses in words of its own.
+func tokens(text []byte) *jsontext.Decoder {
+	return jsontext.NewDecoder(bytes.NewBuffer(text), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
 }
 
 // checkText refuses text that is not one JSON value and nothing after
 // it, UTF-8 with each surrogate escape paired: the decoder reads
 // anything else as U+FFFD, which would store another text than was
 // sent. It keeps nothing of what it reads. Its error names the value as
-// what, or is end where that is a *http.MaxBytesError, for the
-// Handler's 413.
+// what, or is end where text is JSON as far as it goes and end is a
+// *http.MaxBytesError, for the Handler's 413.
 func checkText(text []byte, end error, what string) error {
-	d := tokens(io.MultiReader(bytes.NewReader(text), errReader{end}))
-	var tooLarge *http.MaxBytesError
-	if err := d.SkipValue(); errors.As(err, &tooLarge) {
-		return err
-	} else if err != nil {
-		return bad(what, "is not JSON")
+	d := tokens(text)
+	err := d.SkipValue()
+	one := err == nil
+	if one {
+		_, err = d.ReadToken()
 	}
-	if _, err := d.ReadToken(); errors.As(err, &tooLarge) {
-		return err
-	} else if err == nil {
+	ranOut := err == io.EOF || errors.Is(err, io.ErrUnexpectedEOF)
+	var tooLarge *http.MaxBytesError
+	switch {
+	case ranOut && errors.As(end, &tooLarge):
+		return end
+	case err == nil:
 		return bad(what, "holds more than one JSON value")
-	} else if err != io.EOF {
+	case !one || err != io.EOF || end != nil:
 		return bad(what, "is not JSON")
-	} else if !utf8.Valid(text) {
+	case !utf8.Valid(text):
 		return bad(what, notUTF8)
-	} else if !kogo.Paired(text) {
+	case !kogo.Paired(text):
 		return bad(what, "holds half of a surrogate pair, which no String may: send both halves or neither")
 	}
 	return nil
 }
 
-// ReadValue gives j, as encoding/json decodes it with UseNumber, as a
-// value of type t, by the strict reader of an operation's input: it is
-// how a command reads its flags (spec/17-commands.md). at names j in an error,
-// and enums holds the entries of each enum t reaches.
-func ReadValue(t reflect.Type, j any, at string, enums []any) (reflect.Value, error) {
-	text, err := json.Marshal(j)
-	if err != nil {
-		return reflect.Value{}, err
-	}
-	return newReader(enums).read(t, tokens(bytes.NewBuffer(text)), &path{key: at})
+// ReadValue gives text, which is one JSON value, as a value of type t, by
+// the strict reader of an operation's input: it is how a command reads its
+// flags (spec/17-commands.md). at names the value in an error, and enums
+// holds the entries of each enum t reaches.
+func ReadValue(t reflect.Type, text []byte, at string, enums []any) (reflect.Value, error) {
+	return newReader(enums).read(t, tokens(text), &path{key: at})
 }
 
 // next is d's next token. d's text is known to be JSON, so an error is
@@ -294,13 +292,18 @@ func (r reader) object(t reflect.Type, d *jsontext.Decoder, at *path) (reflect.V
 	if r.depth++; r.depth > maxDepth { // r is this call's own copy
 		return v, bad(at, "is nested past %d data classes: send fewer, one in another", maxDepth)
 	}
-	given := map[string]bool{}
+	index, given := map[string]int{}, make([]bool, t.NumField()) // of each property
+	for i := range given {
+		if f := t.Field(i); f.Name != "_" {
+			index[f.Tag.Get("kogo")] = i
+		}
+	}
 	for d.PeekKind() != '}' {
 		here := &path{around: at, key: next(d).String()}
-		i := property(t, here.key)
-		if i < 0 && r.extra == nil {
+		i, ok := index[here.key]
+		if !ok && r.extra == nil {
 			return v, bad(here, "is not a key of %s", name(t))
-		} else if i < 0 {
+		} else if !ok {
 			r.extra(here.String(), name(t))
 			d.SkipValue()
 			continue
@@ -310,25 +313,15 @@ func (r reader) object(t reflect.Type, d *jsontext.Decoder, at *path) (reflect.V
 			return v, err
 		}
 		v.Field(i).Set(e)
-		given[here.key] = true
+		given[i] = true
 	}
 	next(d)
-	for i := range t.NumField() {
-		if f := t.Field(i); f.Name != "_" && !given[f.Tag.Get("kogo")] {
+	for i := range given {
+		if f := t.Field(i); f.Name != "_" && !given[i] {
 			return v, bad(&path{around: at, key: f.Tag.Get("kogo")}, "is missing")
 		}
 	}
 	return v, nil
-}
-
-// property is the index in t of the property key, or -1.
-func property(t reflect.Type, key string) int {
-	for i := range t.NumField() {
-		if f := t.Field(i); f.Name != "_" && f.Tag.Get("kogo") == key {
-			return i
-		}
-	}
-	return -1
 }
 
 // holdsNul is how read and valid refuse a String that holds U+0000,

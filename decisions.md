@@ -4495,9 +4495,8 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   `caf\xe9` was stored as `caf�` and `"a\ud800b"` as `a�b`, both answered 200 (DEV-1198's
   trial T1). `readBody` keeps the bytes it decoded and asks `utf8.Valid`, then walks
   each `\u` escape for a surrogate without its other half. The error names the input,
-  not a key: the walk is over the text, before any key is read. Not taken: decoding with
-  `encoding/json/v2`, which refuses both itself and is still behind `GOEXPERIMENT` in Go
-  1.27; naming the key, which needs a decoder of our own. Settings are left as they are:
+  not a key: the walk is over the text, before any key is read. Not taken: naming the
+  key, which needs a decoder of our own. Settings are left as they are:
   a file the operator writes, which no caller reaches.
 - **A failed call is logged with its status and the length of the body read, never the
   body** (spec 12, `kogo.http`), the lead's call on DEV-1198's trial T8: a 422 echoing a

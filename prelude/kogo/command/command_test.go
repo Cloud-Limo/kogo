@@ -127,6 +127,7 @@ func TestRefused(t *testing.T) {
 		{with("--count", "1.0"), "--count is not a whole number"},
 		{with("--count", "2147483648"), "--count does not fit an Int"},
 		{with("--count", "seven"), "--count is not a number"},
+		{with("--count", "7x"), "--count is not a number"},
 		{with("--big", "9007199254740992"), "--big does not fit a Long"},
 		{with("--ratio", "NaN"), "--ratio is not a number"},
 		{with("--ratio", "1e400"), "--ratio does not fit a Double"},

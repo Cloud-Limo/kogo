@@ -3,7 +3,9 @@ package rpc
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"math"
+	"net/http"
 	"reflect"
 	"runtime"
 	"strings"
@@ -178,9 +180,20 @@ func TestStrict(t *testing.T) {
 	}
 }
 
+// A body whose read failed is refused though what came of it is JSON,
+// and one past the limit is not JSON where what came of it is not.
+func TestCutBody(t *testing.T) {
+	for text, end := range map[string]error{`{}`: io.ErrUnexpectedEOF, `{x`: &http.MaxBytesError{}} {
+		if err := checkText([]byte(text), end, "the input"); fmt.Sprint(err) != "the input is not JSON" {
+			t.Errorf("%s, then %v: %v", text, end, err)
+		}
+	}
+}
+
 // A body of the wrong type is kept in no part, neither what is refused
-// nor what follows it, so that reading it allocates less than its own
-// size; and an element of a list that reads makes no text of its path.
+// nor what follows it, so that reading it allocates about its own size
+// at most, as one long string does; and an element of a list that reads
+// makes no text of its path.
 func TestReadMemory(t *testing.T) {
 	const n = 1 << 18
 	allocated := func(typ reflect.Type, body, want string) uint64 {
@@ -199,8 +212,9 @@ func TestReadMemory(t *testing.T) {
 		`{"done":` + many + `}`:           "input.done is not true or false",
 		`{"secret":` + many + `}`:         "input.secret is not a key of Job",
 		`{"done":1,"stops":` + many + `}`: "input.done is not true or false",
+		`{"done":"` + many + `"}`:         "input.done is not true or false",
 	} {
-		if got := allocated(reflect.TypeFor[Job](), body, want); got > uint64(len(body)) {
+		if got := allocated(reflect.TypeFor[Job](), body, want); got > uint64(len(body))*3/2 {
 			t.Errorf("%.20s..., %d bytes, allocates %d", body, len(body), got)
 		}
 	}

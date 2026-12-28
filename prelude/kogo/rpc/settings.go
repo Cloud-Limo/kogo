@@ -38,7 +38,7 @@ func ReadSettings[S any](settings []byte, report io.Writer) (S, error) {
 		return s, bad(key, "is given twice: keep one")
 	}
 	r := reader{extra: func(at, class string) { fmt.Fprintf(report, "%s is not a key of %s: ignored\n", at, class) }}
-	v, err := r.read(t, tokens(bytes.NewBuffer(settings)), &path{key: "settings"})
+	v, err := r.read(t, tokens(settings), &path{key: "settings"})
 	if err != nil {
 		return s, err
 	}

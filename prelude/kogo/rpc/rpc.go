@@ -5,7 +5,6 @@ package rpc
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -335,7 +334,8 @@ type Handler[Env any] struct {
 	// unless main sets it. Past it the answer is 413. A body is held as
 	// its bytes while its type is checked, so one of the wrong type takes
 	// about twice its size in memory. One of its type takes what its
-	// values do: a list of short ones, some ten times its size.
+	// values do: a list of short ones, up to 17 times its size while it
+	// is read.
 	MaxBody int64
 }
 
@@ -438,11 +438,6 @@ func (h *Handler[Env]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write(res.answer.body)
 	}
 }
-
-// An errReader gives the error that ended the body's read, or io.EOF.
-type errReader struct{ err error }
-
-func (e errReader) Read([]byte) (int, error) { return 0, cmp.Or(e.err, io.EOF) }
 
 // statusLeft is the status of a request whose client left before it
 // was answered, which nobody reads: nginx's, so that its log and the

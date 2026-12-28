@@ -15,8 +15,11 @@ is building it because he wants to; do not argue whether it is practical.
   keeps its section's number. `prelude/*.kg` is its library's
   reference: each package's declarations, with its rules in the
   comments beside them. `examples/` are programs in it.
-- `decisions.md` records each choice with its reason and what reopens it.
-  Add to it a choice that changes what the language or a prelude package
+- `decisions/` records each choice with its reason and what reopens it,
+  a file an issue, `decisions/DEV-NNN.md`, which a later PR of the issue
+  adds to. `decisions.md` is the record up to 28 Dec 2026: read it with
+  them, and add nothing to it.
+  Record a choice that changes what the language or a prelude package
   takes, refuses or means, or one a later session would undo for want of
   its reason; any other stays in the Handoff's Decided.
   A PR that reverses an entry, or makes its reopen condition true,

@@ -307,9 +307,9 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   another value of `over`. One left so after `act` stays claimed: `act`
   is called again at each lease's end while `attempts` allows, and then
   the row is first in line in the same way. A row that another worker
-  has served since is left as it is as well, and logged. Not taken (Greg, 29 Dec 2026):
-  failing the row again without what broke, in up to two transactions
-  more (DEV-2464).
+  has served since is left as it is as well, and logged. Not taken
+  (Greg, 29 Dec 2026): failing the row again without what broke, in up
+  to two transactions more (DEV-2464).
 - **The start.** `Run` checks its `Db`'s pool before it serves a row,
   and panics on one that Kogo refuses, or that gives no connection
   (15.5). A database that ends later is waited for, as above.
@@ -456,12 +456,12 @@ that a recorded reason no longer holds, or it is no finding.
   (DEV-1563, DEV-1566). The transaction that fails a row has no such
   rule: a session's limit that `failed`, `recovery` or an alert with a
   `Tx` outlasts there leaves the row as it is, with a line in the log
-  (18.4, DEV-2464). The runner's own update that fails a
-  row waits on no row that its foreign keys name: it is the one update
-  of the row in its transaction, where Postgres would check the keys
-  again at a second (DEV-2255). A `failed` that updates the row again
-  may wait so. A job's `failed` that outlasts the limit leaves the row owed, as its
-  panic does (18.4): the runner has no column there to mark. Not taken:
+  (18.4, DEV-2464). The runner's own update that fails a row waits on no
+  row that its foreign keys name: it is the one update of the row in its
+  transaction, where Postgres would check the keys again at a second
+  (DEV-2255). A `failed` that updates the row again may wait so. A job's
+  `failed` that outlasts the limit leaves the row owed, as its panic
+  does (18.4): the runner has no column there to mark. Not taken:
   leaving a cancelled row owed, which lets one whose statement always
   runs past the limit block its queue in silence; the session's limits
   as the connection ending, which serves the row every 10 seconds for

@@ -995,6 +995,7 @@ func TestResetOfAnIdWithAQuote(t *testing.T) {
 	}
 }
 
+// The runner's cases for a job.
 func TestJob(t *testing.T) {
 	cases(t, []rule{
 		{"run commits: the parcel is queued with its dispatch, and next finds no more", func(t *testing.T) {

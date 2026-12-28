@@ -299,6 +299,11 @@ a month of one digit: 400 pickup: input.day is not a LocalDate, a day written YY
 minute 60: 400 pickup: input.at is not a LocalTime, written HH:mm, HH:mm:ss or HH:mm:ss.SSS
 a date as a number: 400 pickup: input.day is not a string
 no time: 400 pickup: input.at is null
+a photo: 200 {"type":"ok","value":"//7/"}
+a photo of one byte: 200 {"type":"ok","value":""}
+no photo: 200 {"type":"refused","message":"Take a photo of the invoice.","field":null}
+a photo a byte too big: 200 {"type":"refused","message":"That photo is 5 bytes, and 4 is the most.","field":null}
+a photo that is not base64: 400 crop: input.photo is not base64, padded and on one line
 refused by the check: 403 Open the desk's page first.
 the check before the name: 403 Open the desk's page first.
 refused by a shared gate: 200 {"type":"refused","message":"This address may not use the desk.","field":null}

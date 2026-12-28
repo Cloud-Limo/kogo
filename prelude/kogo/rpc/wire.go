@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,12 +24,12 @@ import (
 // emitter writes: a data class is a struct tagged with its Kogo names
 // (rt), T? a pointer, a List a slice, an enum a named string,
 // Unit an empty struct; a Uuid, a LocalDate and a LocalTime cross as
-// their text. Go's reflection does not list an enum's constants, so a
-// table carries those.
+// their text, and a ByteArray as its base64. Go's reflection does not
+// list an enum's constants, so a table carries those.
 
 const maxLong = 1<<53 - 1 // the whole numbers JavaScript holds exactly
 
-var uuidType = reflect.TypeFor[kogo.Uuid]()
+var uuidType, bytesType = reflect.TypeFor[kogo.Uuid](), reflect.TypeFor[kogo.ByteArray]()
 var dateType, timeType = reflect.TypeFor[ktime.LocalDate](), reflect.TypeFor[ktime.LocalTime]()
 
 // textual says whether t crosses as a string that is not a String's.
@@ -190,8 +191,16 @@ func (r reader) read(t reflect.Type, j any, at string) (reflect.Value, error) {
 			return v, bad(at, "does not fit a Double")
 		}
 		v.SetFloat(f)
-	case (textual(t) || t.Kind() == reflect.String) && !isString:
+	case (textual(t) || t == bytesType || t.Kind() == reflect.String) && !isString:
 		return v, bad(at, "is not a string")
+	case t == bytesType:
+		// Strict refuses bits left over in the last character, and Go's
+		// reader passes over a CR or LF even so.
+		b, err := base64.StdEncoding.Strict().DecodeString(s)
+		if err != nil || strings.ContainsAny(s, "\r\n") {
+			return v, bad(at, "is not base64, padded and on one line")
+		}
+		v.Set(reflect.ValueOf(kogo.ByteArray(b)))
 	case t == dateType:
 		d, ok := ktime.ReadLocalDate(s)
 		if !ok {
@@ -291,6 +300,7 @@ const notUTF8 = "is not UTF-8: send its text as UTF-8"
 // is Go's, where an enum is any string and a string any bytes.
 func (r reader) valid(v reflect.Value, at string) error {
 	switch t := v.Type(); {
+	case t == bytesType: // any bytes are good, and they are many to walk
 	case t.Kind() == reflect.String && t != reflect.TypeFor[string]():
 		if names := r.enums[t]; !slices.Contains(names, v.String()) {
 			return bad(at, "is not one of %s", strings.Join(names, ", "))
@@ -328,7 +338,7 @@ func (r reader) check(t reflect.Type, seen map[reflect.Type]bool) {
 	}
 	seen[t] = true
 	switch {
-	case textual(t), t == reflect.TypeFor[string]():
+	case textual(t), t == bytesType, t == reflect.TypeFor[string]():
 	case t.Kind() == reflect.Bool, t.Kind() == reflect.Int32, t.Kind() == reflect.Int64, t.Kind() == reflect.Float64:
 	case t.Kind() == reflect.String:
 		if _, ok := r.enums[t]; !ok {
@@ -355,6 +365,9 @@ func write(b *bytes.Buffer, v reflect.Value, op, at string) {
 	bug := func(what string) { panic(fmt.Sprintf("the answer of %s holds %s at %s", op, what, at)) }
 	if textual(v.Type()) { // as Kotlin's Uuid and java.time write it
 		b.WriteString(quote(v.Interface().(fmt.Stringer).String()))
+		return
+	} else if v.Type() == bytesType {
+		b.WriteString(`"` + base64.StdEncoding.EncodeToString(v.Bytes()) + `"`)
 		return
 	}
 	switch v.Kind() {

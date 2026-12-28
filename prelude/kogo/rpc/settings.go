@@ -21,7 +21,8 @@ import (
 // that one file serves two versions of the program across a deploy. A
 // key given twice, in any object, is an error: which one counts would
 // not be seen in the file.
-// An enum or a class of the prelude is no setting yet, and an error.
+// An enum, a ByteArray or a class of the prelude is no setting yet, and
+// an error.
 func ReadSettings[S any](settings []byte, report io.Writer) (S, error) {
 	var s S
 	t := reflect.TypeFor[S]()
@@ -71,7 +72,8 @@ func twice(d *json.Decoder, at string) string {
 }
 
 // settable says why a setting of type t, the property at, cannot be
-// read: a type that crosses no wire, an enum or a class of the prelude.
+// read: a type that crosses no wire, an enum, a ByteArray or a class of
+// the prelude.
 func settable(t reflect.Type, at string, seen map[reflect.Type]bool) error {
 	switch {
 	case seen[t]:
@@ -79,6 +81,8 @@ func settable(t reflect.Type, at string, seen map[reflect.Type]bool) error {
 	case t.Kind() == reflect.Bool, t.Kind() == reflect.Int32, t.Kind() == reflect.Int64, t.Kind() == reflect.Float64:
 	case t.Kind() == reflect.String:
 		return bad(at, "is an enum, %s, which no setting is yet: declare it a String", t.Name())
+	case t == bytesType:
+		return bad(at, "is a ByteArray, which no setting is yet: declare it a String")
 	case t.Kind() == reflect.Pointer, t.Kind() == reflect.Slice:
 		return settable(t.Elem(), at, seen)
 	case t.Kind() == reflect.Struct && strings.Contains(t.PkgPath(), "/prelude/kogo") && !strings.HasSuffix(t.PkgPath(), "_test"):

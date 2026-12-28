@@ -143,7 +143,7 @@ import kogo.time.Instant
 | `Nothing` | no value; the type of `raise`, `error` and `return` |
 | `Uuid`, `Instant`, `LocalDate`, `LocalTime`, `ZoneId`, `ZonedDateTime`, `Duration`, `Decimal` | prelude types, section 12 |
 | `List<T>`, `Set<T>`, `Map<K, V>`, `Pair<A, B>`, `Triple<A, B, C>` | immutable collections, `prelude/kogo.kg` |
-| `ByteArray` | bytes that are carried and never read: below |
+| `ByteArray` | bytes that are carried and counted, and never read: below |
 | `T?` | `T` or `null` |
 | `(A, B) -> R` | function type |
 | `Either<E, A>` | a failure `E` or a value `A`, section 9 |
@@ -205,22 +205,23 @@ every run, so no program can rest on its text.
 A `ByteArray` is bytes, as a `bytea` column holds them (10.4) and a
 binding makes or takes them. Kogo code names the type, reads a value
 from a row, binds it into a statement, passes it, holds it in a data
-class and hands it to a binding, and nothing else: it has no index, no
-`size`, no `set` and no constructor, so it is the one array Kogo has
-and it cannot change. `==` and `!=` are an error (`bytes-equality`)
-where either side's type is or holds one, as for a function above and
-through the same types, since Kotlin compares a `ByteArray` by identity
-and a data class by its properties': compare the other properties, or
-what the bytes were made from. Comparing with `null` is allowed. Where
-check cannot see one compared, behind a type parameter or in
-`contains`, `in`, `distinct` or a `Set`'s or `Map`'s keys, `==`
-compares it as Kotlin does, by identity: an array is equal to itself
-and to no other of the same bytes. Two of no bytes are equal, where
-Kotlin's two made apart are not. In a template it is an error
+class, hands it to a binding, takes and answers it in an operation, and
+reads its `size`, how many bytes it holds, as Kotlin's, and nothing
+else: it has no index, no `set` and no constructor, so it is the one
+array Kogo has and it cannot change. `==` and `!=` are an error
+(`bytes-equality`) where either side's type is or holds one, as for a
+function above and through the same types, since Kotlin compares a
+`ByteArray` by identity and a data class by its properties': compare the
+other properties, or what the bytes were made from. Comparing with
+`null` is allowed. Where check cannot see one compared, behind a type
+parameter or in `contains`, `in`, `distinct` or a `Set`'s or `Map`'s
+keys, `==` compares it as Kotlin does, by identity: an array is equal to
+itself and to no other of the same bytes. Two of no bytes are equal,
+where Kotlin's two made apart are not. In a template it is an error
 (`bytes-text`): Kotlin writes its identity, `[B@` and a number that
 changes every run. Inside a data class's text it is written as Kotlin's
 `toString` writes it, its bytes signed: `F(name=x, data=[97, 0, -1])`.
-It is in no operation's input or answer (15.4).
+It crosses an operation's wire as base64 text (15.4).
 
 A `String` counts as Kotlin's does: `length`, `substring`, `take`,
 `padStart` and reading it as `Char`s count UTF-16 units, so
@@ -1758,7 +1759,7 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `return` inside a lambda, as `xs.forEach { if (it < 0) return false }` | end the lambda with its value; return after the call |
 | `suspend`, coroutines, `Flow`, threads | plain blocking code |
 | `Sequence`, `generateSequence`, `MutableList`, arrays | a `while` loop with a local `var`, or the list functions |
-| `bytes[i]`, `bytes.size`, `byteArrayOf(...)`, `a == b` on a `ByteArray` | none: a `ByteArray` is carried, and a binding reads it (section 3) |
+| `bytes[i]`, `byteArrayOf(...)`, `a == b` on a `ByteArray` | none: a `ByteArray` is carried and its `size` read, and a statement or a binding reads the bytes (section 3); in a test file, `assertContentEquals(a, b)` |
 | `"$c"`, `c.toString()`, and a walk by `Char` that builds text, as `s.map { if (it == '&') "&amp;" else "$it" }.joinToString("")` (`char-text`) | `replace`, `filter`, `take` or `substring` on the `String` the `Char` came from (section 3) |
 | `Regex("…")`, or the type `Regex` (`kotlin-regex`); `s.replace(regex, text)`, `s.split(regex)` | `Re2("…")`, from `kogo.text`, whose pattern is RE2's, as Go reads it; `re.replace(s, text)`, `re.split(s)` (section 12) |
 | `a == b` on an `Re2` or a `MatchResult`, or on a value that holds one (`regex-equality`), which Kotlin compares by identity, as its `Regex` | compare the patterns, as strings, or the `groupValues`; where check cannot see one, `==` panics (section 3) |

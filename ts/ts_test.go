@@ -48,7 +48,7 @@ func TestFile(t *testing.T) {
 	got := files(t, strings.Replace(head, "\n", "\nimport kogo.time.LocalDate\nimport kogo.time.LocalTime\n", 1)+`api ops unchecked { ping ungated, tree ungated, job ungated }
 fun job(db: Db, env: Env, request: Request, input: Ask): Either<String, Job?> = either { raise("no") }
 fun tree(tx: Tx, env: Env, request: Request, input: Unit): Either<String, List<Tree>> = either { raise("no") }
-data class Ask(val id: Uuid, val n: Int, val big: Long, val x: Double, val ok: Boolean, val day: LocalDate, val at: LocalTime?)
+data class Ask(val id: Uuid, val n: Int, val big: Long, val x: Double, val ok: Boolean, val day: LocalDate, val at: LocalTime?, val photo: ByteArray?, val pages: List<ByteArray>)
 data class Job(val state: State, val none: None, val notes: String?, val tags: List<String?>, val also: List<Int>?)
 enum class State { Offered, Confirmed }
 enum class None { }
@@ -66,6 +66,8 @@ export type Ask = {
   ok: boolean
   day: string
   at: string | null
+  photo: string | null
+  pages: string[]
 }
 export type Job = {
   state: State

@@ -270,6 +270,7 @@ Inputs and answers are JSON.
 | `Uuid` | a string, as `toString()` writes it | `string` |
 | `LocalDate` | a string, `YYYY-MM-DD`, as `toString()` writes it | `string` |
 | `LocalTime` | a string, `10:30`, `10:30:45` or with a fraction, as `toString()` writes it | `string` |
+| `ByteArray` | a string, its bytes in base64 | `string` |
 | an enum | its constant's name | `"Offered" \| "Confirmed"` |
 | a data class | an object with a key for each property, under its name | an object type |
 | `List<T>` | an array | `T[]` |
@@ -279,9 +280,7 @@ Inputs and answers are JSON.
 - Any other type in an input or an answer is a compile error: a `Map`,
   a `Set`, a `Pair`, a `Triple`, a `Decimal`, any other type of `kogo.time` (an
   `Instant`, a `Duration`, a zone), a function, an external class.
-  Send text that the server has formatted. A
-  `ByteArray` is one too: bytes stay in a row, and an operation answers
-  what the page shows of them.
+  Send text that the server has formatted.
 - A sealed interface, or a variant of one, is a compile error too: send
   a data class, with an enum that says which case it is.
 - `Unit` stands only as the whole input or the whole answer.
@@ -317,6 +316,18 @@ Inputs and answers are JSON.
   `10:30:45`, `10:30:45.5`. `24:00`, `10:60`, `23:59:60` and `9:30` do
   not read. `toString()` writes it back, so `10:30:00` comes back
   `10:30` and `10:30:45.5` comes back `10:30:45.500`.
+- A `ByteArray` is read from standard base64 (RFC 4648, section 4) in
+  the one form it is written in: the alphabet that ends in `+` and `/`,
+  padded with `=`, with no white space or line break, and no bits set
+  past the last byte. `/w==` is the one byte 255, and `""` no bytes;
+  `/w`, `_w==`, `/w ==` and `/x==` do not read. So the operation is
+  handed bytes, whose `size` it may check, and never the text. The type
+  says no largest size: the body's limit, below, counts the text, four
+  characters for each three bytes.
+- An answer that is or holds a `ByteArray` is not compared whole in a
+  test: `assertEquals` refuses it as `==` does, `bytes-equality`
+  (spec.md 3). Compare its bytes with `assertContentEquals`, and its
+  other properties one by one.
 - A string is written as Kotlin's `kotlinx.serialization` writes one:
   `"` and `\` escaped, a character below U+0020 as `\b`, `\t`, `\n`,
   `\f`, `\r` or `\u00xx` in lower-case hex, and every other character
@@ -334,8 +345,8 @@ Inputs and answers are JSON.
 - Reading is strict. A key that is missing, a key the type does not
   have, a value of another type, a number that is not whole or does
   not fit where an `Int` or a `Long` is wanted, a string that is not a
-  `Uuid`, a `LocalDate` or a `LocalTime`, or not one of an enum's
-  names: each is a 400, and the
+  `Uuid`, a `LocalDate`, a `LocalTime` or a `ByteArray`'s base64, or
+  not one of an enum's names: each is a 400, and the
   operation does not run. A whole number is written as digits, as
   JavaScript writes one: `1.0` and `1e3` are not whole. Where the
   input is `Unit` the body is not read.
@@ -363,8 +374,8 @@ Inputs and answers are JSON.
   times: a key the class does not have is reported and ignored, so
   that one file serves the program before and after a deploy; a key
   given twice is an error, `settings.opsOrigin is given twice`; and an
-  enum, a data class of the prelude, a `LocalDate` or a `LocalTime`
-  is no setting yet, and an error at the start.
+  enum, a data class of the prelude, a `LocalDate`, a `LocalTime` or a
+  `ByteArray` is no setting yet, and an error at the start.
 
 The answer is one of two objects:
 

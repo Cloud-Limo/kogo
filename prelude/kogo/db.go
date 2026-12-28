@@ -596,11 +596,13 @@ func (u *Uuid) ScanUUID(v pgtype.UUID) error {
 
 func (u Uuid) UUIDValue() (pgtype.UUID, error) { return pgtype.UUID{Bytes: u, Valid: true}, nil }
 
-// A ByteArray is Postgres's bytea: bytes that Kogo carries and never
-// reads or changes (spec.md 3). It is read into memory of its own,
+// A ByteArray is Postgres's bytea: bytes that Kogo carries and
+// counts, and never reads or changes (spec.md 3). It is read into memory of its own,
 // since the driver's is lent, and a null is refused where a ByteArray
 // is wanted. One of no bytes is sent as that, never as NULL (bound).
 type ByteArray []byte
+
+func ByteArray_Size(this ByteArray) int32 { return int32(len(this)) }
 
 func (b *ByteArray) ScanBytes(v []byte) error {
 	if v == nil {

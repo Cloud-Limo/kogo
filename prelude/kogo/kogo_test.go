@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/tracelog"
 
 	"github.com/Cloud-Limo/kogo/rt"
 )
@@ -849,6 +850,33 @@ func TestCheckPool(t *testing.T) {
 			CheckPool(pool, true)
 		}()
 		pool.Close()
+	}
+}
+
+// A table another session drops while CheckPool asks of it is not
+// counted (spec/15-operations.md 15.5). The drop comes once the
+// question is prepared, which at REPEATABLE READ has taken its
+// snapshot: so each run meets what READ COMMITTED meets by chance.
+func TestCheckPoolDuringDrop(t *testing.T) {
+	ctx, other := testPool(t)
+	drop := func() { must(other.Exec(ctx, "drop schema if exists dropped cascade")) }
+	drop()
+	defer drop()
+	must(other.Exec(ctx, "create schema dropped; create table dropped.t (); alter table dropped.t enable row level security, force row level security"))
+	cfg := other.Config()
+	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	cfg.ConnConfig.RuntimeParams["default_transaction_isolation"] = "repeatable read"
+	met := false
+	cfg.ConnConfig.Tracer = &tracelog.TraceLog{LogLevel: tracelog.LogLevelInfo, Logger: tracelog.LoggerFunc(func(_ context.Context, _ tracelog.LogLevel, msg string, data map[string]any) {
+		if sql, _ := data["sql"].(string); msg == "Prepare" && strings.Contains(sql, "row_security_active") {
+			drop()
+			met = true
+		}
+	})}
+	pool := must(pgxpool.NewWithConfig(ctx, cfg))
+	defer pool.Close()
+	if CheckPool(pool, true); !met {
+		t.Error("no table was dropped while CheckPool asked")
 	}
 }
 

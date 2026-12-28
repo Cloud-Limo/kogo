@@ -10342,9 +10342,6 @@ silent and the program panics.
   an error. The PR that adds such a rule counts them in the port. A
   migration that sets a column `NOT NULL` does the same to each `!` on
   that column, and its PR takes them off.
-- **One is reported for each statement**, the first, as the pass reports
-  any fault of a column. Not taken: a list of them on the statement,
-  as a written null has, more code for a statement that has two.
 - **`exists` and `execute` pass it**: they throw the columns away, so
   the pass types none. Not taken: typing them for this alone.
 - **A needless `"name?"` stays allowed**: it makes the check stricter,

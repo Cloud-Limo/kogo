@@ -2,6 +2,7 @@ package password
 
 import (
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -48,8 +49,9 @@ func TestLowerCost(t *testing.T) {
 }
 
 // Each way a text is no hash takes as long as a wrong password does,
-// by the quickest of five, taken in turn. Ten passes, so that one pass
-// or less memory is far below the third a busy machine is allowed.
+// by the least of five, taken in turn. It counts the processor's time,
+// not the clock's, which other programs' work lengthens. Ten passes, so
+// that one pass or less memory is far below the third it is allowed.
 func TestNoHashTakesAsLong(t *testing.T) {
 	Memory, Passes = 4096, 10
 	defer func() { Memory, Passes = 19*1024, 2 }()
@@ -58,9 +60,9 @@ func TestNoHashTakesAsLong(t *testing.T) {
 	best := []time.Duration{time.Hour, time.Hour, time.Hour, time.Hour}
 	for range 5 {
 		for i, text := range texts {
-			start := time.Now()
+			start := spent(t)
 			Verify("wrong", text)
-			best[i] = min(best[i], time.Since(start))
+			best[i] = min(best[i], spent(t)-start)
 		}
 	}
 	for i, took := range best {
@@ -68,4 +70,14 @@ func TestNoHashTakesAsLong(t *testing.T) {
 			t.Errorf("%q takes %v, a hash %v", texts[i], took, best[0])
 		}
 	}
+}
+
+// spent is the processor time this process has used, on every thread,
+// since argon2 works on a goroutine of its own.
+func spent(t *testing.T) time.Duration {
+	var u syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &u); err != nil {
+		t.Fatal(err)
+	}
+	return time.Duration(u.Utime.Nano() + u.Stime.Nano())
 }

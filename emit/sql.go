@@ -23,10 +23,7 @@ func (e *emitter) sql(x *syntax.Call) string {
 	kogo := e.use(preludePath + "kogo")
 	args := []string{e.expr(sel.X), e.statement(q.Stmt.SQL, x.At().Line)}
 	var known []string // the types the driver must be told of
-	for i, p := range q.Stmt.Params {
-		if enums(p.Type) {
-			e.notYet(q.Args[i], "a parameter that is a list of an enum", "cast it in the statement, as $name::text[]::enum_type[], and pass a List<String> of the constants' names")
-		}
+	for _, p := range q.Stmt.Params {
 		if p.Type.Array != "" {
 			known = append(known, strconv.Quote(p.Type.Array))
 		}
@@ -74,8 +71,8 @@ func (e *emitter) statement(sql string, line int) string {
 }
 
 // enums reports whether a value of the type t is, or holds in a
-// field, a list of an enum: the driver knows no enum's array type
-// until it is told of it, as it is told of a composite type.
+// field, a list of an enum, which is sent as a parameter and is not
+// yet read from a column (decisions/DEV-2447.md).
 func enums(t sqlpass.Type) bool {
 	return t.Enum && t.List || slices.ContainsFunc(t.Fields, func(f sqlpass.Column) bool { return enums(f.Type) })
 }

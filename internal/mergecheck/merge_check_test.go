@@ -1,6 +1,6 @@
 // Package mergecheck tests mise-tasks/merge-check, the poller's check
-// before a merge and on main after it (DEV-1855, DEV-2355): its order, the conditions that skip a
-// check, and that the first check to fail stops it, named. A stub mise
+// before a merge and on main after it (DEV-1855, DEV-2355): which checks run side by side, the conditions
+// that skip a check, and what it prints of those that fail. A stub mise
 // stands in for every check, so none of them runs here.
 package mergecheck
 
@@ -8,13 +8,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
 // stub is mise as merge-check calls it: it logs the check and its
-// KOGO, fails the check $FAIL names, and prints the check's passing
-// end, or what $dir/<check>.out holds.
+// KOGO, fails the checks $FAIL names, $SLOW after the others, kills the part of
+// merge-check that runs $KILL, and prints the check's passing end, or what $STUB/<check>.out holds. Every check
+// but go test first waits until all those $MEET names have started, and
+// testdb logs only then.
 const stub = `#!/usr/bin/env bash
 case "$*" in
 "run testdb") n=testdb ;;
@@ -26,8 +29,16 @@ case "$*" in
 "-C $CUSOON2 tasks info test-kogo") exit 0 ;;
 *) echo "stub mise: unknown call: $*"; exit 99 ;;
 esac
-echo "$n${KOGO:+ KOGO=$KOGO}" >> "$STUB/log"
-[ "${FAIL:-}" = "$n" ] && { echo "$n failed"; exit 3; }
+log() { echo "$n${KOGO:+ KOGO=$KOGO}" >> "$STUB/log"; }
+[ $n = testdb ] || log
+[ $n = gotest ] || for other in $MEET; do
+    for ((i = 0; i < 500; i++)); do grep -q "^$other" "$STUB/log" && continue 2; sleep 0.02; done
+    echo "$n ran without $other"; exit 98
+done
+[ $n = testdb ] && log
+[ "$SLOW" = $n ] && sleep 0.5
+[[ " $FAIL " == *" $n "* ]] && { echo "$n failed"; sleep 0.05; echo "$n failed, line 2" >&2; exit 3; }
+[ "$KILL" = $n ] && kill -9 $PPID
 [ -f "$STUB/$n.out" ] && { cat "$STUB/$n.out"; exit 0; }
 case $n in
 leaks) printf 'no leaks found\nno leaks found\nno leaks found\n' ;;
@@ -35,6 +46,9 @@ kotlin) printf '412 cases of 97 names, 0 differ\ndeviations: kotlinc refuses all
 test-kogo) echo "test-kogo: 2120 tests, emit, wall, builds pass" ;;
 esac
 `
+
+// order is the checks in the script's order.
+var order = []string{"testdb", "gotest", "x", "leaks", "kotlin", "test-kogo"}
 
 type run struct {
 	tree, stub string
@@ -66,7 +80,7 @@ func setup(t *testing.T, x bool, paths ...string) *run {
 		write(t, filepath.Join(r.tree, "x", "go.mod"), "module x\n", 0o644)
 	}
 	r.env = append(os.Environ(), "PATH="+r.stub+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"STUB="+r.stub, "CUSOON2="+cusoon2, "KOGO=", "FAIL=",
+		"STUB="+r.stub, "CUSOON2="+cusoon2, "KOGO=", "FAIL=", "MEET=", "SLOW=", "KILL=",
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
 	r.git(t, "init", "-q", "-b", "main")
 	r.git(t, "add", ".")
@@ -101,7 +115,8 @@ func (r *run) git(t *testing.T, args ...string) {
 }
 
 // check runs merge-check with env added, giving its exit code, its
-// output and the checks the stub saw, in order.
+// output and the checks the stub saw: go test in its place if testdb
+// was before it, and the others, whose order is chance, in the script's.
 func (r *run) check(t *testing.T, env ...string) (int, string, []string) {
 	t.Helper()
 	cmd := exec.Command(filepath.Join(r.tree, "mise-tasks", "merge-check"))
@@ -117,6 +132,10 @@ func (r *run) check(t *testing.T, env ...string) (int, string, []string) {
 	}
 	log, _ := os.ReadFile(filepath.Join(r.stub, "log"))
 	ran := strings.Fields(strings.ReplaceAll(strings.TrimSpace(string(log)), " KOGO=", "@"))
+	place := func(s string) int { return slices.Index(order, strings.Split(s, "@")[0]) }
+	if slices.Index(ran, "testdb") < slices.Index(ran, "gotest") {
+		slices.SortFunc(ran, func(a, b string) int { return place(a) - place(b) })
+	}
 	t.Logf("output:\n%s", out)
 	return code, string(out), ran
 }
@@ -166,39 +185,77 @@ func TestOrderAndConditions(t *testing.T) {
 	}
 }
 
-// The first check to fail, by its exit or by how its output ends, stops
-// the rest and is named on the last line.
-func TestStopsAtFirstFailure(t *testing.T) {
-	order := []string{"testdb", "gotest", "x", "leaks", "kotlin", "test-kogo"}
-	for i, c := range []struct{ stub, name, out, why string }{
+// Every check but go test runs at once: each waits here for the others.
+func TestSideBySide(t *testing.T) {
+	r := setup(t, true, "emit/a.go")
+	want := append(slices.Clone(order[:5]), "test-kogo@"+r.tree)
+	if code, out, ran := r.check(t, "MEET=x leaks kotlin test-kogo"); code != 0 || !same(ran, want) {
+		t.Fatalf("exit %d, last %q, ran %v; want 0, %v", code, last(out), ran, want)
+	}
+}
+
+// A check fails by its exit or by how its output ends. The others still
+// run, but go test after a failed testdb; the output of each that failed
+// is printed whole and no other's, and the last line names the first of
+// them in the script's order, whichever ended first.
+func TestFailures(t *testing.T) {
+	kotlin := "deviations: kotlinc refuses all 31\nrefused: kotlinc and kogo check refuse all 12\n"
+	for _, c := range []struct{ stub, name, out, why string }{
+		{"testdb", "mise run testdb", "", "exit 3"},
 		{"gotest", "go test", "", "exit 3"},
+		{"x", "mise run x", "", "exit 3"},
+		{"leaks", "mise run leaks", "", "exit 3"},
+		{"kotlin", "mise run kotlin", "", "exit 3"},
+		{"test-kogo", "test-kogo", "", "exit 3"},
+		{"leaks kotlin test-kogo", "mise run leaks", "", "exit 3"},
 		{"leaks", "mise run leaks", "no leaks found\nno leaks found\n", "did not end `no leaks found` three times"},
-		{"kotlin", "mise run kotlin", "0 cases of 97 names, 0 differ\ndeviations: kotlinc refuses all 31\nrefused: kotlinc and kogo check refuse all 12\n",
-			"`0 cases of 97 names, 0 differ`: no case ran"},
-		{"kotlin", "mise run kotlin", "412 cases of 97 names, 2 differ\ndeviations: kotlinc refuses all 31\nrefused: kotlinc and kogo check refuse all 12\n",
-			"ends `412 cases of 97 names, 2 differ`"},
+		{"kotlin", "mise run kotlin", "0 cases of 97 names, 0 differ\n" + kotlin, "`0 cases of 97 names, 0 differ`: no case ran"},
+		{"kotlin", "mise run kotlin", "412 cases of 97 names, 2 differ\n" + kotlin, "ends `412 cases of 97 names, 2 differ`"},
 		{"kotlin", "mise run kotlin", "deviations: kotlinc refuses all 31\n", "stopped before its last lines"},
-		{"kotlin", "mise run kotlin", "412 cases of 97 names, 0 differ\n\ndeviations: kotlinc refuses all 31\nrefused: kotlinc and kogo check refuse all 12\n",
-			"ends ``"},
+		{"kotlin", "mise run kotlin", "412 cases of 97 names, 0 differ\n\n" + kotlin, "ends ``"},
 		{"test-kogo", "test-kogo", "test-kogo: 3 fail\n", "ends `test-kogo: 3 fail`"},
 	} {
 		t.Run(c.stub+"/"+c.why, func(t *testing.T) {
 			r := setup(t, true, "emit/a.go")
-			env := []string{"FAIL=" + c.stub}
+			failed := strings.Fields(c.stub)
+			env := []string{"FAIL=" + c.stub, "SLOW=" + failed[0]}
 			if c.out != "" {
 				write(t, filepath.Join(r.stub, c.stub+".out"), c.out, 0o644)
-				env = nil
+				env = []string{"SLOW=test-kogo"}
 			}
 			code, out, ran := r.check(t, env...)
 			want := "merge-check: fail: " + c.name + ": " + c.why
-			n := 0
-			for n < len(order) && order[n] != c.stub {
-				n++
+			checks := 6
+			if c.stub == "testdb" {
+				checks = 5
 			}
-			if code == 0 || last(out) != want || len(ran) != n+1 || strings.Split(ran[n], "@")[0] != c.stub {
-				t.Fatalf("case %d: exit %d, last %q, ran %v; want non-zero, %q, %v", i, code, last(out), ran, want, order[:n+1])
+			if code == 0 || last(out) != want || len(ran) != checks {
+				t.Fatalf("exit %d, last %q, ran %v; want non-zero, %q, %d checks", code, last(out), ran, want, checks)
+			}
+			for _, n := range failed {
+				text := c.out
+				if text == "" {
+					text = n + " failed\n" + n + " failed, line 2\n"
+				}
+				if strings.Count(out, text) != 1 {
+					t.Errorf("the output of %s is not there once and whole", n)
+				}
+			}
+			if strings.Count(out, "\n=== ") != len(failed) || strings.Contains(out, "merge-check: pass") {
+				t.Errorf("want the output of %v and no other's, and no pass", failed)
+			}
+			if _, printed, _ := strings.Cut(out, "\n=== "); strings.Contains(printed, ": ended in ") {
+				t.Error("a check ended after the first output was printed")
 			}
 		})
+	}
+}
+
+// A part that is killed, and so says nothing, is no pass.
+func TestKilled(t *testing.T) {
+	r := setup(t, true, "emit/a.go")
+	if code, out, _ := r.check(t, "KILL=leaks"); code == 0 || last(out) != "merge-check: fail: leaks: killed" {
+		t.Fatalf("exit %d, last %q", code, last(out))
 	}
 }
 
@@ -218,20 +275,24 @@ func TestNeedsCusoon2(t *testing.T) {
 
 // On main's own commit both the diff and leaks start at its first parent;
 // a branch with nothing ahead is refused by leaks, at the same commit too.
+// There every check runs, though the merge changed only .md files.
 func TestMainLine(t *testing.T) {
+	code := []string{"emit/a.go", ".gitleaks.toml"}
 	for _, c := range []struct {
-		name string
-		at   []string // the checkout after the merge
-		main bool
+		name  string
+		at    []string // the checkout after the merge
+		main  bool
+		paths []string // what the merge changed
 	}{
-		{"the poller's, detached", []string{"--detach", "main"}, true},
-		{"main", []string{"main"}, true},
-		{"main has moved on", []string{"--detach", "main~1"}, true},
-		{"a branch at main's commit", []string{"-b", "empty", "main"}, false},
-		{"a branch's commit, merged", []string{"--detach", "pr"}, false},
+		{"the poller's, detached", []string{"--detach", "main"}, true, code},
+		{"main", []string{"main"}, true, code},
+		{"main has moved on", []string{"--detach", "main~1"}, true, code},
+		{"words alone", []string{"--detach", "main"}, true, []string{"doc/a.md"}},
+		{"a branch at main's commit", []string{"-b", "empty", "main"}, false, code},
+		{"a branch's commit, merged", []string{"--detach", "pr"}, false, code},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			r := setup(t, true, "emit/a.go", ".gitleaks.toml")
+			r := setup(t, true, c.paths...)
 			r.git(t, "checkout", "-q", "main")
 			r.git(t, "merge", "-q", "--no-ff", "-m", "merge", "pr")
 			if c.at[len(c.at)-1] == "main~1" {

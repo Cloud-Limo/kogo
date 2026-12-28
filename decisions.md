@@ -2,7 +2,8 @@
 
 The record up to 28 Dec 2026: add nothing here. A new entry is a file of its own,
 `decisions/DEV-NNN.md`, named by its issue's key; a PR that reverses an entry below still
-edits or deletes it here.
+edits or deletes it here. A search of this file alone misses the new entries; search both:
+`grep -rn "<word>" decisions.md decisions/`.
 
 Greg is Kogo's author, whose word settles what the language is. cusoon2 is a private booking and
 invoicing application, the first ported to Kogo, from Kotlin: "the port" and "the Kotlin" are its.

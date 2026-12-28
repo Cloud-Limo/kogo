@@ -17,8 +17,9 @@ is building it because he wants to; do not argue whether it is practical.
   comments beside them. `examples/` are programs in it.
 - `decisions/` records each choice with its reason and what reopens it,
   a file an issue, `decisions/DEV-NNN.md`, which a later PR of the issue
-  adds to. `decisions.md` is the record up to 28 Dec 2026: read it with
-  them, and add nothing to it.
+  adds to. `decisions.md` is the record up to 28 Dec 2026: add
+  nothing to it. Look an entry up in both, since either alone misses some:
+  `grep -rn "<word>" decisions.md decisions/`.
   Record a choice that changes what the language or a prelude package
   takes, refuses or means, or one a later session would undo for want of
   its reason; any other stays in the Handoff's Decided.

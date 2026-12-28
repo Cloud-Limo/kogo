@@ -602,6 +602,8 @@ func (u Uuid) UUIDValue() (pgtype.UUID, error) { return pgtype.UUID{Bytes: u, Va
 // is wanted. One of no bytes is sent as that, never as NULL (bound).
 type ByteArray []byte
 
+func ByteArray_Size(this ByteArray) int32 { return int32(len(this)) }
+
 func (b *ByteArray) ScanBytes(v []byte) error {
 	if v == nil {
 		return errors.New("null is not a ByteArray")

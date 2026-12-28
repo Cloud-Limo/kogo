@@ -221,3 +221,36 @@ func TestQuote(t *testing.T) {
 		}
 	}
 }
+
+// A sketch's test (DEV-2392): a ByteArray crosses as padded base64 on
+// one line, and any other text is refused before the operation.
+func TestBytes(t *testing.T) {
+	type Photo struct {
+		_    struct{}        `kogo:"Photo"`
+		Jpeg *kogo.ByteArray `kogo:"jpeg"`
+	}
+	r := newReader(nil)
+	for text, want := range map[string]string{
+		`{"jpeg":"/9j/AA=="}`: "ffd8ff00", `{"jpeg":""}`: "", `{"jpeg":null}`: "null",
+		`{"jpeg":"/9j/AA="}`: "is not base64", `{"jpeg":"/9j/AB=="}`: "is not base64", `{"jpeg":"/9j/\nAA=="}`: "is not base64",
+		`{"jpeg":"_9j_AA=="}`: "is not base64", `{"jpeg":7}`: "is not a string",
+	} {
+		v, err := r.readBody(reflect.TypeFor[Photo](), strings.NewReader(text))
+		got := ""
+		if err != nil {
+			got = err.Error()
+		} else if p := v.Interface().(Photo); p.Jpeg == nil {
+			got = "null"
+		} else {
+			got = fmt.Sprintf("%x", []byte(*p.Jpeg))
+			var b bytes.Buffer
+			write(&b, v, "op", "value")
+			if b.String() != text {
+				t.Errorf("%s was written back as %s", text, b.String())
+			}
+		}
+		if !strings.Contains(got, want) || (want == "" && got != "") {
+			t.Errorf("%s: got %q, want %q", text, got, want)
+		}
+	}
+}

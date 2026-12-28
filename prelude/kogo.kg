@@ -38,6 +38,8 @@ external class Map<K, out V>
 external class Uuid
 // Kotlin's name, and needs no import (spec.md section 3).
 external class ByteArray
+// How many bytes it holds, as Kotlin's.
+external val ByteArray.size: Int
 
 external object Uuid {
     fun parseOrNull(text: String): Uuid?

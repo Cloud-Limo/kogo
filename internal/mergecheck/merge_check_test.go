@@ -221,7 +221,7 @@ func TestFailures(t *testing.T) {
 			env := []string{"FAIL=" + c.stub, "SLOW=" + failed[0]}
 			if c.out != "" {
 				write(t, filepath.Join(r.stub, c.stub+".out"), c.out, 0o644)
-				env = nil
+				env = []string{"SLOW=test-kogo"}
 			}
 			code, out, ran := r.check(t, env...)
 			want := "merge-check: fail: " + c.name + ": " + c.why
@@ -243,6 +243,9 @@ func TestFailures(t *testing.T) {
 			}
 			if strings.Count(out, "\n=== ") != len(failed) || strings.Contains(out, "merge-check: pass") {
 				t.Errorf("want the output of %v and no other's, and no pass", failed)
+			}
+			if _, printed, _ := strings.Cut(out, "\n=== "); strings.Contains(printed, ": ended in ") {
+				t.Error("a check ended after the first output was printed")
 			}
 		})
 	}

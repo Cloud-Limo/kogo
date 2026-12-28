@@ -103,14 +103,16 @@ test_kogo() {
 
 parts=(tests ${kogox:+kogox} leaks)
 [ -n "$md_only" ] || parts+=(kotlin test_kogo)
-pids=() first=
+pids=() codes=() first=
 for part in "${parts[@]}"; do
     out=$tmp/$part
     "$part" &
     pids+=($!)
 done
+# All of them before any output, or a later part's line lands inside it.
+for pid in "${pids[@]}"; do wait "$pid"; codes+=($?); done
 for i in "${!parts[@]}"; do
-    wait "${pids[i]}" && continue
+    [ "${codes[i]}" -eq 0 ] && continue
     out=$tmp/${parts[i]}
     why=$(cat "$out.fail" 2>/dev/null) || why="merge-check: fail: ${parts[i]}: killed"
     first=${first:-$why}

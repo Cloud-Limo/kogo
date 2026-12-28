@@ -305,7 +305,7 @@ the test has not called so far; `desk` is an `ApiList` there
 - A panic in a call fails the test at the line that raised it. Any
   answer but a 200 and the check's 403 fails the test and says what a
   browser would have been answered.
-- A test sends a value, never bytes: what the strict reader refuses
+- A test sends a value, never a body's text: what the strict reader refuses
   stays `rpc.TestStrict`'s.
 - An action runs during a call where the operation acts, as `act`
   does in `serve`.

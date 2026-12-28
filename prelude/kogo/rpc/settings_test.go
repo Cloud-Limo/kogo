@@ -31,11 +31,11 @@ func TestReadSettings(t *testing.T) {
 	const whole = `{"opsOrigin":"https://ops.example","flags":[true],"note":null`
 	const good = whole + `,"limits":{"retries":3}}`
 	var report strings.Builder
-	s, err := rpc.ReadSettings[Settings]([]byte(whole+`,"old":1,"limits":{"retries":3,"gone":"secret"}}`), &report)
+	s, err := rpc.ReadSettings[Settings]([]byte(whole+`,"old":{"a":[1]},"limits":{"retries":3,"gone":"secret"}}`), &report)
 	if err != nil || s.OpsOrigin != "https://ops.example" || !s.Flags[0] || s.Limits.Retries != 3 || s.Note != nil {
 		t.Errorf("read %+v, %v", s, err)
 	}
-	if want := "settings.limits.gone is not a key of Limits: ignored\nsettings.old is not a key of Settings: ignored\n"; report.String() != want {
+	if want := "settings.old is not a key of Settings: ignored\nsettings.limits.gone is not a key of Limits: ignored\n"; report.String() != want {
 		t.Errorf("reported %q, want %q", report.String(), want)
 	}
 	for _, c := range [][2]string{

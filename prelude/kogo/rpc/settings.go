@@ -32,14 +32,13 @@ func ReadSettings[S any](settings []byte, report io.Writer) (S, error) {
 	if len(settings) == 0 {
 		return s, bad("settings", "is missing")
 	}
-	j, err := decode(bytes.NewReader(settings), "settings")
-	if err != nil {
+	if err := checkText(settings, nil, "settings"); err != nil {
 		return s, err
 	} else if key := twice(json.NewDecoder(bytes.NewReader(settings)), "settings"); key != "" {
 		return s, bad(key, "is given twice: keep one")
 	}
 	r := reader{extra: func(at, class string) { fmt.Fprintf(report, "%s is not a key of %s: ignored\n", at, class) }}
-	v, err := r.read(t, j, "settings")
+	v, err := r.read(t, tokens(bytes.NewBuffer(settings)), &path{key: "settings"})
 	if err != nil {
 		return s, err
 	}

@@ -332,10 +332,10 @@ func NewUnserved[Env any](operations []Operation[Env], enums []any) Unserved[Env
 type Handler[Env any] struct {
 	*server[Env]
 	// MaxBody is the most bytes of a body the Handler reads: 64 KiB
-	// unless main sets it. Past it the answer is 413. A body is built
-	// whole into a tree before its type is checked, so until it is
-	// answered one request can take up to 35 times MaxBody in memory:
-	// 2 MB at the default, 35 MB at 1 MiB.
+	// unless main sets it. Past it the answer is 413. A body is held as
+	// its bytes while its type is checked, so one of the wrong type takes
+	// about twice its size in memory. One of its type takes what its
+	// values do: a list of short ones, some ten times its size.
 	MaxBody int64
 }
 
@@ -410,7 +410,7 @@ func (h *Handler[Env]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else if op.input != input.Type() {
 			var err error
 			var tooLarge *http.MaxBytesError
-			if input, err = h.read.readBody(op.input, io.MultiReader(bytes.NewReader(body), errReader{readErr})); errors.As(err, &tooLarge) {
+			if input, err = h.read.readBody(op.input, body, readErr); errors.As(err, &tooLarge) {
 				return nil, result{status: http.StatusRequestEntityTooLarge, text: fmt.Sprintf("%s: the input is past %d bytes", name, tooLarge.Limit)}
 			} else if err != nil {
 				return nil, result{status: http.StatusBadRequest, text: name + ": " + err.Error()}

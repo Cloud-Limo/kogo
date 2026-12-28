@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -61,7 +62,7 @@ var jobValue = Job{Done: true, Number: math.MinInt32, Cents: -maxLong, Rate: 0.1
 	Tip: rt.Ptr[int32](7), Photo: &kogo.ByteArray{0xfb, 0xff, 0}, Pages: []kogo.ByteArray{{}, {0xff}, {0xff, 0xff}}}
 
 func read(text string) (Job, error) {
-	v, err := wire.readBody(reflect.TypeFor[Job](), strings.NewReader(text))
+	v, err := wire.readBody(reflect.TypeFor[Job](), []byte(text), nil)
 	if err != nil {
 		return Job{}, err
 	}
@@ -69,13 +70,14 @@ func read(text string) (Job, error) {
 }
 
 // Each row of the table reads and writes, Unit as {} among them, and
-// the largest Int and Long too.
+// the largest Int and Long too, and an empty List, which is not Go's
+// nil: Postgres would take that as null.
 func TestWire(t *testing.T) {
 	for text, want := range map[string]Job{
 		job: jobValue,
-		strings.NewReplacer(`-2147483648`, `2147483647`, `-9007199254740991`, `9007199254740991`).Replace(job): func() Job {
+		strings.NewReplacer(`-2147483648`, `2147483647`, `-9007199254740991`, `9007199254740991`, `"done":true`, `"done":false`, `["","/w==","//8="]`, `[]`).Replace(job): func() Job {
 			j := jobValue
-			j.Number, j.Cents = math.MaxInt32, maxLong
+			j.Number, j.Cents, j.Done, j.Pages = math.MaxInt32, maxLong, false, []kogo.ByteArray{}
 			return j
 		}(),
 	} {
@@ -97,6 +99,7 @@ func TestStrict(t *testing.T) {
 	for _, c := range [][3]string{
 		{`"done":true,`, ``, "input.done is missing"},
 		{`"tip":7`, `"tip":7,"secret":1`, "input.secret is not a key of Job"},
+		{`"tip":7`, `"tip":7,"Job":{}`, "input.Job is not a key of Job"}, // its class's name, which its tag holds
 		{`"done":true`, `"done":1`, "input.done is not true or false"},
 		{`-2147483648`, `"-1"`, "input.number is not a number"},
 		{`-2147483648`, `1.0`, "input.number is not a whole number"},
@@ -132,7 +135,13 @@ func TestStrict(t *testing.T) {
 		{`"stops":[`, `"stops":{},"s":[`, "input.stops is not an array"},
 		{`"nothing":{}`, `"nothing":{"secret":1}`, "input.nothing.secret is not a key of Unit"},
 		{`"nothing":{}`, `"nothing":[]`, "input.nothing is not an object"},
+		// Of two things wrong, the first in the body is named, and a key
+		// that is missing last; but text that is not JSON comes first.
+		{`"done":true,`, `"secret":1,"done":1,`, "input.secret is not a key of Job"},
+		{`"done":true,`, `"rate":"x",`, "input.rate is not a number"},
+		{`"done":true,`, `"done":1,x`, "the input is not JSON"},
 		{`{"done"`, `[{"done"`, "the input is not JSON"},
+		{job, ``, "the input is not JSON"},
 		{`"nothing":{}}`, `"nothing":{}} {}`, "the input holds more than one JSON value"},
 		{`"nothing":{}}`, `"nothing":{}} x`, "the input is not JSON"},
 		// Go's decoder reads each as U+FFFD, which would store another text.
@@ -166,6 +175,39 @@ func TestStrict(t *testing.T) {
 	text = strings.Replace(job, `"tip":7`, `"tip":7,"tip":9`, 1)
 	if j, err := read(text); err != nil || j.Tip == nil || *j.Tip != 9 {
 		t.Errorf("%s does not read tip as 9 (%v)", text, err)
+	}
+}
+
+// A body of the wrong type is kept in no part, neither what is refused
+// nor what follows it, so that reading it allocates less than its own
+// size; and an element of a list that reads makes no text of its path.
+func TestReadMemory(t *testing.T) {
+	const n = 1 << 18
+	allocated := func(typ reflect.Type, body, want string) uint64 {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		_, err := wire.readBody(typ, []byte(body), nil)
+		runtime.ReadMemStats(&after)
+		if fmt.Sprint(err) != want {
+			t.Errorf("%.20s... gives %v, want %s", body, err, want)
+		}
+		return after.TotalAlloc - before.TotalAlloc - uint64(len(body)) // but the copy made here
+	}
+	many := "[" + strings.Repeat("{},", n) + "{}]"
+	for body, want := range map[string]string{
+		many:                              "input is not an object",
+		`{"done":` + many + `}`:           "input.done is not true or false",
+		`{"secret":` + many + `}`:         "input.secret is not a key of Job",
+		`{"done":1,"stops":` + many + `}`: "input.done is not true or false",
+	} {
+		if got := allocated(reflect.TypeFor[Job](), body, want); got > uint64(len(body)) {
+			t.Errorf("%.20s..., %d bytes, allocates %d", body, len(body), got)
+		}
+	}
+	key := strings.Repeat("k", 500) // which each path's text would hold
+	list := reflect.StructOf([]reflect.StructField{{Name: "List", Type: reflect.TypeFor[[]bool](), Tag: reflect.StructTag(`kogo:"` + key + `"`)}})
+	if got := allocated(list, `{"`+key+`":[`+strings.Repeat("true,", n)+`true]}`, "<nil>"); got > 100*n {
+		t.Errorf("a list of %d allocates %d bytes", n, got)
 	}
 }
 

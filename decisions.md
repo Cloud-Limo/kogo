@@ -1,5 +1,9 @@
 # Kogo decisions
 
+The record up to 28 Dec 2026: add nothing here. A new entry is a file of its own,
+`decisions/DEV-NNN.md`, named by its issue's key; a PR that reverses an entry below still
+edits or deletes it here.
+
 Greg is Kogo's author, whose word settles what the language is. cusoon2 is a private booking and
 invoicing application, the first ported to Kogo, from Kotlin: "the port" and "the Kotlin" are its.
 "The lead" is the agent session that directs the work and rules on what Greg does not.
@@ -4289,15 +4293,6 @@ for the two tables in spec 15.5; the new rows were the agent's to choose.
   machine, not only on one whose zone differs, and a non-whole-hour offset shows in any
   time's text. A test that reads times asks its session for UTC, as `testURL()` does.
   Not taken: UTC, which hides such a test until it meets another server.
-
-## decisions.md merges as a union (DEV-1200), 24 Nov 2026
-
-- **`decisions.md merge=union`**, and no other file (Greg): git reads it from the branch
-  merged into, so a PR opened before this lands conflicts once more; GitHub's own merge
-  does not read it, so a PR whose entries conflict there needs a Fix that merges `main`
-  into its branch in a checkout (DEV-2356; until 28 Dec 2026 the merge step did that for
-  every PR).
-  Reopens if two kept versions of one rewritten entry reach `main`.
 
 ## A test database for each worktree (DEV-1204), 24 Nov 2026
 

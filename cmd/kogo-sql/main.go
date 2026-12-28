@@ -3,9 +3,6 @@
 //
 //	kogo-sql check <dir>   print each literal's signature, or its errors, one JSON object a line
 //
-// It reads no Kogo types, so what depends on one, as a T? written to a
-// NOT NULL column, is left to kogo check.
-//
 // The database is $DATABASE_URL, or the PG* variables when that is unset.
 // It exits 0 when every literal passes, 1 when one fails, 2 when it could not run.
 package main

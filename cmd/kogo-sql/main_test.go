@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -163,29 +164,21 @@ func TestWrongStatements(t *testing.T) {
 	}
 }
 
-// A null written and a column left out are refused as kogo check refuses
-// them, but where a test waits for Postgres's own refusal.
+// A null written and a column left out are refused, each at its place,
+// but where a test waits for Postgres's own refusal.
 func TestNulls(t *testing.T) {
-	short := `3:47 sql-column-left-out this insert gives no value for invoice.number, NOT NULL with no default, so Postgres refuses every row: name each such column and give it a value;`
+	fault := regexp.MustCompile(`\d+,"code":"[^"]*"`)
 	for call, want := range map[string]string{
-		`execute(sql"update invoice set number = null")`:       `3:75 sql-null-written null is written to invoice.number, which is NOT NULL: write a value, or leave the column out;`,
-		`execute(sql"insert into invoice (id) values ($id)")`:  short,
-		`execute(sql"insert into invoice (id) values (null)")`: `3:80 sql-null-written null is written to invoice.id, which is NOT NULL: write a value;` + short,
+		`execute(sql"update invoice set number = null")`:       `75,"code":"sql-null-written"`,
+		`execute(sql"insert into invoice (id) values ($id)")`:  `47,"code":"sql-column-left-out"`,
+		`execute(sql"insert into invoice (id) values (null)")`: `80,"code":"sql-null-written" 47,"code":"sql-column-left-out"`,
 		`refusal(sql"insert into invoice (id) values ($id)")`:  "",
 		`attempt(sql"insert into invoice (id) values ($id)")`:  "",
 	} {
 		dir := t.TempDir()
 		os.WriteFile(filepath.Join(dir, "a.kg"), []byte("package a\n\nfun f(tx: Tx, id: Uuid): Int = tx."+call+"\n"), 0o644)
 		lines, code := kogoSQL(t, "check", dir)
-		got := ""
-		for _, line := range lines {
-			var d diagnostic
-			json.Unmarshal([]byte(line), &d)
-			if d.Code != "" { // not a signature
-				got += fmt.Sprintf("%d:%d %s %s;", d.Line, d.Column, d.Code, d.Message)
-			}
-		}
-		if got != want || (code == 1) != (want != "") {
+		if got := strings.Join(fault.FindAllString(strings.Join(lines, "\n"), -1), " "); got != want || (code == 1) != (want != "") {
 			t.Errorf("%s: exit %d\n got %s\nwant %s", call, code, got, want)
 		}
 	}

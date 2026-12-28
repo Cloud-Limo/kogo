@@ -904,6 +904,27 @@ func TestEffect(t *testing.T) {
 				})
 			}
 		}},
+		{"a row its reader refuses before act: it is left unclaimed and first in line, so the row behind it is served only once the fault is gone", func(t *testing.T) {
+			e, broken := bookCourier(3), true
+			read := e.Read
+			e.Read = func(scan kogo.Scan) dispatch {
+				if d := read(scan); !broken || fmt.Sprint(d.Id) != id(1) {
+					return d
+				}
+				panic("column t holds a NULL")
+			}
+			s := open(t, 3, e.Queue())
+			s.parcel(1, "1 High St", true)
+			s.parcel(2, "2 High St", true)
+			for range 2 {
+				s.want("outcome", s.at(0, "bookCourier"), Outcome_Broken)
+				s.want("row", s.row(1), "attempts 0 next +0")
+			}
+			broken = false
+			s.at(0, "bookCourier")
+			s.at(0, "bookCourier")
+			s.want("calls", s.calls, []string{id(1), id(2)})
+		}},
 		{"a row its row names is locked past the statement's time limit while its act is out: the row is failed as unrecorded with an alert, and act is called once", func(t *testing.T) {
 			s := open(t, 3)
 			s.r.Db = kogo.NewDb(ctx, s.second(4, "statement_timeout", "300"))

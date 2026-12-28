@@ -166,9 +166,10 @@ one at a time, runs the application's tests on a copy for each, and
 lists the flips every test passed for: a limit no test stands on
 (`doc/way.md`, Tests, rule 6). The Code review of an application's PR
 runs it. `<kogo>` is a checkout of this repository, or the Kogo module
-the application requires, `go list -m -f '{{.Dir}}'
-github.com/Cloud-Limo/kogo`; it needs Python 3 and git, and is run
-from the application's repository.
+the application requires: the `Dir` that `go mod download -json
+github.com/Cloud-Limo/kogo`, run beside the application's `go.mod`,
+prints, fetching the module if need be. The script needs Python 3
+and git, and is run from the application's repository.
 
 A comparison is `<`, `<=`, `>` or `>=` with a space each side, which
 moves to `<=`, `<`, `>=` or `>`, and `x.isBefore(y)` or

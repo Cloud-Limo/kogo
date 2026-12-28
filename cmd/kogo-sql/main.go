@@ -1,7 +1,10 @@
 // Command kogo-sql checks the sql literals of .kg files against Postgres.
 // A file that does not parse is reported and its literals are not checked.
 //
-//	kogo-sql check <dir>   print each literal's signature, or its error, one JSON object a line
+//	kogo-sql check <dir>   print each literal's signature, or its errors, one JSON object a line
+//
+// It reads no Kogo types, so what depends on one, as a T? written to a
+// NOT NULL column, is left to kogo check.
 //
 // The database is $DATABASE_URL, or the PG* variables when that is unset.
 // It exits 0 when every literal passes, 1 when one fails, 2 when it could not run.
@@ -88,18 +91,24 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return nil
 		}
 		for _, lit := range tree.SQL {
-			line, column := lit.Line, lit.Column
+			refuse := func(fault *sqlpass.Error) {
+				failed = true
+				line, column := position(string(bytes), lit.TextPos.Offset+fault.Offset)
+				out.Encode(diagnostic{file, line, column, fault.Code, fault.Message})
+			}
 			st, err := ask(lit)
 			var fault *sqlpass.Error
 			switch {
 			case errors.As(err, &fault):
-				failed = true
-				line, column = position(string(bytes), lit.TextPos.Offset+fault.Offset)
-				out.Encode(diagnostic{file, line, column, fault.Code, fault.Message})
+				refuse(fault)
 			case err != nil:
 				return err
+			case len(st.Nulls) > 0 && lit.Call != "refusal" && lit.Call != "attempt": // a test's, which wait for Postgres's own refusal
+				for _, fault := range st.Nulls {
+					refuse(fault)
+				}
 			default:
-				sig := signature{file, line, column, []named{}, []named{}}
+				sig := signature{file, lit.Line, lit.Column, []named{}, []named{}}
 				for _, p := range st.Params {
 					sig.Params = append(sig.Params, named{p.Source, p.Type.String()})
 				}

@@ -262,8 +262,9 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   `record`, and an effect's `failed` and `recovery`, each run in a
   savepoint, which a `Left` or a panic rolls back before the runner
   marks the row. Where an effect's `failed` or `recovery` panics, the
-  row is failed all the same, and the alert says so, a decline's too;
-  a session's time limit that one outlasts is 18.7's.
+  row is failed all the same, and the alert says so, a decline's too.
+  One that outlasts a session's time limit ends the transaction, and the
+  row is left as it is ("The database's failure").
 - **A job's row that fails.** Where `run` panics, its transaction is
   rolled back, and `failed` and `recovery` run in a fresh one, which
   commits. A queue's loop waits after a job's row fails, as it does
@@ -293,18 +294,22 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   alert (DEV-1563, DEV-1572). There `failed` and `recovery` are handed
   the row as it stands once failed, its `failed` true and its
   `claimed_at` null where the data class names them; elsewhere, as it was
-  read before, the row its step had (DEV-2255). A living runner never
-  leaves a row claimed, nor first in line a row it cannot serve. Where
-  that fresh transaction fails too, as where a deferred constraint
-  refuses at the commit what `failed` wrote, the row is failed in one
-  more that calls neither `failed` nor `recovery`, with its alert, and
-  the cause says that they wrote nothing (DEV-2162). Nor does that one
-  read the row as the steps' data class, which may be what failed, as
-  where a `List<String>`'s array holds a NULL: it marks the row by its
-  `id`, and the alert's row is the data class's columns, and no other,
-  as Postgres writes them (DEV-2255). The row is left as
-  it is, and that is logged, only where that one fails as well, where
-  the connection ends, or where another worker has served the row since.
+  read before, the row its step had (DEV-2255). The fresh transaction is
+  the last. Where it fails too, as where a deferred constraint refuses
+  at the commit what `failed` wrote, or where the row cannot be read as
+  the steps' data class, a `List<String>`'s array holding a NULL, the
+  row is left as it is: that is logged and nobody is alerted, as for a
+  job's row. So is a row whose `failed`, `recovery` or alert with a `Tx`
+  outlasts a session's time limit, which ends the connection of the
+  transaction that fails it; where its step had panicked, the fresh one
+  is tried first. A row left so before `act` stays first in line, and
+  while its fault lasts no row behind it is served, but for those of
+  another value of `over`. One left so after `act` stays claimed: `act`
+  is called again at each lease's end while `attempts` allows, and then
+  the row is first in line in the same way. A row that another worker
+  has served since is left as it is as well, and logged. Not taken (Greg, 29 Dec 2026):
+  failing the row again without what broke, in up to two transactions
+  more (DEV-2464).
 - **The start.** `Run` checks its `Db`'s pool before it serves a row,
   and panics on one that Kogo refuses, or that gives no connection
   (15.5). A database that ends later is waited for, as above.
@@ -321,10 +326,9 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   work list's alert an `Alert`: the queue, the effect's table and the
   row's id (null for a job), the row as text, the cause, the queue's
   `recovery` words or null, and for an effect the statement that offers
-  the row again, `reset`, which names no time and which every session
-  reads alike, whatever its `standard_conforming_strings`. It resets
-  only a row that is `failed`, so pasted a second time it changes
-  nothing, though the row is being served by then (DEV-2278). An alert
+  the row again, `reset`, which names no time. It resets only a row that
+  is `failed`, so pasted a second time it changes nothing, though the
+  row is being served by then (DEV-2278). An alert
   that takes a `Tx` first, `fun note(tx: Tx, env: Env, alert: Alert):
   Either<E, Unit>`, writes a row of the application's in the transaction that
   fails the row, a job's `failed`'s, last and with the queue's value
@@ -332,8 +336,8 @@ that is no UTF-8, and U+0000 (DEV-1563, DEV-1572).
   called after that commit, and may send at once. A `Left` or a panic
   of either is logged and the row stays failed: the first runs in a
   savepoint, which it rolls back, and where the constraints deferred to
-  the commit are checked. A session's time limit that the first outlasts
-  is 18.7's.
+  the commit are checked. One that outlasts a session's time limit
+  undoes the failing of its row ("The database's failure").
 - **A row nobody is told of is the application's to find.** A row past
   its `not_after`, and one backing off without limit, stay in their
   table, neither done nor failed, and the runner tells nobody of them.
@@ -401,11 +405,25 @@ that a recorded reason no longer holds, or it is no finding.
   the same write (DEV-1566 counted it; DEV-1558 chose it over keeping
   a key). So `attempts` above 1, or `unlimited`, says that a second
   write costs less than a lost one, as it does for a mail: SMTP knows
-  no repeat. Nor is the doubt remembered: a later `NotMade`, or
-  `prepare`'s refusal or panic, speaks for its own attempt, though an
-  earlier call may have made the write. Weighed on DEV-1563 for a
-  charge's `prepare` failing after a doubtful confirm; not taken:
-  reading the runner's words in the application.
+  no repeat.
+- **A `prepare` that fails after a doubt says "not made".** The doubt is
+  not remembered. After a write whose answer was lost, by a death or by
+  the service giving no answer, a `prepare` that then panics ends the
+  row as `Failure.NotMade`. An application that tells its customer so
+  may tell them wrong: a charge confirmed at Stripe and then failed this
+  way read "Your card has not been charged". It takes two faults inside
+  the lease's two minutes. The alert goes at once, and its reset, where
+  the write is two writes of one effect, asks the service by the id and
+  records the one write. An application that must not stay wrong sweeps
+  the service's own record, as cusoon2's charge does each morning. A
+  `prepare` that refuses, and a later `NotMade` of `act`, speak for
+  their own attempt in the same way, and a refusal alerts nobody.
+  Not taken (Greg, 29 Dec 2026): failing such a row as "may have been
+  made" where its count is above zero. It was built in a scratch copy at
+  17 code / 49 tests. It cannot tell an attempt that sent nothing from
+  one that may have, short of a new column, and it is the guard that
+  went in on 3 Dec and came out with the key on 6 Dec. Reopened by: the
+  case met in production, or a second effect that meets it (DEV-2464).
 - **A write that must be made once, and be known, is two writes of
   one effect.** The first makes a thing the service acts on at most
   once and answers `Act.More` with its id, which `record` keeps on the
@@ -435,36 +453,21 @@ that a recorded reason no longer holds, or it is no finding.
   fail the row with its step's outcome and its alert (18.3, 18.4): a
   job's, and an effect's in `prepare` as not made or in `record` as
   `Unrecorded`, whatever `act` answered, its cause naming the answer
-  (DEV-1563, DEV-1566). A session's limit that an alert with a `Tx`
-  outlasts ends the transaction that fails the row, so the row is failed
-  again in a fresh one with no alert: an effect's as 18.4 has it, after
-  `act` as `Unrecorded`, its `last_error` keeping the alert's cause.
-  That alert is lost, and only logged. Not taken: calling it again in
-  the fresh transaction, as the runner first did for an effect, where an
-  alert that always outlasts the limit left the row claimed and its
-  queue blocked (DEV-1583). An effect's `failed` or `recovery` that
-  outlasts it ends that transaction too, so the row is failed again with
-  neither called, by the same rule and with its alert (DEV-2162). A
-  decline then ends `Unrecorded` after `act` and `NotMade` before it,
-  and alerts, its cause naming the answer. What they write is then not
-  written: a program learns of it from `last_error` and the alert's
-  cause, which say that the limit `ended the queue's failed or recovery
-  of:` the cause, and its report reads the runner's `failed`, not a
-  column that its own `failed` sets. The runner's own update that fails
-  a row waits on no row that its foreign keys name: it is the one update
+  (DEV-1563, DEV-1566). The transaction that fails a row has no such
+  rule: a session's limit that `failed`, `recovery` or an alert with a
+  `Tx` outlasts there leaves the row as it is, with a line in the log
+  (18.4, DEV-2464). The runner's own update that fails a
+  row waits on no row that its foreign keys name: it is the one update
   of the row in its transaction, where Postgres would check the keys
-  again at a second (DEV-2255).
-  A step, `failed` and the alert are each called no more once it has
-  outlasted the limit, so all three may do so and the row is failed,
-  `act` called once. A job's `failed` that outlasts it leaves the row
-  owed, as
-  its panic does (18.4): the runner has no column there to mark. Not
-  taken: leaving a cancelled row owed, which lets one whose
-  statement always runs past the limit block its queue in silence; the
-  session's limits as the connection ending, which serves the row every
-  10 seconds for ever with no alert (Greg, 5 Dec 2026); running
-  `record`'s transaction again, a loop in the runner for a case that
-  needs the database to stop a short transaction.
+  again at a second (DEV-2255). A `failed` that updates the row again
+  may wait so. A job's `failed` that outlasts the limit leaves the row owed, as its
+  panic does (18.4): the runner has no column there to mark. Not taken:
+  leaving a cancelled row owed, which lets one whose statement always
+  runs past the limit block its queue in silence; the session's limits
+  as the connection ending, which serves the row every 10 seconds for
+  ever with no alert (Greg, 5 Dec 2026); running `record`'s transaction
+  again, a loop in the runner for a case that needs the database to stop
+  a short transaction.
 - **Nothing stops a row whose connection ends at every serving.** A
   statement of a job's `run`, or of an effect's `prepare`, that ends its
   own backend each time it runs leaves the row first in line: the claim

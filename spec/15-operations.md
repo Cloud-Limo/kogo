@@ -511,7 +511,9 @@ says nothing. `NewHandler` and `NewCalls` ask as the role the pool's
 sessions act as and again as the one they logged in as, which a session
 can take back, and any table stops the start: "the pool's sessions log
 in as shop_owner, and the row security of 3 of the database's tables
-does not apply to that role" (`test.TestRowSecurityApplies`).
+does not apply to that role" (`test.TestRowSecurityApplies`). A table
+another session drops meanwhile is not counted
+(`kogo.TestCheckPoolDuringDrop`).
 
 `test.Run` asks as the acting role alone, so a test main may log in as
 the owner and step down, for a command's test that takes the owner's

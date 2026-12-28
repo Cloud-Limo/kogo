@@ -166,3 +166,33 @@ func TestMeasureHandler(t *testing.T) {
 	t.Logf("%d in flight, %d bytes of %s, check %q: idle VmHWM %d MB, peak VmHWM %d MB, VmRSS %d MB; %d served in %ds; answers %q",
 		n, len(body), shape, header, idleHwm, peak, rss, served.Load(), seconds, said)
 }
+
+type listInput struct {
+	_     struct{} `kogo:"ListInput"`
+	Names []string `kogo:"names"`
+	Tips  []*int32 `kogo:"tips"`
+}
+
+// What the reader holds of a body that is of its type, where the type
+// is a list of short values: the most a typed read can be made to keep.
+func TestMeasureTyped(t *testing.T) {
+	if os.Getenv("KOGO_MEASURE") == "" {
+		t.Skip("set KOGO_MEASURE=1")
+	}
+	n := 1 << 20
+	for name, text := range map[string]string{
+		`names ["","",…]`:     `{"names":[` + fill(`"",`, n-30) + `""],"tips":[]}`,
+		`tips  [null,null,…]`: `{"names":[],"tips":[` + fill(`null,`, n-30) + `null]}`,
+		`tips  [0,0,…]`:       `{"names":[],"tips":[` + fill(`0,`, n-30) + `0]}`,
+	} {
+		body := []byte(text)
+		total, held := measure(func() any {
+			v, err := newReader(nil).readBody(reflect.TypeFor[listInput](), bytes.NewReader(body))
+			if err != nil {
+				t.Error(err)
+			}
+			return v.Interface()
+		})
+		t.Logf("%8d bytes %-22s readBody: allocated %5.1fx held %5.1fx", len(body), name, float64(total)/float64(len(body)), float64(held)/float64(len(body)))
+	}
+}

@@ -36,8 +36,10 @@ external class Map<K, out V>
 // without hyphens; Kogo's gives null for them. id.toString() is "$id":
 // the 36 characters, hex in lower case. kogo.id's newId makes one.
 external class Uuid
-// Kotlin's name, and needs no import (spec.md section 3).
+// Kotlin's name, and needs no import (spec.md section 3). Its size is
+// how many bytes it holds, and all of it that Kogo code reads.
 external class ByteArray
+external val ByteArray.size: Int
 
 external object Uuid {
     fun parseOrNull(text: String): Uuid?

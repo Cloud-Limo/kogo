@@ -29,6 +29,9 @@ func TestOperations(t *testing.T) {
 			"data class Tree(val label: String, val kids: List<Tree>, val up: Tree?)",
 		// An operation of another package, imported.
 		"package kogo.rpc\nexternal class Request\n---\npackage a\nimport b.me\napi ops unchecked { me ungated }\n---\npackage b\nimport kogo.rpc.Request\ndata class E(val n: Int)\nfun me(db: Db, env: E, request: Request, input: Unit): Either<String, Unit> = either { }",
+		// A ByteArray crosses as its base64, in an input and an answer.
+		rpc()+"api ops unchecked { f ungated, g ungated }\ndata class Photo(val jpeg: ByteArray?, val pages: List<ByteArray>)\n"+op("Photo", "ByteArray")+
+			"fun g(db: Db, env: Env, request: Request, input: ByteArray): Either<String, Photo> = either { raise(\"no\") }",
 		// A LocalDate and a LocalTime cross as their text, in an input and an answer.
 		rpc("import kogo.time.LocalDate\nimport kogo.time.LocalTime\n")+"api ops unchecked { f ungated }\ndata class At(val day: LocalDate, val clock: LocalTime?, val days: List<LocalDate>)\n"+op("At", "LocalTime")+
 			"\n---\npackage kogo.time\nexternal class LocalDate\nexternal class LocalTime",
@@ -86,9 +89,6 @@ func TestOperations(t *testing.T) {
 			"wire", "f's input is a LocalDate, which does not cross the wire"},
 		{rpc() + "api ops unchecked { ‸f ungated }\n" + op("Unit", "List<Map<String, Int>>"), "wire", "f's answer holds a Map<String, Int>, which does not cross"},
 		{rpc() + "api ops unchecked { ‸f ungated }\n" + op("Unit", "Char"), "wire", "f's answer is a Char, which does not cross"},
-		{rpc() + "api ops unchecked { ‸f ungated }\ndata class In(val logo: ByteArray)\n" + op("In", "Unit"),
-			"wire", "f's input holds In.logo: ByteArray, and bytes do not cross the wire: keep them in a row, and answer what the page shows of them"},
-		{rpc() + "api ops unchecked { ‸f ungated }\n" + op("Unit", "ByteArray"), "wire", "f's answer is a ByteArray, and bytes do not cross the wire"},
 		{rpc() + "api ops unchecked { ‸f ungated }\ndata class In(val s: S)\nsealed interface S {\n    data class A(val n: Int) : S\n}\n" + op("In", "Unit"),
 			"wire", "f's input holds In.s: S, and no sealed interface or variant of one crosses the wire: send a data class, with an enum that says which case it is"},
 		{rpc() + "api ops unchecked { ‸f ungated }\nsealed interface S {\n    data class A(val n: Int) : S\n}\n" + op("Unit", "List<S.A>"), "wire", "f's answer holds a S.A, and no sealed interface or variant of one crosses"},

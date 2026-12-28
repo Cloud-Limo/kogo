@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Cloud-Limo/kogo/prelude/kogo"
 	"github.com/Cloud-Limo/kogo/prelude/kogo/rpc"
 )
 
@@ -68,15 +69,20 @@ func TestReadSettings(t *testing.T) {
 		_      struct{}    `kogo:"WithPrelude"`
 		Cookie *rpc.Cookie `kogo:"cookie"`
 	}
+	type withBytes struct {
+		_   struct{}        `kogo:"WithBytes"`
+		Key *kogo.ByteArray `kogo:"key"`
+	}
 	type withFunc struct {
 		_ struct{} `kogo:"WithFunc"`
 		F func()   `kogo:"f"`
 	}
 	_, enum := rpc.ReadSettings[withEnum](nil, &report)
 	_, prelude := rpc.ReadSettings[withPrelude](nil, &report)
+	_, bytes := rpc.ReadSettings[withBytes](nil, &report)
 	_, fn := rpc.ReadSettings[withFunc](nil, &report)
-	if got, want := fmt.Sprint(enum, "; ", prelude, "; ", fn), "settings.mode is an enum, Colour, which no setting is yet: declare it a String; "+
-		"settings.cookie is the prelude's Cookie, which no setting is yet: declare a data class of your own; settings.f is a func(), which no setting can be"; got != want {
+	if got, want := fmt.Sprint(enum, "; ", prelude, "; ", bytes, "; ", fn), "settings.mode is an enum, Colour, which no setting is yet: declare it a String; "+
+		"settings.cookie is the prelude's Cookie, which no setting is yet: declare a data class of your own; settings.key is a ByteArray, which no setting is yet: declare it a String; settings.f is a func(), which no setting can be"; got != want {
 		t.Errorf("refused with %s, want %s", got, want)
 	}
 }

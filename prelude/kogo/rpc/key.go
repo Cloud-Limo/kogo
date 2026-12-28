@@ -52,7 +52,7 @@ func isPath(v reflect.Value, key string) bool {
 		for strings.HasPrefix(rest, "[") {
 			digits, after, closed := strings.Cut(rest[1:], "]")
 			n, err := strconv.Atoi(digits)
-			if t, v = deref(t, v); !closed || err != nil || n < 0 || digits != strconv.Itoa(n) || t.Kind() != reflect.Slice {
+			if t, v = deref(t, v); !closed || err != nil || n < 0 || digits != strconv.Itoa(n) || t.Kind() != reflect.Slice || t == bytesType {
 				return false
 			} else if v.IsValid() && n >= v.Len() {
 				return false

@@ -66,7 +66,7 @@ func File(list string, a *check.API) []byte {
 // names no built-in, which a type of the program's could shadow.
 var scalars = map[string]string{
 	"Boolean": "boolean", "Int": "number", "Long": "number", "Double": "number",
-	"String": "string", "Uuid": "string", "Unit": "{[k: string]: never}",
+	"String": "string", "Uuid": "string", "ByteArray": "string", "Unit": "{[k: string]: never}",
 	"LocalDate": "string", "LocalTime": "string",
 }
 

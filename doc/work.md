@@ -204,17 +204,18 @@ fun rightJustify(x: Double, y: Double, text: String, font: Font, size: Double): 
   The layout is the application's; the Kotlin's faux pass, which
   measures a line item by drawing it unseen, is the same function
   with its marks ignored.
-- **`bytea` is Kotlin's `ByteArray`, with no operations**: Kogo
-  code names it, reads it from a row, passes it, stores it and hands
-  it to a binding, and nothing else. No index, `set` or `size`, so the
-  spec's "no arrays" has one exception that cannot change; `==` on it,
-  or on a data class that holds one, is refused, since Kotlin's is
-  identity; and it is in no operation's input or answer. cusoon2 only
-  carries bytes (`tenant_logo.logo_bytes` into a drawing,
-  `outbound_message.eml` stored and sent) and reads none, and Kotlin's
-  name keeps a port's signatures as the Kotlin has them. Weighed and
-  not taken: a type of Kogo's own, `Bytes`, which needs the same two
-  refusals and is not Kotlin's.
+- **`bytea` is Kotlin's `ByteArray`, with its `size` alone**: Kogo
+  code names it, reads it from a row, passes it, stores it, counts
+  it and hands it to a binding, and nothing else. No index or
+  `set`, so the spec's "no arrays" has one exception that cannot
+  change; `==` on it, or on a data class that holds one, is
+  refused, since Kotlin's is identity. It crosses an operation's
+  wire as base64 (DEV-2402). cusoon2 only carries bytes
+  (`tenant_logo.logo_bytes` into a drawing, `outbound_message.eml`
+  stored and sent) and reads none, and Kotlin's name keeps a
+  port's signatures as the Kotlin has them. Weighed and not taken:
+  a type of Kogo's own, `Bytes`, which needs the same two refusals
+  and is not Kotlin's.
 - **What sits behind it is cusoon2's to choose, and to change.**
   The Kotlin's vocabulary is small: four of PDF's standard fonts,
   which need no font file, a text's width and a font's height, a
@@ -1445,8 +1446,8 @@ handle's limit.
   `kogo.http`, mail's in `kogo.mail`.
 - **13:** an application's extensions: bindings with no effect, each
   marked, read from a directory it names.
-- **10.4 and 3:** `bytea` maps to `ByteArray`, which has no
-  operations and no `==`; the one array.
+- **10.4 and 3:** `bytea` maps to `ByteArray`, which has its
+  `size` and no `==`; the one array.
 - **12, the prelude:** `kogo.mail`.
 - **A new section:** `job`, `effect` and `work`, stated with the
   other lists by one rule and one table of roles (`doc/lists.md`),

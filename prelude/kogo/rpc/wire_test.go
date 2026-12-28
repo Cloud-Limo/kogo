@@ -31,32 +31,34 @@ type Stop struct {
 }
 
 type Job struct {
-	_       struct{}        `kogo:"Job"`
-	Done    bool            `kogo:"done"`
-	Number  int32           `kogo:"number"`
-	Cents   int64           `kogo:"cents"`
-	Rate    float64         `kogo:"rate"`
-	Notes   string          `kogo:"notes"`
-	Id      kogo.Uuid       `kogo:"id"`
-	Day     ktime.LocalDate `kogo:"day"`
-	At      ktime.LocalTime `kogo:"at"`
-	State   State           `kogo:"state"`
-	Stops   []Stop          `kogo:"stops"`
-	Tip     *int32          `kogo:"tip"`
-	Nothing rt.Unit         `kogo:"nothing"`
+	_       struct{}         `kogo:"Job"`
+	Done    bool             `kogo:"done"`
+	Number  int32            `kogo:"number"`
+	Cents   int64            `kogo:"cents"`
+	Rate    float64          `kogo:"rate"`
+	Notes   string           `kogo:"notes"`
+	Id      kogo.Uuid        `kogo:"id"`
+	Day     ktime.LocalDate  `kogo:"day"`
+	At      ktime.LocalTime  `kogo:"at"`
+	State   State            `kogo:"state"`
+	Stops   []Stop           `kogo:"stops"`
+	Tip     *int32           `kogo:"tip"`
+	Photo   *kogo.ByteArray  `kogo:"photo"`
+	Pages   []kogo.ByteArray `kogo:"pages"`
+	Nothing rt.Unit          `kogo:"nothing"`
 }
 
 var wire = newReader([]any{State_entries})
 
 const job = `{"done":true,"number":-2147483648,"cents":-9007199254740991,"rate":0.1,"notes":"a \"b\"",` +
 	`"id":"0195a3c4-5b6d-7e8f-9a0b-1c2d3e4f5a6b","day":"2028-02-29","at":"10:30:45.100","state":"Confirmed",` +
-	`"stops":[{"name":"x","back":null},{"name":"y","back":{"name":"z","back":null}}],"tip":7,"nothing":{}}`
+	`"stops":[{"name":"x","back":null},{"name":"y","back":{"name":"z","back":null}}],"tip":7,"photo":"+/8A","pages":["","/w==","//8="],"nothing":{}}`
 
 var jobValue = Job{Done: true, Number: math.MinInt32, Cents: -maxLong, Rate: 0.1, Notes: `a "b"`,
 	Id:  kogo.Uuid{0x01, 0x95, 0xa3, 0xc4, 0x5b, 0x6d, 0x7e, 0x8f, 0x9a, 0x0b, 0x1c, 0x2d, 0x3e, 0x4f, 0x5a, 0x6b},
 	Day: ktime.LocalDate{Year: 2028, Month: 2, Day: 29}, At: ktime.LocalTime{NanoOfDay: (37845*1000 + 100) * 1e6},
 	State: State_Confirmed, Stops: []Stop{{Name: "x"}, {Name: "y", Back: &Stop{Name: "z"}}},
-	Tip: rt.Ptr[int32](7)}
+	Tip: rt.Ptr[int32](7), Photo: &kogo.ByteArray{0xfb, 0xff, 0}, Pages: []kogo.ByteArray{{}, {0xff}, {0xff, 0xff}}}
 
 func read(text string) (Job, error) {
 	v, err := wire.readBody(reflect.TypeFor[Job](), strings.NewReader(text))
@@ -78,7 +80,7 @@ func TestWire(t *testing.T) {
 		}(),
 	} {
 		got, err := read(text)
-		if err != nil || !rt.Equal(got, want) {
+		if err != nil || !reflect.DeepEqual(got, want) { // rt.Equal has no two ByteArrays equal
 			t.Errorf("%s reads as %v (%v)", text, got, err)
 		}
 		if back := answer("op", want); string(back.body) != `{"type":"ok","value":`+text+`}` {
@@ -110,6 +112,20 @@ func TestStrict(t *testing.T) {
 		{`"2028-02-29"`, `"2026-02-29"`, "input.day is not a LocalDate, a day written YYYY-MM-DD"},
 		{`"2028-02-29"`, `20260203`, "input.day is not a string"},
 		{`"10:30:45.100"`, `"24:00"`, "input.at is not a LocalTime, written HH:mm, HH:mm:ss or HH:mm:ss.SSS"},
+		// Not base64: another alphabet's text, a padding left off or too
+		// long, white space, and bits left over, which would be a second
+		// text of the same bytes.
+		{`"+/8A"`, `"Secret!!"`, "input.photo is not base64, padded and on one line"},
+		{`"+/8A"`, `"-_8A"`, "input.photo is not base64"},
+		{`"/w=="`, `"/w"`, "input.pages[1] is not base64"},
+		{`"/w=="`, `"/w="`, "input.pages[1] is not base64"},
+		{`"/w=="`, `"/w==="`, "input.pages[1] is not base64"},
+		{`"+/8A"`, `"+/8 A"`, "input.photo is not base64"},
+		{`"+/8A"`, `"+/8A\n"`, "input.photo is not base64"},
+		{`"+/8A"`, `"+/\r8A"`, "input.photo is not base64"},
+		{`"/w=="`, `"/x=="`, "input.pages[1] is not base64"},
+		{`"+/8A"`, `[251,255,0]`, "input.photo is not a string"},
+		{`"/w=="`, `null`, "input.pages[1] is null"},
 		{`"name":"z"`, `"name":"z","secret":1`, "input.stops[1].back.secret is not a key of Stop"},
 		{`"name":"y"`, `"name":null`, "input.stops[1].name is null"},
 		{`"tip":7`, `"tip":[7]`, "input.tip is not a number"},

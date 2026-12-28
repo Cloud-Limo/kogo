@@ -284,6 +284,11 @@ func main() {
 	post("minute 60", "pickup", `{"day": "2026-11-27", "at": "10:60"}`)
 	post("a date as a number", "pickup", `{"day": 20261127, "at": "10:30"}`)
 	post("no time", "pickup", `{"day": "2026-11-27", "at": null}`)
+	post("a photo", "crop", `{"photo": "AP/+/w=="}`)
+	post("a photo of one byte", "crop", `{"photo": "/w=="}`)
+	post("no photo", "crop", `{"photo": null}`)
+	post("a photo a byte too big", "crop", `{"photo": "AP/+/wA="}`)
+	post("a photo that is not base64", "crop", `{"photo": "AP/+/w"}`)
 
 	// 24: a checked list of gated rows, each stage refusing in turn.
 	// The address has two looks, which its gate refuses; hooks, an

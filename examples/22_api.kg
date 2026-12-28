@@ -13,6 +13,7 @@ api ops checkedBy notFromAnotherSite {
     setStatus  ungated
     lookUp     ungated
     pickup     ungated
+    crop       ungated
 }
 
 data class OpsEnv(val maxLooks: Int, val log: Log)
@@ -74,6 +75,17 @@ data class Pickup(val day: LocalDate, val at: LocalTime)
 
 fun pickup(tx: Tx, env: OpsEnv, request: Request, input: Pickup): Either<String, Pickup> = either {
     tx.querySingle<Pickup>(sql"""select ${input.day}::date + 1 as "day!", ${input.at}::time + interval '90 minutes' as "at!" """)
+}
+
+// Bytes cross as base64 text, which the page sends and shows. Text that
+// is not base64 is a 400, and the operation does not run; Kogo reads
+// how many bytes there are, and Postgres reads the bytes.
+data class Scan(val photo: ByteArray?)
+
+fun crop(tx: Tx, env: OpsEnv, request: Request, input: Scan): Either<String, ByteArray> = either {
+    val photo = input.photo ?: raise("Take a photo of the invoice.")
+    ensure(photo.size <= 4) { "That photo is ${photo.size} bytes, and 4 is the most." }
+    tx.querySingle<ByteArray>(sql"""select substring($photo::bytea from 2) as "rest!" """)
 }
 
 // A list that is served names its check, which runs before each

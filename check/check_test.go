@@ -50,6 +50,7 @@ external fun require(value: Boolean, lazyMessage: () -> String)
 external fun error(message: String): Nothing
 external class Uuid
 external class ByteArray
+external val ByteArray.size: Int
 external object Text {
     fun of(n: Int): String
 }
@@ -825,15 +826,15 @@ func TestFunctionEquality(t *testing.T) {
 }
 
 // Nor is a ByteArray, which Kotlin compares by identity (spec.md 3):
-// it is named, passed and held, and has no operations.
+// it is named, passed, held and counted, and nothing else.
 func TestByteArray(t *testing.T) {
 	file := "data class File(val name: String, val data: ByteArray)\n"
-	passes(t, file+"fun f(a: ByteArray, b: ByteArray?): File? = if (b == null) File(\"a\", a) else null")
+	passes(t, file+"fun f(a: ByteArray, b: ByteArray?): File? = if (b == null) File(\"a\", a) else null",
+		"fun f(a: ByteArray?): Int = a?.size ?: 0")
 	refused(t, [][3]string{
 		{"fun f(a: ByteArray, b: ByteArray): Boolean = a ‸== b", "bytes-equality", "== compares a ByteArray, which Kotlin compares by identity, not by its bytes: compare the other properties, or what the bytes were made from"},
 		{file + "fun f(a: File, b: File): Boolean = a ‸!= b", "bytes-equality", "!= compares a File, and File's property data holds a ByteArray, which Kotlin compares by identity"},
 		{file + "fun f(a: List<File?>, b: List<File?>): Boolean = a ‸== b", "bytes-equality", "File's property data holds a ByteArray"},
-		{"fun f(a: ByteArray): Int = a.‸size", "unknown-name", "a ByteArray has no property size"},
 		{"fun f(a: ByteArray): Int = a‸[0]", "no-overload", "this operator is not defined for a ByteArray"},
 		{"fun f(a: ByteArray?): String = \"x ${‸a}\"", "bytes-text", "a ByteArray? in a template is written as Kotlin writes its identity, [B@ and a number that changes every run: write a name or a size kept beside it"},
 	})
@@ -2078,7 +2079,7 @@ func TestThisMember(t *testing.T) {
 		{"interface F {\n    fun f(): Long\n}\nfun component1(): Long = -6L\ndata class Tag(val n: Long) : F {\n    override fun f(): Long = ‸component1()\n}", "this-member", "this Tag's function component1"},
 		// Under its Kotlin name, not its JVM one (maxOrThrow).
 		{"fun max(): Long = -5L\nfun List<Long>.f(): Long = ‸max()", "this-member", "this List<Long>'s function max"},
-		{"val size: Int = -1\nfun ByteArray.f(): Int = ‸size", "this-member", "this ByteArray's property size"},
+		{"fun get(i: Int): Int = -1\nfun ByteArray.f(): Int = ‸get(0)", "this-member", "this ByteArray's function get"},
 		// Any's members, on an application's own type.
 		{"data class D(val n: Long)\nfun hashCode(): Int = -2\nfun D.g(): Int = ‸hashCode()", "this-member", "this D's function hashCode"},
 		{"sealed interface S\nfun toString(): String = \"\"\nfun S.g(): String = ‸toString()", "this-member", "this S's function toString"},

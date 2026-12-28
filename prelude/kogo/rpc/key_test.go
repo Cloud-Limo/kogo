@@ -20,10 +20,11 @@ type Leg struct {
 
 // A Trip's refusal names its own key, so that a test picks it.
 type Trip struct {
-	_     struct{} `kogo:"Trip"`
-	Key   *string  `kogo:"key"`
-	Leg   *Leg     `kogo:"leg"`
-	Stops []Halt   `kogo:"stops"`
+	_     struct{}       `kogo:"Trip"`
+	Key   *string        `kogo:"key"`
+	Leg   *Leg           `kogo:"leg"`
+	Stops []Halt         `kogo:"stops"`
+	Photo kogo.ByteArray `kogo:"photo"`
 }
 
 func keyed(_ kogo.Db, _ env, _ Request, t Trip) kogo.Either[Refused, string] {
@@ -51,6 +52,7 @@ func TestCallChecksKey(t *testing.T) {
 		{Trip{}, "refused"},
 		{Trip{Key: key("hours"), Leg: &Leg{}}, fault("hours") + ", as leg.hours"},
 		{Trip{Key: key("key[0]")}, fault("key[0]") + ", as key"},
+		{Trip{Key: key("photo[0]"), Photo: kogo.ByteArray{1}}, fault("photo[0]") + ", as photo"}, // bytes are no list
 		{Trip{Key: key("stops[2].mobile"), Stops: two}, fault("stops[2].mobile")},
 		{Trip{Key: key("leg.stops[x]"), Leg: &Leg{}}, fault("leg.stops[x]")}, // two lists are named stops, so no path is offered.
 		{Trip{Key: key("stops[-1]"), Stops: two}, fault("stops[-1]")},

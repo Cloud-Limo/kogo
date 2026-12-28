@@ -206,7 +206,8 @@ mise exec -- go build -o bin/kogo-sql ./cmd/kogo-sql
 DATABASE_URL=postgres://kogo:kogo@127.0.0.1/kogo_test bin/kogo-sql check examples
 ```
 
-`kogo-sql check` prints each `sql"""` literal's signature, or its error, as one JSON
-object a line. It needs Postgres 18 and a UTF8 database. `mise run testdb` creates
-the one the tests use, `kogo_test_NNN` in a directory `kogo-dev-NNN`, else `kogo_test`; a
+`kogo-sql check` prints each `sql"""` literal's signature, or its errors, as one JSON
+object a line. It reads no Kogo types, so what depends on one, as a `T?` written to a
+`NOT NULL` column, is left to `kogo check`. It needs Postgres 18 and a UTF8 database.
+`mise run testdb` creates the one the tests use, `kogo_test_NNN` in a directory `kogo-dev-NNN`, else `kogo_test`; a
 test that runs statements does so in a schema of its own there.

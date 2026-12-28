@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -159,6 +160,26 @@ func TestWrongStatements(t *testing.T) {
 		got := fmt.Sprintf("%d:%d %s %s", d.Line, d.Column, d.Code, d.Message)
 		if d.File != "testdata/wrong.kg" || !strings.HasPrefix(got, want[i]) {
 			t.Errorf("\n got %s %s\nwant testdata/wrong.kg %s", d.File, got, want[i])
+		}
+	}
+}
+
+// A null written and a column left out are refused, each at its place,
+// but where a test waits for Postgres's own refusal.
+func TestNulls(t *testing.T) {
+	fault := regexp.MustCompile(`\d+,"code":"[^"]*"`)
+	for call, want := range map[string]string{
+		`execute(sql"update invoice set number = null")`:       `75,"code":"sql-null-written"`,
+		`execute(sql"insert into invoice (id) values ($id)")`:  `47,"code":"sql-column-left-out"`,
+		`execute(sql"insert into invoice (id) values (null)")`: `80,"code":"sql-null-written" 47,"code":"sql-column-left-out"`,
+		`refusal(sql"insert into invoice (id) values ($id)")`:  "",
+		`attempt(sql"insert into invoice (id) values ($id)")`:  "",
+	} {
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, "a.kg"), []byte("package a\n\nfun f(tx: Tx, id: Uuid): Int = tx."+call+"\n"), 0o644)
+		lines, code := kogoSQL(t, "check", dir)
+		if got := strings.Join(fault.FindAllString(strings.Join(lines, "\n"), -1), " "); got != want || (code == 1) != (want != "") {
+			t.Errorf("%s: exit %d\n got %s\nwant %s", call, code, got, want)
 		}
 	}
 }

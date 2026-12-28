@@ -73,7 +73,7 @@ follow it. What differs here:
   work in another issue's worktree.
 - **Who merges.** Kogo: the poller, and no session: only a PR whose
   Code review, check (`mise run merge-check`, in a run) and, unless
-  that review was clean at the PR's head, final read it launched
+  that review was clean at the PR's head, Read it launched
   itself, the last two passed at that head (the pipeline's
   `doc/pipeline.md`, The poller). What does not pass it hands to the
   lead. Greg does not review Kogo's PRs on GitHub: review is the Code
@@ -95,9 +95,12 @@ hooks and wants none, though cusoon2 has them.
   against nor the database: while iterating, on the packages touched,
   with `./emit/... ./cmd/kogo/...` too whenever `rt`, the prelude's Go
   or the schema changed; before a Pickup's handoff, `mise run testdb`
-  and then `./...`; a Fix leaves `./...` to the poller's check when its
-  brief says so. Each worktree `kogo-dev-NNN` has its own database,
-  `kogo_test_NNN` (`.mise.toml`).
+  and then the same on the packages the diff touched, and `mise run
+  kotlin` for a diff that touches `kotlin/`. Not `./...`: the review's
+  machine runs `mise run merge-check` before its model starts, and the
+  poller checks `main` after the merge. A Fix runs the same. Each
+  worktree `kogo-dev-NNN` has its own database, `kogo_test_NNN`
+  (`.mise.toml`).
   The VM's other databases are not Kogo's: reading them is fine, but
   for anything that writes, cleans or migrates, use a database of your
   own and pass its name explicitly. Writing to another by mistake can

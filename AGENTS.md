@@ -45,7 +45,7 @@ is building it because he wants to; do not argue whether it is practical.
    repo's code or tests. Kogo is public: docs may use cusoon2 as the
    worked example, but no secrets, personal data, prices or commercial
    terms go anywhere, PR comments included. `mise run leaks` looks
-   for secrets.
+   for secrets. Once you have committed and before you push, run it.
 2. Refuse features the task does not need. Every line costs, tests
    included; give sizes (code / tests) with any proposal.
 3. Each component (SQL pass, parser, checker, emitter) is a separate Go

@@ -550,14 +550,15 @@ func NotNull[T any](p *T, column string) T {
 }
 
 // Tx_Known gives this once its connection's driver knows the types
-// named, arrays that Postgres does not ship (one of a domain, a domain
-// over one), and what each is made of: the driver reads a value of a
-// type only when it has been told of the type, and is told once for
-// each connection. citext is an extension's, so the driver is told of
-// that too. A name is as Postgres writes it, quoted where it must be,
-// and is found on the connection's search path; the driver looks it up
-// the same way, but keeps the type by its name in the catalog, so it is
-// told of it by the name as written too, and is not told again.
+// named, arrays that Postgres does not ship (one of an enum or of a
+// domain, a domain over one), and what each is made of: the driver
+// reads or sends a value of a type only when it has been told of the
+// type, and is told once for each connection. citext is an extension's,
+// so the driver is told of that too. A name is as Postgres writes it,
+// quoted where it must be, and is found on the connection's search
+// path; the driver looks it up the same way, but keeps the type by its
+// name in the catalog, so it is told of it by the name as written too,
+// and is not told again.
 func Tx_Known(this Tx, names ...string) Tx {
 	conn := this.tx.Conn()
 	types := conn.TypeMap()

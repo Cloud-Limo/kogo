@@ -620,9 +620,9 @@ func (c *Checker) typeOf(ctx context.Context, oid uint32) (Type, error) {
 		return Type{}, err
 	}
 	// The driver knows the arrays of pg_catalog that initdb makes,
-	// whose oids are below 16384, its FirstNormalObjectId; it reads any
-	// other, an array of a domain, a domain over an array, or one of
-	// information_schema's domains, once told of it by name.
+	// whose oids are below 16384, its FirstNormalObjectId; it takes any
+	// other, an array of an enum or of a domain, a domain over an array,
+	// or one of information_schema's domains, once told of it by name.
 	if t.Array = ""; t.List && !shipped {
 		t.Array = display
 	}

@@ -264,7 +264,8 @@ fun has(db: Db, slug: String): Boolean = db.tx { tx -> tx.exists(sql"select 1 fr
 // Every type of spec.md 10.4 is read from Postgres and sent back to
 // it as it was: a row read, inserted again from its properties and
 // read again is equal to the first. A T? is sent as NULL and an empty
-// List as an empty array.
+// List as an empty array. A List of an enum is sent as the enum's
+// array, which the parameter's place gives it with no cast.
 func TestValues(t *testing.T) {
 	t.Parallel()
 	expectWith(t, withDB, seed, [][2]string{
@@ -278,6 +279,7 @@ func TestValues(t *testing.T) {
 		{`t.Zero(db)`, "0.00"},
 		{`t.Zeros(db)`, "[0.00, 0, 1.50]"},
 		{`t.Absent(db)`, "[Listed(n=1, every=null)]"},
+		{`t.Kinds(db)`, "[2 of {outside,in_house}, 0 of {in_house}, 0 of {}, 0 of null]"},
 	}, `package t
 
 import kogo.sql.Decimal
@@ -317,6 +319,14 @@ fun untagged(db: Db): Int = db.tx { tx ->
 }
 
 fun tags(db: Db): List<List<String>> = db.tx { tx -> tx.query<List<String>>(sql"select tags from every_type") }
+
+fun ofKinds(tx: Tx, kinds: List<Kind>?): String = tx.querySingle<String>(sql"""
+    select count(*) filter (where kind = any($kinds)) || ' of ' || coalesce($kinds::text, 'null') as "s!" from every_type
+""")
+
+fun kinds(db: Db): List<String> = db.tx { tx ->
+    listOf(ofKinds(tx, listOf(Kind.outside, Kind.in_house)), ofKinds(tx, listOf(Kind.in_house)), ofKinds(tx, listOf()), ofKinds(tx, null))
+}
 
 // A zero keeps its scale, alone and in a list.
 fun zero(db: Db): Decimal = db.tx { tx -> tx.querySingle<Decimal>(sql"""select 0.00::numeric(4, 2) as "z!" """) }

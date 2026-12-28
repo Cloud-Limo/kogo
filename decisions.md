@@ -2086,11 +2086,6 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
 - **Postgres sends the absent side of an outer join as NULL, not as a row of nulls**: the
   run-time reading confirms what DEV-837 assumed, and a whole row that an outer join nulls
   is `null`.
-- **A list of an enum is refused** (`not-yet-emitted`), as a parameter or a column, with
-  the cast to write instead. The driver knows no enum's array type until it is told, and
-  the SQL pass keeps an enum's Kogo name, not its Postgres one, so there is nothing to
-  tell it with. A list of `citext` reads and writes as text. Reopen when a port needs one:
-  carry the Postgres name in `sqlpass.Type` and tell the driver as for a composite.
 - **An empty `List` is sent as an empty array.** Go's nil slice is an empty list, and the
   driver would send it as `NULL`. The prelude finds a nil slice by reflection on every
   argument. Not taken: having the emitter wrap each argument the checker knows is a list,

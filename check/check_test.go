@@ -1482,6 +1482,7 @@ external class Instant`,
 		{"fun f(tx: Tx, s: String): Int = tx.execute(sql\"‸$s::date[]: List<LocalDate>\")", "sql-parameter-type", "as $s::text::date[]"},
 		{"fun f(tx: Tx, ns: List<Int>): Int = tx.execute(sql\"‸$ns::bigint[]: List<Long>\")", "sql-parameter-type", "pass a List<Long>, or cast it in the statement, as $ns::type"},
 		{"fun f(tx: Tx, ids: List<Int>): Int = tx.execute(sql\"‸${ids}: List<Long>\")", "sql-parameter-type", "${ids} is a List<Int>, and Postgres takes a List<Long> there"},
+		{"enum class Kind { a, b }\nfun f(tx: Tx): Int = tx.execute(sql\"any(${listOf(Kind.a, Kind.‸c)}): List<K{a b}>\")", "unknown-name", "Kind has no constant c: its constants are a, b"},
 		// A composite type's fields fill a data class as columns do.
 		{"data class B(val id: Uuid, val name: String)\ndata class Row(val business: B)\nfun f(tx: Tx): List<Row> = tx.query<Row>(‸sql\" -> business: business(id: Uuid)\")",
 			"sql-field-missing", "no field of column business fills B.name: business has no field name; name the property after one of its fields, or select columns"},

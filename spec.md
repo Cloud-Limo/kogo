@@ -1307,8 +1307,8 @@ limits, with those above:
 - A type that is not in the table, an array of a composite type or of a
   domain over an array, a `record`, an enum with a label no constant
   can have: `kogo check`.
-- A list of an enum, as a column or a parameter: refused when the
-  program is emitted, with the cast to write.
+- A list of an enum, as a column: refused when the program is emitted,
+  with the cast to write. As a parameter it is sent as any `List` is.
 - An array of more than one dimension: a panic when it is read.
   Postgres's `integer[]` does not say how many dimensions a value has,
   and a `List` has one. A lower bound other than 1 is not kept, which

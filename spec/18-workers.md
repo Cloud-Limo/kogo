@@ -411,13 +411,15 @@ that a recorded reason no longer holds, or it is no finding.
   the service giving no answer, a `prepare` that then panics ends the
   row as `Failure.NotMade`. An application that tells its customer so
   may tell them wrong: a charge confirmed at Stripe and then failed this
-  way read "Your card has not been charged". It takes two faults inside
-  the lease's two minutes. The alert goes at once, and its reset, where
-  the write is two writes of one effect, asks the service by the id and
-  records the one write. An application that must not stay wrong sweeps
-  the service's own record, as cusoon2's charge does each morning. A
-  `prepare` that refuses, and a later `NotMade` of `act`, speak for
-  their own attempt in the same way, and a refusal alerts nobody.
+  way read "Your card has not been charged". It takes two faults: the
+  lost answer, and a `prepare` that panics at a later offer of the row,
+  2 minutes after a death or at any back-off after an `Unknown`. The
+  alert goes at once, and its reset, where the write is two writes of
+  one effect, asks the service by the id and records the one write. An
+  application that must not stay wrong sweeps the service's own record,
+  as cusoon2's charge does each morning. A `prepare` that refuses, and a
+  later `NotMade` of `act`, speak for their own attempt in the same way,
+  and a refusal alerts nobody.
   Not taken (Greg, 29 Dec 2026): failing such a row as "may have been
   made" where its count is above zero. It was built in a scratch copy at
   17 code / 49 tests. It cannot tell an attempt that sent nothing from

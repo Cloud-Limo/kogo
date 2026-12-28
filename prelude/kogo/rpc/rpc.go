@@ -5,7 +5,6 @@ package rpc
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -332,10 +331,11 @@ func NewUnserved[Env any](operations []Operation[Env], enums []any) Unserved[Env
 type Handler[Env any] struct {
 	*server[Env]
 	// MaxBody is the most bytes of a body the Handler reads: 64 KiB
-	// unless main sets it. Past it the answer is 413. A body is built
-	// whole into a tree before its type is checked, so until it is
-	// answered one request can take up to 35 times MaxBody in memory:
-	// 2 MB at the default, 35 MB at 1 MiB.
+	// unless main sets it. Past it the answer is 413. A body is held as
+	// its bytes while its type is checked, so one of the wrong type takes
+	// about twice its size in memory. One of its type takes what its
+	// values do: a list of short ones, up to 17 times its size while it
+	// is read.
 	MaxBody int64
 }
 
@@ -410,7 +410,7 @@ func (h *Handler[Env]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else if op.input != input.Type() {
 			var err error
 			var tooLarge *http.MaxBytesError
-			if input, err = h.read.readBody(op.input, io.MultiReader(bytes.NewReader(body), errReader{readErr})); errors.As(err, &tooLarge) {
+			if input, err = h.read.readBody(op.input, body, readErr); errors.As(err, &tooLarge) {
 				return nil, result{status: http.StatusRequestEntityTooLarge, text: fmt.Sprintf("%s: the input is past %d bytes", name, tooLarge.Limit)}
 			} else if err != nil {
 				return nil, result{status: http.StatusBadRequest, text: name + ": " + err.Error()}
@@ -438,11 +438,6 @@ func (h *Handler[Env]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write(res.answer.body)
 	}
 }
-
-// An errReader gives the error that ended the body's read, or io.EOF.
-type errReader struct{ err error }
-
-func (e errReader) Read([]byte) (int, error) { return 0, cmp.Or(e.err, io.EOF) }
 
 // statusLeft is the status of a request whose client left before it
 // was answered, which nobody reads: nginx's, so that its log and the

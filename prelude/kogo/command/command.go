@@ -5,6 +5,7 @@ package command
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"io"
 	"reflect"
@@ -130,28 +131,22 @@ func field(t reflect.Type, key string) (reflect.StructField, bool) {
 	return reflect.StructField{}, false
 }
 
-// value gives text, a flag's value, as the JSON value it stands for:
+// value gives text, a flag's value, as the JSON it stands for:
 // for a Boolean or a number, true, false or a number as JSON writes
 // one; for any other type, and for text that is none of those, the
 // text itself, a string, which the reader then reads or refuses.
-func value(t reflect.Type, text string) any {
+func value(t reflect.Type, text string) []byte {
 	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	switch t.Kind() {
 	case reflect.Bool, reflect.Int32, reflect.Int64, reflect.Float64:
-		var j any
-		d := json.NewDecoder(strings.NewReader(text))
-		d.UseNumber()
-		if json.Valid([]byte(text)) && d.Decode(&j) == nil {
-			if _, ok := j.(bool); ok {
-				return j
-			} else if _, ok := j.(json.Number); ok {
-				return j
-			}
+		if v := jsontext.Value(text); v.IsValid() && strings.ContainsRune("tf0", rune(v.Kind())) {
+			return v
 		}
 	}
-	return text
+	quoted, _ := json.Marshal(text) // no string fails
+	return quoted
 }
 
 // flags lists the flags of the command name, whose input is t, one to

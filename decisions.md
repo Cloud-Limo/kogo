@@ -3483,20 +3483,15 @@ From Greg's rulings of 21 Nov 2026 on DEV-1049; these are the calls they left op
 From Greg's rulings of 21 Nov 2026 on DEV-1053, and the calls they left open.
 
 - **`MaxBody` is a field of the Handler, beside `Limit`: 64 KiB unless `main` sets it
-  where it mounts a list.** A body is built whole into a tree before its type is
-  checked, so one request can take up to 35 times its body in memory before it is
-  refused; a limit each `main` had to remember left a list open when one forgot it. One
-  limit for a mounted list. Not taken: a line in the table, which would be syntax; a
-  constant, which no list could raise; a limit for each operation, which no list needs
-  yet. `doc/main.md`'s `http.MaxBytesHandler` stays, for the routes `main` reads in Go.
+  where it mounts a list.** A limit each `main` had to remember left a list open when
+  one forgot it. One limit for a mounted list. Not taken: a line in the table, which
+  would be syntax; a constant, which no list could raise; a limit for each operation,
+  which no list needs yet. `doc/main.md`'s `http.MaxBytesHandler` stays, for the routes `main` reads in Go.
   The field is the Handler's, not the server's that `Calls` shares, since `Call` reads
   no body.
 - **A body past it is `413 <name>: the input is past <N> bytes`**: `readBody` lets
   `http.MaxBytesError` through, from the value and from the read after it. Not taken:
   the reader's `400 ... is not JSON`, which tells the caller to fix what is not wrong.
-- **No token reader now**, one that checks the type as it reads and so never holds the
-  tree. Reopen when a list needs a limit large enough that 35 times it, across the
-  requests in flight, is no longer small beside the process's memory.
 - **A header read that is not UTF-8 ends the request with a 400** that names the header
   and never its value: a `String` a program holds is text, and such a value, bound in
   SQL, ended as a panic and a logged trace. `Host` is held to the same. A null still
@@ -4500,9 +4495,8 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   `caf\xe9` was stored as `caf�` and `"a\ud800b"` as `a�b`, both answered 200 (DEV-1198's
   trial T1). `readBody` keeps the bytes it decoded and asks `utf8.Valid`, then walks
   each `\u` escape for a surrogate without its other half. The error names the input,
-  not a key: the walk is over the text, before any key is read. Not taken: decoding with
-  `encoding/json/v2`, which refuses both itself and is still behind `GOEXPERIMENT` in Go
-  1.27; naming the key, which needs a decoder of our own. Settings are left as they are:
+  not a key: the walk is over the text, before any key is read. Not taken: naming the
+  key, which needs a decoder of our own. Settings are left as they are:
   a file the operator writes, which no caller reaches.
 - **A failed call is logged with its status and the length of the body read, never the
   body** (spec 12, `kogo.http`), the lead's call on DEV-1198's trial T8: a 422 echoing a
@@ -10464,10 +10458,8 @@ its `failed` meets.
 From DEV-2222's attack on the server, and the lead's rulings on it.
 
 - **An input nests to 64 data classes**, and past that is a 400 (the
-  lead's ruling). The reader names each value by its path, so 60 KB of a
-  class that holds itself took 105 MB. Not taken: `kogo check` refusing
-  an input that holds itself, which takes a tree off the wire; the path
-  kept in pieces and written only for an error. Reopens when a program
+  lead's ruling). Not taken: `kogo check` refusing an input that holds
+  itself, which takes a tree off the wire. Reopens when a program
   must take a deeper tree.
 - **The settings refuse a key given twice**, where an input reads the
   last as `JSON.parse` does (DEV-850): no browser reads the settings, and

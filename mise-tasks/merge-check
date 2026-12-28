@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #MISE description="The poller's check of a PR, and of main after its merge: tests, kogox, leaks, kotlin, cusoon2's test-kogo"
 # Kogo has no CI: this is the whole check, which the pipeline's poller runs
-# on a PR's branch, merged with main, before it merges it (DEV-1855), and
-# on main at the merge's own commit after it (DEV-2355).
+# on a PR's branch, at its head, before it merges it (DEV-1855), and on
+# main at the merge's own commit after it (DEV-2355).
 #
 #     CUSOON2=<a cusoon2 checkout> mise run merge-check
 #
@@ -23,7 +23,7 @@
 # The last two run unless the diff changes only .md files, and only
 # they need CUSOON2. The diff is HEAD's from mise-tasks/merge-base:
 # origin/main on a branch, the merge's first parent on main. Fetching,
-# merging main, pulling CUSOON2 and mise install are the caller's. On a pass
+# pulling CUSOON2 and mise install are the caller's. On a pass
 # the last line is `merge-check: pass`, after kotlin's and test-kogo's
 # last lines.
 set -uo pipefail

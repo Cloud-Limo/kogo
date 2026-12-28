@@ -255,6 +255,7 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 	} else if ruled {
 		exprs = nil // the rule's own returning replaces the statement's
 	}
+	var needless *Error // names every "name!" on a column never null, at the first
 	for i, f := range sd.Fields {
 		col := Column{Name: f.Name, Nullable: true}
 		if col.Type, err = c.typeOf(ctx, f.DataTypeOID); err != nil {
@@ -287,14 +288,21 @@ func (c *Checker) check(ctx context.Context, literal string, spans []Span, disca
 		if n := len(col.Name) - 1; n > 0 && (col.Name[n] == '!' || col.Name[n] == '?') && col.Name != "?column?" {
 			// A rule that finds more columns never null refuses more of these: count them in the port (decisions.md, DEV-2153).
 			if name := col.Name[:n]; col.Name[n] == '!' && !col.Nullable {
-				at := origin(edits, max(exprs[i].num("location"), 0)) // the name follows its expression
-				return nil, &Error{at + max(strings.Index(literal[at:], `"`+col.Name+`"`), 0), "sql-needless-assertion", fmt.Sprintf(
-					"column %s is never null, so %q asserts nothing, and would hide a null that a later edit lets in: write as %s", name, col.Name, name)}
+				if needless == nil {
+					at := origin(edits, max(exprs[i].num("location"), 0)) // the name follows its expression
+					needless = &Error{at + max(strings.Index(literal[at:], `"`+col.Name+`"`), 0), "sql-needless-assertion", fmt.Sprintf(
+						"column %s is never null, so %q asserts nothing, and would hide a null that a later edit lets in: write as %s", name, col.Name, name)}
+				} else {
+					needless.Message += fmt.Sprintf("; %q asserts nothing either: write as %s", col.Name, name)
+				}
 			}
 			col.Name, col.Nullable = col.Name[:n], col.Name[n] == '?'
 			col.Joined = col.Joined && !col.Nullable // "name?": the author's "may be null", not the join's
 		}
 		st.Columns = append(st.Columns, col)
+	}
+	if needless != nil {
+		return nil, needless
 	}
 	return st, c.wrap(ctx, st, query, sd)
 }

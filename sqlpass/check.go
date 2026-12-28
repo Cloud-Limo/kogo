@@ -65,6 +65,38 @@ type Table struct {
 	Needs  []string // of insert, update, delete and lock, in that order; none where the statement only reads it
 	Reads  bool     // the statement reads its rows, as Postgres asks select of it: a where, a returning, a select
 	Unique []string // its columns that a unique index holds each alone, over every row, by name
+	// Whether its row security is on, and then its policies, by name:
+	// each with the command it is for, as pg_policy has it (r, a, w, d
+	// or * for all), and the roles it is to, none for public.
+	RowSecurity bool
+	Policies    []Policy
+}
+
+// A Policy is a row-security policy as Postgres's catalogue has it.
+type Policy struct {
+	Name, For string
+	To        []string
+}
+
+// Guards gives what guards the rows a need of the table writes: nil
+// where its row security is off, and else the policies for that
+// command, each by name, with its roles where it is not to public.
+// One of them admits a row, so an empty list admits none.
+func (t Table) Guards(need string) []string {
+	if !t.RowSecurity {
+		return nil
+	}
+	out := []string{}
+	for _, p := range t.Policies {
+		if p.For == "*" || p.For == map[string]string{"insert": "a", "update": "w", "delete": "d"}[need] {
+			name := p.Name
+			if len(p.To) > 0 {
+				name += " to " + strings.Join(p.To, "+")
+			}
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // A Statement is a checked literal: the SQL to send, its signature
@@ -421,10 +453,37 @@ func (c *Checker) tables(ctx context.Context, query *node) ([]Table, error) {
 				t.Needs = append(t.Needs, n.name)
 			}
 		}
+		if len(t.Needs) > 0 {
+			if err := c.policies(ctx, uint32(oid), &t); err != nil {
+				return nil, err
+			}
+		}
 		out = append(out, t)
 	}
 	slices.SortFunc(out, func(a, b Table) int { return strings.Compare(a.Name, b.Name) })
 	return out, nil
+}
+
+// policies reads a table's row security and its policies, by name.
+func (c *Checker) policies(ctx context.Context, oid uint32, t *Table) error {
+	if err := c.conn.QueryRow(ctx, `select relrowsecurity from pg_class where oid = $1`, oid).Scan(&t.RowSecurity); err != nil {
+		return err
+	}
+	rows, err := c.conn.Query(ctx, `select p.polname::text, p.polcmd::text,
+		array(select r.rolname::text from pg_roles r where r.oid = any(p.polroles) order by 1)
+		from pg_policy p where p.polrelid = $1 order by 1`, oid)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p Policy
+		if err := rows.Scan(&p.Name, &p.For, &p.To); err != nil {
+			return err
+		}
+		t.Policies = append(t.Policies, p)
+	}
+	return rows.Err()
 }
 
 // prepare asks Postgres to prepare a statement of n parameters.

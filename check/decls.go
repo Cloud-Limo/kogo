@@ -41,7 +41,7 @@ func CheckWith(prelude, ext, program []*syntax.File, sigs Signatures) (*Info, []
 		info: &Info{
 			Types: map[syntax.Node]Type{}, Uses: map[syntax.Node]Object{}, Calls: map[syntax.Node]*Call{},
 			Narrowed: map[syntax.Node]Type{}, Vars: map[syntax.Node][]*Var{}, Funcs: map[syntax.Node]*Func{},
-			Classes: map[*syntax.ClassDecl]*TypeDecl{}, Fails: map[syntax.Node]Type{}, SQL: map[*syntax.SQL]*Query{}, APIs: map[*syntax.API]*API{}, Queues: map[*syntax.Queue]*Queue{}, Works: map[*syntax.Work]*WorkList{}, Envs: map[*syntax.File]Type{}, Commands: map[*syntax.Commands]*CommandList{}, Core: core,
+			Classes: map[*syntax.ClassDecl]*TypeDecl{}, Fails: map[syntax.Node]Type{}, SQL: map[*syntax.SQL]*Query{}, APIs: map[*syntax.API]*API{}, Queues: map[*syntax.Queue]*Queue{}, Works: map[*syntax.Work]*WorkList{}, Envs: map[*syntax.File]Type{}, Commands: map[*syntax.Commands]*CommandList{}, Guards: map[string]map[string][]string{}, Core: core,
 		},
 		pkgs: map[string]*pkg{}, members: map[string][]*Func{}, imports: map[*syntax.File]map[string]*pkg{},
 		core: core, own: own, signer: sigs, optIns: map[*syntax.File]map[*TypeDecl]bool{}, reads: map[Object][]Object{}, stmts: map[Object][]reached{}, acting: map[*syntax.Lambda]string{}, inputs: map[*Func]*Var{}, unread: map[*Var]bool{}, apiNames: map[string]*syntax.API{}, lists: map[*syntax.File]map[string]*syntax.API{},

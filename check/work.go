@@ -40,9 +40,10 @@ type Queue struct {
 	// each fun of the program that calls Http.ask, true where a Tx is
 	// open, or an action binding, named by its Full. Set once the
 	// program has no error.
-	Reads, Writes, Locks []string
-	Asks                 map[string]bool
-	Acts                 []string
+	Reads, Writes, Locks      []string
+	Inserts, Updates, Deletes []string // as Reached's
+	Asks                      map[string]bool
+	Acts                      []string
 }
 
 // A WorkList is a work list as the checker read it.
@@ -187,9 +188,11 @@ func (c *checker) alert(id *syntax.Ident) *Func {
 // from inside a loop (again).
 type Reached struct {
 	Reads, Writes, Locks []string
-	PerRow               []string
-	Asks                 map[string]bool
-	Acts                 []string
+	// Writes by Postgres's own verb: Info.Guards has what guards each.
+	Inserts, Updates, Deletes []string
+	PerRow                    []string
+	Asks                      map[string]bool
+	Acts                      []string
 }
 
 // reaches sets what each queue's funs reach, each operation, its
@@ -220,6 +223,7 @@ func (c *checker) reaches(program []*syntax.File) {
 			c.collect(&r, f, word != "act", word != "act", mine)
 		}
 		q.Reads, q.Writes, q.Locks, q.Asks, q.Acts = r.Reads, r.Writes, r.Locks, r.Asks, r.Acts
+		q.Inserts, q.Updates, q.Deletes = r.Inserts, r.Updates, r.Deletes
 	}
 	for _, l := range c.info.APIs {
 		if l.Check != nil {
@@ -287,9 +291,14 @@ func (c *checker) collect(r *Reached, f *Func, inTx, tables bool, mine map[*synt
 					for _, need := range t.Needs {
 						if need == "lock" {
 							add(&r.Locks, t.Name)
-						} else {
-							add(&r.Writes, t.Name)
+							continue
 						}
+						add(&r.Writes, t.Name)
+						add(map[string]*[]string{"insert": &r.Inserts, "update": &r.Updates, "delete": &r.Deletes}[need], t.Name)
+						if c.info.Guards[t.Name] == nil {
+							c.info.Guards[t.Name] = map[string][]string{}
+						}
+						c.info.Guards[t.Name][need] = t.Guards(need)
 					}
 				}
 			}
@@ -309,7 +318,7 @@ func (c *checker) collect(r *Reached, f *Func, inTx, tables bool, mine map[*synt
 			}
 		}
 	})
-	for _, list := range [][]string{r.Reads, r.Writes, r.Locks, r.PerRow, r.Acts} {
+	for _, list := range [][]string{r.Reads, r.Writes, r.Inserts, r.Updates, r.Deletes, r.Locks, r.PerRow, r.Acts} {
 		slices.Sort(list)
 	}
 }

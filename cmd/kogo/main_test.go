@@ -877,7 +877,7 @@ func TestTable(t *testing.T) {
               alert    example.parcels.tellTheDesk
               runs     plain
               reads    parcel, parcel_dispatch
-              writes   parcel, parcel_dispatch
+              updates  parcel, parcel_dispatch
               locks    parcel
               acts     example.parcels.book
 loadPallet    job
@@ -889,7 +889,7 @@ loadPallet    job
               alert    example.parcels.tellTheDesk
               runs     plain
               reads    depot, pallet
-              writes   pallet
+              updates  pallet
               locks    pallet
 queueParcel   job
               next     example.parcels.nextNewParcel
@@ -898,8 +898,21 @@ queueParcel   job
               alert    example.parcels.tellTheDesk
               runs     plain
               reads    parcel
-              writes   parcel, parcel_dispatch
+              inserts  parcel_dispatch
+              updates  parcel
               locks    parcel
+table pallet
+   updates   under pallet_depot
+             by queue loadPallet
+table parcel
+   updates   no row security
+             by queue bookCourier
+             by queue queueParcel
+table parcel_dispatch
+   inserts   no row security
+             by queue queueParcel
+   updates   no row security
+             by queue bookCourier
 `
 	if string(text) != want {
 		t.Errorf("wrote\n%s\nwant\n%s", text, want)
@@ -933,12 +946,12 @@ example.gates.markPaid      example.gates.atDesk
                             runs         serializable
                             gate reads   look
                             reads        invoice
-                            writes       invoice
+                            updates      invoice
 example.gates.sendInvoice   example.gates.atDesk
                             runs         serializable
                             gate reads   look
                             reads        invoice
-                            writes       invoice
+                            updates      invoice
 example.gates.testPrinter   example.gates.mayPrint   action
                             runs         serializable
                             gate reads   look
@@ -950,7 +963,14 @@ api hooks   unchecked: not served to a browser
 example.gates.forgetLooks   ungated
                             runs         plain
                             reads        look
-                            writes       look
+                            deletes      look
+table invoice
+   updates   no row security
+             by example.gates.markPaid (example.gates.atDesk)
+             by example.gates.sendInvoice (example.gates.atDesk)
+table look
+   deletes   no row security
+             by example.gates.forgetLooks (ungated)
 `
 	if string(text) != want {
 		t.Errorf("wrote\n%s\nwant\n%s", text, want)
@@ -1175,7 +1195,7 @@ fun poll(db: Db, env: OpsEnv, input: Unit): Either<String, String> = either {
               alert    example.parcels.tellTheDesk
               runs     plain
               reads    parcel, parcel_dispatch
-              writes   parcel, parcel_dispatch
+              updates  parcel, parcel_dispatch
               locks    parcel
               acts     example.parcels.book
 loadPallet    job
@@ -1187,7 +1207,7 @@ loadPallet    job
               alert    example.parcels.tellTheDesk
               runs     plain
               reads    depot, pallet
-              writes   pallet
+              updates  pallet
               locks    pallet
 queueParcel   job
               next     example.parcels.nextNewParcel
@@ -1196,12 +1216,13 @@ queueParcel   job
               alert    example.parcels.tellTheDesk
               runs     plain
               reads    parcel
-              writes   parcel, parcel_dispatch
+              inserts  parcel_dispatch
+              updates  parcel
               locks    parcel
 commands admin   ungated: run on the server
 example.admin.setTotal    command
                           reads        invoice
-                          writes       invoice
+                          updates      invoice
 example.admin.showTotal   command
                           reads        invoice
 commands ops   ungated: run on the server
@@ -1209,6 +1230,21 @@ example.ops.ping   command   action
                    acts         example.ops.ping
 example.ops.poll   command
                    asks         example.ops.poll, example.ops.txAsks (in transaction)
+table invoice
+   updates   no row security
+             by example.admin.setTotal (command)
+table pallet
+   updates   under pallet_depot
+             by queue loadPallet
+table parcel
+   updates   no row security
+             by queue bookCourier
+             by queue queueParcel
+table parcel_dispatch
+   inserts   no row security
+             by queue queueParcel
+   updates   no row security
+             by queue bookCourier
 `
 	if string(text) != want {
 		t.Errorf("wrote\n%s\nwant\n%s", text, want)

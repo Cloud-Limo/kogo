@@ -15,6 +15,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -31,6 +32,7 @@ import (
 // gives nothing.
 func Print(info *check.Info) []byte {
 	var b strings.Builder
+	by := writers{}
 	var lists []*syntax.API
 	for d := range info.APIs {
 		lists = append(lists, d)
@@ -65,8 +67,9 @@ func Print(info *check.Info) []byte {
 				runs = []string{kind(op.Serializable)}
 			}
 			g, r := op.GateReached, op.Reached
+			by.note(op.Func.Full()+" ("+strings.TrimSuffix(gate, "   action")+")", r.Inserts, r.Updates, r.Deletes)
 			lines(w, 13, line{"runs", runs}, line{"gate reads", g.Reads}, line{"gate asks", asks(g.Asks)},
-				line{"reads", r.Reads}, line{"writes", r.Writes}, line{"locks", r.Locks}, line{"per row", r.PerRow},
+				line{"reads", r.Reads}, line{"inserts", r.Inserts}, line{"updates", r.Updates}, line{"deletes", r.Deletes}, line{"locks", r.Locks}, line{"per row", r.PerRow},
 				line{"asks", asks(r.Asks)}, line{"acts", r.Acts})
 		}
 		w.Flush()
@@ -112,7 +115,8 @@ func Print(info *check.Info) []byte {
 		if f := alerts[d]; f != nil {
 			lines(w, 9, line{"alert", []string{f.Full()}})
 		}
-		lines(w, 9, line{"runs", []string{kind(q.Serializable)}}, line{"reads", q.Reads}, line{"writes", q.Writes},
+		by.note("queue "+d.Name, q.Inserts, q.Updates, q.Deletes)
+		lines(w, 9, line{"runs", []string{kind(q.Serializable)}}, line{"reads", q.Reads}, line{"inserts", q.Inserts}, line{"updates", q.Updates}, line{"deletes", q.Deletes},
 			line{"locks", q.Locks}, line{"asks", asks(q.Asks)}, line{"acts", q.Acts})
 	}
 	w.Flush()
@@ -136,11 +140,60 @@ func Print(info *check.Info) []byte {
 			}
 			fmt.Fprintf(w, "%s\t%s\n", cmd.Func.Full(), role)
 			r := cmd.Reached
-			lines(w, 13, line{"reads", r.Reads}, line{"writes", r.Writes}, line{"locks", r.Locks}, line{"asks", asks(r.Asks)}, line{"acts", r.Acts})
+			by.note(cmd.Func.Full()+" (command)", r.Inserts, r.Updates, r.Deletes)
+			lines(w, 13, line{"reads", r.Reads}, line{"inserts", r.Inserts}, line{"updates", r.Updates}, line{"deletes", r.Deletes}, line{"locks", r.Locks}, line{"asks", asks(r.Asks)}, line{"acts", r.Acts})
 		}
 		w.Flush()
 	}
+	by.print(&b, info.Guards)
 	return []byte(b.String())
+}
+
+// writers holds who writes each table, by table and then by verb: the
+// operations, each with its gate, the queues and the commands above,
+// in the order printed.
+type writers map[string]map[string][]string
+
+var verbs = []string{"insert", "update", "delete"}
+
+func (by writers) note(who string, lists ...[]string) {
+	for i, tables := range lists {
+		for _, t := range tables {
+			if by[t] == nil {
+				by[t] = map[string][]string{}
+			}
+			if !slices.Contains(by[t][verbs[i]], who) { // a fun may stand in two lists
+				by[t][verbs[i]] = append(by[t][verbs[i]], who)
+			}
+		}
+	}
+}
+
+// print writes the tables written, by name: under each verb, the
+// policies that guard it, any one of which admits a row, and then a
+// line for each thing above that writes the table so, so that a new
+// writer is one line of a diff and a new policy one, with its table's
+// writers around it. A table whose row security is off says so.
+func (by writers) print(b *strings.Builder, guards map[string]map[string][]string) {
+	for _, t := range slices.Sorted(maps.Keys(by)) {
+		fmt.Fprintf(b, "table %s\n", t)
+		w := tabwriter.NewWriter(b, 0, 0, 3, ' ', 0)
+		for _, verb := range verbs {
+			who := by[t][verb]
+			if len(who) == 0 {
+				continue
+			}
+			under := "no row security"
+			if g := guards[t][verb]; g != nil {
+				under = "under " + cmp.Or(strings.Join(g, "; "), "no policy: the owner alone")
+			}
+			fmt.Fprintf(w, "\t%ss\t%s\n", verb, under)
+			for _, name := range who {
+				fmt.Fprintf(w, "\t\tby %s\n", name)
+			}
+		}
+		w.Flush()
+	}
 }
 
 // A line is a word and the names after it.

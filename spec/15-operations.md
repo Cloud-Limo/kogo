@@ -650,7 +650,7 @@ example.gates.markPaid      example.gates.atDesk
                             runs         serializable
                             gate reads   look
                             reads        invoice
-                            writes       invoice
+                            updates      invoice
 example.gates.testPrinter   example.gates.mayPrint   action
                             runs         serializable
                             gate reads   look
@@ -662,7 +662,14 @@ api hooks   unchecked: not served to a browser
 example.gates.forgetLooks   ungated
                             runs         plain
                             reads        look
-                            writes       look
+                            deletes      look
+table invoice
+   updates   no row security
+             by example.gates.markPaid (example.gates.atDesk)
+             by example.gates.sendInvoice (example.gates.atDesk)
+table look
+   deletes   no row security
+             by example.gates.forgetLooks (ungated)
 ```
 
 - **Every fun is printed as its whole package and its declared name**,
@@ -683,14 +690,14 @@ example.gates.forgetLooks   ungated
   `serializable` or `plain`: a gated row's, which is its gate's, and
   an ungated operation's on a `Tx`. An ungated operation on a `Db`
   has none.
-- **`gate reads` and `gate asks` are the gate's; `reads`, `writes`,
-  `locks`, `asks` and `acts` the work's**, each as a queue's below,
+- **`gate reads` and `gate asks` are the gate's; `reads`, `inserts`,
+  `updates`, `deletes`, `locks`, `asks` and `acts` the work's**, each as a queue's below,
   reached from the gate or from the operation's fun. Every ask of a
   gate is in its transaction; one of the work is where the work runs
   in its gate's transaction or takes a `Tx`, or where the fun that
   asks takes a `Tx`. An ask inside a `db.tx` block of a fun that takes
   no `Tx` is not marked: the checker follows funs, not blocks. A gate
-  has no `writes` (15.2). A gate's locks are not printed, nor a
+  has none of the three that write (15.2). A gate's locks are not printed, nor a
   check's writes, locks or asks: a list's head names only what its
   check reads.
 - **`per row`** names those of the work's tables that it reads, writes
@@ -703,6 +710,25 @@ example.gates.forgetLooks   ungated
   an `if`, or given to a fun of the program that loops itself, is not
   followed, nor is a loop inside a top-level `val`'s lambda. A gate, a
   queue and a command have no such line.
+
+- **`inserts`, `updates` and `deletes`** are Postgres's own words for
+  what a statement needs of a table (10.7), in place of one `writes`
+  line: a policy is for one of them, so the word says which of a
+  table's policies guard the rows the operation writes. A sketch of
+  DEV-2413, not ruled on.
+- **The tables written, last, in the order of their names** (`table
+  invoice`, above): under each of the three words, the policies of the
+  table that are for it or for all, by name, with `to` and its roles
+  where one is not to public, read from the catalogue of the database
+  `kogo table` is given; then a line for each operation with its gate,
+  each queue and each command that writes the table so. Any one policy
+  admits a row, so a new policy is one line of the diff with every
+  writer it now admits beside it, and a new writer is one line under
+  the policies that guard it. `no row security` is a table whose row
+  security is off, and `no policy: the owner alone` one whose row
+  security is on with no policy for the word. Whether a policy is to
+  the role a writer runs as is not read. A sketch of DEV-2413, not
+  ruled on.
 
 Then the queues, each with its kind, its table and its attempts:
 
@@ -717,7 +743,7 @@ bookCourier   effect   parcel_dispatch   attempts 3
               alert    example.parcels.tellTheDesk
               runs     plain
               reads    parcel, parcel_dispatch
-              writes   parcel, parcel_dispatch
+              updates  parcel, parcel_dispatch
               locks    parcel
               acts     example.parcels.book
 loadPallet    job
@@ -729,7 +755,7 @@ loadPallet    job
               alert    example.parcels.tellTheDesk
               runs     plain
               reads    depot, pallet
-              writes   pallet
+              updates  pallet
               locks    pallet
 ```
 
@@ -770,7 +796,7 @@ commands in the list's order. `examples/32_commands.kg` prints:
 commands admin   ungated: run on the server
 example.admin.setTotal    command
                           reads        invoice
-                          writes       invoice
+                          updates      invoice
 example.admin.showTotal   command
                           reads        invoice
 ```

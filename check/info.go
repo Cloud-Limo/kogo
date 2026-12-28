@@ -74,6 +74,12 @@ type Info struct {
 	Envs map[*syntax.File]Type
 	// Commands holds each commands list (spec/17-commands.md) with its commands.
 	Commands map[*syntax.Commands]*CommandList
+	// Guards holds, for each table a statement of the printed table
+	// writes and each verb it is written with (insert, update,
+	// delete), the policies that guard the verb, by name: nil where
+	// the table's row security is off, and empty where no policy
+	// admits a row (sqlpass.Table.Guards).
+	Guards map[string]map[string][]string
 	// Core is the checker's own file, check/core.kg, as these tables
 	// know it: its declarations are package kogo's, with the prelude's.
 	Core *syntax.File

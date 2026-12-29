@@ -292,10 +292,10 @@ drain, the pool, a handle for each outside service, and pure
 computation where Go is clearly simpler.
 
 The limit on a body is Go's, set for a whole list: `MaxBody`, 64 KiB
-unless `main` raises it. **A list given more names a check that asks
-for a login**, as cusoon2's list for photos does. The body is parsed
-after the list's check and before the operation's gate, so a gate alone
-lets a stranger have a large body parsed, at many times its memory.
+unless `main` raises it. **A list with a larger limit names a check
+that asks for a login**, as cusoon2's photo list does. The server reads
+the body, runs the list's check, parses the body, then runs the gate: a
+gate alone lets a stranger's body take many times its size in memory.
 
 Kogo and Go meet three ways, and only these:
 

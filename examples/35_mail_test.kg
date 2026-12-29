@@ -1,8 +1,8 @@
 // A stand-in for an SMTP server (spec/16-tests.md 16.4), scripted to
 // take a message, refuse it, hang up or say nothing, one answer a
 // send, each met by examples/30_mail.kg's operation as from a real
-// server. A test calls no action, so each calls the operation through
-// its list's row, in a committing test.
+// server. A test calls no action, so each of these calls the operation
+// through its list's row, in a committing test. The last makes bytes.
 package example.letters
 
 import kogo.id.newId

@@ -1728,6 +1728,8 @@ all listed here:
   several, a `Char`, `ignoreCase` and `limit`; an `Re2`'s
   `split(input)` takes no `limit`, and `replace(oldValue, newValue)`
   no `ignoreCase`.
+- `hexToByteArray()` takes no `format`, and `copyOf(newSize)` is not
+  called without a size.
 - A bug's message is Kotlin's but for these four. Kotlin words an index
   outside a list by the list's class, so `emptyList<Int>()[0]` is
   `Empty list doesn't contain element at index 0.` there and `Index 0

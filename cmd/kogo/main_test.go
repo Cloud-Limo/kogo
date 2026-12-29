@@ -1896,8 +1896,8 @@ func TestStandIn(t *testing.T) {
 	}
 	files := examples(t, "30_mail.kg", "35_mail_test.kg")
 	files["courier.kg"], files["courier_test.kg"] = courier, courierTests
-	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "9 tests ran, and all passed\n" {
-		t.Errorf("exit %d, want 0 and 9 tests ran\n%s", code, out)
+	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "10 tests ran, and all passed\n" {
+		t.Errorf("exit %d, want 0 and 10 tests ran\n%s", code, out)
 	}
 	files["wrong_test.kg"] = courierWrong
 	// A test file whose environment reaches past this machine.

@@ -40,6 +40,14 @@ external class Uuid
 // how many bytes it holds, and all of it that Kogo code reads.
 external class ByteArray
 external val ByteArray.size: Int
+// The bytes that pairs of hex digits write, of either case and with
+// nothing between them; an odd length or any other character panics
+// with Kotlin's message (spec.md section 8). No format is taken.
+external fun String.hexToByteArray(): ByteArray
+external fun String.encodeToByteArray(): ByteArray          // as UTF-8
+// The first newSize bytes, or all of them and then zeros up to newSize.
+// A newSize below zero panics, and no size is too large (section 8).
+external fun ByteArray.copyOf(newSize: Int): ByteArray
 
 external object Uuid {
     fun parseOrNull(text: String): Uuid?

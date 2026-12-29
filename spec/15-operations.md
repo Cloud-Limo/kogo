@@ -198,8 +198,8 @@ fun signOut(tx: Tx, env: SessionEnv, request: Request, input: Unit): Either<Stri
   (15.4). Then the list's check runs, once for a request, in a
   transaction of its own that Postgres holds to reading and the server
   rolls back. Its refusal is not an operation's (15.5), and nothing
-  else runs. Only after it does the server answer a wrong name, method
-  or `Content-Type`, and parse the body.
+  else runs. Only after the check does the server answer a wrong name,
+  method or `Content-Type`, or too long a body, and parse the body.
 - A gated row runs in one transaction, opened as an ungated
   operation's `Tx` is: the gate, then the work with what the gate
   answered.

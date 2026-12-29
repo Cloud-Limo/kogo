@@ -358,9 +358,10 @@ Inputs and answers are JSON.
   ... is nested past 64 data classes`.
 - A body past the list's limit, 64 KiB unless `main` sets another
   where it mounts the list, is a 413, `updateJob: the input is past 65536
-  bytes`, and the operation does not run. It is read no further than
-  the limit: where what was read is already not JSON, or more than one
-  value, it is a 400 as a shorter one is.
+  bytes`, and the operation does not run, unless its input is `Unit`.
+  The body is read no further than the limit: where what was read is
+  already not JSON, or more than one value, it is a 400 as a shorter
+  one is.
 - A `Long` crosses only from -9007199254740991 to 9007199254740991,
   the whole numbers JavaScript holds exactly. Reading one outside them
   is a 400; an answer that holds one is a bug, and panics. Send a
@@ -423,7 +424,7 @@ application chooses.
   requests that conflicted do not meet again in step.
 - A client that leaves ends its request as the limit would, but that a
   call out is still waited for: cut off once it has left, an action is
-  one whose outcome nobody knows. One whose body goes on past the
+  one whose outcome nobody knows. A client whose body goes on past the
   list's limit is not seen to leave, and its request runs on.
   A client that leaves is no bug:
   neither it, nor a database that is down, nor a service that does not

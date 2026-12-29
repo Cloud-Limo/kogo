@@ -351,13 +351,16 @@ Inputs and answers are JSON.
   not one of an enum's names: each is a 400, and the
   operation does not run. A whole number is written as digits, as
   JavaScript writes one: `1.0` and `1e3` are not whole. Where the
-  input is `Unit` the body is not read.
+  input is `Unit` the body is read up to the list's limit and never
+  parsed, so nothing in it, nor its length, is refused.
 - Data classes nest to 64, one in another, which only a class that
   holds itself can pass: an input nested further is a 400, `input.next
   ... is nested past 64 data classes`.
 - A body past the list's limit, 64 KiB unless `main` sets another
   where it mounts the list, is a 413, `updateJob: the input is past 65536
-  bytes`, and the operation does not run.
+  bytes`, and the operation does not run. It is read no further than
+  the limit: where what was read is already not JSON, or more than one
+  value, it is a 400 as a shorter one is.
 - A `Long` crosses only from -9007199254740991 to 9007199254740991,
   the whole numbers JavaScript holds exactly. Reading one outside them
   is a 400; an answer that holds one is a bug, and panics. Send a
@@ -399,7 +402,7 @@ application chooses.
 | the list's check refused, whatever else is wrong | 403 | the check's words, as text |
 | the input does not read (15.4) | 400 | the operation and the key, never the value |
 | a header read is not UTF-8 (`prelude/rpc.kg`) | 400 | the operation and the header, never its value |
-| the body is past the list's limit (15.4) | 413 | the operation and the limit |
+| the body is past the list's limit, and the input is not `Unit` (15.4) | 413 | the operation and the limit |
 | no operation of that name | 404 | |
 | a method other than `POST` | 405 | |
 | the body is not `application/json`: its `Content-Type` is missing or another, parameters such as a charset aside | 415 | the operation |
@@ -420,7 +423,9 @@ application chooses.
   requests that conflicted do not meet again in step.
 - A client that leaves ends its request as the limit would, but that a
   call out is still waited for: cut off once it has left, an action is
-  one whose outcome nobody knows. A client that leaves is no bug:
+  one whose outcome nobody knows. One whose body goes on past the
+  list's limit is not seen to leave, and its request runs on.
+  A client that leaves is no bug:
   neither it, nor a database that is down, nor a service that does not
   answer is answered or logged as a panic. A service has not
   answered where a call of the request got no status, refused or past
@@ -440,7 +445,8 @@ answered so:
 
 - a body that does not read as the input, one not UTF-8, a `String`
   that holds U+0000 or half of a surrogate pair among it (15.4): the
-  reader's 400; one past the limit, 413;
+  reader's 400; one past the limit, 413; neither where the input is
+  `Unit`;
 - a header the program reads that is not UTF-8: 400;
 - a name no operation has: 404; another method than `POST`: 405;
   a `Content-Type` other than `application/json`, or none, also for
@@ -473,8 +479,8 @@ states it, and the test named holds it, by its package:
 | What | Go would | Kogo states | Test |
 | --- | --- | --- | --- |
 | A request's time | set no limit | The request's limit, on all it waits on; past it 503 | `rpc.TestDeadline`, `rpc.TestHandlesServeTheirRequest` |
-| A body's length | read any | The list's limit; past it 413 (15.4) | `rpc.TestLimits` |
-| A client that leaves | end the context once the body is read, which a Unit operation never reads; the driver gives an error | The body is read whole first: 499 at once, also during the check or a Unit operation, the served line alone | `rpc.TestDeadline` |
+| A body's length | read any | Read up to the list's limit; past it 413, but for a `Unit` input (15.4) | `rpc.TestLimits` |
+| A client that leaves | end the context only once the body is read, which a Unit operation does not need; the driver gives an error | The body is read first, up to the list's limit: where that is all of it, 499 at once, also during the check or a Unit operation, the served line alone | `rpc.TestDeadline` |
 | A database that is down, or ended the connection | give the driver's error | 503 with the request's id, one `database` line, no trace; the same error from an application's own Go is a panic | `rpc.TestDeadline` |
 | A name no operation has | log nothing | 404; the `served` line holds the name's first 64 bytes | `rpc.TestLimits` |
 | A service that does not answer | panic as the program's `error` does: 500, with a trace | 503 with the request's id, one `service` line with its host, why and the panic's message, no trace | `rpc.TestDeadline` |

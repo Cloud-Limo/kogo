@@ -496,7 +496,7 @@ its UI framework.
 **Origin and CSRF** are a list's check (spec 15.1, 15.3;
 `examples/27_origin.kg`, `examples/28_session.kg`). A list names its
 check, which the handler runs first for every request of the list,
-before the name's 404, the method's 405 and the body,
+before the name's 404, the method's 405 and the body's parse,
 in a read-only transaction of its own that it rolls back; the check
 compares the Origin, then the CSRF token. A list that names none is a
 type of its own (`rpc.Unserved`, its fields unexported) that only

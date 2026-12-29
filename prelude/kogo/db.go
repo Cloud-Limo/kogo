@@ -10,6 +10,7 @@ import (
 	"net"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -605,6 +606,38 @@ func (u Uuid) UUIDValue() (pgtype.UUID, error) { return pgtype.UUID{Bytes: u, Va
 type ByteArray []byte
 
 func ByteArray_Size(this ByteArray) int32 { return int32(len(this)) }
+
+// ByteArray_CopyOf is memory of its own, and panics with Kotlin's
+// message for a size below zero, which is the size alone.
+func ByteArray_CopyOf(this ByteArray, newSize int32) ByteArray {
+	if newSize < 0 {
+		panic(strconv.Itoa(int(newSize)))
+	}
+	out := make(ByteArray, newSize)
+	copy(out, this)
+	return out
+}
+
+func String_EncodeToByteArray(this string) ByteArray { return ByteArray(this) }
+
+// String_HexToByteArray panics with Kotlin's message at the first
+// UTF-16 unit that is no hex digit, or is the half of a byte.
+func String_HexToByteArray(this string) ByteArray {
+	u := units(this)
+	out := make(ByteArray, len(u)/2)
+	for i, c := range u {
+		digit := string(rune(c)) // of half a surrogate pair, U+FFFD
+		if i%2 == 0 && i == len(u)-1 {
+			panic(fmt.Sprintf("Expected exactly 2 hexadecimal digits at index %d, but was \"%s\" of length 1", i, digit))
+		}
+		n, err := strconv.ParseUint(digit, 16, 8)
+		if err != nil {
+			panic(fmt.Sprintf("Expected a hexadecimal digit at index %d, but was %s", i, digit))
+		}
+		out[i/2] = out[i/2]<<4 | byte(n)
+	}
+	return out
+}
 
 func (b *ByteArray) ScanBytes(v []byte) error {
 	if v == nil {

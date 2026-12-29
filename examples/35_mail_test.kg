@@ -10,6 +10,7 @@ import kogo.mail.Address
 import kogo.mail.Mail
 import kogo.test.answer
 import kogo.test.assertContains
+import kogo.test.assertContentEquals
 import kogo.test.assertEquals
 import kogo.test.assertFalse
 import kogo.test.call
@@ -71,4 +72,14 @@ committing "may be sent when the server never answers the message's end" { db, e
     val why = call(db, env.copy(smtp = smtp.smtp), request(), letters.sendLetter, kept(db)).refused()
     assertContains(why, "perhaps sent: read tcp ")
     assertContains(why, "i/o timeout")
+}
+
+// A file's bytes are made in the test, with no statement: a JPEG's
+// first four, and zeros up to the size the test wants.
+test "makes a file's bytes from hex, to a size, and from a text" { tx, env ->
+    val jpeg = "ffd8ffe0".hexToByteArray()
+    assertEquals(700_001, jpeg.copyOf(700_001).size)
+    assertContentEquals("ffd8ffe00000".hexToByteArray(), jpeg.copyOf(6))
+    assertContentEquals("FFD8FFE0".hexToByteArray(), "ffd8ffe000".hexToByteArray().copyOf(4))
+    assertContentEquals("c3a9f09f9880".hexToByteArray(), "é😀".encodeToByteArray())
 }

@@ -143,7 +143,7 @@ import kogo.time.Instant
 | `Nothing` | no value; the type of `raise`, `error` and `return` |
 | `Uuid`, `Instant`, `LocalDate`, `LocalTime`, `ZoneId`, `ZonedDateTime`, `Duration`, `Decimal` | prelude types, section 12 |
 | `List<T>`, `Set<T>`, `Map<K, V>`, `Pair<A, B>`, `Triple<A, B, C>` | immutable collections, `prelude/kogo.kg` |
-| `ByteArray` | bytes that are carried and counted, and never read: below |
+| `ByteArray` | bytes that are made, carried and counted, and never read: below |
 | `T?` | `T` or `null` |
 | `(A, B) -> R` | function type |
 | `Either<E, A>` | a failure `E` or a value `A`, section 9 |
@@ -205,11 +205,13 @@ every run, so no program can rest on its text.
 A `ByteArray` is bytes, as a `bytea` column holds them (10.4) and a
 binding makes or takes them. Kogo code names the type, reads a value
 from a row, binds it into a statement, passes it, holds it in a data
-class, hands it to a binding, takes and answers it in an operation, and
-reads its `size`, how many bytes it holds, as Kotlin's, and nothing
-else: it has no index, no `set` and no constructor, so it is the one
-array Kogo has and it cannot change. `==` and `!=` are an error
-(`bytes-equality`) where either side's type is or holds one, as for a
+class, hands it to a binding, takes and answers it in an operation,
+makes one with `"ffd8".hexToByteArray()`, `text.encodeToByteArray()`,
+which is UTF-8, or `bytes.copyOf(newSize)`, cut short or filled with
+zeros, and reads its `size`, how many bytes it holds, all as Kotlin's,
+and nothing else: it has no index, no `set` and no constructor, so it
+is the one array Kogo has and it cannot change. `==` and `!=` are an
+error (`bytes-equality`) where either side's type is or holds one, as for a
 function above and through the same types, since Kotlin compares a
 `ByteArray` by identity and a data class by its properties': compare the
 other properties, or what the bytes were made from. Comparing with
@@ -938,6 +940,11 @@ units, panics with `Requested character count <n> is less than zero.`
 `Range [<start>, <end>) out of bounds for length <length>`, where
 `substring(start)` ends at the string's length
 (`"abc".substring(5, 3)`: `Range [5, 3) out of bounds for length 3`).
+`hexToByteArray()` panics at a character that is no hex digit with
+`Expected a hexadecimal digit at index <i>, but was <c>`, and at the
+last of an odd length with `Expected exactly 2 hexadecimal digits at
+index <i>, but was "<c>" of length 1`. `copyOf(newSize)` of a `newSize`
+below zero panics with the number alone, as `-1`.
 A `when` that must cover every case (section 6) and has no `else`
 panics, as Kotlin's throws, on a value none of its branches names, with
 `when: no branch for <type> <value>` (`when: no branch for InviteType
@@ -948,10 +955,11 @@ logs it and answers 500 (section 15).
 A stack too deep or memory run out is no panic: the process ends, and
 everything in flight with it, where Kotlin fails the one request. So an
 operation bounds a number its caller sent, with `ensure`, before it
-drives a recursion, a loop that builds a text or a list, or the length
-of a `padStart`, `randomString` or `randomDigits`. Those three panic on
-a length past 65,536; nothing else that builds is capped. A text doubled
-30 times is enough, so a short list can drive a loop too far as well.
+drives a recursion, a loop that builds a text or a list, the size of a
+`copyOf`, or the length of a `padStart`, `randomString` or
+`randomDigits`. Those last three panic on a length past 65,536; nothing
+else that builds is capped. A text doubled 30 times is enough, so a
+short list can drive a loop too far as well.
 
 There is no `try`, `catch`, `finally`, `throw`, `runCatching` or
 `Either.catch`, and no exception types.
@@ -1759,7 +1767,7 @@ Each of these is valid Kotlin and a compile error in Kogo.
 | `return` inside a lambda, as `xs.forEach { if (it < 0) return false }` | end the lambda with its value; return after the call |
 | `suspend`, coroutines, `Flow`, threads | plain blocking code |
 | `Sequence`, `generateSequence`, `MutableList`, arrays | a `while` loop with a local `var`, or the list functions |
-| `bytes[i]`, `byteArrayOf(...)`, `a == b` on a `ByteArray` | none: a `ByteArray` is carried and its `size` read, and a statement or a binding reads the bytes (section 3); in a test file, `assertContentEquals(a, b)` |
+| `bytes[i]`, `byteArrayOf(...)`, `a == b` on a `ByteArray` | `"ffd8".hexToByteArray()` or `text.encodeToByteArray()` makes one; its `size` is read, and a statement or a binding reads the bytes (section 3); in a test file, `assertContentEquals(a, b)` |
 | `"$c"`, `c.toString()`, and a walk by `Char` that builds text, as `s.map { if (it == '&') "&amp;" else "$it" }.joinToString("")` (`char-text`) | `replace`, `filter`, `take` or `substring` on the `String` the `Char` came from (section 3) |
 | `Regex("…")`, or the type `Regex` (`kotlin-regex`); `s.replace(regex, text)`, `s.split(regex)` | `Re2("…")`, from `kogo.text`, whose pattern is RE2's, as Go reads it; `re.replace(s, text)`, `re.split(s)` (section 12) |
 | `a == b` on an `Re2` or a `MatchResult`, or on a value that holds one (`regex-equality`), which Kotlin compares by identity, as its `Regex` | compare the patterns, as strings, or the `groupValues`; where check cannot see one, `==` panics (section 3) |

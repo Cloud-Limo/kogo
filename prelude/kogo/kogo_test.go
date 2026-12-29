@@ -599,6 +599,27 @@ func TestSplitPadParseCorners(t *testing.T) {
 	}
 }
 
+// hexToByteArray refuses an odd length and a character that is no hex
+// digit, and copyOf a size below zero, each with Kotlin 2.4's message.
+func TestBytesRefused(t *testing.T) {
+	hex := func(s string) func() { return func() { String_HexToByteArray(s) } }
+	for want, f := range map[string]func(){
+		`Expected exactly 2 hexadecimal digits at index 2, but was "c" of length 1`: hex("abc"),
+		"Expected a hexadecimal digit at index 1, but was g":                        hex("fg1"),
+		"Expected a hexadecimal digit at index 2, but was G":                        hex("00G0"),
+		"-1": func() { ByteArray_CopyOf(ByteArray("a"), -1) },
+	} {
+		func() {
+			defer func() {
+				if got := recover(); got != want {
+					t.Errorf("panics %v, want %s", got, want)
+				}
+			}()
+			f()
+		}()
+	}
+}
+
 // A Decimal is a numeric as Postgres writes it, digit for digit, and
 // goes back as it came. A null is no Decimal and no Uuid. The rest of
 // db.go needs a database: emit's tests run it.

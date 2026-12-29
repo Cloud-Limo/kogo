@@ -1,7 +1,7 @@
 // Mail (prelude/mail.kg): a message is built as data, written as
 // the bytes of an EML file by eml, and kept in a bytea column for a
-// sender to send later. A ByteArray is named, passed, stored and read
-// back, and nothing else (spec.md section 3). An operation sends a
+// sender to send later. The ByteArray is named, passed, stored and read
+// back, and never looked into (spec.md section 3). An operation sends a
 // kept message, and examples/35_mail_test.kg tests it.
 package example.letters
 

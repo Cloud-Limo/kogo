@@ -205,8 +205,9 @@ fun rightJustify(x: Double, y: Double, text: String, font: Font, size: Double): 
   measures a line item by drawing it unseen, is the same function
   with its marks ignored.
 - **`bytea` is Kotlin's `ByteArray`, with its `size` alone**: Kogo
-  code names it, reads it from a row, passes it, stores it, counts
-  it and hands it to a binding, and nothing else. No index or
+  code names it, makes it from hex or a text (DEV-2474), reads it from
+  a row, passes it, stores it, counts it and hands it to a binding, and
+  nothing else. No index or
   `set`, so the spec's "no arrays" has one exception that cannot
   change; `==` on it, or on a data class that holds one, is
   refused, since Kotlin's is identity. It crosses an operation's

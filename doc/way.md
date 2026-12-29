@@ -289,8 +289,15 @@ last of 7 of 12 Dec (DEV-1639):
 touches the database, what acts outside, who may act, and every
 business rule. Go holds the process, the socket, its limits and its
 drain, the pool, a handle for each outside service, and pure
-computation where Go is clearly simpler. They meet three ways, and
-only these:
+computation where Go is clearly simpler.
+
+The limit on a body is Go's, set for a whole list: `MaxBody`, 64 KiB
+unless `main` raises it. **A list with a larger limit names a check
+that asks for a login**, as cusoon2's photo list does. The server reads
+the body, runs the list's check, parses the body, then runs the gate: a
+gate alone lets a stranger's body take many times its size in memory.
+
+Kogo and Go meet three ways, and only these:
 
 1. **Kogo calls Go** through a binding file, an extension (spec
    13.1): values in, a value out.

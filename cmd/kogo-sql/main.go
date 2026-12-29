@@ -100,6 +100,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 				refuse(fault)
 			case err != nil:
 				return err
+			case st.Utility != "":
+				failed = true
+				out.Encode(diagnostic{file, lit.Line, lit.Column, "sql-utility", fmt.Sprintf(check.UtilityText, st.Utility)})
 			case len(st.Nulls) > 0 && lit.Call != "refusal" && lit.Call != "attempt": // a test's, which wait for Postgres's own refusal
 				for _, fault := range st.Nulls {
 					refuse(fault)

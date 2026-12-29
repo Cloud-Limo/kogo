@@ -165,13 +165,15 @@ func TestWrongStatements(t *testing.T) {
 }
 
 // A null written and a column left out are refused, each at its place,
-// but where a test waits for Postgres's own refusal.
-func TestNulls(t *testing.T) {
+// but where a test waits for Postgres's own refusal; a utility statement
+// is refused at the literal.
+func TestRefusedStatements(t *testing.T) {
 	fault := regexp.MustCompile(`\d+,"code":"[^"]*"`)
 	for call, want := range map[string]string{
 		`execute(sql"update invoice set number = null")`:       `75,"code":"sql-null-written"`,
 		`execute(sql"insert into invoice (id) values ($id)")`:  `47,"code":"sql-column-left-out"`,
 		`execute(sql"insert into invoice (id) values (null)")`: `80,"code":"sql-null-written" 47,"code":"sql-column-left-out"`,
+		`execute(sql"truncate invoice")`:                       `43,"code":"sql-utility"`,
 		`refusal(sql"insert into invoice (id) values ($id)")`:  "",
 		`attempt(sql"insert into invoice (id) values ($id)")`:  "",
 	} {

@@ -56,6 +56,10 @@ type Query struct {
 // imported; the others are kogo's, the builtins among them.
 var homes = map[string]string{"Decimal": "kogo.sql", "Instant": "kogo.time", "LocalDate": "kogo.time", "LocalTime": "kogo.time", "Duration": "kogo.time"}
 
+// UtilityText is sql-utility's message, kogo-sql's too, a format for
+// Statement.Utility.
+const UtilityText = "this is a utility statement (Postgres's %s), and a Tx runs select, insert, update, delete and merge alone: db.tx begins and ends the transaction, and a setting is bound with select set_config('name', $value, true) (spec.md 10.7)"
+
 // sql checks one of the five calls of spec.md 10.2, or a test's
 // tx.refusal or tx.attempt (10.8), and its literal:
 // the receiver is a Tx, each parameter's type maps to the type
@@ -117,7 +121,7 @@ func (c *checker) sql(e *syntax.Call, lit *syntax.SQL) Type {
 		return result
 	}
 	if st.Utility != "" {
-		c.errorf(lit, "sql-utility", "this is a utility statement (Postgres's %s), and a Tx runs select, insert, update, delete and merge alone: db.tx begins and ends the transaction, and a setting is bound with select set_config('name', $value, true) (spec.md 10.7)", st.Utility)
+		c.errorf(lit, "sql-utility", UtilityText, st.Utility)
 		return result
 	}
 	q.Stmt, q.Args = st, make([]syntax.Expr, len(st.Params))

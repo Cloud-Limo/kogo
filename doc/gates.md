@@ -70,11 +70,11 @@ api hooks unchecked {
   word is rare, and marks the rows a reviewer reads whole.
 
 For one request the server reads the body, up to the list's limit;
-runs the list's check; parses the body into the work's input type, or
-answers 400, or 413 past the limit; opens the transaction and calls
-the gate; on a refusal rolls back and answers with the gate's
-words; and otherwise calls the work with the environment, the gate's
-answer and the input, and commits (spec 15.3, 15.5).
+runs the list's check; unless the input is `Unit`, parses the body into
+the work's input type, or answers 400, or 413 past the limit; opens the
+transaction and calls the gate; on a refusal rolls back and answers with
+the gate's words; and otherwise calls the work with the environment, the
+gate's answer and the input, and commits (spec 15.3 to 15.5).
 
 ## 2. The call
 

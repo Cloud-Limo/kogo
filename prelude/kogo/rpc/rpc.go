@@ -333,11 +333,10 @@ type Handler[Env any] struct {
 	// MaxBody is the most bytes of a body the Handler reads: 64 KiB
 	// unless main sets it. Past it the answer is 413, or 400 where what
 	// was read is already not JSON, unless the input is Unit, whose body
-	// is never parsed. A body is held as
-	// its bytes while its type is checked, so one of the wrong type takes
-	// about twice its size in memory. One of its type takes what its
-	// values do: a list of short ones, up to 17 times its size while it
-	// is read.
+	// is never parsed. A body is held as its bytes while its type is
+	// checked, so one of the wrong type takes about twice its size in
+	// memory. One of its type takes what its values do: a list of short
+	// ones, up to 17 times its size while it is read.
 	MaxBody int64
 }
 

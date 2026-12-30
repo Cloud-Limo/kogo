@@ -432,8 +432,8 @@ Go, so the naming rule's neighbours never reach the wire.
 **The library** is hand-written Go in this repo, the Go of package
 `kogo.rpc`, beside its `Request`. Given a table, a connection pool and
 the environment it is an `http.Handler` that does what section 15 says:
-it finds the operation, reads the input strictly, runs one that
-takes a transaction in it, at SERIALIZABLE for a `SerializableTx` and at
+it finds the operation, reads the input strictly, opens the row's
+transaction if it has one, at SERIALIZABLE for a `SerializableTx` and at
 READ COMMITTED for a `Tx`, with reruns, commits or rolls back, writes
 the answer, and turns a panic into a 500. JSON is read and written by
 one walk over the emitted types, as `==` is, by the names the structs

@@ -261,8 +261,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   markers are the one annotation form. cusoon2 keeps its 20 operations in a hand-written
   list today. Reopen if lists and funs drift apart in ways the checker cannot say.
 - **An operation's first parameter says who runs the transaction, and a refusal rolls
-  back** (15 Nov 2026; spec 15.3). With a `Tx`, the server opens one SERIALIZABLE
-  transaction, reruns the operation on a conflict, commits an answer and rolls back a
+  back** (15 Nov 2026; spec 15.3). With a `Tx` or a `SerializableTx`, the server opens one
+  of that kind, reruns the operation on a conflict, commits an answer and rolls back a
   refusal or a panic: a refused request has changed nothing. With a `Db`, the server opens
   nothing and the body writes its own `db.tx`. cusoon2 runs every request in one such
   transaction, but its RPC commits on a refusal and holds "a body checks before it writes"
@@ -1459,10 +1459,10 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
 
 - **Serving a gated row** (19 Nov 2026, DEV-961's run, not Greg; `doc/gates.md`, spec 15.3
   and 15.5). `rpc.Gated(name, gate, work)` is a gated row, and the handler runs the
-  list's check, then the gate and the work in one SERIALIZABLE transaction.
+  list's check, then the gate and the work in one transaction of the gate's kind.
   - **Gated work that is an `action fun` is `rpc.Outside(name, gate, work)`** (Ruling on
     PR 91, item 11; `doc/gates.md`, "An operation that runs wholly outside"): the gate
-    once, in a SERIALIZABLE transaction that commits, then the work with none open. The
+    once, in a transaction of its kind that commits, then the work with none open. The
     emitter reads `Func.Action` and says which, since Go's types do not tell the two
     apart. Not taken: a flag on `Gated`, which leaves a step's argument that such a row
     never has.

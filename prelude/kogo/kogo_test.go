@@ -719,9 +719,9 @@ func TestOverloads(t *testing.T) {
 	}
 }
 
-// A plain db.tx is rerun on a deadlock, as the server's Tx is, and on
-// no other conflict: a serialization failure in it is a panic (spec.md
-// 10.7).
+// A plain db.tx is rerun on a deadlock, as the server's Tx is, once on
+// a unique violation (TestTxRerunsUniqueOnce), and on no other
+// conflict: a serialization failure in it is a panic (spec.md 10.7).
 func TestPlainTxRerunsDeadlock(t *testing.T) {
 	ctx, pool := testPool(t)
 	db := NewDb(ctx, pool)

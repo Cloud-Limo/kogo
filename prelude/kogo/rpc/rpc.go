@@ -331,7 +331,9 @@ func NewUnserved[Env any](operations []Operation[Env], enums []any) Unserved[Env
 type Handler[Env any] struct {
 	*server[Env]
 	// MaxBody is the most bytes of a body the Handler reads: 64 KiB
-	// unless main sets it. Past it the answer is 413. A body is held as
+	// unless main sets it. Past it the answer is 413, or 400 where what
+	// was read is already not JSON, unless the input is Unit, whose body
+	// is never parsed. A body is held as
 	// its bytes while its type is checked, so one of the wrong type takes
 	// about twice its size in memory. One of its type takes what its
 	// values do: a list of short ones, up to 17 times its size while it
@@ -396,9 +398,10 @@ func newServer[Env any](check func(kogo.Tx, Env, Request) kogo.Either[string, rt
 // none's. It logs no input, answer or refusal.
 func (h *Handler[Env]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/")
-	// The body is read whole first, whatever the operation, since Go
-	// watches for a client that leaves only once it is: one that left
-	// during the check or a Unit operation is then 499 at once.
+	// The body is read first, up to MaxBody, whatever the operation,
+	// since Go watches for a client that leaves only once it is read
+	// whole: one that left during the check or a Unit operation is then
+	// 499 at once.
 	body, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, h.MaxBody))
 	res := h.run(r, name, func(op Operation[Env]) (any, result) {
 		input := reflect.ValueOf(rt.Unit{})

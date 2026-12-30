@@ -657,11 +657,12 @@ func TestCall(t *testing.T) {
 	}
 }
 
-// A body past the Handler's MaxBody is a 413, at the default and
-// where main sets it. A header read that is not UTF-8 is a 400 that
-// names it, from the check as from an operation, and logs nothing
-// but the served line; one no program reads is left alone. A name no
-// operation has is logged to its first 64 bytes.
+// A body past the Handler's MaxBody is a 413 where the input is not
+// Unit, at the default and where main sets it. A header read that is
+// not UTF-8 is a 400 that names it, from the check as from an
+// operation, and logs nothing but the served line; one no program
+// reads is left alone. A name no operation has is logged to its first
+// 64 bytes.
 func TestLimits(t *testing.T) {
 	t.Setenv("DATABASE_URL", cmp.Or(os.Getenv("KOGO_TEST_DATABASE_URL"), "postgres://kogo:kogo@127.0.0.1/kogo_test"))
 	pool, drop := testdb.Open(context.Background(), "../../../testdata/schema.sql")

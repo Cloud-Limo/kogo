@@ -510,7 +510,7 @@ refuses its own session for the first and the last of them, as
 | What | pgx would | Kogo states | Test |
 | --- | --- | --- | --- |
 | The isolation | take the database's default | SERIALIZABLE or READ COMMITTED as 15.3 says; SERIALIZABLE for a test (16.2) | `rpc.TestHandler`, `kogo.TestRolledBackIsSerializable` |
-| A conflict | give the error | A rerun as 15.3 says; `db.tx` at READ COMMITTED reruns on a deadlock and, once, on a unique violation, and on nothing else | `rpc.TestHandler`, `kogo.TestPlainTxRerunsDeadlock`, `kogo.TestTxRerunsUniqueOnce` |
+| A conflict | give the error | A rerun as 15.3 says; `db.tx` at READ COMMITTED reruns on a deadlock and, once, on a unique violation, and on nothing else | `rpc.TestHandler`, `kogo.TestPlainTxRerunsDeadlock`, `kogo.TestTxRerunsUniqueOnce`, `rpc.TestUniqueRerun` |
 | The pause before a rerun | have none | Random, to 5 ms after the first conflict and 5 ms more after each, to 50; the request's limit ends it | `rpc.TestHandler` |
 | A wait for a connection | set no limit | The request's limit | `rpc.TestDeadline` |
 | An empty `List` sent | send Go's nil slice as `NULL` | An empty array | `emit.TestValues` |

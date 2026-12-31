@@ -1,5 +1,5 @@
 // Package kogo.http: an outside service, the prelude's one outbound
-// call. examples/29_http.kg has each form.
+// call. examples/29_http.kg is a client of one.
 //
 // Every call that ask or perform ends in an HttpFailure is logged in
 // Go, with its method, its path, its status where an answer came, why,
@@ -91,15 +91,20 @@ external fun action(method: String, before: String, id: String, after: String): 
 // A field is a name and a value: field(name, value) of a String, a
 // Long, a Double (written as toString() writes it; NaN and an infinity
 // panic) or a Boolean; field(name, values: List<String>);
-// group(name, fields); and field(name, json: Json), a JSON object sent
-// as it is. Every name is a literal string of the service's. Kogo code
-// never says how fields travel: a GET's are in the query, and any other
-// call's are the body, in the handle's encoding and the order written;
-// a DELETE with no fields sends no body and no Content-Type, and a
-// POST, PUT or PATCH with none sends {} or the empty form. A form
-// writes a group's field as group[name], a list's values each as
-// name[] and a Json as its text; JSON writes a group as an object and
-// a list as an array.
+// group(name, fields); groups(name, values), a list of groups, each its
+// fields; and field(name, json: Json), a JSON object sent as it is:
+//
+//   groups("messages", turns.map { listOf(field("role", it.role), field("content", it.content)) })
+//
+// Every name is a literal string of the service's. Kogo code never says
+// how fields travel: a GET's are in the query, and any other call's are
+// the body, in the handle's encoding and the order written; a DELETE
+// with no fields sends no body and no Content-Type, and a POST, PUT or
+// PATCH with none sends {} or the empty form. A form writes a group's
+// field as group[name], a list's values each as name[], a field of a
+// list's first group as name[0][field], of its second as name[1][field],
+// and a Json as its text; JSON writes a group as an object and a list
+// as an array. An empty list is [] in JSON and nothing in a form.
 external fun field(name: String, value: String): Field
 external fun field(name: String, value: Long): Field
 external fun field(name: String, value: Double): Field
@@ -107,6 +112,7 @@ external fun field(name: String, value: Boolean): Field
 external fun field(name: String, values: List<String>): Field
 external fun field(name: String, json: Json): Field
 external fun group(name: String, fields: List<Field>): Field
+external fun groups(name: String, values: List<List<Field>>): Field
 
 external fun Http.ask(endpoint: Lookup, fields: List<Field>): Either<HttpFailure, Json>
 action external fun Http.perform(endpoint: Action, fields: List<Field>): Either<HttpFailure, Json>

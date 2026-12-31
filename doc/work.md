@@ -257,6 +257,7 @@ external fun lookup(method: String, before: String, id: String, after: String): 
 
 external fun field(name: String, value: String): Field      // and Long, Double, Boolean
 external fun group(name: String, fields: List<Field>): Field
+external fun groups(name: String, values: List<List<Field>>): Field   // a JSON array of objects (DEV-2528)
 external fun field(name: String, values: List<String>): Field   // Stripe's expand[]=a&expand[]=b, or a JSON array
 
 external fun Http.ask(endpoint: Lookup, fields: List<Field>): Either<HttpFailure, Json>

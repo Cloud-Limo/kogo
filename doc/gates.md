@@ -235,7 +235,8 @@ action fun testPrinter(env: DeskEnv, printing: Printing, input: Unit): Either<St
 
 - Work that changes something outside is an `action fun` ("A function
   that acts says so"). The server commits the gate's transaction and
-  then runs the work with none open. The gate runs once.
+  then runs the work with none open. A rerun runs the
+  gate again and never the work.
 - So the work is not handed a call, whose transaction has ended. Its
   row names a gate that begins with the list's own gate and answers
   facts alone. A row of this kind whose gate answers anything that

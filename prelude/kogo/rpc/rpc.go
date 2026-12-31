@@ -207,8 +207,10 @@ func Gated[Env, I, P, A any, L Left](name string, serializable bool, gate func(k
 
 // Outside is a gated row whose work is an action fun, so that it runs
 // with no transaction open (doc/gates.md, "Work that changes
-// something outside"): the gate runs once, in a transaction that commits
-// before the work is called, of the kind serializable says. A refusal of either is the operation's.
+// something outside"): the gate runs in a transaction of the kind
+// serializable says, run again on a conflict as Tx's is, which commits
+// before the work is called, once. A refusal of either is the
+// operation's.
 func Outside[Env, I, P, A any, L Left](name string, serializable bool, gate func(kogo.Tx, Env, Request, I) kogo.Either[string, P], work func(Env, P, I) kogo.Either[L, A]) Operation[Env] {
 	return Operation[Env]{name, reflect.TypeFor[I](), func(db kogo.Db, again func(*pgconn.PgError) bool, env Env, r Request, input any) kogo.Either[Refused, answered] {
 		in := input.(I)

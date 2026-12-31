@@ -448,7 +448,7 @@ func TestHandler(t *testing.T) {
 	}
 	// A gated row: the gate and the work are one transaction, and the
 	// gate runs once: 3 runs for held, 1 for heldNamed. The gate of work that is an
-	// action fun runs once, in a transaction that commits unless the
+	// action fun runs in a transaction of its own, that commits unless the
 	// gate refuses: 3 runs for rung, and their transactions, by id,
 	// commit for rung and refused rung.
 	for name, want := range map[string]int{"held": 1, "refused held": 0, "checked": 0,

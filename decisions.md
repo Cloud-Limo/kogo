@@ -1458,14 +1458,15 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   `Content-Type`. "A body that is not JSON is 415", below (DEV-1501; spec 15.5).
 
 - **Serving a gated row** (19 Nov 2026, DEV-961's run, not Greg; `doc/gates.md`, spec 15.3
-  and 15.5). `rpc.Gated(name, gate, work)` is a gated row, and the handler runs the
-  list's check, then the gate and the work in one transaction of the gate's kind.
-  - **Gated work that is an `action fun` is `rpc.Outside(name, gate, work)`** (Ruling on
-    PR 91, item 11; `doc/gates.md`, "An operation that runs wholly outside"): the gate
-    once, in a transaction of its kind that commits, then the work with none open. The
-    emitter reads `Func.Action` and says which, since Go's types do not tell the two
-    apart. Not taken: a flag on `Gated`, which leaves a step's argument that such a row
-    never has.
+  and 15.5). `rpc.Gated(name, serializable, gate, work)` is a gated row, and the
+  handler runs the list's check, then the gate and the work in one transaction of the
+  gate's kind.
+  - **Gated work that is an `action fun` is `rpc.Outside(name, serializable, gate,
+    work)`** (Ruling on PR 91, item 11; `doc/gates.md`, "An operation that runs wholly
+    outside"): the gate in a transaction of its kind that commits, rerun on a conflict,
+    then the work, once, with none open. The emitter reads `Func.Action` and says
+    which, since Go's types do not tell the two apart. Not taken: a flag on `Gated`,
+    which leaves a step's argument that such a row never has.
   - **The check keeps its own read-only transaction before such a row**, as before every
     row. The Ruling's words are "the check and the gate in a transaction that commits";
     read as the gate's transaction committing, since the check runs before the name is
@@ -1476,8 +1477,8 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
     `examples/26_action.kg` stays `unchecked`, which nothing serves. The gated `action
     fun` that the tests serve is a row of `examples/24_gates.kg`, `testPrinter`. Not
     taken: a gated row in 26, which needs a gate and a check there too.
-  - **A gate's SERIALIZABLE `Tx` is not read-only**, as decided on 18 Nov 2026 for a gate on
-    a `Tx`; the check's is, by `kogo.ReadOnlyTx`, at READ COMMITTED.
+  - **The check's `Tx` is read-only**, by `kogo.ReadOnlyTx`, at the database's
+    default level.
   - **An unchecked list is `rpc.NewUnserved(ops, enums)`**, as `doc/origin.md` has it, and
     nothing takes one until `rpc.NewCalls` (roadmap row 11): its operations are compiled
     and not run. So `examples/22_api.kg`, which the tests serve, names a check, which
@@ -2074,10 +2075,9 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   A `Duration` of over about 292,000 years would wrap to a wrong interval. The line directives
   give the Kogo line.
 - **`db.tx(serializable = true)` reruns without a limit**, as the spec says, on SQLSTATE
-  40001 and 40P01 only, whether the block or the commit met it. Without `serializable`
-  neither is rerun. Reopen with a limit if a workload livelocks.
-  *Superseded in part 24 Nov 2026 by "A plain `db.tx` reruns on a deadlock" (DEV-1209)
-  below: the plain form reruns on 40P01, also without a limit.*
+  40001 and 40P01, whether the block or the commit met it, and once on 23505 (DEV-1278,
+  below). Reopen with a limit if a workload livelocks. The plain form reruns on 40P01,
+  also without a limit, and once on 23505 (DEV-1209 and DEV-1278, below).
 - **`tx.atomically` is the driver's nested transaction**, a savepoint, rolled back on any
   panic that leaves the block, a failure or a bug. The block keeps using the outer `Tx`.
   *Agreed with Greg 24 Nov 2026 (DEV-1198), kept as written.*
@@ -2527,9 +2527,9 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   with the bare syntax"; `doc/gates.md`, `doc/work.md`, `doc/lists.md`). A gate of its
   own, a shared gate and `ungated` are kept. These change:
   - **The bare `outside` goes.** A gated operation that is an `action fun` runs with no
-    transaction, and its gate runs once: `deletePasskey gatedBy person`. It follows spec
-    15.3, where a `Db` means no transaction. Greg: "the list is just ... a list labelling
-    the gates. I like that."
+    transaction, after its gate's has committed: `deletePasskey gatedBy person`. It
+    follows spec 15.3, where a `Db` means no transaction. Greg: "the list is just ... a
+    list labelling the gates. I like that."
   - **A list with no check says `unchecked`**: `api hooks unchecked { ... }`, as a row says
     `ungated`. Its Go type cannot be mounted for a browser. Greg: "checkedBy is called for
     each and every listed op. But that is NOT the case for unserved." Not taken:
@@ -4420,12 +4420,13 @@ on PR 184 the same day, as below; DEV-1153's entries and the one of `T` or `T?` 
   Spec 15.4. It widens "Refusing a marked data class as an input" (DEV-890) and overrides
   nothing. Reopen if a program must take, from a caller, a class whose constructor it
   keeps from its own other files.
-- **A plain `db.tx` reruns on a deadlock**, 40P01 alone, as the server's `Tx` does (Greg,
-  ruling 2 on DEV-1198): an outside call before a plain `db.tx` that deadlocks would leave
-  a charge with no record. A serialization failure, which READ COMMITTED does not give,
-  is still a panic. `action-in-tx` already keeps an outside call out of the block, and
-  spec 10.7's sentence that a rerun block has no effect outside the transaction now
-  covers both forms. `kogo.TestPlainTxRunsOnce`, which held the panic, becomes
+- **A plain `db.tx` reruns on a deadlock**, 40P01 (and once on 23505 since DEV-1278,
+  below), as the server's `Tx` does (Greg, ruling 2 on DEV-1198): an outside call before
+  a plain `db.tx` that deadlocks would leave a charge with no record. A serialization
+  failure, which READ COMMITTED does not give, is still a panic. `action-in-tx`
+  already keeps an outside call out of the block, and spec 10.7's sentence that a rerun
+  block has no effect outside the transaction now covers both forms.
+  `kogo.TestPlainTxRunsOnce`, which held the panic, becomes
   `TestPlainTxRerunsDeadlock`: a deadlock twice and then a value, and a serialization
   failure run once. Not taken: rerunning on 40001 too, which the ruling did not ask.
 - **A bare `this` inside a raise scope is refused** (`raise-this`; Greg, the lead's note

@@ -205,12 +205,13 @@ fun signOut(tx: Tx, env: SessionEnv, request: Request, input: Unit): Either<Stri
   answered.
   An answer commits it, a refusal of either rolls it back, and a rerun
   runs the gate again.
-- A gated row whose work is an `action fun` (7.1) runs its gate once,
-  in a transaction of its own that the server commits, and then the
-  work with no transaction open. The work's answer or refusal is the
-  request's. The gate's transaction has ended before the work
-  begins, so the gate answers facts and nothing that holds a
-  transaction (15.7).
+- A gated row whose work is an `action fun` (7.1) runs its gate in a
+  transaction of its own that the server commits, and then the work,
+  once, with no transaction open. A rerun runs the gate again and
+  never the work, so the gate must have no effect outside its
+  transaction. The work's answer or refusal is the request's. The
+  gate's transaction has ended before the work begins, so the gate
+  answers facts and nothing that holds a transaction (15.7).
 - A gate on a `SerializableTx` runs held to reading, each time it
   runs: in a savepoint that Postgres holds read-only and the server
   releases before the work. The server runs a statement before the

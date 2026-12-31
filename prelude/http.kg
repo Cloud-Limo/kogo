@@ -1,5 +1,5 @@
 // Package kogo.http: an outside service, the prelude's one outbound
-// call. examples/29_http.kg has each form.
+// call. examples/29_http.kg is a client of one.
 //
 // Every call that ask or perform ends in an HttpFailure is logged in
 // Go, with its method, its path, its status where an answer came, why,

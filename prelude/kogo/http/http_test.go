@@ -322,16 +322,16 @@ func TestWhatIsSent(t *testing.T) {
 	fields := kogo.ListOf(Field_String_String("name", "a&b"), Field_String_Long("amount", 9007199254740993), Field_String_Double("rate", 1),
 		Field_String_Boolean("confirm", true), Group("card", kogo.ListOf(Field_String_String("token", "t"), Group("in", kogo.ListOf(Field_String_Long("n", 1))))),
 		Field_String_ListString("expand", kogo.ListOf("a", "b")), Field_String_Json("options", *Json_Parse(`{"k":[1]}`)),
-		Groups("lines", kogo.ListOf(kogo.ListOf(Field_String_Long("n", 1), Group("in", kogo.ListOf(Field_String_String("a", "b")))), kogo.ListOf(Field_String_Long("n", 2)))),
+		Groups("lines", kogo.ListOf(kogo.ListOf(Field_String_Long("n", 1), Group("in", kogo.ListOf(Field_String_String("a", "b"), Groups("of", kogo.ListOf(kogo.ListOf(Field_String_Long("n", 3))))))), kogo.ListOf(Field_String_Long("n", 2)))),
 		Groups("none", nil))
-	form := "name=a%26b&amount=9007199254740993&rate=1.0&confirm=true&card[token]=t&card[in][n]=1&expand[]=a&expand[]=b&options={\"k\":[1]}&lines[0][n]=1&lines[0][in][a]=b&lines[1][n]=2"
+	form := "name=a%26b&amount=9007199254740993&rate=1.0&confirm=true&card[token]=t&card[in][n]=1&expand[]=a&expand[]=b&options={\"k\":[1]}&lines[0][n]=1&lines[0][in][a]=b&lines[0][in][of][0][n]=3&lines[1][n]=2"
 	for _, c := range []struct {
 		encoding Encoding
 		method   string
 		want     string
 	}{
 		{Form, "POST", "POST /v1/things/a%2Fb/go?key=k1 [main one application/x-www-form-urlencoded] " + form},
-		{JSON, "PUT", `PUT /v1/things/a%2Fb/go?key=k1 [main one application/json] {"name":"a&b","amount":9007199254740993,"rate":1.0,"confirm":true,"card":{"token":"t","in":{"n":1}},"expand":["a","b"],"options":{"k":[1]},"lines":[{"n":1,"in":{"a":"b"}},{"n":2}],"none":[]}`},
+		{JSON, "PUT", `PUT /v1/things/a%2Fb/go?key=k1 [main one application/json] {"name":"a&b","amount":9007199254740993,"rate":1.0,"confirm":true,"card":{"token":"t","in":{"n":1}},"expand":["a","b"],"options":{"k":[1]},"lines":[{"n":1,"in":{"a":"b","of":[{"n":3}]}},{"n":2}],"none":[]}`},
 		{JSON, "GET", "GET /v1/things/a%2Fb/go?key=k1&" + form + " [main one ] "},
 	} {
 		got := ""

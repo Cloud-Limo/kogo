@@ -1015,3 +1015,29 @@ func TestUniqueRerun(t *testing.T) {
 		t.Errorf("an operation that meets a unique violation every run answers %s after %d runs, want 500 after 2", got, e.attempts.Load())
 	}
 }
+
+// A gate before an action fun that meets a conflict once is run again,
+// at either level, and the work once, on what the second run answered
+// (spec/15-operations.md 15.3).
+func TestOutsideRerunsGate(t *testing.T) {
+	t.Setenv("DATABASE_URL", cmp.Or(os.Getenv("KOGO_TEST_DATABASE_URL"), "postgres://kogo:kogo@127.0.0.1/kogo_test"))
+	pool, drop := testdb.Open(context.Background(), "../../../testdata/schema.sql")
+	defer drop()
+	for _, serializable := range []bool{false, true} {
+		var gates, works int32
+		op := Outside("outside", serializable, func(kogo.Tx, rt.Unit, Request, rt.Unit) kogo.Either[string, int32] {
+			if gates++; gates == 1 {
+				panic(&pgconn.PgError{Code: "40P01"})
+			}
+			return kogo.Either_Right[int32]{Value: gates}
+		}, func(_ rt.Unit, given int32, _ rt.Unit) kogo.Either[string, int32] {
+			works++
+			return kogo.Either_Right[int32]{Value: given}
+		})
+		calls := NewCalls(NewUnserved([]Operation[rt.Unit]{op}, nil), pool, rt.Unit{}, slog.New(slog.DiscardHandler))
+		got, err := Call(calls, httptest.NewRequest("GET", "/", nil), NewOp[rt.Unit, rt.Unit, int32]("outside"), rt.Unit{})
+		if err != nil || got != 2 || gates != 2 || works != 1 {
+			t.Errorf("serializable %v: a gate that met a conflict once gives %d, %v after %d runs of it and %d of the work, want 2 after 2 and 1", serializable, got, err, gates, works)
+		}
+	}
+}

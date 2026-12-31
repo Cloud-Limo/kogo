@@ -1462,7 +1462,7 @@ and `doc/plans/packages-and-names.md`, were deleted on 27 Dec 2026, with the "MV
   handler runs the list's check, then the gate and the work in one transaction of the
   gate's kind.
   - **Gated work that is an `action fun` is `rpc.Outside(name, serializable, gate,
-    work)`** (Ruling on PR 91, item 11; `doc/gates.md`, "An operation that runs wholly
+    work)`** (Ruling on PR 91, item 11; `doc/gates.md`, "Work that changes something
     outside"): the gate in a transaction of its kind that commits, rerun on a conflict,
     then the work, once, with none open. The emitter reads `Func.Action` and says
     which, since Go's types do not tell the two apart. Not taken: a flag on `Gated`,

@@ -500,20 +500,21 @@ func (h Http) reason(err error, left bool) string {
 }
 
 // A Field is one name and its value: text, or the fields of a group,
-// or a list of strings, or a JSON object sent as it is. Its fields are
-// exported for rt's == to compare, as Json's text is.
+// or a list of strings or of groups, or a JSON object sent as it is.
+// Its fields are exported for rt's == to compare, as Json's text is.
 type Field struct {
 	Name  string
-	Text  string // a form's value
-	JSON  string // JSON's, when it is not a group or a list
-	Group []Field
+	Text  string  // a form's value
+	JSON  string  // JSON's, when it is not a group or a list
+	Group []Field // a group's fields, or a list's groups, each with no name
 	List  []string
-	Kind  int32 // 0 a value, isGroup or isList; an int32, as rt compares
+	Kind  int32 // 0 a value, isGroup, isList or isGroups; an int32, as rt compares
 }
 
 const (
 	isGroup = iota + 1
 	isList
+	isGroups
 )
 
 func quote(s string) string { return string(encode(s)) }
@@ -547,9 +548,17 @@ func Field_String_Json(name string, json Json) Field {
 func Group(name string, fields kogo.List[Field]) Field {
 	return Field{Name: name, Group: fields, Kind: isGroup}
 }
+func Groups(name string, values kogo.List[kogo.List[Field]]) Field {
+	f := Field{Name: name, Kind: isGroups}
+	for _, fields := range values {
+		f.Group = append(f.Group, Group("", fields))
+	}
+	return f
+}
 
 // form adds fields to a form or a query, in the order given: a
-// group's as group[name], a list's values each as name[].
+// group's as group[name], a list's values each as name[], and a list
+// of groups' as name[0][field].
 func form(to []byte, outer string, fields []Field) []byte {
 	for _, f := range fields {
 		name := f.Name
@@ -563,6 +572,10 @@ func form(to []byte, outer string, fields []Field) []byte {
 			}
 		case isGroup:
 			to = form(to, name, f.Group)
+		case isGroups:
+			for i, g := range f.Group {
+				to = form(to, fmt.Sprintf("%s[%d]", name, i), g.Group)
+			}
 		default:
 			to = pair(to, name, f.Text)
 		}
@@ -592,6 +605,15 @@ func object(fields []Field) []byte {
 			b.Write(encode(append([]string{}, f.List...)))
 		case isGroup:
 			b.Write(object(f.Group))
+		case isGroups:
+			b.WriteByte('[')
+			for i, g := range f.Group {
+				if i > 0 {
+					b.WriteByte(',')
+				}
+				b.Write(object(g.Group))
+			}
+			b.WriteByte(']')
 		default:
 			b.WriteString(f.JSON)
 		}

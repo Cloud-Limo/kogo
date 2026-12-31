@@ -1782,6 +1782,7 @@ import kogo.http.Http
 import kogo.http.HttpFailure
 import kogo.http.Lookup
 import kogo.http.field
+import kogo.http.groups
 import kogo.http.lookup
 import kogo.time.Clock
 
@@ -1797,6 +1798,14 @@ fun quote(env: CourierEnv, parcel: String): Either<HttpFailure, String> = either
     val answer = env.courier.ask(QUOTE, listOf(field("parcel", parcel))).bind()
     val cents = answer.long("cents").bind()
     "$cents cents at ${env.clock.now().epochSecond}"
+}
+
+val SEARCH: Lookup = lookup("POST", "/v1/quotes/search")
+
+// A body whose field is a list of objects, one a parcel.
+fun quoteAll(env: CourierEnv, parcels: List<String>): Either<HttpFailure, Long> = either {
+    val answer = env.courier.ask(SEARCH, listOf(groups("parcels", parcels.map { listOf(field("id", it), field("count", 1L)) }))).bind()
+    answer.long("cents").bind()
 }
 `
 
@@ -1822,6 +1831,12 @@ test "quotes what the courier answers, at the time the clock says" { tx, env ->
     assertEquals("1250 cents at 1795000000".right(), quote(at, "p-1"))
     assertEquals(listOf("GET /v1/quotes?parcel=p-1"), courier.seen().map { it.line })
     assertEquals("Bearer of main", courier.seen()[0].header("Authorization"))
+}
+
+test "sends a list of objects" { tx, env ->
+    val courier = standIn(env.courier, listOf(answer(200, """{"cents": 1250}""")))
+    assertEquals(1250L.right(), quoteAll(env.copy(courier = courier.http), listOf("p-1", "p-2")))
+    assertEquals("""{"parcels":[{"id":"p-1","count":1},{"id":"p-2","count":1}]}""", courier.seen()[0].body)
 }
 
 test "gives up on a courier that never answers" { tx, env ->
@@ -1896,8 +1911,8 @@ func TestStandIn(t *testing.T) {
 	}
 	files := examples(t, "30_mail.kg", "35_mail_test.kg")
 	files["courier.kg"], files["courier_test.kg"] = courier, courierTests
-	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "10 tests ran, and all passed\n" {
-		t.Errorf("exit %d, want 0 and 10 tests ran\n%s", code, out)
+	if code, out := kogo(t, files, filepath.Join(dir, "out"), dir); code != 0 || out != "11 tests ran, and all passed\n" {
+		t.Errorf("exit %d, want 0 and 11 tests ran\n%s", code, out)
 	}
 	files["wrong_test.kg"] = courierWrong
 	// A test file whose environment reaches past this machine.

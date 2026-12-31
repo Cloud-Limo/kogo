@@ -126,8 +126,9 @@ work daemon alertedBy opsAlert {
   one would be an unmarked ungated row. The outside step is out since
   21 Nov 2026 (DEV-1039, `decisions.md`).
 - **There is no bare `outside`.** A gated operation that is an
-  `action fun` runs with no transaction and its gate once, as a `Db`
-  means no transaction in spec 15.3: the list only labels the gates.
+  `action fun` runs with no transaction, after its gate's has
+  committed, as a `Db` means no transaction in spec 15.3: the list
+  only labels the gates.
 - **A list with no check says `unchecked`**, as a row says `ungated`.
   Its Go type cannot be mounted for a browser.
 - **A command's name is its function's name**, run as `cusoon2
